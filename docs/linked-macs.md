@@ -88,6 +88,45 @@ One exception is known: a Mac restored from a backup *while it is out of touch*
 has forgotten what it used since then, and may use the share it held at that time
 once more. Connected, it notices, and counts everything as used.
 
+## Two of them, drawn
+
+These are recordings, not drawings: `python -m cortex.scripts.draw_protocol` runs
+the real code and writes down what happens. Time runs across, a slanted stroke is
+a letter on its way. In the upper picture of each pair a mistake was planted.
+
+**A lid closes without a word.** A thick stroke is a Mac that believes it may
+speak; the pale one is how long that lasts. Measured with a clock that stops with
+the lid, which is what `time.monotonic()` does on a Mac, the permission still
+looks good after waking.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/lid-mistake-dark.svg">
+  <img src="pictures/lid-mistake.svg" width="760" alt="The MacBook may speak for ninety seconds and its lid closes. Mac Studio waits until they are over and then may speak. The MacBook wakes, believes that it still may, and both speak at once.">
+</picture>
+
+Measured with a clock that counts sleep, the MacBook knows that it is over, without
+asking anybody.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/lid-dark.svg">
+  <img src="pictures/lid.svg" width="760" alt="The same. The MacBook wakes and knows that its time is over. Only Mac Studio speaks.">
+</picture>
+
+**A pause out of touch.** A thick stroke is a Mac that is paused. If the latest word
+counted, a resume would undo a pause it never knew of.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/pause-mistake-dark.svg">
+  <img src="pictures/pause-mistake.svg" width="760" alt="Both Macs are paused. Mac Studio loses its network and is paused again. The MacBook resumes. When they meet, the pause on Mac Studio is gone as well.">
+</picture>
+
+Because lifting names the pauses it has seen, the other one stands.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/pause-dark.svg">
+  <img src="pictures/pause.svg" width="760" alt="The same. When they meet, the pause made on Mac Studio stands and reaches the MacBook.">
+</picture>
+
 ## Letting one in, letting one go
 
 A new Mac is let in at a meeting place. One Mac shows a code of 16 letters; both

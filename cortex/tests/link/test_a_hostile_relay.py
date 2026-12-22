@@ -14,7 +14,7 @@ from typing import Any
 from cortex.link.node import Node
 from cortex.link.shared import Shared
 from cortex.link.wire import Malformed
-from cortex.tests.link.test_linked_macs import Calm
+from cortex.tests.simulation.calm import Calm
 
 ODD: list[Any] = [
     None, True, -1, 0, 1, 1 << 53, "", "x", "é", "0" * 32, "0" * 64, [], {}, [[]], {"a": 1}, "?",
