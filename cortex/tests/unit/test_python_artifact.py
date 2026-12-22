@@ -83,3 +83,13 @@ def test_wheel_build_excludes_machine_local_artifact_patterns() -> None:
         "**/*.sqlite",
         "**/*.sqlite3",
     } <= excludes
+
+
+def test_the_undo_library_comes_from_this_repository() -> None:
+    """Never from an index, where the name could belong to somebody else."""
+
+    lock = tomllib.loads((_PROJECT_ROOT / "uv.lock").read_text(encoding="utf-8"))
+    (entry,) = [package for package in lock["package"] if package["name"] == "countermand"]
+    assert entry["source"] == {"editable": "../packages/countermand"}
+    config = tomllib.loads((_PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert "Private :: Do Not Upload" in config["project"]["classifiers"]

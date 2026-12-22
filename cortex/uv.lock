@@ -396,6 +396,7 @@ dependencies = [
     { name = "boto3" },
     { name = "certifi" },
     { name = "click" },
+    { name = "countermand" },
     { name = "cryptography" },
     { name = "fastapi" },
     { name = "httpx" },
@@ -462,6 +463,7 @@ requires-dist = [
     { name = "boto3", specifier = ">=1.34.0" },
     { name = "certifi", specifier = ">=2026.10.18" },
     { name = "click", specifier = ">=8.3.3" },
+    { name = "countermand", editable = "../packages/countermand" },
     { name = "cryptography", specifier = ">=50.0.0" },
     { name = "fastapi", specifier = ">=0.141.1" },
     { name = "filelock", marker = "extra == 'dev'", specifier = ">=4.0.9" },
@@ -514,6 +516,11 @@ requires-dist = [
     { name = "websockets", specifier = ">=12.0" },
 ]
 provides-extras = ["dev", "codegen"]
+
+[[package]]
+name = "countermand"
+version = "0.1.0"
+source = { editable = "../packages/countermand" }
 
 [[package]]
 name = "coverage"

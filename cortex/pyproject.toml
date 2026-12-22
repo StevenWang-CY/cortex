@@ -34,9 +34,16 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    # The wheel is a gate artefact, never a release. Published, its bare
+    # dependency on ``countermand`` would fetch whatever an index has there.
+    "Private :: Do Not Upload",
 ]
 
 dependencies = [
+    # The undo protocol, developed in this repository (packages/countermand)
+    # and installed from there; see [tool.uv.sources].
+    "countermand",
+
     # API Framework
     "fastapi>=0.141.1",
     # Cortex imports Starlette directly. This floor also excludes the
@@ -230,6 +237,7 @@ only-include = [
     "assets/audio",
     "assets/logo.svg",
     "libs",
+    "link",
     "models",
     "scripts",
     "services",
@@ -285,6 +293,9 @@ required-environments = [
     "sys_platform == 'darwin' and platform_machine == 'arm64'",
     "sys_platform == 'darwin' and platform_machine == 'x86_64'",
 ]
+
+[tool.uv.sources]
+countermand = { path = "../packages/countermand", editable = true }
 
 # MediaPipe 0.10.21 is the last release with a macOS Intel wheel and is
 # installed on Intel only.  It declares ``protobuf<5,>=4.25.3``, and every 4.x

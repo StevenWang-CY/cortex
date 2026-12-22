@@ -7,8 +7,11 @@ cd "${ROOT_DIR}"
 
 UV_RUN=(uv run --project cortex --locked --extra dev --extra codegen)
 
-"${UV_RUN[@]}" ruff check cortex/
+"${UV_RUN[@]}" ruff check cortex/ packages/countermand/
 "${UV_RUN[@]}" mypy --config-file cortex/pyproject.toml cortex/ --strict
+"${UV_RUN[@]}" mypy --config-file packages/countermand/pyproject.toml packages/countermand/src
+"${UV_RUN[@]}" pytest --rootdir packages/countermand -c packages/countermand/pyproject.toml \
+    packages/countermand/tests
 
 WHEEL_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cortex-wheel.XXXXXX")"
 cleanup() {

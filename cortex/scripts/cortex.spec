@@ -22,6 +22,8 @@ from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, co
 
 ROOT = Path(os.environ.get("CORTEX_ROOT", os.getcwd()))
 CORTEX = ROOT / "cortex"
+# Installed in editable form, which PyInstaller cannot be relied on to follow.
+COUNTERMAND = str(ROOT / "packages" / "countermand" / "src")
 
 # Single source of truth: read version from pyproject.toml.
 with (CORTEX / "pyproject.toml").open("rb") as _f:
@@ -192,7 +194,7 @@ hiddenimports = [
 
 a = Analysis(
     [str(CORTEX / "apps" / "desktop_shell" / "bootstrap.py")],
-    pathex=[str(ROOT)],
+    pathex=[str(ROOT), COUNTERMAND],
     binaries=mediapipe_bins,
     datas=datas,
     hiddenimports=hiddenimports,
@@ -211,7 +213,7 @@ a = Analysis(
 # normal GUI application.
 native_host_a = Analysis(
     [str(CORTEX / "scripts" / "native_host.py")],
-    pathex=[str(ROOT)],
+    pathex=[str(ROOT), COUNTERMAND],
     binaries=[],
     datas=[],
     hiddenimports=[],
