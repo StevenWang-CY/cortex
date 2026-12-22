@@ -1,0 +1,258 @@
+"""A relay on the open internet: strangers, nonsense, and Macs that are not well.
+
+Whatever arrives, the relay stays sound: a refused message changes nothing but
+the time, and building the relay again from its records gives the same relay.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import random
+from typing import Any
+
+import pytest
+
+from cortex.link import wire
+from cortex.link.chain import NO_ENTRY, Entry
+from cortex.link.envelope import Identity, canonical, encode
+from cortex.link.node import found
+from cortex.link.relay import FLOOR_MS, Relay, fingerprint, greeting
+from cortex.link.stamps import MAX_AHEAD_MS, Stamp
+
+SPACE = "5" * 32
+PURSE = "c" * 32
+START = 1_900_000_000_000
+BOOK, STUDIO = Identity.create(), Identity.create()
+
+
+def statement(by: Identity, number: int, previous: str, **content: Any) -> dict[str, Any]:
+    body = {"n": number, "prev": previous, "by": by.mac, **content}
+    return {**body, "sig": encode(by.sign("roster", canonical(body)))}
+
+
+FOUNDED = found(BOOK)
+JOINED = statement(BOOK, 2, fingerprint(FOUNDED), adds=STUDIO.card().to_json())
+
+
+class Host:
+    """Keeps what the relay says to keep, and compares it with its memory."""
+
+    def __init__(self, *roster: dict[str, Any]) -> None:
+        self.disk: dict[str, Any] = {f"roster/{n:04d}": s for n, s in enumerate(roster, start=1)}
+        self.nonces = iter(range(1, 1_000_000))
+        self.relay = Relay(SPACE, copy.deepcopy(self.disk), nonce=self.nonce)
+        self.now = START
+
+    def nonce(self) -> str:
+        return f"{next(self.nonces):032x}"
+
+    def connect(self, line: str) -> dict[str, Any]:
+        return self.relay.connect(line, "relay").send[0][1]
+
+    def say(self, line: str, message: Any, *, after: int = 1) -> list[dict[str, Any]]:
+        """Send a message; return what comes back on the same line."""
+
+        self.now += after
+        outcome = self.relay.receive(line, message, self.now)
+        for key, value in outcome.keep.items():
+            if value is None:
+                self.disk.pop(key, None)
+            else:
+                self.disk[key] = copy.deepcopy(value)
+            key.encode()
+        for _, letter in outcome.send:
+            wire.unpack(wire.pack(letter))
+        self.closed = list(outcome.close)
+        self.told = [(to, letter["op"]) for to, letter in outcome.send]
+        self.compare()
+        return [letter for to, letter in outcome.send if to == line]
+
+    def compare(self) -> None:
+        again = Relay(SPACE, copy.deepcopy(self.disk))
+        for name in ("_latest", "_roster", "_cards", "_tips", "_base", "_covers", "_have",
+                     "_seen", "_floor", "_head", "_shares", "_limits"):
+            assert getattr(self.relay, name) == getattr(again, name), f"{name} differs"
+
+    def hello(self, line: str, who: Identity, **more: Any) -> list[dict[str, Any]]:
+        asked = self.connect(line)
+        proof = who.sign("hello", greeting(SPACE, asked["nonce"], asked["audience"]))
+        letter = {"op": "hello", "mac": who.mac, "proof": encode(proof), "token": 0, **more}
+        return self.say(line, {key: value for key, value in letter.items() if value is not ...})
+
+
+@pytest.fixture
+def host() -> Host:
+    host = Host(FOUNDED, JOINED)
+    assert host.hello("book", BOOK)[0]["op"] == "welcome"
+    assert host.hello("studio", STUDIO)[0]["op"] == "welcome"
+    return host
+
+
+def share(host: Host, line: str, *, want: int, limit: int = 6, n: int = 1, **more: Any) -> dict[str, Any]:
+    letter = {
+        "op": "share", "purse": PURSE, "window_ms": 3_600_000, "hold_ms": 60_000, "want": want,
+        "limit": limit, "since": [START, 0, BOOK.mac], "used": [], "n": n, **more,
+    }
+    return host.say(line, letter)[-1]
+
+
+def entry(who: Identity, seq: int = 1, previous: str = NO_ENTRY, **more: Any) -> dict[str, Any]:
+    made = Entry(SPACE, who.mac, seq, previous, Stamp(START, 0, who.mac), 1, b"x" * 64, **more)
+    return made.signed_by(who).to_json()
+
+
+# -- at the door ------------------------------------------------------------
+
+
+@pytest.mark.parametrize("token", [..., "1", -1, 1 << 53])
+def test_a_proof_without_a_sound_token_lets_nobody_in(host: Host, token: Any) -> None:
+    assert host.hello("again", BOOK, token=token)[0]["why"] == "malformed"
+    assert host.closed == ["again"]
+    # The connection that was there before is still the one that counts.
+    assert host.say("book", {"op": "floor", "idle_ms": 0, "n": 1})[0]["holder"] == BOOK.mac
+
+
+def test_a_new_connection_replaces_the_old_one_of_the_same_mac(host: Host) -> None:
+    assert host.hello("again", BOOK)[0]["op"] == "welcome"
+    assert host.closed == ["book"]
+    assert host.say("book", {"op": "floor", "idle_ms": 0, "n": 1}) == []
+
+
+def test_founding_happens_once() -> None:
+    host = Host()
+    for line, expected in (("one", "welcome"), ("two", "welcome")):
+        asked = host.connect(line)
+        proof = BOOK.sign("hello", greeting(SPACE, asked["nonce"], asked["audience"]))
+        letter = {"op": "found", "statement": FOUNDED, "proof": encode(proof), "token": 0}
+        assert host.say(line, letter)[0]["op"] == expected
+    asked = host.connect("stranger")
+    proof = STUDIO.sign("hello", greeting(SPACE, asked["nonce"], asked["audience"]))
+    letter = {"op": "found", "statement": found(STUDIO), "proof": encode(proof), "token": 0}
+    assert host.say("stranger", letter)[0]["why"] == "taken"
+
+
+def test_a_proof_works_once_and_here_only(host: Host) -> None:
+    first = host.connect("spy")
+    proof = encode(BOOK.sign("hello", greeting(SPACE, first["nonce"], "another relay")))
+    letter = {"op": "hello", "mac": BOOK.mac, "proof": proof, "token": 0}
+    assert host.say("spy", letter)[0]["why"] == "not proven"
+    proof = encode(BOOK.sign("hello", greeting(SPACE, first["nonce"], "relay")))
+    host.connect("spy")
+    assert host.say("spy", {**letter, "proof": proof})[0]["why"] == "not proven"
+
+
+@pytest.mark.parametrize("mac", [5, True, None, [1, "a"], {"a": 1}, "short", "G" * 32])
+def test_a_card_has_a_proper_name(host: Host, mac: Any) -> None:
+    card = {**Identity.create().card().to_json(), "mac": mac}
+    added = statement(BOOK, 3, fingerprint(JOINED), adds=card)
+    assert host.say("book", {"op": "roster", "statement": added})[0]["why"] == "malformed"
+
+
+def test_true_is_not_the_first_statement() -> None:
+    host = Host()
+    asked = host.connect("one")
+    proof = BOOK.sign("hello", greeting(SPACE, asked["nonce"], asked["audience"]))
+    odd = statement(BOOK, True, NO_ENTRY, adds=BOOK.card().to_json())
+    letter = {"op": "found", "statement": odd, "proof": encode(proof), "token": 0}
+    assert host.say("one", letter)[0]["why"] == "malformed"
+
+
+# -- the logs ---------------------------------------------------------------
+
+
+def test_only_what_was_signed_is_passed_on(host: Host) -> None:
+    honest = entry(BOOK)
+    padded = {**honest, "extra": "z" * 100}
+    assert host.say("book", {"op": "append", "entry": padded})[0]["why"] == "malformed"
+    assert host.say("book", {"op": "append", "entry": honest})[0]["op"] == "kept"
+    assert ("studio", "entries") in host.told
+
+
+def test_a_mac_writes_its_own_log_in_order(host: Host) -> None:
+    assert host.say("studio", {"op": "append", "entry": entry(BOOK)})[0]["why"] == "not yours"
+    refused = host.say("book", {"op": "append", "entry": entry(BOOK, 2)})[0]
+    assert (refused["why"], refused["tip"]) == ("out of turn", [0, NO_ENTRY])
+    crowded = entry(BOOK, covers={f"{n:032x}": 0 for n in range(65)})
+    assert host.say("book", {"op": "append", "entry": crowded})[0]["why"] == "malformed"
+
+
+# -- the floor --------------------------------------------------------------
+
+
+def test_the_highest_token_still_has_a_next_one(host: Host) -> None:
+    host.hello("again", BOOK, token=1 << 52)
+    granted = host.say("again", {"op": "floor", "idle_ms": 0, "n": 1}, after=FLOOR_MS + 1)[0]
+    assert granted["holder"] == BOOK.mac and granted["token"] == (1 << 52) + 1
+
+
+# -- shares -----------------------------------------------------------------
+
+
+def test_shares_never_add_up_to_more_than_the_whole(host: Host) -> None:
+    assert share(host, "book", want=6)["units"] == 6
+    assert share(host, "studio", want=6)["units"] == 0
+
+
+@pytest.mark.parametrize("purse", ["p/q", "\ud800", "", "C" * 32, 5])
+def test_a_purse_has_a_proper_name(host: Host, purse: Any) -> None:
+    assert share(host, "book", want=1, purse=purse)["why"] == "malformed"
+
+
+def test_a_limit_from_the_future_does_not_outlive_the_wrong_clock(host: Host) -> None:
+    far = [START + 365 * 86_400_000, 0, BOOK.mac]
+    assert share(host, "book", want=9, limit=1, since=far)["units"] == 1
+    later = [START + MAX_AHEAD_MS // 2, 0, STUDIO.mac]
+    assert share(host, "studio", want=9, limit=9, since=later)["units"] == 8
+
+
+# -- nonsense ---------------------------------------------------------------
+
+ODD: list[Any] = [
+    None, True, -1, 0, 1, 1 << 53, 1.5, "", "x", "é", "\ud800", "0" * 32, "0" * 64, [], {}, [[]],
+    {"__proto__": 1}, "a" * 200,
+]
+
+
+def test_nonsense_is_refused_and_leaves_nothing_behind(host: Host) -> None:
+    rng = random.Random(7)
+    good: list[dict[str, Any]] = [
+        {"op": "append", "entry": entry(BOOK)},
+        {"op": "fetch", "after": {BOOK.mac: 0}},
+        {"op": "read", "upto": {BOOK.mac: 0}},
+        {"op": "floor", "idle_ms": 0, "n": 1},
+        {"op": "yield", "token": 0},
+        {"op": "head", "mac": BOOK.mac, "token": 0, "epoch": 1, "box": "aa"},
+        {
+            "op": "share", "purse": PURSE, "window_ms": 1000, "hold_ms": 1000, "want": 1,
+            "limit": 6, "since": [START, 0, BOOK.mac], "used": [[1, 5]], "n": 1,
+        },
+        {"op": "roster", "statement": JOINED},
+        {"op": "hello", "mac": BOOK.mac, "proof": "aa", "token": 0},
+        {"op": "nothing like it"},
+    ]
+    for turn in range(1_500):
+        letter = json.loads(json.dumps(rng.choice(good)))
+        for _ in range(rng.randrange(1, 3)):
+            _spoil(letter, rng)
+        host.say(rng.choice(["book", "studio"]), letter)
+        if turn % 50 == 0:
+            host.hello("book", BOOK)
+            host.hello("studio", STUDIO)
+    for whole in ODD:
+        host.say("book", whole)
+
+
+def _spoil(letter: Any, rng: random.Random) -> None:
+    """Put something odd in some place, at any depth."""
+
+    while isinstance(letter, dict | list) and letter:
+        key = rng.choice(list(letter)) if isinstance(letter, dict) else rng.randrange(len(letter))
+        if isinstance(letter[key], dict | list) and letter[key] and rng.random() < 0.6:
+            letter = letter[key]
+            continue
+        if isinstance(letter, dict) and rng.random() < 0.2:
+            del letter[key]
+        else:
+            letter[key] = copy.deepcopy(rng.choice(ODD))
+        return

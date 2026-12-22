@@ -23,6 +23,7 @@ from cortex.link.shared import Pause, Shared, Written
 from cortex.link.stamps import ClockTooFarAhead, Stamp
 
 NOW = 1_900_000_000_000
+SPACE = "5" * 32
 
 
 @pytest.fixture
@@ -30,7 +31,7 @@ def pair() -> tuple[Replica, Replica]:
     book, studio = Identity.create(), Identity.create()
     cards = {book.mac: book.card(), studio.mac: studio.card()}
     keys = Keyring.create()
-    return Replica("space", book, keys, cards), Replica("space", studio, keys, cards)
+    return Replica(SPACE, book, keys, cards), Replica(SPACE, studio, keys, cards)
 
 
 def write(replica: Replica, change: Shared, wall: int = NOW) -> Entry:
@@ -99,7 +100,7 @@ def test_one_mac_cannot_speak_for_another(pair: tuple[Replica, Replica]) -> None
 
 def test_two_entries_for_one_place_are_a_fork(pair: tuple[Replica, Replica]) -> None:
     book, studio = pair
-    copy = Replica("space", book.identity, book.keyring, book.cards)
+    copy = Replica(SPACE, book.identity, book.keyring, book.cards)
     ours, theirs = write(book, pause("a")), write(copy, pause("b"))
     news = studio.read(ours, NOW)
     assert news is not None
@@ -131,7 +132,7 @@ def test_a_checkpoint_replaces_what_came_before(pair: tuple[Replica, Replica]) -
 
 def test_a_relay_that_tells_two_stories_is_found_out(pair: tuple[Replica, Replica]) -> None:
     book, studio = pair
-    other = Replica("space", book.identity, book.keyring, book.cards)
+    other = Replica(SPACE, book.identity, book.keyring, book.cards)
     told_here, told_there = write(book, pause("a")), write(other, pause("b"))
     assert told_here.digest != told_there.digest
     news = studio.read(told_there, NOW)

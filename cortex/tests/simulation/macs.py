@@ -24,6 +24,7 @@ from cortex.link.relay import Relay, follow_roster
 from cortex.link.shared import DAY_MS, HOUR_MS, INTERRUPTIONS, MONEY, Pause, Shared, Written
 
 RELAY = "relay"
+SPACE = "5" * 32
 HANG_UP = "(hangs up)"
 AUDIENCE = "relay.example"
 EPOCH = 1_900_000_000_000
@@ -120,7 +121,7 @@ class LinkStory:
         keys = _KEYS
         roster = [found(first)]
         founder = Node(
-            space="space", audience=AUDIENCE, identity=first, keyring=keys,
+            space=SPACE, audience=AUDIENCE, identity=first, keyring=keys,
             kept={"roster": roster}, now=Instant(EPOCH, 0), limits=LIMITS,
         )
         for name in self.names[1:]:
@@ -143,7 +144,7 @@ class LinkStory:
 
         mac = self.macs[name]
         mac.node = Node(
-            space="space", audience=AUDIENCE, identity=mac.identity, keyring=self.keys,
+            space=SPACE, audience=AUDIENCE, identity=mac.identity, keyring=self.keys,
             kept=copy.deepcopy(mac.disk), now=self._instant(name), limits=LIMITS,
             alone=self.alone[name], request_ceiling=REQUEST_CEILING,
         )
@@ -153,7 +154,7 @@ class LinkStory:
 
     def _wake_relay(self, *, unwatched: bool = True) -> Relay:
         relay = Relay(
-            "space", copy.deepcopy(self.relay_disk), unwatched=unwatched,
+            SPACE, copy.deepcopy(self.relay_disk), unwatched=unwatched,
             nonce=lambda: f"nonce{next(self.nonces)}",
         )
         if self.short_logs:
@@ -635,7 +636,7 @@ def _identity(name: str) -> Identity:
     import hashlib
 
     seed = hashlib.sha256(name.encode()).digest()
-    return Identity(name + "-" + seed.hex()[:8], seed, hashlib.sha256(seed).digest())
+    return Identity(seed.hex()[:32], seed, hashlib.sha256(seed).digest())
 
 
 _KEYS = Keyring({1: bytes(range(32))})

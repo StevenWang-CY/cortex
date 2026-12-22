@@ -29,8 +29,11 @@ from cortex.link.envelope import (
 )
 from cortex.link.shared import Shared
 from cortex.link.stamps import HybridClock, Stamp
+from cortex.link.wire import is_id
 
 NO_ENTRY = "0" * 64
+MOST_LOGS = 64
+"""More Macs than anyone will ever have linked, counting those that left."""
 
 
 class OutOfTurn(ValueError):
@@ -113,8 +116,8 @@ class Entry:
                 raise ValueError("unknown entry version")
             covers = value.get("covers")
             entry = cls(
-                space=_name(value["space"]),
-                mac=_name(value["mac"]),
+                space=_id(value["space"]),
+                mac=_id(value["mac"]),
                 seq=_count(value["seq"]),
                 previous=_name(value["prev"]),
                 at=Stamp.from_json(value["at"]),
@@ -123,11 +126,18 @@ class Entry:
                 signature=decode(value["sig"]),
                 covers=None
                 if covers is None
-                else {_name(mac): _count(seq) for mac, seq in covers.items()},
+                else {_id(mac): _count(seq) for mac, seq in covers.items()},
             )
         except (KeyError, TypeError, AttributeError) as error:
             raise ValueError("malformed entry") from error
-        if entry.seq < 1 or entry.at.mac != entry.mac or len(entry.previous) != 64:
+        if (
+            entry.seq < 1
+            or entry.at.mac != entry.mac
+            or len(entry.previous) != 64
+            or len(entry.covers or ()) > MOST_LOGS
+            or entry.to_json() != value
+        ):
+            # The last one: something in it is not covered by the signature.
             raise ValueError("malformed entry")
         return entry
 
@@ -271,6 +281,12 @@ class Replica:
 
         self.tips[news.entry.mac] = Tip(news.entry.seq, news.entry.digest)
         self.state = self.state.merge(news.change)
+
+
+def _id(value: Any) -> str:
+    if isinstance(value, str) and is_id(value):
+        return value
+    raise ValueError("malformed name")
 
 
 def _name(value: Any) -> str:

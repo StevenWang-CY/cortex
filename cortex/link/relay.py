@@ -30,7 +30,8 @@ from typing import Any
 
 from cortex.link.chain import NO_ENTRY, Entry
 from cortex.link.envelope import Card, SealBroken, canonical, decode, encode
-from cortex.link.stamps import Stamp
+from cortex.link.stamps import MAX_AHEAD_MS, Stamp
+from cortex.link.wire import is_id
 
 PROTOCOL = 1
 
@@ -55,6 +56,8 @@ MAX_MACS = 8
 MAX_HOLD_MS = 24 * 3_600_000
 MAX_WINDOW_MS = 24 * 3_600_000
 MAX_ENTRY_BYTES = 512 * 1024
+MAX_TOKEN = 1 << 52
+"""Half of what a letter can hold, so that there is always a next one."""
 MAX_HEAD_CHARS = 64 * 1024
 MAX_USED = 64
 PAGE_CHARS = 256 * 1024
@@ -207,16 +210,17 @@ class Relay:
         time = Outcome()
         now = self._time(now, time)
         out = Outcome(keep=dict(time.keep))
-        op = message.get("op") if isinstance(message, dict) else None
+        said = message.get("op") if isinstance(message, dict) else None
+        op = said if isinstance(said, str) and said in _OPS else None
         try:
-            if not isinstance(op, str):
-                raise Refused("malformed")
+            if op is None:
+                raise Refused("unknown")
             if known.mac is None:
                 self._introduce(line, known, message, now, out)
             else:
                 handler = _HANDLERS.get(op)
                 if handler is None:
-                    raise Refused("unknown")
+                    raise Refused("already in")
                 getattr(self, handler)(line, known.mac, message, now, out)
         except Refused as refused:
             out = self._refuse(line, known, time, {"to": op, "why": refused.why, **refused.more})
@@ -236,11 +240,12 @@ class Relay:
         self, line: str, known: _Line, message: Message, now: int, out: Outcome
     ) -> None:
         cards, statement = self._cards, None
+        proof, token = decode(message["proof"]), _count(message["token"], most=MAX_TOKEN)
         if message["op"] == "found":
             statement = message["statement"]
-            if statement.get("n") != 1 or statement.get("prev") != NO_ENTRY:
+            if _count(statement["n"]) != 1 or statement["prev"] != NO_ENTRY:
                 raise Refused("malformed")
-            mac = _word(statement["by"])
+            mac = _id(statement["by"])
             if self._roster[:1] == [statement]:
                 # The founder never heard the first welcome and asks again.
                 statement = None
@@ -250,7 +255,7 @@ class Relay:
                 cards = {}
                 _follow(statement, cards)
         elif message["op"] == "hello":
-            mac = _word(message["mac"])
+            mac = _id(message["mac"])
         else:
             raise Refused("who are you")
         card = cards.get(mac)
@@ -258,7 +263,7 @@ class Relay:
             raise Refused("not linked", roster=self._roster)
         try:
             card.verify(
-                "hello", greeting(self.space, known.nonce, known.audience), decode(message["proof"])
+                "hello", greeting(self.space, known.nonce, known.audience), proof
             )
         except SealBroken as error:
             raise Refused("not proven") from error
@@ -273,7 +278,7 @@ class Relay:
         known.mac = mac
         self._seen[mac] = now
         out.keep[f"seen/{mac}"] = now
-        self._mind_the_token(_count(message["token"]), now, out)
+        self._mind_the_token(token, now, out)
         out.send.append(
             (
                 line,
@@ -491,7 +496,7 @@ class Relay:
         counts, and every request says when its limit was written.
         """
 
-        purse = _word(message["purse"])
+        purse = _id(message["purse"])
         window = _count(message["window_ms"], most=MAX_WINDOW_MS)
         hold = _count(message["hold_ms"], most=MAX_HOLD_MS)
         want, limit, number = (_count(message[k]) for k in ("want", "limit", "n"))
@@ -505,11 +510,16 @@ class Relay:
         if number <= mine["n"]:
             raise Refused("old", purse=purse, n=mine["n"])
         latest = self._limits.get(purse)
-        if latest is None or since > Stamp.from_json(latest[1]):
-            latest = [limit, since.to_json()]
-            self._limits[purse] = latest
-            out.keep[f"limit/{purse}"] = latest
-        whole = int(latest[0])
+        if since.wall_ms > now + MAX_AHEAD_MS:
+            # Written on a Mac whose clock is wrong. It would outrank every
+            # later change until that moment really comes.
+            whole = limit if latest is None else int(latest[0])
+        else:
+            if latest is None or since > Stamp.from_json(latest[1]):
+                latest = [limit, since.to_json()]
+                self._limits[purse] = latest
+                out.keep[f"limit/{purse}"] = latest
+            whole = int(latest[0])
         taken = sum(
             _committed(share, now)
             for name, share in self._shares.items()
@@ -534,7 +544,7 @@ class Relay:
     def _change_roster(self, line: str, mac: str, message: Message, now: int, out: Outcome) -> None:
         statement = message["statement"]
         number = len(self._roster) + 1
-        if statement.get("n") != number or statement.get("by") != mac:
+        if _count(statement["n"]) != number or statement["by"] != mac:
             raise Refused("out of turn", n=number)
         if statement["prev"] != fingerprint(self._roster[-1]):
             raise Refused("out of turn", n=number)
@@ -614,6 +624,9 @@ _HANDLERS = {
 }
 
 
+_OPS = frozenset({"found", "hello", *_HANDLERS})
+
+
 def _committed(share: Mapping[str, Any], now: int) -> int:
     """The most this share can still account for in any window ending now or later."""
 
@@ -639,10 +652,10 @@ def _follow(statement: Mapping[str, Any], cards: dict[str, Card]) -> None:
     """Apply one signed statement about who belongs, or refuse it."""
 
     body = {key: value for key, value in statement.items() if key != "sig"}
-    by = _word(statement["by"])
+    by = _id(statement["by"])
     adds, removes = statement.get("adds"), statement.get("removes")
     author = cards.get(by)
-    if statement["n"] == 1:
+    if _count(statement["n"]) == 1:
         author = Card.from_json(adds) if isinstance(adds, dict) else None
         if author is None or author.mac != by or removes is not None:
             raise Refused("malformed")
@@ -685,6 +698,12 @@ def _word(value: Any, *, most: int = 128) -> str:
     return value
 
 
+def _id(value: Any) -> str:
+    if isinstance(value, str) and is_id(value):
+        return value
+    raise Refused("malformed")
+
+
 def _count(value: Any, *, most: int = (1 << 53) - 1) -> int:
     if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= most:
         return value
@@ -694,7 +713,7 @@ def _count(value: Any, *, most: int = (1 << 53) - 1) -> int:
 def _places(value: Any) -> dict[str, int]:
     if not isinstance(value, dict) or len(value) > 64:
         raise Refused("malformed")
-    return {_word(mac): _count(seq) for mac, seq in value.items()}
+    return {_id(mac): _count(seq) for mac, seq in value.items()}
 
 
 __all__ = [

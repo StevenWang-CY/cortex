@@ -17,7 +17,12 @@ MAX_FRAME_CHARS = 1024 * 1024
 MAX_WHOLE = (1 << 53) - 1
 """The largest whole number JavaScript holds exactly. There are no fractions."""
 
+MAX_DEPTH = 16
+"""No letter nests deeper than half of this. How deep a parser can go differs
+between languages and even between versions of one, so it is not left to them."""
+
 _ID = re.compile(r"[0-9a-f]{32}", re.ASCII)
+_BRACKETS = re.compile(r'"(?:[^"\\]|\\.)*+"|[\[{]|[\]}]')
 
 
 class Malformed(ValueError):
@@ -31,17 +36,33 @@ def pack(message: dict[str, Any]) -> str:
 def unpack(text: str) -> dict[str, Any]:
     if len(text) > MAX_FRAME_CHARS or not text.isascii():
         raise Malformed("too long, or not plain")
+    if _depth(text) > MAX_DEPTH:
+        raise Malformed("too deeply nested")
     try:
         message = json.loads(
             text, parse_int=_whole, parse_float=_refuse, parse_constant=_refuse
         )
     except Malformed:
         raise
-    except (ValueError, RecursionError) as error:
+    except ValueError as error:
         raise Malformed("not JSON") from error
     if not isinstance(message, dict) or pack(message) != text:
         raise Malformed("not in the one agreed form")
     return message
+
+
+def _depth(text: str) -> int:
+    """How deeply brackets nest, not counting any inside strings."""
+
+    depth = deepest = 0
+    for found in _BRACKETS.finditer(text):
+        bracket = found.group()
+        if bracket in "[{":
+            depth += 1
+            deepest = max(deepest, depth)
+        elif bracket in "]}":
+            depth -= 1
+    return deepest
 
 
 def _whole(digits: str) -> int:

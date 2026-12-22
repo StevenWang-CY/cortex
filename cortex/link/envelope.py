@@ -44,6 +44,8 @@ from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
+from cortex.link.wire import is_id
+
 _LABEL = b"cortex-link/v1/"
 _NONCE = 12
 _SMALLEST_PAD = 256
@@ -232,10 +234,10 @@ class Card:
 
     @classmethod
     def from_json(cls, value: Mapping[str, Any]) -> Card:
-        card = cls(str(value["mac"]), decode(value["signing"]), decode(value["agreeing"]))
-        if len(card.signing) != 32 or len(card.agreeing) != 32 or not card.mac:
+        mac, signing, agreeing = value["mac"], decode(value["signing"]), decode(value["agreeing"])
+        if not is_id(mac) or len(signing) != 32 or len(agreeing) != 32:
             raise SealBroken("malformed card")
-        return card
+        return cls(mac, signing, agreeing)
 
 
 def _to_sign(purpose: str, content: bytes) -> bytes:

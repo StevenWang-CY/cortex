@@ -83,7 +83,8 @@ def test_a_meeting_place_is_small_and_short() -> None:
     [
         '{"b":1,"a":2}', '{"a": 1}', '{"a":1.0}', '{"a":1,"a":1}', '{"a":"\\ud800"}x', "[]",
         '{"a":"é"}', '{"a":NaN}', "", "{", '{"a":1e3}', "[" * 100_000,
-        '{"a":1.5}', '{"a":9007199254740992}', '{"a":-0}',
+        '{"a":1.5}', '{"a":9007199254740992}', '{"a":-0}', '{"a":' + "[" * 16 + "]" * 16 + "}",
+        '{"a":' + "[" * 993 + "]" * 993 + "}",
     ],
 )
 def test_only_one_way_to_write_a_letter(text: str) -> None:
@@ -92,7 +93,7 @@ def test_only_one_way_to_write_a_letter(text: str) -> None:
 
 
 def test_letters_survive_the_journey() -> None:
-    message = {"op": "x", "n": [1, None, True, "é \U0001f600"], "deep": {"b": 1, "a": {}}}
+    message = {"op": "x", "n": [1, None, True, "é \U0001f600 [[{{"], "deep": {"b": 1, "a": {}}}
     assert unpack(pack(message)) == message
     assert json.loads(pack(message)) == message
     assert is_id("0" * 32) and not is_id("0" * 31 + "O") and not is_id("0" * 32 + "\n")

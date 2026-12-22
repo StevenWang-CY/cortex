@@ -6,10 +6,10 @@ allowance of interruptions, through a relay that cannot read any of it.
 The modules are layered, and each may import only the ones above it:
 
 ``stamps``    time that several machines can agree on
+``wire``      how a letter to or from the relay is written
 ``shared``    what the Macs agree on, as state that merges in any order
 ``envelope``  keys, sealing and signing
 ``chain``     one append-only log per Mac, and the replica of all of them
-``wire``      how a letter to or from the relay is written
 ``relay``     the relay, as one pure state machine
 ``floor``     which Mac speaks: the holder's side of the lease
 ``purse``     limits that hold on all Macs together, even out of touch
