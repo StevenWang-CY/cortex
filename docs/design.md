@@ -1,0 +1,146 @@
+# How Cortex looks, speaks and moves
+
+This page is the reference for every surface: the desktop app, the browser
+extension, the VS Code panel and the website. The values live in
+[`design.yaml`](../cortex/libs/design/design.yaml); this page says what they are
+for.
+
+## The one picture
+
+In 1885 Étienne-Jules Marey printed the trains between Paris and Lyon as lines:
+hours run across, stations lie below one another, a train is a stroke. In 1978
+Leslie Lamport drew processes the same way to explain what "happened before"
+can mean when there is no common clock.
+
+Cortex watches one person move between several computers. So a day is a
+timetable: **one ruled line for each Mac, one stroke for the person.** Where
+they change Macs, the stroke leans over to the other line. A ring marks a moment
+when Cortex spoke. A band of yellow highlighter stands at now.
+
+Everything else on the page is typography and space.
+
+## Rules
+
+1. **Lines and space, not boxes.** A list is separated by hairlines. Only
+   something that floats over another application's window has a background and
+   a shadow of its own, and then it is one sheet, never a box in a box.
+2. **Two inks.** `ink` for the person: their stroke, their goal, titles, the main
+   button. `ink-2` and `ink-3` for what surrounds it. There are no colours for
+   good, bad, calm or strained. Cortex says such things in words or not at all.
+3. **One highlight per view.** Yellow means *now*, *here*, or *you can still take
+   this back*. When a suggestion can be undone, the marker on the timetable is
+   not in the same view. Selection in a menu is shown by ink and weight.
+4. **One main button per view**, filled with ink, and its label names the effect:
+   "Do both", "Pause", "Start Cortex". Everything else is plain text that can
+   be pressed.
+5. **The first line is the answer.** The goal in the person's own words, or a
+   short sentence. Never a slogan, a greeting or the name of the page.
+6. **Nothing asks for attention.** No badges, no dots that pulse, no counters.
+   No surface takes the keyboard when it appears.
+7. **Words carry the state, drawings repeat it.** Every drawing has the same
+   content as a sentence for those who listen. Colour is never the only sign.
+8. **Unknown is said.** A missing value is not drawn as zero, and a guess is not
+   drawn as a fact. "Cortex can't tell if it worked" is a complete sentence.
+
+## Type
+
+*Ysabeau Office* speaks: goals, sentences, names, times. The system face works:
+buttons, labels, fields, explanations. Menlo appears only where a machine's own
+text is quoted.
+
+Ysabeau has a small x-height, so 16 px of it stand beside 13 px of the system
+face. Its figures are lining and all of one width, which keeps a running time
+from shaking. There are eight roles and no others: `lead`, `title`, `head`,
+`row`, `label`, `hour`, `body`, `small` (and `press` for buttons). Headlines on a
+full page scale with the window up to 84 px. Nothing is set in capitals, nothing
+is letter-spaced, and italics are not used.
+
+Chinese and Japanese come from the system's own face at a matching weight.
+
+## The timetable
+
+[`geometry.ts`](../cortex/apps/shared/src/ui/geometry.ts) and
+[`timetable.py`](../cortex/libs/design/timetable.py) calculate the same points,
+held together by [`contracts/timetable.json`](../contracts/timetable.json).
+
+- A change of Macs within 45 minutes is one movement and leans; the longer it
+  took, the flatter the lean. After that it was a break, and the line is broken.
+- A Mac's line runs from edge to edge of the page. Hours keep a margin.
+- A Mac's name stands under its line, at the end where nothing crosses it.
+- **Paused:** the marker parts into two bars, as on a pause key, and the mark of
+  the app does the same. Resuming closes them again.
+- Four sizes: `page`, `window`, `popup`, `small`. In `small`, one of many beside
+  each other, only the lines remain.
+
+## Motion
+
+Things move along the lines or not at all.
+
+- **Draw** (900 ms): the day's stroke draws itself from left to right, once a
+  day, on the first look.
+- **Settle** (240 ms): a stop on a suggestion fills when its change is really
+  there, one after the other, and empties in the opposite order when it is taken
+  back. The card itself comes in along a horizontal line, 24 px, and fades.
+- **Leave** (140 ms): faster than arriving, and without a curve.
+- Only position and opacity change. Nothing scales, bounces, blurs or loops. At
+  rest every surface draws zero frames.
+- With *Reduce Motion*, everything is simply there.
+
+The breathing screen is one line that rises and falls; a dot runs along it. Only
+the dot is redrawn.
+
+## Words
+
+Short, exact, present tense. Cortex talks about work and time, never about the
+person's condition.
+
+| Say | Not |
+| --- | --- |
+| suggestion | intervention, nudge, prompt |
+| Undo | restore workspace, revert |
+| Pause, Resume | quiet mode, snooze, disable sensing |
+| Stay on this | focus protection, distraction blocking |
+| Browser and editor | extensions, bridge, connections |
+| Claude | LLM backend, provider, planner |
+| Your Macs | devices, peers, nodes |
+| Diagnostics | advanced |
+| "Working since 13:58." | "Focus state: FLOW" |
+| "The same error, nine times in ten minutes." | "You seem overwhelmed." |
+| "Cortex isn't running on this Mac." | "Daemon offline" |
+| "Mac Studio, away since 14:02" | "Peer disconnected" |
+| "Nothing changed. VS Code was closed." | "Operation failed" |
+
+- Numbers in sentences are spelled out ("one hour twenty"); in columns they are
+  figures ("1 h 20").
+- An address or a file is always shown by its real name beside whatever the
+  suggestion calls it: "Open str.split in the Python docs", *docs.python.org*.
+- Say what will happen before the button, and what did happen after it.
+- An error says what happened, what it means for the person's work, and what to
+  press. No codes; those are in Diagnostics.
+
+The daemon writes these sentences once, for all surfaces, in
+[`cortex/services/presentation`](../cortex/services/presentation/). A surface
+does not compose text about state.
+
+## Layout of the desktop app
+
+One window, three places: **Today**, **Days**, **Settings**. The window is 400 px
+wide for Today and grows for the other two. The suggestion card and the
+breathing screen are separate because they stand over other people's windows.
+
+Settings apply at once. Each group is one page with its own first line; the pages
+are listed at the left in the order in which people look for them: General,
+Interruptions, Your Macs, Browser and editor, Camera, Claude, Privacy,
+Diagnostics.
+
+First run is a line with stops, one question on each: what it does, keyboard and
+mouse, camera, Claude, browser and editor, another Mac. Every stop can be passed.
+
+## Checked automatically
+
+- Contrast of every pair of roles in both palettes (text 4.5:1, lines that carry
+  meaning 3:1).
+- One highlight and one main button per view, in every state of the gallery.
+- Nothing clipped, in every state, with long and with Chinese text.
+- No frames, no paints and at most one timer a minute at rest.
+- Colours, sizes and durations only from the tokens.
