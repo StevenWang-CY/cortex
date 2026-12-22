@@ -68,8 +68,8 @@ codegen-check: ## Drift gate — fails if cortex_schemas.d.ts is stale
 config-sync: ## Regenerate the configuration reference and safe .env template
 	$(PY) -m cortex.scripts.sync_config_docs --apply
 
-pictures: ## Record the protocol again and draw it (docs/pictures)
-	$(PY) -m cortex.scripts.draw_protocol
+pictures: ## Make the pictures in docs/pictures again
+	$(PY) -m cortex.scripts.pictures
 
 site: ## Build the website into dist/site
 	$(PY) -m cortex.scripts.build_site

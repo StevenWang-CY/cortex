@@ -18,18 +18,16 @@ import json
 import re
 import shutil
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from html import escape
 from pathlib import Path
-from typing import Any
 
-import yaml
-
-from cortex.libs.design.timetable import Frame, lay_out
-from cortex.libs.schemas.views import PickUp, Timetable
+from cortex.libs.design.timetable import Frame
+from cortex.libs.schemas.views import PickUp
 from cortex.scripts.generate_view_contracts import BOOK, CALENDAR, ORDINARY, PAST, STUDIO, at, stays
-from cortex.scripts.sync_design import SOURCE, hex_colour
+from cortex.scripts.pictures.day import drawing
+from cortex.scripts.pictures.ink import inks
 from cortex.services.presentation.day import compose_day
 from cortex.services.presentation.words import duration, number, sentence
 from cortex.tests.simulation.mistakes import FOUND_BY_A_SCENE, FOUND_BY_LUCK
@@ -114,29 +112,13 @@ def recording(name: str, plate: str, *, away: bool, alt: str) -> str:
     )
 
 
-def timetable(table: Timetable) -> str:
-    """The same drawing as ``timetable.tsx`` at the size of a page."""
-
+def day_lying_down() -> str:
+    table = compose_day(DAY, CALENDAR, rev=1).table
     frame = Frame(width=1440, top=62, gap=92, left=56, right=56)
-    drawing = lay_out(table, frame)
-    height = frame.top + frame.gap * (len(drawing.lanes) - 1) + 44
-    hours = "".join(f"M{x:g} 24V{height - 8:g}" for x, _ in drawing.ticks)
-    labels = "".join(
-        f'<text x="{x:g}" y="13" text-anchor="middle">{escape(label)}</text>' for x, label in drawing.ticks
-    )
-    lanes = "".join(f"M0 {y:g}H{frame.width:g}" for y in drawing.lanes)
-    path = "".join("M" + "L".join(f"{x:g} {y:g}" for x, y in line) for line in drawing.lines)
-    names = "".join(
-        f'<text class="name" x="{frame.width - frame.right:g}" y="{y + 22:g}" text-anchor="end">{escape(lane.label)}</text>'
-        for y, lane in zip(drawing.lanes, table.lanes, strict=True)
-    )
-    rings = "".join(
-        f'<circle class="spoke" cx="{x:g}" cy="{y - 25:g}" r="5" stroke-width="2.1"/>' for x, y in drawing.marks
-    )
+    height, parts = drawing(table.model_copy(update={"now": None}), frame)
     return (
-        f'<svg class="day page" role="img" aria-label="{escape(table.spoken)}" viewBox="0 0 {frame.width:g} {height:g}">'
-        f'<path class="hour" d="{hours}"/>{labels}<path class="lane" d="{lanes}"/>{names}'
-        f'<path class="stay" d="{path}" stroke-width="8"/>{rings}</svg>'
+        f'<svg class="day page" role="img" aria-label="{escape(table.spoken)}"'
+        f' viewBox="0 0 {frame.width:g} {height:g}">{parts}</svg>'
     )
 
 
@@ -152,16 +134,14 @@ def mistakes() -> str:
 
 
 def page() -> str:
-    palette = yaml.safe_load(SOURCE.read_text())["palette"]
-    day = compose_day(DAY, CALENDAR, rev=1)
     fill: dict[str, Callable[[], str]] = {
-        "paper": lambda: hex_colour(palette["day"]["paper"]),
-        "paper_dark": lambda: hex_colour(palette["night"]["paper"]),
+        "paper": lambda: inks()["day"]["paper"],
+        "paper_dark": lambda: inks()["night"]["paper"],
         "repository": lambda: REPOSITORY,
         "mark": lambda: MARK,
         "rows": rows,
         "slip": slip,
-        "day": lambda: timetable(day.table),
+        "day": day_lying_down,
         "count": lambda: sentence(number(len(FOUND_BY_LUCK) + len(FOUND_BY_A_SCENE))).rstrip("."),
         "mistakes": mistakes,
         "worked": lambda: sentence(duration(_worked())).rstrip("."),
@@ -191,13 +171,14 @@ def style() -> str:
     return read(SITE / "site.css").replace("./fonts/voice.woff2", "voice.woff2")
 
 
-def mark_file(colours: Mapping[str, Any]) -> str:
-    ink, night = hex_colour(colours["day"]["ink"]), hex_colour(colours["night"]["ink"])
+def mark_file() -> str:
+    by_day, by_night = inks()["day"]["ink"], inks()["night"]["ink"]
     return MARK.replace(
         "<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ', 1
     ).replace(
         'aria-hidden="true" fill="none" stroke="currentColor">',
-        f'fill="none"><style>path{{stroke:{ink}}}@media(prefers-color-scheme:dark){{path{{stroke:{night}}}}}</style>',
+        f'fill="none"><style>path{{stroke:{by_day}}}'
+        f"@media(prefers-color-scheme:dark){{path{{stroke:{by_night}}}}}</style>",
     )
 
 
@@ -210,7 +191,7 @@ def build(out: Path) -> None:
     shutil.copy(SITE / "site.js", out / "site.js")
     shutil.copy(KIT / "fonts" / "voice.woff2", out / "voice.woff2")
     shutil.copy(KIT / "fonts" / "OFL.txt", out / "OFL.txt")
-    (out / "mark.svg").write_text(mark_file(yaml.safe_load(SOURCE.read_text())["palette"]))
+    (out / "mark.svg").write_text(mark_file())
     for name in ("lid", "lid-dark", "lid-mistake", "lid-mistake-dark"):
         shutil.copy(PICTURES / f"{name}.svg", out / "pictures" / f"{name}.svg")
 

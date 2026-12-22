@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from cortex.scripts.draw_protocol import SCENES, is_current, outputs, the_lid
+from cortex.scripts.pictures.__main__ import outputs
+from cortex.scripts.pictures.ink import is_current
+from cortex.scripts.pictures.protocol import SCENES, the_lid
 
 
 def test_the_pictures_are_up_to_date() -> None:
     stale = [path.name for path, text in outputs().items() if not is_current(path, text)]
-    assert not stale, "run python -m cortex.scripts.draw_protocol and look at the difference"
+    assert not stale, "run python -m cortex.scripts.pictures and look at the difference"
 
 
 def test_only_a_mistake_has_a_highlight() -> None:

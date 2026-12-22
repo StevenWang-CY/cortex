@@ -90,7 +90,7 @@ once more. Connected, it notices, and counts everything as used.
 
 ## Two of them, drawn
 
-These are recordings, not drawings: `python -m cortex.scripts.draw_protocol` runs
+These are recordings, not drawings: `python -m cortex.scripts.pictures` runs
 the real code and writes down what happens. Time runs across, a slanted stroke is
 a letter on its way. In the upper picture of each pair a mistake was planted.
 

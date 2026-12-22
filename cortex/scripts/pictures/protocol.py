@@ -1,9 +1,4 @@
-"""Draw what linked Macs do, from recordings of the real code.
-
-Usage::
-
-    python -m cortex.scripts.draw_protocol           # write docs/pictures
-    python -m cortex.scripts.draw_protocol --check   # fail if a picture is out of date
+"""What linked Macs do, recorded from the real code and drawn.
 
 A picture is a timetable: time runs across, every machine is a line, every letter
 a stroke from one line to another. Nothing in it is drawn by hand. ``Node`` and
@@ -14,33 +9,19 @@ is the same scene with that mistake planted in the code.
 
 from __future__ import annotations
 
-import argparse
-import base64
-import functools
-import io
-import logging
-import re
-import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from html import escape
-from pathlib import Path
 from typing import Any
-
-import yaml
 
 from cortex.link.floor import MARGIN as SAFETY
 from cortex.link.relay import FLOOR_MS
 from cortex.link.shared import Pause, Shared, Written
-from cortex.scripts.sync_design import SOURCE, hex_colour
+from cortex.scripts.pictures.ink import SUFFIX, inks, letters
 from cortex.tests.simulation import mistakes
 from cortex.tests.simulation.calm import Calm
 from cortex.tests.simulation.macs import EPOCH
-
-ROOT = Path(__file__).resolve().parents[2]
-PICTURES = ROOT / "docs" / "pictures"
-FONT = ROOT / "cortex" / "assets" / "fonts" / "YsabeauOffice[wght].ttf"
 
 LETTER_MS = 3_000
 STEP_MS = 250
@@ -408,13 +389,12 @@ def draw(picture: Picture, colours: Mapping[str, str], on_mark: Mapping[str, str
             f'<g class="lit" clip-path="url(#band)">{drawn}'
             f"{word(lanes[-1], across((begins + ends) / 2), text, middle=True)}</g>"
         )
-    face = f"@font-face{{font-family:Voice;src:url(data:font/woff;base64,{_letters(texts)})}}"
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {height}"'
         f' width="{WIDTH}" height="{height}" role="img" aria-labelledby="title told">'
         f'<title id="title">{escape(picture.title)}</title>'
         f'<desc id="told">{escape(picture.told)}</desc>'
-        f"<style>{face}{style}</style>{drawn}</svg>\n"
+        f"<style>{letters(texts)}{style}</style>{drawn}</svg>\n"
     )
 
 
@@ -422,76 +402,15 @@ def _short(value: float) -> str:
     return f"{value:.1f}".rstrip("0").rstrip(".")
 
 
-def _letters(texts: Iterable[str]) -> str:
-    return _cut_font("".join(sorted(set("".join(texts)))))
+def pictures() -> dict[str, str]:
+    """Every scene, with its mistake and without, by day and by night."""
 
-
-@functools.lru_cache
-def _cut_font(letters: str) -> str:
-    """Only the letters a picture needs, at the one weight it uses."""
-
-    from fontTools import subset
-    from fontTools.ttLib import TTFont
-    from fontTools.varLib import instancer
-
-    logging.getLogger("fontTools").setLevel(logging.ERROR)
-    font = TTFont(FONT, recalcTimestamp=False)
-    font = instancer.instantiateVariableFont(font, {"wght": 500})
-    options = subset.Options(
-        layout_features=["kern", "liga"], hinting=False, name_IDs=[], notdef_outline=False
-    )
-    cutter = subset.Subsetter(options)
-    cutter.populate(text=letters)
-    cutter.subset(font)
-    font.flavor = "woff"
-    raw = io.BytesIO()
-    font.save(raw)
-    return base64.b64encode(raw.getvalue()).decode()
-
-
-# -- files --------------------------------------------------------------------
-
-
-def outputs() -> dict[Path, str]:
-    palettes = yaml.safe_load(SOURCE.read_text())["palette"]
-    colours = {
-        time: {name: hex_colour(oklch) for name, oklch in palette.items()}
-        for time, palette in palettes.items()
-    }
-    files, day = {}, colours["day"]
+    by_day = inks()["day"]
+    files = {}
     for name, scene in SCENES.items():
         for mistake in (True, False):
             picture = scene(mistake)
-            for time, suffix in (("day", ""), ("night", "-dark")):
-                file = PICTURES / f"{name}{'-mistake' if mistake else ''}{suffix}.svg"
-                files[file] = draw(picture, colours[time], {**day, "ink_2": day["ink"]})
+            for time, ink in inks().items():
+                file = f"{name}{'-mistake' if mistake else ''}{SUFFIX[time]}.svg"
+                files[file] = draw(picture, ink, {**by_day, "ink_2": by_day["ink"]})
     return files
-
-
-def is_current(path: Path, text: str) -> bool:
-    """Whether a file shows this picture. The font in it may be packed differently
-    on another computer, and says nothing that the words do not."""
-
-    font = re.compile(r"base64,[^)]*")
-    return path.exists() and font.sub("", path.read_text()) == font.sub("", text)
-
-
-def main(arguments: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    parser.add_argument("--check", action="store_true", help="only compare")
-    check = parser.parse_args(arguments).check
-    stale = []
-    for path, text in outputs().items():
-        if is_current(path, text):
-            continue
-        stale.append(path)
-        if not check:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text)
-    for path in stale:
-        print(f"{'out of date' if check else 'wrote'}: {path.relative_to(ROOT)}")
-    return 1 if check and stale else 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
