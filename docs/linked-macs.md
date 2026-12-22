@@ -53,8 +53,9 @@ beyond it is promised.
   still meanwhile; time does not.
 - Connections break and take with them what was on its way.
 - The relay restarts, or forgets itself between two messages.
-- Clocks are up to five minutes wrong and run up to 2 % too fast or slow. One that
-  is further ahead is noticed and named.
+- Clocks are up to five minutes wrong and run up to 2 % too fast or slow. A Mac
+  whose clock is further off takes no part until it is right. The relay's own clock
+  may be hours wrong after it was started again.
 - A Mac is restored from a backup. It then remembers less than it did.
 - Somebody unlinks a Mac that is offline.
 - The relay is curious and careless: it reads what it can, and may delay, repeat
@@ -84,9 +85,11 @@ Each promise has a name in the simulator, which checks it after every step.
 | **Gone means gone.** A Mac that was unlinked reads nothing new, and nothing counts that appears in its name afterwards. | The statement that removes it is signed, hands a new key to those who stay, and names the last entry of its log. | dropping its log with it: what it wrote while it belonged still counts |
 | **The talking stops.** | One announcement causes at most one request from each Mac, and whoever stepped back does not ask again at once. | asking whenever nobody seems to hold it |
 
-One exception is known: a Mac restored from a backup *while it is out of touch*
-has forgotten what it used since then, and may use the share it held at that time
-once more. Connected, it notices, and counts everything as used.
+Two exceptions are known, both about the limits. A Mac restored from a backup
+*while it is out of touch* has forgotten what it used since then, and may use the
+share it held at that time once more. Connected, it notices, and counts everything
+as used. And a relay restored from an old copy has forgotten the shares it gave out
+since; it learns of them as each Mac asks again.
 
 ## Two of them, drawn
 
@@ -166,7 +169,7 @@ other Mac shows what is offered, and only a press there does it.
 | A Mac was away for more than a month | It starts again from a summary the others wrote, and adds what it did meanwhile. |
 | A Mac was lost or sold | Unlink it on any other. It gets nothing new. What it had read it has read. |
 | A Mac was copied by Migration Assistant | It notices that it is a copy and asks to be linked under its own name. |
-| A clock is wrong | The other Macs name it. What it says waits until the time has really come. |
+| A clock is wrong | That Mac says so, and takes no part until it is right. Nothing it wrote under a wrong date reaches the others. |
 
 ## How this is tested
 
