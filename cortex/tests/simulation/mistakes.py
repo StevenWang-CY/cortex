@@ -25,7 +25,6 @@ from cortex.link.shared import DAY_MS, Shared
 from cortex.link.stamps import Daytime, Instant
 from cortex.tests.link import test_a_hostile_relay as hostile
 from cortex.tests.link import test_linked_macs as scenes
-from cortex.tests.link import test_shared_state as merging
 from cortex.tests.simulation import macs
 
 Mistake = Callable[[], Any]
@@ -382,8 +381,7 @@ FOUND_BY_A_SCENE: dict[str, tuple[Mistake, Callable[[], None]]] = {
         scenes.test_what_an_older_cortex_cannot_read_is_there_after_its_update,
     ),
     "what is forgotten is hidden, not erased": (
-        _hidden_not_erased,
-        merging.test_forgetting_a_session_wins_over_adding_it_later_and_leaves_no_trace,
+        _hidden_not_erased, scenes.test_what_is_forgotten_on_one_mac_is_gone_from_all_and_stays_away,
     ),
     "how long ago something was used is read off the wall": (
         _hours_by_the_wall,

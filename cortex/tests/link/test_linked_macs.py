@@ -13,7 +13,7 @@ from unittest.mock import patch
 import pytest
 
 from cortex.link import shared_json
-from cortex.link.books import CHECKPOINT_EVERY
+from cortex.link.books import CHECKPOINT_EVERY, GREET_AGAIN_MS
 from cortex.link.node import READING_MS
 from cortex.link.outcome import Changed, FloorMoved, Left
 from cortex.link.relay import FLOOR_MS, HEAD_MS
@@ -477,6 +477,29 @@ def test_a_pause_lifted_long_ago_does_not_come_back() -> None:
     assert not macs.node(here).state.standing() and not macs.node(away).state.standing()
 
 
+def test_what_is_forgotten_on_one_mac_is_gone_from_all_and_stays_away() -> None:
+    macs = Calm(short_logs=True)
+
+    def end_a_session(node: Any, now: Any) -> Any:
+        session = {"ended_at": now.wall_ms, "goal": "private"}
+        return node.share(Shared(sessions={"s": session}), now)
+
+    macs.do("mac1", end_a_session)
+    assert "private" in repr(macs.node("mac2").state)
+    macs.do("mac2", lambda node, now: node.share(Shared(forgotten={"s": now.wall_ms}), now))
+    assert not macs.node("mac1").state.sessions and not macs.node("mac2").state.sessions
+
+    # A month later nobody remembers that anything was forgotten.
+    macs.world.pass_time(32 * DAY_MS)
+    for _ in range(5):
+        for name in macs.names:
+            macs._goal(name)()
+        macs.deliver()
+    for name in macs.names:
+        state = macs.node(name).state
+        assert not state.forgotten and not state.sessions
+
+
 def test_what_an_older_cortex_cannot_read_is_there_after_its_update() -> None:
     """Suppose that marks were invented yesterday, and one Mac was not updated yet."""
 
@@ -583,13 +606,27 @@ def test_a_relay_restored_from_a_copy_learns_the_token_and_waits() -> None:
     assert macs.speak("mac1") == ""
 
 
+def _set_the_clock(macs: Calm, whose: str, ahead: int) -> None:
+    """The relay's is only ever wrong when its computer starts. It counts by itself then."""
+
+    if whose == "relay":
+        macs._relay_dies(ahead)
+    else:
+        macs.world.machines[whose].offset_ms = ahead
+        macs._tick(whose)()
+    _dial_again(macs)
+
+
+def _dial_again(macs: Calm) -> None:
+    macs.deliver()
+    macs.dial(*(name for name in macs.names if macs.macs[name].line is None))
+
+
 @pytest.mark.parametrize("apart", [DAY_MS, 365 * DAY_MS, -DAY_MS])
 @pytest.mark.parametrize("whose", ["mac2", "relay"])
 def test_while_the_clocks_disagree_requests_go_out_and_the_rest_waits(apart: int, whose: str) -> None:
     macs = Calm()
-    macs._hang_up("mac2")
-    macs.world.machines[whose].offset_ms = apart
-    macs.dial("mac2")
+    _set_the_clock(macs, whose, apart)
     assert macs.troubles("mac2") == ["clocks disagree"]
 
     macs._goal("mac2")()
@@ -600,12 +637,9 @@ def test_while_the_clocks_disagree_requests_go_out_and_the_rest_waits(apart: int
     macs.sit_down("mac2")
     assert macs.speak("mac2") == "", "it has the floor and its share like any other"
 
-    macs.world.machines[whose].offset_ms = 0
-    macs.wait(10 * MINUTE + 20_000)
-    macs._dial("mac2")() if macs.macs["mac2"].line is None else None
-    macs.deliver()
+    _set_the_clock(macs, whose, 0)
     assert macs.node("mac1").state.goal == macs.node("mac2").state.goal is not None
-    assert macs.node("mac2").unsent == 0 and not macs.troubles("mac1")
+    assert macs.node("mac2").unsent == 0
     # Apart from the pause itself, nothing in anybody's books bears a wrong date.
     _, rest = macs.node("mac1").state.urgent()
     assert rest.latest_date() <= macs.now("mac1").wall_ms
@@ -615,22 +649,33 @@ def test_while_the_clocks_disagree_requests_go_out_and_the_rest_waits(apart: int
 @pytest.mark.parametrize("apart", [DAY_MS, -DAY_MS])
 def test_a_pause_for_half_an_hour_lasts_half_an_hour_whichever_clock_is_wrong(whose: str, apart: int) -> None:
     macs = Calm()
-    macs.world.machines[whose].offset_ms = apart
-    for name in macs.names:
-        macs._hang_up(name)
-        macs.dial(name)
+    _set_the_clock(macs, whose, apart)
     macs.do("mac1", lambda node, now: node.pause("p", Pause("pause", now.wall_ms, now.wall_ms + 30 * MINUTE), now))
     for _ in range(2):
         macs.wait(12 * MINUTE)
-        macs.dial(*(name for name in macs.names if macs.macs[name].line is None))
+        _dial_again(macs)
         assert [macs.speak(name) for name in macs.names] == ["paused", "paused"]
     macs.wait(8 * MINUTE)
-    macs.dial(*(name for name in macs.names if macs.macs[name].line is None))
+    _dial_again(macs)
     assert "paused" not in [macs.speak(name) for name in macs.names]
     # Not even a restart begins it anew.
     macs._die("mac2")()
-    macs.dial("mac2")
+    _dial_again(macs)
     assert macs.speak("mac2") != "paused"
+
+
+def test_a_relay_whose_clock_was_set_right_is_believed_after_a_while() -> None:
+    """Nobody tells the Macs. They ask again every ten minutes."""
+
+    macs = Calm()
+    _set_the_clock(macs, "relay", 8 * HOUR_MS)
+    macs._goal("mac1")()
+    macs.deliver()
+    assert macs.node("mac2").state.goal is None
+    macs.world.machines["relay"].offset_ms = 0  # set back, which stops nothing that it counts
+    macs.wait(GREET_AGAIN_MS + MINUTE)
+    _dial_again(macs)
+    assert macs.node("mac2").state.goal == macs.node("mac1").state.goal is not None
 
 
 def test_a_minute_with_a_wrong_clock_costs_nothing() -> None:

@@ -117,11 +117,14 @@ class Node:
         self.purses = two_purses(request_ceiling=request_ceiling)
         self._boot = boot
         """Which start of the computer this is. The clock that counts sleep began then."""
-        self._kept_purses_at = now
+        self._kept_purses_at: Instant | None = None
+        """Both clocks when the purses were last kept, in this start of the computer."""
         if "purses" in kept:
-            ago = _elapsed(kept["purses"], now, boot)
+            record = kept["purses"]
             for name, purse in self.purses.items():
-                purse.remember(kept["purses"][name], ago, now.steady_ms)
+                purse.remember(record[name], _elapsed(record, now, boot), now.steady_ms)
+            if boot and record["boot"] == boot:
+                self._kept_purses_at = Instant(int(record["wall"]), int(record["steady"]))
         self._asked_for: dict[str, tuple[int, int]] = {}
         self._asked_at: dict[str, int] = {}
         self._heard_of: dict[str, int] = {}
@@ -398,6 +401,7 @@ class Node:
             out.news.append(FloorMoved(None))
         out.then(self.share(Shared(lifted=self._overdue(now)), now))
         if _clock_was_set(self._kept_purses_at, now):
+            # Switched off, this Mac will have only the clock on the wall to go by.
             self._keep_purses(now, out)
         if self.connection == "up" and self.books.should_greet_again(now):
             out.hang_up = True
@@ -756,9 +760,11 @@ def _elapsed(purses: Mapping[str, Any], now: Instant, boot: str) -> int | None:
     return off_for if off_for >= 0 else None
 
 
-def _clock_was_set(then: Instant, now: Instant) -> bool:
+def _clock_was_set(then: Instant | None, now: Instant) -> bool:
     """Whether the wall clock moved differently from the one that counts sleep."""
 
+    if then is None:
+        return True
     by_wall, by_steady = now.wall_ms - then.wall_ms, now.steady_ms - then.steady_ms
     return abs(by_wall - by_steady) > 5_000 + by_steady // 100
 

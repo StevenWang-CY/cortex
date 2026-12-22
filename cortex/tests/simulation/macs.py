@@ -20,10 +20,11 @@ from typing import Any
 
 from countermand.lab import Broken, Crash, Flight, Move, Tape, Weather, World
 
+from cortex.link import wire
 from cortex.link.envelope import Card, Identity, Keyring
 from cortex.link.node import Node
 from cortex.link.outcome import Belonging, Changed, Left, LeftOff, Outcome, Trouble
-from cortex.link.relay import Relay
+from cortex.link.relay import UNKNOWN, Relay
 from cortex.link.roster import Roster, found
 from cortex.link.shared import DAY_MS, HOUR_MS, INTERRUPTIONS, MONEY, Pause, Shared, Written
 from cortex.link.stamps import Instant
@@ -287,7 +288,7 @@ class LinkStory:
             self.world.may_crash(name, "kept, not sent")
             for message in outcome.send:
                 if mac.line is not None:
-                    self.world.send(name, RELAY, (mac.line, copy.deepcopy(message)), message["op"])
+                    self.world.send(name, RELAY, (mac.line, _as_sent(message)), message["op"])
             for news in outcome.news:
                 self._hear(name, news)
             if outcome.hang_up and name in self.macs:
@@ -654,6 +655,7 @@ class LinkStory:
             self.world.machines[name].offset_ms = self._right(name) + ahead
             self.world.note(name, f"the clock is {ahead // DAY_MS} days ahead")
             self.clocks_were_set = True
+            self._tick(name)()  # macOS tells at once
 
         return act
 
@@ -674,7 +676,8 @@ class LinkStory:
         def act() -> None:
             self.world.note(name, "network lost", "lost")
             self.world.block(name, RELAY)
-            self._hang_up(name)
+            # Often the relay does not notice until the Mac dials again.
+            self._hang_up(name, tell_relay=not self.world.tape.chance(0.3))
 
         return act
 
@@ -750,6 +753,9 @@ class LinkStory:
         return act
 
     def _relay_does(self, outcome: Any) -> None:
+        head, floor = outcome.keep.get("head"), self.relay._floor
+        if head is not None and (head["mac"], head["token"]) != (floor["holder"], floor["token"]):
+            raise Broken("no old news", f"kept a head of floor {head['token']}, now it is {floor}")
         for key, value in outcome.keep.items():
             if value is None:
                 self.relay_disk.pop(key, None)
@@ -776,7 +782,7 @@ class LinkStory:
             self._to_mac(line, {"op": HANG_UP})
 
     def _to_mac(self, line: str, message: dict[str, Any]) -> None:
-        self.world.send(RELAY, line.split("#")[0], (line, copy.deepcopy(message)), message["op"])
+        self.world.send(RELAY, line.split("#")[0], (line, _as_sent(message)), message["op"])
 
     # -- the promises ------------------------------------------------------
 
@@ -790,14 +796,38 @@ class LinkStory:
         if len(holding) > 1:
             raise Broken("one voice at a time", f"{holding} all hold the floor at {now}")
         spoke = sum(at > now - HOUR_MS for at, _ in self.deeds.spoke)
-        if spoke > self.deeds.most_allowed + self._held_again(INTERRUPTIONS, HOUR_MS):
+        most = self.deeds.most_allowed + self._held_again(INTERRUPTIONS, HOUR_MS)
+        if spoke > most:
             raise Broken("the limit holds", f"{spoke} interruptions in the hour before {now}")
+        # One step earlier: nobody may believe what the relay does not, and what
+        # could still be said has to fit as well. Both show a mistake long before
+        # two Macs happen to act on it in the same minute.
+        for name in holding:
+            self._believes_rightly(name)
+        could = sum(self._could_say(mac) for mac in self.macs.values())
+        if spoke + could > most:
+            raise Broken("the limit holds", f"{spoke} said within the hour, and {could} more could be")
         paid = sum(cost for at, cost in self.deeds.paid if at > now - DAY_MS)
         if paid > LIMITS[MONEY] + self._held_again(MONEY, DAY_MS):
             raise Broken("the limit holds", f"{paid} spent in the day before {now}")
         tokens = [token for token, _ in self.deeds.heads]
         if tokens != sorted(tokens):
             raise Broken("no old news", f"the head went backwards: {self.deeds.heads}")
+
+    def _believes_rightly(self, name: str) -> None:
+        relay, floor = self.relay, self.relay._floor
+        since = 0 if relay._unwatched else max(0, self._relay_wall() - relay._wall)
+        granted = floor["holder"] in (self.macs[name].identity.mac, UNKNOWN)
+        token = self._node(name).floor.token
+        if not granted or floor["token"] != token or relay._passed + since >= floor["until"]:
+            raise Broken("one voice at a time", f"{name} believes in grant {token}, the relay has {floor}")
+
+    def _could_say(self, mac: Mac) -> int:
+        """How many interruptions this Mac could still make, out of touch."""
+
+        if mac.node is None or len(mac.node.macs) < 2:
+            return 0
+        return mac.node.purses[INTERRUPTIONS].left(self._instant(mac.name).steady_ms)
 
     def _held_again(self, name: str, window_ms: int) -> int:
         since = self.world.now - window_ms
@@ -898,6 +928,14 @@ class LinkStory:
                 raise Broken("gone means gone", f"{name} is still in the roster")
             if roster.epoch in mac.keys.epochs:
                 raise Broken("gone means gone", f"{name} has the key of those who stayed")
+
+
+def _as_sent(message: dict[str, Any]) -> dict[str, Any]:
+    """What arrives of a letter that is written down and read again."""
+
+    if message["op"] == HANG_UP:
+        return message
+    return wire.unpack(wire.pack(message))
 
 
 def _in_plain_sight(state: Shared) -> dict[str, Any]:

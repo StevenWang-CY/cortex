@@ -259,7 +259,7 @@ class Books:
     def read(self, message: Mapping[str, Any], here: Set[str], now: Instant, out: Outcome) -> None:
         """Take in a page of entries. ``here`` are the Macs that are connected."""
 
-        starting_over = self._restarting is not None
+        before, starting_over = self.replica.have(), self._restarting is not None
         for raw in message["entries"]:
             restarting = self._restarting is not None
             try:
@@ -272,13 +272,18 @@ class Books:
                 continue
             except ValueError as error:
                 author = raw.get("mac") if isinstance(raw, dict) else None
-                out.news.append(Trouble("broken entry", str(author), str(error)[:200]))
+                self._say_once(Trouble("broken entry", str(author), str(error)[:200]), out)
                 continue
             if news is not None:
                 self._add(news, now, out, starts_here=restarting)
-        if message["more"] or (starting_over and self._restarting is None):
-            # There is another page, or there is what came after the summary.
+        got_further = self.replica.have() != before
+        if starting_over and self._restarting is None:
+            # The summary is in. What came after it is still to be read.
             self._fetch(now, out)
+        elif message["more"]:
+            # If nothing on this page could be read, the next would be the same.
+            if got_further:
+                self._fetch(now, out)
         elif message["n"] == self._question and self._restarting is None:
             self._judge(here, now, out)
         own = self.replica.tip(self.replica.mac).seq

@@ -179,3 +179,25 @@ def test_a_log_that_this_mac_did_not_write_stops_it_from_writing() -> None:
     macs._goal("mac1")()
     macs.deliver()  # and it does not try over and over
     assert macs.node("mac1").unsent == 1 and macs.relay_disk[f"tip/{mac}"][0] == 1
+
+
+def test_a_damaged_entry_is_named_once_and_does_not_start_an_endless_talk() -> None:
+    """The relay's disk has rotted, and several pages wait behind the damage."""
+
+    macs = Calm(short_logs=True)
+    macs._part("mac2")()
+    for _ in range(5):
+        macs._goal("mac1")()
+        macs.deliver()
+    first = next(key for key in sorted(macs.relay_disk) if key.startswith("entry/"))
+    entry = macs.relay_disk[first]
+    macs.relay_disk[first] = {**entry, "box": "A" * len(entry["box"])}
+
+    macs._rejoin("mac2")()
+    macs.dial("mac2")
+    letters = len([note for note in macs.world.notes if note.kind == "arrive"])
+    macs.wait(2 * FETCH_AGAIN_MS)
+    assert macs.troubles("mac2") == ["broken entry"]
+    macs.wait(2 * FETCH_AGAIN_MS)
+    more = len([note for note in macs.world.notes if note.kind == "arrive"]) - letters
+    assert more < 40
