@@ -5,6 +5,7 @@ from __future__ import annotations
 from cortex.scripts.pictures.__main__ import outputs
 from cortex.scripts.pictures.ink import is_current
 from cortex.scripts.pictures.protocol import SCENES, the_lid
+from cortex.scripts.pictures.undo import overtaken
 
 
 def test_the_pictures_are_up_to_date() -> None:
@@ -26,3 +27,8 @@ def test_two_speak_at_once_only_with_the_mistake() -> None:
             for other_start, other_end in strokes["mac2"].spans
         ]
         assert (max(overlap) > 0) is mistake
+
+
+def test_a_page_stands_open_only_with_the_mistake() -> None:
+    assert overtaken(True).strokes["browser"].spans and overtaken(True).highlight
+    assert not overtaken(False).strokes["browser"].spans and not overtaken(False).highlight
