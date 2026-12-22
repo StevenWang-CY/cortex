@@ -10,11 +10,15 @@ The modules are layered, and each may import only the ones above it:
 ``shared``    what the Macs agree on, as state that merges in any order
 ``envelope``  keys, sealing and signing
 ``chain``     one append-only log per Mac, and the replica of all of them
+``roster``    who belongs, as a chain of signed statements
 ``relay``     the relay, as one pure state machine
+``meeting``   how two Macs meet for the first time
+``strokes``   when the person was at this Mac
+``outcome``   what one Mac's end of the link answers: to keep, to send, to tell
 ``floor``     which Mac speaks: the holder's side of the lease
 ``purse``     limits that hold on all Macs together, even out of touch
-``strokes``   when the person was at this Mac
-``meeting``   how two Macs meet for the first time
+``books``     this Mac's log and copies of the others, in step with the relay
+``membership``  which Macs belong, and what this one would like changed
 ``node``      one Mac's end of the link
 ``service``   the node, joined to a socket, the database and the daemon
 ``server``    the relay, as a program anyone can run

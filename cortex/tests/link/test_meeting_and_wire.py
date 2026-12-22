@@ -17,7 +17,7 @@ from cortex.link.meeting import (
     Host,
     Meeting,
 )
-from cortex.link.node import Instant, Node, found
+from cortex.link.roster import Roster, found
 from cortex.link.shared import MacInfo
 from cortex.link.wire import Malformed, is_id, pack, unpack
 
@@ -29,14 +29,11 @@ def test_a_new_mac_is_let_in() -> None:
     arrival = host.read(guest.introduce())
     assert (arrival.card, arrival.info.name) == (studio.card(), "Studio")
 
-    node = Node(
-        space="s" * 32, audience="relay", identity=book, keyring=Keyring.create(),
-        kept={"roster": [found(book)]}, now=Instant(0, 0), limits={},
-    )
-    roster = [found(book), node.link(arrival.card)]
-    letter = host.admit(Admission(node.space, "wss://relay", "", node.replica.keyring, roster))
+    alone, keys = Roster.read([found(book)]), Keyring.create()
+    roster = [found(book), alone.letting_in(arrival.card, book)]
+    letter = host.admit(Admission("5" * 32, "wss://relay", "", keys, roster))
     admission = guest.read(letter)
-    assert admission.keyring == node.replica.keyring and admission.roster == roster
+    assert admission.keyring == keys and admission.roster == roster
 
 
 def test_saying_no_is_heard() -> None:

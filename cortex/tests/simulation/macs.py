@@ -3,8 +3,9 @@
 ``Node`` and ``Relay`` run here unchanged. Around them, lids close, networks
 drop, clocks are wrong and drift, processes die between a write and a send,
 and a person moves from one Mac to another, pauses, resumes and gets on with
-work. After every event the promises in ``check`` must hold; once the world
-heals, the ones in ``finish``.
+work. Now and then a Mac is let in, shut out while it is away, or says goodbye.
+After every event the promises in ``check`` must hold; once the world heals,
+the ones in ``finish``.
 """
 
 from __future__ import annotations
@@ -19,8 +20,10 @@ from typing import Any
 from countermand.lab import Broken, Crash, Flight, Move, Tape, Weather, World
 
 from cortex.link.envelope import Card, Identity, Keyring
-from cortex.link.node import Changed, Instant, LeftOff, Node, Outcome, Trouble, found
-from cortex.link.relay import Relay, follow_roster
+from cortex.link.node import Node
+from cortex.link.outcome import Belonging, Changed, Instant, Left, LeftOff, Outcome, Trouble
+from cortex.link.relay import Relay
+from cortex.link.roster import Roster, found
 from cortex.link.shared import DAY_MS, HOUR_MS, INTERRUPTIONS, MONEY, Pause, Shared, Written
 
 RELAY = "relay"
@@ -40,11 +43,13 @@ class Mac:
     name: str
     identity: Identity
     disk: dict[str, Any]
+    keys: Keyring
+    """In the Keychain, which is written before the disk and restored with it."""
     node: Node | None = None
     line: str | None = None
     lines: int = 0
     last_input: int = -10_000_000
-    backup: dict[str, Any] | None = None
+    backup: tuple[dict[str, Any], Keyring] | None = None
 
 
 @dataclass
@@ -53,10 +58,10 @@ class Deeds:
 
     spoke: list[tuple[int, str]] = field(default_factory=list)
     paid: list[tuple[int, int]] = field(default_factory=list)
-    restored: list[int] = field(default_factory=list)
-    """When a Mac went back to a backup. It forgets what it used since then, so
-    out of touch it may use one step of its share a second time. The fault model
-    names this exception; every other way over a limit is an error."""
+    restored: list[tuple[int, dict[str, int]]] = field(default_factory=list)
+    """When a Mac went back to a backup, and the shares it held at that time. It
+    forgets what it used since then, so out of touch it may use them once more.
+    The fault model names this exception; every other way over a limit is an error."""
     most_allowed: int = LIMITS[INTERRUPTIONS]
     heads: list[tuple[int, str]] = field(default_factory=list)
     pauses: dict[str, tuple[str, int]] = field(default_factory=dict)
@@ -72,8 +77,15 @@ class LinkStory:
         self.deeds = Deeds()
         self.relay_disk: dict[str, Any] = {}
         self.names = [f"mac{index + 1}" for index in range(macs)]
+        """The Macs that take part, or do not know yet that they no longer do."""
         self.macs = self._link_up()
         self.by_id = {mac.identity.mac: name for name, mac in self.macs.items()}
+        self.waiting_at: dict[str, str] = {}
+        """Macs at a meeting place, by name, and where the person said yes."""
+        self.going: set[str] = set()
+        """Macs somebody shut out, or that are saying goodbye."""
+        self.parting: set[str] = set()
+        self.gone: dict[str, Mac] = {}
         self.alone = {name: tape.pick(["quiet", "share"]) for name in self.names}
         # Logs are summed up after hundreds of entries in life. Here sometimes
         # after a handful, or no run would ever get that far.
@@ -85,10 +97,7 @@ class LinkStory:
         self.relay = self._wake_relay()
         self.waiting: dict[str, list[tuple[str, dict[str, int]]]] = defaultdict(list)
         for name in self.names:
-            offset = tape.pick([0, 0, -90_000, 90_000])
-            drift = tape.pick([0, 0, 200, -200])
-            self.world.machine(name, offset_ms=offset, drift_ppm=drift, uptime_ms=UPTIME_MS)
-            self._wake(name)
+            self._switch_on(name)
         self.world.machine(RELAY)
         self.often = {kind: tape.pick(weights) for kind, weights in _TEMPERAMENT.items()}
         self.count = 0
@@ -118,21 +127,21 @@ class LinkStory:
     def _link_up(self) -> dict[str, Mac]:
         identities = {name: _identity(name) for name in self.names}
         first = identities[self.names[0]]
-        keys = _KEYS
-        roster = [found(first)]
-        founder = Node(
-            space=SPACE, audience=AUDIENCE, identity=first, keyring=keys,
-            kept={"roster": roster}, now=Instant(EPOCH, 0), limits=LIMITS,
-        )
+        roster = Roster.read([found(first)])
         for name in self.names[1:]:
-            founder._roster.append(founder.link(identities[name].card()))
-        roster = founder._roster
-        follow_roster(roster)
-        self.relay_disk = {f"roster/{n:04d}": s for n, s in enumerate(roster, start=1)}
-        self.keys = keys
+            roster = roster.after(roster.letting_in(identities[name].card(), first))
+        chain = list(roster.statements)
+        self.relay_disk = {f"roster/{n:04d}": s for n, s in enumerate(chain, start=1)}
         return {
-            name: Mac(name, identity, {"roster": roster}) for name, identity in identities.items()
+            name: Mac(name, identity, {"roster": chain}, _KEYS)
+            for name, identity in identities.items()
         }
+
+    def _switch_on(self, name: str) -> None:
+        tape = self.world.tape
+        offset, drift = tape.pick([0, 0, -90_000, 90_000]), tape.pick([0, 0, 200, -200])
+        self.world.machine(name, offset_ms=offset, drift_ppm=drift, uptime_ms=UPTIME_MS)
+        self._wake(name)
 
     def _instant(self, name: str) -> Instant:
         machine = self.world.machines[name]
@@ -144,13 +153,16 @@ class LinkStory:
 
         mac = self.macs[name]
         mac.node = Node(
-            space=SPACE, audience=AUDIENCE, identity=mac.identity, keyring=self.keys,
+            space=SPACE, audience=AUDIENCE, identity=mac.identity, keyring=mac.keys,
             kept=copy.deepcopy(mac.disk), now=self._instant(name), limits=LIMITS,
             alone=self.alone[name], request_ceiling=REQUEST_CEILING,
         )
         if self.short_logs:
-            mac.node.checkpoint_every, mac.node.snapshot_every = 5, 3
+            mac.node.books.checkpoint_every, mac.node.books.snapshot_every = 5, 3
         mac.line = None
+        if name in self.parting:
+            # The service remembers that the person wanted to leave.
+            self._at(name, lambda node, now: node.leave(now))
 
     def _wake_relay(self, *, unwatched: bool = True) -> Relay:
         relay = Relay(
@@ -183,8 +195,23 @@ class LinkStory:
         return moves
 
     def _deeds(self, name: str) -> dict[str, Callable[[], None]]:
-        return {
+        troubles = {
             "looks around": self._tick(name),
+            "sleeps": self._close_lid(name, warned=True),
+            "sleeps unwarned": self._close_lid(name, warned=False),
+            "dies": self._die(name),
+            "restarts": self._restart(name),
+            "loses network": self._part(name),
+        }
+        if name in self.parting:
+            return troubles
+        company: dict[str, Callable[[], None]] = {}
+        if len(self.names) + len(self.waiting_at) < 5 and len(self.by_id) < 7:
+            company["lets one in"] = self._let_in(name)
+        if len(set(self.names) - self.going) > 2:
+            company["shuts one out"] = self._shut_out(name)
+            company["says goodbye"] = self._say_goodbye(name)
+        return troubles | company | {
             "person": self._sit_down(name),
             "speaks": self._speak(name),
             "pays": self._pay(name),
@@ -193,12 +220,7 @@ class LinkStory:
             "resume": self._resume(name),
             "goal": self._goal(name),
             "leaves off": self._leave_off(name),
-            "sleeps": self._close_lid(name, warned=True),
-            "sleeps unwarned": self._close_lid(name, warned=False),
-            "dies": self._die(name),
-            "restarts": self._restart(name),
             "back to a backup": self._restore(name),
-            "loses network": self._part(name),
         }
 
     def _pass_time(self) -> None:
@@ -224,6 +246,9 @@ class LinkStory:
         try:
             outcome = work(mac.node, self._instant(name))
             self.world.may_crash(name, "before keeping")
+            if outcome.keys is not None:
+                mac.keys = outcome.keys
+                self.world.may_crash(name, "keys kept, nothing else")
             for key, value in outcome.keep.items():
                 if value is None:
                     mac.disk.pop(key, None)
@@ -244,7 +269,12 @@ class LinkStory:
         return True
 
     def _hear(self, name: str, news: object) -> None:
-        if isinstance(news, Trouble) and news.what not in {"clock is wrong"}:
+        if isinstance(news, Belonging):
+            self._welcome_guests(name, news.macs)
+        shut_out = isinstance(news, Trouble) and news.what == "unlinked" and name in self.going
+        if shut_out or (isinstance(news, Left) and name in self.parting):
+            self._forget_the_link(name)
+        elif isinstance(news, Trouble) and news.what != "clock is wrong":
             raise Broken("no false alarms", f"{name}: {news.what} {news.detail}")
         if isinstance(news, LeftOff):
             offer = "nothing" if news.workspace is None else news.workspace["n"]
@@ -355,8 +385,7 @@ class LinkStory:
             title = f"goal {self.count}"
 
             def work(node: Node, now: Instant) -> Outcome:
-                at = node.replica.clock.stamp(now.wall_ms)
-                return node.share(Shared(goal=Written(title, at)), now)
+                return node.share(Shared(goal=Written(title, node.stamp(now))), now)
 
             self._at(name, work)
 
@@ -369,6 +398,64 @@ class LinkStory:
             self._at(name, lambda node, now: node.left_off(offer, now))
 
         return act
+
+    # -- who belongs -------------------------------------------------------
+
+    def _let_in(self, name: str) -> Callable[[], None]:
+        """The person links a new Mac and says yes on this one."""
+
+        def act() -> None:
+            guest = f"mac{len(self.by_id) + 1}"
+            card = _identity(guest).card()
+            self.by_id[card.mac] = guest
+            self.waiting_at[guest] = name
+            self.world.note(name, f"lets {guest} in")
+            self._at(name, lambda node, now: node.link(card))
+
+        return act
+
+    def _welcome_guests(self, host: str, macs: frozenset[str]) -> None:
+        """Hand the keys and the roster to whoever still waits at the meeting place."""
+
+        node = self.macs[host].node
+        assert node is not None
+        for guest in [guest for guest, at in self.waiting_at.items() if at == host]:
+            identity = _identity(guest)
+            if identity.mac in macs:
+                del self.waiting_at[guest]
+                disk = {"roster": node.roster}
+                self.macs[guest] = Mac(guest, identity, disk, node.keyring)
+                self.names.append(guest)
+                self.alone[guest] = self.world.tape.pick(["quiet", "share"])
+                self._switch_on(guest)
+
+    def _shut_out(self, name: str) -> Callable[[], None]:
+        def act() -> None:
+            others = [other for other in self.names if other != name and other not in self.going]
+            other = self.world.tape.pick(others)
+            self.going.add(other)
+            self.world.note(name, f"shuts {other} out")
+            gone = self.macs[other].identity.mac
+            self._at(name, lambda node, now: node.unlink(gone))
+
+        return act
+
+    def _say_goodbye(self, name: str) -> Callable[[], None]:
+        def act() -> None:
+            self.going.add(name)
+            self.parting.add(name)
+            self.world.note(name, "says goodbye")
+            self._at(name, lambda node, now: node.leave(now))
+
+        return act
+
+    def _forget_the_link(self, name: str) -> None:
+        """This Mac knows that it does not belong any more. The story goes on without it."""
+
+        self.world.note(name, "is on its own")
+        self._hang_up(name)
+        self.gone[name] = self.macs.pop(name)
+        self.names.remove(name)
 
     # -- misfortune --------------------------------------------------------
 
@@ -415,13 +502,19 @@ class LinkStory:
         def act() -> None:
             mac = self.macs[name]
             if mac.backup is None:
-                mac.backup = copy.deepcopy(mac.disk)
+                mac.backup = copy.deepcopy(mac.disk), mac.keys
                 self.world.note(name, "backs up")
                 return
             self.world.note(name, "goes back to its backup", "crash")
             self._hang_up(name)
-            mac.disk = copy.deepcopy(mac.backup)
-            self.deeds.restored.append(self.world.now)
+            disk, keys = mac.backup
+            mac.disk = copy.deepcopy(disk)
+            if self.world.tape.draw(2) == 1:
+                # Sometimes the Keychain comes back with it, sometimes not.
+                mac.keys = keys
+            purses = mac.disk.get("purses", {})
+            held = {name: purses[name]["units"] for name in LIMITS if name in purses}
+            self.deeds.restored.append((self.world.now, held))
             self._wake(name)
 
         return act
@@ -470,6 +563,7 @@ class LinkStory:
     def _hang_up(self, name: str, *, tell_relay: bool = True) -> None:
         mac = self.macs[name]
         line, mac.line = mac.line, None
+        self.waiting_at = {guest: at for guest, at in self.waiting_at.items() if at != name}
         self.world.reconnect(name)
         if mac.node is not None:
             mac.node.disconnected()
@@ -483,8 +577,8 @@ class LinkStory:
                 relay = self._awake_relay()
                 self._relay_does(relay.receive(line, message, EPOCH + self.world.now))
                 return
-            mac = self.macs[flight.target]
-            if mac.line != line:
+            mac = self.macs.get(flight.target)
+            if mac is None or mac.line != line:
                 return
             if message["op"] == HANG_UP:
                 self._hang_up(flight.target, tell_relay=False)
@@ -534,24 +628,27 @@ class LinkStory:
         if len(holding) > 1:
             raise Broken("one voice at a time", f"{holding} all hold the floor at {now}")
         spoke = sum(at > now - HOUR_MS for at, _ in self.deeds.spoke)
-        forgot = sum(at > now - HOUR_MS for at in self.deeds.restored)
-        if spoke > self.deeds.most_allowed + forgot:
+        if spoke > self.deeds.most_allowed + self._held_again(INTERRUPTIONS, HOUR_MS):
             raise Broken("the limit holds", f"{spoke} interruptions in the hour before {now}")
         paid = sum(cost for at, cost in self.deeds.paid if at > now - DAY_MS)
-        forgot = sum(at > now - DAY_MS for at in self.deeds.restored)
-        if paid > LIMITS[MONEY] + forgot * REQUEST_CEILING:
+        if paid > LIMITS[MONEY] + self._held_again(MONEY, DAY_MS):
             raise Broken("the limit holds", f"{paid} spent in the day before {now}")
         tokens = [token for token, _ in self.deeds.heads]
         if tokens != sorted(tokens):
             raise Broken("no old news", f"the head went backwards: {self.deeds.heads}")
 
+    def _held_again(self, name: str, window_ms: int) -> int:
+        since = self.world.now - window_ms
+        return sum(held.get(name, 0) for at, held in self.deeds.restored if at > since)
+
     def finish(self) -> None:
         self.world.heal()
         for name in self.names:
             self.world.machines[name].asleep = False
-        for _ in range(6):
+        for _ in range(8):
             self._settle_down()
             self._let_time_pass(20_000)
+        self._nobody_lingers()
         # The closing scene: nothing is paused any more, and the person gets up
         # and sits down at another Mac.
         *others, last = self.names
@@ -559,6 +656,10 @@ class LinkStory:
         self._settle_down()
         self._sit_down(others[0])()
         self._settle_down()
+        if self.world.tape.draw(3) == 2:
+            # Its process dies, and the next one does not know what it was given.
+            self._die(others[0])()
+            self._settle_down()
         self._let_time_pass(12_000)
         self._sit_down(last)()
         self._settle_down()
@@ -572,13 +673,13 @@ class LinkStory:
 
     def _let_time_pass(self, milliseconds: int) -> None:
         self.world.pass_time(milliseconds)
-        for name in self.names:
+        for name in list(self.names):
             self._tick(name)()
 
     def _settle_down(self) -> None:
         """Deliver everything on its way, and everything said in answer to it."""
 
-        for name in self.names:
+        for name in list(self.names):
             if self.macs[name].line is None:
                 self._dial(name)()
         delivered = 0
@@ -604,6 +705,26 @@ class LinkStory:
                 continue
             if pause_id in first.lifted:
                 raise Broken("a pause nobody lifted stands", f"{pause_id} was lifted unseen")
+
+    def _nobody_lingers(self) -> None:
+        """Whoever was shut out or left is out for everybody, and has no key for what follows."""
+
+        roster = self.relay._roster
+        for name in self.names:
+            node = self.macs[name].node
+            assert node is not None
+            if node.macs != roster.cards.keys() or node.unlinking:
+                raise Broken("gone means gone", f"{name} still counts {node.macs}")
+            if any(info.value.left and mac in node.macs for mac, info in node.state.macs.items()):
+                raise Broken("gone means gone", f"{name} has not shown out who said goodbye")
+            for mac, end in roster.ended.items():
+                if node.replica.tip(mac) != end:
+                    raise Broken("everyone agrees", f"{name} has not read {mac} to its end")
+        for name, mac in self.gone.items():
+            if mac.identity.mac not in roster.ended:
+                raise Broken("gone means gone", f"{name} is still in the roster")
+            if roster.epoch in mac.keys.epochs:
+                raise Broken("gone means gone", f"{name} has the key of those who stayed")
 
 
 def remember_signatures() -> None:
@@ -659,6 +780,9 @@ _TEMPERAMENT: dict[str, list[int]] = {
     "dies": [0, 0, 4],
     "restarts": [0, 0, 2],
     "back to a backup": [0, 0, 0, 1],
+    "lets one in": [0, 0, 1],
+    "shuts one out": [0, 0, 1],
+    "says goodbye": [0, 0, 0, 1],
     "loses network": [0, 0, 3],
     "relay dies": [0, 0, 1],
 }

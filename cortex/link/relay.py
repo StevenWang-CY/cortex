@@ -22,16 +22,16 @@ names, goals, sites, files, or anything else a person would recognise.
 
 from __future__ import annotations
 
-import hashlib
 import secrets
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
 from cortex.link.chain import NO_ENTRY, Entry
-from cortex.link.envelope import Card, SealBroken, canonical, decode, encode
+from cortex.link.envelope import SealBroken, canonical, decode
+from cortex.link.roster import MAX_MACS, Roster, fingerprint
 from cortex.link.stamps import MAX_AHEAD_MS, Stamp
-from cortex.link.wire import is_id
+from cortex.link.wire import Refused, is_id
 
 PROTOCOL = 1
 
@@ -52,7 +52,6 @@ HEAD_MS = 24 * 3_600_000
 UNKNOWN = "?"
 """The holder when there may be one that these records do not know."""
 
-MAX_MACS = 8
 MAX_HOLD_MS = 24 * 3_600_000
 MAX_WINDOW_MS = 24 * 3_600_000
 MAX_ENTRY_BYTES = 512 * 1024
@@ -66,7 +65,6 @@ ABSENT_MS = 30 * 86_400_000
 """A Mac away for longer starts over from a checkpoint."""
 
 Message = dict[str, Any]
-Everyone = "*"
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +80,24 @@ class Page:
     only: str | None = None
 
 
+def cut_page(entries: Iterable[str]) -> str | None:
+    """Write one letter from stored entries, each in the form ``wire.pack`` gave it.
+
+    It ends at :data:`PAGE_CHARS` but holds at least one entry, however long:
+    otherwise nobody would ever get past that one. ``None`` if there is none.
+    """
+
+    taken: list[str] = []
+    chars, more = 0, "false"
+    for entry in entries:
+        chars += len(entry)
+        if taken and chars > PAGE_CHARS:
+            more = "true"
+            break
+        taken.append(entry)
+    return f'{{"entries":[{",".join(taken)}],"more":{more},"op":"entries"}}' if taken else None
+
+
 @dataclass(slots=True)
 class Outcome:
     """Store ``keep``, all of it or none. Then ``send``, then ``pages``, then ``close``."""
@@ -91,15 +107,6 @@ class Outcome:
     send: list[tuple[str, Message]] = field(default_factory=list)
     pages: list[Page] = field(default_factory=list)
     close: list[str] = field(default_factory=list)
-
-
-class Refused(Exception):
-    """The request breaks a rule. The sender is told why."""
-
-    def __init__(self, why: str, **more: Any) -> None:
-        super().__init__(why)
-        self.why = why
-        self.more = more
 
 
 @dataclass(slots=True)
@@ -128,15 +135,17 @@ class Relay:
         """
 
         self.space = space
+        self.absent_ms = ABSENT_MS
         self._nonce = nonce
+        self._unwatched = unwatched
         self._lines: dict[str, _Line] = {}
+        self._take_up(stored)
+
+    def _take_up(self, stored: Mapping[str, Any]) -> None:
         self._latest = int(stored.get("latest", 0))
-        self._roster: list[Message] = [
+        self._roster = Roster.read(
             stored[key] for key in sorted(k for k in stored if k.startswith("roster/"))
-        ]
-        self._cards: dict[str, Card] = {}
-        for statement in self._roster:
-            _follow(statement, self._cards)
+        )
         self._tips: dict[str, list[Any]] = {
             key[4:]: list(value) for key, value in stored.items() if key.startswith("tip/")
         }
@@ -151,7 +160,6 @@ class Relay:
         self._floor: dict[str, Any] = dict(
             stored.get("floor", {"holder": None, "token": 0, "until": 0, "touched": 0})
         )
-        self._unwatched = unwatched
         self._head: dict[str, Any] | None = stored.get("head")
         self._shares: dict[str, dict[str, Any]] = {
             key[6:]: dict(value) for key, value in stored.items() if key.startswith("share/")
@@ -159,7 +167,24 @@ class Relay:
         self._limits: dict[str, list[Any]] = {
             key[6:]: list(value) for key, value in stored.items() if key.startswith("limit/")
         }
-        self.absent_ms = ABSENT_MS
+
+    def _records(self) -> list[str]:
+        """The names of all records there may be about this link."""
+
+        return [
+            "latest", "base", "covers", "floor", "head",
+            *(f"roster/{place:04d}" for place, _ in enumerate(self._roster.statements, start=1)),
+            *(f"tip/{mac}" for mac in self._tips),
+            *(f"have/{mac}" for mac in self._have),
+            *(f"seen/{mac}" for mac in self._seen),
+            *(f"share/{name}" for name in self._shares),
+            *(f"limit/{purse}" for purse in self._limits),
+            *(
+                f"entry/{mac}/{seq:010d}"
+                for mac, (last, _) in self._tips.items()
+                for seq in range(self._base.get(mac, 0) + 1, last + 1)
+            ),
+        ]
 
     # -- connections -------------------------------------------------------
 
@@ -225,7 +250,7 @@ class Relay:
         except Refused as refused:
             out = self._refuse(line, known, time, {"to": op, "why": refused.why, **refused.more})
         except (KeyError, TypeError, ValueError, AttributeError):
-            out = self._refuse(line, known, time, {"to": None, "why": "malformed"})
+            out = self._refuse(line, known, time, {"to": op, "why": "malformed"})
         return out
 
     def _refuse(self, line: str, known: _Line, time: Outcome, answer: Message) -> Outcome:
@@ -239,38 +264,32 @@ class Relay:
     def _introduce(
         self, line: str, known: _Line, message: Message, now: int, out: Outcome
     ) -> None:
-        cards, statement = self._cards, None
+        roster = self._roster
         proof, token = decode(message["proof"]), _count(message["token"], most=MAX_TOKEN)
         if message["op"] == "found":
-            statement = message["statement"]
-            if _count(statement["n"]) != 1 or statement["prev"] != NO_ENTRY:
-                raise Refused("malformed")
-            mac = _id(statement["by"])
-            if self._roster and fingerprint(self._roster[0]) == fingerprint(statement):
-                # The founder never heard the first welcome and asks again.
-                statement = None
-            elif self._roster:
+            founded = Roster().after(message["statement"])
+            mac = founded.statements[0]["by"]
+            if not roster.statements:
+                roster = founded
+            elif roster.statements[0] != founded.statements[0]:
                 raise Refused("taken")
-            else:
-                cards = {}
-                _follow(statement, cards)
+            # Otherwise the founder never heard the first welcome and asks again.
         elif message["op"] == "hello":
             mac = _id(message["mac"])
         else:
             raise Refused("who are you")
-        card = cards.get(mac)
+        card = roster.cards.get(mac)
         if card is None:
-            raise Refused("not linked", roster=self._roster)
+            raise Refused("not linked", roster=list(roster.statements))
         try:
             card.verify(
                 "hello", greeting(self.space, known.nonce, known.audience), proof
             )
         except SealBroken as error:
             raise Refused("not proven") from error
-        if statement is not None:
-            self._cards = cards
-            self._roster.append(statement)
-            out.keep["roster/0001"] = statement
+        if roster is not self._roster:
+            self._roster = roster
+            out.keep["roster/0001"] = roster.statements[0]
         for other, other_line in list(self._lines.items()):
             if other != line and other_line.mac == mac:
                 del self._lines[other]
@@ -286,7 +305,7 @@ class Relay:
                     "op": "welcome",
                     "tips": self._tips,
                     "base": self._base,
-                    "roster": self._roster,
+                    "roster": list(self._roster.statements),
                     "floor": self._floor_view(now),
                     "head": self._fresh_head(now, out),
                     "here": self._here(),
@@ -325,7 +344,7 @@ class Relay:
             return
         if entry.seq != seq + 1 or entry.previous != digest:
             raise Refused("out of turn", tip=[seq, digest])
-        entry.check_signature(self._cards[mac])
+        entry.check_signature(self._roster.cards[mac])
         self._tips[mac] = [entry.seq, entry.digest]
         out.keep[f"entry/{mac}/{entry.seq:010d}"] = raw
         out.keep[f"tip/{mac}"] = self._tips[mac]
@@ -384,7 +403,7 @@ class Relay:
             return
         readers = [
             self._have.get(mac, {})
-            for mac in self._cards
+            for mac in self._roster.cards
             if self._online(mac) or now - self._seen.get(mac, 0) < self.absent_ms
         ]
         by, at = self._covers["by"], self._covers["seq"]
@@ -432,12 +451,9 @@ class Relay:
 
         if self._floor["holder"] != mac or _count(message["token"]) != self._floor["token"]:
             return
-        self._free_floor(self._floor["token"], out)
-        self._tell(out, {"op": "floor", **self._floor_view(now), "n": None})
-
-    def _free_floor(self, token: int, out: Outcome) -> None:
-        self._floor = {"holder": None, "token": token, "until": 0, "touched": 0}
+        self._floor = {**self._floor, "holder": None, "until": 0, "touched": 0}
         out.keep["floor"] = dict(self._floor)
+        self._tell(out, {"op": "floor", **self._floor_view(now), "n": None})
 
     def _floor_view(self, now: int) -> Message:
         live = self._floor["holder"] is not None and now < self._floor["until"]
@@ -520,11 +536,15 @@ class Relay:
                 self._limits[purse] = latest
                 out.keep[f"limit/{purse}"] = latest
             whole = int(latest[0])
-        taken = sum(
-            _committed(share, now)
-            for name, share in self._shares.items()
-            if name.startswith(f"{purse}/") and name != key and name.split("/")[1] in self._cards
-        )
+        taken = 0
+        for name, other in list(self._shares.items()):
+            if not name.startswith(f"{purse}/") or name == key:
+                continue
+            taken += _committed(other, now)
+            if not _committed(other, now) and name.split("/")[1] not in self._roster.cards:
+                # It left, and what it was still allowed is over as well.
+                del self._shares[name]
+                out.keep[f"share/{name}"] = None
         held = mine["units"] if now < mine["until"] else 0
         units = want if want <= held else max(held, min(want, max(0, whole - taken)))
         share = {
@@ -542,42 +562,60 @@ class Relay:
     # -- who belongs -------------------------------------------------------
 
     def _change_roster(self, line: str, mac: str, message: Message, now: int, out: Outcome) -> None:
+        """Add a statement about who belongs.
+
+        One that shuts a Mac out must name the end of that Mac's log as it is
+        here. Otherwise some Macs would count entries that others never get.
+        """
+
         statement = message["statement"]
-        number = len(self._roster) + 1
-        if _count(statement["n"]) != number or statement["by"] != mac:
-            raise Refused("out of turn", n=number)
-        if statement["prev"] != fingerprint(self._roster[-1]):
-            raise Refused("out of turn", n=number)
-        if isinstance(statement.get("adds"), dict) and len(self._cards) >= MAX_MACS:
-            raise Refused("full")
-        cards = dict(self._cards)
-        _follow(statement, cards)
-        if not cards:
-            raise Refused("last one")
-        removed = set(self._cards) - set(cards)
-        self._cards = cards
-        self._roster.append(statement)
-        out.keep[f"roster/{number:04d}"] = statement
+        roster = self._roster.after(statement)
+        if statement["by"] != mac:
+            raise Refused("not yours")
+        gone = statement.get("removes")
+        if gone is not None and statement["last"] != self._tips.get(gone, [0, NO_ENTRY]):
+            place = len(roster.statements)
+            raise Refused("out of turn", n=place, tip=self._tips.get(gone, [0, NO_ENTRY]))
+        self._roster = roster
+        out.keep[f"roster/{len(roster.statements):04d}"] = statement
         # The one that leaves hears it too, signed, before its line closes.
         self._tell(out, {"op": "roster", "statement": statement})
-        for name in removed:
-            self._say_goodbye(name, out)
+        if gone is not None:
+            self._say_goodbye(gone, out)
+            self._tidy(now, out)
 
-    def _say_goodbye(self, name: str, out: Outcome) -> None:
-        """A Mac was unlinked. Keep its log, which the others may still need."""
+    def _say_goodbye(self, gone: str, out: Outcome) -> None:
+        """A Mac was shut out. Its log stays, which the others may still need.
 
-        for other, other_line in list(self._lines.items()):
-            if other_line.mac == name:
-                out.close.append(other)
-                del self._lines[other]
-        if self._floor["holder"] == name:
-            self._free_floor(self._floor["token"] + 1, out)
-        if self._head is not None and self._head["mac"] == name:
+        If it is out of touch it does not know yet, and goes on speaking and
+        spending until what it was granted runs out. So the floor is not free
+        before then, and its shares count until they end by themselves.
+        """
+
+        for line, known in list(self._lines.items()):
+            if known.mac == gone:
+                out.close.append(line)
+                del self._lines[line]
+        if self._floor["holder"] == gone:
+            self._floor = {**self._floor, "holder": UNKNOWN}
+            out.keep["floor"] = dict(self._floor)
+        if self._head is not None and self._head["mac"] == gone:
             self._head = None
             out.keep["head"] = None
-        for key in [key for key in self._shares if key.split("/")[1] == name]:
-            del self._shares[key]
-            out.keep[f"share/{key}"] = None
+        for record, about in (("have", self._have), ("seen", self._seen)):
+            if about.pop(gone, None) is not None:
+                out.keep[f"{record}/{gone}"] = None
+
+    def _end(self, line: str, mac: str, message: Message, now: int, out: Outcome) -> None:
+        """The last Mac leaves and takes everything with it."""
+
+        if self._roster.cards.keys() != {mac}:
+            raise Refused("not alone")
+        out.keep = dict.fromkeys(self._records())
+        out.send.append((line, {"op": "ended"}))
+        out.close.append(line)
+        del self._lines[line]
+        self._take_up({})
 
     # -- small things ------------------------------------------------------
 
@@ -621,6 +659,7 @@ _HANDLERS = {
     "head": "_put_head",
     "share": "_ask_share",
     "roster": "_change_roster",
+    "end": "_end",
 }
 
 
@@ -635,60 +674,10 @@ def _committed(share: Mapping[str, Any], now: int) -> int:
     return max(live, sum(int(units) for units, end in share["tail"] if end > now))
 
 
-# -- the roster ---------------------------------------------------------------
-
-
 def greeting(space: str, nonce: str, audience: str) -> bytes:
     """What a Mac signs to prove who it is, to this relay, this once."""
 
     return canonical({"space": space, "nonce": nonce, "audience": audience})
-
-
-def fingerprint(statement: Mapping[str, Any]) -> str:
-    return hashlib.sha256(canonical(dict(statement))).hexdigest()
-
-
-def _follow(statement: Mapping[str, Any], cards: dict[str, Card]) -> None:
-    """Apply one signed statement about who belongs, or refuse it."""
-
-    body = {key: value for key, value in statement.items() if key != "sig"}
-    by = _id(statement["by"])
-    adds, removes = statement.get("adds"), statement.get("removes")
-    if isinstance(adds, dict) == isinstance(removes, str) or None not in (adds, removes):
-        raise Refused("malformed")
-    author = cards.get(by)
-    if _count(statement["n"]) == 1:
-        author = Card.from_json(adds) if isinstance(adds, dict) else None
-        if author is None or author.mac != by:
-            raise Refused("malformed")
-    if author is None:
-        raise Refused("not linked")
-    author.verify("roster", canonical(body), decode(statement["sig"]))
-    if isinstance(adds, dict):
-        card = Card.from_json(adds)
-        if card.mac in cards and statement["n"] != 1:
-            raise Refused("taken")
-        cards[card.mac] = card
-    if isinstance(removes, str):
-        if removes not in cards:
-            raise Refused("not linked")
-        del cards[removes]
-
-
-def follow_roster(statements: list[Message]) -> dict[str, Card]:
-    """Check a whole roster from the beginning, trusting nobody but its signers."""
-
-    cards: dict[str, Card] = {}
-    previous = NO_ENTRY
-    for number, statement in enumerate(statements, start=1):
-        if statement["n"] != number or statement["prev"] != previous:
-            raise SealBroken("the roster has been tampered with")
-        try:
-            _follow(statement, cards)
-        except Refused as error:
-            raise SealBroken(f"the roster has been tampered with: {error.why}") from error
-        previous = fingerprint(statement)
-    return cards
 
 
 # -- reading what arrives -----------------------------------------------------
@@ -726,5 +715,6 @@ def _places(value: Any) -> dict[str, int]:
 
 __all__ = [
     "ABSENT_MS", "ACTIVE_MS", "FLOOR_MS", "HEAD_MS", "MAX_HOLD_MS", "MAX_MACS",
-    "Outcome", "PAGE_CHARS", "PROTOCOL", "Page", "Refused", "Relay", "encode", "fingerprint", "follow_roster", "greeting",
+    "Outcome", "PAGE_CHARS", "PROTOCOL", "Page", "Refused", "Relay", "cut_page",
+    "fingerprint", "greeting",
 ]

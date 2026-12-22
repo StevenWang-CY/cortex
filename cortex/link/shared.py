@@ -117,6 +117,8 @@ class MacInfo:
     name: str
     model: str = ""
     app: str = ""
+    left: bool = False
+    """It has said goodbye. Its name stays, for the days it was part of."""
 
 
 def _same(one: T, other: T) -> T:

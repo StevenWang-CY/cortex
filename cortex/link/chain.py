@@ -4,8 +4,10 @@ An entry is sealed, signed, numbered and tied to the one before it, so whoever
 carries it can delay it but cannot change it, invent one, or leave one out of
 the middle without being noticed. What can still be hidden is the newest end
 of a log; every entry therefore also says, under the seal, how far its author
-had read the others and what stood there. A relay that shows two Macs two
-different histories is found out by the first entry that crosses between them.
+had read the others and what stood there. Each Mac remembers what stands at the
+latest places of every log, whether it read that itself or another says so. A
+relay that shows two Macs two different histories is found out by the first
+entry that crosses between them.
 """
 
 from __future__ import annotations
@@ -34,6 +36,9 @@ from cortex.link.wire import is_id
 NO_ENTRY = "0" * 64
 MOST_LOGS = 64
 """More Macs than anyone will ever have linked, counting those that left."""
+PLACES_KEPT = 64
+"""How many places of each log a Mac can compare. A Mac that is further behind
+finds out by itself, because what it reads next does not follow what it has."""
 
 
 class OutOfTurn(ValueError):
@@ -164,16 +169,23 @@ class Replica:
         keyring: Keyring,
         cards: Mapping[str, Card],
         *,
+        ended: Mapping[str, Tip] | None = None,
         state: Shared | None = None,
         tips: Mapping[str, Tip] | None = None,
+        places: Mapping[str, Mapping[int, str]] | None = None,
         last: Stamp | None = None,
     ) -> None:
         self.space = space
         self.identity = identity
         self.keyring = keyring
-        self.cards = dict(cards)
+        self.cards: Mapping[str, Card] = cards
+        """All Macs that ever belonged. What those that left had written counts."""
+        self.ended: Mapping[str, Tip] = ended or {}
+        """Where the logs of those that left end."""
         self.state = state or Shared()
         self.tips = dict(tips or {})
+        self.places = {mac: dict(known) for mac, known in (places or {}).items()}
+        """What stands at the latest places of each log, read here or seen by others."""
         self.clock = HybridClock(identity.mac, last=last)
 
     @property
@@ -185,6 +197,11 @@ class Replica:
 
     def have(self) -> dict[str, int]:
         return {mac: tip.seq for mac, tip in self.tips.items()}
+
+    def differs(self, mac: str, seq: int, digest: str) -> bool:
+        """Whether something else is known to stand at this place."""
+
+        return self.places.get(mac, {}).get(seq, digest) != digest
 
     # -- writing -----------------------------------------------------------
 
@@ -224,18 +241,15 @@ class Replica:
         if entry.space != self.space:
             raise SealBroken("an entry from another link")
         tip = self.tip(entry.mac)
+        if self.differs(entry.mac, entry.seq, entry.digest):
+            raise Forked(entry.mac, entry.seq)
         if entry.seq <= tip.seq:
-            if entry.seq == tip.seq and entry.digest != tip.digest:
-                raise Forked(entry.mac, entry.seq)
             return None
         if entry.seq != tip.seq + 1:
             raise OutOfTurn(f"expected {tip.seq + 1} from {entry.mac}, got {entry.seq}")
         if entry.previous != tip.digest:
             raise Forked(entry.mac, tip.seq)
-        card = self.cards.get(entry.mac)
-        if card is None:
-            raise SealBroken("an entry from a Mac that was never linked")
-        entry.check_signature(card)
+        self._check_author(entry)
         return self._open(entry, wall_ms)
 
     def restart_from(self, entry: Entry, wall_ms: int) -> News:
@@ -243,10 +257,7 @@ class Replica:
 
         if entry.space != self.space or entry.covers is None:
             raise SealBroken("not a checkpoint of this link")
-        card = self.cards.get(entry.mac)
-        if card is None:
-            raise SealBroken("a checkpoint from a Mac that was never linked")
-        entry.check_signature(card)
+        self._check_author(entry)
         return self._open(entry, wall_ms)
 
     def read_kept(self, entry: Entry) -> News:
@@ -254,12 +265,22 @@ class Replica:
 
         return self._unseal(entry)
 
+    def _check_author(self, entry: Entry) -> None:
+        """Signed by a linked Mac, and written while it belonged."""
+
+        card, end = self.cards.get(entry.mac), self.ended.get(entry.mac)
+        if card is None:
+            raise SealBroken("an entry from a Mac that was never linked")
+        entry.check_signature(card)
+        if end is not None and entry.seq >= end.seq and entry.digest != end.digest:
+            raise SealBroken("an entry in the name of a Mac that had left")
+
     def _open(self, entry: Entry, wall_ms: int) -> News:
         if entry.mac != self.mac:
             self.clock.witness(entry.at, wall_ms)
         news = self._unseal(entry)
         for mac, theirs in news.seen.items():
-            if self.tip(mac).seq == theirs.seq and self.tip(mac).digest != theirs.digest:
+            if self.differs(mac, theirs.seq, theirs.digest):
                 raise Forked(mac, theirs.seq)
         return news
 
@@ -279,7 +300,12 @@ class Replica:
     def add(self, news: News) -> None:
         """Take an entry in, once it is safely stored."""
 
-        self.tips[news.entry.mac] = Tip(news.entry.seq, news.entry.digest)
+        tip = self.tips[news.entry.mac] = Tip(news.entry.seq, news.entry.digest)
+        for mac, seen in [*news.seen.items(), (news.entry.mac, tip)]:
+            known = self.places.setdefault(mac, {})
+            known[seen.seq] = seen.digest
+            if len(known) > PLACES_KEPT:
+                del known[min(known)]
         self.state = self.state.merge(news.change)
 
 

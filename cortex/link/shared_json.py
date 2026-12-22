@@ -49,7 +49,7 @@ def to_json(shared: Shared) -> dict[str, Any]:
         "revoked": {scope: stamp.to_json() for scope, stamp in shared.revoked.items()},
         "limits": {name: [w.value, w.at.to_json()] for name, w in shared.limits.items()},
         "macs": {
-            mac: [w.value.name, w.value.model, w.value.app, w.at.to_json()]
+            mac: [w.value.name, w.value.model, w.value.app, w.value.left, w.at.to_json()]
             for mac, w in shared.macs.items()
         },
         "cleared": shared.cleared,
@@ -93,7 +93,10 @@ def _goal(value: Any) -> Written[str | None] | None:
 
 
 def _mac_info(value: Any) -> Written[MacInfo]:
-    return Written(MacInfo(_text(value[0]), _text(value[1]), _text(value[2])), Stamp.from_json(value[3]))
+    name, model, app, left, at = value
+    if not isinstance(left, bool):
+        raise Unreadable("expected yes or no")
+    return Written(MacInfo(_text(name), _text(model), _text(app), left), Stamp.from_json(at))
 
 
 def _by_mac(values: Mapping[tuple[str, int], T]) -> dict[str, list[list[Any]]]:

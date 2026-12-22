@@ -30,8 +30,9 @@ from cortex.link.envelope import (
     seal,
     unseal,
 )
-from cortex.link.relay import follow_roster
+from cortex.link.roster import Roster
 from cortex.link.shared import MacInfo
+from cortex.link.wire import Refused
 
 MEETING_MS = 10 * 60_000
 """A code works for ten minutes, and for one guest."""
@@ -158,7 +159,11 @@ class Guest:
         if said.get("declined"):
             raise Declined
         roster = list(said["roster"])
-        if follow_roster(roster).get(self.identity.mac) != self.identity.card():
+        try:
+            cards = Roster.read(roster).cards
+        except Refused as error:
+            raise SealBroken("the roster does not follow its own rules") from error
+        if cards.get(self.identity.mac) != self.identity.card():
             raise SealBroken("the roster does not name this Mac")
         keyring = Keyring.from_json(said["keyring"])
         return Admission(

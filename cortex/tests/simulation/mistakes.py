@@ -12,9 +12,10 @@ from functools import partial
 from typing import Any
 from unittest.mock import patch
 
-from cortex.link import node as node_module
 from cortex.link.floor import Floor
+from cortex.link.membership import Membership
 from cortex.link.node import Node
+from cortex.link.outcome import Instant, Outcome
 from cortex.link.purse import Purse
 from cortex.link.relay import Refused, Relay
 from cortex.tests.link import test_linked_macs as scenes
@@ -26,10 +27,10 @@ Mistake = Callable[[], Any]
 def _asleep_time_not_counted() -> Any:
     """Measure the grant with ``time.monotonic()``, which stops with the lid."""
 
-    def instant(self: macs.LinkStory, name: str) -> node_module.Instant:
+    def instant(self: macs.LinkStory, name: str) -> Instant:
         machine = self.world.machines[name]
         now = self.world.now
-        return node_module.Instant(macs.EPOCH + machine.wall(now), machine.awake(now))
+        return Instant(macs.EPOCH + machine.wall(now), machine.awake(now))
 
     return patch.object(macs.LinkStory, "_instant", instant)
 
@@ -64,9 +65,10 @@ def _grant_nobody_asked_for() -> Any:
 def _answers_from_before_the_yield() -> Any:
     """Accept answers to requests sent before stepping back."""
 
-    def give_up(self: Floor, steady_ms: int) -> dict[str, Any] | None:
-        if self.holder != self.mac:
+    def give_up(self: Floor, steady_ms: int, token: int | None = None) -> dict[str, Any] | None:
+        if self.holder != self.mac and token is None:
             return None
+        self.token = self.token if token is None else token
         self.holder, self._good_until = None, 0
         self._last_ask = self._stepped_back = steady_ms
         return {"op": "yield", "token": self.token}
@@ -79,13 +81,25 @@ def _snatching_the_floor_back() -> Any:
 
     real = Node._on_floor
 
-    def on_floor(self: Node, message: Any, now: node_module.Instant, out: Any) -> None:
+    def on_floor(self: Node, message: Any, now: Instant, out: Any) -> None:
         real(self, message, now, out)
-        idle = now.steady_ms - self._idle_since
+        idle = now.steady_ms - self._last_touch
         if self.floor.holder is None and idle < 15_000:
             out.send.append(self.floor.ask(idle, now.steady_ms))
 
     return patch.object(Node, "_on_floor", on_floor)
+
+
+def _deaf_after_a_restart() -> Any:
+    """Step back only from a grant this very process was given."""
+
+    real = Node._on_please_yield
+
+    def on_please_yield(self: Node, message: Any, now: Instant, out: Any) -> None:
+        if self.floor.holder == self.mac:
+            real(self, message, now, out)
+
+    return patch.object(Node, "_on_please_yield", on_please_yield)
 
 
 def _no_fence_at_the_head() -> Any:
@@ -135,7 +149,7 @@ def _speaking_before_writing_it_down() -> Any:
 
     real = Node.speak
 
-    def speak(self: Node, kind: str, now: node_module.Instant) -> tuple[Any, node_module.Outcome]:
+    def speak(self: Node, kind: str, now: Instant) -> tuple[Any, Outcome]:
         verdict, out = real(self, kind, now)
         out.keep.pop("purses", None)
         return verdict, out
@@ -172,6 +186,42 @@ def _two_answers_at_once() -> Any:
     return patch.object(Relay, "_ask_floor", ask)
 
 
+def _free_floor_after_goodbye() -> Any:
+    """Free the floor of a Mac that was shut out, although it may not know yet."""
+
+    real = Relay._say_goodbye
+
+    def say_goodbye(self: Relay, gone: str, out: Any) -> None:
+        real(self, gone, out)
+        self._floor["until"] = 0
+
+    return patch.object(Relay, "_say_goodbye", say_goodbye)
+
+
+def _words_of_the_gone_do_not_count() -> Any:
+    """Forget the card of a Mac together with its place in the roster."""
+
+    real = Membership._adopt
+
+    def adopt(self: Membership, roster: Any, out: Any) -> None:
+        real(self, roster, out)
+        self._replica.cards = roster.cards
+
+    return patch.object(Membership, "_adopt", adopt)
+
+
+def _no_end_to_a_log() -> Any:
+    """Go on reading in the name of a Mac that was shut out."""
+
+    real = Membership._adopt
+
+    def adopt(self: Membership, roster: Any, out: Any) -> None:
+        real(self, roster, out)
+        self._replica.ended = {}
+
+    return patch.object(Membership, "_adopt", adopt)
+
+
 ONE_VOICE = {"one voice at a time"}
 LIMIT = {"the limit holds"}
 
@@ -179,6 +229,9 @@ FOUND_BY_LUCK: dict[str, tuple[Mistake, set[str]]] = {
     "the grant counts from its arrival": (_grant_counted_from_arrival, ONE_VOICE),
     "a grant nobody asked for is believed": (_grant_nobody_asked_for, ONE_VOICE),
     "two answers at once": (_two_answers_at_once, ONE_VOICE),
+    "a new process ignores what the last one was given": (
+        _deaf_after_a_restart, {"the floor follows the person"},
+    ),
     "a share is raised before the answer": (_share_raised_before_the_answer, LIMIT),
     "speaking before writing it down": (_speaking_before_writing_it_down, LIMIT),
     "a resume lifts every pause": (
@@ -205,6 +258,15 @@ FOUND_BY_A_SCENE: dict[str, tuple[Mistake, Callable[[], None]]] = {
     ),
     "used shares are forgotten": (
         _spent_shares_forgotten, scenes.test_closing_the_lid_gives_everything_back_at_once,
+    ),
+    "the floor is free as soon as its holder is shut out": (
+        _free_floor_after_goodbye, scenes.test_somebody_shut_out_while_speaking_is_waited_for,
+    ),
+    "what a Mac wrote is dropped with it": (
+        _words_of_the_gone_do_not_count, scenes.test_what_a_mac_wrote_while_it_belonged_still_counts,
+    ),
+    "the log of a lost Mac goes on": (
+        _no_end_to_a_log, scenes.test_nothing_counts_that_was_written_in_its_name_afterwards,
     ),
 }
 """These need several rare things in a row, so a scene in ``tests/link`` sets them up."""

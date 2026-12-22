@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pytest
 
-from cortex.link.chain import Entry, Forked, OutOfTurn, Replica
+from cortex.link.chain import PLACES_KEPT, Entry, Forked, OutOfTurn, Replica
 from cortex.link.envelope import (
     Identity,
     Keyring,
@@ -14,6 +14,7 @@ from cortex.link.envelope import (
     SealBroken,
     canonical,
     new_code,
+    new_key,
     seal,
     show_code,
     tidy_code,
@@ -130,6 +131,57 @@ def test_a_checkpoint_replaces_what_came_before(pair: tuple[Replica, Replica]) -
     assert news.change == book.state
 
 
+def take(replica: Replica, *entries: Entry) -> None:
+    for entry in entries:
+        news = replica.read(entry, NOW)
+        assert news is not None
+        replica.add(news)
+
+
+@pytest.mark.parametrize("order", ["the log first", "the witness first", "after a while"])
+def test_two_histories_are_found_out_whoever_is_further(order: str) -> None:
+    """One Mac wrote two different things in place 2: before and after its restore."""
+
+    book, studio, mini = (Identity.create() for _ in range(3))
+    cards = {who.mac: who.card() for who in (book, studio, mini)}
+    keys = Keyring.create()
+    author, witness, reader = (Replica(SPACE, who, keys, cards) for who in (book, studio, mini))
+    first = write(author, pause("a"))
+    restored = Replica(SPACE, book, keys, cards)
+    take(restored, first)
+    here = [first, *(write(author, pause(f"here {n}")) for n in range(4))]
+    there = [first, *(write(restored, pause(f"there {n}")) for n in range(4))]
+
+    take(witness, *there[:2])
+    says = write(witness, pause("w"))
+    if order == "the witness first":
+        take(reader, says)
+        with pytest.raises(Forked) as split:
+            take(reader, *here)
+        assert (split.value.mac, split.value.seq) == (book.mac, 2)
+        return
+    if order == "after a while":
+        # Kept places outlive the entries themselves.
+        reader.places = {}
+        take(reader, *here)
+        reader = Replica(
+            SPACE, mini, keys, cards, tips=reader.tips, places=reader.places, state=reader.state
+        )
+    else:
+        take(reader, *here)
+    with pytest.raises(Forked) as split:
+        take(reader, says)
+    assert (split.value.mac, split.value.seq) == (book.mac, 2)
+
+
+def test_only_the_latest_places_are_remembered(pair: tuple[Replica, Replica]) -> None:
+    book, _ = pair
+    for number in range(PLACES_KEPT + 10):
+        write(book, pause(str(number)))
+    assert len(book.places[book.mac]) == PLACES_KEPT
+    assert max(book.places[book.mac]) == PLACES_KEPT + 10
+
+
 def test_a_relay_that_tells_two_stories_is_found_out(pair: tuple[Replica, Replica]) -> None:
     book, studio = pair
     other = Replica(SPACE, book.identity, book.keyring, book.cards)
@@ -159,7 +211,7 @@ def test_a_bomb_in_a_sealed_box_is_refused() -> None:
 
 def test_a_new_epoch_shuts_out_who_left() -> None:
     keys = Keyring.create()
-    later = keys.next()
+    later = keys.with_epoch(2, new_key())
     sealed = seal(later.for_mac(2, "m"), {"a": 1}, b"")
     assert unseal(later.for_mac(2, "m"), sealed, b"") == {"a": 1}
     with pytest.raises(SealBroken):

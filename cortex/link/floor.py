@@ -90,17 +90,21 @@ class Floor:
         self.token = token
         self.holder = holder
 
-    def give_up(self, steady_ms: int) -> dict[str, Any] | None:
+    def give_up(self, steady_ms: int, token: int | None = None) -> dict[str, Any] | None:
         """Step back at once, before saying so.
 
         Requests still on their way are void from here on: their answers were
         written before the relay heard of this, and would hand back a floor
         that already belongs to someone else.
+
+        ``token`` is the grant somebody else is waiting for. This Mac may have
+        no idea that it has it: it was given to a process that has died since.
         """
 
         self._asked.clear()
-        if self.holder != self.mac:
+        if self.holder != self.mac and token is None:
             return None
+        self.token = self.token if token is None else token
         self.holder, self._good_until = None, 0
         self._last_ask = self._stepped_back = steady_ms
         return {"op": "yield", "token": self.token}

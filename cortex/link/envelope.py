@@ -48,6 +48,11 @@ from cortex.link.wire import is_id
 
 _LABEL = b"cortex-link/v1/"
 _NONCE = 12
+_KEY = 32
+_TAG = 16
+HANDED_BYTES = _KEY + _NONCE + _KEY + _TAG
+"""The size of a shared key sealed for one Mac: a fresh public key, a nonce, the
+key itself and the tag that proves nobody touched it."""
 _SMALLEST_PAD = 256
 MAX_SEALED_BYTES = 512 * 1024
 _MAX_OPENED_BYTES = 8 * 1024 * 1024
@@ -87,6 +92,10 @@ def new_id() -> str:
     """A name nobody else will pick: 128 random bits."""
 
     return secrets.token_hex(16)
+
+
+def new_key() -> bytes:
+    return secrets.token_bytes(_KEY)
 
 
 def _derive(secret: bytes, purpose: str, *, salt: bytes | None = None) -> bytes:
@@ -177,8 +186,8 @@ class Identity:
     def open_from(self, sealed: bytes, purpose: str) -> bytes:
         """Open something handed to this Mac alone with :meth:`Card.hand_over`."""
 
-        if len(sealed) <= 32 + _NONCE:
-            raise SealBroken("too short")
+        if len(sealed) != HANDED_BYTES:
+            raise SealBroken("not a handed key")
         theirs = X25519PublicKey.from_public_bytes(sealed[:32])
         secret = X25519PrivateKey.from_private_bytes(self.agreeing).exchange(theirs)
         key = _derive(secret, f"hand/{purpose}", salt=sealed[:32] + self.card().agreeing)
@@ -233,11 +242,17 @@ class Card:
         }
 
     @classmethod
-    def from_json(cls, value: Mapping[str, Any]) -> Card:
-        mac, signing, agreeing = value["mac"], decode(value["signing"]), decode(value["agreeing"])
-        if not is_id(mac) or len(signing) != 32 or len(agreeing) != 32:
+    def from_json(cls, value: Any) -> Card:
+        """Read a card that is exactly a card: nothing more in it, nothing odd."""
+
+        try:
+            card = cls(value["mac"], decode(value["signing"]), decode(value["agreeing"]))
+        except (KeyError, TypeError) as error:
+            raise SealBroken("malformed card") from error
+        sizes = {len(card.signing), len(card.agreeing)}
+        if not is_id(card.mac) or sizes != {_KEY} or card.to_json() != value:
             raise SealBroken("malformed card")
-        return cls(mac, signing, agreeing)
+        return card
 
 
 def _to_sign(purpose: str, content: bytes) -> bytes:
@@ -255,17 +270,14 @@ class Keyring:
 
     @classmethod
     def create(cls) -> Keyring:
-        return cls({1: secrets.token_bytes(32)})
+        return cls({1: new_key()})
 
     @property
     def epoch(self) -> int:
         return max(self.epochs)
 
-    def next(self) -> Keyring:
-        return Keyring({**self.epochs, self.epoch + 1: secrets.token_bytes(32)})
-
     def with_epoch(self, epoch: int, key: bytes) -> Keyring:
-        if len(key) != 32:
+        if len(key) != _KEY:
             raise SealBroken("malformed key")
         known = self.epochs.get(epoch)
         if known is not None and known != key:

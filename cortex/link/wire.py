@@ -22,6 +22,7 @@ MAX_DEPTH = 16
 between languages and even between versions of one, so it is not left to them."""
 
 _ID = re.compile(r"[0-9a-f]{32}", re.ASCII)
+_DIGEST = re.compile(r"[0-9a-f]{64}", re.ASCII)
 _BRACKETS = re.compile(r'"(?:[^"\\]|\\.)*+"?|[\[{]|[\]}]', re.DOTALL)
 """Strings and brackets. The closing quote is optional so that a string without
 one is read once, to the end, instead of again from each quote inside it."""
@@ -29,6 +30,15 @@ one is read once, to the end, instead of again from each quote inside it."""
 
 class Malformed(ValueError):
     """Not a letter anyone here would have written."""
+
+
+class Refused(Exception):
+    """A letter that breaks a rule. Its sender is told ``why``, and what ``more`` helps."""
+
+    def __init__(self, why: str, **more: Any) -> None:
+        super().__init__(why)
+        self.why = why
+        self.more = more
 
 
 def pack(message: dict[str, Any]) -> str:
@@ -82,3 +92,9 @@ def is_id(value: object) -> bool:
     """Names of links, Macs and mailboxes: 128 random bits as 32 hex digits."""
 
     return isinstance(value, str) and _ID.fullmatch(value) is not None
+
+
+def is_digest(value: object) -> bool:
+    """A SHA-256 fingerprint as 64 hex digits."""
+
+    return isinstance(value, str) and _DIGEST.fullmatch(value) is not None

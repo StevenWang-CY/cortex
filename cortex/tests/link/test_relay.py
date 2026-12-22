@@ -14,10 +14,10 @@ from typing import Any
 import pytest
 
 from cortex.link import wire
-from cortex.link.chain import NO_ENTRY, Entry
-from cortex.link.envelope import Identity, canonical, encode
-from cortex.link.node import found
-from cortex.link.relay import FLOOR_MS, Relay, fingerprint, greeting
+from cortex.link.chain import NO_ENTRY, Entry, Tip
+from cortex.link.envelope import Identity, canonical, encode, new_key
+from cortex.link.relay import FLOOR_MS, UNKNOWN, Relay, greeting
+from cortex.link.roster import Roster, fingerprint, found
 from cortex.link.stamps import MAX_AHEAD_MS, Stamp
 
 SPACE = "5" * 32
@@ -33,6 +33,7 @@ def statement(by: Identity, number: int, previous: str, **content: Any) -> dict[
 
 FOUNDED = found(BOOK)
 JOINED = statement(BOOK, 2, fingerprint(FOUNDED), adds=STUDIO.card().to_json())
+TWO = Roster.read([FOUNDED, JOINED])
 
 
 class Host:
@@ -70,9 +71,10 @@ class Host:
 
     def compare(self) -> None:
         again = Relay(SPACE, copy.deepcopy(self.disk))
-        for name in ("_latest", "_roster", "_cards", "_tips", "_base", "_covers", "_have",
-                     "_seen", "_floor", "_head", "_shares", "_limits"):
+        for name in ("_latest", "_roster", "_tips", "_base", "_covers", "_have", "_seen",
+                     "_floor", "_head", "_shares", "_limits"):
             assert getattr(self.relay, name) == getattr(again, name), f"{name} differs"
+        assert set(self.disk) <= set(self.relay._records()), "a record nobody would ever remove"
 
     def hello(self, line: str, who: Identity, **more: Any) -> list[dict[str, Any]]:
         asked = self.connect(line)
@@ -142,13 +144,6 @@ def test_a_proof_works_once_and_here_only(host: Host) -> None:
     assert host.say("spy", {**letter, "proof": proof})[0]["why"] == "not proven"
 
 
-@pytest.mark.parametrize("mac", [5, True, None, [1, "a"], {"a": 1}, "short", "G" * 32])
-def test_a_card_has_a_proper_name(host: Host, mac: Any) -> None:
-    card = {**Identity.create().card().to_json(), "mac": mac}
-    added = statement(BOOK, 3, fingerprint(JOINED), adds=card)
-    assert host.say("book", {"op": "roster", "statement": added})[0]["why"] == "malformed"
-
-
 def test_true_is_not_the_first_statement() -> None:
     host = Host()
     asked = host.connect("one")
@@ -158,12 +153,82 @@ def test_true_is_not_the_first_statement() -> None:
     assert host.say("one", letter)[0]["why"] == "malformed"
 
 
-@pytest.mark.parametrize(
-    "content", [{}, {"adds": "x"}, {"adds": [0]}, {"removes": 5}, {"adds": 5, "removes": STUDIO.mac}]
-)
-def test_a_statement_says_one_thing(host: Host, content: dict[str, Any]) -> None:
-    said = statement(BOOK, 3, fingerprint(JOINED), **content)
-    assert host.say("book", {"op": "roster", "statement": said})[0]["why"] == "malformed"
+# -- who belongs ------------------------------------------------------------
+
+
+def shut_out(host: Host, last: Tip | None = None, by: Identity = BOOK) -> dict[str, Any]:
+    gone = STUDIO if by is BOOK else BOOK
+    said = host.relay._roster.shutting_out(gone.mac, last or Tip(), new_key(), by)
+    host.say("book" if by is BOOK else "studio", {"op": "roster", "statement": said})
+    return said
+
+
+def test_a_statement_is_added_only_by_the_mac_that_signed_it(host: Host) -> None:
+    said = TWO.letting_in(Identity.create().card(), BOOK)
+    assert host.say("studio", {"op": "roster", "statement": said})[0]["why"] == "not yours"
+    assert host.say("book", {"op": "roster", "statement": said})[0]["statement"] == said
+    late = TWO.letting_in(Identity.create().card(), STUDIO)
+    refused = host.say("studio", {"op": "roster", "statement": late})[0]
+    assert (refused["why"], refused["n"]) == ("out of turn", 4)
+
+
+def test_whoever_is_shut_out_hears_it_and_is_cut_off(host: Host) -> None:
+    said = shut_out(host)
+    assert host.closed == ["studio"] and ("studio", "roster") in host.told
+    answer = host.hello("back", STUDIO)[0]
+    assert answer["why"] == "not linked" and answer["roster"][-1] == said
+    assert not [key for key in host.disk if key in (f"have/{STUDIO.mac}", f"seen/{STUDIO.mac}")]
+
+
+def test_the_end_of_a_log_is_where_the_relay_has_it(host: Host) -> None:
+    written = entry(STUDIO)
+    host.say("studio", {"op": "append", "entry": written})
+    end = Tip(1, Entry.from_json(written).digest)
+    said = TWO.shutting_out(STUDIO.mac, Tip(), new_key(), BOOK)
+    refused = host.say("book", {"op": "roster", "statement": said})[0]
+    assert (refused["why"], refused["tip"]) == ("out of turn", [end.seq, end.digest])
+    shut_out(host, end)
+    assert host.relay._roster.ended == {STUDIO.mac: end}
+
+
+def test_the_floor_of_who_was_shut_out_is_not_free_before_its_time(host: Host) -> None:
+    """It may be out of touch, and still believe that it may speak."""
+
+    host.say("studio", {"op": "floor", "idle_ms": 0, "n": 1})
+    shut_out(host)
+    assert host.disk["floor"]["holder"] == UNKNOWN
+    asked = {"op": "floor", "idle_ms": 0, "n": 1}
+    assert host.say("book", asked, after=FLOOR_MS - 5)[0]["holder"] == UNKNOWN
+    assert host.say("book", {**asked, "n": 2}, after=10)[0]["holder"] == BOOK.mac
+
+
+def test_the_shares_of_who_was_shut_out_count_until_they_end(host: Host) -> None:
+    assert share(host, "studio", want=4)["units"] == 4
+    shut_out(host)
+    assert share(host, "book", want=6)["units"] == 2
+    host.now += 60_000 + 3_600_000
+    assert share(host, "book", want=6, n=2)["units"] == 6
+    assert not [key for key in host.disk if key == f"share/{PURSE}/{STUDIO.mac}"]
+
+
+def test_the_last_one_takes_everything_with_it(host: Host) -> None:
+    for line in ("book", "studio"):
+        assert share(host, line, want=1)["units"] == 1
+        who = BOOK if line == "book" else STUDIO
+        host.say(line, {"op": "append", "entry": entry(who)})
+        host.say(line, {"op": "fetch", "after": {}})
+        host.say(line, {"op": "floor", "idle_ms": 0, "n": 1})
+    head = {"op": "head", "mac": BOOK.mac, "token": 1, "epoch": 1, "box": "aa"}
+    host.say("book", head)
+    assert host.say("book", {"op": "end"})[0]["why"] == "not alone"
+    shut_out(host, Tip(1, Entry.from_json(entry(STUDIO)).digest))
+    assert host.say("book", {"op": "end"})[0]["op"] == "ended"
+    assert host.disk == {} and host.closed == ["book"]
+    # Nothing is left that could stand in the way of a new beginning.
+    asked = host.connect("anew")
+    proof = STUDIO.sign("hello", greeting(SPACE, asked["nonce"], asked["audience"]))
+    letter = {"op": "found", "statement": found(STUDIO), "proof": encode(proof), "token": 0}
+    assert host.say("anew", letter)[0]["op"] == "welcome"
 
 
 # -- the logs ---------------------------------------------------------------
@@ -240,7 +305,9 @@ def test_nonsense_is_refused_and_leaves_nothing_behind(host: Host) -> None:
             "op": "share", "purse": PURSE, "window_ms": 1000, "hold_ms": 1000, "want": 1,
             "limit": 6, "since": [START, 0, BOOK.mac], "used": [[1, 5]], "n": 1,
         },
-        {"op": "roster", "statement": JOINED},
+        {"op": "roster", "statement": TWO.letting_in(Identity.create().card(), BOOK)},
+        {"op": "roster", "statement": TWO.shutting_out(STUDIO.mac, Tip(), new_key(), BOOK)},
+        {"op": "end"},
         {"op": "hello", "mac": BOOK.mac, "proof": "aa", "token": 0},
         {"op": "nothing like it"},
     ]
