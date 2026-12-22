@@ -544,7 +544,8 @@ class LinkStory:
     def _awake_relay(self) -> Relay:
         if self.relay_naps:
             lines = {line: self.relay.describe(line) for line in list(self.relay._lines)}
-            self.relay = self._wake_relay(unwatched=False)
+            # A nap right after a new start does not make the start any older.
+            self.relay = self._wake_relay(unwatched=self.relay._unwatched)
             for line, known in lines.items():
                 assert known is not None
                 self.relay.resume(line, *known)

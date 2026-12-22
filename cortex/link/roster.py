@@ -187,8 +187,7 @@ def _is_place(value: object) -> bool:
 
 
 def _is_bytes(value: object, size: int) -> bool:
-    raw = decode(value)
-    return len(raw) == size and encode(raw) == value
+    return len(decode(value)) == size
 
 
 __all__ = ["MAX_MACS", "Roster", "Statement", "fingerprint", "found"]

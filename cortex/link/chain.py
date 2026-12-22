@@ -31,7 +31,7 @@ from cortex.link.envelope import (
 )
 from cortex.link.shared import Shared
 from cortex.link.stamps import HybridClock, Stamp
-from cortex.link.wire import is_id
+from cortex.link.wire import is_digest, is_id
 
 NO_ENTRY = "0" * 64
 MOST_LOGS = 64
@@ -124,7 +124,7 @@ class Entry:
                 space=_id(value["space"]),
                 mac=_id(value["mac"]),
                 seq=_count(value["seq"]),
-                previous=_name(value["prev"]),
+                previous=_digest(value["prev"]),
                 at=Stamp.from_json(value["at"]),
                 epoch=_count(value["epoch"]),
                 sealed=decode(value["box"]),
@@ -138,7 +138,6 @@ class Entry:
         if (
             entry.seq < 1
             or entry.at.mac != entry.mac
-            or len(entry.previous) != 64
             or len(entry.covers or ()) > MOST_LOGS
             or entry.to_json() != value
         ):
@@ -293,7 +292,7 @@ class Replica:
         return News(
             entry,
             shared_json.from_json(change),
-            {str(mac): Tip(_count(seq), _name(digest)) for mac, (seq, digest) in seen.items()},
+            {_id(mac): Tip(_count(seq), _digest(digest)) for mac, (seq, digest) in seen.items()},
             frozenset(shared_json.unknown_parts(change)),
         )
 
@@ -315,10 +314,10 @@ def _id(value: Any) -> str:
     raise ValueError("malformed name")
 
 
-def _name(value: Any) -> str:
-    if not isinstance(value, str) or not value or len(value) > 128:
-        raise ValueError("malformed name")
-    return value
+def _digest(value: Any) -> str:
+    if isinstance(value, str) and is_digest(value):
+        return value
+    raise ValueError("malformed fingerprint")
 
 
 def _count(value: Any) -> int:

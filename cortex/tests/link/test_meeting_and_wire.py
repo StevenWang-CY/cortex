@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from cortex.link.envelope import Identity, Keyring, SealBroken, new_code
+from cortex.link.envelope import Identity, Keyring, SealBroken, decode, encode, new_code
 from cortex.link.meeting import (
     MAX_LETTERS,
     MEETING_MS,
@@ -106,3 +106,12 @@ def test_letters_survive_the_journey() -> None:
     assert unpack(pack(message)) == message
     assert json.loads(pack(message)) == message
     assert is_id("0" * 32) and not is_id("0" * 31 + "O") and not is_id("0" * 32 + "\n")
+
+
+@pytest.mark.parametrize("odd", ["AAAA=", "AAAA====", "AA==", "AB", "+/+/", "AA\n", "A", "é", None])
+def test_there_is_one_way_to_write_bytes(odd: object) -> None:
+    """Python 3.11 reads the first of these, Python 3.12 does not."""
+
+    with pytest.raises(SealBroken):
+        decode(odd)
+    assert decode(encode(b"\xfb\xff")) == b"\xfb\xff" and decode("") == b""

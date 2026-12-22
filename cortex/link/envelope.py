@@ -80,12 +80,21 @@ def encode(raw: bytes) -> str:
 
 
 def decode(text: object) -> bytes:
+    """Read what :func:`encode` wrote, and nothing else.
+
+    Base64 can spell the same bytes in several ways, and which of them a library
+    reads changes even between versions of one language.
+    """
+
     if not isinstance(text, str):
         raise SealBroken("expected text")
     try:
-        return base64.b64decode(text + "=" * (-len(text) % 4), altchars=b"-_", validate=True)
+        raw = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
     except ValueError as error:
         raise SealBroken("not base64") from error
+    if encode(raw) != text:
+        raise SealBroken("not base64")
+    return raw
 
 
 def new_id() -> str:
