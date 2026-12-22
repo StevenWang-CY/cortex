@@ -488,6 +488,10 @@ def test_what_is_forgotten_on_one_mac_is_gone_from_all_and_stays_away() -> None:
     assert "private" in repr(macs.node("mac2").state)
     macs.do("mac2", lambda node, now: node.share(Shared(forgotten={"s": now.wall_ms}), now))
     assert not macs.node("mac1").state.sessions and not macs.node("mac2").state.sessions
+    # Nor can it be read any more in the sealed entries that the Macs and the relay keep.
+    macs.wait(20_000)
+    for disk in (macs.relay_disk, *(mac.disk for mac in macs.macs.values())):
+        assert not macs._sessions_on(disk, "mac1")
 
     # A month later nobody remembers that anything was forgotten.
     macs.world.pass_time(32 * DAY_MS)
@@ -699,6 +703,59 @@ def test_a_minute_with_a_wrong_clock_costs_nothing() -> None:
     assert here.goal != before, "the later goal counts, although it was written after next year"
     assert not macs.troubles("mac1") and not macs.troubles("mac2")
     assert macs.node("mac2").replica.clock.last.wall_ms <= macs.now("mac2").wall_ms
+
+
+def test_a_wrong_date_does_not_come_back_from_the_disk() -> None:
+    """While the change waited, this Mac read enough to write down what it knows."""
+
+    macs = Calm(short_logs=True)
+    _set_the_clock(macs, "mac1", DAY_MS)
+    macs.do("mac1", lambda node, now: node.set_limits({INTERRUPTIONS: 2}, now))
+    for _ in range(4):
+        macs._goal("mac2")()
+        macs.deliver()
+    assert macs.node("mac1").unsent == 1 and "snapshot" in macs.macs["mac1"].disk
+    _set_the_clock(macs, "mac1", 0)
+    assert macs.node("mac1").state.limits == macs.node("mac2").state.limits != {}
+    macs._die("mac1")()
+    _dial_again(macs)
+    assert macs.node("mac1").state.limits == macs.node("mac2").state.limits
+    assert macs.node("mac1").state.latest_date() <= macs.now("mac1").wall_ms
+
+
+def test_a_session_forgotten_before_it_was_told_is_never_told() -> None:
+    """The clock is wrong. So the request to forget goes out, and the rest waits."""
+
+    macs = Calm()
+    _set_the_clock(macs, "mac1", DAY_MS)
+    macs._end_a_session("mac1")()
+    [session] = macs.node("mac1").state.sessions
+    macs.do("mac1", lambda node, now: node.share(Shared(forgotten={session: now.wall_ms}), now))
+    assert not macs._sessions_on(macs.macs["mac1"].disk, "mac1")
+    macs.world.pass_time(32 * DAY_MS)
+    _set_the_clock(macs, "mac1", 0)
+    macs.wait(20_000)
+    assert not macs.node("mac2").state.sessions and macs.node("mac1").unsent == 0
+
+
+def test_forgetting_everything_takes_what_another_clock_put_a_little_later() -> None:
+    macs = Calm()
+    macs.world.machines["mac2"].offset_ms = 4 * MINUTE
+    macs._end_a_session("mac2")()
+    macs.deliver()
+    macs._part("mac2")()
+    macs._end_a_session("mac2")()
+    assert len(macs.node("mac1").state.sessions) == 1
+    macs.do("mac1", lambda node, now: node.forget_everything(now))
+    macs.wait(MINUTE)
+    macs._rejoin("mac2")()
+    _dial_again(macs)
+    macs.wait(20_000)
+    assert not macs.node("mac1").state.sessions and not macs.node("mac2").state.sessions
+    macs.wait(5 * MINUTE)
+    macs._end_a_session("mac1")()
+    macs.deliver()
+    assert len(macs.node("mac2").state.sessions) == 1, "what comes afterwards is kept"
 
 
 def test_a_wrong_clock_throws_nothing_away() -> None:

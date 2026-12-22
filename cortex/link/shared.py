@@ -195,8 +195,8 @@ class Shared:
         forgotten = _merge(self.forgotten, other.forgotten, min)
         cleared = _merge(self.cleared, other.cleared, max)
         since = max(cleared.values(), default=0)
-        mine = self._erase(forgotten, since) if other.forgotten or other.cleared else self
-        theirs = other._erase(forgotten, since) if self.forgotten or self.cleared else other
+        mine = self._erase(forgotten, since) if other.forgets else self
+        theirs = other._erase(forgotten, since) if self.forgets else other
         return Shared(
             pauses=_merge(self.pauses, other.pauses, _same),
             lifted=_merge(self.lifted, other.lifted, min),
@@ -213,6 +213,17 @@ class Shared:
             left=_merge(self.left, other.left, min),
             cleared=cleared,
         )
+
+    @property
+    def forgets(self) -> bool:
+        """Whether this asks for something to be forgotten."""
+
+        return bool(self.forgotten or self.cleared)
+
+    def heeding(self, notes: Shared) -> Shared:
+        """Without what ``notes`` want forgotten."""
+
+        return self._erase(notes.forgotten, max(notes.cleared.values(), default=0))
 
     def _erase(self, forgotten: Mapping[str, int], since: int) -> Shared:
         """Without what the person wants forgotten.
@@ -255,6 +266,19 @@ class Shared:
             (written.at, written.value) for written in self.goals.values() if written.value is not None
         ]
         return [title for _, title in sorted(kept, reverse=True)[:RECENT_GOALS]]
+
+    def latest_record(self) -> int:
+        """When the latest thing happened that a person could want forgotten."""
+
+        return max(
+            [
+                0,
+                *(_ended(session) for session in self.sessions.values()),
+                *self.stretches.values(),
+                *(at for _, at in self.marks),
+                *(title.at.wall_ms for title in [self.goal, *self.goals.values()] if title),
+            ]
+        )
 
     def spent_since(self, wall_ms: int) -> int:
         """What all Macs together spent since then, to the hour."""

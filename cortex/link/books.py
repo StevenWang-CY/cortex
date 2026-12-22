@@ -20,6 +20,9 @@ the middle of this one. Apart from that:
     from a summary, and adds what the summary does not have from it.
 *   **Another Mac has read more than the relay hands over.** This one asks again,
     and tells the person if the relay keeps something back.
+*   **The person wants something forgotten.** It goes from this Mac's disk with
+    the same write, and a summary is due at once, so that every Mac and the relay
+    can drop the entries it was in.
 """
 
 from __future__ import annotations
@@ -62,7 +65,8 @@ class Books:
     ) -> None:
         entries = [Entry.from_json(kept[key]) for key in sorted(kept) if key.startswith("entry/")]
         self.replica = _remember(space, identity, keyring, roster, kept, entries)
-        """What the logs add up to, and what waits on top of them."""
+        """What the logs add up to, and nothing else. This is what is summed up
+        and kept: a change that waits may still have its dates put right."""
         self.confirmed = int(kept.get("confirmed", 0))
         """The last entry of its own that this Mac knows the relay to have."""
         self.checkpoint_every = CHECKPOINT_EVERY
@@ -71,16 +75,23 @@ class Books:
         self._fell_behind = fell_behind
         self._log = {(entry.mac, entry.seq): entry for entry in entries}
         self._since_snapshot = 0
-        self._covered = max((_covers(entry) for entry in self._log.values()), default=0)
+        summaries = [entry.covers for entry in entries if entry.covers is not None]
+        self._summary: Mapping[str, int] = max(summaries, key=_size, default={})
+        """What the latest summary contains, by log."""
+        self._covered = _size(self._summary)
+        self._to_forget: dict[str, int] = dict(kept.get("to forget") or {})
+        """How far each log has to be summed up, so that the entries with what is
+        forgotten can go."""
         self._waiting = {
             int(key[8:]): shared_json.from_json(kept[key])
             for key in sorted(kept) if key.startswith("waiting/")
         }
-        for change in self._waiting.values():
-            self.replica.state = self.replica.state.merge(change)
         self._unread: dict[tuple[str, int], list[str]] = {}
         """Parts of entries that only a newer Cortex can read, by the entry's place."""
         self._read_what_was_unreadable(kept.get("unread") or [])
+        self.state: Shared
+        """What this Mac goes by: the logs, and on top of them what still waits."""
+        self._add_up()
         self._connected = False
         self._greeted_at = 0
         self._were_apart = False
@@ -103,6 +114,11 @@ class Books:
         own = self.replica.tip(self.replica.mac).seq
         return max(0, own - self.confirmed) + len(self._waiting)
 
+    def _add_up(self) -> None:
+        self.state = self.replica.state
+        for change in self._waiting.values():
+            self.state = self.state.merge(change)
+
     # -- writing -----------------------------------------------------------
 
     def write(self, change: Shared, now: Instant, out: Outcome) -> None:
@@ -112,10 +128,14 @@ class Books:
             return
         if self._may_write() and not self._waiting and not self._daytime.apart(now):
             self._append(change, self.replica.clock.stamp(now.wall_ms), out)
-            return
-        self.replica.state = self.replica.state.merge(change)
-        self._wait(max(self._waiting, default=0) + 1, change, out)
-        self.tell(now, out)
+            self._add_up()
+        else:
+            self.state = self.state.merge(change)
+            self._heed(change, out)
+            self._wait(max(self._waiting, default=0) + 1, change, out)
+            self.tell(now, out)
+        if change.forgets:
+            self._tidy_up(now, out)
 
     def _may_write(self) -> bool:
         return self._connected and not self._catching_up_to and not self._estranged
@@ -134,10 +154,22 @@ class Books:
         self._add_own(entry, out)
 
     def _add_own(self, entry: Entry, out: Outcome) -> None:
+        news = self.replica.read_kept(entry)
         self._take_in(entry, out)
-        self.replica.add(self.replica.read_kept(entry))
+        self.replica.add(news)
+        self._mark_what_is_forgotten(news, out)
         self._keep_clock(out)
         out.send.append({"op": "append", "entry": entry.to_json()})
+
+    def _heed(self, notes: Shared, out: Outcome) -> None:
+        """What is to be forgotten must not wait here to be told after all."""
+
+        if not notes.forgets:
+            return
+        for number, change in list(self._waiting.items()):
+            rest = change.heeding(notes)
+            if rest != change:
+                self._no_longer_waits(number, rest, out)
 
     def _wait(self, number: int, change: Shared, out: Outcome) -> None:
         self._waiting[number] = change
@@ -156,11 +188,11 @@ class Books:
             if apart and not urgent:
                 continue
             self._no_longer_waits(number, rest, out)
-            on_time = urgent.postponed(max(0, -apart))
-            self._replace(urgent, on_time)
-            telling = telling.merge(on_time)
+            telling = telling.merge(urgent.postponed(max(0, -apart)))
         if telling:
             self._append(telling, clock.next_to_all() if apart else clock.stamp(now.wall_ms), out)
+        if telling or not apart:
+            self._add_up()
 
     def _no_longer_waits(self, number: int, rest: Shared, out: Outcome) -> None:
         del self._waiting[number]
@@ -185,11 +217,7 @@ class Books:
             self._waiting[number] = change.redated(
                 now.wall_ms, limit, lambda: clock.stamp(now.wall_ms)
             )
-            self._replace(change, self._waiting[number])
         self._keep_clock(out)
-
-    def _replace(self, change: Shared, better: Shared) -> None:
-        self.replica.state = self.replica.state.without(change).merge(better)
 
     # -- in step with the relay --------------------------------------------
 
@@ -220,7 +248,7 @@ class Books:
         waited = now.steady_ms - self._greeted_at
         return apart != self._were_apart or (apart and waited >= GREET_AGAIN_MS)
 
-    def kept(self, seq: int, out: Outcome) -> None:
+    def kept(self, seq: int, now: Instant, out: Outcome) -> None:
         """The relay has this Mac's log up to here, for everybody to read."""
 
         self.confirmed = max(self.confirmed, seq)
@@ -228,6 +256,7 @@ class Books:
         entry = self._log.get((self.replica.mac, seq))
         if entry is not None:
             self.replica.clock.witness(entry.at)
+            self._drop_what_is_forgotten(entry, now, out)
 
     def _compare(self, theirs: Any, now: Instant, out: Outcome) -> None:
         """Compare the relay's copy of this Mac's log with the original."""
@@ -290,6 +319,7 @@ class Books:
         if self._catching_up_to and own >= self._catching_up_to:
             self._catching_up_to = 0
             self.tell(now, out)
+        self._add_up()
 
     def _judge(self, here: Set[str], now: Instant, out: Outcome) -> None:
         """The relay has handed over all it has. Did another Mac read more than that?
@@ -319,11 +349,15 @@ class Books:
         entry, counts = news.entry, news.entry.covers is None or starts_here
         self._take_in(entry, out)
         self.replica.add(news, starts_here=starts_here)
+        self._mark_what_is_forgotten(news, out)
+        self._heed(news.change, out)
         if entry.mac == self.replica.mac:
             # It came from the relay, so the relay has it. And if it waits here
             # as well, that is because this Mac went back to a backup.
-            self.kept(entry.seq, out)
+            self.kept(entry.seq, now, out)
             self._told_already(news.change, out)
+        else:
+            self._drop_what_is_forgotten(entry, now, out)
         if counts and news.newer:
             self._unread[entry.mac, entry.seq] = sorted(news.newer)
             self._keep_unread(out)
@@ -333,7 +367,9 @@ class Books:
             out.send.append({"op": "read", "upto": self.replica.have()})
         if counts:
             out.news.append(Changed(entry.mac, news.change))
-        self._keep_progress(now, out)
+        self._keep_clock(out)
+        if news.change.forgets or self._since_snapshot >= self.snapshot_every:
+            self._tidy_up(now, out)
 
     def _told_already(self, change: Shared, out: Outcome) -> None:
         for number, waiting in list(self._waiting.items()):
@@ -377,7 +413,7 @@ class Books:
         self.confirmed = max(self.confirmed, theirs.seq)
         self.replica.tips = {**news.seen, own: mine if mine.seq > theirs.seq else theirs}
         self.replica.state = Shared()
-        for change in [*under_way, *self._waiting.values()]:
+        for change in under_way:
             self.replica.state = self.replica.state.merge(change)
         self._since_snapshot = self.snapshot_every
         return news
@@ -388,21 +424,50 @@ class Books:
         self._log[entry.mac, entry.seq] = entry
         out.keep[_key(entry)] = entry.to_json()
         self._since_snapshot += 1
-        self._covered = max(self._covered, _covers(entry))
+        if entry.covers is not None and _size(entry.covers) > _size(self._summary):
+            self._summary = entry.covers
+            self._covered = max(self._covered, _size(entry.covers))
 
-    def _keep_progress(self, now: Instant, out: Outcome) -> None:
-        """Write down how far the logs were read, and now and then the sum of it."""
+    def _mark_what_is_forgotten(self, news: News, out: Outcome) -> None:
+        """Remember which entries may still hold something that is forgotten.
 
-        self._keep_clock(out)
-        if self._since_snapshot < self.snapshot_every:
+        All there are when somebody asks for it. And later on whatever comes from
+        a Mac that had not heard of it yet, a summary of its own included.
+        """
+
+        entry = news.entry
+        if news.change.forgets and entry.covers is None:
+            self._to_forget = self.replica.have()
+        elif news.change.heeding(self.replica.state) != news.change:
+            self._to_forget[entry.mac] = entry.seq
+        else:
             return
+        out.keep["to forget"] = dict(self._to_forget)
+
+    def _drop_what_is_forgotten(self, summary: Entry, now: Instant, out: Outcome) -> None:
+        """The relay has a summary. The entries that may hold what is forgotten can go.
+
+        Of its own, a Mac otherwise keeps the last few hundred, in case the relay
+        should lose some.
+        """
+
+        covers = summary.covers or {}
+        rest = {mac: seq for mac, seq in self._to_forget.items() if covers.get(mac, 0) < seq}
+        if rest != self._to_forget:
+            self._to_forget = rest
+            out.keep["to forget"] = dict(rest) or None
+            self._tidy_up(now, out, own_up_to=covers.get(self.replica.mac, 0))
+
+    def _tidy_up(self, now: Instant, out: Outcome, *, own_up_to: int = 0) -> None:
+        """Write down what the logs add up to, and drop the entries that takes in."""
+
         self._since_snapshot = 0
         self._prune(now)
         self._keep_snapshot(out)
+        own_up_to = max(own_up_to, self.confirmed - KEEP_SENT)
         for (mac, seq), entry in list(self._log.items()):
-            unsure = mac == self.replica.mac and seq > self.confirmed - KEEP_SENT
-            needed = unsure or (mac, seq) in self._unread
-            if not needed and seq <= self.replica.tip(mac).seq:
+            end = own_up_to if mac == self.replica.mac else self.replica.tip(mac).seq
+            if seq <= end and (mac, seq) not in self._unread:
                 del self._log[mac, seq]
                 out.keep[_key(entry)] = None
 
@@ -416,6 +481,10 @@ class Books:
             self.replica.state = self.replica.state.prune(self._daytime.earliest(now))
 
     def _keep_snapshot(self, out: Outcome) -> None:
+        state = self.replica.state
+        for change in self._waiting.values():
+            # Nobody else knows yet, but from this disk it goes at once.
+            state = state.heeding(change) if change.forgets else state
         self._keep_unread(out)
         out.keep["snapshot"] = {
             "tips": {mac: [tip.seq, tip.digest] for mac, tip in self.replica.tips.items()},
@@ -423,7 +492,7 @@ class Books:
                 mac: [[seq, digest] for seq, digest in known.items()]
                 for mac, known in self.replica.places.items()
             },
-            "state": shared_json.to_json(self.replica.state),
+            "state": shared_json.to_json(state),
         }
 
     def _keep_unread(self, out: Outcome) -> None:
@@ -453,7 +522,7 @@ class Books:
             or self._waiting
             or lacks
             or self._unread
-            or total - self._covered < self.checkpoint_every
+            or (total - self._covered < self.checkpoint_every and not self._must_sum_up())
         ):
             return
         self._prune(now)
@@ -464,8 +533,13 @@ class Books:
             self._covered = total
             return
         self._add_own(entry, out)
-        self._since_snapshot = self.snapshot_every
-        self._keep_progress(now, out)
+        self._tidy_up(now, out)
+        self._add_up()
+
+    def _must_sum_up(self) -> bool:
+        """Whether there are entries with something forgotten in them, and no summary yet."""
+
+        return any(self._summary.get(mac, 0) < seq for mac, seq in self._to_forget.items())
 
 
 def _remember(
@@ -497,10 +571,10 @@ def _key(entry: Entry) -> str:
     return f"entry/{entry.mac}/{entry.seq:010d}"
 
 
-def _covers(entry: Entry) -> int:
-    """How many entries this one makes unnecessary. Zero unless a summary."""
+def _size(covers: Mapping[str, int]) -> int:
+    """How many entries a summary makes unnecessary."""
 
-    return 0 if entry.covers is None else sum(entry.covers.values())
+    return sum(covers.values())
 
 
 __all__ = ["Books"]

@@ -21,6 +21,7 @@ from typing import Any
 from countermand.lab import Broken, Crash, Flight, Move, Tape, Weather, World
 
 from cortex.link import wire
+from cortex.link.chain import Entry
 from cortex.link.envelope import Card, Identity, Keyring
 from cortex.link.node import Node
 from cortex.link.outcome import Belonging, Changed, Left, LeftOff, Outcome, Trouble
@@ -246,6 +247,7 @@ class LinkStory:
             "names a goal": self._name_a_goal(name),
             "ends a session": self._end_a_session(name),
             "forgets a session": self._forget_a_session(name),
+            "forgets everything": self._forget_everything(name),
             "allows": self._allow(name),
             "forbids": self._forbid(name),
             "leaves off": self._leave_off(name),
@@ -465,6 +467,15 @@ class LinkStory:
 
             if self._at(name, work):
                 self.deeds.forgotten[session] = name
+
+        return act
+
+    def _forget_everything(self, name: str) -> Callable[[], None]:
+        def act() -> None:
+            known = self._node(name).state.sessions
+            self.world.note(name, "forgets everything")
+            if self._at(name, lambda node, now: node.forget_everything(now)):
+                self.deeds.forgotten |= dict.fromkeys(known, name)
 
         return act
 
@@ -901,13 +912,31 @@ class LinkStory:
         for pause_id in deeds.lifted:
             if pause_id in first.standing():
                 raise Broken("a lifted pause stays lifted", f"{pause_id} is back")
-        for session in deeds.forgotten:
-            if session in first.sessions:
-                raise Broken("forgotten is forgotten", f"{session} is back")
+        for name, mac in self.macs.items():
+            left = deeds.forgotten.keys() & self._sessions_on(mac.disk, name)
+            if left:
+                raise Broken("forgotten is forgotten", f"{name} still has {sorted(left)}")
+        left = deeds.forgotten.keys() & self._sessions_on(self.relay_disk, self.names[0])
+        if left:
+            raise Broken("forgotten is forgotten", f"the relay still has {sorted(left)}")
         for name, (known, since) in deeds.allowed.items():
             later = [deed for deed, (_, at) in deeds.withdrawn.items() if at > since]
             if later and first.withdrawals("handoff") <= known:
                 raise Broken("a withdrawal counts everywhere", f"{name} still allows what {later} forbid")
+
+    def _sessions_on(self, disk: dict[str, Any], reader: str) -> set[str]:
+        """Every session that can be read there by somebody with the keys."""
+
+        found: set[str] = set(self._node(reader).state.sessions)
+        for key, record in disk.items():
+            if key == "snapshot":
+                found |= record["state"].get("sessions", {}).keys()
+            elif key.startswith("waiting/"):
+                found |= record.get("sessions", {}).keys()
+            elif key.startswith("entry/"):
+                entry = Entry.from_json(record)
+                found |= self._node(reader).replica.read_kept(entry).change.sessions.keys()
+        return found
 
     def _nobody_lingers(self) -> None:
         """Whoever was shut out or left is out for everybody, and has no key for what follows."""
@@ -1006,6 +1035,7 @@ _TEMPERAMENT: dict[str, list[int]] = {
     "names a goal": [0, 0, 2],
     "ends a session": [0, 1],
     "forgets a session": [0, 0, 1],
+    "forgets everything": [0, 0, 0, 1],
     "allows": [0, 0, 1],
     "forbids": [0, 0, 1],
     "lets one in": [0, 0, 1],

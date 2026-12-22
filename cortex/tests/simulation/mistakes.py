@@ -279,6 +279,25 @@ def _hidden_not_erased() -> Any:
     return patch.object(Shared, "_erase", lambda self, forgotten, since: self)
 
 
+def _forgotten_only_in_the_state() -> Any:
+    """Leave the entries where they are until the next summary is due anyway."""
+
+    return patch.object(Books, "_must_sum_up", lambda self: False)
+
+
+def _what_waits_is_summed_up() -> Any:
+    """Keep what this Mac goes by, instead of what the logs add up to."""
+
+    real = Books._keep_snapshot
+
+    def keep_snapshot(self: Books, out: Outcome) -> None:
+        logs, self.replica.state = self.replica.state, self.state
+        real(self, out)
+        self.replica.state = logs
+
+    return patch.object(Books, "_keep_snapshot", keep_snapshot)
+
+
 def _hours_by_the_wall() -> Any:
     """Tell from the clock on the wall how long ago something was used."""
 
@@ -322,6 +341,9 @@ FOUND_BY_LUCK: dict[str, tuple[Mistake, set[str]]] = {
     "it speaks first and writes it down afterwards": (_speaking_before_writing_it_down, LIMIT),
     "a restored Mac writes before it has read its own log": (
         _writing_before_reading, {"every entry fits", "everything arrives"},
+    ),
+    "what is forgotten stays in the sealed entries": (
+        _forgotten_only_in_the_state, {"forgotten is forgotten"},
     ),
     "a resume lifts every pause, seen or not": (
         _resume_lifts_everything, {"a pause nobody lifted stands", "everyone agrees"},
@@ -369,6 +391,9 @@ FOUND_BY_A_SCENE: dict[str, tuple[Mistake, Callable[[], None]]] = {
     ),
     "what was written under next year's date is passed on": (
         _next_year_is_passed_on, scenes.test_a_minute_with_a_wrong_clock_costs_nothing,
+    ),
+    "a change that still waits is kept together with the logs": (
+        _what_waits_is_summed_up, scenes.test_a_wrong_date_does_not_come_back_from_the_disk,
     ),
     "one wrong clock is enough to throw things away": (
         _one_clock_throws_things_away, scenes.test_a_wrong_clock_throws_nothing_away,

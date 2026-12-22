@@ -146,7 +146,7 @@ class Node:
 
     @property
     def state(self) -> Shared:
-        return self.replica.state
+        return self.books.state
 
     @property
     def macs(self) -> set[str]:
@@ -328,10 +328,14 @@ class Node:
     def forget_everything(self, now: Instant) -> Outcome:
         """Erase the past on every Mac: sessions, days, goals, what was spent.
 
-        Also what a Mac that is out of touch has not told the others yet.
+        Also what a Mac that is out of touch has not told the others yet. And
+        what is known here although it happened a little later, by the clock of
+        another Mac.
         """
 
-        return self.share(Shared(cleared={self.mac: self.daytime.latest(now)}), now)
+        time = self.daytime.latest(now)
+        until = min(max(time, self.state.latest_record() + 1), time + MAX_APART_MS)
+        return self.share(Shared(cleared={self.mac: until}), now)
 
     def left_off(self, workspace: Mapping[str, Any] | None, now: Instant) -> Outcome:
         """Offer this Mac's workspace to the others, or take the offer back.
@@ -490,7 +494,7 @@ class Node:
         out.then(self.tick(now))
 
     def _on_kept(self, message: Mapping[str, Any], now: Instant, out: Outcome) -> None:
-        self.books.kept(int(message["seq"]), out)
+        self.books.kept(int(message["seq"]), now, out)
         if self._parting and not self.unsent:
             out.news.append(Left())
 
