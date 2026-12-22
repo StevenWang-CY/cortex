@@ -12,7 +12,7 @@ SUPPORT_MODEL_COMPONENT_SHA256: tuple[tuple[str, str], ...] = (
     ("libs/schemas/features.py", "45cb4d714639c67297088ff3e95f52fd40f2148b3cac7cef3ca25b87e3c10032"),
     ("services/telemetry_engine/input_hooks.py", "e8b25eab347568a90a750b637edc157c7cbd78211e67ba2c550d85b72188a28c"),
     ("services/telemetry_engine/window_tracker.py", "da69f332964ba5858b5395e7f1f437fb7f313ae964f1ca9bc2d916bfe851ada1"),
-    ("services/telemetry_engine/feature_aggregator.py", "6cd0529a7a13ffa5922381b19b1383e17cf13c3828f83352b773ceda7de9eb6f"),
+    ("services/telemetry_engine/feature_aggregator.py", "49ccb2ac163be6b84a85e9c362d3320f16ea21efcce133604e37e5face5838bb"),
     ("services/telemetry_engine/focus_graph.py", "48554223aa7dc7cb297b59faf7024a79c1e8321b2c78269488c6763157181796"),
     ("services/state_engine/feature_fusion.py", "67ca47d0cf53711a9bb21c4b5f9f8f0b8df81d98728899289dd88f25b215cfff"),
     ("services/state_engine/smoother.py", "d7e47af88fb8d4786e8f7020eff5cf17a894757987a592edb1ff3cd26970e81e"),
@@ -31,4 +31,4 @@ SUPPORT_MODEL_COMPONENT_SHA256: tuple[tuple[str, str], ...] = (
     ("services/physio_engine/v2/hrv.py", "92c3189e485fd978054fccd23d7c05a4ae82f8d859b6ba6c7317dd563b46e6ac"),
     ("services/physio_engine/v2/respiration.py", "68a9826355cdb0e2468bc74ad108f3def118256edc205edfd0ff347dfcb8d2a3"),
 )
-DETERMINISTIC_SUPPORT_IMPLEMENTATION_SHA256 = "1e7604ee6452b4d90196a6700d47cb95a941c916f5bfe9239eeb159df46b96ac"
+DETERMINISTIC_SUPPORT_IMPLEMENTATION_SHA256 = "d64ad82bbc299281de9d8603feafced55024b625888fb4e10b11f5ddca021407"

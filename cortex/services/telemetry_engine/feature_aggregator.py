@@ -28,6 +28,7 @@ from collections import deque
 from collections.abc import Callable
 
 import numpy as np
+from numpy.typing import NDArray
 
 from cortex.application.clock import SYSTEM_CLOCK, Clock, monotonic_seconds
 from cortex.libs.config.settings import TelemetryConfig
@@ -64,6 +65,20 @@ _MAX_MOUSE_VELOCITY = 5000.0
 # Maximum expected jerk for normalization
 _MAX_JERK_VARIANCE = 1e8
 _MAX_FOCUS_EVENT_IDENTITIES = 2048
+
+# Two samples closer together than this say nothing about speed.
+_SAME_MOMENT_S = 1e-6
+
+
+def _velocities(moves: list[MouseMoveEvent]) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """The pointer's velocity from each sample to the next, and when the next was taken."""
+
+    if len(moves) < 2:
+        return np.empty((0, 2)), np.empty(0)
+    samples = np.array([(move.timestamp, move.x, move.y) for move in moves], dtype=np.float64)
+    steps = np.diff(samples, axis=0)
+    moved_on = steps[:, 0] >= _SAME_MOMENT_S
+    return steps[moved_on, 1:] / steps[moved_on, :1], samples[1:, 0][moved_on]
 
 
 class FeatureAggregator:
@@ -167,8 +182,7 @@ class FeatureAggregator:
         )
 
         # Compute all features
-        vel_mean, vel_var = self._compute_mouse_velocity(mouse_moves)
-        jerk_score = self._compute_mouse_jerk(mouse_moves)
+        vel_mean, vel_var, jerk_score = self._compute_pointer_motion(mouse_moves)
         click_burst = self._compute_click_burst_score(mouse_clicks)
         click_freq = self._compute_click_frequency(mouse_clicks, window)
         typing_presses = [
@@ -276,84 +290,25 @@ class FeatureAggregator:
         return self._focus_graph
 
     @staticmethod
-    def _compute_mouse_velocity(
-        moves: list[MouseMoveEvent],
-    ) -> tuple[float, float]:
+    def _compute_pointer_motion(moves: list[MouseMoveEvent]) -> tuple[float, float, float]:
+        """How the pointer moved: mean speed and its variance, and how unevenly it did.
+
+        Speed is in pixels a second. The last value, from 0 to 1, is the variance
+        of the acceleration: high for erratic movement.
         """
-        Compute mean and variance of mouse velocity (px/s).
 
-        Returns:
-            (mean_velocity, velocity_variance)
-        """
-        if len(moves) < 2:
-            return 0.0, 0.0
-
-        velocities = []
-        for i in range(1, len(moves)):
-            dt = moves[i].timestamp - moves[i - 1].timestamp
-            if dt < 1e-6:
-                continue
-
-            dx = moves[i].x - moves[i - 1].x
-            dy = moves[i].y - moves[i - 1].y
-            dist = np.sqrt(dx**2 + dy**2)
-            vel = dist / dt
-            velocities.append(vel)
-
-        if not velocities:
-            return 0.0, 0.0
-
-        vel_arr = np.array(velocities)
-        return float(np.mean(vel_arr)), float(np.var(vel_arr))
-
-    @staticmethod
-    def _compute_mouse_jerk(moves: list[MouseMoveEvent]) -> float:
-        """
-        Compute mouse jerk score (acceleration variance, 0-1).
-
-        Jerk is the derivative of acceleration. High jerk variance
-        indicates erratic, non-smooth mouse movement.
-        """
-        if len(moves) < 3:
-            return 0.0
-
-        # Compute velocities
-        velocities = []
-        times = []
-        for i in range(1, len(moves)):
-            dt = moves[i].timestamp - moves[i - 1].timestamp
-            if dt < 1e-6:
-                continue
-
-            dx = moves[i].x - moves[i - 1].x
-            dy = moves[i].y - moves[i - 1].y
-            vx = dx / dt
-            vy = dy / dt
-            velocities.append((vx, vy))
-            times.append(moves[i].timestamp)
-
-        if len(velocities) < 2:
-            return 0.0
-
-        # Compute accelerations
-        accelerations = []
-        for i in range(1, len(velocities)):
-            dt = times[i] - times[i - 1]
-            if dt < 1e-6:
-                continue
-            ax = (velocities[i][0] - velocities[i - 1][0]) / dt
-            ay = (velocities[i][1] - velocities[i - 1][1]) / dt
-            accel_mag = np.sqrt(ax**2 + ay**2)
-            accelerations.append(accel_mag)
-
-        if not accelerations:
-            return 0.0
-
-        # Jerk score = normalized variance of acceleration
-        accel_var = float(np.var(accelerations))
-        # Normalize to 0-1 using sigmoid-like mapping
-        score = min(1.0, accel_var / _MAX_JERK_VARIANCE)
-        return score
+        velocities, times = _velocities(moves)
+        if not len(velocities):
+            return 0.0, 0.0, 0.0
+        speeds = np.hypot(velocities[:, 0], velocities[:, 1])
+        mean, variance = float(np.mean(speeds)), float(np.var(speeds))
+        apart = np.diff(times)
+        far_enough = apart >= _SAME_MOMENT_S
+        if not far_enough.any():
+            return mean, variance, 0.0
+        changes = np.diff(velocities, axis=0)[far_enough] / apart[far_enough, None]
+        accelerations = np.hypot(changes[:, 0], changes[:, 1])
+        return mean, variance, min(1.0, float(np.var(accelerations)) / _MAX_JERK_VARIANCE)
 
     @staticmethod
     def _compute_click_burst_score(clicks: list[MouseClickEvent]) -> float:

@@ -12,6 +12,10 @@ Tests use synthetic event sequences to verify:
 
 from __future__ import annotations
 
+import itertools
+import math
+import random
+
 import numpy as np
 import pytest
 
@@ -323,6 +327,25 @@ class TestWindowTracker:
 # =============================================================================
 
 
+def _motion_step_by_step(moves: list[MouseMoveEvent]) -> tuple[float, float, float]:
+    velocities = []
+    for before, after in itertools.pairwise(moves):
+        apart = after.timestamp - before.timestamp
+        if apart >= 1e-6:
+            velocity = (after.x - before.x) / apart, (after.y - before.y) / apart
+            velocities.append((after.timestamp, *velocity))
+    if not velocities:
+        return 0.0, 0.0, 0.0
+    accelerations = [
+        math.hypot(vx - ux, vy - uy) / (t - s)
+        for (s, ux, uy), (t, vx, vy) in itertools.pairwise(velocities)
+        if t - s >= 1e-6
+    ]
+    speeds = [math.hypot(vx, vy) for _, vx, vy in velocities]
+    uneven = min(1.0, float(np.var(accelerations)) / 1e8) if accelerations else 0.0
+    return float(np.mean(speeds)), float(np.var(speeds)), uneven
+
+
 class TestMouseFeatures:
     """Test mouse velocity, jerk, and click features."""
 
@@ -332,35 +355,34 @@ class TestMouseFeatures:
             config=TelemetryConfig(window_seconds=15),
         )
 
-    def test_linear_mouse_velocity(self):
-        """Linear mouse movement should have consistent velocity and low variance."""
+    def test_a_steady_pointer_has_a_steady_speed(self):
         moves = make_linear_mouse_path(dx_per_step=10, dt=0.1, n_steps=50)
-        mean, var = FeatureAggregator._compute_mouse_velocity(moves)
+        mean, variance, uneven = FeatureAggregator._compute_pointer_motion(moves)
+        assert mean == pytest.approx(100.0, abs=5.0)  # 10 px in 0.1 s
+        assert variance < 10.0 and uneven < 0.1
 
-        # Expected velocity: 10px / 0.1s = 100 px/s
-        assert abs(mean - 100.0) < 5.0, f"Mean velocity={mean:.1f} expected ~100"
-        assert var < 10.0, f"Variance={var:.1f} should be near 0 for linear motion"
-
-    def test_no_mouse_events_zero_velocity(self):
-        mean, var = FeatureAggregator._compute_mouse_velocity([])
-        assert mean == 0.0
-        assert var == 0.0
-
-    def test_erratic_mouse_high_jerk(self):
-        """Erratic mouse movement should have high jerk score."""
+    def test_an_erratic_pointer_is_told_from_a_steady_one(self):
         moves = make_erratic_mouse_path(n_steps=50, dt=0.1)
-        jerk = FeatureAggregator._compute_mouse_jerk(moves)
-        assert jerk > 0.0, f"Erratic jerk={jerk:.3f} should be > 0"
+        assert FeatureAggregator._compute_pointer_motion(moves)[2] > 0.0
 
-    def test_linear_mouse_low_jerk(self):
-        """Linear mouse movement should have low jerk."""
-        moves = make_linear_mouse_path(dx_per_step=10, dt=0.1, n_steps=50)
-        jerk = FeatureAggregator._compute_mouse_jerk(moves)
-        assert jerk < 0.1, f"Linear jerk={jerk:.3f} should be near 0"
+    @pytest.mark.parametrize("samples", [0, 1])
+    def test_no_movement_is_no_speed(self, samples: int):
+        moves = [MouseMoveEvent(1.0, 5, 5)] * samples
+        assert FeatureAggregator._compute_pointer_motion(moves) == (0.0, 0.0, 0.0)
 
-    def test_no_events_zero_jerk(self):
-        jerk = FeatureAggregator._compute_mouse_jerk([])
-        assert jerk == 0.0
+    def test_the_motion_is_what_its_definition_says(self):
+        """Step by step, as one would write it down, against all at once."""
+
+        rng = random.Random(11)
+        for _ in range(200):
+            at, moves = 100.0, []
+            for _ in range(rng.randrange(2, 60)):
+                # Now and then two samples from the same moment.
+                at += rng.choice([0.0, 1e-9, rng.uniform(0.001, 0.2)])
+                moves.append(MouseMoveEvent(at, rng.randrange(3_000), rng.randrange(2_000)))
+            assert FeatureAggregator._compute_pointer_motion(moves) == pytest.approx(
+                _motion_step_by_step(moves), rel=1e-9
+            )
 
     def test_rapid_clicks_high_burst_score(self):
         """Rapid clicks should produce high burst score."""
