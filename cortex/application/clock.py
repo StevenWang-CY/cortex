@@ -4,6 +4,12 @@ Wall time is for persistence/display. Monotonic time is for elapsed-time
 decisions, and may only be compared inside one :attr:`Clock.boot_id` domain.
 Keeping those rules here prevents individual services from inventing unsafe
 fallbacks when the wall clock moves or the process restarts.
+
+Continuous time is monotonic time that also counts sleep. The difference
+matters on a laptop: ``time.monotonic()`` is ``mach_absolute_time()`` on
+macOS and stands still while the lid is closed. A lease measured with it still
+looks fresh after a night in a bag, so anything another machine relies on must
+use :meth:`Clock.continuous_ns`.
 """
 
 from __future__ import annotations
@@ -16,6 +22,13 @@ from uuid import UUID, uuid4
 
 _PROCESS_BOOT_ID = uuid4()
 
+# The clock that keeps counting through sleep has a different name on every
+# platform: CLOCK_BOOTTIME on Linux, and CLOCK_MONOTONIC_RAW on macOS, where
+# it reads mach_continuous_time().
+_CONTINUOUS_CLOCK_ID: Final[int | None] = getattr(
+    time, "CLOCK_BOOTTIME", getattr(time, "CLOCK_MONOTONIC_RAW", None)
+)
+
 
 @runtime_checkable
 class Clock(Protocol):
@@ -26,6 +39,9 @@ class Clock(Protocol):
 
     def monotonic_ns(self) -> int:
         """Return process-local monotonic nanoseconds for elapsed time."""
+
+    def continuous_ns(self) -> int:
+        """Return monotonic nanoseconds that keep counting during sleep."""
 
     def today_utc(self) -> date:
         """Return the UTC calendar date derived from wall time."""
@@ -49,6 +65,11 @@ class SystemClock:
     def monotonic_ns(self) -> int:
         return time.monotonic_ns()
 
+    def continuous_ns(self) -> int:
+        if _CONTINUOUS_CLOCK_ID is None:
+            return time.monotonic_ns()
+        return time.clock_gettime_ns(_CONTINUOUS_CLOCK_ID)
+
     def today_utc(self) -> date:
         return datetime.fromtimestamp(self.unix_ms() / 1000, tz=UTC).date()
 
@@ -60,9 +81,10 @@ class FakeClock:
     wall_unix_ms: int = 0
     mono_ns: int = 0
     _boot_id: UUID = field(default_factory=uuid4)
+    slept_ns: int = 0
 
     def __post_init__(self) -> None:
-        if self.wall_unix_ms < 0 or self.mono_ns < 0:
+        if self.wall_unix_ms < 0 or self.mono_ns < 0 or self.slept_ns < 0:
             raise ValueError("fake clock values must be non-negative")
 
     @property
@@ -75,6 +97,9 @@ class FakeClock:
     def monotonic_ns(self) -> int:
         return self.mono_ns
 
+    def continuous_ns(self) -> int:
+        return self.mono_ns + self.slept_ns
+
     def today_utc(self) -> date:
         return datetime.fromtimestamp(self.wall_unix_ms / 1000, tz=UTC).date()
 
@@ -85,6 +110,14 @@ class FakeClock:
             raise ValueError("advance deltas must be non-negative")
         self.wall_unix_ms += wall_ms
         self.mono_ns += monotonic_ns
+
+    def sleep(self, milliseconds: int) -> None:
+        """Close the lid: wall and continuous time pass, monotonic time does not."""
+
+        if milliseconds < 0:
+            raise ValueError("a machine cannot sleep for negative time")
+        self.wall_unix_ms += milliseconds
+        self.slept_ns += milliseconds * 1_000_000
 
     def jump_wall(self, delta_ms: int) -> None:
         """Simulate an NTP/manual wall-clock jump in either direction."""
@@ -100,6 +133,7 @@ class FakeClock:
         if monotonic_ns < 0:
             raise ValueError("monotonic_ns must be non-negative")
         self.mono_ns = monotonic_ns
+        self.slept_ns = 0
         self._boot_id = uuid4()
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from datetime import date
 
 import pytest
@@ -68,3 +69,21 @@ def test_event_time_rejects_ambiguous_or_negative_values() -> None:
             observed_at_mono_ns=0,
             boot_id=clock.boot_id,
         )
+
+
+def test_continuous_time_counts_sleep_and_monotonic_time_does_not() -> None:
+    clock = FakeClock(wall_unix_ms=1_000, mono_ns=5_000_000)
+    clock.sleep(60_000)
+    assert clock.monotonic_ns() == 5_000_000
+    assert clock.continuous_ns() == 5_000_000 + 60_000 * 1_000_000
+    assert clock.unix_ms() == 61_000
+
+
+def test_system_continuous_clock_never_lags_the_monotonic_clock() -> None:
+    clock = SystemClock()
+    first = clock.continuous_ns()
+    assert clock.continuous_ns() >= first
+    if sys.platform == "darwin":
+        # mach_continuous_time() is mach_absolute_time() plus every second the
+        # machine has slept since boot, so it can only be ahead.
+        assert clock.continuous_ns() >= clock.monotonic_ns()
