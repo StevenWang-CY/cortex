@@ -16,7 +16,7 @@ with only pip dependencies installed. Instead these tests exercise:
 5. Drift detection — when the committed file is tampered, ``run_check``
    prints a diff and returns ``1``.
 
-The drift test mutates ``OUTPUT_PATH`` via monkeypatch so the real
+The drift test mutates ``OUTPUTS`` via monkeypatch so the real
 committed file is never touched.
 """
 
@@ -95,15 +95,9 @@ def test_strip_banner_passes_through_imports() -> None:
     assert cleaned.startswith("import type")
 
 
-def test_output_path_targets_extension_generated_dir() -> None:
-    """The committed file lives under the browser extension's typed dir."""
-    expected_tail = Path("apps/browser_extension/types/generated/cortex_schemas.d.ts")
-    assert str(gen.OUTPUT_PATH).endswith(str(expected_tail))
-
-
-def test_vscode_output_path_targets_its_generated_dir() -> None:
-    expected_tail = Path("apps/vscode_extension/src/generated/cortex_schemas.d.ts")
-    assert str(gen.VSCODE_OUTPUT_PATH).endswith(str(expected_tail))
+def test_every_consumer_gets_the_same_file() -> None:
+    assert len({path.name for path in gen.OUTPUTS}) == 1
+    assert gen.OUTPUTS[0].parts[-4:-1] == ("shared", "src", "generated")
 
 
 def test_cli_accepts_check_flag(capsys: pytest.CaptureFixture[str]) -> None:
@@ -119,7 +113,7 @@ def test_run_check_reports_drift(
 ) -> None:
     """A tampered committed file makes ``run_check`` exit 1 with a diff.
 
-    We monkeypatch ``OUTPUT_PATH`` and ``_generate_into`` so the test
+    We monkeypatch ``OUTPUTS`` and ``_generate_into`` so the test
     never shells out to ``json2ts`` and never touches the real
     committed file. The body-of-evidence the function returns is the
     side-effect: stdout contains a unified diff between the tampered
@@ -131,7 +125,7 @@ def test_run_check_reports_drift(
     def fake_generate(target: Path) -> None:
         target.write_text("// fresh generated body\n", encoding="utf-8")
 
-    monkeypatch.setattr(gen, "OUTPUT_PATH", committed)
+    monkeypatch.setattr(gen, "OUTPUTS", (committed,))
     monkeypatch.setattr(gen, "_generate_into", fake_generate)
 
     exit_code = gen.run_check()
@@ -149,28 +143,23 @@ def test_run_check_passes_when_in_sync(
     def fake_generate(target: Path) -> None:
         target.write_text(body, encoding="utf-8")
 
-    monkeypatch.setattr(gen, "OUTPUT_PATH", committed)
+    monkeypatch.setattr(gen, "OUTPUTS", (committed,))
     monkeypatch.setattr(gen, "_generate_into", fake_generate)
 
     assert gen.run_check() == 0
 
 
-def test_run_check_detects_vscode_consumer_drift(
+def test_run_check_looks_at_every_output(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
-    """Both TypeScript clients are first-class checked contract targets."""
-
-    canonical = tmp_path / "browser.d.ts"
-    vscode = tmp_path / "vscode.d.ts"
-    canonical.write_text("// fresh generated body\n", encoding="utf-8")
-    vscode.write_text("// stale consumer body\n", encoding="utf-8")
+    fresh, stale = tmp_path / "one.d.ts", tmp_path / "two.d.ts"
+    fresh.write_text("// fresh generated body\n", encoding="utf-8")
+    stale.write_text("// stale consumer body\n", encoding="utf-8")
 
     def fake_generate(target: Path) -> None:
         target.write_text("// fresh generated body\n", encoding="utf-8")
 
-    monkeypatch.setattr(gen, "OUTPUT_PATH", canonical)
-    monkeypatch.setattr(gen, "_CANONICAL_OUTPUT_PATH", canonical)
-    monkeypatch.setattr(gen, "VSCODE_OUTPUT_PATH", vscode)
+    monkeypatch.setattr(gen, "OUTPUTS", (fresh, stale))
     monkeypatch.setattr(gen, "_generate_into", fake_generate)
 
     assert gen.run_check() == 1
@@ -180,7 +169,7 @@ def test_run_check_reports_missing_output(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Missing committed file is a drift condition, not a generator error."""
-    monkeypatch.setattr(gen, "OUTPUT_PATH", tmp_path / "does_not_exist.d.ts")
+    monkeypatch.setattr(gen, "OUTPUTS", (tmp_path / "does_not_exist.d.ts",))
     assert gen.run_check() == 1
 
 

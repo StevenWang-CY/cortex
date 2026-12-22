@@ -1,10 +1,8 @@
 """
 Cortex Schema Codegen — Pydantic → TypeScript
 
-Walks every ``*.py`` module under ``cortex/libs/schemas/`` and emits identical
-TypeScript declaration files for the browser and VS Code clients at
-``cortex/apps/browser_extension/types/generated/cortex_schemas.d.ts`` and
-``cortex/apps/vscode_extension/src/generated/cortex_schemas.d.ts``.
+Walks every ``*.py`` module under ``cortex/libs/schemas/`` and writes the same
+TypeScript declarations to every path in ``OUTPUTS``.
 
 This is the systemic close-out for Architectural Debt #1 (audit/findings.md
 Debt-1): the Pydantic models in ``cortex/libs/schemas/`` are the single source
@@ -57,7 +55,6 @@ import logging
 import os
 import pkgutil
 import shutil
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -66,22 +63,11 @@ LOG = logging.getLogger("cortex.codegen")
 
 SCHEMAS_PACKAGE = "cortex.libs.schemas"
 SCHEMAS_DIR = Path(__file__).resolve().parent.parent / "libs" / "schemas"
-OUTPUT_PATH = (
-    Path(__file__).resolve().parent.parent
-    / "apps"
-    / "browser_extension"
-    / "types"
-    / "generated"
-    / "cortex_schemas.d.ts"
-)
-_CANONICAL_OUTPUT_PATH = OUTPUT_PATH
-VSCODE_OUTPUT_PATH = (
-    Path(__file__).resolve().parent.parent
-    / "apps"
-    / "vscode_extension"
-    / "src"
-    / "generated"
-    / "cortex_schemas.d.ts"
+_APPS = Path(__file__).resolve().parent.parent / "apps"
+OUTPUTS: tuple[Path, ...] = (
+    _APPS / "shared" / "src" / "generated" / "cortex_schemas.d.ts",
+    _APPS / "browser_extension" / "types" / "generated" / "cortex_schemas.d.ts",
+    _APPS / "vscode_extension" / "src" / "generated" / "cortex_schemas.d.ts",
 )
 
 HEADER = """\
@@ -278,10 +264,7 @@ def run_check() -> int:
         the generator itself failed (missing json2ts, broken Pydantic
         model, etc.).
     """
-    targets = [OUTPUT_PATH]
-    if OUTPUT_PATH == _CANONICAL_OUTPUT_PATH:
-        targets.append(VSCODE_OUTPUT_PATH)
-    missing = [target for target in targets if not target.exists()]
+    missing = [target for target in OUTPUTS if not target.exists()]
     if missing:
         LOG.error(
             "Generated file missing: %s. Run "
@@ -305,13 +288,13 @@ def run_check() -> int:
 
     stale = [
         target
-        for target in targets
+        for target in OUTPUTS
         if target.read_text(encoding="utf-8") != regenerated
     ]
     if not stale:
         LOG.info(
             "Schema codegen check passed (%s in sync).",
-            ", ".join(str(path) for path in targets),
+            ", ".join(str(path) for path in OUTPUTS),
         )
         return 0
 
@@ -328,24 +311,19 @@ def run_check() -> int:
 
 
 def run_generate() -> int:
-    """Regenerate the committed file in-place."""
+    """Regenerate every committed file in place."""
+
+    first, *others = OUTPUTS
     try:
-        _generate_into(OUTPUT_PATH)
-    except subprocess.CalledProcessError as exc:  # pragma: no cover
-        LOG.error("json2ts failed: %s", exc)
-        return 2
+        _generate_into(first)
     except Exception as exc:  # pragma: no cover - reported via stderr
         LOG.error("Schema codegen failed: %s", exc)
         return 2
-    targets = [OUTPUT_PATH]
-    if OUTPUT_PATH == _CANONICAL_OUTPUT_PATH:
-        VSCODE_OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-        VSCODE_OUTPUT_PATH.write_text(
-            OUTPUT_PATH.read_text(encoding="utf-8"),
-            encoding="utf-8",
-        )
-        targets.append(VSCODE_OUTPUT_PATH)
-    LOG.info("Wrote %s.", ", ".join(str(path) for path in targets))
+    text = first.read_text(encoding="utf-8")
+    for path in others:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    LOG.info("Wrote %s.", ", ".join(str(path) for path in OUTPUTS))
     return 0
 
 

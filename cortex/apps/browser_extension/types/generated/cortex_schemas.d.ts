@@ -3,7 +3,7 @@
 //
 // Source of truth: cortex/libs/schemas/*.py (Pydantic v2 models).
 // Schema package: cortex-wire/2.0
-// Source SHA-256: de49d8bc450815b5c7459618c84f4e9075cfcd619eda8bec12296db610dfd934
+// Source SHA-256: b591476a07d1e122e2c6705cedf91e32b51d5f3ae51ed0c329207cff874034e3
 // Drift-gate: a pre-commit hook and the GitHub Actions CI run
 //   `python -m cortex.scripts.generate_ts_schemas --check`
 // and fail if this file is out of sync with the Python models.
@@ -5229,4 +5229,407 @@ export interface WhyDetail {
    * Set when the daemon cannot supply a rationale (e.g. the intervention has already been GC'd from the active cache). Known values: 'not_found' | 'internal' | 'handler_not_registered' (no WHY callback wired) | None (success).
    */
   error?: string | null;
+}
+/**
+ * A Mac that knows the code and waits for a yes.
+ */
+export interface ArrivalView {
+  label: string;
+  model: string;
+}
+/**
+ * Something the person can press, and what it asks for.
+ */
+export interface Choice {
+  act: "do" | "undo" | "undo_rest" | "not_now" | "why" | "close" | "connect" | "allow";
+  label: string;
+  /**
+   * Drawn with the highlighter: it can still be undone.
+   */
+  marked?: boolean;
+}
+/**
+ * Today: the first thing on every surface.
+ */
+export interface DayView {
+  /**
+   * A surface ignores an older document.
+   */
+  rev: number;
+  /**
+   * The goal in the person's own words, or a short sentence.
+   */
+  title: string;
+  title_is_goal?: boolean;
+  detail?: string;
+  /**
+   * 'Tuesday 22 December'.
+   */
+  date: string;
+  table: Timetable;
+  /**
+   * @maxItems 6
+   */
+  pick_up?:
+    | []
+    | [PickUp]
+    | [PickUp, PickUp]
+    | [PickUp, PickUp, PickUp]
+    | [PickUp, PickUp, PickUp, PickUp]
+    | [PickUp, PickUp, PickUp, PickUp, PickUp]
+    | [PickUp, PickUp, PickUp, PickUp, PickUp, PickUp];
+  /**
+   * Set to a Mac's label if all rows can be opened here at once.
+   */
+  continue_from?: string | null;
+  /**
+   * @maxItems 7
+   */
+  week?:
+    | []
+    | [PastDay]
+    | [PastDay, PastDay]
+    | [PastDay, PastDay, PastDay]
+    | [PastDay, PastDay, PastDay, PastDay]
+    | [PastDay, PastDay, PastDay, PastDay, PastDay]
+    | [PastDay, PastDay, PastDay, PastDay, PastDay, PastDay]
+    | [PastDay, PastDay, PastDay, PastDay, PastDay, PastDay, PastDay];
+  quieted?: Quieted | null;
+  /**
+   * The screen is being shared: draw the line, keep the words.
+   */
+  hide_words?: boolean;
+  /**
+   * @maxItems 12
+   */
+  recent_goals?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string];
+}
+/**
+ * A day as lines: hours run across, Macs lie below one another.
+ */
+export interface Timetable {
+  start: number;
+  end: number;
+  /**
+   * Where the marker stands. Past days have none.
+   */
+  now?: number | null;
+  ticks?: Tick[];
+  lanes?: Lane[];
+  /**
+   * In order of time.
+   */
+  strokes?: Stroke[];
+  marks?: Mark[];
+  /**
+   * The same in one sentence, for those who listen.
+   */
+  spoken: string;
+}
+/**
+ * A labelled hour.
+ */
+export interface Tick {
+  at: number;
+  label: string;
+}
+/**
+ * One Mac: one ruled line.
+ */
+export interface Lane {
+  /**
+   * What the person calls this Mac. Never the computer's name.
+   */
+  label: string;
+  /**
+   * For example 'away since 14:02'.
+   */
+  note?: string | null;
+  /**
+   * This very Mac.
+   */
+  here?: boolean;
+}
+/**
+ * The person was at this Mac, from here to there.
+ */
+export interface Stroke {
+  lane: number;
+  /**
+   * Unix milliseconds.
+   */
+  start: number;
+  /**
+   * Unix milliseconds.
+   */
+  end: number;
+}
+/**
+ * Cortex spoke at this moment.
+ */
+export interface Mark {
+  lane: number;
+  at: number;
+}
+/**
+ * Something to carry on with.
+ */
+export interface PickUp {
+  /**
+   * Names exactly what is shown; a changed row has a new id.
+   */
+  id: string;
+  title: string;
+  detail?: string;
+  /**
+   * Set if this browser can simply open it.
+   */
+  href?: string | null;
+  /**
+   * Why it cannot be opened here, if so.
+   */
+  note?: string | null;
+}
+/**
+ * One line of the week, or of the list of days.
+ */
+export interface PastDay {
+  /**
+   * ISO date, local to this Mac.
+   */
+  date: string;
+  /**
+   * 'Wednesday', or 'Today'.
+   */
+  label: string;
+  /**
+   * '16 Dec'.
+   */
+  detail?: string;
+  /**
+   * '5 h 10'.
+   */
+  total: string;
+  table: Timetable;
+}
+/**
+ * Cortex is paused, or keeps its suggestions to itself.
+ */
+export interface Quieted {
+  kind: "quiet" | "pause" | "day";
+  until?: number | null;
+  /**
+   * 'Paused until 16:32'.
+   */
+  title: string;
+  /**
+   * 'From Mac Studio, at 15:40.'
+   */
+  detail?: string;
+}
+/**
+ * Reply to a request for past days, the latest first.
+ */
+export interface DaysView {
+  days?: PastDay[];
+  /**
+   * Ask again with this date for more.
+   */
+  before?: string | null;
+}
+/**
+ * The code to type in on the other Mac.
+ */
+export interface InvitationView {
+  code: string;
+  until: number;
+}
+export interface MacView {
+  id: string;
+  label: string;
+  /**
+   * 'Speaks for Cortex until you move'.
+   */
+  line: string;
+  here?: boolean;
+  speaks?: boolean;
+  connected?: boolean;
+}
+/**
+ * The page 'Your Macs'. Goes to the desktop app alone.
+ */
+export interface MacsView {
+  rev: number;
+  state: "alone" | "inviting" | "joining" | "connecting" | "connected" | "apart";
+  /**
+   * 'Connected through relay.example.com'.
+   */
+  line: string;
+  macs?: MacView[];
+  invitation?: InvitationView | null;
+  arrival?: ArrivalView | null;
+  trouble?: TroubleView | null;
+  shares_day?: boolean;
+  shares_goals?: boolean;
+  shares_workspace?: boolean;
+  /**
+   * May still speak when the others cannot be reached.
+   */
+  speaks_apart?: boolean;
+  relay?: string;
+  unsent?: number;
+}
+export interface TroubleView {
+  title: string;
+  text: string;
+  act?: ("link_again" | "leave" | "check_clock" | "update" | "retry") | null;
+  label?: string | null;
+}
+/**
+ * Where the cursor stood.
+ */
+export interface OpenFile {
+  /**
+   * 'github.com/owner/name', never a path.
+   */
+  repository: string;
+  /**
+   * Relative to the repository.
+   */
+  path: string;
+  line: number;
+  branch?: string;
+}
+/**
+ * A page the person had open and was not done with.
+ */
+export interface OpenPage {
+  url: string;
+  title: string;
+  /**
+   * 'page 8 of 24'.
+   */
+  detail?: string;
+  seen: number;
+}
+/**
+ * A person asked for quiet, or for its end.
+ */
+export interface PauseAct {
+  kind: "quiet" | "pause" | "day" | "resume";
+  minutes?: number | null;
+}
+/**
+ * A person chose rows to carry on with here.
+ */
+export interface PickUpAct {
+  /**
+   * @minItems 1
+   * @maxItems 6
+   */
+  ids:
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string];
+  request_id: string;
+}
+/**
+ * One change: a stop on the line.
+ */
+export interface StepView {
+  id: string;
+  /**
+   * 'Open str.split in the Python docs', later 'str.split is open'.
+   */
+  text: string;
+  /**
+   * 'Chrome', 'VS Code'.
+   */
+  where: string;
+  state: "proposed" | "working" | "done" | "undone" | "yours" | "failed" | "unsure";
+}
+/**
+ * A person pressed something on a suggestion.
+ */
+export interface SuggestionAct {
+  id: string;
+  act: "do" | "undo" | "undo_rest" | "not_now" | "why" | "close";
+  manifest_sha256?: string | null;
+  step_ids?: string[];
+  /**
+   * The same press twice has the same id.
+   */
+  request_id: string;
+}
+/**
+ * The one suggestion there is, in every phase of its life.
+ */
+export interface SuggestionView {
+  rev: number;
+  id: string;
+  /**
+   * What 'do' agrees to, exactly. Sent back with the click.
+   */
+  manifest_sha256?: string | null;
+  /**
+   * The steps 'do' covers.
+   */
+  step_ids?: string[];
+  phase: "proposed" | "working" | "done" | "undoing" | "undone" | "nothing" | "unsure" | "gone";
+  title: string;
+  text?: string;
+  steps?: StepView[];
+  main?: Choice | null;
+  /**
+   * Beside the button: 'for 4 more minutes'.
+   */
+  note?: string;
+  /**
+   * @maxItems 3
+   */
+  asides?: [] | [Choice] | [Choice, Choice] | [Choice, Choice, Choice];
+  /**
+   * Shown on request, one fact per line.
+   */
+  why?: string[];
+  /**
+   * The surface puts it away at this time.
+   */
+  ends?: number | null;
+}
+/**
+ * Common to all documents.
+ */
+export interface View {}
+/**
+ * What a browser or an editor has open that could be carried on elsewhere.
+ */
+export interface WorkspaceReport {
+  /**
+   * @maxItems 5
+   */
+  pages?:
+    | []
+    | [OpenPage]
+    | [OpenPage, OpenPage]
+    | [OpenPage, OpenPage, OpenPage]
+    | [OpenPage, OpenPage, OpenPage, OpenPage]
+    | [OpenPage, OpenPage, OpenPage, OpenPage, OpenPage];
+  file?: OpenFile | null;
 }

@@ -1,0 +1,6994 @@
+{
+ "day": {
+  "two Macs": {
+   "rev": 1,
+   "title": "finish the failing parser test",
+   "title_is_goal": true,
+   "detail": "One hour nineteen on it, since 14:08.",
+   "day": "2026-12-22",
+   "date": "Tuesday 22 December",
+   "table": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": 1797949680000,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "MacBook Pro",
+      "note": null,
+      "here": true
+     },
+     {
+      "label": "Mac Studio",
+      "note": "away since 14:02",
+      "here": false
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924720000,
+      "end": 1797930900000
+     },
+     {
+      "lane": 0,
+      "start": 1797931680000,
+      "end": 1797933300000
+     },
+     {
+      "lane": 1,
+      "start": 1797934680000,
+      "end": 1797939720000
+     },
+     {
+      "lane": 1,
+      "start": 1797940800000,
+      "end": 1797942900000
+     },
+     {
+      "lane": 0,
+      "start": 1797944280000,
+      "end": 1797949620000
+     }
+    ],
+    "marks": [
+     {
+      "lane": 1,
+      "at": 1797937080000
+     },
+     {
+      "lane": 0,
+      "at": 1797946800000
+     }
+    ],
+    "spoken": "5 h 38 of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio and 13:58 to 15:27 on MacBook Pro."
+   },
+   "pick_up": [
+    {
+     "id": "file",
+     "title": "test_parser.py, line 212",
+     "detail": "Mac Studio",
+     "href": null,
+     "note": null
+    },
+    {
+     "id": "paper",
+     "title": "Time, Clocks, and the Ordering of Events in a Distributed System",
+     "detail": "page 8 of 24",
+     "href": "https://lamport.azurewebsites.net/pubs/time-clocks.pdf",
+     "note": null
+    },
+    {
+     "id": "talk",
+     "title": "A practical guide to distributed tracing",
+     "detail": "29 min left",
+     "href": "https://example.com/tracing",
+     "note": null
+    }
+   ],
+   "continue_from": "Mac Studio",
+   "week": [
+    {
+     "date": "2026-12-16",
+     "label": "Wed",
+     "detail": "16 Dec",
+     "total": "7 h 10",
+     "table": {
+      "start": 1797404400000,
+      "end": 1797440400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797404400000,
+        "label": "8"
+       },
+       {
+        "at": 1797411600000,
+        "label": "10"
+       },
+       {
+        "at": 1797418800000,
+        "label": "12"
+       },
+       {
+        "at": 1797426000000,
+        "label": "14"
+       },
+       {
+        "at": 1797433200000,
+        "label": "16"
+       },
+       {
+        "at": 1797440400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797406200000,
+        "end": 1797418200000
+       },
+       {
+        "lane": 1,
+        "start": 1797419400000,
+        "end": 1797433200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 10 of work: 8:30 to 11:50 on MacBook Pro and 12:10 to 16:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-17",
+     "label": "Thu",
+     "detail": "17 Dec",
+     "total": "7 h 25",
+     "table": {
+      "start": 1797490800000,
+      "end": 1797526800000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797490800000,
+        "label": "8"
+       },
+       {
+        "at": 1797498000000,
+        "label": "10"
+       },
+       {
+        "at": 1797505200000,
+        "label": "12"
+       },
+       {
+        "at": 1797512400000,
+        "label": "14"
+       },
+       {
+        "at": 1797519600000,
+        "label": "16"
+       },
+       {
+        "at": 1797526800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 1,
+        "start": 1797495000000,
+        "end": 1797508500000
+       },
+       {
+        "lane": 1,
+        "start": 1797510000000,
+        "end": 1797523200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 25 of work: 9:10 to 12:55 on Mac Studio and 13:20 to 17:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-18",
+     "label": "Fri",
+     "detail": "18 Dec",
+     "total": "7 h 01",
+     "table": {
+      "start": 1797577200000,
+      "end": 1797613200000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797577200000,
+        "label": "8"
+       },
+       {
+        "at": 1797584400000,
+        "label": "10"
+       },
+       {
+        "at": 1797591600000,
+        "label": "12"
+       },
+       {
+        "at": 1797598800000,
+        "label": "14"
+       },
+       {
+        "at": 1797606000000,
+        "label": "16"
+       },
+       {
+        "at": 1797613200000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797579900000,
+        "end": 1797586800000
+       },
+       {
+        "lane": 1,
+        "start": 1797588120000,
+        "end": 1797595080000
+       },
+       {
+        "lane": 0,
+        "start": 1797596400000,
+        "end": 1797607800000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 01 of work: 8:45 to 10:40 on MacBook Pro, 11:02 to 12:58 on Mac Studio and 13:20 to 16:30 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-21",
+     "label": "Mon",
+     "detail": "21 Dec",
+     "total": "5 h 50",
+     "table": {
+      "start": 1797836400000,
+      "end": 1797872400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797836400000,
+        "label": "8"
+       },
+       {
+        "at": 1797843600000,
+        "label": "10"
+       },
+       {
+        "at": 1797850800000,
+        "label": "12"
+       },
+       {
+        "at": 1797858000000,
+        "label": "14"
+       },
+       {
+        "at": 1797865200000,
+        "label": "16"
+       },
+       {
+        "at": 1797872400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797838800000,
+        "end": 1797849000000
+       },
+       {
+        "lane": 0,
+        "start": 1797850500000,
+        "end": 1797861300000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 50 of work: 8:40 to 11:30 on MacBook Pro and 11:55 to 14:55 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-22",
+     "label": "Today",
+     "detail": "22 Dec",
+     "total": "5 h 38",
+     "table": {
+      "start": 1797922800000,
+      "end": 1797958800000,
+      "now": 1797949680000,
+      "ticks": [
+       {
+        "at": 1797922800000,
+        "label": "8"
+       },
+       {
+        "at": 1797930000000,
+        "label": "10"
+       },
+       {
+        "at": 1797937200000,
+        "label": "12"
+       },
+       {
+        "at": 1797944400000,
+        "label": "14"
+       },
+       {
+        "at": 1797951600000,
+        "label": "16"
+       },
+       {
+        "at": 1797958800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797924720000,
+        "end": 1797930900000
+       },
+       {
+        "lane": 0,
+        "start": 1797931680000,
+        "end": 1797933300000
+       },
+       {
+        "lane": 1,
+        "start": 1797934680000,
+        "end": 1797939720000
+       },
+       {
+        "lane": 1,
+        "start": 1797940800000,
+        "end": 1797942900000
+       },
+       {
+        "lane": 0,
+        "start": 1797944280000,
+        "end": 1797949620000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 38 of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio and 13:58 to 15:27 on MacBook Pro."
+     }
+    }
+   ],
+   "quieted": null,
+   "hide_words": false,
+   "recent_goals": [
+    "finish the failing parser test",
+    "write chapter two",
+    "answer the reviewers"
+   ]
+  },
+  "one Mac": {
+   "rev": 1,
+   "title": "finish the failing parser test",
+   "title_is_goal": true,
+   "detail": "One hour nineteen on it, since 14:08.",
+   "day": "2026-12-22",
+   "date": "Tuesday 22 December",
+   "table": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": 1797949680000,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "MacBook Pro",
+      "note": null,
+      "here": true
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924720000,
+      "end": 1797930900000
+     },
+     {
+      "lane": 0,
+      "start": 1797931680000,
+      "end": 1797933300000
+     },
+     {
+      "lane": 0,
+      "start": 1797944280000,
+      "end": 1797949620000
+     }
+    ],
+    "marks": [
+     {
+      "lane": 0,
+      "at": 1797946800000
+     }
+    ],
+    "spoken": "3 h 39 of work: 8:32 to 10:15, 10:28 to 10:55 and 13:58 to 15:27."
+   },
+   "pick_up": [
+    {
+     "id": "paper",
+     "title": "Time, Clocks, and the Ordering of Events in a Distributed System",
+     "detail": "page 8 of 24",
+     "href": "https://lamport.azurewebsites.net/pubs/time-clocks.pdf",
+     "note": null
+    },
+    {
+     "id": "talk",
+     "title": "A practical guide to distributed tracing",
+     "detail": "29 min left",
+     "href": "https://example.com/tracing",
+     "note": null
+    }
+   ],
+   "continue_from": null,
+   "week": [
+    {
+     "date": "2026-12-16",
+     "label": "Wed",
+     "detail": "16 Dec",
+     "total": "3 h 20",
+     "table": {
+      "start": 1797404400000,
+      "end": 1797440400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797404400000,
+        "label": "8"
+       },
+       {
+        "at": 1797411600000,
+        "label": "10"
+       },
+       {
+        "at": 1797418800000,
+        "label": "12"
+       },
+       {
+        "at": 1797426000000,
+        "label": "14"
+       },
+       {
+        "at": 1797433200000,
+        "label": "16"
+       },
+       {
+        "at": 1797440400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797406200000,
+        "end": 1797418200000
+       }
+      ],
+      "marks": [],
+      "spoken": "3 h 20 of work: 8:30 to 11:50."
+     }
+    },
+    {
+     "date": "2026-12-18",
+     "label": "Fri",
+     "detail": "18 Dec",
+     "total": "5 h 05",
+     "table": {
+      "start": 1797577200000,
+      "end": 1797613200000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797577200000,
+        "label": "8"
+       },
+       {
+        "at": 1797584400000,
+        "label": "10"
+       },
+       {
+        "at": 1797591600000,
+        "label": "12"
+       },
+       {
+        "at": 1797598800000,
+        "label": "14"
+       },
+       {
+        "at": 1797606000000,
+        "label": "16"
+       },
+       {
+        "at": 1797613200000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797579900000,
+        "end": 1797586800000
+       },
+       {
+        "lane": 0,
+        "start": 1797596400000,
+        "end": 1797607800000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 05 of work: 8:45 to 10:40 and 13:20 to 16:30."
+     }
+    },
+    {
+     "date": "2026-12-21",
+     "label": "Mon",
+     "detail": "21 Dec",
+     "total": "5 h 50",
+     "table": {
+      "start": 1797836400000,
+      "end": 1797872400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797836400000,
+        "label": "8"
+       },
+       {
+        "at": 1797843600000,
+        "label": "10"
+       },
+       {
+        "at": 1797850800000,
+        "label": "12"
+       },
+       {
+        "at": 1797858000000,
+        "label": "14"
+       },
+       {
+        "at": 1797865200000,
+        "label": "16"
+       },
+       {
+        "at": 1797872400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797838800000,
+        "end": 1797849000000
+       },
+       {
+        "lane": 0,
+        "start": 1797850500000,
+        "end": 1797861300000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 50 of work: 8:40 to 11:30 and 11:55 to 14:55."
+     }
+    },
+    {
+     "date": "2026-12-22",
+     "label": "Today",
+     "detail": "22 Dec",
+     "total": "3 h 39",
+     "table": {
+      "start": 1797922800000,
+      "end": 1797958800000,
+      "now": 1797949680000,
+      "ticks": [
+       {
+        "at": 1797922800000,
+        "label": "8"
+       },
+       {
+        "at": 1797930000000,
+        "label": "10"
+       },
+       {
+        "at": 1797937200000,
+        "label": "12"
+       },
+       {
+        "at": 1797944400000,
+        "label": "14"
+       },
+       {
+        "at": 1797951600000,
+        "label": "16"
+       },
+       {
+        "at": 1797958800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797924720000,
+        "end": 1797930900000
+       },
+       {
+        "lane": 0,
+        "start": 1797931680000,
+        "end": 1797933300000
+       },
+       {
+        "lane": 0,
+        "start": 1797944280000,
+        "end": 1797949620000
+       }
+      ],
+      "marks": [],
+      "spoken": "3 h 39 of work: 8:32 to 10:15, 10:28 to 10:55 and 13:58 to 15:27."
+     }
+    }
+   ],
+   "quieted": null,
+   "hide_words": false,
+   "recent_goals": [
+    "finish the failing parser test",
+    "write chapter two",
+    "answer the reviewers"
+   ]
+  },
+  "three Macs": {
+   "rev": 1,
+   "title": "finish the failing parser test",
+   "title_is_goal": true,
+   "detail": "One hour nineteen on it, since 14:08.",
+   "day": "2026-12-22",
+   "date": "Tuesday 22 December",
+   "table": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": 1797949680000,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "MacBook Pro",
+      "note": null,
+      "here": true
+     },
+     {
+      "label": "Mac Studio",
+      "note": null,
+      "here": false
+     },
+     {
+      "label": "Mac mini",
+      "note": "away since 9:40",
+      "here": false
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 2,
+      "start": 1797923400000,
+      "end": 1797928800000
+     },
+     {
+      "lane": 0,
+      "start": 1797929700000,
+      "end": 1797933600000
+     },
+     {
+      "lane": 1,
+      "start": 1797933660000,
+      "end": 1797939600000
+     },
+     {
+      "lane": 0,
+      "start": 1797942000000,
+      "end": 1797949620000
+     }
+    ],
+    "marks": [],
+    "spoken": "6 h 21 of work: 8:10 to 9:40 on Mac mini, 9:55 to 11:00 on MacBook Pro, 11:01 to 12:40 on Mac Studio and 13:20 to 15:27 on MacBook Pro."
+   },
+   "pick_up": [
+    {
+     "id": "file",
+     "title": "test_parser.py, line 212",
+     "detail": "Mac Studio",
+     "href": null,
+     "note": null
+    },
+    {
+     "id": "paper",
+     "title": "Time, Clocks, and the Ordering of Events in a Distributed System",
+     "detail": "page 8 of 24",
+     "href": "https://lamport.azurewebsites.net/pubs/time-clocks.pdf",
+     "note": null
+    },
+    {
+     "id": "talk",
+     "title": "A practical guide to distributed tracing",
+     "detail": "29 min left",
+     "href": "https://example.com/tracing",
+     "note": null
+    }
+   ],
+   "continue_from": "Mac Studio",
+   "week": [
+    {
+     "date": "2026-12-16",
+     "label": "Wed",
+     "detail": "16 Dec",
+     "total": "7 h 10",
+     "table": {
+      "start": 1797404400000,
+      "end": 1797440400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797404400000,
+        "label": "8"
+       },
+       {
+        "at": 1797411600000,
+        "label": "10"
+       },
+       {
+        "at": 1797418800000,
+        "label": "12"
+       },
+       {
+        "at": 1797426000000,
+        "label": "14"
+       },
+       {
+        "at": 1797433200000,
+        "label": "16"
+       },
+       {
+        "at": 1797440400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       },
+       {
+        "label": "Mac mini",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797406200000,
+        "end": 1797418200000
+       },
+       {
+        "lane": 1,
+        "start": 1797419400000,
+        "end": 1797433200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 10 of work: 8:30 to 11:50 on MacBook Pro and 12:10 to 16:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-17",
+     "label": "Thu",
+     "detail": "17 Dec",
+     "total": "7 h 25",
+     "table": {
+      "start": 1797490800000,
+      "end": 1797526800000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797490800000,
+        "label": "8"
+       },
+       {
+        "at": 1797498000000,
+        "label": "10"
+       },
+       {
+        "at": 1797505200000,
+        "label": "12"
+       },
+       {
+        "at": 1797512400000,
+        "label": "14"
+       },
+       {
+        "at": 1797519600000,
+        "label": "16"
+       },
+       {
+        "at": 1797526800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       },
+       {
+        "label": "Mac mini",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 1,
+        "start": 1797495000000,
+        "end": 1797508500000
+       },
+       {
+        "lane": 1,
+        "start": 1797510000000,
+        "end": 1797523200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 25 of work: 9:10 to 12:55 on Mac Studio and 13:20 to 17:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-18",
+     "label": "Fri",
+     "detail": "18 Dec",
+     "total": "7 h 01",
+     "table": {
+      "start": 1797577200000,
+      "end": 1797613200000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797577200000,
+        "label": "8"
+       },
+       {
+        "at": 1797584400000,
+        "label": "10"
+       },
+       {
+        "at": 1797591600000,
+        "label": "12"
+       },
+       {
+        "at": 1797598800000,
+        "label": "14"
+       },
+       {
+        "at": 1797606000000,
+        "label": "16"
+       },
+       {
+        "at": 1797613200000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       },
+       {
+        "label": "Mac mini",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797579900000,
+        "end": 1797586800000
+       },
+       {
+        "lane": 1,
+        "start": 1797588120000,
+        "end": 1797595080000
+       },
+       {
+        "lane": 0,
+        "start": 1797596400000,
+        "end": 1797607800000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 01 of work: 8:45 to 10:40 on MacBook Pro, 11:02 to 12:58 on Mac Studio and 13:20 to 16:30 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-21",
+     "label": "Mon",
+     "detail": "21 Dec",
+     "total": "5 h 50",
+     "table": {
+      "start": 1797836400000,
+      "end": 1797872400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797836400000,
+        "label": "8"
+       },
+       {
+        "at": 1797843600000,
+        "label": "10"
+       },
+       {
+        "at": 1797850800000,
+        "label": "12"
+       },
+       {
+        "at": 1797858000000,
+        "label": "14"
+       },
+       {
+        "at": 1797865200000,
+        "label": "16"
+       },
+       {
+        "at": 1797872400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       },
+       {
+        "label": "Mac mini",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797838800000,
+        "end": 1797849000000
+       },
+       {
+        "lane": 0,
+        "start": 1797850500000,
+        "end": 1797861300000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 50 of work: 8:40 to 11:30 on MacBook Pro and 11:55 to 14:55 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-22",
+     "label": "Today",
+     "detail": "22 Dec",
+     "total": "6 h 21",
+     "table": {
+      "start": 1797922800000,
+      "end": 1797958800000,
+      "now": 1797949680000,
+      "ticks": [
+       {
+        "at": 1797922800000,
+        "label": "8"
+       },
+       {
+        "at": 1797930000000,
+        "label": "10"
+       },
+       {
+        "at": 1797937200000,
+        "label": "12"
+       },
+       {
+        "at": 1797944400000,
+        "label": "14"
+       },
+       {
+        "at": 1797951600000,
+        "label": "16"
+       },
+       {
+        "at": 1797958800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       },
+       {
+        "label": "Mac mini",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 2,
+        "start": 1797923400000,
+        "end": 1797928800000
+       },
+       {
+        "lane": 0,
+        "start": 1797929700000,
+        "end": 1797933600000
+       },
+       {
+        "lane": 1,
+        "start": 1797933660000,
+        "end": 1797939600000
+       },
+       {
+        "lane": 0,
+        "start": 1797942000000,
+        "end": 1797949620000
+       }
+      ],
+      "marks": [],
+      "spoken": "6 h 21 of work: 8:10 to 9:40 on Mac mini, 9:55 to 11:00 on MacBook Pro, 11:01 to 12:40 on Mac Studio and 13:20 to 15:27 on MacBook Pro."
+     }
+    }
+   ],
+   "quieted": null,
+   "hide_words": false,
+   "recent_goals": [
+    "finish the failing parser test",
+    "write chapter two",
+    "answer the reviewers"
+   ]
+  },
+  "no goal": {
+   "rev": 1,
+   "title": "Working since 13:58.",
+   "title_is_goal": false,
+   "detail": "5 h 38 today, on two Macs.",
+   "day": "2026-12-22",
+   "date": "Tuesday 22 December",
+   "table": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": 1797949680000,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "MacBook Pro",
+      "note": null,
+      "here": true
+     },
+     {
+      "label": "Mac Studio",
+      "note": "away since 14:02",
+      "here": false
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924720000,
+      "end": 1797930900000
+     },
+     {
+      "lane": 0,
+      "start": 1797931680000,
+      "end": 1797933300000
+     },
+     {
+      "lane": 1,
+      "start": 1797934680000,
+      "end": 1797939720000
+     },
+     {
+      "lane": 1,
+      "start": 1797940800000,
+      "end": 1797942900000
+     },
+     {
+      "lane": 0,
+      "start": 1797944280000,
+      "end": 1797949620000
+     }
+    ],
+    "marks": [
+     {
+      "lane": 1,
+      "at": 1797937080000
+     },
+     {
+      "lane": 0,
+      "at": 1797946800000
+     }
+    ],
+    "spoken": "5 h 38 of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio and 13:58 to 15:27 on MacBook Pro."
+   },
+   "pick_up": [
+    {
+     "id": "file",
+     "title": "test_parser.py, line 212",
+     "detail": "Mac Studio",
+     "href": null,
+     "note": null
+    },
+    {
+     "id": "paper",
+     "title": "Time, Clocks, and the Ordering of Events in a Distributed System",
+     "detail": "page 8 of 24",
+     "href": "https://lamport.azurewebsites.net/pubs/time-clocks.pdf",
+     "note": null
+    },
+    {
+     "id": "talk",
+     "title": "A practical guide to distributed tracing",
+     "detail": "29 min left",
+     "href": "https://example.com/tracing",
+     "note": null
+    }
+   ],
+   "continue_from": "Mac Studio",
+   "week": [
+    {
+     "date": "2026-12-16",
+     "label": "Wed",
+     "detail": "16 Dec",
+     "total": "7 h 10",
+     "table": {
+      "start": 1797404400000,
+      "end": 1797440400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797404400000,
+        "label": "8"
+       },
+       {
+        "at": 1797411600000,
+        "label": "10"
+       },
+       {
+        "at": 1797418800000,
+        "label": "12"
+       },
+       {
+        "at": 1797426000000,
+        "label": "14"
+       },
+       {
+        "at": 1797433200000,
+        "label": "16"
+       },
+       {
+        "at": 1797440400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797406200000,
+        "end": 1797418200000
+       },
+       {
+        "lane": 1,
+        "start": 1797419400000,
+        "end": 1797433200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 10 of work: 8:30 to 11:50 on MacBook Pro and 12:10 to 16:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-17",
+     "label": "Thu",
+     "detail": "17 Dec",
+     "total": "7 h 25",
+     "table": {
+      "start": 1797490800000,
+      "end": 1797526800000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797490800000,
+        "label": "8"
+       },
+       {
+        "at": 1797498000000,
+        "label": "10"
+       },
+       {
+        "at": 1797505200000,
+        "label": "12"
+       },
+       {
+        "at": 1797512400000,
+        "label": "14"
+       },
+       {
+        "at": 1797519600000,
+        "label": "16"
+       },
+       {
+        "at": 1797526800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 1,
+        "start": 1797495000000,
+        "end": 1797508500000
+       },
+       {
+        "lane": 1,
+        "start": 1797510000000,
+        "end": 1797523200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 25 of work: 9:10 to 12:55 on Mac Studio and 13:20 to 17:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-18",
+     "label": "Fri",
+     "detail": "18 Dec",
+     "total": "7 h 01",
+     "table": {
+      "start": 1797577200000,
+      "end": 1797613200000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797577200000,
+        "label": "8"
+       },
+       {
+        "at": 1797584400000,
+        "label": "10"
+       },
+       {
+        "at": 1797591600000,
+        "label": "12"
+       },
+       {
+        "at": 1797598800000,
+        "label": "14"
+       },
+       {
+        "at": 1797606000000,
+        "label": "16"
+       },
+       {
+        "at": 1797613200000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797579900000,
+        "end": 1797586800000
+       },
+       {
+        "lane": 1,
+        "start": 1797588120000,
+        "end": 1797595080000
+       },
+       {
+        "lane": 0,
+        "start": 1797596400000,
+        "end": 1797607800000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 01 of work: 8:45 to 10:40 on MacBook Pro, 11:02 to 12:58 on Mac Studio and 13:20 to 16:30 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-21",
+     "label": "Mon",
+     "detail": "21 Dec",
+     "total": "5 h 50",
+     "table": {
+      "start": 1797836400000,
+      "end": 1797872400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797836400000,
+        "label": "8"
+       },
+       {
+        "at": 1797843600000,
+        "label": "10"
+       },
+       {
+        "at": 1797850800000,
+        "label": "12"
+       },
+       {
+        "at": 1797858000000,
+        "label": "14"
+       },
+       {
+        "at": 1797865200000,
+        "label": "16"
+       },
+       {
+        "at": 1797872400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797838800000,
+        "end": 1797849000000
+       },
+       {
+        "lane": 0,
+        "start": 1797850500000,
+        "end": 1797861300000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 50 of work: 8:40 to 11:30 on MacBook Pro and 11:55 to 14:55 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-22",
+     "label": "Today",
+     "detail": "22 Dec",
+     "total": "5 h 38",
+     "table": {
+      "start": 1797922800000,
+      "end": 1797958800000,
+      "now": 1797949680000,
+      "ticks": [
+       {
+        "at": 1797922800000,
+        "label": "8"
+       },
+       {
+        "at": 1797930000000,
+        "label": "10"
+       },
+       {
+        "at": 1797937200000,
+        "label": "12"
+       },
+       {
+        "at": 1797944400000,
+        "label": "14"
+       },
+       {
+        "at": 1797951600000,
+        "label": "16"
+       },
+       {
+        "at": 1797958800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797924720000,
+        "end": 1797930900000
+       },
+       {
+        "lane": 0,
+        "start": 1797931680000,
+        "end": 1797933300000
+       },
+       {
+        "lane": 1,
+        "start": 1797934680000,
+        "end": 1797939720000
+       },
+       {
+        "lane": 1,
+        "start": 1797940800000,
+        "end": 1797942900000
+       },
+       {
+        "lane": 0,
+        "start": 1797944280000,
+        "end": 1797949620000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 38 of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio and 13:58 to 15:27 on MacBook Pro."
+     }
+    }
+   ],
+   "quieted": null,
+   "hide_words": false,
+   "recent_goals": [
+    "finish the failing parser test",
+    "write chapter two",
+    "answer the reviewers"
+   ]
+  },
+  "on a break": {
+   "rev": 1,
+   "title": "finish the failing parser test",
+   "title_is_goal": true,
+   "detail": "You left it at 15:27.",
+   "day": "2026-12-22",
+   "date": "Tuesday 22 December",
+   "table": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": 1797951000000,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "MacBook Pro",
+      "note": null,
+      "here": true
+     },
+     {
+      "label": "Mac Studio",
+      "note": "away since 14:02",
+      "here": false
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924720000,
+      "end": 1797930900000
+     },
+     {
+      "lane": 0,
+      "start": 1797931680000,
+      "end": 1797933300000
+     },
+     {
+      "lane": 1,
+      "start": 1797934680000,
+      "end": 1797939720000
+     },
+     {
+      "lane": 1,
+      "start": 1797940800000,
+      "end": 1797942900000
+     },
+     {
+      "lane": 0,
+      "start": 1797944280000,
+      "end": 1797949620000
+     }
+    ],
+    "marks": [
+     {
+      "lane": 1,
+      "at": 1797937080000
+     },
+     {
+      "lane": 0,
+      "at": 1797946800000
+     }
+    ],
+    "spoken": "5 h 38 of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio and 13:58 to 15:27 on MacBook Pro."
+   },
+   "pick_up": [
+    {
+     "id": "file",
+     "title": "test_parser.py, line 212",
+     "detail": "Mac Studio",
+     "href": null,
+     "note": null
+    },
+    {
+     "id": "paper",
+     "title": "Time, Clocks, and the Ordering of Events in a Distributed System",
+     "detail": "page 8 of 24",
+     "href": "https://lamport.azurewebsites.net/pubs/time-clocks.pdf",
+     "note": null
+    },
+    {
+     "id": "talk",
+     "title": "A practical guide to distributed tracing",
+     "detail": "29 min left",
+     "href": "https://example.com/tracing",
+     "note": null
+    }
+   ],
+   "continue_from": "Mac Studio",
+   "week": [
+    {
+     "date": "2026-12-16",
+     "label": "Wed",
+     "detail": "16 Dec",
+     "total": "7 h 10",
+     "table": {
+      "start": 1797404400000,
+      "end": 1797440400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797404400000,
+        "label": "8"
+       },
+       {
+        "at": 1797411600000,
+        "label": "10"
+       },
+       {
+        "at": 1797418800000,
+        "label": "12"
+       },
+       {
+        "at": 1797426000000,
+        "label": "14"
+       },
+       {
+        "at": 1797433200000,
+        "label": "16"
+       },
+       {
+        "at": 1797440400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797406200000,
+        "end": 1797418200000
+       },
+       {
+        "lane": 1,
+        "start": 1797419400000,
+        "end": 1797433200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 10 of work: 8:30 to 11:50 on MacBook Pro and 12:10 to 16:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-17",
+     "label": "Thu",
+     "detail": "17 Dec",
+     "total": "7 h 25",
+     "table": {
+      "start": 1797490800000,
+      "end": 1797526800000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797490800000,
+        "label": "8"
+       },
+       {
+        "at": 1797498000000,
+        "label": "10"
+       },
+       {
+        "at": 1797505200000,
+        "label": "12"
+       },
+       {
+        "at": 1797512400000,
+        "label": "14"
+       },
+       {
+        "at": 1797519600000,
+        "label": "16"
+       },
+       {
+        "at": 1797526800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 1,
+        "start": 1797495000000,
+        "end": 1797508500000
+       },
+       {
+        "lane": 1,
+        "start": 1797510000000,
+        "end": 1797523200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 25 of work: 9:10 to 12:55 on Mac Studio and 13:20 to 17:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-18",
+     "label": "Fri",
+     "detail": "18 Dec",
+     "total": "7 h 01",
+     "table": {
+      "start": 1797577200000,
+      "end": 1797613200000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797577200000,
+        "label": "8"
+       },
+       {
+        "at": 1797584400000,
+        "label": "10"
+       },
+       {
+        "at": 1797591600000,
+        "label": "12"
+       },
+       {
+        "at": 1797598800000,
+        "label": "14"
+       },
+       {
+        "at": 1797606000000,
+        "label": "16"
+       },
+       {
+        "at": 1797613200000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797579900000,
+        "end": 1797586800000
+       },
+       {
+        "lane": 1,
+        "start": 1797588120000,
+        "end": 1797595080000
+       },
+       {
+        "lane": 0,
+        "start": 1797596400000,
+        "end": 1797607800000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 01 of work: 8:45 to 10:40 on MacBook Pro, 11:02 to 12:58 on Mac Studio and 13:20 to 16:30 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-21",
+     "label": "Mon",
+     "detail": "21 Dec",
+     "total": "5 h 50",
+     "table": {
+      "start": 1797836400000,
+      "end": 1797872400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797836400000,
+        "label": "8"
+       },
+       {
+        "at": 1797843600000,
+        "label": "10"
+       },
+       {
+        "at": 1797850800000,
+        "label": "12"
+       },
+       {
+        "at": 1797858000000,
+        "label": "14"
+       },
+       {
+        "at": 1797865200000,
+        "label": "16"
+       },
+       {
+        "at": 1797872400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797838800000,
+        "end": 1797849000000
+       },
+       {
+        "lane": 0,
+        "start": 1797850500000,
+        "end": 1797861300000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 50 of work: 8:40 to 11:30 on MacBook Pro and 11:55 to 14:55 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-22",
+     "label": "Today",
+     "detail": "22 Dec",
+     "total": "5 h 38",
+     "table": {
+      "start": 1797922800000,
+      "end": 1797958800000,
+      "now": 1797951000000,
+      "ticks": [
+       {
+        "at": 1797922800000,
+        "label": "8"
+       },
+       {
+        "at": 1797930000000,
+        "label": "10"
+       },
+       {
+        "at": 1797937200000,
+        "label": "12"
+       },
+       {
+        "at": 1797944400000,
+        "label": "14"
+       },
+       {
+        "at": 1797951600000,
+        "label": "16"
+       },
+       {
+        "at": 1797958800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797924720000,
+        "end": 1797930900000
+       },
+       {
+        "lane": 0,
+        "start": 1797931680000,
+        "end": 1797933300000
+       },
+       {
+        "lane": 1,
+        "start": 1797934680000,
+        "end": 1797939720000
+       },
+       {
+        "lane": 1,
+        "start": 1797940800000,
+        "end": 1797942900000
+       },
+       {
+        "lane": 0,
+        "start": 1797944280000,
+        "end": 1797949620000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 38 of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio and 13:58 to 15:27 on MacBook Pro."
+     }
+    }
+   ],
+   "quieted": null,
+   "hide_words": false,
+   "recent_goals": [
+    "finish the failing parser test",
+    "write chapter two",
+    "answer the reviewers"
+   ]
+  },
+  "just begun": {
+   "rev": 1,
+   "title": "finish the failing parser test",
+   "title_is_goal": true,
+   "detail": "Just begun.",
+   "day": "2026-12-22",
+   "date": "Tuesday 22 December",
+   "table": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": 1797949680000,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "MacBook Pro",
+      "note": null,
+      "here": true
+     },
+     {
+      "label": "Mac Studio",
+      "note": "away since 14:02",
+      "here": false
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924720000,
+      "end": 1797930900000
+     },
+     {
+      "lane": 0,
+      "start": 1797931680000,
+      "end": 1797933300000
+     },
+     {
+      "lane": 1,
+      "start": 1797934680000,
+      "end": 1797939720000
+     },
+     {
+      "lane": 1,
+      "start": 1797940800000,
+      "end": 1797942900000
+     },
+     {
+      "lane": 0,
+      "start": 1797944280000,
+      "end": 1797949620000
+     }
+    ],
+    "marks": [
+     {
+      "lane": 1,
+      "at": 1797937080000
+     },
+     {
+      "lane": 0,
+      "at": 1797946800000
+     }
+    ],
+    "spoken": "5 h 38 of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio and 13:58 to 15:27 on MacBook Pro."
+   },
+   "pick_up": [
+    {
+     "id": "file",
+     "title": "test_parser.py, line 212",
+     "detail": "Mac Studio",
+     "href": null,
+     "note": null
+    },
+    {
+     "id": "paper",
+     "title": "Time, Clocks, and the Ordering of Events in a Distributed System",
+     "detail": "page 8 of 24",
+     "href": "https://lamport.azurewebsites.net/pubs/time-clocks.pdf",
+     "note": null
+    },
+    {
+     "id": "talk",
+     "title": "A practical guide to distributed tracing",
+     "detail": "29 min left",
+     "href": "https://example.com/tracing",
+     "note": null
+    }
+   ],
+   "continue_from": "Mac Studio",
+   "week": [
+    {
+     "date": "2026-12-16",
+     "label": "Wed",
+     "detail": "16 Dec",
+     "total": "7 h 10",
+     "table": {
+      "start": 1797404400000,
+      "end": 1797440400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797404400000,
+        "label": "8"
+       },
+       {
+        "at": 1797411600000,
+        "label": "10"
+       },
+       {
+        "at": 1797418800000,
+        "label": "12"
+       },
+       {
+        "at": 1797426000000,
+        "label": "14"
+       },
+       {
+        "at": 1797433200000,
+        "label": "16"
+       },
+       {
+        "at": 1797440400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797406200000,
+        "end": 1797418200000
+       },
+       {
+        "lane": 1,
+        "start": 1797419400000,
+        "end": 1797433200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 10 of work: 8:30 to 11:50 on MacBook Pro and 12:10 to 16:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-17",
+     "label": "Thu",
+     "detail": "17 Dec",
+     "total": "7 h 25",
+     "table": {
+      "start": 1797490800000,
+      "end": 1797526800000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797490800000,
+        "label": "8"
+       },
+       {
+        "at": 1797498000000,
+        "label": "10"
+       },
+       {
+        "at": 1797505200000,
+        "label": "12"
+       },
+       {
+        "at": 1797512400000,
+        "label": "14"
+       },
+       {
+        "at": 1797519600000,
+        "label": "16"
+       },
+       {
+        "at": 1797526800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 1,
+        "start": 1797495000000,
+        "end": 1797508500000
+       },
+       {
+        "lane": 1,
+        "start": 1797510000000,
+        "end": 1797523200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 25 of work: 9:10 to 12:55 on Mac Studio and 13:20 to 17:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-18",
+     "label": "Fri",
+     "detail": "18 Dec",
+     "total": "7 h 01",
+     "table": {
+      "start": 1797577200000,
+      "end": 1797613200000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797577200000,
+        "label": "8"
+       },
+       {
+        "at": 1797584400000,
+        "label": "10"
+       },
+       {
+        "at": 1797591600000,
+        "label": "12"
+       },
+       {
+        "at": 1797598800000,
+        "label": "14"
+       },
+       {
+        "at": 1797606000000,
+        "label": "16"
+       },
+       {
+        "at": 1797613200000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797579900000,
+        "end": 1797586800000
+       },
+       {
+        "lane": 1,
+        "start": 1797588120000,
+        "end": 1797595080000
+       },
+       {
+        "lane": 0,
+        "start": 1797596400000,
+        "end": 1797607800000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 01 of work: 8:45 to 10:40 on MacBook Pro, 11:02 to 12:58 on Mac Studio and 13:20 to 16:30 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-21",
+     "label": "Mon",
+     "detail": "21 Dec",
+     "total": "5 h 50",
+     "table": {
+      "start": 1797836400000,
+      "end": 1797872400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797836400000,
+        "label": "8"
+       },
+       {
+        "at": 1797843600000,
+        "label": "10"
+       },
+       {
+        "at": 1797850800000,
+        "label": "12"
+       },
+       {
+        "at": 1797858000000,
+        "label": "14"
+       },
+       {
+        "at": 1797865200000,
+        "label": "16"
+       },
+       {
+        "at": 1797872400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797838800000,
+        "end": 1797849000000
+       },
+       {
+        "lane": 0,
+        "start": 1797850500000,
+        "end": 1797861300000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 50 of work: 8:40 to 11:30 on MacBook Pro and 11:55 to 14:55 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-22",
+     "label": "Today",
+     "detail": "22 Dec",
+     "total": "5 h 38",
+     "table": {
+      "start": 1797922800000,
+      "end": 1797958800000,
+      "now": 1797949680000,
+      "ticks": [
+       {
+        "at": 1797922800000,
+        "label": "8"
+       },
+       {
+        "at": 1797930000000,
+        "label": "10"
+       },
+       {
+        "at": 1797937200000,
+        "label": "12"
+       },
+       {
+        "at": 1797944400000,
+        "label": "14"
+       },
+       {
+        "at": 1797951600000,
+        "label": "16"
+       },
+       {
+        "at": 1797958800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797924720000,
+        "end": 1797930900000
+       },
+       {
+        "lane": 0,
+        "start": 1797931680000,
+        "end": 1797933300000
+       },
+       {
+        "lane": 1,
+        "start": 1797934680000,
+        "end": 1797939720000
+       },
+       {
+        "lane": 1,
+        "start": 1797940800000,
+        "end": 1797942900000
+       },
+       {
+        "lane": 0,
+        "start": 1797944280000,
+        "end": 1797949620000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 38 of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio and 13:58 to 15:27 on MacBook Pro."
+     }
+    }
+   ],
+   "quieted": null,
+   "hide_words": false,
+   "recent_goals": [
+    "finish the failing parser test",
+    "write chapter two",
+    "answer the reviewers"
+   ]
+  },
+  "nothing yet": {
+   "rev": 1,
+   "title": "Nothing yet today.",
+   "title_is_goal": false,
+   "detail": "Your day will draw itself here.",
+   "day": "2026-12-22",
+   "date": "Tuesday 22 December",
+   "table": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": 1797949680000,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "MacBook Pro",
+      "note": null,
+      "here": true
+     }
+    ],
+    "strokes": [],
+    "marks": [],
+    "spoken": "No work recorded."
+   },
+   "pick_up": [],
+   "continue_from": "Mac Studio",
+   "week": [],
+   "quieted": null,
+   "hide_words": false,
+   "recent_goals": []
+  },
+  "the day after": {
+   "rev": 1,
+   "title": "Nothing yet today.",
+   "title_is_goal": false,
+   "detail": "You stopped yesterday at 14:55.",
+   "day": "2026-12-22",
+   "date": "Tuesday 22 December",
+   "table": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": 1797949680000,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "MacBook Pro",
+      "note": null,
+      "here": true
+     }
+    ],
+    "strokes": [],
+    "marks": [],
+    "spoken": "No work recorded."
+   },
+   "pick_up": [
+    {
+     "id": "file",
+     "title": "test_parser.py, line 212",
+     "detail": "Mac Studio",
+     "href": null,
+     "note": null
+    },
+    {
+     "id": "paper",
+     "title": "Time, Clocks, and the Ordering of Events in a Distributed System",
+     "detail": "page 8 of 24",
+     "href": "https://lamport.azurewebsites.net/pubs/time-clocks.pdf",
+     "note": null
+    },
+    {
+     "id": "talk",
+     "title": "A practical guide to distributed tracing",
+     "detail": "29 min left",
+     "href": "https://example.com/tracing",
+     "note": null
+    }
+   ],
+   "continue_from": "Mac Studio",
+   "week": [
+    {
+     "date": "2026-12-16",
+     "label": "Wed",
+     "detail": "16 Dec",
+     "total": "3 h 20",
+     "table": {
+      "start": 1797404400000,
+      "end": 1797440400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797404400000,
+        "label": "8"
+       },
+       {
+        "at": 1797411600000,
+        "label": "10"
+       },
+       {
+        "at": 1797418800000,
+        "label": "12"
+       },
+       {
+        "at": 1797426000000,
+        "label": "14"
+       },
+       {
+        "at": 1797433200000,
+        "label": "16"
+       },
+       {
+        "at": 1797440400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797406200000,
+        "end": 1797418200000
+       }
+      ],
+      "marks": [],
+      "spoken": "3 h 20 of work: 8:30 to 11:50."
+     }
+    },
+    {
+     "date": "2026-12-18",
+     "label": "Fri",
+     "detail": "18 Dec",
+     "total": "5 h 05",
+     "table": {
+      "start": 1797577200000,
+      "end": 1797613200000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797577200000,
+        "label": "8"
+       },
+       {
+        "at": 1797584400000,
+        "label": "10"
+       },
+       {
+        "at": 1797591600000,
+        "label": "12"
+       },
+       {
+        "at": 1797598800000,
+        "label": "14"
+       },
+       {
+        "at": 1797606000000,
+        "label": "16"
+       },
+       {
+        "at": 1797613200000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797579900000,
+        "end": 1797586800000
+       },
+       {
+        "lane": 0,
+        "start": 1797596400000,
+        "end": 1797607800000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 05 of work: 8:45 to 10:40 and 13:20 to 16:30."
+     }
+    },
+    {
+     "date": "2026-12-21",
+     "label": "Mon",
+     "detail": "21 Dec",
+     "total": "5 h 50",
+     "table": {
+      "start": 1797836400000,
+      "end": 1797872400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797836400000,
+        "label": "8"
+       },
+       {
+        "at": 1797843600000,
+        "label": "10"
+       },
+       {
+        "at": 1797850800000,
+        "label": "12"
+       },
+       {
+        "at": 1797858000000,
+        "label": "14"
+       },
+       {
+        "at": 1797865200000,
+        "label": "16"
+       },
+       {
+        "at": 1797872400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797838800000,
+        "end": 1797849000000
+       },
+       {
+        "lane": 0,
+        "start": 1797850500000,
+        "end": 1797861300000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 50 of work: 8:40 to 11:30 and 11:55 to 14:55."
+     }
+    }
+   ],
+   "quieted": null,
+   "hide_words": false,
+   "recent_goals": [
+    "finish the failing parser test",
+    "write chapter two",
+    "answer the reviewers"
+   ]
+  },
+  "past midnight": {
+   "rev": 1,
+   "title": "finish the failing parser test",
+   "title_is_goal": true,
+   "detail": "Just begun.",
+   "day": "2026-12-21",
+   "date": "Monday 21 December",
+   "table": {
+    "start": 1797836400000,
+    "end": 1797901200000,
+    "now": 1797900060000,
+    "ticks": [
+     {
+      "at": 1797836400000,
+      "label": "8"
+     },
+     {
+      "at": 1797850800000,
+      "label": "12"
+     },
+     {
+      "at": 1797865200000,
+      "label": "16"
+     },
+     {
+      "at": 1797879600000,
+      "label": "20"
+     },
+     {
+      "at": 1797894000000,
+      "label": "0"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "MacBook Pro",
+      "note": null,
+      "here": true
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797885000000,
+      "end": 1797893940000
+     },
+     {
+      "lane": 0,
+      "start": 1797894240000,
+      "end": 1797900000000
+     }
+    ],
+    "marks": [],
+    "spoken": "4 h 05 of work: 21:30 to 23:59 and 0:04 to 1:40."
+   },
+   "pick_up": [
+    {
+     "id": "file",
+     "title": "test_parser.py, line 212",
+     "detail": "Mac Studio",
+     "href": null,
+     "note": null
+    },
+    {
+     "id": "paper",
+     "title": "Time, Clocks, and the Ordering of Events in a Distributed System",
+     "detail": "page 8 of 24",
+     "href": "https://lamport.azurewebsites.net/pubs/time-clocks.pdf",
+     "note": null
+    },
+    {
+     "id": "talk",
+     "title": "A practical guide to distributed tracing",
+     "detail": "29 min left",
+     "href": "https://example.com/tracing",
+     "note": null
+    }
+   ],
+   "continue_from": "Mac Studio",
+   "week": [
+    {
+     "date": "2026-12-21",
+     "label": "Today",
+     "detail": "21 Dec",
+     "total": "4 h 05",
+     "table": {
+      "start": 1797836400000,
+      "end": 1797901200000,
+      "now": 1797900060000,
+      "ticks": [
+       {
+        "at": 1797836400000,
+        "label": "8"
+       },
+       {
+        "at": 1797850800000,
+        "label": "12"
+       },
+       {
+        "at": 1797865200000,
+        "label": "16"
+       },
+       {
+        "at": 1797879600000,
+        "label": "20"
+       },
+       {
+        "at": 1797894000000,
+        "label": "0"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797885000000,
+        "end": 1797893940000
+       },
+       {
+        "lane": 0,
+        "start": 1797894240000,
+        "end": 1797900000000
+       }
+      ],
+      "marks": [],
+      "spoken": "4 h 05 of work: 21:30 to 23:59 and 0:04 to 1:40."
+     }
+    }
+   ],
+   "quieted": null,
+   "hide_words": false,
+   "recent_goals": [
+    "finish the failing parser test",
+    "write chapter two",
+    "answer the reviewers"
+   ]
+  },
+  "paused": {
+   "rev": 1,
+   "title": "Paused until 16:32.",
+   "title_is_goal": false,
+   "detail": "From Mac Studio, at 15:20. Nothing is measured or suggested.",
+   "day": "2026-12-22",
+   "date": "Tuesday 22 December",
+   "table": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": 1797949680000,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "MacBook Pro",
+      "note": null,
+      "here": true
+     },
+     {
+      "label": "Mac Studio",
+      "note": "away since 14:02",
+      "here": false
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924720000,
+      "end": 1797930900000
+     },
+     {
+      "lane": 0,
+      "start": 1797931680000,
+      "end": 1797933300000
+     },
+     {
+      "lane": 1,
+      "start": 1797934680000,
+      "end": 1797939720000
+     },
+     {
+      "lane": 1,
+      "start": 1797940800000,
+      "end": 1797942900000
+     },
+     {
+      "lane": 0,
+      "start": 1797944280000,
+      "end": 1797949620000
+     }
+    ],
+    "marks": [
+     {
+      "lane": 1,
+      "at": 1797937080000
+     },
+     {
+      "lane": 0,
+      "at": 1797946800000
+     }
+    ],
+    "spoken": "5 h 38 of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio and 13:58 to 15:27 on MacBook Pro."
+   },
+   "pick_up": [
+    {
+     "id": "file",
+     "title": "test_parser.py, line 212",
+     "detail": "Mac Studio",
+     "href": null,
+     "note": null
+    },
+    {
+     "id": "paper",
+     "title": "Time, Clocks, and the Ordering of Events in a Distributed System",
+     "detail": "page 8 of 24",
+     "href": "https://lamport.azurewebsites.net/pubs/time-clocks.pdf",
+     "note": null
+    },
+    {
+     "id": "talk",
+     "title": "A practical guide to distributed tracing",
+     "detail": "29 min left",
+     "href": "https://example.com/tracing",
+     "note": null
+    }
+   ],
+   "continue_from": "Mac Studio",
+   "week": [
+    {
+     "date": "2026-12-16",
+     "label": "Wed",
+     "detail": "16 Dec",
+     "total": "7 h 10",
+     "table": {
+      "start": 1797404400000,
+      "end": 1797440400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797404400000,
+        "label": "8"
+       },
+       {
+        "at": 1797411600000,
+        "label": "10"
+       },
+       {
+        "at": 1797418800000,
+        "label": "12"
+       },
+       {
+        "at": 1797426000000,
+        "label": "14"
+       },
+       {
+        "at": 1797433200000,
+        "label": "16"
+       },
+       {
+        "at": 1797440400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797406200000,
+        "end": 1797418200000
+       },
+       {
+        "lane": 1,
+        "start": 1797419400000,
+        "end": 1797433200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 10 of work: 8:30 to 11:50 on MacBook Pro and 12:10 to 16:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-17",
+     "label": "Thu",
+     "detail": "17 Dec",
+     "total": "7 h 25",
+     "table": {
+      "start": 1797490800000,
+      "end": 1797526800000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797490800000,
+        "label": "8"
+       },
+       {
+        "at": 1797498000000,
+        "label": "10"
+       },
+       {
+        "at": 1797505200000,
+        "label": "12"
+       },
+       {
+        "at": 1797512400000,
+        "label": "14"
+       },
+       {
+        "at": 1797519600000,
+        "label": "16"
+       },
+       {
+        "at": 1797526800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 1,
+        "start": 1797495000000,
+        "end": 1797508500000
+       },
+       {
+        "lane": 1,
+        "start": 1797510000000,
+        "end": 1797523200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 25 of work: 9:10 to 12:55 on Mac Studio and 13:20 to 17:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-18",
+     "label": "Fri",
+     "detail": "18 Dec",
+     "total": "7 h 01",
+     "table": {
+      "start": 1797577200000,
+      "end": 1797613200000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797577200000,
+        "label": "8"
+       },
+       {
+        "at": 1797584400000,
+        "label": "10"
+       },
+       {
+        "at": 1797591600000,
+        "label": "12"
+       },
+       {
+        "at": 1797598800000,
+        "label": "14"
+       },
+       {
+        "at": 1797606000000,
+        "label": "16"
+       },
+       {
+        "at": 1797613200000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797579900000,
+        "end": 1797586800000
+       },
+       {
+        "lane": 1,
+        "start": 1797588120000,
+        "end": 1797595080000
+       },
+       {
+        "lane": 0,
+        "start": 1797596400000,
+        "end": 1797607800000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 01 of work: 8:45 to 10:40 on MacBook Pro, 11:02 to 12:58 on Mac Studio and 13:20 to 16:30 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-21",
+     "label": "Mon",
+     "detail": "21 Dec",
+     "total": "5 h 50",
+     "table": {
+      "start": 1797836400000,
+      "end": 1797872400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797836400000,
+        "label": "8"
+       },
+       {
+        "at": 1797843600000,
+        "label": "10"
+       },
+       {
+        "at": 1797850800000,
+        "label": "12"
+       },
+       {
+        "at": 1797858000000,
+        "label": "14"
+       },
+       {
+        "at": 1797865200000,
+        "label": "16"
+       },
+       {
+        "at": 1797872400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797838800000,
+        "end": 1797849000000
+       },
+       {
+        "lane": 0,
+        "start": 1797850500000,
+        "end": 1797861300000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 50 of work: 8:40 to 11:30 on MacBook Pro and 11:55 to 14:55 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-22",
+     "label": "Today",
+     "detail": "22 Dec",
+     "total": "5 h 38",
+     "table": {
+      "start": 1797922800000,
+      "end": 1797958800000,
+      "now": 1797949680000,
+      "ticks": [
+       {
+        "at": 1797922800000,
+        "label": "8"
+       },
+       {
+        "at": 1797930000000,
+        "label": "10"
+       },
+       {
+        "at": 1797937200000,
+        "label": "12"
+       },
+       {
+        "at": 1797944400000,
+        "label": "14"
+       },
+       {
+        "at": 1797951600000,
+        "label": "16"
+       },
+       {
+        "at": 1797958800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797924720000,
+        "end": 1797930900000
+       },
+       {
+        "lane": 0,
+        "start": 1797931680000,
+        "end": 1797933300000
+       },
+       {
+        "lane": 1,
+        "start": 1797934680000,
+        "end": 1797939720000
+       },
+       {
+        "lane": 1,
+        "start": 1797940800000,
+        "end": 1797942900000
+       },
+       {
+        "lane": 0,
+        "start": 1797944280000,
+        "end": 1797949620000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 38 of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio and 13:58 to 15:27 on MacBook Pro."
+     }
+    }
+   ],
+   "quieted": {
+    "kind": "pause",
+    "until": 1797953520000,
+    "title": "Paused until 16:32",
+    "detail": "From Mac Studio, at 15:20. Nothing is measured or suggested."
+   },
+   "hide_words": false,
+   "recent_goals": [
+    "finish the failing parser test",
+    "write chapter two",
+    "answer the reviewers"
+   ]
+  },
+  "quiet": {
+   "rev": 1,
+   "title": "finish the failing parser test",
+   "title_is_goal": true,
+   "detail": "One hour nineteen on it, since 14:08.",
+   "day": "2026-12-22",
+   "date": "Tuesday 22 December",
+   "table": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": 1797949680000,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "MacBook Pro",
+      "note": null,
+      "here": true
+     },
+     {
+      "label": "Mac Studio",
+      "note": "away since 14:02",
+      "here": false
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924720000,
+      "end": 1797930900000
+     },
+     {
+      "lane": 0,
+      "start": 1797931680000,
+      "end": 1797933300000
+     },
+     {
+      "lane": 1,
+      "start": 1797934680000,
+      "end": 1797939720000
+     },
+     {
+      "lane": 1,
+      "start": 1797940800000,
+      "end": 1797942900000
+     },
+     {
+      "lane": 0,
+      "start": 1797944280000,
+      "end": 1797949620000
+     }
+    ],
+    "marks": [
+     {
+      "lane": 1,
+      "at": 1797937080000
+     },
+     {
+      "lane": 0,
+      "at": 1797946800000
+     }
+    ],
+    "spoken": "5 h 38 of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio and 13:58 to 15:27 on MacBook Pro."
+   },
+   "pick_up": [
+    {
+     "id": "file",
+     "title": "test_parser.py, line 212",
+     "detail": "Mac Studio",
+     "href": null,
+     "note": null
+    },
+    {
+     "id": "paper",
+     "title": "Time, Clocks, and the Ordering of Events in a Distributed System",
+     "detail": "page 8 of 24",
+     "href": "https://lamport.azurewebsites.net/pubs/time-clocks.pdf",
+     "note": null
+    },
+    {
+     "id": "talk",
+     "title": "A practical guide to distributed tracing",
+     "detail": "29 min left",
+     "href": "https://example.com/tracing",
+     "note": null
+    }
+   ],
+   "continue_from": "Mac Studio",
+   "week": [
+    {
+     "date": "2026-12-16",
+     "label": "Wed",
+     "detail": "16 Dec",
+     "total": "7 h 10",
+     "table": {
+      "start": 1797404400000,
+      "end": 1797440400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797404400000,
+        "label": "8"
+       },
+       {
+        "at": 1797411600000,
+        "label": "10"
+       },
+       {
+        "at": 1797418800000,
+        "label": "12"
+       },
+       {
+        "at": 1797426000000,
+        "label": "14"
+       },
+       {
+        "at": 1797433200000,
+        "label": "16"
+       },
+       {
+        "at": 1797440400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797406200000,
+        "end": 1797418200000
+       },
+       {
+        "lane": 1,
+        "start": 1797419400000,
+        "end": 1797433200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 10 of work: 8:30 to 11:50 on MacBook Pro and 12:10 to 16:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-17",
+     "label": "Thu",
+     "detail": "17 Dec",
+     "total": "7 h 25",
+     "table": {
+      "start": 1797490800000,
+      "end": 1797526800000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797490800000,
+        "label": "8"
+       },
+       {
+        "at": 1797498000000,
+        "label": "10"
+       },
+       {
+        "at": 1797505200000,
+        "label": "12"
+       },
+       {
+        "at": 1797512400000,
+        "label": "14"
+       },
+       {
+        "at": 1797519600000,
+        "label": "16"
+       },
+       {
+        "at": 1797526800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 1,
+        "start": 1797495000000,
+        "end": 1797508500000
+       },
+       {
+        "lane": 1,
+        "start": 1797510000000,
+        "end": 1797523200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 25 of work: 9:10 to 12:55 on Mac Studio and 13:20 to 17:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-18",
+     "label": "Fri",
+     "detail": "18 Dec",
+     "total": "7 h 01",
+     "table": {
+      "start": 1797577200000,
+      "end": 1797613200000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797577200000,
+        "label": "8"
+       },
+       {
+        "at": 1797584400000,
+        "label": "10"
+       },
+       {
+        "at": 1797591600000,
+        "label": "12"
+       },
+       {
+        "at": 1797598800000,
+        "label": "14"
+       },
+       {
+        "at": 1797606000000,
+        "label": "16"
+       },
+       {
+        "at": 1797613200000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797579900000,
+        "end": 1797586800000
+       },
+       {
+        "lane": 1,
+        "start": 1797588120000,
+        "end": 1797595080000
+       },
+       {
+        "lane": 0,
+        "start": 1797596400000,
+        "end": 1797607800000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 01 of work: 8:45 to 10:40 on MacBook Pro, 11:02 to 12:58 on Mac Studio and 13:20 to 16:30 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-21",
+     "label": "Mon",
+     "detail": "21 Dec",
+     "total": "5 h 50",
+     "table": {
+      "start": 1797836400000,
+      "end": 1797872400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797836400000,
+        "label": "8"
+       },
+       {
+        "at": 1797843600000,
+        "label": "10"
+       },
+       {
+        "at": 1797850800000,
+        "label": "12"
+       },
+       {
+        "at": 1797858000000,
+        "label": "14"
+       },
+       {
+        "at": 1797865200000,
+        "label": "16"
+       },
+       {
+        "at": 1797872400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797838800000,
+        "end": 1797849000000
+       },
+       {
+        "lane": 0,
+        "start": 1797850500000,
+        "end": 1797861300000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 50 of work: 8:40 to 11:30 on MacBook Pro and 11:55 to 14:55 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-22",
+     "label": "Today",
+     "detail": "22 Dec",
+     "total": "5 h 38",
+     "table": {
+      "start": 1797922800000,
+      "end": 1797958800000,
+      "now": 1797949680000,
+      "ticks": [
+       {
+        "at": 1797922800000,
+        "label": "8"
+       },
+       {
+        "at": 1797930000000,
+        "label": "10"
+       },
+       {
+        "at": 1797937200000,
+        "label": "12"
+       },
+       {
+        "at": 1797944400000,
+        "label": "14"
+       },
+       {
+        "at": 1797951600000,
+        "label": "16"
+       },
+       {
+        "at": 1797958800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797924720000,
+        "end": 1797930900000
+       },
+       {
+        "lane": 0,
+        "start": 1797931680000,
+        "end": 1797933300000
+       },
+       {
+        "lane": 1,
+        "start": 1797934680000,
+        "end": 1797939720000
+       },
+       {
+        "lane": 1,
+        "start": 1797940800000,
+        "end": 1797942900000
+       },
+       {
+        "lane": 0,
+        "start": 1797944280000,
+        "end": 1797949620000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 38 of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio and 13:58 to 15:27 on MacBook Pro."
+     }
+    }
+   ],
+   "quieted": {
+    "kind": "quiet",
+    "until": 1797950700000,
+    "title": "No suggestions until 15:45",
+    "detail": ""
+   },
+   "hide_words": false,
+   "recent_goals": [
+    "finish the failing parser test",
+    "write chapter two",
+    "answer the reviewers"
+   ]
+  },
+  "day ended": {
+   "rev": 1,
+   "title": "Done for today.",
+   "title_is_goal": false,
+   "detail": "8 h 36, from 8:32 to 18:40.",
+   "day": "2026-12-22",
+   "date": "Tuesday 22 December",
+   "table": {
+    "start": 1797922800000,
+    "end": 1797966000000,
+    "now": 1797961260000,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     },
+     {
+      "at": 1797966000000,
+      "label": "20"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "MacBook Pro",
+      "note": null,
+      "here": true
+     },
+     {
+      "label": "Mac Studio",
+      "note": "away since 14:02",
+      "here": false
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924720000,
+      "end": 1797930900000
+     },
+     {
+      "lane": 0,
+      "start": 1797931680000,
+      "end": 1797933300000
+     },
+     {
+      "lane": 1,
+      "start": 1797934680000,
+      "end": 1797939720000
+     },
+     {
+      "lane": 1,
+      "start": 1797940800000,
+      "end": 1797942900000
+     },
+     {
+      "lane": 0,
+      "start": 1797944280000,
+      "end": 1797954600000
+     },
+     {
+      "lane": 0,
+      "start": 1797955500000,
+      "end": 1797961200000
+     }
+    ],
+    "marks": [
+     {
+      "lane": 1,
+      "at": 1797937080000
+     },
+     {
+      "lane": 0,
+      "at": 1797946800000
+     }
+    ],
+    "spoken": "8 h 36 of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 16:50 on MacBook Pro and 17:05 to 18:40 on MacBook Pro."
+   },
+   "pick_up": [
+    {
+     "id": "file",
+     "title": "test_parser.py, line 212",
+     "detail": "Mac Studio",
+     "href": null,
+     "note": null
+    },
+    {
+     "id": "paper",
+     "title": "Time, Clocks, and the Ordering of Events in a Distributed System",
+     "detail": "page 8 of 24",
+     "href": "https://lamport.azurewebsites.net/pubs/time-clocks.pdf",
+     "note": null
+    },
+    {
+     "id": "talk",
+     "title": "A practical guide to distributed tracing",
+     "detail": "29 min left",
+     "href": "https://example.com/tracing",
+     "note": null
+    }
+   ],
+   "continue_from": "Mac Studio",
+   "week": [
+    {
+     "date": "2026-12-16",
+     "label": "Wed",
+     "detail": "16 Dec",
+     "total": "7 h 10",
+     "table": {
+      "start": 1797404400000,
+      "end": 1797447600000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797404400000,
+        "label": "8"
+       },
+       {
+        "at": 1797411600000,
+        "label": "10"
+       },
+       {
+        "at": 1797418800000,
+        "label": "12"
+       },
+       {
+        "at": 1797426000000,
+        "label": "14"
+       },
+       {
+        "at": 1797433200000,
+        "label": "16"
+       },
+       {
+        "at": 1797440400000,
+        "label": "18"
+       },
+       {
+        "at": 1797447600000,
+        "label": "20"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797406200000,
+        "end": 1797418200000
+       },
+       {
+        "lane": 1,
+        "start": 1797419400000,
+        "end": 1797433200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 10 of work: 8:30 to 11:50 on MacBook Pro and 12:10 to 16:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-17",
+     "label": "Thu",
+     "detail": "17 Dec",
+     "total": "7 h 25",
+     "table": {
+      "start": 1797490800000,
+      "end": 1797534000000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797490800000,
+        "label": "8"
+       },
+       {
+        "at": 1797498000000,
+        "label": "10"
+       },
+       {
+        "at": 1797505200000,
+        "label": "12"
+       },
+       {
+        "at": 1797512400000,
+        "label": "14"
+       },
+       {
+        "at": 1797519600000,
+        "label": "16"
+       },
+       {
+        "at": 1797526800000,
+        "label": "18"
+       },
+       {
+        "at": 1797534000000,
+        "label": "20"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 1,
+        "start": 1797495000000,
+        "end": 1797508500000
+       },
+       {
+        "lane": 1,
+        "start": 1797510000000,
+        "end": 1797523200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 25 of work: 9:10 to 12:55 on Mac Studio and 13:20 to 17:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-18",
+     "label": "Fri",
+     "detail": "18 Dec",
+     "total": "7 h 01",
+     "table": {
+      "start": 1797577200000,
+      "end": 1797620400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797577200000,
+        "label": "8"
+       },
+       {
+        "at": 1797584400000,
+        "label": "10"
+       },
+       {
+        "at": 1797591600000,
+        "label": "12"
+       },
+       {
+        "at": 1797598800000,
+        "label": "14"
+       },
+       {
+        "at": 1797606000000,
+        "label": "16"
+       },
+       {
+        "at": 1797613200000,
+        "label": "18"
+       },
+       {
+        "at": 1797620400000,
+        "label": "20"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797579900000,
+        "end": 1797586800000
+       },
+       {
+        "lane": 1,
+        "start": 1797588120000,
+        "end": 1797595080000
+       },
+       {
+        "lane": 0,
+        "start": 1797596400000,
+        "end": 1797607800000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 01 of work: 8:45 to 10:40 on MacBook Pro, 11:02 to 12:58 on Mac Studio and 13:20 to 16:30 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-21",
+     "label": "Mon",
+     "detail": "21 Dec",
+     "total": "5 h 50",
+     "table": {
+      "start": 1797836400000,
+      "end": 1797879600000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797836400000,
+        "label": "8"
+       },
+       {
+        "at": 1797843600000,
+        "label": "10"
+       },
+       {
+        "at": 1797850800000,
+        "label": "12"
+       },
+       {
+        "at": 1797858000000,
+        "label": "14"
+       },
+       {
+        "at": 1797865200000,
+        "label": "16"
+       },
+       {
+        "at": 1797872400000,
+        "label": "18"
+       },
+       {
+        "at": 1797879600000,
+        "label": "20"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797838800000,
+        "end": 1797849000000
+       },
+       {
+        "lane": 0,
+        "start": 1797850500000,
+        "end": 1797861300000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 50 of work: 8:40 to 11:30 on MacBook Pro and 11:55 to 14:55 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-22",
+     "label": "Today",
+     "detail": "22 Dec",
+     "total": "8 h 36",
+     "table": {
+      "start": 1797922800000,
+      "end": 1797966000000,
+      "now": 1797961260000,
+      "ticks": [
+       {
+        "at": 1797922800000,
+        "label": "8"
+       },
+       {
+        "at": 1797930000000,
+        "label": "10"
+       },
+       {
+        "at": 1797937200000,
+        "label": "12"
+       },
+       {
+        "at": 1797944400000,
+        "label": "14"
+       },
+       {
+        "at": 1797951600000,
+        "label": "16"
+       },
+       {
+        "at": 1797958800000,
+        "label": "18"
+       },
+       {
+        "at": 1797966000000,
+        "label": "20"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797924720000,
+        "end": 1797930900000
+       },
+       {
+        "lane": 0,
+        "start": 1797931680000,
+        "end": 1797933300000
+       },
+       {
+        "lane": 1,
+        "start": 1797934680000,
+        "end": 1797939720000
+       },
+       {
+        "lane": 1,
+        "start": 1797940800000,
+        "end": 1797942900000
+       },
+       {
+        "lane": 0,
+        "start": 1797944280000,
+        "end": 1797954600000
+       },
+       {
+        "lane": 0,
+        "start": 1797955500000,
+        "end": 1797961200000
+       }
+      ],
+      "marks": [],
+      "spoken": "8 h 36 of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 16:50 on MacBook Pro and 17:05 to 18:40 on MacBook Pro."
+     }
+    }
+   ],
+   "quieted": {
+    "kind": "day",
+    "until": 1797994800000,
+    "title": "Done for today",
+    "detail": ""
+   },
+   "hide_words": false,
+   "recent_goals": [
+    "finish the failing parser test",
+    "write chapter two",
+    "answer the reviewers"
+   ]
+  },
+  "a long goal": {
+   "rev": 1,
+   "title": "Rewrite the section on failure models so that a reader who has never seen a fencing token understands why it is needed",
+   "title_is_goal": true,
+   "detail": "One hour nineteen on it, since 14:08.",
+   "day": "2026-12-22",
+   "date": "Tuesday 22 December",
+   "table": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": 1797949680000,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "MacBook Pro",
+      "note": null,
+      "here": true
+     },
+     {
+      "label": "Mac Studio",
+      "note": "away since 14:02",
+      "here": false
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924720000,
+      "end": 1797930900000
+     },
+     {
+      "lane": 0,
+      "start": 1797931680000,
+      "end": 1797933300000
+     },
+     {
+      "lane": 1,
+      "start": 1797934680000,
+      "end": 1797939720000
+     },
+     {
+      "lane": 1,
+      "start": 1797940800000,
+      "end": 1797942900000
+     },
+     {
+      "lane": 0,
+      "start": 1797944280000,
+      "end": 1797949620000
+     }
+    ],
+    "marks": [
+     {
+      "lane": 1,
+      "at": 1797937080000
+     },
+     {
+      "lane": 0,
+      "at": 1797946800000
+     }
+    ],
+    "spoken": "5 h 38 of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio and 13:58 to 15:27 on MacBook Pro."
+   },
+   "pick_up": [
+    {
+     "id": "file",
+     "title": "test_parser.py, line 212",
+     "detail": "Mac Studio",
+     "href": null,
+     "note": null
+    },
+    {
+     "id": "paper",
+     "title": "Time, Clocks, and the Ordering of Events in a Distributed System",
+     "detail": "page 8 of 24",
+     "href": "https://lamport.azurewebsites.net/pubs/time-clocks.pdf",
+     "note": null
+    },
+    {
+     "id": "talk",
+     "title": "A practical guide to distributed tracing",
+     "detail": "29 min left",
+     "href": "https://example.com/tracing",
+     "note": null
+    }
+   ],
+   "continue_from": "Mac Studio",
+   "week": [
+    {
+     "date": "2026-12-16",
+     "label": "Wed",
+     "detail": "16 Dec",
+     "total": "7 h 10",
+     "table": {
+      "start": 1797404400000,
+      "end": 1797440400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797404400000,
+        "label": "8"
+       },
+       {
+        "at": 1797411600000,
+        "label": "10"
+       },
+       {
+        "at": 1797418800000,
+        "label": "12"
+       },
+       {
+        "at": 1797426000000,
+        "label": "14"
+       },
+       {
+        "at": 1797433200000,
+        "label": "16"
+       },
+       {
+        "at": 1797440400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797406200000,
+        "end": 1797418200000
+       },
+       {
+        "lane": 1,
+        "start": 1797419400000,
+        "end": 1797433200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 10 of work: 8:30 to 11:50 on MacBook Pro and 12:10 to 16:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-17",
+     "label": "Thu",
+     "detail": "17 Dec",
+     "total": "7 h 25",
+     "table": {
+      "start": 1797490800000,
+      "end": 1797526800000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797490800000,
+        "label": "8"
+       },
+       {
+        "at": 1797498000000,
+        "label": "10"
+       },
+       {
+        "at": 1797505200000,
+        "label": "12"
+       },
+       {
+        "at": 1797512400000,
+        "label": "14"
+       },
+       {
+        "at": 1797519600000,
+        "label": "16"
+       },
+       {
+        "at": 1797526800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 1,
+        "start": 1797495000000,
+        "end": 1797508500000
+       },
+       {
+        "lane": 1,
+        "start": 1797510000000,
+        "end": 1797523200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 25 of work: 9:10 to 12:55 on Mac Studio and 13:20 to 17:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-18",
+     "label": "Fri",
+     "detail": "18 Dec",
+     "total": "7 h 01",
+     "table": {
+      "start": 1797577200000,
+      "end": 1797613200000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797577200000,
+        "label": "8"
+       },
+       {
+        "at": 1797584400000,
+        "label": "10"
+       },
+       {
+        "at": 1797591600000,
+        "label": "12"
+       },
+       {
+        "at": 1797598800000,
+        "label": "14"
+       },
+       {
+        "at": 1797606000000,
+        "label": "16"
+       },
+       {
+        "at": 1797613200000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797579900000,
+        "end": 1797586800000
+       },
+       {
+        "lane": 1,
+        "start": 1797588120000,
+        "end": 1797595080000
+       },
+       {
+        "lane": 0,
+        "start": 1797596400000,
+        "end": 1797607800000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 01 of work: 8:45 to 10:40 on MacBook Pro, 11:02 to 12:58 on Mac Studio and 13:20 to 16:30 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-21",
+     "label": "Mon",
+     "detail": "21 Dec",
+     "total": "5 h 50",
+     "table": {
+      "start": 1797836400000,
+      "end": 1797872400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797836400000,
+        "label": "8"
+       },
+       {
+        "at": 1797843600000,
+        "label": "10"
+       },
+       {
+        "at": 1797850800000,
+        "label": "12"
+       },
+       {
+        "at": 1797858000000,
+        "label": "14"
+       },
+       {
+        "at": 1797865200000,
+        "label": "16"
+       },
+       {
+        "at": 1797872400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797838800000,
+        "end": 1797849000000
+       },
+       {
+        "lane": 0,
+        "start": 1797850500000,
+        "end": 1797861300000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 50 of work: 8:40 to 11:30 on MacBook Pro and 11:55 to 14:55 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-22",
+     "label": "Today",
+     "detail": "22 Dec",
+     "total": "5 h 38",
+     "table": {
+      "start": 1797922800000,
+      "end": 1797958800000,
+      "now": 1797949680000,
+      "ticks": [
+       {
+        "at": 1797922800000,
+        "label": "8"
+       },
+       {
+        "at": 1797930000000,
+        "label": "10"
+       },
+       {
+        "at": 1797937200000,
+        "label": "12"
+       },
+       {
+        "at": 1797944400000,
+        "label": "14"
+       },
+       {
+        "at": 1797951600000,
+        "label": "16"
+       },
+       {
+        "at": 1797958800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797924720000,
+        "end": 1797930900000
+       },
+       {
+        "lane": 0,
+        "start": 1797931680000,
+        "end": 1797933300000
+       },
+       {
+        "lane": 1,
+        "start": 1797934680000,
+        "end": 1797939720000
+       },
+       {
+        "lane": 1,
+        "start": 1797940800000,
+        "end": 1797942900000
+       },
+       {
+        "lane": 0,
+        "start": 1797944280000,
+        "end": 1797949620000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 38 of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio and 13:58 to 15:27 on MacBook Pro."
+     }
+    }
+   ],
+   "quieted": null,
+   "hide_words": false,
+   "recent_goals": [
+    "finish the failing parser test",
+    "write chapter two",
+    "answer the reviewers"
+   ]
+  },
+  "a Chinese goal": {
+   "rev": 1,
+   "title": "把分布式系统那一章写完",
+   "title_is_goal": true,
+   "detail": "One hour nineteen on it, since 14:08.",
+   "day": "2026-12-22",
+   "date": "Tuesday 22 December",
+   "table": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": 1797949680000,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "MacBook Pro",
+      "note": null,
+      "here": true
+     },
+     {
+      "label": "Mac Studio",
+      "note": "away since 14:02",
+      "here": false
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924720000,
+      "end": 1797930900000
+     },
+     {
+      "lane": 0,
+      "start": 1797931680000,
+      "end": 1797933300000
+     },
+     {
+      "lane": 1,
+      "start": 1797934680000,
+      "end": 1797939720000
+     },
+     {
+      "lane": 1,
+      "start": 1797940800000,
+      "end": 1797942900000
+     },
+     {
+      "lane": 0,
+      "start": 1797944280000,
+      "end": 1797949620000
+     }
+    ],
+    "marks": [
+     {
+      "lane": 1,
+      "at": 1797937080000
+     },
+     {
+      "lane": 0,
+      "at": 1797946800000
+     }
+    ],
+    "spoken": "5 h 38 of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio and 13:58 to 15:27 on MacBook Pro."
+   },
+   "pick_up": [
+    {
+     "id": "file",
+     "title": "test_parser.py, line 212",
+     "detail": "Mac Studio",
+     "href": null,
+     "note": null
+    },
+    {
+     "id": "paper",
+     "title": "Time, Clocks, and the Ordering of Events in a Distributed System",
+     "detail": "page 8 of 24",
+     "href": "https://lamport.azurewebsites.net/pubs/time-clocks.pdf",
+     "note": null
+    },
+    {
+     "id": "talk",
+     "title": "A practical guide to distributed tracing",
+     "detail": "29 min left",
+     "href": "https://example.com/tracing",
+     "note": null
+    }
+   ],
+   "continue_from": "Mac Studio",
+   "week": [
+    {
+     "date": "2026-12-16",
+     "label": "Wed",
+     "detail": "16 Dec",
+     "total": "7 h 10",
+     "table": {
+      "start": 1797404400000,
+      "end": 1797440400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797404400000,
+        "label": "8"
+       },
+       {
+        "at": 1797411600000,
+        "label": "10"
+       },
+       {
+        "at": 1797418800000,
+        "label": "12"
+       },
+       {
+        "at": 1797426000000,
+        "label": "14"
+       },
+       {
+        "at": 1797433200000,
+        "label": "16"
+       },
+       {
+        "at": 1797440400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797406200000,
+        "end": 1797418200000
+       },
+       {
+        "lane": 1,
+        "start": 1797419400000,
+        "end": 1797433200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 10 of work: 8:30 to 11:50 on MacBook Pro and 12:10 to 16:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-17",
+     "label": "Thu",
+     "detail": "17 Dec",
+     "total": "7 h 25",
+     "table": {
+      "start": 1797490800000,
+      "end": 1797526800000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797490800000,
+        "label": "8"
+       },
+       {
+        "at": 1797498000000,
+        "label": "10"
+       },
+       {
+        "at": 1797505200000,
+        "label": "12"
+       },
+       {
+        "at": 1797512400000,
+        "label": "14"
+       },
+       {
+        "at": 1797519600000,
+        "label": "16"
+       },
+       {
+        "at": 1797526800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 1,
+        "start": 1797495000000,
+        "end": 1797508500000
+       },
+       {
+        "lane": 1,
+        "start": 1797510000000,
+        "end": 1797523200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 25 of work: 9:10 to 12:55 on Mac Studio and 13:20 to 17:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-18",
+     "label": "Fri",
+     "detail": "18 Dec",
+     "total": "7 h 01",
+     "table": {
+      "start": 1797577200000,
+      "end": 1797613200000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797577200000,
+        "label": "8"
+       },
+       {
+        "at": 1797584400000,
+        "label": "10"
+       },
+       {
+        "at": 1797591600000,
+        "label": "12"
+       },
+       {
+        "at": 1797598800000,
+        "label": "14"
+       },
+       {
+        "at": 1797606000000,
+        "label": "16"
+       },
+       {
+        "at": 1797613200000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797579900000,
+        "end": 1797586800000
+       },
+       {
+        "lane": 1,
+        "start": 1797588120000,
+        "end": 1797595080000
+       },
+       {
+        "lane": 0,
+        "start": 1797596400000,
+        "end": 1797607800000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 01 of work: 8:45 to 10:40 on MacBook Pro, 11:02 to 12:58 on Mac Studio and 13:20 to 16:30 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-21",
+     "label": "Mon",
+     "detail": "21 Dec",
+     "total": "5 h 50",
+     "table": {
+      "start": 1797836400000,
+      "end": 1797872400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797836400000,
+        "label": "8"
+       },
+       {
+        "at": 1797843600000,
+        "label": "10"
+       },
+       {
+        "at": 1797850800000,
+        "label": "12"
+       },
+       {
+        "at": 1797858000000,
+        "label": "14"
+       },
+       {
+        "at": 1797865200000,
+        "label": "16"
+       },
+       {
+        "at": 1797872400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797838800000,
+        "end": 1797849000000
+       },
+       {
+        "lane": 0,
+        "start": 1797850500000,
+        "end": 1797861300000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 50 of work: 8:40 to 11:30 on MacBook Pro and 11:55 to 14:55 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-22",
+     "label": "Today",
+     "detail": "22 Dec",
+     "total": "5 h 38",
+     "table": {
+      "start": 1797922800000,
+      "end": 1797958800000,
+      "now": 1797949680000,
+      "ticks": [
+       {
+        "at": 1797922800000,
+        "label": "8"
+       },
+       {
+        "at": 1797930000000,
+        "label": "10"
+       },
+       {
+        "at": 1797937200000,
+        "label": "12"
+       },
+       {
+        "at": 1797944400000,
+        "label": "14"
+       },
+       {
+        "at": 1797951600000,
+        "label": "16"
+       },
+       {
+        "at": 1797958800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797924720000,
+        "end": 1797930900000
+       },
+       {
+        "lane": 0,
+        "start": 1797931680000,
+        "end": 1797933300000
+       },
+       {
+        "lane": 1,
+        "start": 1797934680000,
+        "end": 1797939720000
+       },
+       {
+        "lane": 1,
+        "start": 1797940800000,
+        "end": 1797942900000
+       },
+       {
+        "lane": 0,
+        "start": 1797944280000,
+        "end": 1797949620000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 38 of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio and 13:58 to 15:27 on MacBook Pro."
+     }
+    }
+   ],
+   "quieted": null,
+   "hide_words": false,
+   "recent_goals": [
+    "finish the failing parser test",
+    "write chapter two",
+    "answer the reviewers"
+   ]
+  },
+  "screen shared": {
+   "rev": 1,
+   "title": "finish the failing parser test",
+   "title_is_goal": true,
+   "detail": "One hour nineteen on it, since 14:08.",
+   "day": "2026-12-22",
+   "date": "Tuesday 22 December",
+   "table": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": 1797949680000,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "MacBook Pro",
+      "note": null,
+      "here": true
+     },
+     {
+      "label": "Mac Studio",
+      "note": "away since 14:02",
+      "here": false
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924720000,
+      "end": 1797930900000
+     },
+     {
+      "lane": 0,
+      "start": 1797931680000,
+      "end": 1797933300000
+     },
+     {
+      "lane": 1,
+      "start": 1797934680000,
+      "end": 1797939720000
+     },
+     {
+      "lane": 1,
+      "start": 1797940800000,
+      "end": 1797942900000
+     },
+     {
+      "lane": 0,
+      "start": 1797944280000,
+      "end": 1797949620000
+     }
+    ],
+    "marks": [
+     {
+      "lane": 1,
+      "at": 1797937080000
+     },
+     {
+      "lane": 0,
+      "at": 1797946800000
+     }
+    ],
+    "spoken": "5 h 38 of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio and 13:58 to 15:27 on MacBook Pro."
+   },
+   "pick_up": [
+    {
+     "id": "file",
+     "title": "test_parser.py, line 212",
+     "detail": "Mac Studio",
+     "href": null,
+     "note": null
+    },
+    {
+     "id": "paper",
+     "title": "Time, Clocks, and the Ordering of Events in a Distributed System",
+     "detail": "page 8 of 24",
+     "href": "https://lamport.azurewebsites.net/pubs/time-clocks.pdf",
+     "note": null
+    },
+    {
+     "id": "talk",
+     "title": "A practical guide to distributed tracing",
+     "detail": "29 min left",
+     "href": "https://example.com/tracing",
+     "note": null
+    }
+   ],
+   "continue_from": "Mac Studio",
+   "week": [
+    {
+     "date": "2026-12-16",
+     "label": "Wed",
+     "detail": "16 Dec",
+     "total": "7 h 10",
+     "table": {
+      "start": 1797404400000,
+      "end": 1797440400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797404400000,
+        "label": "8"
+       },
+       {
+        "at": 1797411600000,
+        "label": "10"
+       },
+       {
+        "at": 1797418800000,
+        "label": "12"
+       },
+       {
+        "at": 1797426000000,
+        "label": "14"
+       },
+       {
+        "at": 1797433200000,
+        "label": "16"
+       },
+       {
+        "at": 1797440400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797406200000,
+        "end": 1797418200000
+       },
+       {
+        "lane": 1,
+        "start": 1797419400000,
+        "end": 1797433200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 10 of work: 8:30 to 11:50 on MacBook Pro and 12:10 to 16:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-17",
+     "label": "Thu",
+     "detail": "17 Dec",
+     "total": "7 h 25",
+     "table": {
+      "start": 1797490800000,
+      "end": 1797526800000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797490800000,
+        "label": "8"
+       },
+       {
+        "at": 1797498000000,
+        "label": "10"
+       },
+       {
+        "at": 1797505200000,
+        "label": "12"
+       },
+       {
+        "at": 1797512400000,
+        "label": "14"
+       },
+       {
+        "at": 1797519600000,
+        "label": "16"
+       },
+       {
+        "at": 1797526800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 1,
+        "start": 1797495000000,
+        "end": 1797508500000
+       },
+       {
+        "lane": 1,
+        "start": 1797510000000,
+        "end": 1797523200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 25 of work: 9:10 to 12:55 on Mac Studio and 13:20 to 17:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-18",
+     "label": "Fri",
+     "detail": "18 Dec",
+     "total": "7 h 01",
+     "table": {
+      "start": 1797577200000,
+      "end": 1797613200000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797577200000,
+        "label": "8"
+       },
+       {
+        "at": 1797584400000,
+        "label": "10"
+       },
+       {
+        "at": 1797591600000,
+        "label": "12"
+       },
+       {
+        "at": 1797598800000,
+        "label": "14"
+       },
+       {
+        "at": 1797606000000,
+        "label": "16"
+       },
+       {
+        "at": 1797613200000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797579900000,
+        "end": 1797586800000
+       },
+       {
+        "lane": 1,
+        "start": 1797588120000,
+        "end": 1797595080000
+       },
+       {
+        "lane": 0,
+        "start": 1797596400000,
+        "end": 1797607800000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 01 of work: 8:45 to 10:40 on MacBook Pro, 11:02 to 12:58 on Mac Studio and 13:20 to 16:30 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-21",
+     "label": "Mon",
+     "detail": "21 Dec",
+     "total": "5 h 50",
+     "table": {
+      "start": 1797836400000,
+      "end": 1797872400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797836400000,
+        "label": "8"
+       },
+       {
+        "at": 1797843600000,
+        "label": "10"
+       },
+       {
+        "at": 1797850800000,
+        "label": "12"
+       },
+       {
+        "at": 1797858000000,
+        "label": "14"
+       },
+       {
+        "at": 1797865200000,
+        "label": "16"
+       },
+       {
+        "at": 1797872400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797838800000,
+        "end": 1797849000000
+       },
+       {
+        "lane": 0,
+        "start": 1797850500000,
+        "end": 1797861300000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 50 of work: 8:40 to 11:30 on MacBook Pro and 11:55 to 14:55 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-22",
+     "label": "Today",
+     "detail": "22 Dec",
+     "total": "5 h 38",
+     "table": {
+      "start": 1797922800000,
+      "end": 1797958800000,
+      "now": 1797949680000,
+      "ticks": [
+       {
+        "at": 1797922800000,
+        "label": "8"
+       },
+       {
+        "at": 1797930000000,
+        "label": "10"
+       },
+       {
+        "at": 1797937200000,
+        "label": "12"
+       },
+       {
+        "at": 1797944400000,
+        "label": "14"
+       },
+       {
+        "at": 1797951600000,
+        "label": "16"
+       },
+       {
+        "at": 1797958800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797924720000,
+        "end": 1797930900000
+       },
+       {
+        "lane": 0,
+        "start": 1797931680000,
+        "end": 1797933300000
+       },
+       {
+        "lane": 1,
+        "start": 1797934680000,
+        "end": 1797939720000
+       },
+       {
+        "lane": 1,
+        "start": 1797940800000,
+        "end": 1797942900000
+       },
+       {
+        "lane": 0,
+        "start": 1797944280000,
+        "end": 1797949620000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 38 of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio and 13:58 to 15:27 on MacBook Pro."
+     }
+    }
+   ],
+   "quieted": null,
+   "hide_words": true,
+   "recent_goals": [
+    "finish the failing parser test",
+    "write chapter two",
+    "answer the reviewers"
+   ]
+  }
+ },
+ "days": {
+  "some days": {
+   "days": [
+    {
+     "date": "2026-12-22",
+     "label": "Today",
+     "detail": "22 Dec",
+     "total": "5 h 38",
+     "table": {
+      "start": 1797922800000,
+      "end": 1797958800000,
+      "now": 1797949680000,
+      "ticks": [
+       {
+        "at": 1797922800000,
+        "label": "8"
+       },
+       {
+        "at": 1797930000000,
+        "label": "10"
+       },
+       {
+        "at": 1797937200000,
+        "label": "12"
+       },
+       {
+        "at": 1797944400000,
+        "label": "14"
+       },
+       {
+        "at": 1797951600000,
+        "label": "16"
+       },
+       {
+        "at": 1797958800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797924720000,
+        "end": 1797930900000
+       },
+       {
+        "lane": 0,
+        "start": 1797931680000,
+        "end": 1797933300000
+       },
+       {
+        "lane": 1,
+        "start": 1797934680000,
+        "end": 1797939720000
+       },
+       {
+        "lane": 1,
+        "start": 1797940800000,
+        "end": 1797942900000
+       },
+       {
+        "lane": 0,
+        "start": 1797944280000,
+        "end": 1797949620000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 38 of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio and 13:58 to 15:27 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-21",
+     "label": "Monday",
+     "detail": "21 Dec",
+     "total": "5 h 50",
+     "table": {
+      "start": 1797836400000,
+      "end": 1797872400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797836400000,
+        "label": "8"
+       },
+       {
+        "at": 1797843600000,
+        "label": "10"
+       },
+       {
+        "at": 1797850800000,
+        "label": "12"
+       },
+       {
+        "at": 1797858000000,
+        "label": "14"
+       },
+       {
+        "at": 1797865200000,
+        "label": "16"
+       },
+       {
+        "at": 1797872400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797838800000,
+        "end": 1797849000000
+       },
+       {
+        "lane": 0,
+        "start": 1797850500000,
+        "end": 1797861300000
+       }
+      ],
+      "marks": [],
+      "spoken": "5 h 50 of work: 8:40 to 11:30 on MacBook Pro and 11:55 to 14:55 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-18",
+     "label": "Friday",
+     "detail": "18 Dec",
+     "total": "7 h 01",
+     "table": {
+      "start": 1797577200000,
+      "end": 1797613200000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797577200000,
+        "label": "8"
+       },
+       {
+        "at": 1797584400000,
+        "label": "10"
+       },
+       {
+        "at": 1797591600000,
+        "label": "12"
+       },
+       {
+        "at": 1797598800000,
+        "label": "14"
+       },
+       {
+        "at": 1797606000000,
+        "label": "16"
+       },
+       {
+        "at": 1797613200000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797579900000,
+        "end": 1797586800000
+       },
+       {
+        "lane": 1,
+        "start": 1797588120000,
+        "end": 1797595080000
+       },
+       {
+        "lane": 0,
+        "start": 1797596400000,
+        "end": 1797607800000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 01 of work: 8:45 to 10:40 on MacBook Pro, 11:02 to 12:58 on Mac Studio and 13:20 to 16:30 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-17",
+     "label": "Thursday",
+     "detail": "17 Dec",
+     "total": "7 h 25",
+     "table": {
+      "start": 1797490800000,
+      "end": 1797526800000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797490800000,
+        "label": "8"
+       },
+       {
+        "at": 1797498000000,
+        "label": "10"
+       },
+       {
+        "at": 1797505200000,
+        "label": "12"
+       },
+       {
+        "at": 1797512400000,
+        "label": "14"
+       },
+       {
+        "at": 1797519600000,
+        "label": "16"
+       },
+       {
+        "at": 1797526800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 1,
+        "start": 1797495000000,
+        "end": 1797508500000
+       },
+       {
+        "lane": 1,
+        "start": 1797510000000,
+        "end": 1797523200000
+       }
+      ],
+      "marks": [],
+      "spoken": "7 h 25 of work: 9:10 to 12:55 on Mac Studio and 13:20 to 17:00 on Mac Studio."
+     }
+    }
+   ],
+   "before": "2026-12-17"
+  }
+ },
+ "suggestion": {
+  "proposed": {
+   "rev": 1,
+   "id": "int_example",
+   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+   "step_ids": [
+    "docs",
+    "file"
+   ],
+   "phase": "proposed",
+   "title": "The same error, nine times in ten minutes.",
+   "text": "TypeError in test_parser.py, line 212. The page you had open yesterday covers it.",
+   "steps": [
+    {
+     "id": "docs",
+     "text": "Open str.split in the Python docs",
+     "where": "docs.python.org",
+     "state": "proposed"
+    },
+    {
+     "id": "file",
+     "text": "Show parser.py, line 88",
+     "where": "VS Code",
+     "state": "proposed"
+    }
+   ],
+   "main": {
+    "act": "do",
+    "label": "Do both",
+    "marked": false
+   },
+   "note": "",
+   "asides": [
+    {
+     "act": "not_now",
+     "label": "Not now",
+     "marked": false
+    },
+    {
+     "act": "why",
+     "label": "Why this?",
+     "marked": false
+    }
+   ],
+   "why": [
+    "The same TypeError nine times since 15:12.",
+    "You read the page on str.split for eleven minutes yesterday."
+   ],
+   "ends": 1797949980000
+  },
+  "one step": {
+   "rev": 1,
+   "id": "int_example",
+   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+   "step_ids": [
+    "docs"
+   ],
+   "phase": "proposed",
+   "title": "The same error, nine times in ten minutes.",
+   "text": "TypeError in test_parser.py, line 212. The page you had open yesterday covers it.",
+   "steps": [
+    {
+     "id": "docs",
+     "text": "Open str.split in the Python docs",
+     "where": "docs.python.org",
+     "state": "proposed"
+    }
+   ],
+   "main": {
+    "act": "do",
+    "label": "Open it",
+    "marked": false
+   },
+   "note": "",
+   "asides": [
+    {
+     "act": "not_now",
+     "label": "Not now",
+     "marked": false
+    },
+    {
+     "act": "why",
+     "label": "Why this?",
+     "marked": false
+    }
+   ],
+   "why": [
+    "The same TypeError nine times since 15:12.",
+    "You read the page on str.split for eleven minutes yesterday."
+   ],
+   "ends": 1797949980000
+  },
+  "cannot act": {
+   "rev": 1,
+   "id": "int_example",
+   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+   "step_ids": [
+    "docs",
+    "file"
+   ],
+   "phase": "proposed",
+   "title": "The same error, nine times in ten minutes.",
+   "text": "TypeError in test_parser.py, line 212. The page you had open yesterday covers it.",
+   "steps": [
+    {
+     "id": "docs",
+     "text": "Open str.split in the Python docs",
+     "where": "docs.python.org",
+     "state": "proposed"
+    },
+    {
+     "id": "file",
+     "text": "Show parser.py, line 88",
+     "where": "VS Code",
+     "state": "proposed"
+    }
+   ],
+   "main": null,
+   "note": "VS Code isn’t connected.",
+   "asides": [
+    {
+     "act": "not_now",
+     "label": "Not now",
+     "marked": false
+    },
+    {
+     "act": "why",
+     "label": "Why this?",
+     "marked": false
+    }
+   ],
+   "why": [
+    "The same TypeError nine times since 15:12.",
+    "You read the page on str.split for eleven minutes yesterday."
+   ],
+   "ends": 1797949980000
+  },
+  "advice": {
+   "rev": 1,
+   "id": "int_example",
+   "manifest_sha256": null,
+   "step_ids": [],
+   "phase": "proposed",
+   "title": "Three files open, none of them saved.",
+   "text": "A commit now is a place to come back to.",
+   "steps": [
+    {
+     "id": "tip-1",
+     "text": "Save all three",
+     "where": "",
+     "state": "proposed"
+    },
+    {
+     "id": "tip-2",
+     "text": "Commit with one line",
+     "where": "",
+     "state": "proposed"
+    }
+   ],
+   "main": null,
+   "note": "",
+   "asides": [
+    {
+     "act": "close",
+     "label": "Got it",
+     "marked": false
+    },
+    {
+     "act": "why",
+     "label": "Why this?",
+     "marked": false
+    }
+   ],
+   "why": [
+    "The same TypeError nine times since 15:12.",
+    "You read the page on str.split for eleven minutes yesterday."
+   ],
+   "ends": 1797949980000
+  },
+  "working": {
+   "rev": 1,
+   "id": "int_example",
+   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+   "step_ids": [
+    "docs",
+    "file"
+   ],
+   "phase": "working",
+   "title": "The same error, nine times in ten minutes.",
+   "text": "TypeError in test_parser.py, line 212. The page you had open yesterday covers it.",
+   "steps": [
+    {
+     "id": "docs",
+     "text": "str.split in the Python docs",
+     "where": "docs.python.org",
+     "state": "done"
+    },
+    {
+     "id": "file",
+     "text": "Show parser.py, line 88",
+     "where": "VS Code",
+     "state": "working"
+    }
+   ],
+   "main": null,
+   "note": "One moment",
+   "asides": [],
+   "why": [
+    "The same TypeError nine times since 15:12.",
+    "You read the page on str.split for eleven minutes yesterday."
+   ],
+   "ends": null
+  },
+  "done": {
+   "rev": 1,
+   "id": "int_example",
+   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+   "step_ids": [
+    "docs",
+    "file"
+   ],
+   "phase": "done",
+   "title": "Done. One tab opened, one file shown.",
+   "text": "Nothing else changed.",
+   "steps": [
+    {
+     "id": "docs",
+     "text": "str.split in the Python docs",
+     "where": "docs.python.org",
+     "state": "done"
+    },
+    {
+     "id": "file",
+     "text": "parser.py, line 88",
+     "where": "VS Code",
+     "state": "done"
+    }
+   ],
+   "main": {
+    "act": "undo",
+    "label": "Undo both",
+    "marked": true
+   },
+   "note": "for 4 more minutes",
+   "asides": [],
+   "why": [
+    "The same TypeError nine times since 15:12.",
+    "You read the page on str.split for eleven minutes yesterday."
+   ],
+   "ends": 1797949940000
+  },
+  "taking back": {
+   "rev": 1,
+   "id": "int_example",
+   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+   "step_ids": [
+    "docs",
+    "file"
+   ],
+   "phase": "undoing",
+   "title": "Taking it back.",
+   "text": "",
+   "steps": [
+    {
+     "id": "docs",
+     "text": "str.split in the Python docs",
+     "where": "docs.python.org",
+     "state": "done"
+    },
+    {
+     "id": "file",
+     "text": "parser.py, line 88 is back where it was",
+     "where": "VS Code",
+     "state": "undone"
+    }
+   ],
+   "main": null,
+   "note": "One moment",
+   "asides": [],
+   "why": [
+    "The same TypeError nine times since 15:12.",
+    "You read the page on str.split for eleven minutes yesterday."
+   ],
+   "ends": null
+  },
+  "undone": {
+   "rev": 1,
+   "id": "int_example",
+   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+   "step_ids": [
+    "docs",
+    "file"
+   ],
+   "phase": "undone",
+   "title": "Undone.",
+   "text": "Everything is back as it was.",
+   "steps": [
+    {
+     "id": "docs",
+     "text": "str.split in the Python docs is closed again",
+     "where": "docs.python.org",
+     "state": "undone"
+    },
+    {
+     "id": "file",
+     "text": "parser.py, line 88 is back where it was",
+     "where": "VS Code",
+     "state": "undone"
+    }
+   ],
+   "main": null,
+   "note": "",
+   "asides": [
+    {
+     "act": "close",
+     "label": "Got it",
+     "marked": false
+    }
+   ],
+   "why": [
+    "The same TypeError nine times since 15:12.",
+    "You read the page on str.split for eleven minutes yesterday."
+   ],
+   "ends": 1797949690000
+  },
+  "left in place": {
+   "rev": 1,
+   "id": "int_example",
+   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+   "step_ids": [
+    "docs",
+    "file"
+   ],
+   "phase": "undone",
+   "title": "Undone, except one tab.",
+   "text": "You have used it since, so Cortex left it alone. It is yours now.",
+   "steps": [
+    {
+     "id": "docs",
+     "text": "str.split in the Python docs stays open",
+     "where": "docs.python.org",
+     "state": "yours"
+    },
+    {
+     "id": "file",
+     "text": "parser.py, line 88 is back where it was",
+     "where": "VS Code",
+     "state": "undone"
+    }
+   ],
+   "main": null,
+   "note": "",
+   "asides": [
+    {
+     "act": "close",
+     "label": "Got it",
+     "marked": false
+    }
+   ],
+   "why": [
+    "The same TypeError nine times since 15:12.",
+    "You read the page on str.split for eleven minutes yesterday."
+   ],
+   "ends": 1797949690000
+  },
+  "nothing changed": {
+   "rev": 1,
+   "id": "int_example",
+   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+   "step_ids": [
+    "docs",
+    "file"
+   ],
+   "phase": "nothing",
+   "title": "Nothing changed.",
+   "text": "VS Code could not find parser.py. So the rest was taken back.",
+   "steps": [
+    {
+     "id": "docs",
+     "text": "str.split in the Python docs is closed again",
+     "where": "docs.python.org",
+     "state": "undone"
+    },
+    {
+     "id": "file",
+     "text": "Show parser.py, line 88",
+     "where": "VS Code",
+     "state": "failed"
+    }
+   ],
+   "main": null,
+   "note": "",
+   "asides": [
+    {
+     "act": "close",
+     "label": "Got it",
+     "marked": false
+    }
+   ],
+   "why": [
+    "The same TypeError nine times since 15:12.",
+    "You read the page on str.split for eleven minutes yesterday."
+   ],
+   "ends": 1797949690000
+  },
+  "uncertain": {
+   "rev": 1,
+   "id": "int_example",
+   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+   "step_ids": [
+    "docs",
+    "file"
+   ],
+   "phase": "unsure",
+   "title": "Cortex can’t tell if it worked.",
+   "text": "VS Code stopped answering. Have a look at parser.py, line 88.",
+   "steps": [
+    {
+     "id": "docs",
+     "text": "str.split in the Python docs",
+     "where": "docs.python.org",
+     "state": "done"
+    },
+    {
+     "id": "file",
+     "text": "Show parser.py, line 88",
+     "where": "VS Code",
+     "state": "unsure"
+    }
+   ],
+   "main": {
+    "act": "undo",
+    "label": "Undo what it can",
+    "marked": true
+   },
+   "note": "",
+   "asides": [
+    {
+     "act": "close",
+     "label": "Got it",
+     "marked": false
+    }
+   ],
+   "why": [
+    "The same TypeError nine times since 15:12.",
+    "You read the page on str.split for eleven minutes yesterday."
+   ],
+   "ends": null
+  },
+  "long": {
+   "rev": 1,
+   "id": "int_example",
+   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+   "step_ids": [
+    "docs",
+    "file",
+    "other"
+   ],
+   "phase": "proposed",
+   "title": "You have looked for the same thing in four different places since lunch.",
+   "text": "TypeError in test_parser.py, line 212. The page you had open yesterday covers it.",
+   "steps": [
+    {
+     "id": "docs",
+     "text": "Open Everything you always wanted to know about string methods but were afraid to ask",
+     "where": "a-very-long-subdomain.documentation.example.org",
+     "state": "proposed"
+    },
+    {
+     "id": "file",
+     "text": "Show parser.py, line 88",
+     "where": "VS Code",
+     "state": "proposed"
+    },
+    {
+     "id": "other",
+     "text": "Go to 把分布式系统那一章写完",
+     "where": "example.org",
+     "state": "proposed"
+    }
+   ],
+   "main": {
+    "act": "do",
+    "label": "Do all three",
+    "marked": false
+   },
+   "note": "",
+   "asides": [
+    {
+     "act": "not_now",
+     "label": "Not now",
+     "marked": false
+    },
+    {
+     "act": "why",
+     "label": "Why this?",
+     "marked": false
+    }
+   ],
+   "why": [
+    "The same TypeError nine times since 15:12.",
+    "You read the page on str.split for eleven minutes yesterday."
+   ],
+   "ends": 1797949980000
+  }
+ },
+ "macs": {
+  "alone": {
+   "rev": 1,
+   "state": "alone",
+   "line": "Only this Mac so far.",
+   "macs": [
+    {
+     "id": "book",
+     "label": "MacBook Pro",
+     "line": "This Mac",
+     "here": true,
+     "speaks": true,
+     "connected": true
+    }
+   ],
+   "invitation": null,
+   "arrival": null,
+   "trouble": null,
+   "shares_day": true,
+   "shares_goals": true,
+   "shares_workspace": false,
+   "speaks_apart": false,
+   "relay": "",
+   "unsent": 0
+  },
+  "inviting": {
+   "rev": 1,
+   "state": "inviting",
+   "line": "Type this code on the other Mac. It works once, for ten minutes.",
+   "macs": [
+    {
+     "id": "book",
+     "label": "MacBook Pro",
+     "line": "This Mac",
+     "here": true,
+     "speaks": true,
+     "connected": true
+    }
+   ],
+   "invitation": {
+    "code": "K7QM-2XPD-9RTW-4HNB",
+    "until": 1797950220000
+   },
+   "arrival": null,
+   "trouble": null,
+   "shares_day": true,
+   "shares_goals": true,
+   "shares_workspace": false,
+   "speaks_apart": false,
+   "relay": "relay.example.org",
+   "unsent": 0
+  },
+  "somebody at the door": {
+   "rev": 1,
+   "state": "inviting",
+   "line": "Type this code on the other Mac. It works once, for ten minutes.",
+   "macs": [
+    {
+     "id": "book",
+     "label": "MacBook Pro",
+     "line": "This Mac",
+     "here": true,
+     "speaks": true,
+     "connected": true
+    }
+   ],
+   "invitation": {
+    "code": "K7QM-2XPD-9RTW-4HNB",
+    "until": 1797950220000
+   },
+   "arrival": {
+    "label": "Mac Studio",
+    "model": "Mac14,13"
+   },
+   "trouble": null,
+   "shares_day": true,
+   "shares_goals": true,
+   "shares_workspace": false,
+   "speaks_apart": false,
+   "relay": "relay.example.org",
+   "unsent": 0
+  },
+  "joining": {
+   "rev": 1,
+   "state": "joining",
+   "line": "Now say yes on the other Mac.",
+   "macs": [
+    {
+     "id": "book",
+     "label": "MacBook Pro",
+     "line": "This Mac",
+     "here": true,
+     "speaks": true,
+     "connected": true
+    }
+   ],
+   "invitation": null,
+   "arrival": null,
+   "trouble": null,
+   "shares_day": true,
+   "shares_goals": true,
+   "shares_workspace": false,
+   "speaks_apart": false,
+   "relay": "",
+   "unsent": 0
+  },
+  "linked": {
+   "rev": 1,
+   "state": "connected",
+   "line": "Connected through relay.example.org.",
+   "macs": [
+    {
+     "id": "book",
+     "label": "MacBook Pro",
+     "line": "Speaks for Cortex until you move",
+     "here": true,
+     "speaks": true,
+     "connected": true
+    },
+    {
+     "id": "studio",
+     "label": "Mac Studio",
+     "line": "Away, last here at 14:02",
+     "here": false,
+     "speaks": false,
+     "connected": false
+    }
+   ],
+   "invitation": null,
+   "arrival": null,
+   "trouble": null,
+   "shares_day": true,
+   "shares_goals": true,
+   "shares_workspace": false,
+   "speaks_apart": false,
+   "relay": "relay.example.org",
+   "unsent": 0
+  },
+  "both here": {
+   "rev": 1,
+   "state": "connected",
+   "line": "Connected through relay.example.org.",
+   "macs": [
+    {
+     "id": "book",
+     "label": "MacBook Pro",
+     "line": "Speaks for Cortex until you move",
+     "here": true,
+     "speaks": true,
+     "connected": true
+    },
+    {
+     "id": "studio",
+     "label": "Mac Studio",
+     "line": "Listening",
+     "here": false,
+     "speaks": false,
+     "connected": true
+    }
+   ],
+   "invitation": null,
+   "arrival": null,
+   "trouble": null,
+   "shares_day": true,
+   "shares_goals": true,
+   "shares_workspace": false,
+   "speaks_apart": false,
+   "relay": "relay.example.org",
+   "unsent": 0
+  },
+  "used elsewhere": {
+   "rev": 1,
+   "state": "connected",
+   "line": "Connected through relay.example.org.",
+   "macs": [
+    {
+     "id": "book",
+     "label": "MacBook Pro",
+     "line": "This Mac",
+     "here": true,
+     "speaks": false,
+     "connected": true
+    },
+    {
+     "id": "studio",
+     "label": "Mac Studio",
+     "line": "Speaks for Cortex until you move",
+     "here": false,
+     "speaks": true,
+     "connected": true
+    }
+   ],
+   "invitation": null,
+   "arrival": null,
+   "trouble": null,
+   "shares_day": true,
+   "shares_goals": true,
+   "shares_workspace": false,
+   "speaks_apart": false,
+   "relay": "relay.example.org",
+   "unsent": 0
+  },
+  "out of touch": {
+   "rev": 1,
+   "state": "apart",
+   "line": "Cortex can’t reach the other. Until then it makes no suggestions. Three changes wait here until then.",
+   "macs": [
+    {
+     "id": "book",
+     "label": "MacBook Pro",
+     "line": "Speaks for Cortex until you move",
+     "here": true,
+     "speaks": true,
+     "connected": true
+    },
+    {
+     "id": "studio",
+     "label": "Mac Studio",
+     "line": "Away, last here at 14:02",
+     "here": false,
+     "speaks": false,
+     "connected": false
+    }
+   ],
+   "invitation": null,
+   "arrival": null,
+   "trouble": null,
+   "shares_day": true,
+   "shares_goals": true,
+   "shares_workspace": false,
+   "speaks_apart": false,
+   "relay": "relay.example.org",
+   "unsent": 3
+  },
+  "out of touch, speaking": {
+   "rev": 1,
+   "state": "apart",
+   "line": "Cortex can’t reach the other. Until then it makes at most one suggestion an hour here. One change waits here until then.",
+   "macs": [
+    {
+     "id": "book",
+     "label": "MacBook Pro",
+     "line": "Speaks for Cortex until you move",
+     "here": true,
+     "speaks": true,
+     "connected": true
+    },
+    {
+     "id": "studio",
+     "label": "Mac Studio",
+     "line": "Away, last here at 14:02",
+     "here": false,
+     "speaks": false,
+     "connected": false
+    }
+   ],
+   "invitation": null,
+   "arrival": null,
+   "trouble": null,
+   "shares_day": true,
+   "shares_goals": true,
+   "shares_workspace": false,
+   "speaks_apart": true,
+   "relay": "relay.example.org",
+   "unsent": 1
+  },
+  "clock is wrong": {
+   "rev": 1,
+   "state": "connected",
+   "line": "Connected through relay.example.org.",
+   "macs": [
+    {
+     "id": "book",
+     "label": "MacBook Pro",
+     "line": "Speaks for Cortex until you move",
+     "here": true,
+     "speaks": true,
+     "connected": true
+    },
+    {
+     "id": "studio",
+     "label": "Mac Studio",
+     "line": "Away, last here at 14:02",
+     "here": false,
+     "speaks": false,
+     "connected": false
+    }
+   ],
+   "invitation": null,
+   "arrival": null,
+   "trouble": {
+    "title": "The clock on Mac Studio is wrong.",
+    "text": "What it says would seem to come from the future, so it waits. Set the clock in System Settings, General, Date & Time.",
+    "act": "check_clock",
+    "label": null
+   },
+   "shares_day": true,
+   "shares_goals": true,
+   "shares_workspace": false,
+   "speaks_apart": false,
+   "relay": "relay.example.org",
+   "unsent": 0
+  },
+  "a copy": {
+   "rev": 1,
+   "state": "apart",
+   "line": "Cortex can’t reach the other. Until then it makes no suggestions.",
+   "macs": [
+    {
+     "id": "book",
+     "label": "MacBook Pro",
+     "line": "Speaks for Cortex until you move",
+     "here": true,
+     "speaks": true,
+     "connected": true
+    },
+    {
+     "id": "studio",
+     "label": "Mac Studio",
+     "line": "Away, last here at 14:02",
+     "here": false,
+     "speaks": false,
+     "connected": false
+    }
+   ],
+   "invitation": null,
+   "arrival": null,
+   "trouble": {
+    "title": "This Mac is a copy.",
+    "text": "Its memory came from another Mac, by backup or migration. Two Macs can’t share one name, so link this one again.",
+    "act": "link_again",
+    "label": "Link this Mac again"
+   },
+   "shares_day": true,
+   "shares_goals": true,
+   "shares_workspace": false,
+   "speaks_apart": false,
+   "relay": "relay.example.org",
+   "unsent": 0
+  }
+ }
+}
