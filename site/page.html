@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cortex keeps your place</title>
+<meta name="description" content="A Mac app that draws your day as one line, across every Mac you work on, and offers help you can take back.">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="{{ paper }}">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="{{ paper_dark }}">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="preload" href="voice.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#top">{{ mark }}Cortex</a>
+  <nav>
+    <a class="press" href="{{ repository }}/blob/main/docs/linked-macs.md">How it works</a>
+    <a class="press" href="{{ repository }}">Code</a>
+  </nav>
+</header>
+
+<main id="top" class="day-long">
+  <div class="lanes" aria-hidden="true"><span>MacBook</span><span>Studio</span></div>
+  <div class="track" aria-hidden="true">
+    <div class="ahead"></div>
+    <div class="marker"><span id="clock"></span></div>
+  </div>
+
+  <section class="at one first" data-time="8:32">
+    <h1>Cortex keeps your place.</h1>
+    <p class="say">A Mac app that draws your day as one line, across every Mac you work on. When you go round in circles it says so once, offers what it can do about it, and takes it back if you like.</p>
+    <p class="bar"><a class="press main" href="{{ repository }}/releases/latest">Get Cortex</a> <span class="aside">macOS 13 or later. Free. Alpha: it works, and it will change.</span></p>
+  </section>
+
+  <section class="at one" data-time="9:40">
+    <h2>The line is you.</h2>
+    <p class="say">One ruled line for each Mac, one stroke for wherever you are. Where you stop, it stops. There is no score, no streak and no colour for a bad day.</p>
+  </section>
+
+  <section class="at one-two" data-time="11:18">
+    <h2>At the other desk, everything is where you left it.</h2>
+    <p class="say">The file and the line, the page and how far you were. The Mac you left offers them to the Mac you sit down at. Nothing opens until you press.</p>
+    <div class="over"><h3 class="aside">Pick up</h3> <span class="press">Continue from MacBook Pro</span></div>
+    {{ rows }}
+  </section>
+
+  <section class="at two" data-time="11:58">
+    <h2>When you go round in circles, it says so once.</h2>
+    <p class="say">This is all there is to it. Press it.</p>
+    <div class="spoken">{{ slip }}</div>
+    <p class="say">Every change is written down before it is made. That is why it can be taken back for five minutes, even if the browser crashes in between. What you have used since is yours and stays.</p>
+  </section>
+
+  <section class="at none short" data-time="12:42">
+    <p class="say">Lunch. The line stops, and nobody asks.</p>
+  </section>
+
+  <section class="at two-one" data-time="13:20">
+    <h2>Only the Mac you are at may speak.</h2>
+    <p class="say">You open the MacBook again. It still has a permission to speak from this morning, and the clock that most programs would ask says it is good: that clock stood still while the lid was closed.</p>
+    <figure id="lid">
+      <div class="bar" role="group" aria-label="Which recording">
+        <button type="button" class="press" aria-pressed="true" data-show="mistake">With that clock</button>
+        <button type="button" class="press" aria-pressed="false" data-show="right">With one that counts sleep</button>
+      </div>
+      <div class="plates">
+        {{ lid_mistake }}
+        {{ lid }}
+      </div>
+      <figcaption class="aside">Recordings of the code, not drawings. A thick stroke may speak, a pale one is how long that lasts, a slanted one is a letter to the relay.</figcaption>
+    </figure>
+  </section>
+
+  <section class="at one" data-time="15:10" id="pause">
+    <h2>Pause means pause.</h2>
+    <p class="say">Press it on one Mac and all of them are quiet: no suggestions, and no sensing either. It counts when you were on a train and out of touch. It ends when its time is up or when you lift it, never because another Mac did not know of it.</p>
+    <p class="bar"><button type="button" class="press main" id="hold">Pause</button> <span class="under" id="held" role="status"></span></p>
+  </section>
+
+  <section class="at one last" data-time="17:40">
+    <h2>That was the day.</h2>
+    <p class="say">{{ worked }} on two Macs, and what you were doing. It stays for one season, on your own Macs, and you can delete any of it.</p>
+  </section>
+</main>
+
+<figure class="sheet-of-day">
+  {{ day }}
+</figure>
+
+<div class="after">
+  <section>
+    <h2>What never leaves this Mac</h2>
+    <p class="say">Pictures from the camera, should you use it at all. Pulse, breathing, how you type, and whatever Cortex makes of that. Code, the text of pages, passwords, paths.</p>
+  </section>
+  <section>
+    <h2>What your Macs tell each other</h2>
+    <p class="say">The line of the day, pauses, goals and limits, sealed before they leave. A relay passes them on. You run it yourself, on a Mac mini or on a free Cloudflare plan. It sees sizes and times, and can read nothing.</p>
+  </section>
+  <section class="wide">
+    <h2>{{ count }} mistakes, planted on purpose</h2>
+    <p class="say">A test that never fails says little. So a simulator is given Cortex’s own code with one mistake put back in, together with closing lids, broken connections, wrong clocks and dying processes. It has to notice. These are the mistakes it was given.</p>
+    {{ mistakes }}
+    <p class="say">It can show errors and never their absence. What was assumed, promised and left untried is written down in <a href="{{ repository }}/blob/main/docs/linked-macs.md">Linked Macs</a>. The part that knows how to take a change back is a library of its own, <a href="{{ repository }}/tree/main/packages/countermand">countermand</a>.</p>
+  </section>
+</div>
+
+<footer>
+  <span class="brand">{{ mark }}Cortex</span>
+  <nav>
+    <a class="press" href="{{ repository }}/releases/latest">Get Cortex</a>
+    <a class="press" href="{{ repository }}">Code</a>
+    <a class="press" href="{{ repository }}/blob/main/docs/limitations.md">What it cannot do</a>
+    <a class="press" href="{{ repository }}/blob/main/LICENSE">MIT</a>
+  </nav>
+</footer>
+<script src="site.js" defer></script>
+</body>
+</html>

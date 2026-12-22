@@ -1,0 +1,172 @@
+/*
+ * The page is one day, from top to bottom: a ruled line for each Mac, a stroke
+ * for the person, the highlighter at now. Scrolling is time passing.
+ *
+ * Nothing here listens to scrolling. The highlighter and the pale sheet over
+ * everything that has not happened yet are sticky, so the browser moves them
+ * without asking anybody.
+ */
+@import "./kit.css";
+
+:root {
+  --edge: clamp(18px, 4vw, 56px);
+  --hours: 58px;
+  --gap: 64px;
+  --stroke: 8px;
+  --now: 46vh;
+  --one: calc(var(--edge) + var(--hours));
+  --two: calc(var(--one) + var(--gap));
+  --words: calc(var(--two) + clamp(40px, 9vw, 150px));
+}
+
+h3 { margin: 0; }
+
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { font: 400 17px/27px var(--ui); overflow-x: clip; }
+
+h1 { font: 480 clamp(44px, 9.4vw, 118px)/0.96 var(--voice); letter-spacing: -0.024em; max-width: 8.4em; text-wrap: balance; }
+h2 { font: 490 clamp(29px, 4.3vw, 50px)/1.06 var(--voice); letter-spacing: -0.015em; max-width: 15em; text-wrap: balance; }
+.say { max-width: 34em; margin-top: 20px; color: var(--ink-2); text-wrap: pretty; }
+.say a { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+
+/* -- top and bottom ------------------------------------------------------- */
+
+.top, footer { display: flex; align-items: center; justify-content: space-between; padding: 22px var(--edge); }
+.top nav, footer nav { display: flex; flex-wrap: wrap; gap: 4px 24px; }
+.top { position: absolute; inset: 0 0 auto; z-index: 4; }
+.brand { font-size: 18px; }
+
+/* -- the day -------------------------------------------------------------- */
+
+.day-long { position: relative; overflow-y: clip; }
+
+/* The Macs' lines run from their names down to the end, whatever stands between. */
+.day-long::before {
+  content: ""; position: absolute; inset: 134px auto 0 0; width: 100%; pointer-events: none;
+  background:
+    linear-gradient(var(--lane), var(--lane)) var(--one) 0 / 1px 100% no-repeat,
+    linear-gradient(var(--lane), var(--lane)) var(--two) 0 / 1px 100% no-repeat;
+}
+
+.lanes span { position: absolute; top: 108px; font: var(--label); color: var(--ink-3); transform: translateX(-50%); }
+.lanes span:first-child { left: var(--one); }
+.lanes span:last-child { left: var(--two); }
+
+/* Longer than the day by what is below the highlighter, so that this stays in
+   its place until the day is over. What sticks out is cut off. */
+.track { position: absolute; inset: 0 0 calc(var(--now) - 100vh); z-index: 2; pointer-events: none; }
+.ahead, .marker { position: sticky; width: calc(var(--two) + 22px); }
+/* What has not happened yet is already in the timetable, but pale. */
+.ahead { top: var(--now); height: calc(100vh - var(--now)); background: color-mix(in srgb, var(--paper) 86%, transparent); }
+.marker {
+  top: calc(var(--now) - 6px); height: 12px; margin-top: calc(var(--now) - 100vh - 6px);
+  background: linear-gradient(var(--mark), var(--mark)) var(--edge) 0 / 100% 100% no-repeat;
+}
+.marker::before, .marker::after { content: ""; position: absolute; left: var(--edge); right: 0; height: 5px; background: var(--ink); opacity: 0; }
+.marker::before { top: -3px; }
+.marker::after { bottom: -3px; }
+.is-held .marker { background: none; }
+.is-held .marker::before, .is-held .marker::after { opacity: 1; }
+#clock {
+  position: absolute; left: var(--edge); bottom: 100%; padding-bottom: 3px;
+  font: var(--label); color: var(--ink); font-variant-numeric: lining-nums tabular-nums;
+}
+
+.at { position: relative; padding: 0 var(--edge) clamp(130px, 24vh, 230px) var(--words); }
+.at::before, .at::after { content: ""; position: absolute; z-index: 1; width: var(--stroke); margin-left: calc(var(--stroke) / -2 + 0.5px); background: var(--ink); }
+.at::before { top: 0; bottom: -1px; }
+.at::after { display: none; }
+.at > .bar { margin-top: 28px; }
+
+.one::before { left: var(--one); }
+.two::before { left: var(--two); }
+.none::before { display: none; }
+.first { padding-top: 24vh; }
+.first::before { top: calc(24vh + 0.45em); }
+.first .say { margin-top: 36px; font-size: 1.12em; line-height: 1.6; max-width: 31em; }
+.first .bar { margin-top: 34px; }
+.last::before { bottom: auto; height: 1.4em; }
+.last { padding-bottom: 130px; }
+.short { padding-block: clamp(40px, 9vh, 90px) clamp(120px, 20vh, 200px); }
+
+/* Walking to the other desk: the stroke leans over, as a train between two stations. */
+.one-two, .two-one { --lean: 132px; --stub: 0px; --cut: calc(var(--stroke) * 1.11); padding-top: calc(var(--stub) + var(--lean) - 0.7em); }
+.one-two::before { left: var(--two); }
+.two-one::before { left: var(--one); }
+.one-two::before, .two-one::before { top: calc(var(--stub) + var(--lean) - 1px); }
+.one-two::after, .two-one::after {
+  display: block; top: 0; left: var(--one); width: calc(var(--gap) + var(--stroke)); height: calc(var(--stub) + var(--lean));
+}
+.one-two::after { clip-path: polygon(0 0, var(--cut) 0, 100% 100%, calc(100% - var(--cut)) 100%); }
+/* Back from lunch there is some work left at the other desk first. */
+.two-one { --stub: 96px; }
+.two-one::after {
+  clip-path: polygon(
+    calc(100% - var(--stroke)) 0, 100% 0, 100% var(--stub), var(--cut) 100%, 0 100%, calc(100% - var(--cut)) var(--stub)
+  );
+}
+
+/* -- what is shown in the day --------------------------------------------- */
+
+.over { display: flex; align-items: center; justify-content: space-between; margin-top: 30px; max-width: 520px; }
+.over h3 { margin: 0; font-weight: 400; }
+.at .rows { max-width: 520px; }
+
+/* A ring at the line: here Cortex spoke. */
+.spoken { position: relative; }
+.spoken::before {
+  content: ""; position: absolute; z-index: 1; top: 34px; left: calc(var(--two) - var(--words) + 20px);
+  width: 12px; height: 12px; border: 2.2px solid var(--ink); border-radius: 50%; background: var(--paper);
+}
+
+.paper-slip {
+  --ground: var(--sheet);
+  width: min(100%, 392px); margin: 30px 0 34px; padding: 20px 22px 16px; border-radius: var(--sheet-radius); background: var(--sheet);
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 22%, transparent), 0 18px 44px -14px rgb(10 30 24 / 0.32);
+  font: var(--body); min-height: 246px; display: flex; flex-direction: column;
+}
+.paper-slip .bar { margin-top: auto; }
+
+#lid { margin-top: 26px; max-width: 760px; }
+#lid .press[aria-pressed="true"] { color: var(--ink); font-weight: 640; }
+.plates { display: grid; margin: 6px 0 10px calc(-14px); overflow-x: auto; }
+.plates > picture { grid-area: 1 / 1; min-width: 620px; transition: opacity var(--settle) var(--ease); }
+.plates img { display: block; width: 100%; height: auto; }
+.plates > .away { opacity: 0; }
+
+/* -- the whole day, lying down -------------------------------------------- */
+
+.sheet-of-day { margin: 0 0 clamp(80px, 14vh, 140px); }
+.sheet-of-day svg { width: 100%; height: auto; min-width: 900px; }
+.sheet-of-day { overflow: hidden; }
+
+/* -- after the day -------------------------------------------------------- */
+
+.after {
+  display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: clamp(60px, 11vh, 110px) 24px;
+  padding: 0 var(--edge) clamp(80px, 14vh, 150px);
+}
+.after > section { grid-column: span 5; }
+.after > section:nth-child(2) { grid-column: 7 / span 6; }
+.after > .wide { grid-column: 1 / -1; padding-left: calc(var(--words) - var(--edge)); }
+.planted { columns: 2; column-gap: 40px; margin: 34px 0 16px; }
+.planted > li { break-inside: avoid; padding: 11px 0; border-top: 1px solid var(--rule-2); font: var(--row); }
+
+footer { border-top: 1px solid var(--rule); padding-block: 26px 40px; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
+
+@media (max-width: 860px) {
+  :root { --hours: 0px; --gap: 26px; --stroke: 6px; --one: calc(var(--edge) + 4px); --words: calc(var(--two) + 30px); }
+  body { font-size: 16px; line-height: 25px; }
+  .after > section, .after > section:nth-child(2), .after > .wide { grid-column: 1 / -1; padding: 0; }
+  .planted { columns: 1; }
+  .top nav a:first-child { display: none; }
+  #clock { display: none; }
+  footer { flex-direction: column; align-items: flex-start; gap: 18px; }
+  .marker { width: calc(var(--two) + 18px); }
+  .lanes span { display: none; }
+  .spoken::before { left: calc(var(--two) - var(--words) + 10px); }
+}

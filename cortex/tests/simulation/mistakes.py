@@ -226,15 +226,15 @@ ONE_VOICE = {"one voice at a time"}
 LIMIT = {"the limit holds"}
 
 FOUND_BY_LUCK: dict[str, tuple[Mistake, set[str]]] = {
-    "the grant counts from its arrival": (_grant_counted_from_arrival, ONE_VOICE),
+    "a grant counts from when it arrives, not from when it was asked for": (_grant_counted_from_arrival, ONE_VOICE),
     "a grant nobody asked for is believed": (_grant_nobody_asked_for, ONE_VOICE),
-    "two answers at once": (_two_answers_at_once, ONE_VOICE),
+    "the relay says yes to two at once": (_two_answers_at_once, ONE_VOICE),
     "a new process ignores what the last one was given": (
         _deaf_after_a_restart, {"the floor follows the person"},
     ),
-    "a share is raised before the answer": (_share_raised_before_the_answer, LIMIT),
-    "speaking before writing it down": (_speaking_before_writing_it_down, LIMIT),
-    "a resume lifts every pause": (
+    "a Mac uses a larger share while it is still asking for it": (_share_raised_before_the_answer, LIMIT),
+    "it speaks first and writes it down afterwards": (_speaking_before_writing_it_down, LIMIT),
+    "a resume lifts every pause, seen or not": (
         _resume_lifts_everything, {"a pause nobody lifted stands", "everyone agrees"},
     ),
 }
@@ -244,28 +244,28 @@ FOUND_BY_A_SCENE: dict[str, tuple[Mistake, Callable[[], None]]] = {
     "time asleep is not counted": (
         _asleep_time_not_counted, scenes.test_a_mac_that_wakes_up_does_not_go_on_where_it_stopped,
     ),
-    "answers from before the yield count": (
+    "an answer from before stepping back still counts": (
         _answers_from_before_the_yield,
         scenes.test_an_answer_from_before_stepping_back_changes_nothing,
     ),
-    "whoever stepped back asks again": (
+    "whoever steps back asks again at once": (
         _snatching_the_floor_back,
         partial(scenes.test_two_macs_that_want_a_free_floor_settle_it_quickly, "mac1"),
     ),
-    "no fence at the workspace": (
+    "any Mac may say where the person left off": (
         _no_fence_at_the_head,
         scenes.test_only_the_mac_in_use_may_say_where_the_person_left_off,
     ),
-    "used shares are forgotten": (
+    "what was used is forgotten together with the share": (
         _spent_shares_forgotten, scenes.test_closing_the_lid_gives_everything_back_at_once,
     ),
-    "the floor is free as soon as its holder is shut out": (
+    "the floor of a Mac that was unlinked is given away at once": (
         _free_floor_after_goodbye, scenes.test_somebody_shut_out_while_speaking_is_waited_for,
     ),
-    "what a Mac wrote is dropped with it": (
+    "what a Mac wrote is dropped when it is unlinked": (
         _words_of_the_gone_do_not_count, scenes.test_what_a_mac_wrote_while_it_belonged_still_counts,
     ),
-    "the log of a lost Mac goes on": (
+    "a lost Mac can go on writing": (
         _no_end_to_a_log, scenes.test_nothing_counts_that_was_written_in_its_name_afterwards,
     ),
 }

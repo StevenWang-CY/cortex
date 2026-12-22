@@ -1,0 +1,50 @@
+"""The website is made of the app's own parts, whole, small, and on its own."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+from cortex.scripts.build_site import DAY, REPOSITORY, SITE, build
+from cortex.scripts.generate_view_contracts import CALENDAR
+
+
+@pytest.fixture(scope="module")
+def site(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    out = tmp_path_factory.mktemp("site") / "out"
+    build(out)
+    return out
+
+
+def test_everything_it_names_is_there(site: Path) -> None:
+    page, style = (site / "index.html").read_text(), (site / "site.css").read_text()
+    assert "{{" not in page and "@import" not in style
+    named = re.findall(r'(?:href|src|srcset)="([^"#]+)"', page) + re.findall(r'url\("([^"]+)"\)', style)
+    for name in named:
+        assert name.startswith(REPOSITORY) or (site / name).is_file(), name
+    parts = set(re.findall(r'id="(\w+)"', page))
+    assert set(re.findall(r'getElementById\("(\w+)"\)', (site / "site.js").read_text())) <= parts
+
+
+def test_nothing_is_fetched_from_elsewhere(site: Path) -> None:
+    page = (site / "index.html").read_text()
+    fetched = re.findall(r'<(?:script|link|img|source)[^>]*(?:src|href|srcset)="([^"]+)"', page)
+    assert fetched and not [name for name in fetched if "//" in name]
+
+
+def test_it_is_small(site: Path) -> None:
+    files = [file for file in site.rglob("*") if file.is_file()]
+    assert sum(file.stat().st_size for file in files) < 120 * 1024
+
+
+def test_the_page_tells_the_day_it_draws() -> None:
+    """The hours at the edge of the page are those of the drawing at its end."""
+
+    hours = re.findall(r'data-time="([\d:]+)"', (SITE / "page.html").read_text())
+    minutes = [int(hour) * 60 + int(minute) for hour, minute in (time.split(":") for time in hours)]
+    assert minutes == sorted(minutes)
+    drawn = {CALENDAR.clock(moment) for stay in DAY.stays for moment in (stay.start, stay.end)}
+    drawn |= {CALENDAR.clock(moment) for _, moment in DAY.marks}
+    assert {hours[0], hours[-1], "11:18", "11:58", "12:42"} <= drawn & set(hours)

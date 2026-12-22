@@ -13,7 +13,7 @@ EXT_DIR       := cortex/apps/browser_extension
 
 .PHONY: help setup dev test test-unit test-eval lint format typecheck \
         codegen codegen-check config-sync contracts version-sync version-check audit ci verify ext ext-dev \
-        ext-edge dmg clean wiki precommit qualify-physiology
+        ext-edge dmg clean wiki precommit qualify-physiology pictures site
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -67,6 +67,12 @@ codegen-check: ## Drift gate — fails if cortex_schemas.d.ts is stale
 
 config-sync: ## Regenerate the configuration reference and safe .env template
 	$(PY) -m cortex.scripts.sync_config_docs --apply
+
+pictures: ## Record the protocol again and draw it (docs/pictures)
+	$(PY) -m cortex.scripts.draw_protocol
+
+site: ## Build the website into dist/site
+	$(PY) -m cortex.scripts.build_site
 
 contracts: ## Verify local docs links, config keys, live messages, and generated surfaces
 	$(PY) -m cortex.scripts.verify_repository_contracts
