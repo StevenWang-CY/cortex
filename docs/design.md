@@ -134,7 +134,21 @@ Interruptions, Your Macs, Browser and editor, Camera, Claude, Privacy,
 Diagnostics.
 
 First run is a line with stops, one question on each: what it does, keyboard and
-mouse, camera, Claude, browser and editor, another Mac. Every stop can be passed.
+mouse, Claude, browser and editor, another Mac. Every stop can be passed. Nobody is
+asked for the camera there, because it decides nothing; it waits in Settings.
+
+## The website
+
+[`site/`](../site) is one page, and the page is one day: the Macs' lines run from
+top to bottom, scrolling is time passing, and the highlighter stays at now. It is
+built from the app's own tokens, type, documents and drawings (`make site`).
+
+## Pictures of the protocol
+
+Letters between machines are drawn by the same rules: time runs across, a machine is
+a line, a letter leans, a thick stroke is what the picture is about, and the one
+highlight is where a mistake shows. They are recordings of the code
+(`make pictures`).
 
 ## Checked automatically
 
