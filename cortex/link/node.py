@@ -51,7 +51,7 @@ from cortex.link.shared import (
     Shared,
     Written,
 )
-from cortex.link.stamps import Stamp
+from cortex.link.stamps import MAX_AHEAD_MS, Stamp
 from cortex.link.wire import Malformed
 
 AT_HAND_MS = 60_000
@@ -119,6 +119,8 @@ class Node:
         self._asked_for: dict[str, tuple[int, int]] = {}
         self._asked_at: dict[str, int] = {}
         self.connection: Literal["down", "proving", "up"] = "down"
+        self._asked_in = 0
+        """When this Mac last asked to be let in, by its own clock."""
         self.here: frozenset[str] = frozenset()
         self.seen: dict[str, int] = {}
         self.head: LeftOff | None = None
@@ -385,11 +387,14 @@ class Node:
     def _on_prove(self, message: Mapping[str, Any], now: Instant, out: Outcome) -> None:
         if message["v"] != PROTOCOL:
             out.news.append(Trouble("needs update", self.mac, f"relay speaks {message['v']}"))
+            out.hang_up = True
             return
         if message["audience"] != self.audience:
             out.news.append(Trouble("relay differs", self.mac, str(message["audience"])[:200]))
+            out.hang_up = True
             return
         self.connection = "proving"
+        self._asked_in = now.wall_ms
         proof = self.replica.identity.sign(
             "hello", greeting(self.space, str(message["nonce"]), self.audience)
         )
@@ -399,9 +404,13 @@ class Node:
         out.send.append({**hello, "proof": encode(proof), "token": self.floor.token})
 
     def _on_welcome(self, message: Mapping[str, Any], now: Instant, out: Outcome) -> None:
+        if not self._agrees_on_the_time(int(message["now"]), now, out):
+            out.hang_up = True
+            return
         self.connection = "up"
         self.membership.online = True
         if not self.membership.follow(message["roster"], out):
+            out.hang_up = True
             return
         self._who_belongs_changed(out)
         self._on_presence(message, now, out)
@@ -414,6 +423,25 @@ class Node:
             out.send.append({"op": "end"})
         out.then(self.tick(now))
 
+    def _agrees_on_the_time(self, theirs: int, now: Instant, out: Outcome) -> bool:
+        """Whether this Mac may take part. What it writes carries its time.
+
+        The answer may have been under way for hours, while the lid was closed.
+        But it was written after the question and before now, so that is where
+        the relay's time has to lie.
+        """
+
+        ahead, behind = self._asked_in - theirs, theirs - now.wall_ms
+        early = self.replica.clock.last.wall_ms - now.wall_ms
+        if max(ahead, behind) > MAX_AHEAD_MS:
+            apart = ahead if ahead > behind else -behind
+            out.news.append(Trouble("clocks disagree", self.mac, str(apart)))
+        elif early > HOUR_MS:
+            out.news.append(Trouble("from the future", self.mac, str(early)))
+        else:
+            return True
+        return False
+
     def _on_kept(self, message: Mapping[str, Any], now: Instant, out: Outcome) -> None:
         self.books.kept(int(message["seq"]))
         if self._parting and not self.unsent:
@@ -422,6 +450,9 @@ class Node:
     def _on_refused(self, message: Mapping[str, Any], now: Instant, out: Outcome) -> None:
         if message.get("to") == "append" and message["why"] == "out of turn":
             self.books.refused(message["tip"], now, out)
+        elif message.get("to") == "append" and message["why"] == "from the future":
+            # The next welcome tells whose clock is wrong.
+            out.hang_up = True
         elif message.get("to") == "share" and message["why"] == "old":
             for name, purse in self.purses.items():
                 if self._label(name) == message["purse"]:

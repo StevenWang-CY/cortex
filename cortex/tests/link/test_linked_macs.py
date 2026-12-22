@@ -471,13 +471,59 @@ def test_a_relay_restored_from_a_copy_learns_the_token_and_waits() -> None:
     assert macs.speak("mac1") == ""
 
 
-def test_a_mac_whose_clock_is_far_ahead_is_named_not_believed() -> None:
+@pytest.mark.parametrize("apart", [DAY_MS, -DAY_MS])
+def test_a_mac_whose_clock_is_far_off_takes_no_part_until_it_is_right(apart: int) -> None:
+    macs = Calm()
+    macs._hang_up("mac2")
+    macs.world.machines["mac2"].offset_ms = apart
+    macs.dial("mac2")
+    assert macs.troubles("mac2") == ["clocks disagree"] and macs.macs["mac2"].line is None
+    macs.world.machines["mac2"].offset_ms = 0
+    macs.dial("mac2")
+    macs._goal("mac2")()
+    macs.deliver()
+    assert macs.node("mac1").state == macs.node("mac2").state and not macs.troubles("mac1")
+
+
+def test_a_welcome_that_was_under_way_for_long_says_nothing_about_the_clock() -> None:
+    macs = Calm()
+    macs._hang_up("mac2")
+    macs._dial("mac2")()
+    for _ in range(2):  # the question, and the answer to it
+        macs._arrive(macs.world.arrivals()[0])()
+    macs._close_lid("mac2", warned=False)()
+    macs.world.pass_time(8 * HOUR_MS)
+    macs._open_lid("mac2")()
+    macs.deliver()
+    assert not macs.troubles("mac2") and macs.node("mac2").connection == "up"
+
+
+def test_nothing_from_the_future_reaches_the_others() -> None:
+    """The clock jumps while the Mac is connected, and is put right again."""
+
     macs = Calm()
     macs.world.machines["mac2"].offset_ms = DAY_MS
     macs._goal("mac2")()
     macs.deliver()
-    assert "clock is wrong" in macs.troubles("mac1")
-    assert macs.node("mac1").state.goal is None
+    assert macs.macs["mac2"].line is None, "it hangs up, and will hear why when it dials again"
+    macs.dial("mac2")
+    assert macs.troubles("mac2") == ["clocks disagree"]
+    assert not [key for key in macs.relay_disk if key.startswith("entry/")]
+    macs.world.machines["mac2"].offset_ms = 0
+    macs.dial("mac2")
+    assert macs.troubles("mac2")[-1] == "from the future", "it has to be linked anew"
+    assert macs.node("mac1").state.goal is None and not macs.troubles("mac1")
+
+
+def test_a_careless_relay_that_lets_it_through_is_not_believed() -> None:
+    macs = Calm()
+    macs.world.machines["mac2"].offset_ms = DAY_MS
+    late = macs.node("mac2").replica.compose(
+        Shared(forgotten={"s": 1}), macs.now("mac2").wall_ms
+    )
+    letter = {"op": "entries", "entries": [late.to_json()], "more": False}
+    macs.do("mac1", lambda node, now: node.receive(letter, now))
+    assert macs.troubles("mac1") == ["clock is wrong"]
     assert macs.node("mac1").replica.clock.last.wall_ms < 1_900_000_000_000 + HOUR_MS
 
 

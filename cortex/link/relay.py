@@ -129,9 +129,10 @@ class Relay:
         unwatched: bool = False,
         nonce: Callable[[], str] = lambda: secrets.token_hex(16),
     ) -> None:
-        """Take up the records. ``unwatched``: this is a new start of the host,
+        """Take up the records.
 
-        and until now nobody was counting time, or the clock may have been set.
+        ``unwatched`` says that this is a new start of the host. Until now nobody
+        was counting time, and the clock may have been set.
         """
 
         self.space = space
@@ -142,7 +143,11 @@ class Relay:
         self._take_up(stored)
 
     def _take_up(self, stored: Mapping[str, Any]) -> None:
-        self._latest = int(stored.get("latest", 0))
+        self._passed: int
+        """Time that is known to have passed."""
+        self._wall: int
+        """What the clock said last."""
+        self._passed, self._wall = stored.get("latest", (0, 0))
         self._roster = Roster.read(
             stored[key] for key in sorted(k for k in stored if k.startswith("roster/"))
         )
@@ -216,14 +221,16 @@ class Relay:
         out = Outcome()
         gone = self._lines.pop(line, None)
         if gone is not None and gone.mac is not None and not self._online(gone.mac):
-            now = self._time(now, out)
+            self._time(now, out)
             self._seen[gone.mac] = now
             out.keep[f"seen/{gone.mac}"] = now
             self._tell(out, {"op": "presence", "here": self._here(), "seen": dict(self._seen)})
         return out
 
     def receive(self, line: str, message: Any, now: int) -> Outcome:
-        """Handle one message. Whatever it is, the relay itself stays sound.
+        """Handle one message at ``now``, by the host's clock.
+
+        Whatever the message is, the relay itself stays sound.
 
         Every handler reads and checks all of a message before it changes
         anything, so a refused message leaves nothing behind but the time.
@@ -233,7 +240,7 @@ class Relay:
         if known is None:
             return Outcome()
         time = Outcome()
-        now = self._time(now, time)
+        passed = self._time(now, time)
         out = Outcome(keep=dict(time.keep))
         said = message.get("op") if isinstance(message, dict) else None
         op = said if isinstance(said, str) and said in _OPS else None
@@ -241,12 +248,12 @@ class Relay:
             if op is None:
                 raise Refused("unknown")
             if known.mac is None:
-                self._introduce(line, known, message, now, out)
+                self._introduce(line, known, message, passed, out)
             else:
                 handler = _HANDLERS.get(op)
                 if handler is None:
                     raise Refused("already in")
-                getattr(self, handler)(line, known.mac, message, now, out)
+                getattr(self, handler)(line, known.mac, message, passed, out)
         except Refused as refused:
             out = self._refuse(line, known, time, {"to": op, "why": refused.why, **refused.more})
         except (KeyError, TypeError, ValueError, AttributeError):
@@ -295,14 +302,15 @@ class Relay:
                 del self._lines[other]
                 out.close.append(other)
         known.mac = mac
-        self._seen[mac] = now
-        out.keep[f"seen/{mac}"] = now
+        self._seen[mac] = self._wall
+        out.keep[f"seen/{mac}"] = self._wall
         self._mind_the_token(token, now, out)
         out.send.append(
             (
                 line,
                 {
                     "op": "welcome",
+                    "now": self._wall,
                     "tips": self._tips,
                     "base": self._base,
                     "roster": list(self._roster.statements),
@@ -344,6 +352,9 @@ class Relay:
             return
         if entry.seq != seq + 1 or entry.previous != digest:
             raise Refused("out of turn", tip=[seq, digest])
+        if entry.at.wall_ms > self._wall + MAX_AHEAD_MS:
+            # Nobody would read it before that moment has come, nor anything after it.
+            raise Refused("from the future")
         entry.check_signature(self._roster.cards[mac])
         self._tips[mac] = [entry.seq, entry.digest]
         out.keep[f"entry/{mac}/{entry.seq:010d}"] = raw
@@ -404,7 +415,7 @@ class Relay:
         readers = [
             self._have.get(mac, {})
             for mac in self._roster.cards
-            if self._online(mac) or now - self._seen.get(mac, 0) < self.absent_ms
+            if self._online(mac) or self._wall - self._seen.get(mac, 0) < self.absent_ms
         ]
         by, at = self._covers["by"], self._covers["seq"]
         if any(have.get(by, 0) < at for have in readers):
@@ -526,7 +537,7 @@ class Relay:
         if number <= mine["n"]:
             raise Refused("old", purse=purse, n=mine["n"])
         latest = self._limits.get(purse)
-        if since.wall_ms > now + MAX_AHEAD_MS:
+        if since.wall_ms > self._wall + MAX_AHEAD_MS:
             # Written on a Mac whose clock is wrong. It would outrank every
             # later change until that moment really comes.
             whole = limit if latest is None else int(latest[0])
@@ -619,21 +630,25 @@ class Relay:
 
     # -- small things ------------------------------------------------------
 
-    def _time(self, now: int, out: Outcome) -> int:
-        """The relay's own time never runs backwards, even over a restart."""
+    def _time(self, wall: int, out: Outcome) -> int:
+        """How much time has passed, as far as anybody can tell.
 
-        if now > self._latest:
-            self._latest = now
-            out.keep["latest"] = now
-        if self._unwatched:
-            self._unwatched = False
-            if self._floor["holder"] is not None:
-                # Whoever held the floor may still believe it, for one full
-                # grant at most.
-                until = max(self._floor["until"], self._latest + FLOOR_MS)
-                self._floor = {**self._floor, "until": until}
-                out.keep["floor"] = dict(self._floor)
-        return self._latest
+        Everything granted is measured in this. A clock may be set, and a grant
+        must neither end sooner because of that nor last for ever. So what counts
+        are the steps from one message to the next. A step over a new start of
+        the host counts as nothing: nobody knows how long it was, and counting
+        too much would give away what somebody still believes to hold.
+        """
+
+        before = (self._passed, self._wall)
+        if self._passed == 0:
+            self._passed = wall
+        elif not self._unwatched:
+            self._passed += max(0, wall - self._wall)
+        self._wall, self._unwatched = wall, False
+        if (self._passed, wall) != before:
+            out.keep["latest"] = [self._passed, wall]
+        return self._passed
 
     def _online(self, mac: str) -> bool:
         return any(line.mac == mac for line in self._lines.values())

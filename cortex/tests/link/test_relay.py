@@ -71,7 +71,7 @@ class Host:
 
     def compare(self) -> None:
         again = Relay(SPACE, copy.deepcopy(self.disk))
-        for name in ("_latest", "_roster", "_tips", "_base", "_covers", "_have", "_seen",
+        for name in ("_passed", "_wall", "_roster", "_tips", "_base", "_covers", "_have", "_seen",
                      "_floor", "_head", "_shares", "_limits"):
             assert getattr(self.relay, name) == getattr(again, name), f"{name} differs"
         assert set(self.disk) <= set(self.relay._records()), "a record nobody would ever remove"
@@ -250,6 +250,13 @@ def test_a_mac_writes_its_own_log_in_order(host: Host) -> None:
     assert host.say("book", {"op": "append", "entry": crowded})[0]["why"] == "malformed"
 
 
+def test_an_entry_from_the_future_is_not_kept(host: Host) -> None:
+    ahead = Entry(SPACE, BOOK.mac, 1, NO_ENTRY, Stamp(START + 86_400_000, 0, BOOK.mac), 1, b"x" * 64)
+    refused = host.say("book", {"op": "append", "entry": ahead.signed_by(BOOK).to_json()})[0]
+    assert refused["why"] == "from the future"
+    assert not [key for key in host.disk if key.startswith("entry/")]
+
+
 # -- the floor --------------------------------------------------------------
 
 
@@ -257,6 +264,47 @@ def test_the_highest_token_still_has_a_next_one(host: Host) -> None:
     host.hello("again", BOOK, token=1 << 52)
     granted = host.say("again", {"op": "floor", "idle_ms": 0, "n": 1}, after=FLOOR_MS + 1)[0]
     assert granted["holder"] == BOOK.mac and granted["token"] == (1 << 52) + 1
+
+
+HOUR = 3_600_000
+
+
+def new_start(host: Host, clock: int) -> None:
+    """The relay's computer starts again, and its clock says something else."""
+
+    host.relay = Relay(SPACE, copy.deepcopy(host.disk), nonce=host.nonce, unwatched=True)
+    host.now = clock
+
+
+def test_a_clock_that_was_wrong_once_locks_nobody_out() -> None:
+    host = Host(FOUNDED, JOINED)
+    host.now = START + 8 * HOUR
+    host.hello("book", BOOK)
+    asked = {"op": "floor", "idle_ms": 0, "n": 1}
+    assert host.say("book", asked)[0]["holder"] == BOOK.mac
+    new_start(host, START)
+    assert host.hello("studio", STUDIO)[0]["now"] == START + 1
+    assert host.say("studio", asked)[0]["holder"] == BOOK.mac
+    assert host.say("studio", {**asked, "n": 2}, after=FLOOR_MS)[0]["holder"] == STUDIO.mac
+
+
+@pytest.mark.parametrize("jump", [-8 * HOUR, 0, 8 * HOUR])
+def test_a_new_start_never_ends_a_grant_early(host: Host, jump: int) -> None:
+    host.say("book", {"op": "floor", "idle_ms": 0, "n": 1})
+    assert share(host, "book", want=5)["units"] == 5
+    new_start(host, host.now + jump)
+    host.hello("studio", STUDIO)
+    asked = {"op": "floor", "idle_ms": 0, "n": 1}
+    assert host.say("studio", asked, after=FLOOR_MS - 10)[0]["holder"] == BOOK.mac
+    assert share(host, "studio", want=6)["units"] == 1
+
+
+def test_a_clock_that_is_set_back_does_not_stop_the_time(host: Host) -> None:
+    host.say("book", {"op": "floor", "idle_ms": 0, "n": 1})
+    host.now -= 8 * HOUR
+    asked = {"op": "floor", "idle_ms": 0, "n": 1}
+    assert host.say("studio", asked, after=0)[0]["holder"] == BOOK.mac
+    assert host.say("studio", {**asked, "n": 2}, after=FLOOR_MS)[0]["holder"] == STUDIO.mac
 
 
 # -- shares -----------------------------------------------------------------

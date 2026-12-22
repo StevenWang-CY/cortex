@@ -67,8 +67,13 @@ class Trouble:
     """Something only a person can put right."""
 
     what: Literal[
-        "clock is wrong", "unlinked", "needs update", "broken entry", "relay differs", "not let in"
+        "clock is wrong", "clocks disagree", "from the future", "unlinked", "needs update",
+        "broken entry", "relay differs", "not let in",
     ]
+    """``clock is wrong``: another Mac's. ``clocks disagree``: this Mac's and the
+    relay's, and it takes no part until they agree. ``from the future``: they do
+    again, but this Mac wrote something under a date that has not come. It has to
+    be linked anew."""
     mac: str
     detail: str = ""
 
@@ -78,7 +83,10 @@ News = Changed | LeftOff | FloorMoved | Presence | Belonging | Left | Trouble
 
 @dataclass(slots=True)
 class Outcome:
-    """Keep ``keys``, then ``keep``, all of it or none. Then ``send``. Then tell ``news``."""
+    """Keep ``keys``, then ``keep``, all of it or none. Then ``send``. Then tell ``news``.
+
+    Then ``hang_up``, if it says so, and dial again after a while.
+    """
 
     keys: Keyring | None = None
     """New shared keys. They go to the Keychain, before anything else is kept."""
@@ -86,12 +94,14 @@ class Outcome:
     """Records to write, by key. ``None`` removes one."""
     send: list[dict[str, Any]] = field(default_factory=list)
     news: list[News] = field(default_factory=list)
+    hang_up: bool = False
 
     def then(self, other: Outcome) -> Outcome:
         self.keys = other.keys or self.keys
         self.keep.update(other.keep)
         self.send.extend(other.send)
         self.news.extend(other.news)
+        self.hang_up = self.hang_up or other.hang_up
         return self
 
 

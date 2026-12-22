@@ -48,6 +48,7 @@ def test_nonsense_from_the_relay_is_recognised() -> None:
     macs, letters = _letters()
     kinds = {letter["op"] for letter in letters}
     assert kinds >= {"prove", "welcome", "entries", "floor", "share", "presence", "head", "roster"}
+    letters.append({"op": "refused", "to": "append", "why": "from the future"})
     letters.append({"op": "start over", "by": macs.node("mac2").mac, "seq": 1})
     letters.append({"op": "refused", "to": "append", "why": "out of turn", "tip": [0, "0" * 64]})
     letters.append({"op": "refused", "to": "roster", "why": "out of turn", "tip": [0, "0" * 64]})

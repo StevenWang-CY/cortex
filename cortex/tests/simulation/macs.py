@@ -227,7 +227,9 @@ class LinkStory:
         """Mostly small steps, sometimes right past the end of a grant or a window."""
 
         tape = self.world.tape
-        until = self.relay._floor["until"] - EPOCH - self.world.now
+        relay = self.relay
+        since = max(0, self._relay_wall() - relay._wall)
+        until = relay._floor["until"] - relay._passed - since
         edges = [max(1, until - 1_500), max(1, until + 1_500)] if until > 0 else [200, 2_000]
         self.world.pass_time(
             tape.pick([200, 2_000, 11_000, *edges, 47_000, 100_000, 600_000, 1_900_000])
@@ -260,6 +262,8 @@ class LinkStory:
                     self.world.send(name, RELAY, (mac.line, copy.deepcopy(message)), message["op"])
             for news in outcome.news:
                 self._hear(name, news)
+            if outcome.hang_up and name in self.macs:
+                self._hang_up(name)
         except Crash:
             # A disk that refuses the write ends the same way: whoever drives a
             # node throws it away then, because its memory is ahead of the disk.
@@ -274,8 +278,10 @@ class LinkStory:
         shut_out = isinstance(news, Trouble) and news.what == "unlinked" and name in self.going
         if shut_out or (isinstance(news, Left) and name in self.parting):
             self._forget_the_link(name)
-        elif isinstance(news, Trouble) and news.what != "clock is wrong":
-            raise Broken("no false alarms", f"{name}: {news.what} {news.detail}")
+        elif isinstance(news, Trouble):
+            clock = news.what == "clocks disagree" and self.world.machines[RELAY].offset_ms != 0
+            if not clock:
+                raise Broken("no false alarms", f"{name}: {news.what} {news.detail}")
         if isinstance(news, LeftOff):
             offer = "nothing" if news.workspace is None else news.workspace["n"]
             self.world.note(name, f"sees head {offer}")
@@ -533,11 +539,18 @@ class LinkStory:
 
         return act
 
-    def _relay_dies(self) -> None:
-        self.world.note(RELAY, "restarts", "crash")
+    def _relay_dies(self, *offsets: int) -> None:
+        """The relay's computer starts again. Its clock may be hours off now."""
+
+        machine = self.world.machines[RELAY]
+        machine.offset_ms = self.world.tape.pick(offsets or [0, 0, 0, 8 * HOUR_MS, -8 * HOUR_MS])
+        self.world.note(RELAY, f"restarts, {machine.offset_ms // HOUR_MS} h off", "crash")
         for name in self.names:
             self._hang_up(name, tell_relay=False)
         self.relay = self._wake_relay()
+
+    def _relay_wall(self) -> int:
+        return EPOCH + self.world.machines[RELAY].wall(self.world.now)
 
     # -- the wire ----------------------------------------------------------
 
@@ -569,14 +582,14 @@ class LinkStory:
         if mac.node is not None:
             mac.node.disconnected()
         if line is not None and tell_relay:
-            self._relay_does(self._awake_relay().disconnect(line, EPOCH + self.world.now))
+            self._relay_does(self._awake_relay().disconnect(line, self._relay_wall()))
 
     def _arrive(self, flight: Flight) -> Callable[[], None]:
         def act() -> None:
             line, message = self.world.receive(flight)
             if flight.target == RELAY:
                 relay = self._awake_relay()
-                self._relay_does(relay.receive(line, message, EPOCH + self.world.now))
+                self._relay_does(relay.receive(line, message, self._relay_wall()))
                 return
             mac = self.macs.get(flight.target)
             if mac is None or mac.line != line:
@@ -644,6 +657,8 @@ class LinkStory:
 
     def finish(self) -> None:
         self.world.heal()
+        if self.world.machines[RELAY].offset_ms:
+            self._relay_dies(0)
         for name in self.names:
             self.world.machines[name].asleep = False
         for _ in range(8):
