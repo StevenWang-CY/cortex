@@ -1,0 +1,148 @@
+"""``Shared`` as JSON, read strictly.
+
+What arrives here was sealed by another of the person's own Macs, but perhaps
+by a newer or older Cortex. Parts this version does not know are reported, not
+guessed at; parts it knows must be well formed.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from typing import Any, TypeVar
+
+from cortex.link.shared import MacInfo, Pause, Shared, Written
+from cortex.link.stamps import Stamp
+
+T = TypeVar("T")
+
+_MAX_ITEMS = 50_000
+_MAX_TEXT = 2_000
+
+PARTS = frozenset(
+    {
+        "pauses", "lifted", "goal", "goals", "sessions", "forgotten", "stretches",
+        "marks", "spent", "revoked", "limits", "macs", "cleared",
+    }
+)
+
+
+class Unreadable(ValueError):
+    """The contents do not have the shape they claim."""
+
+
+def unknown_parts(value: Mapping[str, Any]) -> set[str]:
+    """Parts written by a newer Cortex, to be read after an update."""
+
+    return set(value) - PARTS
+
+
+def to_json(shared: Shared) -> dict[str, Any]:
+    parts: dict[str, Any] = {
+        "pauses": {name: [p.kind, p.since, p.until, p.by] for name, p in shared.pauses.items()},
+        "lifted": dict(shared.lifted),
+        "goals": {key: [w.value, w.at.to_json()] for key, w in shared.goals.items()},
+        "sessions": {name: dict(session) for name, session in shared.sessions.items()},
+        "forgotten": dict(shared.forgotten),
+        "stretches": _by_mac(shared.stretches),
+        "marks": _by_mac(shared.marks),
+        "spent": _by_mac(shared.spent),
+        "revoked": {scope: stamp.to_json() for scope, stamp in shared.revoked.items()},
+        "limits": {name: [w.value, w.at.to_json()] for name, w in shared.limits.items()},
+        "macs": {
+            mac: [w.value.name, w.value.model, w.value.app, w.at.to_json()]
+            for mac, w in shared.macs.items()
+        },
+        "cleared": shared.cleared,
+    }
+    if shared.goal is not None:
+        parts["goal"] = [shared.goal.value, shared.goal.at.to_json()]
+    return {name: part for name, part in parts.items() if part}
+
+
+def from_json(value: Mapping[str, Any]) -> Shared:
+    try:
+        return Shared(
+            pauses=_map(
+                value, "pauses", lambda v: Pause(_text(v[0]), _whole(v[1]), _maybe(v[2]), _text(v[3]))
+            ),
+            lifted=_map(value, "lifted", _whole),
+            goal=_goal(value.get("goal")),
+            goals=_map(value, "goals", _title),
+            sessions=_map(value, "sessions", _object),
+            forgotten=_map(value, "forgotten", _whole),
+            stretches=_per_mac(value, "stretches", _whole),
+            marks=_per_mac(value, "marks", _text),
+            spent=_per_mac(value, "spent", _whole),
+            revoked=_map(value, "revoked", Stamp.from_json),
+            limits=_map(value, "limits", lambda v: Written(_maybe(v[0]), Stamp.from_json(v[1]))),
+            macs=_map(value, "macs", _mac_info),
+            cleared=_whole(value.get("cleared", 0)),
+        )
+    except Unreadable:
+        raise
+    except (TypeError, ValueError, KeyError, IndexError) as error:
+        raise Unreadable(str(error)) from error
+
+
+def _title(value: Any) -> Written[str | None]:
+    return Written(None if value[0] is None else _text(value[0]), Stamp.from_json(value[1]))
+
+
+def _goal(value: Any) -> Written[str | None] | None:
+    return None if value is None else _title(value)
+
+
+def _mac_info(value: Any) -> Written[MacInfo]:
+    return Written(MacInfo(_text(value[0]), _text(value[1]), _text(value[2])), Stamp.from_json(value[3]))
+
+
+def _by_mac(values: Mapping[tuple[str, int], T]) -> dict[str, list[list[Any]]]:
+    """Group by Mac, in order of time, so that a Mac's name is written once."""
+
+    grouped: dict[str, list[list[Any]]] = {}
+    for (mac, at), value in sorted(values.items()):
+        grouped.setdefault(mac, []).append([at, value])
+    return grouped
+
+
+def _per_mac(value: Mapping[str, Any], part: str, read: Callable[[Any], T]) -> dict[tuple[str, int], T]:
+    rows: dict[tuple[str, int], T] = {}
+    for mac, items in _map(value, part, _items).items():
+        for at, item in items:
+            rows[mac, _whole(at)] = read(item)
+    return rows
+
+
+def _items(value: Any) -> list[Any]:
+    if not isinstance(value, list) or len(value) > _MAX_ITEMS:
+        raise Unreadable("expected a list of reasonable length")
+    return value
+
+
+def _map(value: Mapping[str, Any], part: str, read: Callable[[Any], T]) -> dict[str, T]:
+    items = value.get(part, {})
+    if not isinstance(items, Mapping) or len(items) > _MAX_ITEMS:
+        raise Unreadable(f"{part} is not a reasonable object")
+    return {_text(name): read(item) for name, item in items.items()}
+
+
+def _text(value: Any) -> str:
+    if not isinstance(value, str) or len(value) > _MAX_TEXT:
+        raise Unreadable("expected a short text")
+    return value
+
+
+def _whole(value: Any) -> int:
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    raise Unreadable("expected a whole number")
+
+
+def _maybe(value: Any) -> int | None:
+    return None if value is None else _whole(value)
+
+
+def _object(value: Any) -> Mapping[str, Any]:
+    if not isinstance(value, Mapping):
+        raise Unreadable("expected an object")
+    return dict(value)

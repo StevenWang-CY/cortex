@@ -87,5 +87,6 @@ repos:
             cortex/scripts/(sync_config_docs|sync_design_tokens|sync_versions|verify_repository_contracts)\.py|
             cortex/apps/.*\.(py|ts|tsx)|
             cortex/services/.*\.py|
+            cortex/link/.*\.py|
             cortex/storage/.*\.py
           )$

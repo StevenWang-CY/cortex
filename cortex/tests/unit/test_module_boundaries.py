@@ -11,6 +11,10 @@ Cortex enforces a layered architecture:
   / browser extension / VS Code extension).
 * ``cortex.apps``    — surfaces (desktop shell, extensions). May
   depend on either, but the reverse direction is forbidden.
+* ``cortex.link``    — what a person's Macs share. Everything except its two
+  outermost modules is free of input and output, because the simulator runs
+  that very code: see the module list in ``cortex/link/__init__.py``.
+* ``countermand``    — the undo protocol. Knows nothing about Cortex.
 
 The boundary used to be enforced ad-hoc (``rg`` greps in code review);
 when ``cortex/libs/ports/intervention_port.py`` started importing
@@ -134,3 +138,56 @@ def test_services_does_not_import_apps() -> None:
             "cortex.services must not depend on cortex.apps. "
             f"Found {len(found)} violation(s):\n{formatted}"
         )
+
+
+LINK_SHELLS = {
+    # The two modules that do input and output, and what they may reach.
+    "service.py": ("cortex.application", "cortex.libs", "cortex.link", "cortex.storage"),
+    "server.py": ("cortex.link",),
+}
+
+# Anything here would let time, luck or the outside world into code that must
+# answer the same way every time. Keys and nonces are the one exception: they
+# are drawn in ``envelope.py`` and, for challenges, handed to the relay.
+IMPURE = {
+    "asyncio", "http", "httpx", "keyring", "logging", "os", "pathlib", "random", "requests",
+    "select", "signal", "socket", "sqlite3", "ssl", "subprocess", "threading", "time",
+    "urllib", "websockets",
+}
+
+
+def test_the_link_is_pure_except_for_its_two_shells() -> None:
+    link = _CORTEX_ROOT / "link"
+    found: list[str] = []
+    for path in _walk_python_files(link):
+        allowed = LINK_SHELLS.get(path.name)
+        for name in _imports(path):
+            if allowed is not None:
+                if name.startswith("cortex.") and not name.startswith(allowed):
+                    found.append(f"{path.name} imports {name}")
+                continue
+            if name.startswith("cortex.") and not name.startswith("cortex.link"):
+                found.append(f"{path.name} imports {name}")
+            if name.split(".")[0] in IMPURE and (path.name, name) != ("envelope.py", "os"):
+                found.append(f"{path.name} imports {name}")
+    assert not found, "cortex.link must stay pure:\n  " + "\n  ".join(found)
+
+
+def test_nothing_below_reaches_up_into_the_link() -> None:
+    for layer in ("libs", "storage", "application"):
+        assert not _violations(
+            tree_root=_CORTEX_ROOT / layer, forbidden_prefixes=("cortex.link",)
+        ), f"cortex.{layer} must not import cortex.link"
+
+
+def test_the_undo_library_stands_alone() -> None:
+    import sys
+
+    source = _CORTEX_ROOT.parent / "packages" / "countermand" / "src"
+    found = [
+        f"{path.name} imports {name}"
+        for path in _walk_python_files(source)
+        for name in _imports(path)
+        if name.split(".")[0] not in sys.stdlib_module_names | {"countermand"}
+    ]
+    assert not found, "countermand uses the standard library only:\n  " + "\n  ".join(found)

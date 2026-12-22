@@ -1,0 +1,98 @@
+"""The first meeting of two Macs, and the letters they write."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from cortex.link.envelope import Identity, Keyring, SealBroken, new_code
+from cortex.link.meeting import (
+    MAX_LETTERS,
+    MEETING_MS,
+    Admission,
+    Declined,
+    Guest,
+    Host,
+    Meeting,
+)
+from cortex.link.node import Instant, Node, found
+from cortex.link.shared import MacInfo
+from cortex.link.wire import Malformed, is_id, pack, unpack
+
+
+def test_a_new_mac_is_let_in() -> None:
+    code = new_code()
+    book, studio = Identity.create(), Identity.create()
+    host, guest = Host(code), Guest(code, studio, MacInfo("Studio", "Mac14,13", "0.7.0"))
+    arrival = host.read(guest.introduce())
+    assert (arrival.card, arrival.info.name) == (studio.card(), "Studio")
+
+    node = Node(
+        space="s" * 32, audience="relay", identity=book, keyring=Keyring.create(),
+        kept={"roster": [found(book)]}, now=Instant(0, 0), limits={},
+    )
+    roster = [found(book), node.link(arrival.card)]
+    letter = host.admit(Admission(node.space, "wss://relay", "", node.replica.keyring, roster))
+    admission = guest.read(letter)
+    assert admission.keyring == node.replica.keyring and admission.roster == roster
+
+
+def test_saying_no_is_heard() -> None:
+    code = new_code()
+    guest = Guest(code, Identity.create(), MacInfo("Studio"))
+    with pytest.raises(Declined):
+        guest.read(Host(code).decline())
+
+
+def test_nobody_without_the_code_can_read_or_answer() -> None:
+    guest = Guest(new_code(), Identity.create(), MacInfo("Studio"))
+    letter = guest.introduce()
+    with pytest.raises(SealBroken):
+        Host(new_code()).read(letter)
+    with pytest.raises(SealBroken):
+        guest.read(letter)  # its own words, sent back as if they were the answer
+
+
+def test_a_roster_without_this_mac_is_refused() -> None:
+    code, book = new_code(), Identity.create()
+    guest = Guest(code, Identity.create(), MacInfo("Studio"))
+    letter = Host(code).admit(Admission("s", "r", "", Keyring.create(), [found(book)]))
+    with pytest.raises(SealBroken, match="does not name"):
+        guest.read(letter)
+
+
+def test_a_meeting_place_is_small_and_short() -> None:
+    meeting = Meeting(opened_at=0)
+    assert meeting.join("g", "guest", 0) == "nobody there"
+    assert meeting.join("h", "host", 0) is None
+    assert meeting.join("g", "guest", 1) is None
+    assert meeting.join("x", "guest", 2) == "taken"
+    assert meeting.pass_on("h", {"box": "a"}) == ["g"]
+    assert meeting.pass_on("x", {"box": "a"}) == []
+    assert meeting.pass_on("g", {"box": 5}) == []
+    for _ in range(MAX_LETTERS - 1):
+        meeting.pass_on("g", {"box": "a"})
+    assert meeting.pass_on("g", {"box": "a"}) == []
+    meeting.leave("g")
+    assert meeting.join("y", "guest", MEETING_MS) == "over"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"b":1,"a":2}', '{"a": 1}', '{"a":1.0}', '{"a":1,"a":1}', '{"a":"\\ud800"}x', "[]",
+        '{"a":"é"}', '{"a":NaN}', "", "{", '{"a":1e3}', "[" * 100_000,
+        '{"a":1.5}', '{"a":9007199254740992}', '{"a":-0}',
+    ],
+)
+def test_only_one_way_to_write_a_letter(text: str) -> None:
+    with pytest.raises(Malformed):
+        unpack(text)
+
+
+def test_letters_survive_the_journey() -> None:
+    message = {"op": "x", "n": [1, None, True, "é \U0001f600"], "deep": {"b": 1, "a": {}}}
+    assert unpack(pack(message)) == message
+    assert json.loads(pack(message)) == message
+    assert is_id("0" * 32) and not is_id("0" * 31 + "O") and not is_id("0" * 32 + "\n")

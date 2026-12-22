@@ -1,0 +1,285 @@
+"""One append-only log per Mac, and this Mac's copy of all of them.
+
+An entry is sealed, signed, numbered and tied to the one before it, so whoever
+carries it can delay it but cannot change it, invent one, or leave one out of
+the middle without being noticed. What can still be hidden is the newest end
+of a log; every entry therefore also says, under the seal, how far its author
+had read the others and what stood there. A relay that shows two Macs two
+different histories is found out by the first entry that crosses between them.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
+from typing import Any
+
+from cortex.link import shared_json
+from cortex.link.envelope import (
+    Card,
+    Identity,
+    Keyring,
+    SealBroken,
+    canonical,
+    decode,
+    encode,
+    seal,
+    unseal,
+)
+from cortex.link.shared import Shared
+from cortex.link.stamps import HybridClock, Stamp
+
+NO_ENTRY = "0" * 64
+
+
+class OutOfTurn(ValueError):
+    """The entry does not follow the last one held. Ask for what is missing."""
+
+
+class Forked(ValueError):
+    """Two different entries claim the same place in one Mac's log.
+
+    In a Mac's own log that means it was restored from a backup and then wrote
+    something before it reached the relay. In another Mac's log it means the
+    relay tells two different stories.
+    """
+
+    def __init__(self, mac: str, seq: int) -> None:
+        super().__init__(f"two entries claim place {seq} in the log of {mac}")
+        self.mac = mac
+        self.seq = seq
+
+
+@dataclass(frozen=True, slots=True)
+class Tip:
+    """The end of a log: how many entries, and the last one's fingerprint."""
+
+    seq: int = 0
+    digest: str = NO_ENTRY
+
+
+@dataclass(frozen=True, slots=True)
+class Entry:
+    """One line in one Mac's log, exactly as it travels."""
+
+    space: str
+    mac: str
+    seq: int
+    previous: str
+    at: Stamp
+    epoch: int
+    sealed: bytes
+    signature: bytes = b""
+    covers: Mapping[str, int] | None = None
+    """Set on a checkpoint: everything up to here is contained in it."""
+
+    def header(self) -> dict[str, Any]:
+        head: dict[str, Any] = {
+            "v": 1,
+            "space": self.space,
+            "mac": self.mac,
+            "seq": self.seq,
+            "prev": self.previous,
+            "at": self.at.to_json(),
+            "epoch": self.epoch,
+        }
+        if self.covers is not None:
+            head["covers"] = dict(self.covers)
+        return head
+
+    def _signed_part(self) -> bytes:
+        return canonical(self.header()) + b"\n" + self.sealed
+
+    @property
+    def digest(self) -> str:
+        return hashlib.sha256(self._signed_part()).hexdigest()
+
+    def signed_by(self, identity: Identity) -> Entry:
+        return replace(self, signature=identity.sign("entry", self._signed_part()))
+
+    def check_signature(self, card: Card) -> None:
+        if card.mac != self.mac:
+            raise SealBroken("the card belongs to another Mac")
+        card.verify("entry", self._signed_part(), self.signature)
+
+    def to_json(self) -> dict[str, Any]:
+        return {**self.header(), "box": encode(self.sealed), "sig": encode(self.signature)}
+
+    @classmethod
+    def from_json(cls, value: Any) -> Entry:
+        try:
+            if value["v"] != 1:
+                raise ValueError("unknown entry version")
+            covers = value.get("covers")
+            entry = cls(
+                space=_name(value["space"]),
+                mac=_name(value["mac"]),
+                seq=_count(value["seq"]),
+                previous=_name(value["prev"]),
+                at=Stamp.from_json(value["at"]),
+                epoch=_count(value["epoch"]),
+                sealed=decode(value["box"]),
+                signature=decode(value["sig"]),
+                covers=None
+                if covers is None
+                else {_name(mac): _count(seq) for mac, seq in covers.items()},
+            )
+        except (KeyError, TypeError, AttributeError) as error:
+            raise ValueError("malformed entry") from error
+        if entry.seq < 1 or entry.at.mac != entry.mac or len(entry.previous) != 64:
+            raise ValueError("malformed entry")
+        return entry
+
+
+@dataclass(frozen=True, slots=True)
+class News:
+    """What an accepted entry said."""
+
+    entry: Entry
+    change: Shared
+    seen: Mapping[str, Tip]
+    """How far its author had read every log, when it was written."""
+    newer: frozenset[str] = frozenset()
+    """Parts written by a newer Cortex, which this one cannot read yet."""
+
+
+class Replica:
+    """This Mac's copy of every log, folded into one shared state."""
+
+    def __init__(
+        self,
+        space: str,
+        identity: Identity,
+        keyring: Keyring,
+        cards: Mapping[str, Card],
+        *,
+        state: Shared | None = None,
+        tips: Mapping[str, Tip] | None = None,
+        last: Stamp | None = None,
+    ) -> None:
+        self.space = space
+        self.identity = identity
+        self.keyring = keyring
+        self.cards = dict(cards)
+        self.state = state or Shared()
+        self.tips = dict(tips or {})
+        self.clock = HybridClock(identity.mac, last=last)
+
+    @property
+    def mac(self) -> str:
+        return self.identity.mac
+
+    def tip(self, mac: str) -> Tip:
+        return self.tips.get(mac, Tip())
+
+    def have(self) -> dict[str, int]:
+        return {mac: tip.seq for mac, tip in self.tips.items()}
+
+    # -- writing -----------------------------------------------------------
+
+    def compose(self, change: Shared, wall_ms: int) -> Entry:
+        """Prepare the next line of this Mac's own log, without adding it."""
+
+        return self._compose(change, wall_ms, covers=None)
+
+    def checkpoint(self, wall_ms: int) -> Entry:
+        """A line that contains everything known, so older lines may go."""
+
+        return self._compose(self.state, wall_ms, covers=self.have())
+
+    def _compose(self, change: Shared, wall_ms: int, covers: Mapping[str, int] | None) -> Entry:
+        tip = self.tip(self.mac)
+        entry = Entry(
+            space=self.space,
+            mac=self.mac,
+            seq=tip.seq + 1,
+            previous=tip.digest,
+            at=self.clock.stamp(wall_ms),
+            epoch=self.keyring.epoch,
+            sealed=b"",
+            covers=covers,
+        )
+        seen = {mac: [tip.seq, tip.digest] for mac, tip in self.tips.items()}
+        contents = {"change": shared_json.to_json(change), "seen": seen}
+        key = self.keyring.for_mac(entry.epoch, self.mac)
+        sealed = seal(key, contents, canonical(entry.header()))
+        return replace(entry, sealed=sealed).signed_by(self.identity)
+
+    # -- reading -----------------------------------------------------------
+
+    def read(self, entry: Entry, wall_ms: int) -> News | None:
+        """Check an entry completely. ``None`` means it is already held."""
+
+        if entry.space != self.space:
+            raise SealBroken("an entry from another link")
+        tip = self.tip(entry.mac)
+        if entry.seq <= tip.seq:
+            if entry.seq == tip.seq and entry.digest != tip.digest:
+                raise Forked(entry.mac, entry.seq)
+            return None
+        if entry.seq != tip.seq + 1:
+            raise OutOfTurn(f"expected {tip.seq + 1} from {entry.mac}, got {entry.seq}")
+        if entry.previous != tip.digest:
+            raise Forked(entry.mac, tip.seq)
+        card = self.cards.get(entry.mac)
+        if card is None:
+            raise SealBroken("an entry from a Mac that was never linked")
+        entry.check_signature(card)
+        return self._open(entry, wall_ms)
+
+    def restart_from(self, entry: Entry, wall_ms: int) -> News:
+        """Read a checkpoint without holding what came before it."""
+
+        if entry.space != self.space or entry.covers is None:
+            raise SealBroken("not a checkpoint of this link")
+        card = self.cards.get(entry.mac)
+        if card is None:
+            raise SealBroken("a checkpoint from a Mac that was never linked")
+        entry.check_signature(card)
+        return self._open(entry, wall_ms)
+
+    def read_kept(self, entry: Entry) -> News:
+        """Read an entry this Mac wrote or already checked and stored."""
+
+        return self._unseal(entry)
+
+    def _open(self, entry: Entry, wall_ms: int) -> News:
+        if entry.mac != self.mac:
+            self.clock.witness(entry.at, wall_ms)
+        news = self._unseal(entry)
+        for mac, theirs in news.seen.items():
+            if self.tip(mac).seq == theirs.seq and self.tip(mac).digest != theirs.digest:
+                raise Forked(mac, theirs.seq)
+        return news
+
+    def _unseal(self, entry: Entry) -> News:
+        key = self.keyring.for_mac(entry.epoch, entry.mac)
+        contents = unseal(key, entry.sealed, canonical(entry.header()))
+        change, seen = contents.get("change"), contents.get("seen")
+        if not isinstance(change, dict) or not isinstance(seen, dict):
+            raise SealBroken("malformed contents")
+        return News(
+            entry,
+            shared_json.from_json(change),
+            {str(mac): Tip(_count(seq), _name(digest)) for mac, (seq, digest) in seen.items()},
+            frozenset(shared_json.unknown_parts(change)),
+        )
+
+    def add(self, news: News) -> None:
+        """Take an entry in, once it is safely stored."""
+
+        self.tips[news.entry.mac] = Tip(news.entry.seq, news.entry.digest)
+        self.state = self.state.merge(news.change)
+
+
+def _name(value: Any) -> str:
+    if not isinstance(value, str) or not value or len(value) > 128:
+        raise ValueError("malformed name")
+    return value
+
+
+def _count(value: Any) -> int:
+    if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 1 << 53:
+        return value
+    raise ValueError("malformed number")
