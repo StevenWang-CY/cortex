@@ -60,6 +60,27 @@ def _install_home_sandbox() -> None:
 _install_home_sandbox()
 
 
+def _detach_developer_env_files() -> None:
+    """Keep the developer's own ``.env`` out of the suite.
+
+    ``CortexConfig`` reads ``.env`` and ``.env.local`` from the working
+    directory, which for this suite is the repository root. A file written
+    from an older template therefore decided what the tests measured: with
+    ``CORTEX_SIGNAL__RPPG__EXPERIMENTAL_HRV_ENABLED=false`` left over from
+    0.5.0, four physiology tests failed on that machine and nowhere else.
+    Tests that exercise env files name them explicitly.
+    """
+
+    if os.environ.get("CORTEX_TEST_REAL_HOME") == "1":
+        return
+    from cortex.libs.config.settings import CortexConfig
+
+    CortexConfig.model_config["env_file"] = None
+
+
+_detach_developer_env_files()
+
+
 def pytest_unconfigure(config: pytest.Config) -> None:
     """Remove the sandbox home once the session is over."""
 
