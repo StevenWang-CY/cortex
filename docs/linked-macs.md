@@ -186,8 +186,29 @@ other Mac shows what is offered, and only a press there does it.
   byte. `contracts/link`.
 
 ```
-pytest cortex/tests/link cortex/tests/simulation            # what every pull request runs
+python -m cortex.tests.simulation.tell yes to two            # plant a mistake, hear the story
+pytest cortex/tests/link cortex/tests/simulation             # what every pull request runs
 CORTEX_SIMULATION_SECONDS=600 pytest cortex/tests/simulation # new ground
+```
+
+The first of these takes a second and prints:
+
+```
+The mistake: the relay says yes to two at once.
+
+        mac1                    mac2                    relay
+ 0:33.0                         person here
+                                floor >
+                                                        > floor
+                                                        floor >
+                                > floor
+        person here
+        floor >
+                                                        > floor
+                                                        floor >
+        > floor
+
+one voice at a time: ['mac1', 'mac2'] all hold the floor at 33000
 ```
 
 These tests can show errors, not their absence. What has not been tried is in
