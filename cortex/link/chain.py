@@ -6,14 +6,14 @@ the middle without being noticed. What can still be hidden is the newest end
 of a log; every entry therefore also says, under the seal, how far its author
 had read the others and what stood there. Each Mac remembers what stands at the
 latest places of every log, whether it read that itself or another says so. A
-relay that shows two Macs two different histories is found out by the first
-entry that crosses between them.
+relay that shows two Macs two different histories, or keeps something from one
+of them, is found out by the first entry that crosses between them.
 """
 
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -48,9 +48,8 @@ class OutOfTurn(ValueError):
 class Forked(ValueError):
     """Two different entries claim the same place in one Mac's log.
 
-    In a Mac's own log that means it was restored from a backup and then wrote
-    something before it reached the relay. In another Mac's log it means the
-    relay tells two different stories.
+    No Mac writes such entries: it reads its own log to the end before it adds
+    to it. So the relay tells two different stories.
     """
 
     def __init__(self, mac: str, seq: int) -> None:
@@ -172,7 +171,7 @@ class Replica:
         state: Shared | None = None,
         tips: Mapping[str, Tip] | None = None,
         places: Mapping[str, Mapping[int, str]] | None = None,
-        last: Stamp | None = None,
+        clock: HybridClock | None = None,
     ) -> None:
         self.space = space
         self.identity = identity
@@ -185,7 +184,7 @@ class Replica:
         self.tips = dict(tips or {})
         self.places = {mac: dict(known) for mac, known in (places or {}).items()}
         """What stands at the latest places of each log, read here or seen by others."""
-        self.clock = HybridClock(identity.mac, last=last)
+        self.clock = clock or HybridClock(identity.mac)
 
     @property
     def mac(self) -> str:
@@ -202,26 +201,46 @@ class Replica:
 
         return self.places.get(mac, {}).get(seq, digest) != digest
 
+    def note(self, mac: str, tip: Tip) -> None:
+        """Remember what somebody says stands at the end of a log."""
+
+        known = self.places.setdefault(mac, {})
+        known[tip.seq] = tip.digest
+        if len(known) > PLACES_KEPT:
+            del known[min(known)]
+
+    def lacks(self) -> dict[str, int]:
+        """Logs that go on where this Mac's copy ends, and how far, by all accounts."""
+
+        ends = {mac: max(known, default=0) for mac, known in self.places.items()}
+        for mac, end in self.ended.items():
+            ends[mac] = min(ends.get(mac, 0), end.seq)
+        return {mac: seq for mac, seq in ends.items() if seq > self.tip(mac).seq}
+
     # -- writing -----------------------------------------------------------
 
-    def compose(self, change: Shared, wall_ms: int) -> Entry:
-        """Prepare the next line of this Mac's own log, without adding it."""
+    def compose(self, change: Shared, at: Stamp) -> Entry:
+        """Prepare the next line of this Mac's own log, without adding it.
 
-        return self._compose(change, wall_ms, covers=None)
+        ``at`` must be later than every stamp in ``change`` and in what this Mac
+        has read, so that whoever reads the line learns from it.
+        """
 
-    def checkpoint(self, wall_ms: int) -> Entry:
+        return self._compose(change, at, covers=None)
+
+    def checkpoint(self, at: Stamp) -> Entry:
         """A line that contains everything known, so older lines may go."""
 
-        return self._compose(self.state, wall_ms, covers=self.have())
+        return self._compose(self.state, at, covers=self.have())
 
-    def _compose(self, change: Shared, wall_ms: int, covers: Mapping[str, int] | None) -> Entry:
+    def _compose(self, change: Shared, at: Stamp, covers: Mapping[str, int] | None) -> Entry:
         tip = self.tip(self.mac)
         entry = Entry(
             space=self.space,
             mac=self.mac,
             seq=tip.seq + 1,
             previous=tip.digest,
-            at=self.clock.stamp(wall_ms),
+            at=at,
             epoch=self.keyring.epoch,
             sealed=b"",
             covers=covers,
@@ -234,7 +253,7 @@ class Replica:
 
     # -- reading -----------------------------------------------------------
 
-    def read(self, entry: Entry, wall_ms: int) -> News | None:
+    def read(self, entry: Entry) -> News | None:
         """Check an entry completely. ``None`` means it is already held."""
 
         if entry.space != self.space:
@@ -244,25 +263,30 @@ class Replica:
             raise Forked(entry.mac, entry.seq)
         if entry.seq <= tip.seq:
             return None
-        if entry.seq != tip.seq + 1:
-            raise OutOfTurn(f"expected {tip.seq + 1} from {entry.mac}, got {entry.seq}")
-        if entry.previous != tip.digest:
+        if entry.previous != tip.digest and entry.seq == tip.seq + 1:
             raise Forked(entry.mac, tip.seq)
         self._check_author(entry)
-        return self._open(entry, wall_ms)
+        if entry.seq != tip.seq + 1:
+            # Its author says how far the log goes. What lies between is missing.
+            self.note(entry.mac, Tip(entry.seq, entry.digest))
+            raise OutOfTurn(f"expected {tip.seq + 1} from {entry.mac}, got {entry.seq}")
+        return self._open(entry)
 
-    def restart_from(self, entry: Entry, wall_ms: int) -> News:
+    def restart_from(self, entry: Entry) -> News:
         """Read a checkpoint without holding what came before it."""
 
         if entry.space != self.space or entry.covers is None:
             raise SealBroken("not a checkpoint of this link")
         self._check_author(entry)
-        return self._open(entry, wall_ms)
+        return self._open(entry)
 
-    def read_kept(self, entry: Entry) -> News:
-        """Read an entry this Mac wrote or already checked and stored."""
+    def read_kept(self, entry: Entry, only: Collection[str] | None = None) -> News:
+        """Read an entry this Mac wrote or already checked and stored.
 
-        return self._unseal(entry)
+        ``only`` names the parts that are still wanted.
+        """
+
+        return self._unseal(entry, only)
 
     def _check_author(self, entry: Entry) -> None:
         """Signed by a linked Mac, and written while it belonged."""
@@ -274,21 +298,22 @@ class Replica:
         if end is not None and entry.seq >= end.seq and entry.digest != end.digest:
             raise SealBroken("an entry in the name of a Mac that had left")
 
-    def _open(self, entry: Entry, wall_ms: int) -> News:
-        if entry.mac != self.mac:
-            self.clock.witness(entry.at, wall_ms)
+    def _open(self, entry: Entry) -> News:
         news = self._unseal(entry)
         for mac, theirs in news.seen.items():
             if self.differs(mac, theirs.seq, theirs.digest):
                 raise Forked(mac, theirs.seq)
+        self.clock.witness(entry.at)
         return news
 
-    def _unseal(self, entry: Entry) -> News:
+    def _unseal(self, entry: Entry, only: Collection[str] | None = None) -> News:
         key = self.keyring.for_mac(entry.epoch, entry.mac)
         contents = unseal(key, entry.sealed, canonical(entry.header()))
         change, seen = contents.get("change"), contents.get("seen")
         if not isinstance(change, dict) or not isinstance(seen, dict):
             raise SealBroken("malformed contents")
+        if only is not None:
+            change = {part: value for part, value in change.items() if part in only}
         return News(
             entry,
             shared_json.from_json(change),
@@ -296,16 +321,19 @@ class Replica:
             frozenset(shared_json.unknown_parts(change)),
         )
 
-    def add(self, news: News) -> None:
-        """Take an entry in, once it is safely stored."""
+    def add(self, news: News, *, starts_here: bool = False) -> None:
+        """Take an entry in, once it is safely stored.
 
-        tip = self.tips[news.entry.mac] = Tip(news.entry.seq, news.entry.digest)
-        for mac, seen in [*news.seen.items(), (news.entry.mac, tip)]:
-            known = self.places.setdefault(mac, {})
-            known[seen.seq] = seen.digest
-            if len(known) > PLACES_KEPT:
-                del known[min(known)]
-        self.state = self.state.merge(news.change)
+        A checkpoint says nothing new to a Mac that has read what it sums up. Its
+        contents count only for one that ``starts_here``. To merge them would
+        bring back what this Mac has since seen removed and forgotten.
+        """
+
+        self.tips[news.entry.mac] = Tip(news.entry.seq, news.entry.digest)
+        for mac, seen in [*news.seen.items(), (news.entry.mac, self.tips[news.entry.mac])]:
+            self.note(mac, seen)
+        if news.entry.covers is None or starts_here:
+            self.state = self.state.merge(news.change)
 
 
 def _id(value: Any) -> str:

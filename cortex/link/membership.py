@@ -120,8 +120,7 @@ class Membership:
         me = self._replica.identity
         if self._arriving is not None:
             return self.roster.letting_in(self._arriving, me)
-        said_goodbye = [mac for mac, info in self._replica.state.macs.items() if info.value.left]
-        for gone in [*self.unlinking, *said_goodbye]:
+        for gone in [*self.unlinking, *self._replica.state.left]:
             if gone in self.roster.cards and gone != me.mac:
                 last = self._ends.get(gone, self._replica.tip(gone))
                 return self.roster.shutting_out(gone, last, new_key(), me)

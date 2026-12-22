@@ -57,7 +57,8 @@ class Watched(Calm):
             for flight in self.world.arrivals():
                 if self.world.now - flight.sent_at < LETTER_MS:
                     continue
-                if flight.label in self.picture.about:
+                empty = flight.body[1].get("entries") == []
+                if flight.label in self.picture.about and not empty:
                     sent = (flight.sent_at - self._began) / 1_000
                     letter = Letter(flight.source, flight.target, sent, self.seconds)
                     self.picture.letters.append(letter)
@@ -190,10 +191,10 @@ def the_pause(mistake: bool) -> Picture:
     )
 
     def paused(macs: Watched, name: str) -> bool:
-        state = macs.node(name).state
+        node = macs.node(name)
         if mistake:
-            return state.goal is not None and state.goal.value is not None
-        return state.quiet(macs.now(name).wall_ms) is not None
+            return node.state.goal is not None and node.state.goal.value is not None
+        return node.quiet(macs.now(name)) is not None
 
     macs = Watched(picture, paused)
 

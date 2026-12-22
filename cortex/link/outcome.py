@@ -8,19 +8,16 @@ from typing import Any, Literal
 
 from cortex.link.envelope import Keyring
 from cortex.link.shared import Shared
-
-
-@dataclass(frozen=True, slots=True)
-class Instant:
-    """Now, on both clocks: what the wall says, and time that counts sleep."""
-
-    wall_ms: int
-    steady_ms: int
+from cortex.link.stamps import Instant
 
 
 @dataclass(frozen=True, slots=True)
 class Changed:
-    """Another Mac changed something that is shared."""
+    """Something shared changed, and this Mac did not know.
+
+    ``by`` is another Mac, or this one, if it went back to a backup and now reads
+    what it wrote after that.
+    """
 
     by: str
     change: Shared
@@ -67,13 +64,13 @@ class Trouble:
     """Something only a person can put right."""
 
     what: Literal[
-        "clock is wrong", "clocks disagree", "from the future", "unlinked", "needs update",
-        "broken entry", "relay differs", "not let in",
+        "clocks disagree", "unlinked", "needs update", "broken entry", "relay differs",
+        "kept back", "not let in",
     ]
-    """``clock is wrong``: another Mac's. ``clocks disagree``: this Mac's and the
-    relay's, and it takes no part until they agree. ``from the future``: they do
-    again, but this Mac wrote something under a date that has not come. It has to
-    be linked anew."""
+    """``clocks disagree``: this Mac's and the relay's. What it writes waits until
+    they agree. ``relay differs``: it tells two Macs two different histories.
+    ``kept back``: another Mac has read more of this one's log than the relay
+    hands over here."""
     mac: str
     detail: str = ""
 

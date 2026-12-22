@@ -18,6 +18,9 @@ What the relay can see: how many Macs there are, when they are connected, when
 one speaks for Cortex, the size (padded) and time of each entry, and how many
 interruptions or how much money is reserved, as bare numbers. It cannot see
 names, goals, sites, files, or anything else a person would recognise.
+
+It judges no date that a Mac writes. Its own clock may be the wrong one; it says
+what that clock shows, and each Mac draws its own conclusions.
 """
 
 from __future__ import annotations
@@ -28,9 +31,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from cortex.link.chain import NO_ENTRY, Entry
-from cortex.link.envelope import SealBroken, canonical, decode
+from cortex.link.envelope import MAX_SEALED_BYTES, SealBroken, canonical, decode
 from cortex.link.roster import MAX_MACS, Roster, fingerprint
-from cortex.link.stamps import MAX_AHEAD_MS, Stamp
+from cortex.link.stamps import Stamp
 from cortex.link.wire import Refused, is_id
 
 PROTOCOL = 1
@@ -54,7 +57,6 @@ UNKNOWN = "?"
 
 MAX_HOLD_MS = 24 * 3_600_000
 MAX_WINDOW_MS = 24 * 3_600_000
-MAX_ENTRY_BYTES = 512 * 1024
 MAX_TOKEN = 1 << 52
 """Half of what a letter can hold, so that there is always a next one."""
 MAX_HEAD_CHARS = 64 * 1024
@@ -78,13 +80,16 @@ class Page:
     line: str
     after: Mapping[str, int]
     only: str | None = None
+    n: int | None = None
+    """The number of the question. It is answered even if there is nothing to send."""
 
 
-def cut_page(entries: Iterable[str]) -> str | None:
+def cut_page(entries: Iterable[str], n: int | None = None) -> str | None:
     """Write one letter from stored entries, each in the form ``wire.pack`` gave it.
 
     It ends at :data:`PAGE_CHARS` but holds at least one entry, however long:
-    otherwise nobody would ever get past that one. ``None`` if there is none.
+    otherwise nobody would ever get past that one. ``None`` if there is no entry,
+    and no question ``n`` that waits for an answer.
     """
 
     taken: list[str] = []
@@ -95,7 +100,10 @@ def cut_page(entries: Iterable[str]) -> str | None:
             more = "true"
             break
         taken.append(entry)
-    return f'{{"entries":[{",".join(taken)}],"more":{more},"op":"entries"}}' if taken else None
+    if not taken and n is None:
+        return None
+    number = "null" if n is None else n
+    return f'{{"entries":[{",".join(taken)}],"more":{more},"n":{number},"op":"entries"}}'
 
 
 @dataclass(slots=True)
@@ -344,7 +352,7 @@ class Relay:
         entry = Entry.from_json(raw)
         if entry.mac != mac or entry.space != self.space:
             raise Refused("not yours")
-        if len(entry.sealed) > MAX_ENTRY_BYTES:
+        if len(entry.sealed) > MAX_SEALED_BYTES:
             raise Refused("too large")
         seq, digest = self._tips.get(mac, [0, NO_ENTRY])
         if entry.seq == seq and entry.digest == digest:
@@ -352,15 +360,12 @@ class Relay:
             return
         if entry.seq != seq + 1 or entry.previous != digest:
             raise Refused("out of turn", tip=[seq, digest])
-        if entry.at.wall_ms > self._wall + MAX_AHEAD_MS:
-            # Nobody would read it before that moment has come, nor anything after it.
-            raise Refused("from the future")
         entry.check_signature(self._roster.cards[mac])
         self._tips[mac] = [entry.seq, entry.digest]
         out.keep[f"entry/{mac}/{entry.seq:010d}"] = raw
         out.keep[f"tip/{mac}"] = self._tips[mac]
         out.send.append((line, {"op": "kept", "seq": entry.seq}))
-        self._tell(out, {"op": "entries", "entries": [raw], "more": False}, but=line)
+        self._tell(out, {"op": "entries", "entries": [raw], "more": False, "n": None}, but=line)
         if entry.covers is not None:
             self._note_checkpoint(entry, out)
         self._note_have(mac, {**self._have.get(mac, {}), mac: entry.seq}, out)
@@ -382,7 +387,7 @@ class Relay:
             out.keep["covers"] = self._covers
 
     def _fetch(self, line: str, mac: str, message: Message, now: int, out: Outcome) -> None:
-        after = _places(message["after"])
+        after, number = _places(message["after"]), _count(message["n"])
         self._note_have(mac, after, out)
         behind = [
             name for name, base in self._base.items() if name in self._tips and after.get(name, 0) < base
@@ -393,7 +398,7 @@ class Relay:
             out.send.append((line, {"op": "start over", "by": by, "seq": at}))
             out.pages.append(Page(line, {by: at - 1}, only=by))
         else:
-            out.pages.append(Page(line, after))
+            out.pages.append(Page(line, after, n=number))
         self._tidy(now, out)
 
     def _read(self, line: str, mac: str, message: Message, now: int, out: Outcome) -> None:
@@ -489,10 +494,12 @@ class Relay:
             if self._head is not None and self._head["mac"] == mac:
                 self._head = None
                 out.keep["head"] = None
-                gone = {"mac": mac, "token": token, "epoch": epoch, "box": None, "at": now}
+                gone = {
+                    "mac": mac, "token": token, "epoch": epoch, "box": None, "sig": None, "at": now,
+                }
                 self._tell(out, {"op": "head", **gone}, but=line)
             return
-        sealed = _word(message["box"], most=MAX_HEAD_CHARS)
+        sealed, signature = _word(message["box"], most=MAX_HEAD_CHARS), _word(message["sig"])
         if self._floor["holder"] != mac or token != self._floor["token"]:
             raise Refused("stale", token=self._floor["token"])
         self._head = {
@@ -500,6 +507,7 @@ class Relay:
             "token": token,
             "epoch": epoch,
             "box": sealed,
+            "sig": signature,
             "at": now,
         }
         out.keep["head"] = self._head
@@ -537,16 +545,11 @@ class Relay:
         if number <= mine["n"]:
             raise Refused("old", purse=purse, n=mine["n"])
         latest = self._limits.get(purse)
-        if since.wall_ms > self._wall + MAX_AHEAD_MS:
-            # Written on a Mac whose clock is wrong. It would outrank every
-            # later change until that moment really comes.
-            whole = limit if latest is None else int(latest[0])
-        else:
-            if latest is None or since > Stamp.from_json(latest[1]):
-                latest = [limit, since.to_json()]
-                self._limits[purse] = latest
-                out.keep[f"limit/{purse}"] = latest
-            whole = int(latest[0])
+        if latest is None or since > Stamp.from_json(latest[1]):
+            latest = [limit, since.to_json()]
+            self._limits[purse] = latest
+            out.keep[f"limit/{purse}"] = latest
+        whole = int(latest[0])
         taken = 0
         for name, other in list(self._shares.items()):
             if not name.startswith(f"{purse}/") or name == key:

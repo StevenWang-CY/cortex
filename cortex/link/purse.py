@@ -88,14 +88,15 @@ class Purse:
 
     # -- the share ---------------------------------------------------------
 
-    def wanted(self, working: bool, whole: int, steady_ms: int) -> int:
-        """What this Mac should hold: what it used and one step more, or nothing.
+    def wanted(self, whole: int, steady_ms: int) -> int:
+        """What a Mac at work should hold: what it used, and one step more.
 
-        A share is a rate. A Mac that kept what it used would hold it for the
-        next hour as well, long after the person has moved on.
+        Only while it is at work. A share is a rate, so a Mac that kept what it
+        used would hold it for the next hour as well, long after the person has
+        moved on.
         """
 
-        return min(whole, self.recent(steady_ms) + self.step) if working else 0
+        return min(whole, self.recent(steady_ms) + self.step)
 
     def ask(self, want: int, whole: int, hold_ms: int, steady_ms: int) -> dict[str, Any]:
         """Ask for a share of ``want``. A smaller one is adopted at once."""

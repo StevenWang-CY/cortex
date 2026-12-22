@@ -21,7 +21,7 @@ from cortex.link.envelope import (
     unseal,
 )
 from cortex.link.shared import Pause, Shared, Written
-from cortex.link.stamps import ClockTooFarAhead, Stamp
+from cortex.link.stamps import Stamp
 
 NOW = 1_900_000_000_000
 SPACE = "5" * 32
@@ -36,11 +36,24 @@ def pair() -> tuple[Replica, Replica]:
 
 
 def write(replica: Replica, change: Shared, wall: int = NOW) -> Entry:
-    entry = replica.compose(change, wall)
-    news = replica.read(entry, wall)
+    entry = replica.compose(change, replica.clock.stamp(wall))
+    news = replica.read(entry)
     assert news is not None
     replica.add(news)
     return entry
+
+
+def write_summary(replica: Replica) -> Entry:
+    entry = replica.checkpoint(replica.clock.stamp(NOW))
+    take(replica, entry)
+    return entry
+
+
+def take(replica: Replica, *entries: Entry) -> None:
+    for entry in entries:
+        news = replica.read(entry)
+        assert news is not None
+        replica.add(news)
 
 
 def pause(name: str) -> Shared:
@@ -50,11 +63,11 @@ def pause(name: str) -> Shared:
 def test_an_entry_survives_the_journey(pair: tuple[Replica, Replica]) -> None:
     book, studio = pair
     entry = Entry.from_json(write(book, pause("p")).to_json())
-    news = studio.read(entry, NOW)
+    news = studio.read(entry)
     assert news is not None
     studio.add(news)
     assert studio.state == book.state
-    assert studio.read(entry, NOW) is None
+    assert studio.read(entry) is None
 
 
 def test_nothing_readable_leaves_the_mac(pair: tuple[Replica, Replica]) -> None:
@@ -71,7 +84,7 @@ def test_an_entry_left_out_is_noticed(pair: tuple[Replica, Replica]) -> None:
     write(book, pause("one"))
     second = write(book, pause("two"))
     with pytest.raises(OutOfTurn):
-        studio.read(second, NOW)
+        studio.read(second)
 
 
 @pytest.mark.parametrize("field", ["sealed", "epoch", "at", "previous"])
@@ -85,57 +98,87 @@ def test_an_altered_entry_is_refused(pair: tuple[Replica, Replica], field: str) 
         "previous": replace(entry, previous="1" * 64),
     }[field]
     with pytest.raises((SealBroken, Forked)):
-        studio.read(altered, NOW)
+        studio.read(altered)
 
 
 def test_one_mac_cannot_speak_for_another(pair: tuple[Replica, Replica]) -> None:
     book, studio = pair
-    forged = replace(studio.compose(pause("x"), NOW), mac=book.mac, at=Stamp(NOW, 0, book.mac))
+    forged = replace(studio.compose(pause("x"), Stamp(NOW, 0, studio.mac)), mac=book.mac, at=Stamp(NOW, 0, book.mac))
     contents = {"change": {}, "seen": {}}
     key = studio.keyring.for_mac(1, book.mac)
     forged = replace(forged, sealed=seal(key, contents, canonical(forged.header())))
     forged = forged.signed_by(studio.identity)
     with pytest.raises(SealBroken, match="not signed by"):
-        studio.read(forged, NOW)
+        studio.read(forged)
 
 
 def test_two_entries_for_one_place_are_a_fork(pair: tuple[Replica, Replica]) -> None:
     book, studio = pair
     copy = Replica(SPACE, book.identity, book.keyring, book.cards)
     ours, theirs = write(book, pause("a")), write(copy, pause("b"))
-    news = studio.read(ours, NOW)
+    news = studio.read(ours)
     assert news is not None
     studio.add(news)
     with pytest.raises(Forked):
-        studio.read(theirs, NOW)
+        studio.read(theirs)
     follow_up = write(copy, pause("c"))
     with pytest.raises(Forked):
-        studio.read(follow_up, NOW)
+        studio.read(follow_up)
 
 
-def test_a_clock_far_ahead_is_refused_and_teaches_nothing(pair: tuple[Replica, Replica]) -> None:
+def test_a_clock_far_ahead_is_heard_and_does_not_win_for_ever(pair: tuple[Replica, Replica]) -> None:
     book, studio = pair
     entry = write(book, pause("p"), wall=NOW + 3_600_000)
-    with pytest.raises(ClockTooFarAhead):
-        studio.read(entry, NOW)
-    assert studio.clock.last.wall_ms == 0 and not studio.state
+    take(studio, entry)
+    assert "p" in studio.state.pauses, "refusing it would shut out all that follows as well"
+    assert studio.clock.stamp(NOW + 1) > entry.at
+
+
+def test_an_entry_out_of_turn_says_how_much_is_missing(pair: tuple[Replica, Replica]) -> None:
+    book, studio = pair
+    entries = [write(book, pause(str(n))) for n in range(3)]
+    with pytest.raises(OutOfTurn):
+        studio.read(entries[2])
+    assert studio.lacks() == {book.mac: 3}
+    with pytest.raises(SealBroken):
+        studio.read(replace(entries[2], signature=bytes(64)))
+    take(studio, *entries)
+    assert studio.lacks() == {}
+
+
+def test_another_mac_says_how_far_a_log_goes(pair: tuple[Replica, Replica]) -> None:
+    book, studio = pair
+    mini = Identity.create()
+    cards = {**book.cards, mini.mac: mini.card()}
+    book.cards = studio.cards = cards
+    reader = Replica(SPACE, mini, book.keyring, cards)
+    take(studio, write(book, pause("one")), write(book, pause("two")))
+    take(reader, write(studio, pause("three")))
+    assert reader.lacks() == {book.mac: 2}
+    # Once a Mac has left, its log goes no further than the statement says.
+    reader.ended = {book.mac: replace(book.tip(book.mac), seq=0)}
+    assert reader.lacks() == {}
+
+
+def test_a_summary_brings_nothing_back(pair: tuple[Replica, Replica]) -> None:
+    """The studio has read all of it, and has forgotten since that it was lifted."""
+
+    book, studio = pair
+    take(studio, write(book, pause("p")))
+    summary = write_summary(book)
+    studio.state = Shared()
+    take(studio, summary)
+    assert not studio.state.pauses and studio.tip(book.mac).seq == 2
 
 
 def test_a_checkpoint_replaces_what_came_before(pair: tuple[Replica, Replica]) -> None:
     book, studio = pair
     write(book, pause("a"))
     write(book, Shared(lifted={"a": NOW}))
-    checkpoint = book.checkpoint(NOW)
+    checkpoint = book.checkpoint(Stamp(NOW, 9, book.mac))
     assert checkpoint.covers == {book.mac: 2}
-    news = studio.restart_from(Entry.from_json(checkpoint.to_json()), NOW)
+    news = studio.restart_from(Entry.from_json(checkpoint.to_json()))
     assert news.change == book.state
-
-
-def take(replica: Replica, *entries: Entry) -> None:
-    for entry in entries:
-        news = replica.read(entry, NOW)
-        assert news is not None
-        replica.add(news)
 
 
 @pytest.mark.parametrize("order", ["the log first", "the witness first", "after a while"])
@@ -187,12 +230,12 @@ def test_a_relay_that_tells_two_stories_is_found_out(pair: tuple[Replica, Replic
     other = Replica(SPACE, book.identity, book.keyring, book.cards)
     told_here, told_there = write(book, pause("a")), write(other, pause("b"))
     assert told_here.digest != told_there.digest
-    news = studio.read(told_there, NOW)
+    news = studio.read(told_there)
     assert news is not None
     studio.add(news)
     # Whatever the studio writes next says what it was shown.
     with pytest.raises(Forked):
-        book.read(write(studio, pause("c")), NOW)
+        book.read(write(studio, pause("c")))
 
 
 def test_a_bomb_in_a_sealed_box_is_refused() -> None:

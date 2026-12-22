@@ -90,6 +90,14 @@ class Floor:
         self.token = token
         self.holder = holder
 
+    def ran_out(self, steady_ms: int) -> bool:
+        """Whether a grant has ended without being renewed. Says so once."""
+
+        if self.holder != self.mac or self.held(steady_ms):
+            return False
+        self.holder = None
+        return True
+
     def give_up(self, steady_ms: int, token: int | None = None) -> dict[str, Any] | None:
         """Step back at once, before saying so.
 

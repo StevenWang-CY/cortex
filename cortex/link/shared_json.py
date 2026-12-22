@@ -2,7 +2,8 @@
 
 What arrives here was sealed by another of the person's own Macs, but perhaps
 by a newer or older Cortex. Parts this version does not know are reported, not
-guessed at; parts it knows must be well formed.
+guessed at; parts it knows must be well formed. So a part never changes its
+form: whatever a later version wants to add gets a part of its own.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ _MAX_TEXT = 2_000
 PARTS = frozenset(
     {
         "pauses", "lifted", "goal", "goals", "sessions", "forgotten", "stretches",
-        "marks", "spent", "revoked", "limits", "macs", "cleared",
+        "marks", "spent", "revoked", "limits", "macs", "left", "cleared",
     }
 )
 
@@ -46,20 +47,22 @@ def to_json(shared: Shared) -> dict[str, Any]:
         "stretches": _by_mac(shared.stretches),
         "marks": _by_mac(shared.marks),
         "spent": _by_mac(shared.spent),
-        "revoked": {scope: stamp.to_json() for scope, stamp in shared.revoked.items()},
+        "revoked": [[scope, name, at] for (scope, name), at in sorted(shared.revoked.items())],
         "limits": {name: [w.value, w.at.to_json()] for name, w in shared.limits.items()},
         "macs": {
-            mac: [w.value.name, w.value.model, w.value.app, w.value.left, w.at.to_json()]
+            mac: [w.value.name, w.value.model, w.value.app, w.at.to_json()]
             for mac, w in shared.macs.items()
         },
-        "cleared": shared.cleared,
+        "left": dict(shared.left),
+        "cleared": dict(shared.cleared),
     }
     if shared.goal is not None:
         parts["goal"] = [shared.goal.value, shared.goal.at.to_json()]
     return {name: part for name, part in parts.items() if part}
 
 
-def from_json(value: Mapping[str, Any]) -> Shared:
+def from_json(everything: Mapping[str, Any]) -> Shared:
+    value = {name: part for name, part in everything.items() if name in PARTS}
     try:
         return Shared(
             pauses=_map(
@@ -73,10 +76,14 @@ def from_json(value: Mapping[str, Any]) -> Shared:
             stretches=_per_mac(value, "stretches", _whole),
             marks=_per_mac(value, "marks", _text),
             spent=_per_mac(value, "spent", _whole),
-            revoked=_map(value, "revoked", Stamp.from_json),
+            revoked={
+                (_text(scope), _text(name)): _whole(at)
+                for scope, name, at in _items(value.get("revoked", []))
+            },
             limits=_map(value, "limits", lambda v: Written(_maybe(v[0]), Stamp.from_json(v[1]))),
             macs=_map(value, "macs", _mac_info),
-            cleared=_whole(value.get("cleared", 0)),
+            left=_map(value, "left", _whole),
+            cleared=_map(value, "cleared", _whole),
         )
     except Unreadable:
         raise
@@ -93,10 +100,8 @@ def _goal(value: Any) -> Written[str | None] | None:
 
 
 def _mac_info(value: Any) -> Written[MacInfo]:
-    name, model, app, left, at = value
-    if not isinstance(left, bool):
-        raise Unreadable("expected yes or no")
-    return Written(MacInfo(_text(name), _text(model), _text(app), left), Stamp.from_json(at))
+    name, model, app, at = value
+    return Written(MacInfo(_text(name), _text(model), _text(app)), Stamp.from_json(at))
 
 
 def _by_mac(values: Mapping[tuple[str, int], T]) -> dict[str, list[list[Any]]]:

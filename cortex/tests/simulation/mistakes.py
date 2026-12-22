@@ -12,13 +12,20 @@ from functools import partial
 from typing import Any
 from unittest.mock import patch
 
+from cortex.link import node as node_module
+from cortex.link.books import Books
+from cortex.link.chain import News, Replica
 from cortex.link.floor import Floor
 from cortex.link.membership import Membership
 from cortex.link.node import Node
-from cortex.link.outcome import Instant, Outcome
+from cortex.link.outcome import Outcome
 from cortex.link.purse import Purse
 from cortex.link.relay import Refused, Relay
+from cortex.link.shared import DAY_MS, Shared
+from cortex.link.stamps import Daytime, Instant
+from cortex.tests.link import test_a_hostile_relay as hostile
 from cortex.tests.link import test_linked_macs as scenes
+from cortex.tests.link import test_shared_state as merging
 from cortex.tests.simulation import macs
 
 Mistake = Callable[[], Any]
@@ -160,8 +167,6 @@ def _speaking_before_writing_it_down() -> Any:
 def _resume_lifts_everything() -> Any:
     """Let the latest word win, as a plain register would."""
 
-    from cortex.link.shared import Shared
-
     real = Shared.merge
 
     def merge(self: Shared, other: Shared) -> Shared:
@@ -222,18 +227,103 @@ def _no_end_to_a_log() -> Any:
     return patch.object(Membership, "_adopt", adopt)
 
 
+def _writing_before_reading() -> Any:
+    """Add to this Mac's log although it may not know the end of it."""
+
+    return patch.object(Books, "_may_write", lambda self: self._connected)
+
+
+def _a_pause_waits_for_the_clocks() -> Any:
+    """Hold back everything alike while the clocks disagree."""
+
+    return patch.object(Shared, "urgent", lambda self: (Shared(), self))
+
+
+def _next_year_is_passed_on() -> Any:
+    """Send what was written under a wrong date as it is."""
+
+    return patch.object(Books, "_put_dates_right", lambda self, now, out: None)
+
+
+def _one_clock_throws_things_away() -> Any:
+    """Go by this Mac's clock alone."""
+
+    return patch.object(Daytime, "earliest", lambda self, now: now.wall_ms)
+
+
+def _summaries_count_for_everybody() -> Any:
+    """Merge a summary like any other entry."""
+
+    real = Replica.add
+
+    def add(self: Replica, news: News, *, starts_here: bool = False) -> None:
+        real(self, news, starts_here=True)
+
+    return patch.object(Replica, "add", add)
+
+
+def _summing_up_what_it_cannot_read() -> Any:
+    """Forget that parts of some entries were written by a newer Cortex."""
+
+    real = Books.look_after
+
+    def look_after(self: Books, **arguments: Any) -> None:
+        self._unread.clear()
+        real(self, **arguments)
+
+    return patch.object(Books, "look_after", look_after)
+
+
+def _hidden_not_erased() -> Any:
+    """Keep what is forgotten, and rely on the note that says so."""
+
+    return patch.object(Shared, "_erase", lambda self, forgotten, since: self)
+
+
+def _hours_by_the_wall() -> Any:
+    """Tell from the clock on the wall how long ago something was used."""
+
+    def elapsed(purses: Any, now: Instant, boot: str) -> int:
+        return max(0, now.wall_ms - int(purses["wall"]))
+
+    return patch.object(node_module, "_elapsed", elapsed)
+
+
+def _the_clock_goes_unwatched() -> Any:
+    """Write down what the wall says only when something is used."""
+
+    return patch.object(node_module, "_clock_was_set", lambda then, now: False)
+
+
+def _keeping_all_it_used() -> Any:
+    """Hold on to a share after the person has gone to another Mac."""
+
+    def wanted(self: Node, name: str, whole: int, now: Instant) -> int:
+        return self.purses[name].wanted(whole, now.steady_ms)
+
+    return patch.object(Node, "_wanted", wanted)
+
+
+def _nobody_asks_what_is_missing() -> Any:
+    """Take the relay's word for it that there is nothing more."""
+
+    return patch.object(Replica, "lacks", lambda self: {})
+
+
 ONE_VOICE = {"one voice at a time"}
 LIMIT = {"the limit holds"}
 
 FOUND_BY_LUCK: dict[str, tuple[Mistake, set[str]]] = {
     "a grant counts from when it arrives, not from when it was asked for": (_grant_counted_from_arrival, ONE_VOICE),
-    "a grant nobody asked for is believed": (_grant_nobody_asked_for, ONE_VOICE),
     "the relay says yes to two at once": (_two_answers_at_once, ONE_VOICE),
     "a new process ignores what the last one was given": (
         _deaf_after_a_restart, {"the floor follows the person"},
     ),
     "a Mac uses a larger share while it is still asking for it": (_share_raised_before_the_answer, LIMIT),
     "it speaks first and writes it down afterwards": (_speaking_before_writing_it_down, LIMIT),
+    "a restored Mac writes before it has read its own log": (
+        _writing_before_reading, {"every entry fits", "everything arrives"},
+    ),
     "a resume lifts every pause, seen or not": (
         _resume_lifts_everything, {"a pause nobody lifted stands", "everyone agrees"},
     ),
@@ -243,6 +333,10 @@ FOUND_BY_LUCK: dict[str, tuple[Mistake, set[str]]] = {
 FOUND_BY_A_SCENE: dict[str, tuple[Mistake, Callable[[], None]]] = {
     "time asleep is not counted": (
         _asleep_time_not_counted, scenes.test_a_mac_that_wakes_up_does_not_go_on_where_it_stopped,
+    ),
+    "a grant nobody asked for is believed": (
+        _grant_nobody_asked_for,
+        scenes.test_a_new_process_does_not_go_by_what_the_greeting_says_about_the_floor,
     ),
     "an answer from before stepping back still counts": (
         _answers_from_before_the_yield,
@@ -267,6 +361,44 @@ FOUND_BY_A_SCENE: dict[str, tuple[Mistake, Callable[[], None]]] = {
     ),
     "a lost Mac can go on writing": (
         _no_end_to_a_log, scenes.test_nothing_counts_that_was_written_in_its_name_afterwards,
+    ),
+    "a pause waits until the clocks agree": (
+        _a_pause_waits_for_the_clocks,
+        partial(
+            scenes.test_while_the_clocks_disagree_requests_go_out_and_the_rest_waits, DAY_MS, "mac2"
+        ),
+    ),
+    "what was written under next year's date is passed on": (
+        _next_year_is_passed_on, scenes.test_a_minute_with_a_wrong_clock_costs_nothing,
+    ),
+    "one wrong clock is enough to throw things away": (
+        _one_clock_throws_things_away, scenes.test_a_wrong_clock_throws_nothing_away,
+    ),
+    "a summary counts for those who have read all of it": (
+        _summaries_count_for_everybody, scenes.test_a_pause_lifted_long_ago_does_not_come_back,
+    ),
+    "an older Cortex sums up what it cannot read": (
+        _summing_up_what_it_cannot_read,
+        scenes.test_what_an_older_cortex_cannot_read_is_there_after_its_update,
+    ),
+    "what is forgotten is hidden, not erased": (
+        _hidden_not_erased,
+        merging.test_forgetting_a_session_wins_over_adding_it_later_and_leaves_no_trace,
+    ),
+    "how long ago something was used is read off the wall": (
+        _hours_by_the_wall,
+        partial(scenes.test_setting_the_clock_does_not_refill_the_purse, "the process"),
+    ),
+    "nobody notices that the clock was set": (
+        _the_clock_goes_unwatched,
+        partial(scenes.test_setting_the_clock_does_not_refill_the_purse, "the Mac"),
+    ),
+    "a Mac nobody is at keeps all that it used": (
+        _keeping_all_it_used, scenes.test_a_mac_nobody_is_at_keeps_one_step_and_not_all_it_used,
+    ),
+    "nobody asks for what is missing": (
+        _nobody_asks_what_is_missing,
+        hostile.test_what_a_relay_keeps_back_is_missed_as_soon_as_another_mac_mentions_it,
     ),
 }
 """These need several rare things in a row, so a scene in ``tests/link`` sets them up."""

@@ -29,9 +29,9 @@ order and repetition do not matter. What a word means decides how it merges:
 | --- | --- |
 | Pauses | added and lifted by name; lifting touches only pauses that Mac has seen |
 | Goals, limits | the latest writer, each one separately |
-| Days, sessions, moments when Cortex spoke | only ever added; forgetting wins |
-| Withdrawn permission | only ever moves forward |
-| Permission | never travels |
+| Days, sessions, moments when Cortex spoke | only ever added; forgetting wins, and erases |
+| Withdrawn permission | added by name, and kept for good |
+| Permission | never travels, and is void if there is a withdrawal it did not know of |
 
 **Who belongs is a chain of signed statements.** Each names the one before it and
 lets one Mac in or shuts one out. The relay and the Macs follow it by the same
@@ -78,8 +78,11 @@ to the same answers by recorded vectors.
   relay operated by the project.
 - Two implementations of the relay exist and can drift. The vectors, checked in
   continuous integration with planted mistakes, are what prevents it.
-- Clocks matter. Leases count on time that includes sleep; a Mac whose clock is
-  far ahead is named, not believed.
+- Leases count on time that includes sleep, and nobody can set that clock. The one
+  on the wall may be wrong, on a Mac or at the relay. While the two disagree, what a
+  Mac writes waits, except for a pause and whatever else cannot. The alternatives
+  were worse: to refuse a Mac whose clock was wrong for a minute shuts out all it
+  says afterwards, and to believe it puts next year into the middle of this one.
 - If a link's keys are lost on all Macs, what the relay holds is unreadable. Every
   Mac has everything, so linking again loses nothing.
 

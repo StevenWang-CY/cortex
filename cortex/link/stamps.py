@@ -1,9 +1,14 @@
 """Time that several machines can agree on.
 
-A :class:`Stamp` is a hybrid logical clock reading (Kulkarni et al., 2014). It
-stays close to wall time, so people can read it, and it respects cause and
-effect, so a reply is always stamped after what it answers even when the
-replying Mac's clock is behind.
+There are two questions, and they need two answers.
+
+*   **What came after what?** A :class:`Stamp` is a hybrid logical clock reading
+    (Kulkarni et al., 2014). It stays close to wall time, so people can read it,
+    and it respects cause and effect: a reply is always stamped after what it
+    answers, however wrong the clocks are.
+*   **What time of day is it?** A pause lasts until three o'clock, a day begins
+    at midnight. Only a clock on a wall can say so, and any clock may be wrong.
+    :class:`Daytime` holds this Mac's against the relay's.
 """
 
 from __future__ import annotations
@@ -11,22 +16,20 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-MAX_AHEAD_MS = 5 * 60_000
-"""How far ahead of this Mac's own clock another Mac's stamp may be.
+MAX_APART_MS = 5 * 60_000
+"""Two clocks further apart than this do not show the same time."""
 
-Without a bound, one Mac with its calendar set to next year would win every
-later comparison for a year. Such a stamp is refused at the door instead.
-"""
-
+_LAST_MOMENT = 1 << 53
+"""No date a clock can show. JSON would not carry it to another language whole."""
 _MAX_TICK = 1 << 20
 
 
-class ClockTooFarAhead(ValueError):
-    """A stamp from the future. The Mac that made it needs its clock set."""
+@dataclass(frozen=True, slots=True)
+class Instant:
+    """Now, on both clocks: what the wall says, and time that counts sleep."""
 
-    def __init__(self, stamp: Stamp, wall_ms: int) -> None:
-        self.ahead_ms = stamp.wall_ms - wall_ms
-        super().__init__(f"stamp from {stamp.mac} is {self.ahead_ms} ms ahead")
+    wall_ms: int
+    steady_ms: int
 
 
 @dataclass(frozen=True, slots=True, order=True)
@@ -50,7 +53,7 @@ class Stamp:
             or not isinstance(value[2], str)
             or isinstance(value[0], bool)
             or isinstance(value[1], bool)
-            or value[0] < 0
+            or not 0 <= value[0] < _LAST_MOMENT
             or not 0 <= value[1] < _MAX_TICK
             or not value[2]
         ):
@@ -59,39 +62,114 @@ class Stamp:
 
 
 class HybridClock:
-    """Hands out stamps for one Mac and learns from everyone else's."""
+    """Hands out stamps for one Mac and learns from everyone else's.
 
-    __slots__ = ("_last_tick", "_last_wall", "mac")
+    A stamp from a Mac whose clock is ahead is learned like any other. To refuse
+    it would shut out all that Mac says from then on, its pauses too. To read it
+    without learning from it would let it win over every later change. This way
+    the order stays right, and only the likeness to wall time is lost for a while.
+    """
 
-    def __init__(self, mac: str, *, last: Stamp | None = None) -> None:
+    __slots__ = ("common", "last", "mac")
+
+    def __init__(self, mac: str, *, last: Stamp | None = None, common: Stamp | None = None) -> None:
         self.mac = mac
-        self._last_wall = last.wall_ms if last else 0
-        self._last_tick = last.tick if last else 0
-
-    @property
-    def last(self) -> Stamp:
+        self.last = last or Stamp(0, 0, mac)
         """The latest moment known. Keep it, and pass it back after a restart."""
-
-        return Stamp(self._last_wall, self._last_tick, self.mac)
+        self.common = common or Stamp(0, 0, mac)
+        """The latest moment in what everybody can read."""
 
     def stamp(self, wall_ms: int) -> Stamp:
         """Return a stamp later than every stamp made or seen so far."""
 
-        if wall_ms > self._last_wall:
-            self._last_wall, self._last_tick = wall_ms, 0
-        else:
-            self._advance()
+        wall, tick = self.last.wall_ms, self.last.tick + 1
+        if wall_ms > wall:
+            wall, tick = wall_ms, 0
+        elif tick == _MAX_TICK:
+            wall, tick = wall + 1, 0
+        self.last = Stamp(wall, tick, self.mac)
         return self.last
 
-    def witness(self, stamp: Stamp, wall_ms: int) -> None:
-        """Learn from another Mac's stamp, so that ours come after it."""
+    def witness(self, stamp: Stamp) -> None:
+        """Learn from a stamp everybody can see, so that ours come after it."""
 
-        if stamp.wall_ms > wall_ms + MAX_AHEAD_MS:
-            raise ClockTooFarAhead(stamp, wall_ms)
-        if (stamp.wall_ms, stamp.tick) > (self._last_wall, self._last_tick):
-            self._last_wall, self._last_tick = stamp.wall_ms, stamp.tick
+        seen = Stamp(stamp.wall_ms, stamp.tick, self.mac)
+        self.common = max(self.common, seen)
+        self.last = max(self.last, seen)
 
-    def _advance(self) -> None:
-        self._last_tick += 1
-        if self._last_tick >= _MAX_TICK:
-            self._last_wall, self._last_tick = self._last_wall + 1, 0
+    def next_to_all(self) -> Stamp:
+        """Just after everything that everybody can read, whatever time it is here."""
+
+        return Stamp(self.common.wall_ms, self.common.tick + 1, self.mac)
+
+    def turn_back(self, to: Stamp) -> None:
+        """Take back all stamps later than ``to``. Nobody else has seen them."""
+
+        self.last = max(to, self.common)
+
+
+class Daytime:
+    """What time of day it is, by this Mac's clock and by the relay's.
+
+    Either may be wrong, and from here nobody can tell which. So whatever cannot
+    be taken back waits until both agree that it is time: a pause ends, or old
+    days are thrown away, by whichever clock is behind. And while they are far
+    apart nothing is said to the other Macs, because what a Mac says is full of
+    times of day.
+    """
+
+    __slots__ = ("_asked", "_range")
+
+    def __init__(self) -> None:
+        self._asked = 0
+        self._range: tuple[int, int] | None = None
+        """The relay's time less this Mac's steady time: at least, and at most."""
+
+    def ask(self, now: Instant) -> None:
+        """This Mac asks to be let in. The relay's greeting will say what time it is."""
+
+        self._asked = now.steady_ms
+
+    def answer(self, relay_ms: int, now: Instant) -> None:
+        """The greeting is here. Written after the question and before now.
+
+        Between the two may lie hours, if the lid was closed meanwhile.
+        """
+
+        self._range = relay_ms - now.steady_ms, relay_ms - self._asked
+
+    def apart(self, now: Instant) -> int:
+        """How far this Mac's clock is ahead, or behind if negative. Zero if they agree."""
+
+        if self._range is None:
+            return 0
+        least, most = (offset + now.steady_ms for offset in self._range)
+        # No clock keeps time exactly. In a month they may drift by three quarters of an hour.
+        allowed = MAX_APART_MS + (now.steady_ms - self._asked) // 1_000
+        if now.wall_ms > most + allowed:
+            return now.wall_ms - most
+        if now.wall_ms < least - allowed:
+            return now.wall_ms - least
+        return 0
+
+    def known(self) -> bool:
+        """Whether the relay's clock has been heard at all."""
+
+        return self._range is not None
+
+    def earliest(self, now: Instant) -> int:
+        """The time of day by whichever clock is behind."""
+
+        if self._range is None:
+            return now.wall_ms
+        return min(now.wall_ms, self._range[0] + now.steady_ms)
+
+    def latest(self, now: Instant) -> int:
+        """The time of day by whichever clock is ahead."""
+
+        if self._range is None:
+            return now.wall_ms
+        return max(now.wall_ms, self._range[1] + now.steady_ms)
+
+
+__all__ = ["MAX_APART_MS", "Daytime", "HybridClock", "Instant", "Stamp"]

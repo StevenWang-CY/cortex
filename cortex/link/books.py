@@ -1,33 +1,46 @@
 """This Mac's books: its own log and a copy of everybody else's, in step with the relay.
 
-:mod:`~cortex.link.chain` checks one entry. This keeps all of them, and knows
-what to do when this Mac and the relay do not have the same:
+:mod:`~cortex.link.chain` checks one entry. This keeps all of them, and decides
+when a change becomes an entry. Until then it waits here, counted in this Mac's
+own state but not yet part of any log. It becomes an entry when
 
-*   **The relay lacks the end of this Mac's log.** It is sent again.
-*   **This Mac lacks the end of its own log**, because it was restored from a
-    backup. It reads the missing part back before it writes anything.
-*   **Both have an entry in the same place, and they differ.** This Mac wrote
-    something after it was restored and before it knew. The relay's version
-    stands, and what was written here is written again behind it.
+*   this Mac is connected,
+*   it has read its own log to the end, for it may have gone back to a backup
+    and not remember what it wrote, and
+*   its clock and the relay's agree, because most changes are full of dates.
+    What the person asks for at once does not wait for that: a pause, a resume,
+    a withdrawal. Whatever bears a date that has not come is put right first.
+
+So two different entries never claim one place, and next year never appears in
+the middle of this one. Apart from that:
+
+*   **The relay lacks the end of this Mac's log.** It is sent again. If the
+    relay has another log under this Mac's name, nothing more is written.
 *   **Too much was tidied away to follow entry by entry.** This Mac starts over
     from a summary, and adds what the summary does not have from it.
+*   **Another Mac has read more than the relay hands over.** This one asks again,
+    and tells the person if the relay keeps something back.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Set
 from typing import Any
 
 from cortex.link import shared_json
 from cortex.link.chain import NO_ENTRY, Entry, Forked, News, OutOfTurn, Replica, Tip
 from cortex.link.envelope import Identity, Keyring
-from cortex.link.outcome import Changed, Instant, Outcome, Trouble
+from cortex.link.outcome import Changed, Outcome, Trouble
 from cortex.link.roster import Roster
 from cortex.link.shared import Shared
-from cortex.link.stamps import ClockTooFarAhead, Stamp
+from cortex.link.stamps import MAX_APART_MS, Daytime, HybridClock, Instant, Stamp
 
 SNAPSHOT_EVERY = 64
 CHECKPOINT_EVERY = 400
+FETCH_AGAIN_MS = 30_000
+GREET_AGAIN_MS = 10 * 60_000
+"""While the clocks disagree, ask the relay for the time this often. Perhaps it
+was the relay's clock, and somebody has set it."""
 KEEP_SENT = 256
 """How many of its own entries a Mac keeps after the relay has them, in case
 the relay loses its last few writes to a power cut."""
@@ -44,235 +57,322 @@ class Books:
         roster: Roster,
         kept: Mapping[str, Any],
         *,
+        daytime: Daytime,
         fell_behind: Callable[[Instant, Outcome], None],
     ) -> None:
         entries = [Entry.from_json(kept[key]) for key in sorted(kept) if key.startswith("entry/")]
         self.replica = _remember(space, identity, keyring, roster, kept, entries)
-        """What the logs add up to."""
-        self.online = False
-        self.confirmed = 0
+        """What the logs add up to, and what waits on top of them."""
+        self.confirmed = int(kept.get("confirmed", 0))
         """The last entry of its own that this Mac knows the relay to have."""
         self.checkpoint_every = CHECKPOINT_EVERY
         self.snapshot_every = SNAPSHOT_EVERY
+        self._daytime = daytime
         self._fell_behind = fell_behind
         self._log = {(entry.mac, entry.seq): entry for entry in entries}
         self._since_snapshot = 0
         self._covered = max((_covers(entry) for entry in self._log.values()), default=0)
-        self._waiting = [shared_json.from_json(raw) for raw in kept.get("waiting") or []]
-        for change in self._waiting:
+        self._waiting = {
+            int(key[8:]): shared_json.from_json(kept[key])
+            for key in sorted(kept) if key.startswith("waiting/")
+        }
+        for change in self._waiting.values():
             self.replica.state = self.replica.state.merge(change)
+        self._unread: dict[tuple[str, int], list[str]] = {}
+        """Parts of entries that only a newer Cortex can read, by the entry's place."""
+        self._read_what_was_unreadable(kept.get("unread") or [])
+        self._connected = False
+        self._greeted_at = 0
+        self._were_apart = False
+        self._estranged = False
+        """The relay's copy of this Mac's log is not the one it wrote."""
         self._catching_up_to = 0
-        self._read_again = False
         self._restarting: tuple[str, int] | None = None
-        self._refused_entry = False
+        self._question = 0
+        self._fetched_at = 0
+        self._expected: dict[str, int] = {}
+        """How far each log has to go in the answer, according to the other Macs."""
+        self._short: dict[str, int] = {}
+        """Logs that were too short in an answer although their author is here, and since when."""
+        self._told: set[tuple[str, str]] = set()
 
     @property
     def unsent(self) -> int:
         """How many of this Mac's own changes the relay does not have yet."""
 
         own = self.replica.tip(self.replica.mac).seq
-        return own - self.confirmed + len(self._waiting)
+        return max(0, own - self.confirmed) + len(self._waiting)
 
     # -- writing -----------------------------------------------------------
 
     def write(self, change: Shared, now: Instant, out: Outcome) -> None:
-        """Write a change into this Mac's log and pass it on."""
+        """Make a change on this Mac, and tell the others as soon as possible."""
 
         if not change:
             return
-        if self._catching_up_to:
-            # Writing now would claim a place in the log that is already taken.
-            self._waiting.append(change)
-            self.replica.state = self.replica.state.merge(change)
-            out.keep["waiting"] = [shared_json.to_json(change) for change in self._waiting]
+        if self._may_write() and not self._waiting and not self._daytime.apart(now):
+            self._append(change, self.replica.clock.stamp(now.wall_ms), out)
             return
-        self._append(self.replica.compose(change, now.wall_ms), out)
+        self.replica.state = self.replica.state.merge(change)
+        self._wait(max(self._waiting, default=0) + 1, change, out)
+        self.tell(now, out)
 
-    def _append(self, entry: Entry, out: Outcome) -> None:
-        news = self.replica.read_kept(entry)
+    def _may_write(self) -> bool:
+        return self._connected and not self._catching_up_to and not self._estranged
+
+    def _append(self, change: Shared, at: Stamp, out: Outcome) -> None:
+        try:
+            entry = self.replica.compose(change, at)
+        except ValueError:
+            # Too much for one entry. This Mac was out of touch for very long.
+            half, rest = change.halves()
+            if not rest:
+                raise
+            self._append(half, at, out)
+            self._append(rest, at, out)
+            return
+        self._add_own(entry, out)
+
+    def _add_own(self, entry: Entry, out: Outcome) -> None:
         self._take_in(entry, out)
-        self.replica.add(news)
-        out.keep["clock"] = self.replica.clock.last.to_json()
-        if self.online:
-            out.send.append({"op": "append", "entry": entry.to_json()})
+        self.replica.add(self.replica.read_kept(entry))
+        self._keep_clock(out)
+        out.send.append({"op": "append", "entry": entry.to_json()})
 
-    def _write_waiting(self, now: Instant, out: Outcome) -> None:
-        """Write down what was changed while this Mac was still catching up."""
+    def _wait(self, number: int, change: Shared, out: Outcome) -> None:
+        self._waiting[number] = change
+        out.keep[f"waiting/{number:010d}"] = shared_json.to_json(change)
 
-        waiting, self._waiting = self._waiting, []
-        if waiting:
-            out.keep["waiting"] = None
-        for change in waiting:
-            self._append(self.replica.compose(change, now.wall_ms), out)
+    def tell(self, now: Instant, out: Outcome) -> None:
+        """Write down what waits, all in one entry, as far as it may be told now."""
+
+        if not self._waiting or not self._may_write():
+            return
+        apart, clock, telling = self._daytime.apart(now), self.replica.clock, Shared()
+        if not apart:
+            self._put_dates_right(now, out)
+        for number, change in list(self._waiting.items()):
+            urgent, rest = change.urgent() if apart else (change, Shared())
+            if apart and not urgent:
+                continue
+            self._no_longer_waits(number, rest, out)
+            on_time = urgent.postponed(max(0, -apart))
+            self._replace(urgent, on_time)
+            telling = telling.merge(on_time)
+        if telling:
+            self._append(telling, clock.next_to_all() if apart else clock.stamp(now.wall_ms), out)
+
+    def _no_longer_waits(self, number: int, rest: Shared, out: Outcome) -> None:
+        del self._waiting[number]
+        out.keep[f"waiting/{number:010d}"] = None
+        if rest:
+            self._wait(number, rest, out)
+
+    def _put_dates_right(self, now: Instant, out: Outcome) -> None:
+        """Correct what was written while this Mac's clock was ahead.
+
+        Nobody else has seen it. What the person asked for begins now instead,
+        and what merely happened at some time nobody can name is left out.
+        """
+
+        clock = self.replica.clock
+        limit = max(self._daytime.latest(now), clock.common.wall_ms) + MAX_APART_MS
+        if all(change.latest_date() <= limit for change in self._waiting.values()):
+            return
+        right = [at for w in self._waiting.values() for at in w.stamps() if at.wall_ms <= limit]
+        clock.turn_back(max(right, default=clock.common))
+        for number, change in self._waiting.items():
+            self._waiting[number] = change.redated(
+                now.wall_ms, limit, lambda: clock.stamp(now.wall_ms)
+            )
+            self._replace(change, self._waiting[number])
+        self._keep_clock(out)
+
+    def _replace(self, change: Shared, better: Shared) -> None:
+        self.replica.state = self.replica.state.without(change).merge(better)
 
     # -- in step with the relay --------------------------------------------
 
     def came_up(self, tips: Mapping[str, Any], now: Instant, out: Outcome) -> None:
         """The relay says how far it has each log. Give what it lacks, ask for the rest."""
 
-        self.online = True
+        self._connected, self._greeted_at = True, now.steady_ms
+        self._were_apart = self._daytime.apart(now) != 0
         for mac, (seq, digest) in tips.items():
-            if mac != self.replica.mac and self.replica.differs(mac, seq, digest):
-                out.news.append(Trouble("relay differs", mac, "history"))
+            if self.replica.differs(mac, seq, digest):
+                self._say_once(Trouble("relay differs", mac, "history"), out)
+            elif seq:
+                self.replica.note(mac, Tip(seq, digest))
         self._compare(tips.get(self.replica.mac, [0, NO_ENTRY]), now, out)
-        if not self._catching_up_to:
-            self._write_waiting(now, out)
-        self._fetch(out)
+        self.tell(now, out)
+        self._fetch(now, out)
 
     def went_down(self) -> None:
-        self.online = False
+        self._connected = self._estranged = False
         self._restarting = None
-        self._refused_entry = self._read_again = False
+        self._short.clear()
+        self._told.clear()
 
-    def kept(self, seq: int) -> None:
-        """The relay has this Mac's log up to here."""
+    def should_greet_again(self, now: Instant) -> bool:
+        """Whether the clocks agree is settled at the greeting. Has that changed?"""
+
+        apart = self._daytime.apart(now) != 0
+        waited = now.steady_ms - self._greeted_at
+        return apart != self._were_apart or (apart and waited >= GREET_AGAIN_MS)
+
+    def kept(self, seq: int, out: Outcome) -> None:
+        """The relay has this Mac's log up to here, for everybody to read."""
 
         self.confirmed = max(self.confirmed, seq)
-
-    def refused(self, tip: Any, now: Instant, out: Outcome) -> None:
-        """An entry did not follow what the relay has."""
-
-        self._compare(tip, now, out)
-        if self._catching_up_to:
-            self._fetch(out)
-
-    def _fetch(self, out: Outcome) -> None:
-        out.send.append({"op": "fetch", "after": self.replica.have()})
+        out.keep["confirmed"] = self.confirmed
+        entry = self._log.get((self.replica.mac, seq))
+        if entry is not None:
+            self.replica.clock.witness(entry.at)
 
     def _compare(self, theirs: Any, now: Instant, out: Outcome) -> None:
         """Compare the relay's copy of this Mac's log with the original."""
 
         seq, digest = theirs
         mac, own = self.replica.mac, self.replica.tip(self.replica.mac)
-        self.confirmed = min(seq, own.seq)
         if seq > own.seq:
-            self._catch_up(seq, now, out)
+            # This Mac remembers less than it did. Read before writing anything.
+            self._catching_up_to = seq
+            self._fell_behind(now, out)
             return
-        known = own.digest if seq == own.seq else self._digest_at(seq)
-        if known is not None and known != digest:
-            self._read_own_log_again(seq, now, out)
+        missing = [self._log.get((mac, n)) for n in range(seq + 1, own.seq + 1)]
+        if None in missing or self.replica.differs(mac, seq, digest):
+            self._estranged = True
+            self._say_once(Trouble("relay differs", mac, "history"), out)
             return
-        for missing in range(seq + 1, own.seq + 1):
-            entry = self._log.get((mac, missing))
-            if entry is not None:
-                out.send.append({"op": "append", "entry": entry.to_json()})
+        self.confirmed = seq
+        out.keep["confirmed"] = seq
+        out.send += [{"op": "append", "entry": entry.to_json()} for entry in missing if entry]
 
-    def _digest_at(self, seq: int) -> str | None:
-        if seq == 0:
-            return NO_ENTRY
-        entry = self._log.get((self.replica.mac, seq))
-        if entry is not None:
-            return entry.digest
-        following = self._log.get((self.replica.mac, seq + 1))
-        return following.previous if following is not None else None
-
-    def _catch_up(self, seq: int, now: Instant, out: Outcome) -> None:
-        """This Mac remembers less than it did. Read before writing anything."""
-
-        self._catching_up_to = seq
-        self._fell_behind(now, out)
-
-    def _read_own_log_again(self, seq: int, now: Instant, out: Outcome) -> None:
-        """Give up this Mac's version of its log for the relay's.
-
-        Nothing written here is lost: it is written again behind the relay's
-        version, and since changes merge, writing one twice does no harm. This
-        helps once. If the relay's version differs from what the others have
-        seen as well, it is the relay that forgot something.
-        """
-
-        self._read_again = True
-        mac, again = self.replica.mac, Shared()
-        for entry in [entry for (author, _), entry in self._log.items() if author == mac]:
-            again = again.merge(self.replica.read_kept(entry).change)
-            del self._log[mac, entry.seq]
-            out.keep[_key(mac, entry.seq)] = None
-        if again:
-            self._waiting.append(again)
-            out.keep["waiting"] = [shared_json.to_json(change) for change in self._waiting]
-        self.replica.tips[mac] = Tip()
-        self.replica.places.pop(mac, None)
-        self.confirmed = 0
-        out.keep["snapshot"] = self._snapshot()
-        self._catch_up(seq, now, out)
+    def _fetch(self, now: Instant, out: Outcome) -> None:
+        self._question += 1
+        self._fetched_at = now.steady_ms
+        self._expected = self.replica.lacks()
+        out.send.append({"op": "fetch", "after": self.replica.have(), "n": self._question})
 
     # -- reading -----------------------------------------------------------
 
-    def read(self, message: Mapping[str, Any], now: Instant, out: Outcome) -> None:
-        """Take in a page of entries."""
+    def read(self, message: Mapping[str, Any], here: Set[str], now: Instant, out: Outcome) -> None:
+        """Take in a page of entries. ``here`` are the Macs that are connected."""
 
         starting_over = self._restarting is not None
         for raw in message["entries"]:
+            restarting = self._restarting is not None
             try:
                 entry = Entry.from_json(raw)
-                news = (
-                    self.replica.read(entry, now.wall_ms)
-                    if self._restarting is None
-                    else self._restart(entry, now)
-                )
+                news = self._restart(entry) if restarting else self.replica.read(entry)
             except OutOfTurn:
-                self._refused_entry = True
-                continue
-            except ClockTooFarAhead as error:
-                out.news.append(Trouble("clock is wrong", raw["mac"], str(error.ahead_ms)))
                 continue
             except Forked as error:
-                if error.mac == self.replica.mac and not self._read_again:
-                    self._read_own_log_again(max(error.seq, self._catching_up_to), now, out)
-                    self._fetch(out)
-                    return
-                out.news.append(Trouble("relay differs", error.mac, "history"))
+                self._say_once(Trouble("relay differs", error.mac, "history"), out)
                 continue
             except ValueError as error:
                 author = raw.get("mac") if isinstance(raw, dict) else None
                 out.news.append(Trouble("broken entry", str(author), str(error)[:200]))
                 continue
             if news is not None:
-                self._add(news, now, out)
+                self._add(news, now, out, starts_here=restarting)
         if message["more"] or (starting_over and self._restarting is None):
             # There is another page, or there is what came after the summary.
-            self._fetch(out)
+            self._fetch(now, out)
+        elif message["n"] == self._question and self._restarting is None:
+            self._judge(here, now, out)
         own = self.replica.tip(self.replica.mac).seq
         if self._catching_up_to and own >= self._catching_up_to:
             self._catching_up_to = 0
-            self._write_waiting(now, out)
+            self.tell(now, out)
 
-    def _add(self, news: News, now: Instant, out: Outcome) -> None:
-        entry, own = news.entry, self.replica.mac
+    def _judge(self, here: Set[str], now: Instant, out: Outcome) -> None:
+        """The relay has handed over all it has. Did another Mac read more than that?
+
+        Perhaps the relay lost it in a power cut. Its author hands it in again
+        as soon as it connects. So what is still missing a while after that is
+        being kept back.
+        """
+
+        self._short = {
+            mac: self._short.get(mac, now.steady_ms)
+            for mac, seq in self._expected.items()
+            if mac in here and self.replica.tip(mac).seq < seq
+        }
+        for mac, since in self._short.items():
+            if now.steady_ms - since >= FETCH_AGAIN_MS:
+                self._say_once(Trouble("kept back", mac), out)
+
+    def _say_once(self, trouble: Trouble, out: Outcome) -> None:
+        """Once per connection is enough for something only a person can put right."""
+
+        if (trouble.what, trouble.mac) not in self._told:
+            self._told.add((trouble.what, trouble.mac))
+            out.news.append(trouble)
+
+    def _add(self, news: News, now: Instant, out: Outcome, *, starts_here: bool) -> None:
+        entry, counts = news.entry, news.entry.covers is None or starts_here
         self._take_in(entry, out)
-        self.replica.add(news)
-        self._keep_progress(now, out)
-        if news.newer:
-            out.news.append(Trouble("needs update", own, ", ".join(sorted(news.newer))))
+        self.replica.add(news, starts_here=starts_here)
+        if entry.mac == self.replica.mac:
+            # It came from the relay, so the relay has it. And if it waits here
+            # as well, that is because this Mac went back to a backup.
+            self.kept(entry.seq, out)
+            self._told_already(news.change, out)
+        if counts and news.newer:
+            self._unread[entry.mac, entry.seq] = sorted(news.newer)
+            self._keep_unread(out)
+            self._say_once(Trouble("needs update", entry.mac, ", ".join(sorted(news.newer))), out)
         if entry.covers is not None:
             # The relay may drop what this one contains once all have it.
             out.send.append({"op": "read", "upto": self.replica.have()})
-        if entry.mac == own:
-            # It came from the relay, so the relay has it.
-            self.kept(entry.seq)
-        else:
+        if counts:
             out.news.append(Changed(entry.mac, news.change))
+        self._keep_progress(now, out)
+
+    def _told_already(self, change: Shared, out: Outcome) -> None:
+        for number, waiting in list(self._waiting.items()):
+            rest = waiting.without(change)
+            if rest != waiting:
+                self._no_longer_waits(number, rest, out)
+
+    def _read_what_was_unreadable(self, places: Iterable[Any]) -> None:
+        """Perhaps Cortex was updated since, and knows these parts now.
+
+        Only these parts. The rest of such an entry was read when it came, and
+        some of it may have been removed and forgotten since.
+        """
+
+        for mac, seq, parts in places:
+            entry = self._log.get((mac, seq))
+            if entry is None:
+                continue
+            news = self.replica.read_kept(entry, only=parts)
+            self.replica.state = self.replica.state.merge(news.change)
+            if news.newer:
+                self._unread[mac, seq] = sorted(news.newer)
 
     def start_over(self, by: str, seq: int) -> None:
         """Too much was tidied away to follow entry by entry. A summary comes next."""
 
         self._restarting = (by, seq)
 
-    def _restart(self, entry: Entry, now: Instant) -> News | None:
+    def _restart(self, entry: Entry) -> News | None:
         if (entry.mac, entry.seq) != self._restarting:
             return None
-        news, own = self.replica.restart_from(entry, now.wall_ms), self.replica.mac
+        news, own = self.replica.restart_from(entry), self.replica.mac
         mine, theirs = self.replica.tip(own), news.seen.get(own, Tip())
-        unread = [
+        under_way = [
             self.replica.read_kept(entry).change
             for (mac, seq), entry in sorted(self._log.items())
-            if mac == own and seq > theirs.seq
+            if mac == own and seq > theirs.seq and entry.covers is None
         ]
         self._restarting = None
-        self.kept(theirs.seq)
+        self._unread.clear()
+        self.confirmed = max(self.confirmed, theirs.seq)
         self.replica.tips = {**news.seen, own: mine if mine.seq > theirs.seq else theirs}
         self.replica.state = Shared()
-        for change in [*unread, *self._waiting]:
+        for change in [*under_way, *self._waiting.values()]:
             self.replica.state = self.replica.state.merge(change)
         self._since_snapshot = self.snapshot_every
         return news
@@ -281,27 +381,38 @@ class Books:
 
     def _take_in(self, entry: Entry, out: Outcome) -> None:
         self._log[entry.mac, entry.seq] = entry
-        out.keep[_key(entry.mac, entry.seq)] = entry.to_json()
+        out.keep[_key(entry)] = entry.to_json()
         self._since_snapshot += 1
         self._covered = max(self._covered, _covers(entry))
 
     def _keep_progress(self, now: Instant, out: Outcome) -> None:
         """Write down how far the logs were read, and now and then the sum of it."""
 
-        out.keep["clock"] = self.replica.clock.last.to_json()
+        self._keep_clock(out)
         if self._since_snapshot < self.snapshot_every:
             return
         self._since_snapshot = 0
-        self.replica.state = self.replica.state.prune(now.wall_ms)
-        out.keep["snapshot"] = self._snapshot()
-        for mac, seq in list(self._log):
-            needed = mac == self.replica.mac and seq > self.confirmed - KEEP_SENT
+        self._prune(now)
+        self._keep_snapshot(out)
+        for (mac, seq), entry in list(self._log.items()):
+            unsure = mac == self.replica.mac and seq > self.confirmed - KEEP_SENT
+            needed = unsure or (mac, seq) in self._unread
             if not needed and seq <= self.replica.tip(mac).seq:
                 del self._log[mac, seq]
-                out.keep[_key(mac, seq)] = None
+                out.keep[_key(entry)] = None
 
-    def _snapshot(self) -> dict[str, Any]:
-        return {
+    def _prune(self, now: Instant) -> None:
+        """Throw away what is old, but only by two clocks, and with nothing outstanding.
+
+        One wrong minute on this Mac could otherwise cost it all its past.
+        """
+
+        if self._daytime.known() and not self.replica.lacks():
+            self.replica.state = self.replica.state.prune(self._daytime.earliest(now))
+
+    def _keep_snapshot(self, out: Outcome) -> None:
+        self._keep_unread(out)
+        out.keep["snapshot"] = {
             "tips": {mac: [tip.seq, tip.digest] for mac, tip in self.replica.tips.items()},
             "places": {
                 mac: [[seq, digest] for seq, digest in known.items()]
@@ -310,28 +421,44 @@ class Books:
             "state": shared_json.to_json(self.replica.state),
         }
 
+    def _keep_unread(self, out: Outcome) -> None:
+        out.keep["unread"] = [[mac, n, parts] for (mac, n), parts in self._unread.items()] or None
+
+    def _keep_clock(self, out: Outcome) -> None:
+        clock = self.replica.clock
+        out.keep["clock"] = [clock.last.to_json(), clock.common.to_json()]
+
     def look_after(self, *, my_turn: bool, now: Instant, out: Outcome) -> None:
-        """Ask again for what did not fit, and now and then sum everything up.
+        """Ask again for what is missing, and now and then sum everything up.
 
         A summary lets the relay drop what it contains. One of the connected
         Macs writes it for all. Should two think it is their turn, there are
-        two, which is wasteful but not wrong.
+        two, which is wasteful but not wrong. A Mac that could not read all of
+        it writes none, because the rest would go with the entries it replaces.
         """
 
-        if self._refused_entry:
-            self._refused_entry = False
-            self._fetch(out)
+        lacks = self.replica.lacks()
+        if lacks and now.steady_ms - self._fetched_at >= FETCH_AGAIN_MS:
+            self._fetch(now, out)
         total = sum(self.replica.have().values())
-        if self._catching_up_to or not my_turn or total - self._covered < self.checkpoint_every:
+        if (
+            not my_turn
+            or not self._may_write()
+            or self._were_apart
+            or self._waiting
+            or lacks
+            or self._unread
+            or total - self._covered < self.checkpoint_every
+        ):
             return
-        self.replica.state = self.replica.state.prune(now.wall_ms)
+        self._prune(now)
         try:
-            entry = self.replica.checkpoint(now.wall_ms)
+            entry = self.replica.checkpoint(self.replica.clock.stamp(now.wall_ms))
         except ValueError:
             # More than fits into one entry. The logs simply stay long.
             self._covered = total
             return
-        self._append(entry, out)
+        self._add_own(entry, out)
         self._since_snapshot = self.snapshot_every
         self._keep_progress(now, out)
 
@@ -347,13 +474,13 @@ def _remember(
     """Build the replica again from what was kept: a snapshot, and what followed it."""
 
     snapshot = kept.get("snapshot") or {"tips": {}, "places": {}, "state": {}}
-    clock = kept.get("clock")
+    last, common = (Stamp.from_json(at) for at in kept.get("clock") or [[0, 0, identity.mac]] * 2)
     replica = Replica(
         space, identity, keyring, roster.known, ended=roster.ended,
         state=shared_json.from_json(snapshot["state"]),
         tips={mac: Tip(int(seq), str(digest)) for mac, (seq, digest) in snapshot["tips"].items()},
         places={mac: dict(known) for mac, known in snapshot["places"].items()},
-        last=None if clock is None else Stamp.from_json(clock),
+        clock=HybridClock(identity.mac, last=last, common=common),
     )
     for entry in entries:
         if entry.seq > replica.tip(entry.mac).seq:
@@ -361,8 +488,8 @@ def _remember(
     return replica
 
 
-def _key(mac: str, seq: int) -> str:
-    return f"entry/{mac}/{seq:010d}"
+def _key(entry: Entry) -> str:
+    return f"entry/{entry.mac}/{entry.seq:010d}"
 
 
 def _covers(entry: Entry) -> int:

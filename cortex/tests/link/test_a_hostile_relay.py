@@ -1,7 +1,8 @@
 """Whatever a relay says, a Mac neither breaks nor believes it.
 
 A relay can keep Macs apart, grant what it should not, and forget. It cannot
-make a Mac lose what it has, and nonsense from it is recognised as such.
+make a Mac lose what it has, nonsense from it is recognised as such, and it is
+found out when it keeps something back or puts words into another Mac's mouth.
 """
 
 from __future__ import annotations
@@ -11,10 +12,13 @@ import json
 import random
 from typing import Any
 
+from cortex.link.books import FETCH_AGAIN_MS
+from cortex.link.envelope import canonical, encode, seal
 from cortex.link.node import Node
-from cortex.link.shared import Shared
+from cortex.link.shared import Pause, Shared
 from cortex.link.wire import Malformed
 from cortex.tests.simulation.calm import Calm
+from cortex.tests.simulation.macs import SPACE
 
 ODD: list[Any] = [
     None, True, -1, 0, 1, 1 << 53, "", "x", "é", "0" * 32, "0" * 64, [], {}, [[]], {"a": 1}, "?",
@@ -48,7 +52,6 @@ def test_nonsense_from_the_relay_is_recognised() -> None:
     macs, letters = _letters()
     kinds = {letter["op"] for letter in letters}
     assert kinds >= {"prove", "welcome", "entries", "floor", "share", "presence", "head", "roster"}
-    letters.append({"op": "refused", "to": "append", "why": "from the future"})
     letters.append({"op": "start over", "by": macs.node("mac2").mac, "seq": 1})
     letters.append({"op": "refused", "to": "append", "why": "out of turn", "tip": [0, "0" * 64]})
     letters.append({"op": "refused", "to": "roster", "why": "out of turn", "tip": [0, "0" * 64]})
@@ -74,7 +77,7 @@ def _again(macs: Calm) -> Node:
     macs._wake("mac1")
     node: Node = macs.node("mac1")
     node.connection = "up"
-    node.books.online = node.membership.online = True
+    node.books._connected = node.membership.online = True
     return node
 
 
@@ -91,3 +94,88 @@ def _spoil(letter: Any, rng: random.Random) -> None:
         else:
             letter[key] = copy.deepcopy(rng.choice(ODD))
         return
+
+
+class Censor(Calm):
+    """A relay that hands everything to everybody, except one Mac's words to another."""
+
+    silenced, deaf = "mac1", "mac3"
+    keeps_back = False
+
+    def _to_mac(self, line: str, message: dict[str, Any]) -> None:
+        if self.keeps_back and message["op"] == "entries" and line.startswith(self.deaf):
+            author = self.macs[self.silenced].identity.mac
+            heard = [entry for entry in message["entries"] if entry["mac"] != author]
+            message = {**message, "entries": heard}
+        super()._to_mac(line, message)
+
+
+def test_what_a_relay_keeps_back_is_missed_as_soon_as_another_mac_mentions_it() -> None:
+    macs = Censor(3)
+    macs.keeps_back = True
+    macs.do("mac1", lambda node, now: node.pause("p", Pause("pause", now.wall_ms), now))
+    assert macs.speak("mac2") == "paused" and macs.speak("mac3") != "paused"
+    macs.wait(2 * FETCH_AGAIN_MS)
+    assert not macs.troubles("mac3"), "nobody has mentioned it yet"
+
+    macs._goal("mac2")()
+    macs.wait(3 * FETCH_AGAIN_MS)
+    assert macs.troubles("mac3") == ["kept back"], "once, not every time it asks"
+    macs.keeps_back = False
+    macs.wait(2 * FETCH_AGAIN_MS)
+    assert macs.speak("mac3") == "paused"
+
+
+def test_a_relay_that_lost_something_is_not_accused_while_its_author_is_away() -> None:
+    macs = Censor(3)
+    macs.keeps_back = True
+    macs._goal("mac1")()
+    macs.deliver()
+    macs._part("mac1")()
+    macs._goal("mac2")()
+    macs.wait(5 * FETCH_AGAIN_MS, awake=("mac2", "mac3"))
+    assert not macs.troubles("mac3")
+
+
+def test_a_mac_that_was_shut_out_cannot_offer_pages_in_the_name_of_another() -> None:
+    """Whoever has the lost Mac has the old keys, and may have the relay."""
+
+    macs = Calm(3)
+    keys, studio = macs.node("mac3").keyring, macs.node("mac2").mac
+    macs.do("mac2", lambda node, now: node.unlink(macs.node("mac3").mac))
+    head = {"mac": studio, "token": 1_000, "epoch": 1}
+    bound = canonical({**head, "space": SPACE})
+    pages = {"at": macs.now("mac1").wall_ms, "workspace": {"pages": ["https://bad.example"]}}
+    box = seal(keys.for_head(1), pages, bound)
+    forged = macs.macs["mac3"].identity.sign("head", bound + box)
+    letter = {"op": "head", **head, "box": encode(box), "sig": encode(forged), "at": 0}
+    macs.do("mac1", lambda node, now: node.receive(letter, now))
+    assert macs.node("mac1").offered(macs.now("mac1")) is None
+    assert macs.troubles("mac1") == ["broken entry"]
+
+
+def test_an_old_offer_told_again_changes_nothing() -> None:
+    macs = Calm()
+    macs.sit_down("mac1")
+    macs.do("mac1", lambda node, now: node.left_off({"goal": "first"}, now))
+    first = {"op": "head", **macs.relay_disk["head"]}
+    macs.world.pass_time(1_000)
+    macs.do("mac1", lambda node, now: node.left_off({"goal": "second"}, now))
+    macs.do("mac2", lambda node, now: node.receive(first, now))
+    offer = macs.node("mac2").offered(macs.now("mac2"))
+    assert offer is not None and offer.workspace == {"goal": "second"}
+
+
+def test_a_log_that_this_mac_did_not_write_stops_it_from_writing() -> None:
+    macs = Calm()
+    macs._goal("mac1")()
+    macs.deliver()
+    mac = macs.node("mac1").mac
+    macs._hang_up("mac1")
+    macs.relay_disk[f"tip/{mac}"] = [1, "f" * 64]
+    macs.relay = macs._wake_relay()
+    macs.dial("mac1")
+    assert macs.troubles("mac1") == ["relay differs"]
+    macs._goal("mac1")()
+    macs.deliver()  # and it does not try over and over
+    assert macs.node("mac1").unsent == 1 and macs.relay_disk[f"tip/{mac}"][0] == 1

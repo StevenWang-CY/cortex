@@ -29,7 +29,7 @@ or, translated, by a Cloudflare Durable Object.
 
 | Module | What it decides |
 | --- | --- |
-| `stamps` | what came after what, although no two clocks agree |
+| `stamps` | what came after what, although no two clocks agree; and what time of day it is, by two of them |
 | `shared` | what the Macs agree on, as state that merges in any order |
 | `envelope`, `chain` | who wrote an entry, that nobody changed it, and that none is missing |
 | `roster` | who belongs, as a chain of statements signed by those who belong |
@@ -37,7 +37,7 @@ or, translated, by a Cloudflare Durable Object.
 | `meeting` | how a new Mac is let in |
 | `floor` | whether this Mac may speak now, without asking anybody |
 | `purse` | how much of a limit this Mac may still use, even out of touch |
-| `books` | what to do when this Mac and the relay do not have the same entries |
+| `books` | when a change becomes an entry, and what to do when this Mac and the relay do not have the same ones |
 | `membership` | what this Mac wants said about who belongs, and when to say it again |
 | `node` | all of the above for one Mac |
 
@@ -53,21 +53,21 @@ beyond it is promised.
   still meanwhile; time does not.
 - Connections break and take with them what was on its way.
 - The relay restarts, or forgets itself between two messages.
-- Clocks are up to five minutes wrong and run up to 2 % too fast or slow. A Mac
-  whose clock is further off takes no part until it is right. The relay's own clock
-  may be hours wrong after it was started again.
+- Any clock is wrong, the relay's too, by minutes or by a year, and is set right
+  again. The clock that counts sleep runs up to 2 % too fast or slow.
 - A Mac is restored from a backup. It then remembers less than it did.
 - Somebody unlinks a Mac that is offline.
+- One Mac runs a newer Cortex than the other.
 - The relay is curious and careless: it reads what it can, and may delay, repeat
-  or drop. If it changes or invents an entry, or shows two Macs two histories,
-  they notice.
+  or drop. If it changes or invents an entry, shows two Macs two histories, or
+  keeps something from one that another has mentioned, they notice.
 
 **Must not happen**
 
 - A Mac's Keychain or a paired Mac in hostile hands. Unlinking gives the others a
   new key; what the lost Mac had read it has read.
-- The wall clock of a Mac set back while it is switched off. Limits then count as
-  used up, which is too strict but never too generous.
+- The wall clock of a Mac set while it is switched off. Set back, limits count as
+  used up, which is too strict. Set forward, they count as free.
 - Two relays for one link at the same time.
 
 ## What we promise
@@ -79,7 +79,9 @@ Each promise has a name in the simulator, which checks it after every step.
 | **One voice at a time.** Never do two Macs both hold the right to speak. | A lease of 90 s, counted by its holder from when the request was *sent*, on a clock that counts sleep, minus 2 %. The relay counts from when it *answered*, which is later. | `time.monotonic()`, which stops with the lid; counting from the answer's arrival; accepting an answer from before stepping back |
 | **The limit holds.** Interruptions in any hour and money in any day, over all Macs, stay within the limit. | The relay hands out shares that never add up to more than the whole. A Mac holds what it used and one step more, so one that vanishes takes only that step with it. Used shares count until they leave the window. | freeing a share when it is given back; raising it before the answer; speaking before writing it down |
 | **No old news.** Where you left off never jumps back. | Only the holder of the current floor may write it, and shows its token. | a Mac that slept through its lease and writes on |
-| **A pause nobody lifted stands.** | Lifting names the pauses it has seen. One made elsewhere at the same moment is not among them. | last writer wins; a version number per Mac |
+| **A pause nobody lifted stands**, and one that was lifted stays lifted. | Lifting names the pauses it has seen. One made elsewhere at the same moment is not among them. | last writer wins; a version number per Mac; a summary by somebody who has not heard of the resume |
+| **A withdrawal counts everywhere.** | It has a name. A permission knows which withdrawals came before it, and is void if there is another. | comparing times, when one of the clocks is slow |
+| **Forgotten is forgotten.** | What the person wants forgotten is erased as soon as a Mac hears of it, and is not taken in again. | hiding it; the note that hides it is dropped after a month |
 | **Everyone agrees** once connected, and **everything arrives**. | Logs are read to the end; merging is commutative, associative and idempotent. | |
 | **The floor follows the person.** | The Mac just touched asks, and the relay asks the other to step back. | a new process that ignores what the last one was given |
 | **Gone means gone.** A Mac that was unlinked reads nothing new, and nothing counts that appears in its name afterwards. | The statement that removes it is signed, hands a new key to those who stay, and names the last entry of its log. | dropping its log with it: what it wrote while it belonged still counts |
@@ -90,6 +92,38 @@ Two exceptions are known, both about the limits. A Mac restored from a backup
 share it held at that time once more. Connected, it notices, and counts everything
 as used. And a relay restored from an old copy has forgotten the shares it gave out
 since; it learns of them as each Mac asks again.
+
+## When a change becomes an entry
+
+A change counts on this Mac at once. It becomes an entry in this Mac's log, for the
+others to read, when three things are true. Until then it waits, and everything that
+waited goes out as one entry.
+
+**It is connected.** Nothing is written into the log for later. An hour without the
+relay is one letter afterwards, and the relay does not learn how much was done.
+
+**It has read its own log to the end.** A Mac that went back to a backup does not
+remember what it wrote. If it wrote first and read later, two different entries
+would claim one place, and somebody would have to give way.
+
+**Its clock and the relay's agree.** The greeting says what time the relay thinks it
+is. If that is more than five minutes from here, one of the two is wrong, and nobody
+can tell which. Changes are full of dates, so they wait. What the person asks for at
+once does not: a pause, a resume, a withdrawal, forgetting, a goodbye. The Mac also
+goes on listening, and has its floor and its shares, which are counted on a clock
+that nobody can set. Once the clocks agree, whatever was written under a date that
+has not come is put right before anybody sees it.
+
+The same doubt decides what cannot be taken back. A pause ends, and old days are
+thrown away, only when *both* clocks say so. A pause never lasts longer than it was
+meant to, counted from when a Mac heard of it.
+
+## Two versions of Cortex
+
+A shared part never changes its form; what is new gets a part of its own. An older
+Mac keeps entries with parts it does not know, reads them after its update, and
+writes no summaries until then, because the relay would drop the entries that a
+summary replaces.
 
 ## Two of them, drawn
 
@@ -169,18 +203,20 @@ other Mac shows what is offered, and only a press there does it.
 | A Mac was away for more than a month | It starts again from a summary the others wrote, and adds what it did meanwhile. |
 | A Mac was lost or sold | Unlink it on any other. It gets nothing new. What it had read it has read. |
 | A Mac was copied by Migration Assistant | It notices that it is a copy and asks to be linked under its own name. |
-| A clock is wrong | That Mac says so, and takes no part until it is right. Nothing it wrote under a wrong date reaches the others. |
+| A clock is wrong | The Mac says that it and the relay disagree about the time, and by how much. Pauses still reach everybody. The rest waits until the clock is right. |
+| The relay keeps something back | The Mac that misses it says so, once another Mac has mentioned it. |
+| One Mac has an older Cortex | It says which Mac has a newer one. Nothing is lost; it reads the rest after its update. |
 
 ## How this is tested
 
 - **Simulation.** `Node` and `Relay` run unchanged through random hours: lids,
-  trains, crashes, wrong clocks, backups, somebody hopping between two desks, Macs
-  that come and Macs that go. A
-  run is a tape of choices, so it can be played again and shortened.
+  trains, crashes, clocks set to next year, backups, a month in which nobody comes
+  back, somebody hopping between two desks, Macs that come and Macs that go. A run is
+  a tape of choices, so it can be played again and shortened.
   `cortex/tests/simulation`.
-- **Planted mistakes.** Fifteen errors a careful person could make are put back into
-  the code, one at a time. Each has to be noticed. A simulation that finds nothing
-  when something is wrong says nothing when it finds nothing.
+- **Planted mistakes.** Twenty-six errors a careful person could make are put back
+  into the code, one at a time. Each has to be noticed. A simulation that finds
+  nothing when something is wrong says nothing when it finds nothing.
 - **Scenes.** The situations a person would describe, told step by step.
   `cortex/tests/link`.
 - **Hostile letters.** After every one of 1,500 spoiled messages the relay's memory

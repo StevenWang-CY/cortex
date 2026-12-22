@@ -10,22 +10,27 @@ Each part has the meaning its subject needs:
 
 *   **Pauses** are added and lifted by name. Lifting cancels only the pauses
     that Mac has seen, so a pause made elsewhere at the same moment stands.
-*   **Goals** and **limits** follow the latest writer, each one separately.
+*   **Goals**, **limits** and the names of **Macs** follow the latest writer,
+    each one separately. That a Mac has **left** is not part of its name, or
+    somebody who renames it at the same moment would call it back.
 *   **Sessions** are added once and never change. Forgetting one wins over
-    adding it, because forgetting is a request about privacy.
-*   **Revocations** only ever move forward. Permissions are not in here at all:
-    a permission never travels, a revocation always does.
+    adding it, because forgetting is a request about privacy, and what is
+    forgotten is erased here and now, not merely hidden.
+*   **Withdrawals** of consent have names, like pauses, and stay for good.
+    Permissions are not in here at all: a permission never travels, a
+    withdrawal always does.
 *   **Stretches** record when the person was at which Mac. A stretch only grows.
 *   **Marks** are the moments Cortex spoke. They say when, never why: a reason
     such as "strain" would give away a reading that must not leave its Mac.
-*   **Cleared** is a moment. Everything that happened before it is forgotten,
-    including what a Mac that is still offline has not told the others yet.
+*   **Cleared** is a moment, one for each Mac that asked. Everything that
+    happened before the latest of them is forgotten, including what a Mac that
+    is still offline has not told the others yet.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field, fields
+from collections.abc import Callable, Iterable, Mapping, Set
+from dataclasses import dataclass, field, fields, replace
 from types import MappingProxyType
 from typing import Any, Generic, TypeVar
 
@@ -38,17 +43,14 @@ T = TypeVar("T")
 HOUR_MS = 3_600_000
 DAY_MS = 24 * HOUR_MS
 HORIZON_MS = 30 * DAY_MS
-"""How long a removal is remembered.
-
-A Mac that has been away longer must not merge what it still holds, because
-the others may have forgotten what they removed. It starts again from theirs.
-"""
+"""How long a removal is remembered. See :meth:`Shared.prune`."""
 
 KEEP_MS = 92 * DAY_MS
 """How long days and sessions are kept: one season. It is the same on every
 Mac, because what one Mac dropped early the next merge would only bring back."""
 
 RECENT_GOALS = 50
+_KEPT_GOALS = 4 * RECENT_GOALS
 
 INTERRUPTIONS = "interruptions"
 """The limit on how often Cortex may speak in any hour."""
@@ -99,6 +101,12 @@ class Pause:
     def covers(self, now: int) -> bool:
         return self.until is None or now < self.until
 
+    def beginning(self, now: int) -> Pause:
+        """As long a pause, beginning at another time."""
+
+        until = None if self.until is None else now + max(0, self.until - self.since)
+        return replace(self, since=now, until=until)
+
 
 @dataclass(frozen=True, slots=True)
 class Quiet:
@@ -109,6 +117,16 @@ class Quiet:
     by: str
     since: int
 
+    @classmethod
+    def of(cls, pauses: Iterable[Pause]) -> Quiet | None:
+        pauses = list(pauses)
+        if not pauses:
+            return None
+        strictest = max(pauses, key=lambda p: (STRICTNESS.get(p.kind, 0), p.since, p.by))
+        ends = [pause.until for pause in pauses]
+        until = None if None in ends else max(end for end in ends if end is not None)
+        return cls(strictest.kind, until, strictest.by, strictest.since)
+
 
 @dataclass(frozen=True, slots=True)
 class MacInfo:
@@ -117,8 +135,6 @@ class MacInfo:
     name: str
     model: str = ""
     app: str = ""
-    left: bool = False
-    """It has said goodbye. Its name stays, for the days it was part of."""
 
 
 def _same(one: T, other: T) -> T:
@@ -131,7 +147,9 @@ def _same(one: T, other: T) -> T:
 
 
 def _same_session(one: Mapping[str, Any], other: Mapping[str, Any]) -> Mapping[str, Any]:
-    return one if one == other or repr(sorted(one.items())) >= repr(sorted(other.items())) else other
+    if one == other:
+        return one
+    return max(one, other, key=lambda session: (_ended(session), repr(sorted(session.items()))))
 
 
 def goal_key(title: str) -> str:
@@ -158,29 +176,61 @@ class Shared:
 
     Hours are counted from the epoch, so Macs in different time zones agree on
     them, and any of them can add the hours up into its own days."""
-    revoked: Mapping[str, Stamp] = field(default_factory=_empty)
+    revoked: Mapping[tuple[str, str], int] = field(default_factory=_empty)
+    """Withdrawals of consent: what for, under a name of its own, and when.
+
+    A permission is local and remembers the withdrawals it knew of. Should there
+    be another, it is void. No clock is involved, so a Mac whose clock is slow
+    cannot have its withdrawal overlooked."""
     limits: Mapping[str, Written[int | None]] = field(default_factory=_empty)
     """By name. ``None`` means there is no limit."""
     macs: Mapping[str, Written[MacInfo]] = field(default_factory=_empty)
-    cleared: int = 0
+    left: Mapping[str, int] = field(default_factory=_empty)
+    """Macs that said goodbye. Their names stay, for the days they were part of."""
+    cleared: Mapping[str, int] = field(default_factory=_empty)
 
     # -- merging -----------------------------------------------------------
 
     def merge(self, other: Shared) -> Shared:
+        forgotten = _merge(self.forgotten, other.forgotten, min)
+        cleared = _merge(self.cleared, other.cleared, max)
+        since = max(cleared.values(), default=0)
+        mine = self._erase(forgotten, since) if other.forgotten or other.cleared else self
+        theirs = other._erase(forgotten, since) if self.forgotten or self.cleared else other
         return Shared(
             pauses=_merge(self.pauses, other.pauses, _same),
             lifted=_merge(self.lifted, other.lifted, min),
-            goal=_join(self.goal, other.goal),
-            goals=_merge(self.goals, other.goals, Written.join),
-            sessions=_merge(self.sessions, other.sessions, _same_session),
-            forgotten=_merge(self.forgotten, other.forgotten, min),
-            stretches=_merge(self.stretches, other.stretches, max),
-            marks=_merge(self.marks, other.marks, max),
-            spent=_merge(self.spent, other.spent, max),
-            revoked=_merge(self.revoked, other.revoked, max),
+            goal=_join(mine.goal, theirs.goal),
+            goals=_merge(mine.goals, theirs.goals, Written.join),
+            sessions=_merge(mine.sessions, theirs.sessions, _same_session),
+            forgotten=forgotten,
+            stretches=_merge(mine.stretches, theirs.stretches, max),
+            marks=_merge(mine.marks, theirs.marks, max),
+            spent=_merge(mine.spent, theirs.spent, max),
+            revoked=_merge(self.revoked, other.revoked, min),
             limits=_merge(self.limits, other.limits, Written.join),
             macs=_merge(self.macs, other.macs, Written.join),
-            cleared=max(self.cleared, other.cleared),
+            left=_merge(self.left, other.left, min),
+            cleared=cleared,
+        )
+
+    def _erase(self, forgotten: Mapping[str, int], since: int) -> Shared:
+        """Without what the person wants forgotten.
+
+        What would only be hidden comes back as soon as the note about
+        forgetting it is dropped.
+        """
+
+        return replace(
+            self,
+            goal=self.goal if self.goal is None or self.goal.at.wall_ms >= since else None,
+            goals=_kept(self.goals, lambda _, written: written.at.wall_ms >= since),
+            sessions=_kept(
+                self.sessions, lambda name, s: name not in forgotten and _ended(s) >= since
+            ),
+            stretches=_kept(self.stretches, lambda _, end: end >= since),
+            marks=_kept(self.marks, lambda key, _: key[1] >= since),
+            spent=_kept(self.spent, lambda key, _: (key[1] + 1) * HOUR_MS > since),
         )
 
     def __bool__(self) -> bool:
@@ -188,45 +238,28 @@ class Shared:
 
     # -- reading -----------------------------------------------------------
 
-    def pauses_in_force(self, now: int) -> dict[str, Pause]:
-        return {
-            name: pause
-            for name, pause in self.pauses.items()
-            if name not in self.lifted and pause.covers(now)
-        }
+    def standing(self) -> dict[str, Pause]:
+        """The pauses that nobody lifted, whether or not their time is over."""
 
-    def quiet(self, now: int) -> Quiet | None:
-        """What the pauses in force add up to, or ``None``."""
+        return {name: pause for name, pause in self.pauses.items() if name not in self.lifted}
 
-        pauses = list(self.pauses_in_force(now).values())
-        if not pauses:
-            return None
-        strictest = max(pauses, key=lambda p: (STRICTNESS.get(p.kind, 0), p.since, p.by))
-        ends = [pause.until for pause in pauses]
-        until = None if None in ends else max(end for end in ends if end is not None)
-        return Quiet(strictest.kind, until, strictest.by, strictest.since)
+    def withdrawals(self, scope: str) -> Set[str]:
+        """What a permission for ``scope`` must have known of to be valid."""
+
+        return frozenset(name for about, name in self.revoked if about == scope)
 
     def recent_goals(self) -> list[str]:
         """Titles, the latest first."""
 
         kept = [
-            (written.at, written.value)
-            for written in self.goals.values()
-            if written.value is not None and written.at.wall_ms >= self.cleared
+            (written.at, written.value) for written in self.goals.values() if written.value is not None
         ]
         return [title for _, title in sorted(kept, reverse=True)[:RECENT_GOALS]]
-
-    def visible_sessions(self) -> dict[str, Mapping[str, Any]]:
-        return {
-            name: session
-            for name, session in self.sessions.items()
-            if name not in self.forgotten and _ended(session) >= self.cleared
-        }
 
     def spent_since(self, wall_ms: int) -> int:
         """What all Macs together spent since then, to the hour."""
 
-        first = max(wall_ms, self.cleared) // HOUR_MS
+        first = wall_ms // HOUR_MS
         return sum(micros for (_, hour), micros in self.spent.items() if hour >= first)
 
     # -- forgetting --------------------------------------------------------
@@ -234,37 +267,138 @@ class Shared:
     def prune(self, now: int) -> Shared:
         """Drop what nobody can need any more.
 
-        Depends only on times inside the state, so every Mac drops the same.
+        It depends only on times inside the state, so every Mac drops the same.
+        A note about a removal may go once whatever it is about has come and
+        gone. Whoever removed something had read it, so that is the case as soon
+        as this Mac has read all that anybody has read, and not before.
         """
 
-        horizon = now - HORIZON_MS
-        since = max(now - KEEP_MS, self.cleared)
+        horizon, since = now - HORIZON_MS, now - KEEP_MS
         ended = {
             name
             for name, pause in self.pauses.items()
             if (pause.until is not None and pause.until < horizon)
             or self.lifted.get(name, now) < horizon
         }
-        old = {name for name, session in self.sessions.items() if _ended(session) < since}
-        recent = {goal_key(title) for title in self.recent_goals()}
-        return Shared(
-            pauses=_without(self.pauses, ended),
+        latest = sorted(self.goals, key=lambda key: self.goals[key].at, reverse=True)[:_KEPT_GOALS]
+        return replace(
+            self,
+            pauses=_kept(self.pauses, lambda name, _: name not in ended),
             lifted=_kept(self.lifted, lambda name, at: at >= horizon and name not in ended),
-            goal=self.goal,
-            goals=_kept(
-                self.goals,
-                lambda key, w: key in recent or (w.value is None and w.at.wall_ms >= horizon),
-            ),
-            sessions=_without(self.sessions, old),
+            # Titles and removals alike. A title that arrives late and was removed
+            # is older than its removal, so it is dropped as well, on every Mac.
+            goals={key: self.goals[key] for key in latest},
+            sessions=_kept(self.sessions, lambda _, session: _ended(session) >= since),
             forgotten=_kept(self.forgotten, lambda _, at: at >= horizon),
             stretches=_kept(self.stretches, lambda _, end: end >= since),
             marks=_kept(self.marks, lambda key, _: key[1] >= since),
             spent=_kept(self.spent, lambda key, _: (key[1] + 1) * HOUR_MS > since),
-            revoked=self.revoked,
-            limits=self.limits,
-            macs=self.macs,
-            cleared=self.cleared,
         )
+
+    # -- before anybody else has seen it -----------------------------------
+
+    def without(self, change: Shared) -> Shared:
+        """Take back a change, wherever it still stands."""
+
+        def rest(part: str) -> Any:
+            mine, gone = getattr(self, part), getattr(change, part)
+            return _kept(mine, lambda key, value: key not in gone or gone[key] != value)
+
+        parts = {name: rest(name) for name in _MAPS}
+        return Shared(goal=None if self.goal == change.goal else self.goal, **parts)
+
+    def urgent(self) -> tuple[Shared, Shared]:
+        """What the person asked for just now and must not wait, and the rest.
+
+        None of it depends on what time it is, except for when a pause ends.
+        """
+
+        now = Shared(
+            pauses=self.pauses, lifted=self.lifted, forgotten=self.forgotten,
+            revoked=self.revoked, left=self.left,
+        )
+        return now, self.without(now)
+
+    def postponed(self, by: int) -> Shared:
+        """The same, with pauses that end later. This Mac's clock is behind by so much."""
+
+        later = {name: pause.beginning(pause.since + by) for name, pause in self.pauses.items()}
+        return replace(self, pauses=later)
+
+    def halves(self) -> tuple[Shared, Shared]:
+        """Two changes that together mean the same."""
+
+        def split(part: str, half: slice) -> Any:
+            return dict(list(getattr(self, part).items())[half])
+
+        def middle(part: str) -> int:
+            return (len(getattr(self, part)) + 1) // 2
+
+        first = {part: split(part, slice(None, middle(part))) for part in _MAPS}
+        second = {part: split(part, slice(middle(part), None)) for part in _MAPS}
+        return Shared(goal=self.goal, **first), Shared(**second)
+
+    def stamps(self) -> set[Stamp]:
+        registers: list[Written[Any] | None] = [
+            self.goal, *self.goals.values(), *self.limits.values(), *self.macs.values()
+        ]
+        return {written.at for written in registers if written is not None}
+
+    def latest_date(self) -> int:
+        """The latest time that something in here claims to have happened."""
+
+        return max(
+            [
+                0,
+                *(at.wall_ms for at in self.stamps()),
+                *(pause.since for pause in self.pauses.values()),
+                *(_ended(session) for session in self.sessions.values()),
+                *self.stretches.values(),
+                *(at for _, at in self.marks),
+                *(hour * HOUR_MS for _, hour in self.spent),
+                *self.lifted.values(), *self.forgotten.values(), *self.revoked.values(),
+                *self.left.values(), *self.cleared.values(),
+            ]
+        )
+
+    def redated(self, now: int, limit: int, stamp: Callable[[], Stamp]) -> Shared:
+        """Put right whatever bears a date after ``limit``, which has not come yet.
+
+        What the person asked for begins now, and a pause lasts as long as it was
+        meant to. When something else really happened nobody can say any more, so
+        it is left out.
+        """
+
+        again = {at: stamp() for at in sorted(self.stamps()) if at.wall_ms > limit}
+
+        def anew(written: Written[T]) -> Written[T]:
+            return Written(written.value, again.get(written.at, written.at))
+
+        def from_now(pause: Pause) -> Pause:
+            return pause.beginning(now) if pause.since > limit else pause
+
+        def by_now(at: int) -> int:
+            return now if at > limit else at
+
+        return Shared(
+            pauses={name: from_now(pause) for name, pause in self.pauses.items()},
+            lifted={name: by_now(at) for name, at in self.lifted.items()},
+            goal=None if self.goal is None else anew(self.goal),
+            goals={key: anew(title) for key, title in self.goals.items()},
+            sessions=_kept(self.sessions, lambda _, session: _ended(session) <= limit),
+            forgotten={name: by_now(at) for name, at in self.forgotten.items()},
+            stretches={k: by_now(end) for k, end in self.stretches.items() if k[1] <= limit},
+            marks=_kept(self.marks, lambda key, _: key[1] <= limit),
+            spent=_kept(self.spent, lambda key, _: key[1] * HOUR_MS <= limit),
+            revoked={key: by_now(at) for key, at in self.revoked.items()},
+            limits={name: anew(units) for name, units in self.limits.items()},
+            macs={mac: anew(info) for mac, info in self.macs.items()},
+            left={mac: by_now(at) for mac, at in self.left.items()},
+            cleared={mac: by_now(at) for mac, at in self.cleared.items()},
+        )
+
+
+_MAPS = tuple(part.name for part in fields(Shared) if part.name != "goal")
 
 
 def _ended(session: Mapping[str, Any]) -> int:
@@ -280,8 +414,3 @@ def _join(one: Written[T] | None, other: Written[T] | None) -> Written[T] | None
 
 def _kept(values: Mapping[K, V], keep: Callable[[K, V], Any]) -> Mapping[K, V]:
     return MappingProxyType({key: value for key, value in values.items() if keep(key, value)})
-
-
-def _without(values: Mapping[K, V], names: Iterable[K]) -> Mapping[K, V]:
-    gone = set(names)
-    return _kept(values, lambda key, _: key not in gone) if gone else values

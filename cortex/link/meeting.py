@@ -96,7 +96,7 @@ class Admission:
 
     space: str
     relay: str
-    door: str
+    door: str = field(repr=False)
     """The relay's own key, if it only lets in people it knows."""
     keyring: Keyring
     roster: list[dict[str, Any]]

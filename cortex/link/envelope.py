@@ -27,7 +27,7 @@ import os
 import secrets
 import zlib
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from cryptography.exceptions import InvalidSignature, InvalidTag
@@ -54,7 +54,9 @@ HANDED_BYTES = _KEY + _NONCE + _KEY + _TAG
 """The size of a shared key sealed for one Mac: a fresh public key, a nonce, the
 key itself and the tag that proves nobody touched it."""
 _SMALLEST_PAD = 256
-MAX_SEALED_BYTES = 512 * 1024
+_LARGEST_PAD = 512 * 1024
+MAX_SEALED_BYTES = _NONCE + _LARGEST_PAD + _TAG
+"""The largest seal there is. A relay takes this much, and not a byte more."""
 _MAX_OPENED_BYTES = 8 * 1024 * 1024
 
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ0123456789"
@@ -127,7 +129,7 @@ def seal(key: bytes, contents: Mapping[str, Any], bound_to: bytes) -> bytes:
     size = _SMALLEST_PAD
     while size < len(plain) + 4:
         size *= 2
-    if size > MAX_SEALED_BYTES:
+    if size > _LARGEST_PAD:
         raise ValueError("too much to seal at once")
     padded = len(plain).to_bytes(4, "big") + plain + bytes(size - 4 - len(plain))
     nonce = os.urandom(_NONCE)
@@ -170,8 +172,8 @@ class Identity:
     """The secret half of a Mac. It never leaves the Mac or its Keychain."""
 
     mac: str
-    signing: bytes
-    agreeing: bytes
+    signing: bytes = field(repr=False)
+    agreeing: bytes = field(repr=False)
 
     @classmethod
     def create(cls) -> Identity:
@@ -275,7 +277,7 @@ def _to_sign(purpose: str, content: bytes) -> bytes:
 class Keyring:
     """The shared keys, one per epoch. A new epoch begins when a Mac leaves."""
 
-    epochs: Mapping[int, bytes]
+    epochs: Mapping[int, bytes] = field(repr=False)
 
     @classmethod
     def create(cls) -> Keyring:
@@ -332,7 +334,7 @@ class Rendezvous:
     """
 
     mailbox: str
-    key: bytes
+    key: bytes = field(repr=False)
 
     @classmethod
     def from_code(cls, code: str) -> Rendezvous:

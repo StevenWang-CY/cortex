@@ -15,10 +15,17 @@ import pytest
 
 from cortex.link import wire
 from cortex.link.chain import NO_ENTRY, Entry, Tip
-from cortex.link.envelope import Identity, canonical, encode, new_key
-from cortex.link.relay import FLOOR_MS, UNKNOWN, Relay, greeting
+from cortex.link.envelope import (
+    MAX_SEALED_BYTES,
+    Identity,
+    canonical,
+    encode,
+    new_key,
+    seal,
+)
+from cortex.link.relay import FLOOR_MS, UNKNOWN, Relay, cut_page, greeting
 from cortex.link.roster import Roster, fingerprint, found
-from cortex.link.stamps import MAX_AHEAD_MS, Stamp
+from cortex.link.stamps import Stamp
 
 SPACE = "5" * 32
 PURSE = "c" * 32
@@ -216,9 +223,9 @@ def test_the_last_one_takes_everything_with_it(host: Host) -> None:
         assert share(host, line, want=1)["units"] == 1
         who = BOOK if line == "book" else STUDIO
         host.say(line, {"op": "append", "entry": entry(who)})
-        host.say(line, {"op": "fetch", "after": {}})
+        host.say(line, {"op": "fetch", "after": {}, "n": 1})
         host.say(line, {"op": "floor", "idle_ms": 0, "n": 1})
-    head = {"op": "head", "mac": BOOK.mac, "token": 1, "epoch": 1, "box": "aa"}
+    head = {"op": "head", "mac": BOOK.mac, "token": 1, "epoch": 1, "box": "aa", "sig": "bb"}
     host.say("book", head)
     assert host.say("book", {"op": "end"})[0]["why"] == "not alone"
     shut_out(host, Tip(1, Entry.from_json(entry(STUDIO)).digest))
@@ -250,11 +257,33 @@ def test_a_mac_writes_its_own_log_in_order(host: Host) -> None:
     assert host.say("book", {"op": "append", "entry": crowded})[0]["why"] == "malformed"
 
 
-def test_an_entry_from_the_future_is_not_kept(host: Host) -> None:
+def test_the_relay_judges_no_date(host: Host) -> None:
+    """Its own clock may be the wrong one. The Macs find out between themselves."""
+
     ahead = Entry(SPACE, BOOK.mac, 1, NO_ENTRY, Stamp(START + 86_400_000, 0, BOOK.mac), 1, b"x" * 64)
-    refused = host.say("book", {"op": "append", "entry": ahead.signed_by(BOOK).to_json()})[0]
-    assert refused["why"] == "from the future"
-    assert not [key for key in host.disk if key.startswith("entry/")]
+    letter = {"op": "append", "entry": ahead.signed_by(BOOK).to_json()}
+    assert host.say("book", letter)[0]["op"] == "kept"
+
+
+def test_the_largest_seal_there_is_fits(host: Host) -> None:
+    box = seal(bytes(32), {"noise": random.Random(1).randbytes(300_000).hex()}, b"")
+    assert len(box) == MAX_SEALED_BYTES
+    made = Entry(SPACE, BOOK.mac, 1, NO_ENTRY, Stamp(START, 0, BOOK.mac), 1, box).signed_by(BOOK)
+    assert host.say("book", {"op": "append", "entry": made.to_json()})[0]["op"] == "kept"
+    more = Entry(SPACE, BOOK.mac, 2, made.digest, Stamp(START, 1, BOOK.mac), 1, box + b"x")
+    letter = {"op": "append", "entry": more.signed_by(BOOK).to_json()}
+    assert host.say("book", letter)[0]["why"] == "too large"
+
+
+def test_every_question_is_answered(host: Host) -> None:
+    asked = {"op": "fetch", "after": {}, "n": 7}
+    assert host.say("book", {**asked, "n": None})[0]["why"] == "malformed"
+    page = host.relay.receive("book", asked, host.now).pages[0]
+    assert cut_page([], page.n) == '{"entries":[],"more":false,"n":7,"op":"entries"}'
+    assert cut_page([]) is None
+    assert json.loads(cut_page(['{"a":1}'], page.n) or "") == {
+        "op": "entries", "entries": [{"a": 1}], "more": False, "n": 7,
+    }
 
 
 # -- the floor --------------------------------------------------------------
@@ -325,11 +354,17 @@ def test_what_was_used_comes_in_pairs(host: Host, used: Any) -> None:
     assert share(host, "book", want=1, used=used)["why"] == "malformed"
 
 
-def test_a_limit_from_the_future_does_not_outlive_the_wrong_clock(host: Host) -> None:
-    far = [START + 365 * 86_400_000, 0, BOOK.mac]
-    assert share(host, "book", want=9, limit=1, since=far)["units"] == 1
-    later = [START + MAX_AHEAD_MS // 2, 0, STUDIO.mac]
-    assert share(host, "studio", want=9, limit=9, since=later)["units"] == 8
+def test_the_limit_written_last_counts(host: Host) -> None:
+    assert share(host, "book", want=9, limit=1, since=[START, 1, BOOK.mac])["units"] == 1
+    assert share(host, "studio", want=9, limit=9, since=[START, 0, STUDIO.mac])["units"] == 0
+    assert share(host, "studio", want=9, limit=9, since=[START, 2, STUDIO.mac], n=2)["units"] == 8
+
+
+def test_who_does_not_know_the_limit_goes_by_what_the_relay_knows(host: Host) -> None:
+    unknown = [0, 0, "-"]
+    assert share(host, "book", want=9, limit=4, since=unknown)["units"] == 4
+    assert share(host, "book", want=9, limit=2, since=[START, 0, BOOK.mac], n=2)["units"] == 4
+    assert share(host, "studio", want=9, limit=9, since=unknown)["units"] == 0
 
 
 # -- nonsense ---------------------------------------------------------------
@@ -344,11 +379,11 @@ def test_nonsense_is_refused_and_leaves_nothing_behind(host: Host) -> None:
     rng = random.Random(7)
     good: list[dict[str, Any]] = [
         {"op": "append", "entry": entry(BOOK)},
-        {"op": "fetch", "after": {BOOK.mac: 0}},
+        {"op": "fetch", "after": {BOOK.mac: 0}, "n": 1},
         {"op": "read", "upto": {BOOK.mac: 0}},
         {"op": "floor", "idle_ms": 0, "n": 1},
         {"op": "yield", "token": 0},
-        {"op": "head", "mac": BOOK.mac, "token": 0, "epoch": 1, "box": "aa"},
+        {"op": "head", "mac": BOOK.mac, "token": 0, "epoch": 1, "box": "aa", "sig": "bb"},
         {
             "op": "share", "purse": PURSE, "window_ms": 1000, "hold_ms": 1000, "want": 1,
             "limit": 6, "since": [START, 0, BOOK.mac], "used": [[1, 5]], "n": 1,
