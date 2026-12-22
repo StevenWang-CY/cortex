@@ -112,7 +112,7 @@ class Entry:
     @classmethod
     def from_json(cls, value: Any) -> Entry:
         try:
-            if value["v"] != 1:
+            if _count(value["v"]) != 1:
                 raise ValueError("unknown entry version")
             covers = value.get("covers")
             entry = cls(

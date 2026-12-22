@@ -22,7 +22,9 @@ MAX_DEPTH = 16
 between languages and even between versions of one, so it is not left to them."""
 
 _ID = re.compile(r"[0-9a-f]{32}", re.ASCII)
-_BRACKETS = re.compile(r'"(?:[^"\\]|\\.)*+"|[\[{]|[\]}]')
+_BRACKETS = re.compile(r'"(?:[^"\\]|\\.)*+"?|[\[{]|[\]}]', re.DOTALL)
+"""Strings and brackets. The closing quote is optional so that a string without
+one is read once, to the end, instead of again from each quote inside it."""
 
 
 class Malformed(ValueError):

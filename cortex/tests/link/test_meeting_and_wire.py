@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 
 import pytest
 
@@ -90,6 +91,17 @@ def test_a_meeting_place_is_small_and_short() -> None:
 def test_only_one_way_to_write_a_letter(text: str) -> None:
     with pytest.raises(Malformed):
         unpack(text)
+
+
+@pytest.mark.parametrize("piece", ['\\"', '"', '"\\\n', "[", "[]", '{"a":'])
+def test_no_letter_takes_long_to_refuse(piece: str) -> None:
+    """Anyone can send one, before saying who they are."""
+
+    text = '"' + piece * (900_000 // len(piece))
+    started = time.perf_counter()
+    with pytest.raises(Malformed):
+        unpack(text)
+    assert time.perf_counter() - started < 2
 
 
 def test_letters_survive_the_journey() -> None:

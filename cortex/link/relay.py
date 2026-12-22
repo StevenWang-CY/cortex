@@ -246,7 +246,7 @@ class Relay:
             if _count(statement["n"]) != 1 or statement["prev"] != NO_ENTRY:
                 raise Refused("malformed")
             mac = _id(statement["by"])
-            if self._roster[:1] == [statement]:
+            if self._roster and fingerprint(self._roster[0]) == fingerprint(statement):
                 # The founder never heard the first welcome and asks again.
                 statement = None
             elif self._roster:
@@ -504,7 +504,7 @@ class Relay:
         used = message["used"]
         if not isinstance(used, list) or len(used) > MAX_USED or window == 0:
             raise Refused("malformed")
-        tail = [[_count(units), now - _count(age) + window] for units, age in used]
+        tail = [[units, now - age + window] for units, age in map(_pair, used)]
         key = f"{purse}/{mac}"
         mine = self._shares.get(key, {"units": 0, "until": 0, "tail": [], "n": 0})
         if number <= mine["n"]:
@@ -548,7 +548,7 @@ class Relay:
             raise Refused("out of turn", n=number)
         if statement["prev"] != fingerprint(self._roster[-1]):
             raise Refused("out of turn", n=number)
-        if statement.get("adds") and len(self._cards) >= MAX_MACS:
+        if isinstance(statement.get("adds"), dict) and len(self._cards) >= MAX_MACS:
             raise Refused("full")
         cards = dict(self._cards)
         _follow(statement, cards)
@@ -654,10 +654,12 @@ def _follow(statement: Mapping[str, Any], cards: dict[str, Card]) -> None:
     body = {key: value for key, value in statement.items() if key != "sig"}
     by = _id(statement["by"])
     adds, removes = statement.get("adds"), statement.get("removes")
+    if isinstance(adds, dict) == isinstance(removes, str) or None not in (adds, removes):
+        raise Refused("malformed")
     author = cards.get(by)
     if _count(statement["n"]) == 1:
         author = Card.from_json(adds) if isinstance(adds, dict) else None
-        if author is None or author.mac != by or removes is not None:
+        if author is None or author.mac != by:
             raise Refused("malformed")
     if author is None:
         raise Refused("not linked")
@@ -708,6 +710,12 @@ def _count(value: Any, *, most: int = (1 << 53) - 1) -> int:
     if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= most:
         return value
     raise Refused("malformed")
+
+
+def _pair(value: Any) -> tuple[int, int]:
+    if not isinstance(value, list) or len(value) != 2:
+        raise Refused("malformed")
+    return _count(value[0]), _count(value[1])
 
 
 def _places(value: Any) -> dict[str, int]:

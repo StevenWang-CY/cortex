@@ -158,13 +158,21 @@ def test_true_is_not_the_first_statement() -> None:
     assert host.say("one", letter)[0]["why"] == "malformed"
 
 
+@pytest.mark.parametrize(
+    "content", [{}, {"adds": "x"}, {"adds": [0]}, {"removes": 5}, {"adds": 5, "removes": STUDIO.mac}]
+)
+def test_a_statement_says_one_thing(host: Host, content: dict[str, Any]) -> None:
+    said = statement(BOOK, 3, fingerprint(JOINED), **content)
+    assert host.say("book", {"op": "roster", "statement": said})[0]["why"] == "malformed"
+
+
 # -- the logs ---------------------------------------------------------------
 
 
 def test_only_what_was_signed_is_passed_on(host: Host) -> None:
     honest = entry(BOOK)
-    padded = {**honest, "extra": "z" * 100}
-    assert host.say("book", {"op": "append", "entry": padded})[0]["why"] == "malformed"
+    for altered in ({**honest, "extra": "z" * 100}, {**honest, "v": True}):
+        assert host.say("book", {"op": "append", "entry": altered})[0]["why"] == "malformed"
     assert host.say("book", {"op": "append", "entry": honest})[0]["op"] == "kept"
     assert ("studio", "entries") in host.told
 
@@ -197,6 +205,11 @@ def test_shares_never_add_up_to_more_than_the_whole(host: Host) -> None:
 @pytest.mark.parametrize("purse", ["p/q", "\ud800", "", "C" * 32, 5])
 def test_a_purse_has_a_proper_name(host: Host, purse: Any) -> None:
     assert share(host, "book", want=1, purse=purse)["why"] == "malformed"
+
+
+@pytest.mark.parametrize("used", [["ab"], [{"a": 1, "b": 2}], [[1]], [[1, 2, 3]], [[1, True]]])
+def test_what_was_used_comes_in_pairs(host: Host, used: Any) -> None:
+    assert share(host, "book", want=1, used=used)["why"] == "malformed"
 
 
 def test_a_limit_from_the_future_does_not_outlive_the_wrong_clock(host: Host) -> None:
