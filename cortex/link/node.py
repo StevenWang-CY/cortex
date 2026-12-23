@@ -117,14 +117,17 @@ class Node:
         self.purses = two_purses(request_ceiling=request_ceiling)
         self._boot = boot
         """Which start of the computer this is. The clock that counts sleep began then."""
-        self._kept_purses_at: Instant | None = None
-        """Both clocks when the purses were last kept, in this start of the computer."""
+        self._clocks_were = now
+        """Both clocks when the purses were last read or kept, to see that one was set."""
+        self._kept_since_the_start = False
+        """Whether what is on the disk goes by this start of the computer."""
         if "purses" in kept:
             record = kept["purses"]
             for name, purse in self.purses.items():
                 purse.remember(record[name], _elapsed(record, now, boot), now.steady_ms)
             if boot and record["boot"] == boot:
-                self._kept_purses_at = Instant(int(record["wall"]), int(record["steady"]))
+                self._clocks_were = Instant(int(record["wall"]), int(record["steady"]))
+                self._kept_since_the_start = True
         purses = kept.get("purses", {"boot": boot})
         self._by_the_wall = purses["boot"] != boot or bool(purses.get("by the wall"))
         """Only the clock on the wall could say how long this Mac was off, and the
@@ -382,10 +385,10 @@ class Node:
         relay says so.
         """
 
-        moved = None if self._kept_purses_at is None else _set_by(self._kept_purses_at, now)
-        if self._by_the_wall and (ahead or (moved is not None and moved < 0)):
+        moved = _set_by(self._clocks_were, now)
+        if self._by_the_wall and (ahead or moved < 0):
             self._count_all_as_used(now, out)
-        elif moved != 0:
+        elif moved or not self._kept_since_the_start:
             self._keep_purses(now, out)
 
     def going_to_sleep(self, now: Instant) -> Outcome:
@@ -443,7 +446,7 @@ class Node:
         if self.connection != "up" or len(self.macs) <= 1:
             return out
         if self._parting:
-            self.books.look_after(my_turn=False, now=now, out=out)
+            self.books.look_after(turn=None, now=now, out=out)
             return out
         if self.quiet(now) is not None:
             self._step_back(now, out)
@@ -453,7 +456,8 @@ class Node:
             if self.floor.wants_to_ask(here, now.steady_ms):
                 out.send.append(self.floor.ask(idle, now.steady_ms))
         self._look_after_shares(now, out)
-        self.books.look_after(my_turn=min(self.here, default="") == self.mac, now=now, out=out)
+        turn = sorted(self.here).index(self.mac) if self.mac in self.here else None
+        self.books.look_after(turn=turn, now=now, out=out)
         return out
 
     def _step_back(self, now: Instant, out: Outcome, token: int | None = None) -> None:
@@ -708,7 +712,7 @@ class Node:
         self._keep_purses(now, out)
 
     def _keep_purses(self, now: Instant, out: Outcome) -> None:
-        self._kept_purses_at = now
+        self._clocks_were, self._kept_since_the_start = now, True
         out.keep["purses"] = {
             "boot": self._boot,
             "wall": now.wall_ms,

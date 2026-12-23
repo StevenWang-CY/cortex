@@ -44,6 +44,8 @@ FETCH_AGAIN_MS = 30_000
 GREET_AGAIN_MS = 10 * 60_000
 """While the clocks disagree, ask the relay for the time this often. Perhaps it
 was the relay's clock, and somebody has set it."""
+STEP_IN_MS = 60_000
+"""How long to wait for somebody whose turn it is to sum up."""
 KEEP_SENT = 256
 """How many of its own entries a Mac keeps after the relay has them, in case
 the relay loses its last few writes to a power cut."""
@@ -112,6 +114,8 @@ class Books:
         """How far each log has to go in the answer, according to the other Macs."""
         self._short: dict[str, int] = {}
         """Logs that were too short in an answer although their author is here, and since when."""
+        self._summary_due: int | None = None
+        """Since when this Mac thinks that somebody should sum up."""
         self._told: set[tuple[str, str]] = set()
 
     @property
@@ -264,6 +268,7 @@ class Books:
     def went_down(self) -> None:
         self._connected = self._estranged = False
         self._restarting = None
+        self._summary_due = None
         self._short.clear()
         self._told.clear()
 
@@ -505,14 +510,17 @@ class Books:
         """
 
         summary, mine = self._summary, self.replica.mac
-        if summary is None or (summary.mac == mine and summary.seq > self.confirmed):
+        if not self._to_forget or summary is None:
+            return
+        if summary.mac == mine and summary.seq > self.confirmed:
             return
         covers = summary.covers or {}
+        own_up_to = covers.get(mine, 0)
         rest = {mac: seq for mac, seq in self._to_forget.items() if covers.get(mac, 0) < seq}
-        if rest != self._to_forget:
+        if rest != self._to_forget or any(m == mine and n <= own_up_to for m, n in self._log):
             self._to_forget = rest
             out.keep["to forget"] = dict(rest) or None
-            self._tidy_up(now, out, own_up_to=covers.get(mine, 0))
+            self._tidy_up(now, out, own_up_to=own_up_to)
 
     def _tidy_up(self, now: Instant, out: Outcome, *, own_up_to: int = 0) -> None:
         """Write down what the logs add up to, and drop the entries that takes in."""
@@ -560,11 +568,13 @@ class Books:
         clock = self.replica.clock
         out.keep["clock"] = [clock.last.to_json(), clock.common.to_json()]
 
-    def look_after(self, *, my_turn: bool, now: Instant, out: Outcome) -> None:
+    def look_after(self, *, turn: int | None, now: Instant, out: Outcome) -> None:
         """Ask again for what is missing, and now and then sum everything up.
 
         A summary lets the relay drop what it contains. One of the connected
-        Macs writes it for all. Should two think it is their turn, there are
+        Macs writes it for all: the first in line, whose ``turn`` is 0. Perhaps
+        it cannot, or does not know that one is needed. Then the next in line
+        does it a minute later, and so on. Should two do it at once, there are
         two, which is wasteful but not wrong. A Mac that could not read all of
         it writes none, because the rest would go with the entries it replaces.
         """
@@ -573,15 +583,14 @@ class Books:
         if lacks and now.steady_ms - self._fetched_at >= FETCH_AGAIN_MS:
             self._fetch(now, out)
         total = sum(self.replica.have().values())
-        if (
-            not my_turn
-            or not self._may_write()
-            or self._were_apart
-            or self._waiting
-            or lacks
-            or self._unread
-            or (total - self._covered < self.checkpoint_every and not self._must_sum_up())
-        ):
+        if total - self._covered < self.checkpoint_every and not self._must_sum_up():
+            self._summary_due = None
+            return
+        if self._summary_due is None:
+            self._summary_due = now.steady_ms
+        if turn is None or now.steady_ms - self._summary_due < turn * STEP_IN_MS:
+            return
+        if not self._may_write() or self._were_apart or self._waiting or lacks or self._unread:
             return
         self._prune(now)
         try:

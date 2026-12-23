@@ -658,6 +658,45 @@ def test_a_summary_that_only_the_next_greeting_confirms_lets_the_old_entries_go(
     assert not macs._sessions_on(macs.macs[summing].disk, summing)
 
 
+def test_whoever_finds_that_a_summary_is_needed_writes_it_if_nobody_else_does() -> None:
+    """The first in line runs an older Cortex. It sums up nothing, because it cannot
+    read all there is, and it does not know that anybody waits for it."""
+
+    macs = Calm(3)
+    first, second, third = sorted(macs.names, key=lambda name: macs.node(name).mac)
+    macs._end_a_session(third)()
+    macs.deliver()
+    macs.node(first).books._unread["a newer Mac", 1] = ["something new"]
+    macs._forget_a_session(third)()
+    macs.deliver()
+    macs.wait(40_000)
+    assert macs._sessions_on(macs.relay_disk, third), "the others wait for the first in line"
+    macs.wait(40_000)
+    for disk in (macs.relay_disk, macs.macs[second].disk, macs.macs[third].disk):
+        assert not macs._sessions_on(disk, third)
+
+
+def test_what_a_summary_covers_goes_although_something_newer_is_to_go_as_well() -> None:
+    """A Mac that hears of a wish cannot tell which of its latest entries it is about."""
+
+    macs = Calm()
+    summing, other = sorted(macs.names, key=lambda name: macs.node(name).mac)
+    macs._end_a_session(other)()
+    macs.deliver()
+    macs._forget_a_session(summing)()
+    held = [flight for flight in macs.world.arrivals() if flight.target == "relay"]
+    macs._goal(other)()  # has not heard of it yet
+    for flight in held:
+        macs._arrive(flight)()
+    for _ in range(3):
+        macs._tick(summing)()
+        for flight in [f for f in macs.world.arrivals() if summing in (f.source, f.target)]:
+            macs._arrive(flight)()
+    macs.deliver()
+    macs.wait(20_000)
+    assert not macs._sessions_on(macs.macs[other].disk, other)
+
+
 def test_what_an_older_cortex_cannot_read_is_there_after_its_update() -> None:
     """Suppose that marks were invented yesterday, and one Mac was not updated yet."""
 
@@ -1010,7 +1049,7 @@ def test_the_purse_survives_a_restart_of_the_mac() -> None:
     assert macs.speak("mac1") == "enough"
 
 
-@pytest.mark.parametrize("found_out", ["by the relay", "by somebody who sets it right"])
+@pytest.mark.parametrize("found_out", ["by the relay", "when it is set right", "set right at once"])
 def test_a_mac_whose_clock_was_ahead_when_it_started_still_counts_what_it_used(found_out: str) -> None:
     """Its battery was empty. It thinks that it was off since yesterday."""
 
@@ -1019,10 +1058,12 @@ def test_a_mac_whose_clock_was_ahead_when_it_started_still_counts_what_it_used(f
     assert [macs.speak("mac1") for _ in range(3)] == ["", "", ""]
     macs.world.machines["mac1"].offset_ms = DAY_MS
     macs._restart("mac1")()
-    if found_out == "by somebody who sets it right":
+    if found_out == "when it is set right":
         macs._tick("mac1")()
         macs.world.machines["mac1"].offset_ms = 0
         macs._tick("mac1")()
+    elif found_out == "set right at once":  # before Cortex has written down anything
+        macs.world.machines["mac1"].offset_ms = 0
     macs.dial("mac1")
     macs.sit_down("mac1")
     assert macs.speak("mac1") in ("enough", "out of touch")

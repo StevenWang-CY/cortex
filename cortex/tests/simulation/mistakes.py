@@ -365,6 +365,43 @@ def _the_clock_was_right_when_it_started() -> Any:
     return patch.object(Node, "_look_at_the_wall", look)
 
 
+def _the_clock_counts_from_the_first_note() -> Any:
+    """Compare with what the wall said when something was written, not when it was read."""
+
+    real = Node._look_at_the_wall
+
+    def look(self: Node, now: Instant, out: Outcome, ahead: bool = False) -> None:
+        if not self._kept_since_the_start:
+            self._clocks_were = now
+        real(self, now, out, ahead)
+
+    return patch.object(Node, "_look_at_the_wall", look)
+
+
+def _only_the_first_in_line_sums_up() -> Any:
+    """Rely on whoever has the turn, although it may not be able to."""
+
+    real = Books.look_after
+
+    def look_after(self: Books, *, turn: int | None, now: Instant, out: Outcome) -> None:
+        real(self, turn=turn if turn == 0 else None, now=now, out=out)
+
+    return patch.object(Books, "look_after", look_after)
+
+
+def _all_that_is_to_go_or_nothing() -> Any:
+    """Keep what a summary covers for as long as something else is still to go."""
+
+    real = Books._drop_what_is_forgotten
+
+    def drop(self: Books, now: Instant, out: Outcome) -> None:
+        covers = (self._summary.covers if self._summary else None) or {}
+        if all(covers.get(mac, 0) >= seq for mac, seq in self._to_forget.items()):
+            real(self, now, out)
+
+    return patch.object(Books, "_drop_what_is_forgotten", drop)
+
+
 def _a_goal_may_bear_any_later_number() -> Any:
     """Turn the clock back to what the relay has confirmed, whatever was written since."""
 
@@ -523,6 +560,21 @@ FOUND_BY_A_SCENE: dict[str, tuple[Mistake, Callable[[], None]]] = {
             scenes.test_a_mac_whose_clock_was_ahead_when_it_started_still_counts_what_it_used,
             "by the relay",
         ),
+    ),
+    "a clock that is set right before anything was written goes unseen": (
+        _the_clock_counts_from_the_first_note,
+        partial(
+            scenes.test_a_mac_whose_clock_was_ahead_when_it_started_still_counts_what_it_used,
+            "set right at once",
+        ),
+    ),
+    "nobody steps in for a Mac that cannot sum up": (
+        _only_the_first_in_line_sums_up,
+        scenes.test_whoever_finds_that_a_summary_is_needed_writes_it_if_nobody_else_does,
+    ),
+    "nothing goes before everything can go": (
+        _all_that_is_to_go_or_nothing,
+        scenes.test_what_a_summary_covers_goes_although_something_newer_is_to_go_as_well,
     ),
     "the clock is turned back behind what is already written": (
         _a_goal_may_bear_any_later_number,
