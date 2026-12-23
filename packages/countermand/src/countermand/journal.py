@@ -7,12 +7,17 @@ of it that survives, and its rules are the whole safety argument:
 
 *   A change is written down before it is made, together with what is needed to
     take it back.
-*   A command to take something back counts **even if it arrives first**. The
+*   What came of a step and the report about it are one durable write. A crash
+    can keep a report from being sent, never from being repeated.
+*   A command to take something back counts **even if there is nothing yet**. The
     journal keeps a ``VOID`` entry, and the late original is refused.
-*   No entry may be forgotten while the permission it belongs to could still
-    be presented again. Permission always has an end, so entries do too.
-*   Time never runs backwards here. A clock that is set back must not revive a
-    permission that already ran out.
+*   No entry goes before its permission has ended. A command that comes twice
+    is recognised until then, and answered as it was before.
+*   An entry that goes leaves its **place**: when its coordinator gave the
+    command, on a clock of that coordinator's own that only moves forward. All
+    that was said up to there is over. No wall clock is asked, so one that was
+    wrong, or is set, neither revives what was forgotten nor shuts out what is
+    new.
 
 This module does no input or output. Every change goes to ``keep`` first; if
 ``keep`` raises, the change did not happen and no answer is given.
@@ -20,13 +25,20 @@ This module does no input or output. Every change goes to ``keep`` first; if
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Any
 
 Inverse = Mapping[str, Any]
+"""What it takes to undo a step and to recognise what it changed. JSON values
+only, because it has to survive in a file."""
+
+COORDINATORS = 8
+"""Of so many coordinators it is remembered how far they had come: of the one that
+speaks, and of the latest others. Which of them speaks can change back, because
+greetings travel like all other letters."""
 
 
 def _nothing() -> Inverse:
@@ -41,99 +53,144 @@ class Phase(StrEnum):
     DONE = "done"
     """Made, and looked at afterwards."""
     FAILED = "failed"
-    """Looked at afterwards: nothing was changed."""
+    """Refused, or looked at afterwards: nothing is there."""
     UNDONE = "undone"
     """Made, then taken back."""
     VOID = "void"
     """Taken back before it was ever begun."""
+    LOST = "lost"
+    """Taken back while part of the memory is missing. It may have been made,
+    and nobody knows how to undo it."""
     LEFT = "left"
-    """Not taken back, because somebody else has changed it since."""
+    """Not taken back: it belongs to somebody else now, or is kept for good."""
 
 
-CLOSED = frozenset({Phase.FAILED, Phase.UNDONE, Phase.VOID, Phase.LEFT})
+CLOSED = frozenset(Phase) - {Phase.BEGUN, Phase.DONE}
 """Phases that ask nothing more of the participant."""
-
-GONE = CLOSED - {Phase.LEFT}
-"""Phases that leave nothing behind. Asked again after forgetting such a step,
-a participant still answers "there is nothing to take back", and is still right.
-A step that was left in place must not be forgotten before that is understood."""
 
 
 @dataclass(frozen=True, slots=True)
-class Entry:
-    """One step, as the participant remembers it."""
+class Place:
+    """When a coordinator said something, among all that it says."""
+
+    epoch: str
+    """The coordinator process. Another one counts for itself."""
+    at: int
+    """The moment, on a clock of that process that only moves forward."""
+
+
+@dataclass(frozen=True, slots=True)
+class Permission:
+    """One permission to do one step. The step belongs to it alone: what comes
+    under another one is not done and not answered, as long as this one is known."""
 
     step: str
     grant: str
     digest: str
+    """A fingerprint of exactly what may be done."""
+    ends: int
+    """From this moment on it is worth nothing."""
+
+
+@dataclass(frozen=True, slots=True)
+class Word:
+    """One report about a step."""
+
+    to: str
+    """The command it answers."""
+    number: int
+    """Of two answers to one command, the higher number is the later word."""
+    says: str
+    """What it says, in one word. Two reports that say the same are no news."""
+    body: Any
+    """The exact message, so that repeating it repeats every letter."""
+
+
+@dataclass(frozen=True, slots=True)
+class Entry(Permission):
+    """One step, as the participant remembers it. It outlives its permission."""
+
     phase: Phase
-    hold_until: int
-    """The permission's last millisecond. The entry must outlive it."""
+    place: Place
+    """Where the command stands that began this entry."""
     inverse: Inverse = field(default_factory=_nothing)
-    proof: str | None = None
-    """What the change looked like once made; compared again before undoing."""
-    settled: bool = False
-    """The coordinator has acknowledged the final word on this step."""
+    word: Word | None = None
+    """The latest report about this step. It is repeated until it is heard."""
+    said: int = 0
+    """The number of the latest report. No two answers to a command share one."""
+    heard: bool = False
+    """The coordinator has the latest report."""
 
 
 @dataclass(frozen=True, slots=True)
 class Change:
     """One durable write. Apply all of it or none of it."""
 
-    latest: int
+    epoch: str | None
+    forgotten: int
     put: Entry | None = None
     drop: tuple[str, ...] = ()
 
 
-class Refusal(StrEnum):
-    """Why a command was not carried out."""
+@dataclass(frozen=True, slots=True)
+class Kept:
+    """Everything that survives, and all a participant starts from."""
 
-    EXPIRED = "expired"
-    REPLAYED = "replayed"
-    MISMATCH = "mismatch"
-    UNRESOLVED = "unresolved"
+    entries: tuple[Entry, ...] = ()
+    forgotten: int = 0
+    """No permission that ends before this moment counts. It is set when part of
+    the memory is lost: what was lost may have been a refusal."""
+    epoch: str | None = None
+    """The coordinator process whose permissions are honoured."""
+    damaged: bool = False
+    """Part of the memory could not be read, so a step that is not in it may
+    still have been made. This is kept like everything else: it stays true until
+    nothing from before can stand any more, which only the surface can know."""
+    over: tuple[Place, ...] = ()
+    """What these coordinators had said up to that moment is over."""
+
+    def after(self, change: Change) -> Kept:
+        """What is kept once ``change`` is written."""
+
+        entries = {entry.step: entry for entry in self.entries}
+        places = [entries.pop(step).place for step in change.drop]
+        if change.put is not None:
+            entries[change.put.step] = change.put
+        return replace(
+            self,
+            entries=tuple(entries.values()),
+            forgotten=change.forgotten,
+            epoch=change.epoch,
+            over=_passed(self.over, places, change.epoch),
+        )
+
+
+def _passed(
+    over: tuple[Place, ...], dropped: Iterable[Place], speaking: str | None
+) -> tuple[Place, ...]:
+    """What is over once entries with these places are dropped, the longest ago first."""
+
+    latest = {place.epoch: place for place in over}
+    for place in dropped:
+        before = latest.pop(place.epoch, place)
+        latest[place.epoch] = max(before, place, key=lambda one: one.at)
+    if speaking in latest:
+        # The one that matters most is the last to go.
+        latest[speaking] = latest.pop(speaking)
+    return tuple(latest.values())[-COORDINATORS:]
 
 
 @dataclass(frozen=True, slots=True)
 class Go:
-    """Nothing stands in the way. Prepare the inverse, then ``begin``."""
+    """Nobody here knows the step. Hand this to ``begin``, ``refuse`` or ``void``."""
 
-
-@dataclass(frozen=True, slots=True)
-class Again:
-    """Already done under this very permission. Report it once more."""
-
-    entry: Entry
-
-
-@dataclass(frozen=True, slots=True)
-class No:
-    """Do not do it."""
-
-    why: Refusal
-    entry: Entry | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class Reverse:
-    """There is something to take back. Check it is still ours, then do so."""
-
-    entry: Entry
-
-
-@dataclass(frozen=True, slots=True)
-class Nothing:
-    """There is nothing to take back, now or later."""
-
-    entry: Entry
+    asked: Permission
+    place: Place
+    """Where the command stands that names it."""
 
 
 class JournalError(ValueError):
     """The caller broke the order in which a step may proceed."""
-
-
-Admission = Go | Again | No
-Recall = Reverse | Nothing | No
 
 
 def _ignore(_: Change) -> None:
@@ -143,167 +200,210 @@ def _ignore(_: Change) -> None:
 class Journal:
     """The surviving memory of one participant."""
 
-    __slots__ = ("_entries", "_keep", "_latest")
+    __slots__ = ("_keep", "_kept")
 
-    def __init__(
-        self,
-        entries: Iterable[Entry] = (),
-        *,
-        latest: int = 0,
-        keep: Callable[[Change], None] = _ignore,
-    ) -> None:
-        self._entries = {entry.step: entry for entry in entries}
-        self._latest = latest
+    def __init__(self, kept: Kept = Kept(), *, keep: Callable[[Change], None] = _ignore) -> None:
+        self._kept = kept
         self._keep = keep
 
     # -- reading -----------------------------------------------------------
 
     @property
-    def latest(self) -> int:
-        """The latest moment this journal has ever witnessed."""
+    def epoch(self) -> str | None:
+        """The coordinator process whose permissions are honoured."""
 
-        return self._latest
+        return self._kept.epoch
+
+    @property
+    def damaged(self) -> bool:
+        """Part of the memory is missing."""
+
+        return self._kept.damaged
 
     def get(self, step: str) -> Entry | None:
-        return self._entries.get(step)
+        return next((entry for entry in self._kept.entries if entry.step == step), None)
+
+    def unheard(self) -> tuple[Entry, ...]:
+        """Steps whose latest report nobody has confirmed. This is the outbox."""
+
+        return tuple(entry for entry in self if entry.word is not None and not entry.heard)
 
     def __iter__(self) -> Iterator[Entry]:
-        return iter(tuple(self._entries.values()))
+        return iter(self._kept.entries)
 
     def __len__(self) -> int:
-        return len(self._entries)
+        return len(self._kept.entries)
 
     # -- doing -------------------------------------------------------------
 
-    def admit(self, step: str, grant: str, digest: str, expires_at: int, now: int) -> Admission:
-        """Decide whether a command to do ``step`` may proceed."""
+    def admit(self, asked: Permission, place: Place, *, now: int) -> Go | Entry | None:
+        """Decide whether a command to do a step may proceed.
 
-        entry = self._entries.get(step)
+        An entry is the answer if this very permission was used before, and the
+        latest report in it is what there is to say. ``None`` means that it must
+        not be done, and that nothing can be said either: it is too late, or was
+        given by somebody who does not speak here, or the step belongs to another
+        permission. A step that is not known is either new, or so old that its
+        entry was dropped. Its place tells which.
+        """
+
+        entry = self.get(asked.step)
         if entry is not None:
-            if entry.grant != grant or entry.digest != digest:
-                return No(Refusal.MISMATCH, entry)
-            if entry.phase is Phase.DONE:
-                return Again(entry)
-            if entry.phase is Phase.BEGUN:
-                return No(Refusal.UNRESOLVED, entry)
-            return No(Refusal.REPLAYED, entry)
-        if max(now, self._latest) >= expires_at:
-            return No(Refusal.EXPIRED)
-        return Go()
+            return entry if _is_about(entry, asked) else None
+        speaks = place.epoch == self.epoch
+        ended = asked.ends <= max(now, self._kept.forgotten)
+        over = any(p.epoch == place.epoch and place.at <= p.at for p in self._kept.over)
+        return Go(asked, place) if speaks and not ended and not over else None
 
-    def begin(
-        self, step: str, grant: str, digest: str, expires_at: int, inverse: Inverse, now: int
-    ) -> Entry:
-        """Write down that ``step`` is about to be made. Call before making it."""
+    def begin(self, go: Go, inverse: Inverse) -> Entry:
+        """Write down that a step is about to be made. Call before making it."""
 
-        admission = self.admit(step, grant, digest, expires_at, now)
-        if not isinstance(admission, Go):
-            raise JournalError(f"step {step!r} may not begin")
-        return self._put(
-            Entry(step, grant, digest, Phase.BEGUN, expires_at, MappingProxyType(dict(inverse))),
-            now,
-        )
+        return self._put(replace(self._new(go, Phase.BEGUN), inverse=_frozen(inverse)))
 
-    def amend(self, step: str, inverse: Inverse, now: int) -> Entry:
-        """Refine the inverse while the change is being made."""
+    def refuse(self, go: Go, word: Word | None) -> Entry:
+        """Write down that a step will not be made."""
 
-        entry = self._expect(step, Phase.BEGUN)
-        return self._put(replace(entry, inverse=MappingProxyType(dict(inverse))), now)
+        return self._put(_told(self._new(go, Phase.FAILED), word))
 
-    def finish(self, step: str, proof: str | None, now: int) -> Entry:
-        """The change was made, and this is what it looks like."""
+    def amend(self, step: str, inverse: Inverse, word: Word | None = None) -> Entry:
+        """Refine the inverse of a step that is not finished."""
 
-        entry = self._expect(step, Phase.BEGUN)
-        return self._put(replace(entry, phase=Phase.DONE, proof=proof), now)
+        entry = replace(self._expect(step, Phase.BEGUN), inverse=_frozen(inverse))
+        return self._put(_told(entry, word))
 
-    def fail(self, step: str, now: int) -> Entry:
-        """Nothing was changed."""
+    def finish(self, step: str, word: Word | None) -> Entry:
+        """The change was made. Whoever looked at it says so in ``word``."""
 
-        entry = self._expect(step, Phase.BEGUN)
-        return self._put(replace(entry, phase=Phase.FAILED), now)
+        return self._put(_told(replace(self._expect(step, Phase.BEGUN), phase=Phase.DONE), word))
 
     # -- taking back -------------------------------------------------------
 
-    def recall(self, step: str, grant: str, digest: str, expires_at: int, now: int) -> Recall:
-        """Decide what a command to take ``step`` back asks for.
+    def recall(self, asked: Permission, place: Place) -> Go | Entry | None:
+        """Find what a command to take a step back is about.
 
-        ``expires_at`` is the end of the permission being taken back. When the
-        original has not been seen, it is refused from here on.
+        ``asked`` names the permission that is taken back, and ``place`` is where
+        this command stands, which is later. Whoever gets a ``Go`` hands it to
+        ``void``. ``None`` means that the step belongs to another permission.
         """
 
-        entry = self._entries.get(step)
+        entry = self.get(asked.step)
         if entry is None:
-            return Nothing(self._put(Entry(step, grant, digest, Phase.VOID, expires_at), now))
-        if entry.grant != grant or entry.digest != digest:
-            return No(Refusal.MISMATCH, entry)
-        if entry.phase in CLOSED:
-            return Nothing(entry)
-        return Reverse(entry)
+            return Go(asked, place)
+        return entry if _is_about(entry, asked) else None
 
-    def undone(self, step: str, now: int) -> Entry:
-        """The change was taken back, or was found never to have been made."""
+    def void(self, go: Go, word: Word | None) -> Entry:
+        """Taken back before it was begun. If the original comes after all, it is refused."""
 
-        return self._close(step, Phase.UNDONE, now)
+        phase = Phase.LOST if self.damaged else Phase.VOID
+        return self._put(_told(self._new(go, phase), word))
 
-    def leave(self, step: str, now: int) -> Entry:
+    def fail(self, step: str, word: Word | None) -> Entry:
+        """Nothing is there."""
+
+        return self._close(step, Phase.FAILED, word, Phase.BEGUN)
+
+    def undone(self, step: str, word: Word | None) -> Entry:
+        """The change was taken back."""
+
+        return self._close(step, Phase.UNDONE, word, Phase.BEGUN, Phase.DONE)
+
+    def leave(self, step: str, word: Word | None) -> Entry:
         """The change now belongs to somebody else. It stays."""
 
-        return self._close(step, Phase.LEFT, now)
+        return self._close(step, Phase.LEFT, word, Phase.BEGUN, Phase.DONE)
+
+    def release(self, step: str) -> None:
+        """Whatever is there is kept for good, so it can no longer be taken back."""
+
+        entry = self.get(step)
+        if entry is not None and entry.phase not in CLOSED:
+            self._put(replace(entry, phase=Phase.LEFT, heard=True))
+
+    # -- reporting ---------------------------------------------------------
+
+    def say(self, step: str, word: Word) -> Entry:
+        """Replace the latest report. Where the step stands does not change."""
+
+        return self._put(_told(self._expect(step, *Phase), word))
+
+    def hear(self, step: str, number: int) -> None:
+        """The coordinator has the report with this number.
+
+        An answer to an earlier report says nothing about the latest one.
+        """
+
+        entry = self.get(step)
+        if entry is not None and entry.said == number and not entry.heard:
+            self._put(replace(entry, heard=True))
 
     # -- forgetting --------------------------------------------------------
 
-    def settle(self, step: str, now: int) -> None:
-        """The coordinator knows the final word. The entry may go in time."""
+    def sweep(self, now: int, spare: Collection[str] = ()) -> tuple[str, ...]:
+        """Forget steps whose story and whose permission are over.
 
-        entry = self._entries.get(step)
-        if entry is not None and entry.phase in CLOSED and not entry.settled:
-            self._put(replace(entry, settled=True), now)
-        self.sweep(now)
+        Nobody has to have heard of the end. Where nothing is left, "there is
+        nothing to take back" stays the right answer without the entry. Only what
+        was left in place must be understood first. Reports about the steps in
+        ``spare`` have only just been sent, and get their time to arrive.
+        """
 
-    def release(self, step: str, now: int) -> None:
-        """The change is kept for good, so it can no longer be taken back."""
-
-        entry = self._entries.get(step)
-        if entry is not None and entry.phase is Phase.DONE:
-            self._put(replace(entry, phase=Phase.LEFT, settled=True), now)
-        self.sweep(now)
-
-    def sweep(self, now: int) -> tuple[str, ...]:
-        """Forget steps whose permission can never be used again."""
-
-        moment = max(now, self._latest)
         gone = tuple(
             entry.step
-            for entry in self._entries.values()
-            if moment >= entry.hold_until
-            and (entry.phase in GONE or (entry.phase is Phase.LEFT and entry.settled))
+            for entry in self
+            if now >= entry.ends
+            and entry.phase in CLOSED
+            and (entry.heard or entry.phase is not Phase.LEFT)
+            and entry.step not in spare
         )
         if gone:
-            self._keep(Change(latest=moment, drop=gone))
-            self._latest = moment
-            for step in gone:
-                del self._entries[step]
+            self._write(Change(self.epoch, self._kept.forgotten, drop=gone))
         return gone
+
+    def turn(self, epoch: str) -> None:
+        """This coordinator speaks from now on, and only its permissions count.
+
+        What was lost with part of the memory had been granted by the one before,
+        so it no longer matters. But if nobody knows who that was, it may have been
+        this one.
+        """
+
+        if epoch != self.epoch:
+            self._write(Change(epoch, self._kept.forgotten if self.epoch is None else 0))
 
     # -- internals ---------------------------------------------------------
 
-    def _expect(self, step: str, phase: Phase) -> Entry:
-        entry = self._entries.get(step)
-        if entry is None or entry.phase is not phase:
+    def _new(self, go: Go, phase: Phase) -> Entry:
+        asked = go.asked
+        if self.get(asked.step) is not None:
+            raise JournalError(f"step {asked.step!r} is already known")
+        return Entry(asked.step, asked.grant, asked.digest, asked.ends, phase, go.place)
+
+    def _expect(self, step: str, *phases: Phase) -> Entry:
+        entry = self.get(step)
+        if entry is None or entry.phase not in phases:
             found = "missing" if entry is None else entry.phase.value
-            raise JournalError(f"step {step!r} is {found}, expected {phase.value}")
+            raise JournalError(f"step {step!r} is {found}, expected {' or '.join(phases)}")
         return entry
 
-    def _close(self, step: str, phase: Phase, now: int) -> Entry:
-        entry = self._entries.get(step)
-        if entry is None or entry.phase not in (Phase.BEGUN, Phase.DONE):
-            found = "missing" if entry is None else entry.phase.value
-            raise JournalError(f"step {step!r} is {found}, nothing to take back")
-        return self._put(replace(entry, phase=phase), now)
+    def _close(self, step: str, phase: Phase, word: Word | None, *before: Phase) -> Entry:
+        return self._put(_told(replace(self._expect(step, *before), phase=phase), word))
 
-    def _put(self, entry: Entry, now: int) -> Entry:
-        moment = max(now, self._latest)
-        self._keep(Change(latest=moment, put=entry))
-        self._latest = moment
-        self._entries[entry.step] = entry
+    def _put(self, entry: Entry) -> Entry:
+        self._write(Change(self.epoch, self._kept.forgotten, put=entry))
         return entry
+
+    def _write(self, change: Change) -> None:
+        self._keep(change)
+        self._kept = self._kept.after(change)
+
+
+def _is_about(entry: Entry, asked: Permission) -> bool:
+    return (entry.grant, entry.digest) == (asked.grant, asked.digest)
+
+
+def _told(entry: Entry, word: Word | None) -> Entry:
+    return entry if word is None else replace(entry, word=word, said=word.number, heard=False)
+
+
+def _frozen(inverse: Inverse) -> Inverse:
+    return MappingProxyType(dict(inverse))

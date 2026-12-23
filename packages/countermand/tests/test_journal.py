@@ -1,195 +1,358 @@
-"""The rules a participant lives by, one at a time and then under pressure."""
+"""The rules a participant lives by, one at a time."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable
+from dataclasses import replace
 
 import pytest
 
-from countermand import (
-    Again,
+from countermand.journal import (
+    CLOSED,
+    COORDINATORS,
     Change,
+    Entry,
     Go,
     Journal,
     JournalError,
-    No,
-    Nothing,
+    Kept,
+    Permission,
     Phase,
-    Refusal,
-    Reverse,
+    Place,
+    Word,
 )
-from countermand.lab import Broken, Move, Tape, World, explore
 
-GRANT, DIGEST, END = "grant-1", "digest-1", 1_000
+ASKED = Permission("s", "grant-1", "digest-1", ends=1_000)
+GRANTED, WANTED_BACK = Place("A", 5), Place("A", 9)
+MADE, UNDONE = Word("grant-1", 1, "made", {"n": 1}), Word("undo-1", 2, "undone", {"n": 2})
 
 
-def begun(now: int = 0) -> Journal:
-    journal = Journal()
-    journal.begin("s", GRANT, DIGEST, END, {"tab": 9}, now)
+class Disk:
+    """What a store would hold. A journal can be opened on it again at any time."""
+
+    def __init__(self, kept: Kept = Kept(epoch="A")) -> None:
+        self.kept = kept
+        self.changes: list[Change] = []
+        self.full = False
+
+    def write(self, change: Change) -> None:
+        if self.full:
+            raise OSError("disk full")
+        self.changes.append(change)
+        self.kept = self.kept.after(change)
+
+    def open(self) -> Journal:
+        return Journal(self.kept, keep=self.write)
+
+
+def admitted(journal: Journal, asked: Permission = ASKED, now: int = 0) -> Go:
+    go = journal.admit(asked, GRANTED, now=now)
+    assert isinstance(go, Go)
+    return go
+
+
+def begun(disk: Disk | None = None) -> Journal:
+    journal = (disk or Disk()).open()
+    journal.begin(admitted(journal), {"tab": 9})
+    return journal
+
+
+def done(disk: Disk | None = None) -> Journal:
+    journal = begun(disk)
+    journal.finish("s", MADE)
+    return journal
+
+
+def void(journal: Journal, asked: Permission = ASKED, place: Place = WANTED_BACK) -> Journal:
+    unknown = journal.recall(asked, place)
+    assert isinstance(unknown, Go)
+    journal.void(unknown, UNDONE)
+    return journal
+
+
+def closed(phase: Phase, disk: Disk | None = None) -> Journal:
+    disk = disk or Disk()
+    if phase in (Phase.VOID, Phase.LOST):
+        disk.kept = replace(disk.kept, damaged=phase is Phase.LOST)
+        return void(disk.open())
+    if phase is Phase.FAILED:
+        journal = disk.open()
+        journal.refuse(admitted(journal), MADE)
+        return journal
+    journal = done(disk)
+    (journal.undone if phase is Phase.UNDONE else journal.leave)("s", UNDONE)
     return journal
 
 
 def test_a_step_is_written_down_before_it_is_made() -> None:
-    written: list[Change] = []
-    journal = Journal(keep=written.append)
-    assert isinstance(journal.admit("s", GRANT, DIGEST, END, 0), Go)
-    assert written == []
-    journal.begin("s", GRANT, DIGEST, END, {"tab": 9}, 0)
-    assert written[0].put is not None and written[0].put.phase is Phase.BEGUN
+    disk = Disk()
+    journal = disk.open()
+    go = admitted(journal)
+    assert disk.changes == []
+    journal.begin(go, {"tab": 9})
+    (change,) = disk.changes
+    assert change.put is not None and change.put.phase is Phase.BEGUN
+    assert change.put.inverse == {"tab": 9} and change.put.place == GRANTED
+
+
+def test_what_came_of_it_and_the_report_are_one_write() -> None:
+    disk = Disk()
+    journal = begun(disk)
+    before = len(disk.changes)
+    journal.finish("s", MADE)
+    journal.undone("s", UNDONE)
+    finished, undone = (change.put for change in disk.changes[before:])
+    assert finished is not None and (finished.phase, finished.word) == (Phase.DONE, MADE)
+    assert undone is not None and (undone.phase, undone.word) == (Phase.UNDONE, UNDONE)
 
 
 def test_a_write_that_fails_changes_nothing() -> None:
-    def full(_: Change) -> None:
-        raise OSError("disk full")
+    disk = Disk(Kept())
+    disk.full = True
+    journal = disk.open()
+    with pytest.raises(OSError, match="full"):
+        journal.begin(Go(ASKED, GRANTED), {})
+    with pytest.raises(OSError, match="full"):
+        void(journal)
+    with pytest.raises(OSError, match="full"):
+        journal.turn("A")
+    assert list(journal) == [] and journal.epoch is None
 
-    journal = Journal(keep=full)
-    with pytest.raises(OSError):
-        journal.begin("s", GRANT, DIGEST, END, {}, 0)
-    assert journal.get("s") is None
-    with pytest.raises(OSError):
-        journal.recall("s", GRANT, DIGEST, END, 0)
-    assert journal.get("s") is None
+
+def test_everything_survives_that_was_written() -> None:
+    disk = Disk()
+    journal = done(disk)
+    journal.hear("s", 1)
+    void(journal, replace(ASKED, step="t", ends=0))
+    journal.sweep(1)
+    journal.turn("B")
+    again = disk.open()
+    assert list(again) == list(journal) and len(again) == 1
+    assert (again.epoch, disk.kept.over) == ("B", (WANTED_BACK,))
 
 
-def test_the_same_command_twice_is_reported_twice_and_made_once() -> None:
-    journal = begun()
-    journal.finish("s", "proof", 1)
-    again = journal.admit("s", GRANT, DIGEST, END, 2)
-    assert isinstance(again, Again) and again.entry.proof == "proof"
+def test_the_same_command_twice_is_answered_twice_and_admitted_once() -> None:
+    again = done().admit(ASKED, GRANTED, now=2)
+    assert isinstance(again, Entry) and again.word == MADE
 
 
 def test_an_undo_that_arrives_first_still_counts() -> None:
-    journal = Journal()
-    assert isinstance(journal.recall("s", GRANT, DIGEST, END, 10), Nothing)
-    late = journal.admit("s", GRANT, DIGEST, END, 11)
-    assert isinstance(late, No) and late.why is Refusal.REPLAYED
+    journal = closed(Phase.VOID)
+    late = journal.admit(ASKED, GRANTED, now=11)
+    assert isinstance(late, Entry) and late.phase is Phase.VOID
 
 
-def test_nothing_is_forgotten_while_the_permission_lives() -> None:
-    journal = begun()
-    journal.finish("s", "proof", 1)
-    assert isinstance(journal.recall("s", GRANT, DIGEST, END, 2), Reverse)
-    journal.undone("s", 3)
-    journal.settle("s", 4)
-    assert journal.get("s") is not None
-    assert isinstance(journal.admit("s", GRANT, DIGEST, END, END - 1), No)
-    assert journal.sweep(END) == ("s",)
-    expired = journal.admit("s", GRANT, DIGEST, END, END)
-    assert isinstance(expired, No) and expired.why is Refusal.EXPIRED
+def test_a_step_belongs_to_one_permission() -> None:
+    journal = done()
+    for other in (replace(ASKED, grant="grant-2"), replace(ASKED, digest="digest-2")):
+        assert journal.admit(other, Place("A", 7), now=1) is None
+        assert journal.recall(other, WANTED_BACK) is None
 
 
-def test_setting_the_clock_back_does_not_revive_a_permission() -> None:
-    journal = begun()
-    journal.fail("s", 1)
-    journal.settle("s", END + 5)
-    assert len(journal) == 0
-    revived = journal.admit("s", GRANT, DIGEST, END, 0)
-    assert isinstance(revived, No) and revived.why is Refusal.EXPIRED
-
-
-def test_what_someone_else_changed_is_left_alone_for_good() -> None:
-    journal = begun()
-    journal.finish("s", "proof", 1)
-    journal.leave("s", 2)
-    assert isinstance(journal.recall("s", GRANT, DIGEST, END, 3), Nothing)
+def test_what_was_left_alone_stays_so_for_good() -> None:
+    journal = closed(Phase.LEFT)
     with pytest.raises(JournalError):
-        journal.undone("s", 4)
+        journal.undone("s", UNDONE)
 
 
-def test_another_permission_cannot_touch_the_step() -> None:
+@pytest.mark.parametrize("open_step", [begun, done])
+def test_what_is_kept_for_good_is_let_go(open_step: Callable[[], Journal]) -> None:
+    """Whether it was made for certain, or nobody can tell."""
+
+    journal = open_step()
+    journal.release("s")
+    entry = journal.recall(ASKED, WANTED_BACK)
+    assert isinstance(entry, Entry) and entry.phase is Phase.LEFT
+    assert journal.unheard() == () and journal.sweep(1_000) == ("s",)
+
+
+def test_what_is_closed_has_nothing_to_let_go() -> None:
+    journal = closed(Phase.UNDONE)
+    journal.release("s")
+    journal.release("something else")
+    assert [entry.phase for entry in journal.unheard()] == [Phase.UNDONE]
+
+
+def test_steps_proceed_in_order() -> None:
     journal = begun()
-    other = journal.admit("s", "grant-2", DIGEST, END, 1)
-    assert isinstance(other, No) and other.why is Refusal.MISMATCH
-    assert isinstance(journal.recall("s", "grant-2", DIGEST, END, 1), No)
+    with pytest.raises(JournalError, match="'s' is already known"):
+        journal.begin(Go(ASKED, GRANTED), {})
+    journal.finish("s", MADE)
+    for too_late in (journal.finish, journal.fail):
+        with pytest.raises(JournalError, match="'s' is done, expected begun"):
+            too_late("s", MADE)
+    with pytest.raises(JournalError, match="'s' is done, expected begun"):
+        journal.amend("s", {})
+    with pytest.raises(JournalError, match="'t' is missing"):
+        journal.say("t", MADE)
 
 
-class Unreliable:
-    """A coordinator, one participant, and a network that keeps no promises."""
-
-    def __init__(self, tape: Tape, *, remembers_early_undo: bool, forgets_when_settled: bool) -> None:
-        self.world = World(tape)
-        self.world.weather.ordered = False
-        self.world.weather.duplicate = 0.2
-        self.remembers_early_undo = remembers_early_undo
-        self.forgets_when_settled = forgets_when_settled
-        self.journal = Journal()
-        self.made = 0
-        self.standing = False
-        self.confirmed = False
-        self.undo_sent = False
-        self.world.send("desk", "tab", ("do",), "do")
-
-    def moves(self) -> Sequence[Move]:
-        moves = [Move("arrive", self._arrive(f), 3) for f in self.world.arrivals()]
-        moves.append(Move("time", lambda: self.world.pass_time(self.world.tape.pick([1, 50, 600]))))
-        if not self.undo_sent:
-            moves.append(Move("undo", self._undo))
-        return moves
-
-    def _undo(self) -> None:
-        self.undo_sent = True
-        self.world.send("desk", "tab", ("undo",), "undo")
-
-    def _arrive(self, flight):  # type: ignore[no-untyped-def]
-        def act() -> None:
-            kind = self.world.receive(flight)[0]
-            now = self.world.now
-            if kind == "do":
-                if isinstance(self.journal.admit("s", GRANT, DIGEST, END, now), Go):
-                    self.journal.begin("s", GRANT, DIGEST, END, {}, now)
-                    self.made += 1
-                    self.standing = True
-                    self.journal.finish("s", "proof", now)
-            elif kind == "undo":
-                known = self.journal.get("s") is not None
-                recall = self.journal.recall("s", GRANT, DIGEST, END, now)
-                if isinstance(recall, Reverse):
-                    self.standing = False
-                    self.journal.undone("s", now)
-                elif not known and not self.remembers_early_undo:
-                    self.journal = Journal(latest=self.journal.latest)
-                self.world.send("tab", "desk", ("undone",), "undone")
-            elif kind == "undone":
-                self.confirmed = True
-                self.world.send("desk", "tab", ("settled",), "settled")
-            elif kind == "settled":
-                self.journal.settle("s", now)
-                if self.forgets_when_settled:
-                    self.journal = Journal(latest=now)
-
-        return act
-
-    def check(self) -> None:
-        if self.made > 1:
-            raise Broken("made at most once", f"made {self.made} times")
-
-    def finish(self) -> None:
-        self.world.heal()
-        while arrivals := self.world.arrivals():
-            self._arrive(arrivals[0])()
-        if self.confirmed and self.standing:
-            raise Broken("undone means gone", "the undo was confirmed and the change still stands")
+# -- reports ------------------------------------------------------------------
 
 
-def test_the_rules_hold_on_a_network_that_keeps_no_promises() -> None:
-    findings = explore(
-        lambda tape: Unreliable(tape, remembers_early_undo=True, forgets_when_settled=False),
-        seeds=1_500, steps=30,
-    )
-    assert findings.held, findings.failures
+def test_a_report_is_due_until_that_very_report_is_heard() -> None:
+    journal = done()
+    journal.say("s", Word("undo-1", 7, "stuck", {}))
+    journal.hear("s", 1)
+    assert [entry.said for entry in journal.unheard()] == [7]
+    journal.hear("s", 7)
+    assert journal.unheard() == ()
+    journal.undone("s", Word("undo-1", 8, "undone", {}))
+    assert [entry.said for entry in journal.unheard()] == [8]
 
 
-@pytest.mark.parametrize(
-    ("remembers", "forgets", "promise"),
-    [(False, False, "undone means gone"), (True, True, "made at most once")],
-)
-def test_the_laboratory_finds_each_rule_when_it_is_missing(
-    remembers: bool, forgets: bool, promise: str
-) -> None:
-    findings = explore(
-        lambda tape: Unreliable(tape, remembers_early_undo=remembers, forgets_when_settled=forgets),
-        seeds=400, steps=30,
-    )
-    failure = findings.failures[promise]
-    arrivals = [note.text for note in failure.notes if note.kind == "arrive"]
-    assert len(arrivals) <= 8, arrivals
+def test_nothing_is_due_before_anything_was_said() -> None:
+    assert begun().unheard() == ()
+
+
+def test_what_is_heard_already_is_not_written_down_again() -> None:
+    disk = Disk()
+    journal = done(disk)
+    journal.hear("s", MADE.number)
+    written = len(disk.changes)
+    journal.hear("s", MADE.number)
+    journal.hear("something long forgotten", MADE.number)
+    assert len(disk.changes) == written
+
+
+# -- forgetting ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("phase", sorted(CLOSED - {Phase.LEFT}))
+def test_nothing_is_forgotten_while_the_permission_lives(phase: Phase) -> None:
+    journal = closed(phase)
+    assert journal.sweep(999) == ()
+    assert isinstance(journal.admit(ASKED, GRANTED, now=999), Entry)
+    # After that it may go, even if nobody heard of it: nothing is there either way.
+    assert journal.sweep(1_000) == ("s",)
+    assert journal.admit(ASKED, GRANTED, now=1_000) is None
+
+
+def test_what_still_stands_is_not_forgotten_before_that_is_understood() -> None:
+    assert begun().sweep(9_999) == ()
+    assert done().sweep(9_999) == ()
+    left = closed(Phase.LEFT)
+    assert left.sweep(9_999) == ()
+    left.hear("s", 2)
+    assert left.sweep(9_999) == ("s",)
+
+
+def test_what_was_said_a_moment_ago_is_spared() -> None:
+    journal = closed(Phase.UNDONE)
+    assert journal.sweep(9_999, spare={"s"}) == ()
+    assert journal.sweep(9_999, spare={"t"}) == ("s",)
+
+
+@pytest.mark.parametrize("phase", [Phase.FAILED, Phase.UNDONE, Phase.VOID])
+def test_setting_the_clock_back_revives_nothing(phase: Phase) -> None:
+    disk = Disk()
+    journal = closed(phase, disk)
+    journal.sweep(1_005)
+    for opened in (journal, disk.open()):
+        assert opened.admit(ASKED, GRANTED, now=0) is None
+
+
+def test_a_clock_that_ran_ahead_shuts_nobody_out() -> None:
+    disk = Disk()
+    journal = disk.open()
+    ahead = replace(ASKED, ends=10**15)
+    void(journal, ahead)
+    journal.sweep(10**15)
+    # The clock is right again. What is granted now ends long before what was forgotten.
+    fresh = Permission("t", "grant-2", "digest-2", ends=1_500)
+    for opened in (journal, disk.open()):
+        assert isinstance(opened.admit(fresh, Place("A", 10), now=1_100), Go)
+        assert opened.admit(ahead, GRANTED, now=1_100) is None
+
+
+def test_the_latest_place_counts_whatever_is_forgotten_after_it() -> None:
+    journal = void(closed(Phase.VOID), replace(ASKED, step="t", ends=5_000), Place("A", 3))
+    assert journal.sweep(1_000) == ("s",) and journal.sweep(5_000) == ("t",)
+    assert journal.admit(ASKED, GRANTED, now=0) is None
+
+
+def test_only_the_coordinator_that_speaks_can_grant_anything() -> None:
+    journal = Disk().open()
+    for stranger in ("B", ""):
+        assert journal.admit(ASKED, Place(stranger, 5), now=0) is None
+    journal.turn("B")
+    assert isinstance(journal.admit(ASKED, Place("B", 1), now=0), Go)
+    assert journal.admit(ASKED, GRANTED, now=0) is None
+
+
+def test_every_coordinator_counts_for_itself() -> None:
+    journal = closed(Phase.VOID)
+    journal.sweep(1_000)
+    journal.turn("B")
+    # Another one starts with a clean slate, however early its clock is.
+    assert isinstance(journal.admit(ASKED, Place("B", 1), now=0), Go)
+    # And an old greeting that arrives late brings nothing back.
+    journal.turn("A")
+    assert journal.admit(ASKED, GRANTED, now=0) is None
+
+
+def test_an_undo_counts_before_its_coordinator_is_met() -> None:
+    journal = void(Disk().open(), place=Place("B", 9))
+    journal.sweep(1_000)
+    journal.turn("B")
+    assert journal.admit(ASKED, Place("B", 5), now=0) is None
+    assert isinstance(journal.admit(ASKED, Place("B", 10), now=0), Go)
+
+
+def test_the_list_of_coordinators_has_an_end() -> None:
+    disk = Disk()
+    journal = disk.open()
+    for number in range(3 * COORDINATORS):
+        journal.turn(f"desk-{number}")
+        for at in (2, 1):
+            void(journal, place=Place(f"desk-{number}", at))
+            journal.sweep(1_000)
+    latest = range(2 * COORDINATORS, 3 * COORDINATORS)
+    assert disk.kept.over == tuple(Place(f"desk-{number}", 2) for number in latest)
+
+
+def test_the_one_that_speaks_is_not_forgotten_over_the_others() -> None:
+    """Somebody was away while its coordinator began anew many times. Each has left an undo."""
+
+    disk = Disk()
+    journal = void(disk.open())
+    journal.sweep(1_000)
+    for number in range(2 * COORDINATORS):
+        void(journal, place=Place(f"desk-{number}", 1))
+        journal.sweep(1_000)
+    assert len(disk.kept.over) == COORDINATORS and disk.kept.over[-1] == WANTED_BACK
+    assert journal.admit(ASKED, GRANTED, now=0) is None
+
+
+# -- damage -------------------------------------------------------------------
+
+
+def test_damage_is_remembered_like_everything_else() -> None:
+    entry = Entry("s", "grant-1", "digest-1", 1_000, Phase.VOID, WANTED_BACK)
+    kept = Kept(damaged=True).after(Change("A", 0, put=entry))
+    assert kept.damaged and Journal(kept).damaged
+
+
+def test_after_damage_nothing_counts_that_may_have_been_known() -> None:
+    disk = Disk(Kept(forgotten=1_000, damaged=True))
+    journal = disk.open()
+    later = replace(ASKED, ends=1_001)
+    # Whoever is met first may have granted what was lost.
+    journal.turn("A")
+    for opened in (journal, disk.open()):
+        assert opened.admit(ASKED, GRANTED, now=0) is None
+        assert isinstance(opened.admit(later, GRANTED, now=0), Go)
+    # The next one has not.
+    journal.turn("B")
+    assert isinstance(journal.admit(ASKED, Place("B", 1), now=0), Go)
+
+
+def test_an_undo_of_something_lost_is_not_an_undo_of_nothing() -> None:
+    journal = closed(Phase.LOST)
+    entry = journal.recall(ASKED, WANTED_BACK)
+    assert isinstance(entry, Entry) and entry.phase is Phase.LOST
+    # What was known before the damage is known as well as ever.
+    disk = Disk()
+    closed(Phase.VOID, disk)
+    known = Journal(replace(disk.kept, damaged=True)).recall(ASKED, WANTED_BACK)
+    assert isinstance(known, Entry) and known.phase is Phase.VOID

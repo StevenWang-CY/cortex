@@ -115,7 +115,9 @@ def explore(
     return findings
 
 
-def replay(tell: Callable[[Tape], Story], tape: Sequence[int], *, steps: int = 60) -> Failure | None:
+def replay(
+    tell: Callable[[Tape], Story], tape: Sequence[int], *, steps: int = 60
+) -> Failure | None:
     """Play one recorded tape again."""
 
     story = tell(Tape(replay=tape))
