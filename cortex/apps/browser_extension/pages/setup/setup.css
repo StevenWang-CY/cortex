@@ -1,0 +1,18 @@
+@import "../page.css";
+
+#app { min-height: 100vh; display: grid; grid-template-rows: auto 1fr; }
+header { padding: 26px var(--side) 0; }
+
+main { display: grid; align-content: end; }
+section { padding: 24px var(--side) 30px; }
+.headline { max-width: none; }
+p { max-width: 58ch; }
+.bar { margin-top: 24px; }
+
+dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(20px, 3vw, 44px); margin: 24px var(--side) 48px; padding-top: 14px; border-top: 1px solid var(--rule); }
+dt { font: var(--row); margin-bottom: 4px; }
+dd { color: var(--ink-2); text-wrap: pretty; }
+
+@media (max-width: 700px) {
+  dl { grid-template-columns: minmax(0, 1fr); }
+}

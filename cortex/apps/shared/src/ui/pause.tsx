@@ -1,6 +1,7 @@
-import { useState } from "preact/hooks";
 import type { PauseAct, Quieted } from "../generated/cortex_schemas";
 import { Ask } from "./ask";
+import { Place } from "./place";
+import { usePressed } from "./pressed";
 
 const FOR: readonly (readonly [text: string, act: PauseAct])[] = [
     ["15 min", { kind: "pause", minutes: 15 }],
@@ -17,24 +18,23 @@ export function PauseControl({ quieted, main = false, open, onOpen, onPause }: {
     onOpen: (open: boolean) => void;
     onPause: (act: PauseAct) => void;
 }) {
-    // Pressed, but not yet so. The daemon answers with the next document.
-    const [pressed, setPressed] = useState<Quieted | null | undefined | "nothing">("nothing");
-    const waiting = pressed === quieted;
+    const [waiting, press] = usePressed(quieted);
     const say = (act: PauseAct) => {
-        setPressed(quieted);
+        press();
         onPause(act);
     };
-    if (quieted && quieted.kind !== "quiet") {
-        return (
-            <button type="button" class={main ? "press main" : "press"} disabled={waiting} onClick={() => say({ kind: "resume" })}>
-                Resume
-            </button>
-        );
-    }
     return (
-        <Ask
-            label={waiting ? "Pausing…" : "Pause"} question="Pause for how long" answers={FOR} never="Keep going"
-            main={main} disabled={waiting} open={open} onOpen={onOpen} onAnswer={say}
-        />
+        <Place>
+            {quieted && quieted.kind !== "quiet" ? (
+                <button type="button" class={main ? "press main" : "press"} disabled={waiting} onClick={() => say({ kind: "resume" })}>
+                    Resume
+                </button>
+            ) : (
+                <Ask
+                    label={waiting ? "Pausing…" : "Pause"} question="Pause for how long" answers={FOR} never="Keep going"
+                    main={main} disabled={waiting} open={open} onOpen={onOpen} onAnswer={say}
+                />
+            )}
+        </Place>
     );
 }

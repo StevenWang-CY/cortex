@@ -1,93 +1,36 @@
 {
   "name": "cortex-browser-extension",
-  "displayName": "Cortex — Workspace Support",
   "version": "0.6.0",
+  "private": true,
+  "type": "module",
   "packageManager": "pnpm@9.15.9",
-  "description": "Local workspace context and user-controlled support, with optional experimental camera estimates.",
+  "description": "Shows your working day in a new tab, and opens a page for you when you say so.",
   "scripts": {
-    "dev": "plasmo dev",
-    "dev:chrome": "plasmo dev",
-    "dev:edge": "plasmo dev --target=edge-mv3",
-    "build": "plasmo build",
-    "build:chrome": "plasmo build",
-    "build:edge": "plasmo build --target=edge-mv3",
-    "package": "plasmo package",
-    "package:chrome": "plasmo package",
-    "package:edge": "plasmo build --target=edge-mv3",
-    "test": "vitest run",
-    "test:watch": "vitest"
+    "dev": "node build.mjs --watch",
+    "build": "node build.mjs",
+    "check": "tsc --noEmit",
+    "test": "vitest run --project worker --project pages",
+    "test:browser": "node build.mjs --test && vitest run --project browser"
   },
   "dependencies": {
-    "plasmo": "^0.90.5",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "preact": "11.3.0"
   },
   "devDependencies": {
-    "@plasmohq/prettier-plugin-sort-imports": "^4.0.0",
-    "@testing-library/dom": "^10.4.0",
     "@types/chrome": "^0.1.42",
     "@types/node": "^22.20.1",
-    "@types/react": "^18.2.0",
-    "@types/react-dom": "^18.2.0",
-    "jsdom": "^25.0.1",
+    "@types/ws": "^8.18.1",
+    "axe-core": "^4.11.0",
+    "jsdom": "^28.1.0",
     "json-schema-to-typescript": "^15.0.4",
-    "typescript": "^5.3.0",
+    "playwright-core": "1.61.1",
+    "typescript": "^5.9.3",
     "vite": "^6.4.6",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "ws": "^8.23.4"
   },
   "pnpm": {
     "overrides": {
-      "@babel/core@<=7.29.0": "7.29.6",
-      "browserslist@<4.28.7": "4.28.7",
-      "fflate@<0.8.3": "0.8.3",
-      "@babel/traverse@<7.23.2": "7.23.2",
-      "content-security-policy-parser@<0.6.0": "0.6.0",
-      "esbuild@<=0.24.2": "0.25.0",
-      "msgpackr@<1.10.1": "1.10.1",
-      "js-yaml@<4.3.2": "4.3.2",
-      "sharp@<0.35.5": "0.35.5",
-      "source-map-js@<1.2.2": "1.2.2",
-      "vue@<3.5.42": "3.5.42"
-    }
-  },
-  "manifest": {
-    "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3QWBf3QPTw9b46iUfdAPdataoGAXsv/U+OONIG4C6x4kMQUj1Tn+g7P3of8UrKEX8QxHpCeFKFl0uFxBYlK/TsyrcysPR5uPxeTXJbSG1uS/OEPJgoS3ICTyTeMcvZ45GxOdeEtBzVRp8G/eyZEcu5ZjqaIUysj10qHmDbH9JqgsbNzaBzvOLUlecWSt1gha4A+MSyiM9kbF1a/HRxdagWSqACUNlnSq3Ib/+Rvu1zm/xMceDPzJm+4j6wqRcQJqnUBlsGqUDzrU1fI8mzhA6GwiG0olqPVhkE+7ZLSuuIZMEXOoz6wXKOEFAWG+7lDpTQ5NXHzZ00diJBC+hkt7VwIDAQAB",
-    "permissions": [
-      "activeTab",
-      "scripting",
-      "tabs",
-      "tabGroups",
-      "storage",
-      "alarms",
-      "nativeMessaging",
-      "notifications"
-    ],
-    "optional_host_permissions": [
-      "https://*/*",
-      "http://*/*"
-    ],
-    "commands": {
-      "pause-cortex": {
-        "suggested_key": {
-          "default": "Ctrl+Shift+P",
-          "mac": "Command+Shift+P"
-        },
-        "description": "Pause / resume Cortex"
-      },
-      "dismiss-overlay": {
-        "suggested_key": {
-          "default": "Ctrl+Shift+D",
-          "mac": "Command+Shift+D"
-        },
-        "description": "Dismiss active Cortex overlay"
-      },
-      "view-history": {
-        "suggested_key": {
-          "default": "Ctrl+Shift+H",
-          "mac": "Command+Shift+H"
-        },
-        "description": "Open Cortex dashboard history"
-      }
+      "js-yaml@<4.3.2": "4.3.2"
     }
   }
 }

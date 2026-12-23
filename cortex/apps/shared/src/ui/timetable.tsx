@@ -1,16 +1,25 @@
 import type { Timetable as Table } from "../generated/cortex_schemas";
-import { type Drawing, layOut, pathOf } from "./geometry";
+import { type Drawing, layOut, shapeOf } from "./geometry";
 
-/** How a day is drawn at each size. All lengths in pixels. */
-const SIZES = {
-    page: { gap: 76, stroke: 8, ring: 5, head: 62, foot: 36, hours: true, names: true, notes: true, marker: true },
-    window: { gap: 46, stroke: 5, ring: 3.2, head: 46, foot: 28, hours: true, names: true, notes: false, marker: true },
-    popup: { gap: 26, stroke: 4.4, ring: 2.8, head: 18, foot: 16, hours: false, names: false, notes: false, marker: true },
+/**
+ * How a day is drawn at each size, in pixels. `stroke` is the width of the line where nothing is
+ * said about it, `under` how far below it a stretch is underlined, `band` the width of the marker
+ * and `words` how far below a line its words stand. `contracts/timetable.json` has the same numbers.
+ */
+export const SIZES = {
+    page: { gap: 76, stroke: 5.4, under: 8.7, band: 13, ring: 5, head: 62, foot: 36, words: 24, hours: true, names: true, notes: true },
+    window: { gap: 46, stroke: 3.6, under: 6.3, band: 8, ring: 3.2, head: 46, foot: 28, words: 19, hours: true, names: true, notes: false },
+    popup: { gap: 26, stroke: 3.1, under: 5.4, band: 7, ring: 2.8, head: 18, foot: 16, words: 0, hours: false, names: false, notes: false },
     // One of many beside each other: the lines alone.
-    small: { gap: 14, stroke: 3, ring: 0, head: 6, foot: 8, hours: false, names: false, notes: false, marker: false },
+    small: { gap: 14, stroke: 1.9, under: 0, band: 0, ring: 0, head: 6, foot: 8, words: 0, hours: false, names: false, notes: false },
 } as const;
 
-const LETTER = 7;
+/** Between words and whatever crosses the line they stand under. */
+const CLEAR = 6;
+/** A name that is cut shorter than this says nothing. */
+const LEAST = 48;
+/** The width of each of the two bars of a held marker, as a share of the marker. */
+const BAR = 0.42;
 
 export type Size = keyof typeof SIZES;
 
@@ -32,38 +41,26 @@ export function heightOf(size: Size, lanes: number): number {
 }
 
 export function Timetable({ table, width, size, margin = 0, held = false, draw = false }: Props) {
-    const { gap, stroke, ring, head, foot, hours, names, notes, marker } = SIZES[size];
-    const drawing = layOut(table, { width, top: head, gap, left: margin, right: margin });
+    const { gap, stroke, under, band, ring, head, hours, names } = SIZES[size];
+    const drawing = layOut(table, { width, top: head, gap, left: margin, right: margin, stroke, under });
     const height = heightOf(size, drawing.lanes.length);
     const top = hours ? 24 : 0;
     const bottom = height - (names ? 8 : 0);
-    const now = marker ? drawing.now : null;
-    const lanes = table.lanes ?? [];
-    const stays = <path class="stay" d={pathOf(drawing.lines)} stroke-width={stroke} />;
+    const now = band ? drawing.now : null;
+    const stays = (
+        <>
+            <path class="stay" d={shapeOf(drawing.bodies)} />
+            <path class="under" d={drawing.underlined.map(([from, to, y]) => `M${from} ${crisp(y)}H${to}`).join("")} />
+        </>
+    );
     return (
         <svg class={`day ${size}`} role="img" aria-label={table.spoken} width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
-            {marker && <path class="hour" d={drawing.ticks.map(([x]) => `M${crisp(x)} ${top}V${bottom}`).join("")} />}
+            {band > 0 && <path class="hour" d={drawing.ticks.map(([x]) => `M${crisp(x)} ${top}V${bottom}`).join("")} />}
             {hours && drawing.ticks.map(([x, label]) => (
                 <text key={label} x={x} y={13} text-anchor="middle">{label}</text>
             ))}
-            {now !== null && !held && (
-                <rect class="now" x={now - stroke * 0.8} width={stroke * 1.6} y={top} height={bottom - top} />
-            )}
+            {now !== null && !held && <rect class="now" x={now - band / 2} width={band} y={top} height={bottom - top} />}
             <path class="lane" d={drawing.lanes.map((y) => `M0 ${crisp(y)}H${width}`).join("")} />
-            {names && lanes.length > 1 && lanes.map((lane, index) => {
-                const y = drawing.lanes[index] ?? 0;
-                const text = notes && lane.note ? `${lane.label}, ${lane.note}` : lane.label;
-                const long = text.length * LETTER;
-                const right = isFree(drawing, y, width - margin - long, width - margin) || !isFree(drawing, y, margin, margin + long);
-                return (
-                    <text
-                        key={index} class={lane.here ? "name here" : "name"} y={y + stroke / 2 + 16}
-                        x={right ? width - margin : margin} text-anchor={right ? "end" : "start"}
-                    >
-                        {text}
-                    </text>
-                );
-            })}
             {draw ? (
                 <foreignObject x="0" y="0" width={width} height={height}>
                     <div class="veil">
@@ -71,28 +68,146 @@ export function Timetable({ table, width, size, margin = 0, held = false, draw =
                     </div>
                 </foreignObject>
             ) : stays}
-            {now !== null && held && <path class="held" d={bars(now, stroke, top, bottom)} />}
+            {now !== null && held && <path class="held" d={bars(now, band, top, bottom)} />}
             {ring > 0 && drawing.marks.map(([x, y]) => (
                 <circle key={x} class="spoke" cx={x} cy={y - gap * 0.27} r={ring} stroke-width={ring * 0.42} />
+            ))}
+            {wordsOf(table, drawing, SIZES[size], margin, width - margin).map(({ text, whole, here, x, y, atEnd }) => (
+                <text key={`${x} ${y}`} class={here ? "name here" : "name"} x={x} y={y} text-anchor={atEnd ? "end" : "start"}>
+                    {text}
+                    {text !== whole && <title>{whole}</title>}
+                </text>
             ))}
         </svg>
     );
 }
 
-/** The marker, held: it parts into two bars, as on a pause key. */
-function bars(now: number, stroke: number, top: number, bottom: number): string {
-    return [now - stroke * 1.35, now + stroke * 0.45]
-        .map((x) => `M${x} ${top}h${stroke * 0.9}V${bottom}h${-stroke * 0.9}Z`)
+/** The marker, held: it parts into two bars, as on a pause key. The day's line ends at the first. */
+function bars(now: number, band: number, top: number, bottom: number): string {
+    return [now - band * BAR, now + band * BAR]
+        .map((x) => `M${x} ${top}h${band * BAR}V${bottom}h${-band * BAR}Z`)
         .join("");
 }
 
-/** Whether a name fits below this line, between two points: no slant and no marker in the way. */
-function isFree(drawing: Drawing, lane: number, from: number, to: number): boolean {
-    const crossed = drawing.lines.some((line) => line.some(([x, y], index) => {
-        const next = line[index + 1];
-        return next !== undefined && y !== next[1] && Math.min(y, next[1]) === lane && next[0] > from - 8 && x < to + 8;
-    }));
-    return !crossed && !(drawing.now !== null && drawing.now > from - 8 && drawing.now < to + 8);
+type Look = (typeof SIZES)[Size];
+type Span = readonly [from: number, to: number];
+
+/** The name of a Mac, or a fact about a stretch, at its place. */
+interface Words {
+    readonly text: string;
+    /** The same before it was cut. */
+    readonly whole: string;
+    readonly here: boolean;
+    readonly x: number;
+    readonly y: number;
+    /** `x` is where they end, not where they begin. */
+    readonly atEnd: boolean;
+}
+
+/**
+ * What stands under the lines of the Macs, and where: first why something is underlined, then the
+ * names, which find another place more easily.
+ */
+function wordsOf(table: Table, drawing: Drawing, look: Look, left: number, right: number): Words[] {
+    const found: Words[] = [];
+    drawing.lanes.forEach((lane, index) => {
+        const taken = inTheWay(drawing, lane, look);
+        const y = lane + look.words;
+        const underlined = drawing.underlined.filter(([, , at]) => at > lane && at < lane + look.gap);
+        for (const [from, to, , why] of look.notes ? underlined : []) {
+            const long = lengthOf(why);
+            const x = beside(from, to, long, free(taken, left, right));
+            if (x === undefined) continue;
+            found.push({ text: why, whole: why, here: true, x, y, atEnd: false });
+            taken.push([x, x + long]);
+        }
+        const { label, note, here } = table.lanes?.[index] ?? {};
+        if (!look.names || !label || drawing.lanes.length < 2) return;
+        const name = look.notes && note ? `${label}, ${note}` : label;
+        // Under an underline a name looks like the reason for it. That is still better than half a name.
+        const apart = [...taken, ...underlined.map(([from, to]): Span => [from, to])];
+        const choices = [free(apart, left, right), free(taken, left, right)];
+        found.push({ whole: name, here: Boolean(here), y, ...findPlace(name, choices, left, right) });
+    });
+    return found;
+}
+
+/** Where the way to another Mac, or the marker, passes the words below this line. */
+function inTheWay(drawing: Drawing, lane: number, { band, words }: Look): Span[] {
+    const spans: Span[] = drawing.now === null ? [] : [[drawing.now - band / 2, drawing.now + band / 2]];
+    for (const line of drawing.lines) {
+        line.forEach((one, index) => {
+            const other = line[index + 1];
+            if (!other || one[1] === other[1] || Math.min(one[1], other[1]) !== lane) return;
+            // From this line down to the other Mac's, wherever the person came from.
+            const [above, below] = one[1] === lane ? [one, other] : [other, one];
+            const at = (depth: number): number => above[0] + (below[0] - above[0]) * Math.min(1, depth / (below[1] - lane));
+            const [begin, end] = [at(words - 12), at(words + 5)];
+            spans.push([Math.min(begin, end), Math.max(begin, end)]);
+        });
+    }
+    return spans;
+}
+
+/** What the spans leave between two margins, with some air beside them. */
+function free(taken: readonly Span[], left: number, right: number): Span[] {
+    const gaps: Span[] = [];
+    let at = left;
+    for (const [begin, end] of [...taken].sort(([one], [other]) => one - other)) {
+        gaps.push([at, Math.min(begin - CLEAR, right)]);
+        at = Math.max(at, end + CLEAR);
+    }
+    gaps.push([at, right]);
+    return gaps.filter(([begin, end]) => end > begin);
+}
+
+/**
+ * Where the words for a stretch begin: with it, or so that they end with it. If something is in the
+ * way at that very point, the marker for one, they stand as near to the beginning as they can, but
+ * always under a part of the stretch. Where nothing has room there are no words: the day's own
+ * sentence has them.
+ */
+function beside(from: number, to: number, long: number, gaps: readonly Span[]): number | undefined {
+    const near = gaps.filter(([begin, end]) => begin < to && end > from);
+    return [from, to - long, ...near.map(([begin, end]) => Math.min(Math.max(from, begin), end - long))]
+        .find((x) => near.some(([begin, end]) => begin <= x && x + long <= end));
+}
+
+/**
+ * A name, and where it stands: at the right end of its line, or at the left end, or between two
+ * things that cross it, in the first of the choices that has room for all of it. One that is too
+ * long everywhere is cut. Where nearly everything is crossed, it stands at the right end, over the
+ * lines.
+ */
+function findPlace(name: string, choices: readonly Span[][], left: number, right: number): Pick<Words, "text" | "x" | "atEnd"> {
+    const at = ([begin, end]: Span): Pick<Words, "x" | "atEnd"> =>
+        begin === left && end !== right ? { x: begin, atEnd: false } : { x: end, atEnd: true };
+    const rank = ([begin, end]: Span): number => (end === right ? 0 : begin === left ? 1 : 2);
+    const room = ([begin, end]: Span): number => end - begin;
+    const long = lengthOf(name);
+    for (const gaps of choices) {
+        const place = [...gaps].reverse().sort((one, other) => rank(one) - rank(other)).find((gap) => room(gap) >= long);
+        if (place) return { text: name, ...at(place) };
+    }
+    const widest = (choices.at(-1) ?? []).reduce<Span>((one, other) => (room(other) > room(one) ? other : one), [left, left]);
+    const place: Span = room(widest) < LEAST ? [left, right] : widest;
+    return { text: cut(name, room(place)), ...at(place) };
+}
+
+let ruler: CanvasRenderingContext2D | null | undefined;
+
+/** How long words are at the size of a name. Where nothing can measure them, Chinese letters count twice. */
+function lengthOf(words: string): number {
+    ruler ??= document.createElement("canvas").getContext("2d");
+    if (!ruler) return [...words].reduce((sum, letter) => sum + (letter > "\u2e7f" ? 14 : 7), 0);
+    ruler.font = getComputedStyle(document.documentElement).getPropertyValue("--label");
+    return ruler.measureText(words).width;
+}
+
+function cut(words: string, room: number): string {
+    const letters = [...words];
+    while (letters.length > 1 && lengthOf(`${letters.join("").trimEnd()}…`) > room) letters.pop();
+    return letters.length < [...words].length ? `${letters.join("").trimEnd()}…` : words;
 }
 
 /** One-pixel lines sit on the pixel. */

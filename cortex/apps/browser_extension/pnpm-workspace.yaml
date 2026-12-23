@@ -1,11 +1,6 @@
 packages:
   - "."
 
-# Plasmo + native deps require build scripts to run on install
+# The only dependency that runs a script when it is installed.
 allowBuilds:
-  '@parcel/watcher': true
-  '@swc/core': true
   esbuild: true
-  lmdb: true
-  msgpackr-extract: true
-  sharp: true

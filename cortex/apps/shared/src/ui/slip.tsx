@@ -1,5 +1,8 @@
 import { useState } from "preact/hooks";
 import type { Choice, StepView, SuggestionView } from "../generated/cortex_schemas";
+import { Phrases } from "./phrases";
+import { Place } from "./place";
+import { usePressed } from "./pressed";
 
 export type Act = Choice["act"];
 
@@ -23,20 +26,19 @@ const THERE: ReadonlySet<StepView["state"]> = new Set(["done", "yours"]);
  */
 export function Slip({ view, onAct }: { view: SuggestionView; onAct: (act: Act) => void }) {
     const [open, setOpen] = useState(false);
-    const [pressed, setPressed] = useState(-1);
-    const waiting = pressed === view.rev;
-    const press = (act: Act) => () => {
+    const [waiting, press] = usePressed(view.rev);
+    const say = (act: Act) => () => {
         if (act === "why") {
             setOpen(!open);
             return;
         }
-        setPressed(view.rev);
+        press();
         onAct(act);
     };
     const steps = view.steps ?? [];
     return (
         <article class="slip" aria-label="Suggestion">
-            <h2 class="title">{view.title}</h2>
+            <h2 class="title"><Phrases text={view.title} /></h2>
             {view.text && <p class="under">{view.text}</p>}
             {steps.length > 0 && (
                 <ol class="stops">
@@ -49,22 +51,24 @@ export function Slip({ view, onAct }: { view: SuggestionView; onAct: (act: Act) 
                     ))}
                 </ol>
             )}
-            <div class="bar">
-                {view.main && (
-                    <button type="button" class={view.main.marked ? "press marked" : "press main"} disabled={waiting} onClick={press(view.main.act)}>
-                        {view.main.label}
-                    </button>
-                )}
-                {view.note && <span class="under" role="status">{view.note}</span>}
-                {(view.asides ?? []).map((choice) => (
-                    <button
-                        key={choice.act} type="button" onClick={press(choice.act)} disabled={waiting && choice.act !== "why"}
-                        class={choice.act === "why" ? "press far" : "press"} aria-expanded={choice.act === "why" ? open : undefined}
-                    >
-                        {choice.label}
-                    </button>
-                ))}
-            </div>
+            <Place>
+                <div class="bar">
+                    {view.main && (
+                        <button type="button" class={view.main.marked ? "press marked" : "press main"} disabled={waiting} onClick={say(view.main.act)}>
+                            {view.main.label}
+                        </button>
+                    )}
+                    {view.note && <span class="under" role="status">{view.note}</span>}
+                    {(view.asides ?? []).map((choice) => (
+                        <button
+                            key={choice.act} type="button" onClick={say(choice.act)} disabled={waiting && choice.act !== "why"}
+                            class={choice.act === "why" ? "press far" : "press"} aria-expanded={choice.act === "why" ? open : undefined}
+                        >
+                            {choice.label}
+                        </button>
+                    ))}
+                </div>
+            </Place>
             {open && (view.why ?? []).length > 0 && (
                 <ul class="facts">{(view.why ?? []).map((fact) => <li key={fact}>{fact}</li>)}</ul>
             )}

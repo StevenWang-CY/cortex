@@ -1,0 +1,136 @@
+import { useState } from "preact/hooks";
+import type { PauseAct } from "@shared/generated/cortex_schemas";
+import { Ask } from "@shared/ui/ask";
+import { Evening } from "@shared/ui/evening";
+import { Brand } from "@shared/ui/mark";
+import { PauseControl } from "@shared/ui/pause";
+import { Place } from "@shared/ui/place";
+import { PickUpRows } from "@shared/ui/rows";
+import { type Act, Slip } from "@shared/ui/slip";
+import { Timetable } from "@shared/ui/timetable";
+import { isPaused } from "@shared/wire/front";
+import type { Picked } from "../../between/messages";
+import type { DayView, Site, SuggestionView } from "../../between/snapshot";
+import type { Help, Standing } from "../../between/standing";
+import { useAsking } from "../asking";
+import { bare } from "../today";
+import { Goal } from "./goal";
+import { Sites } from "./sites";
+
+export const POPUP_WIDTH = 360;
+
+export interface Does {
+    onAct: (act: Act) => void;
+    onPause: (act: PauseAct) => void;
+    onPick: (act: Picked) => void;
+    onGoal: (title: string) => void;
+    /** Minutes to be kept from distracting sites, 0 until told otherwise, null to let go. */
+    onStay: (minutes: number | null) => void;
+    /** Always let this site through, or let it wait again. */
+    onSite: (name: string, waits: boolean) => void;
+    onHelp: (does: Help) => void;
+}
+
+interface Props extends Does {
+    /** Cortex is not there to speak for itself. */
+    apart: Standing | null;
+    /** Nobody knows yet whether it is there. Until then there is nothing to press. */
+    unknown: boolean;
+    /** The line of this day may be seen, its words may not. */
+    hidden: boolean;
+    day: DayView;
+    suggestion: SuggestionView | null;
+    /** The distracting sites wait at this moment. */
+    staying: boolean;
+    /** There is something to stay on. */
+    couldStay: boolean;
+    /** "Eleven sites wait until 16:20." */
+    waiting: string;
+    sites: readonly Site[];
+}
+
+const STAY: readonly (readonly [text: string, minutes: number])[] = [
+    ["25 min", 25],
+    ["50 min", 50],
+    ["Until I let go", 0],
+];
+
+/** What Cortex is doing, and how to stop it. */
+export function Popup({ apart, unknown, hidden, day, suggestion: latest, staying, couldStay, waiting, sites, ...does }: Props) {
+    const quieted = apart ? null : day.quieted;
+    const held = !apart && isPaused(day);
+    /** Others may see the screen. This day says so in the place of the goal, and has nothing private in it. */
+    const shared = day.hide_words === true;
+    const [asking, ask] = useAsking<"goal" | "pause" | "stay">([!apart, held, shared].join());
+    const [listing, setListing] = useState(false);
+    const suggestion = hidden || shared ? null : latest;
+    const told = !apart && !hidden && !suggestion;
+    const rows = told ? (day.pick_up ?? []).slice(0, 2) : [];
+    const takesGoal = !apart && !hidden && !held && !shared;
+    // Whoever writes the goal, or looks through the sites, is thinking about that. Nothing else is there meanwhile.
+    const writing = asking === "goal" && takesGoal;
+    const choosing = asking === "stay" && !apart && !held && !staying;
+    const wait = !writing && (staying || choosing);
+    const listed = listing && wait;
+    const which = wait && <Sites waiting={waiting} sites={sites} open={listed} onOpen={setListing} onSite={does.onSite} />;
+    const hold = staying ? (
+        <button type="button" class="press" onClick={() => { does.onStay(null); }}>Let go</button>
+    ) : (choosing || (couldStay && !apart && !held && !suggestion)) && (
+        <Ask
+            label="Stay on this" question="Stay on this for how long" answers={STAY} never="Never mind"
+            open={choosing} onOpen={(open) => { ask(open ? "stay" : null); }} onAnswer={does.onStay}
+        />
+    );
+    const under = apart ? apart.text : hidden ? "" : quieted?.kind === "quiet" ? `${quieted.title}.` : wait ? "" : day.detail;
+    return (
+        <main>
+            <header>
+                <Brand held={held || !!apart} />
+                {!apart && !unknown && <button type="button" class="press" onClick={() => { does.onHelp("open"); }}>Open Cortex</button>}
+            </header>
+            {suggestion && !writing ? (
+                <>
+                    <h1 class="unseen">Cortex suggests</h1>
+                    <Slip key={suggestion.id} view={suggestion} onAct={does.onAct} />
+                    {which && <section>{which}</section>}
+                </>
+            ) : (
+                <section role={apart ? "status" : undefined}>
+                    {takesGoal ? (
+                        <Place><Goal day={day} writing={writing} onWriting={(now) => { ask(now ? "goal" : null); }} onGoal={does.onGoal} /></Place>
+                    ) : hidden && !apart ? (
+                        <h1 class="unseen">Your day</h1>
+                    ) : (
+                        <h1 class="title">{apart ? apart.title : day.title}</h1>
+                    )}
+                    {under && !writing && <p class="under">{under}</p>}
+                    {which}
+                </section>
+            )}
+            {!writing && !listed && (
+                <>
+                    {!apart && !suggestion && <Timetable table={hidden ? bare(day.table) : day.table} width={POPUP_WIDTH} size="popup" margin={20} held={held} />}
+                    {told && <Evening told={day.told} begin={day.begin} onBegin={does.onPick} />}
+                    {rows.length > 0 && <PickUpRows rows={rows} onPick={(id) => { does.onPick({ ids: [id] }); }} />}
+                    {!unknown && (
+                        <footer class="bar foot">
+                            {apart?.button && <Helping button={apart.button} onHelp={does.onHelp} />}
+                            {!apart && !choosing && (
+                                <PauseControl
+                                    quieted={quieted} main={!suggestion} onPause={does.onPause}
+                                    open={asking === "pause"} onOpen={(open) => { ask(open ? "pause" : null); }}
+                                />
+                            )}
+                            {asking !== "pause" && hold && <Place>{hold}</Place>}
+                            {held && <button type="button" class="press far" onClick={() => { does.onHelp("stop"); }}>Quit Cortex</button>}
+                        </footer>
+                    )}
+                </>
+            )}
+        </main>
+    );
+}
+
+function Helping({ button: { does, label }, onHelp }: { button: NonNullable<Standing["button"]> } & Pick<Does, "onHelp">) {
+    return <button type="button" class="press main" onClick={() => { onHelp(does); }}>{label}</button>;
+}

@@ -1,7 +1,7 @@
 /**
  * A button that asks one question. The answers are buttons too, so choosing is
  * doing; there is nothing to confirm, because every answer can be taken back
- * with one press.
+ * with one press. It stands in a `Place`, which looks after the keyboard.
  */
 export function Ask<Answer>({ label, question, answers, never, main = false, disabled = false, open, onOpen, onAnswer }: {
     label: string;
@@ -26,9 +26,9 @@ export function Ask<Answer>({ label, question, answers, never, main = false, dis
     };
     return (
         <div class="bar answers" role="group" aria-label={question} onKeyDown={leave}>
-            {answers.map(([text, answer], index) => (
+            {answers.map(([text, answer]) => (
                 <button
-                    key={text} type="button" class="press" ref={index ? undefined : focus}
+                    key={text} type="button" class="press"
                     onClick={() => {
                         onOpen(false);
                         onAnswer(answer);
@@ -40,8 +40,4 @@ export function Ask<Answer>({ label, question, answers, never, main = false, dis
             <button type="button" class="press far" onClick={() => onOpen(false)}>{never}</button>
         </div>
     );
-}
-
-function focus(button: HTMLButtonElement | null): void {
-    button?.focus();
 }

@@ -1,0 +1,6 @@
+@import "../page.css";
+
+main { min-height: 100vh; padding: 26px var(--side); display: grid; grid-template-rows: auto 1fr; }
+section { align-self: end; padding-bottom: 14vh; }
+.bar { margin-top: 28px; }
+.always { font: var(--small); color: var(--ink-3); }

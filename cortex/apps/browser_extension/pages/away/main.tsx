@@ -1,0 +1,96 @@
+import { render } from "preact";
+import { Brand } from "@shared/ui/mark";
+import { pressOnce } from "@shared/ui/once";
+import { isPaused } from "@shared/wire/front";
+import { type Press, tell } from "../../between/messages";
+import { isStill } from "../../between/standing";
+import { onTheWeb } from "../../worker/address";
+import { siteOf } from "../../worker/focus/sites";
+import { follow, hidesWords, type Stored } from "../stored";
+import { Away } from "./page";
+
+const root = document.getElementById("app") ?? document.body;
+
+/** Where the tab was going, if that is one of the sites that can wait. */
+const to = onTheWeb(new URLSearchParams(location.search).get("to") ?? undefined)?.href;
+const site = siteOf(to);
+const wanted = site && to ? to : null;
+
+/** What this page has to know when somebody comes back to it. The tab's history keeps it. */
+interface Kept {
+    /**
+     * How many pages this tab had shown before the site. Our page was put at the
+     * end of its history, right behind the site, so on the first look the length
+     * tells. Less than nothing means that there is no site behind: somebody has
+     * opened our page by itself.
+     */
+    readonly before: number;
+    /** When the time was to be over, as far as this page has heard. */
+    readonly ends: number | null;
+}
+let kept: Kept = (history.state as Kept | null) ?? { before: history.length - 2, ends: null };
+keep(kept);
+
+function keep(now: Kept): void {
+    kept = now;
+    history.replaceState(now, "");
+}
+
+let latest: Stored | null = null;
+/** Somebody has pressed the way on. The page stays as it is until they are there. */
+let leaving = false;
+
+function draw(): void {
+    if (!latest || leaving) return;
+    const { ui, day } = latest, name = site ?? "This page";
+    if (ui.link === "unknown") {
+        // The browser has just started. In a moment it will be known whether anybody waits for anything.
+        render(<main><Brand /><h1 class="unseen">{name}</h1></main>, root);
+        return;
+    }
+    const { stay } = ui;
+    if (stay && stay.ends !== kept.ends) keep({ ...kept, ends: stay.ends });
+    const waits = stay !== null && !ui.sites.some((one) => one.name === site && one.waits !== "yes");
+    document.title = waits ? `${name} can wait` : `${name} no longer waits`;
+    render(
+        <Away
+            site={name} waits={waits ? { goal: hidesWords(latest) || !day?.title_is_goal ? "" : day.title, until: stay.until } : null}
+            why={stay ? "" : whyNot(latest)} still={isStill(ui, day)} leads={wanted !== null}
+            onBack={back}
+            onThrough={() => { through(waits && wanted ? { type: "anyway", url: wanted } : null); }}
+            onAlways={() => { through(site ? { type: "site", name: site, waits: false } : null); }}
+        />,
+        root,
+    );
+}
+
+function whyNot({ ui, day }: Stored): string {
+    if (ui.link === "up" && day && isPaused(day)) return "Cortex is paused.";
+    return kept.ends !== null && kept.ends <= Date.now() ? "The time is over." : "";
+}
+
+/** Through to the site, once the worker knows why. It is one step back, and going there leaves no second copy of it behind. */
+function through(first: Press | null): void {
+    leaving = true;
+    void (first ? tell(first) : Promise.resolve(true)).then(() => {
+        if (kept.before >= 0) history.back();
+        else if (wanted) location.replace(wanted);
+    });
+}
+
+function back(): void {
+    if (kept.before > 0) history.go(-2);
+    else void tell({ type: "back" });
+}
+
+pressOnce(document);
+void follow((stored) => {
+    latest = stored;
+    draw();
+});
+// The browser may have kept the whole page while somebody was at the site.
+addEventListener("pageshow", ({ persisted }) => {
+    if (!persisted) return;
+    leaving = false;
+    draw();
+});
