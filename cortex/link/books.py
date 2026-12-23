@@ -487,7 +487,8 @@ class Books:
 
         entry = news.entry
         if starts_here:
-            self._to_forget = dict(entry.covers or {})
+            for mac, seq in (entry.covers or {}).items():
+                self._to_forget[mac] = max(seq, self._to_forget.get(mac, 0))
         elif news.change.forgets and entry.covers is None:
             self._to_forget = self.replica.have()
         elif news.change.heeding(self.replica.state) != news.change:

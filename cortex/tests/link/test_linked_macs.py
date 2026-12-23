@@ -620,6 +620,27 @@ def test_a_backup_does_not_bring_back_what_was_forgotten_since() -> None:
     assert not macs._sessions_on(macs.macs[restored].disk, restored)
 
 
+def test_a_mac_that_starts_over_still_knows_what_else_has_to_go() -> None:
+    """It forgot a session before anybody had heard of either, and then was away."""
+
+    macs = Calm(3, short_logs=True)
+    away, *others = sorted(macs.names, key=lambda name: macs.node(name).mac, reverse=True)
+    macs._goal(away)()
+    macs.deliver()
+    macs._end_a_session(away)()
+    macs._forget_everything(away)()
+    macs._part(away)()
+    for number in range(12):
+        macs._goal(others[number % 2])()
+        macs.wait(4 * MINUTE, awake=tuple(others))
+    assert macs.relay_disk["base"], "old entries should have been dropped"
+    macs._rejoin(away)()
+    macs.dial(away)
+    macs.wait(40_000)
+    for disk in (macs.relay_disk, *(mac.disk for mac in macs.macs.values())):
+        assert not macs._sessions_on(disk, away)
+
+
 def test_a_summary_that_only_the_next_greeting_confirms_lets_the_old_entries_go() -> None:
     macs = Calm()
     summing, other = sorted(macs.names, key=lambda name: macs.node(name).mac)
