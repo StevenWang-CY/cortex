@@ -24,6 +24,7 @@ from cortex.link.floor import MARGIN
 from cortex.link.shared import DAY_MS, HOUR_MS
 
 _MAX_USED = 60
+_MINUTE_MS = 60_000
 
 
 @dataclass(slots=True)
@@ -99,7 +100,11 @@ class Purse:
         return min(whole, self.recent(steady_ms) + self.step)
 
     def ask(self, want: int, whole: int, hold_ms: int, steady_ms: int) -> dict[str, Any]:
-        """Ask for a share of ``want``. A smaller one is adopted at once."""
+        """Ask for a share of ``want``. A smaller one is adopted at once.
+
+        The relay hears to the minute when something was used, which counts it a
+        little longer, and not to the second when Cortex spoke.
+        """
 
         self.units = min(self.units, want)
         self._forget_old(steady_ms)
@@ -112,7 +117,9 @@ class Purse:
             "hold_ms": hold_ms,
             "want": want,
             "limit": whole,
-            "used": [[units, max(0, steady_ms - at)] for units, at in self.used],
+            "used": [
+                [units, max(0, steady_ms - at) // _MINUTE_MS * _MINUTE_MS] for units, at in self.used
+            ],
             "n": self.number,
         }
 

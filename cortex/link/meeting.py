@@ -41,7 +41,9 @@ from cortex.link.wire import Refused
 MEETING_MS = 10 * 60_000
 """A code works for ten minutes, and for one guest."""
 
-MAX_LETTER_CHARS = 32 * 1024
+MAX_LETTER_CHARS = 256 * 1024
+"""The letter that lets a Mac in carries the whole roster. In the longest life of a
+link, 64 Macs with eight at a time, that comes to 175,000 characters."""
 MAX_LETTERS = 6
 
 
@@ -56,8 +58,8 @@ class Meeting:
     lines: dict[str, Literal["host", "guest"]] = field(default_factory=dict)
     letters: int = 0
 
-    def join(self, line: str, role: Literal["host", "guest"], now: int) -> str | None:
-        """Let a connection in, or say why not."""
+    def hindrance(self, role: Literal["host", "guest"], now: int) -> str | None:
+        """Why nobody can come in as this now, if so."""
 
         if now - self.opened_at >= MEETING_MS:
             return "over"
@@ -65,8 +67,15 @@ class Meeting:
             return "taken"
         if role == "guest" and "host" not in self.lines.values():
             return "nobody there"
-        self.lines[line] = role
         return None
+
+    def join(self, line: str, role: Literal["host", "guest"], now: int) -> str | None:
+        """Let a connection in, or say why not."""
+
+        why = self.hindrance(role, now)
+        if why is None:
+            self.lines[line] = role
+        return why
 
     def leave(self, line: str) -> None:
         self.lines.pop(line, None)

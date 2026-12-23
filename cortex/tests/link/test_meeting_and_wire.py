@@ -7,6 +7,7 @@ import time
 
 import pytest
 
+from cortex.link.chain import MOST_LOGS, Tip
 from cortex.link.envelope import (
     HANDED_BYTES,
     Identity,
@@ -16,9 +17,11 @@ from cortex.link.envelope import (
     decode,
     encode,
     new_code,
+    new_key,
     unseal,
 )
 from cortex.link.meeting import (
+    MAX_LETTER_CHARS,
     MAX_LETTERS,
     MEETING_MS,
     Admission,
@@ -27,7 +30,7 @@ from cortex.link.meeting import (
     Host,
     Meeting,
 )
-from cortex.link.roster import Roster, found
+from cortex.link.roster import MAX_MACS, Roster, found
 from cortex.link.shared import MacInfo
 from cortex.link.wire import Malformed, is_id, pack, unpack
 
@@ -103,6 +106,27 @@ def test_only_the_first_guest_is_heard() -> None:
         host.read(Guest(code, Identity.create(), MacInfo("Studio")).introduce())
     with pytest.raises(ValueError, match="nobody"):
         Host(code).admit(Admission("s", "r", "", Keyring.create(), []))
+
+
+def test_a_mac_can_be_let_in_at_the_end_of_the_longest_life_of_a_link() -> None:
+    """Eight Macs, one after another replaced by a new one, until 64 have belonged."""
+
+    first, key = Identity.create(), new_key()
+    roster, there = Roster.read([found(first)]), []
+    while len(roster.known) < MOST_LOGS:
+        if len(roster.cards) == MAX_MACS:
+            gone = there.pop(0)
+            roster = roster.after(roster.shutting_out(gone.mac, Tip(5, "ab" * 32), key, first))
+        there.append(Identity.create())
+        roster = roster.after(roster.letting_in(there[-1].card(), first))
+
+    code = new_code()
+    host, guest = Host(code), Guest(code, there[-1], MacInfo("Studio"))
+    host.read(guest.introduce())
+    admission = Admission("5" * 32, "wss://relay", "k" * 64, Keyring.create(), list(roster.statements))
+    letter = host.admit(admission)
+    assert len(letter["box"]) <= MAX_LETTER_CHARS and unpack(pack(letter)) == letter
+    assert guest.read(letter).roster == admission.roster
 
 
 def test_a_meeting_place_is_small_and_short() -> None:

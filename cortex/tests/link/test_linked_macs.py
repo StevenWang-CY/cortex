@@ -1125,6 +1125,29 @@ def test_a_mac_that_forgot_what_it_used_counts_all_of_it() -> None:
     assert not macs.node("mac1").reserve(1, macs.now("mac1"))[0]
 
 
+def test_the_relay_hears_to_the_minute_when_cortex_spoke() -> None:
+    """And no more about when somebody was at work than whether it was just now."""
+
+    macs = Calm()
+    macs.sit_down("mac1")
+    for _ in range(2):
+        assert macs.speak("mac1") == ""
+        macs.wait(100_000)
+    macs.node("mac1").touched(macs.now("mac1"), idle_ms=500)
+    said, hear = [], macs.relay.receive
+
+    def listen(line: str, message: Any, now: int) -> Any:
+        said.append(message)
+        return hear(line, message, now)
+
+    macs.relay.receive = listen
+    macs.wait(3 * MINUTE)
+    ages = [age for m in said if m["op"] == "share" for _, age in m["used"]]
+    idle = [m["idle_ms"] for m in said if m["op"] == "floor"]
+    assert ages and all(age % MINUTE == 0 for age in ages)
+    assert idle and all(each % 1_000 == 0 and each <= MINUTE for each in idle)
+
+
 def test_a_fast_clock_frees_nothing_before_the_hour_is_over() -> None:
     macs = Calm()
     macs.world.machines["mac1"].drift_ppm = 5_000  # many times what a crystal is off

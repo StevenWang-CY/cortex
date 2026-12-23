@@ -22,6 +22,9 @@ than any Mac's crystal drifts, and still less than two seconds of a grant."""
 
 RENEW_AT = 0.5
 ASK_AGAIN_MS = 10_000
+LONG_AGO_MS = 60_000
+"""The relay compares who used their Mac last, to some seconds. When somebody was
+at work and when not is none of its business, so it hears no more than this."""
 
 
 @dataclass(slots=True)
@@ -49,7 +52,8 @@ class Floor:
         for old in [n for n in self._asked if n < self._number - 8]:
             del self._asked[old]
         self._last_ask = steady_ms
-        return {"op": "floor", "idle_ms": max(0, idle_ms), "n": self._number}
+        idle = min(max(0, idle_ms), LONG_AGO_MS) // 1_000 * 1_000
+        return {"op": "floor", "idle_ms": idle, "n": self._number}
 
     def wants_to_ask(self, active: bool, steady_ms: int) -> bool:
         """Ask while the person is here: to get the floor, and to keep it."""

@@ -14,10 +14,12 @@ The relay may be thrown away and built again from its records between any two
 calls, and nobody can tell: a host that sleeps between messages does that all
 day. So nothing here may matter that is not also stored.
 
-What the relay can see: how many Macs there are, when they are connected, when
-one speaks for Cortex, the size (padded) and time of each entry, and how many
-interruptions or how much money is reserved, as bare numbers. It cannot see
-names, goals, sites, files, or anything else a person would recognise.
+What the relay can see: how many Macs there are and when they are connected; which
+of them was used last, to the second, and which may speak; the size (padded) and
+time of each entry; and of each limit its height, its window, what is reserved, and
+to the minute when something was used of it. So it can tell how often Cortex speaks.
+It cannot see names, goals, sites, files, reasons, or anything else a person would
+recognise.
 
 It judges no date that a Mac writes. Its own clock may be the wrong one; it says
 what that clock shows, and each Mac draws its own conclusions.
@@ -229,7 +231,7 @@ class Relay:
     def disconnect(self, line: str, now: int) -> Outcome:
         out = Outcome()
         gone = self._lines.pop(line, None)
-        if gone is not None and gone.mac is not None and not self._online(gone.mac):
+        if gone is not None and gone.mac is not None:
             self._time(now, out)
             self._seen[gone.mac] = now
             out.keep[f"seen/{gone.mac}"] = now
