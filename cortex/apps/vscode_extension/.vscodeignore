@@ -1,8 +1,7 @@
-.vscode/**
-src/**
-out/__tests__/**
-**/*.map
-tsconfig.json
-eslint.config.mjs
-package-lock.json
-npm-debug.log
+# Nothing but what runs, and the licences that come with it.
+**
+!LICENSE
+!out/cortex.svg
+!out/extension.js
+!out/NOTICES.txt
+!out/panel/*

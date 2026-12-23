@@ -1,0 +1,49 @@
+/*
+ * The panel wears the editor's colours. Every one below is the editor's own, some
+ * of them thinned, so whatever theme somebody has chosen holds here as well.
+ */
+@import "../../../shared/src/ui/kit.css";
+
+:root {
+  /* The editor decides about light and dark, not the system. */
+  color-scheme: normal;
+
+  --paper: var(--vscode-sideBar-background);
+  --sheet: var(--paper);
+  --ink: var(--vscode-sideBar-foreground, var(--vscode-foreground));
+  --ink-2: var(--vscode-descriptionForeground);
+  --ink-3: var(--vscode-descriptionForeground);
+  --lane: color-mix(in srgb, var(--ink-3) 75%, transparent);
+  /* Themes for high contrast have a colour for borders, and few others do. */
+  --rule: var(--vscode-widget-border, var(--vscode-panel-border));
+  --rule-2: var(--rule);
+  /* The theme's bright yellow is a highlighter in light themes too. In Solarized it is a grey,
+     so where it is one it becomes transparent, and the plain yellow behind it is seen. */
+  --bright: oklch(from var(--vscode-terminal-ansiBrightYellow) l c h / clamp(0, (c - 0.05) * 1000, 1));
+  --mark: oklch(from color-mix(in oklab, var(--bright) 99%, var(--vscode-terminal-ansiYellow)) l c h / 1);
+  /* Black on a light yellow, white on a dark one: some themes have those. */
+  --on-mark: oklch(from var(--mark) clamp(0, (0.57 - l) * 1000, 1) 0 0);
+  --stop: var(--vscode-errorForeground);
+
+  --ui: var(--vscode-font-family);
+}
+
+/* The panel can stand at either side or below the code, each with a colour of its own. */
+body { background: none; }
+
+:focus-visible { outline-color: var(--vscode-focusBorder); }
+
+/* Below the code it is wide. Words keep a length that can be read; the day's lines run on. */
+main { max-width: 560px; padding: 16px 20px 20px; }
+main > .day { margin: 14px -20px 6px; }
+section .under { margin-top: 5px; }
+footer { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.day + footer { margin-top: 4px; }
+
+/* The hours stay behind the day, also where borders are loud. */
+.day .hour { stroke: color-mix(in srgb, var(--ink-3) 25%, transparent); }
+
+/* VS Code has a setting for this beside the system's. */
+.vscode-reduce-motion *,
+.vscode-reduce-motion *::before,
+.vscode-reduce-motion *::after { animation: none !important; transition: none !important; }

@@ -1,0 +1,107 @@
+{
+  "schema_version": "1",
+  "consumed_authorizations": {
+    "grant-1": {
+      "manifest_sha256": "e007116eb717dc1383c966d80483dd5cef606b0cba3849d22e5d3990349232fb",
+      "nonce": "grant1grant1grant1grant1grant1gr",
+      "consumed_at_unix_ms": 1900000001000
+    },
+    "grant-2": {
+      "manifest_sha256": "6fc6298f1a56d5024da13d7d42098925e65a468875da0a50eea428bf90bb9026",
+      "nonce": "grant2grant2grant2grant2grant2gr",
+      "consumed_at_unix_ms": 1900000001500
+    }
+  },
+  "operations": {
+    "iv-1:act-1": {
+      "intervention_id": "iv-1",
+      "manifest_sha256": "e007116eb717dc1383c966d80483dd5cef606b0cba3849d22e5d3990349232fb",
+      "action_id": "act-1",
+      "authorization_id": "grant-1",
+      "capability": "resume_last_active_file",
+      "state": "applied",
+      "inverse_payload_json": "{\"noEffect\":false,\"priorPath\":\"/workspace/prior.ts\",\"priorSelection\":{\"activeCharacter\":0,\"activeLine\":6,\"anchorCharacter\":0,\"anchorLine\":6},\"targetLine\":4,\"targetPath\":\"/workspace/target.ts\"}",
+      "after_fingerprint": "bba49dfa17ee63c3577f32ece4a9faaebc8a630cc1dd4f2f82e4644dc820dc76",
+      "updated_at_unix_ms": 1900000001000
+    },
+    "iv-2:act:2": {
+      "intervention_id": "iv-2",
+      "manifest_sha256": "6fc6298f1a56d5024da13d7d42098925e65a468875da0a50eea428bf90bb9026",
+      "action_id": "act:2",
+      "authorization_id": "grant-2",
+      "capability": "resume_last_active_file",
+      "state": "applied",
+      "inverse_payload_json": "{\"noEffect\":true,\"priorPath\":\"/workspace/target.ts\",\"priorSelection\":{\"activeCharacter\":0,\"activeLine\":3,\"anchorCharacter\":0,\"anchorLine\":3},\"targetLine\":4,\"targetPath\":\"/workspace/target.ts\"}",
+      "after_fingerprint": "2534d30ac86d9ed9229e67050d2fa18ca0cbf5b554701d1e34abf7a4cd0a4d36",
+      "updated_at_unix_ms": 1900000001500
+    }
+  },
+  "attempt_counters": {
+    "grant-1:act-1:apply": 1,
+    "grant-2:act:2:apply": 1
+  },
+  "receipt_outbox": [
+    {
+      "intervention_id": "iv-1",
+      "manifest_sha256": "e007116eb717dc1383c966d80483dd5cef606b0cba3849d22e5d3990349232fb",
+      "authorization_id": "grant-1",
+      "receipts": [
+        {
+          "receipt_id": "rcpt_97f3ce2a39474ba0b3f11844c5bfd796",
+          "intervention_id": "iv-1",
+          "authorization_id": "grant-1",
+          "manifest_sha256": "e007116eb717dc1383c966d80483dd5cef606b0cba3849d22e5d3990349232fb",
+          "action_id": "act-1",
+          "phase": "apply",
+          "attempt": 1,
+          "idempotency_key": "grant-1:act-1:apply:1",
+          "status": "succeeded",
+          "started_at_unix_ms": 1900000001000,
+          "ended_at_unix_ms": 1900000001000,
+          "started_at_mono_ns": 30919000,
+          "ended_at_mono_ns": 35274166,
+          "duration_ms": 4,
+          "boot_id": "00000000-0000-0000-0000-00000000000e",
+          "inverse_payload_json": "{\"noEffect\":false,\"priorPath\":\"/workspace/prior.ts\",\"priorSelection\":{\"activeCharacter\":0,\"activeLine\":6,\"anchorCharacter\":0,\"anchorLine\":6},\"targetLine\":4,\"targetPath\":\"/workspace/target.ts\"}",
+          "verification": "verified",
+          "verification_detail": "Authorized workspace file focused and verified",
+          "after_fingerprint": "bba49dfa17ee63c3577f32ece4a9faaebc8a630cc1dd4f2f82e4644dc820dc76",
+          "retryable": false,
+          "source_client_type": null,
+          "source_client_id": null
+        }
+      ]
+    },
+    {
+      "intervention_id": "iv-2",
+      "manifest_sha256": "6fc6298f1a56d5024da13d7d42098925e65a468875da0a50eea428bf90bb9026",
+      "authorization_id": "grant-2",
+      "receipts": [
+        {
+          "receipt_id": "rcpt_0c41421bc3da4dafaebc92aa97389d17",
+          "intervention_id": "iv-2",
+          "authorization_id": "grant-2",
+          "manifest_sha256": "6fc6298f1a56d5024da13d7d42098925e65a468875da0a50eea428bf90bb9026",
+          "action_id": "act:2",
+          "phase": "apply",
+          "attempt": 1,
+          "idempotency_key": "grant-2:act:2:apply:1",
+          "status": "already_complete",
+          "started_at_unix_ms": 1900000001500,
+          "ended_at_unix_ms": 1900000001500,
+          "started_at_mono_ns": 40197125,
+          "ended_at_mono_ns": 41743750,
+          "duration_ms": 1,
+          "boot_id": "00000000-0000-0000-0000-00000000000e",
+          "inverse_payload_json": "{\"noEffect\":true,\"priorPath\":\"/workspace/target.ts\",\"priorSelection\":{\"activeCharacter\":0,\"activeLine\":3,\"anchorCharacter\":0,\"anchorLine\":3},\"targetLine\":4,\"targetPath\":\"/workspace/target.ts\"}",
+          "verification": "verified",
+          "verification_detail": "The exact workspace file position was already active",
+          "after_fingerprint": "2534d30ac86d9ed9229e67050d2fa18ca0cbf5b554701d1e34abf7a4cd0a4d36",
+          "retryable": false,
+          "source_client_type": null,
+          "source_client_id": null
+        }
+      ]
+    }
+  ]
+}
