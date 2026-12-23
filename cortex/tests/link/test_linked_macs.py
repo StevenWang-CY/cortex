@@ -142,7 +142,7 @@ def test_closing_the_lid_gives_everything_back_at_once() -> None:
     # Two of the three in this hour are used up, wherever that was.
     assert macs.speak("mac2") == ""
     assert macs.speak("mac2") == "enough"
-    macs.wait(HOUR_MS, awake=("mac2",))
+    macs.wait(HOUR_MS + 2 * MINUTE, awake=("mac2",))
     macs.sit_down("mac2")
     assert [macs.speak("mac2") for _ in range(4)] == ["", "", "", "enough"]
 
@@ -1123,6 +1123,19 @@ def test_a_mac_that_forgot_what_it_used_counts_all_of_it() -> None:
     macs.dial("mac1")
     macs.sit_down("mac1")
     assert not macs.node("mac1").reserve(1, macs.now("mac1"))[0]
+
+
+def test_a_fast_clock_frees_nothing_before_the_hour_is_over() -> None:
+    macs = Calm()
+    macs.world.machines["mac1"].drift_ppm = 5_000  # many times what a crystal is off
+    macs.sit_down("mac1")
+    assert [macs.speak("mac1") for _ in range(3)] == ["", "", ""]
+    macs.wait(HOUR_MS - 10_000)
+    macs.sit_down("mac1")
+    assert macs.speak("mac1") == "enough"
+    macs.wait(2 * MINUTE)
+    macs.sit_down("mac1")
+    assert macs.speak("mac1") == ""
 
 
 def test_without_a_limit_everything_goes_but_is_remembered() -> None:

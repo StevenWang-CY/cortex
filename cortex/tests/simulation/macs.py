@@ -573,14 +573,20 @@ class LinkStory:
     def _lost_with(self, name: str) -> None:
         """What this Mac did and told nobody is gone, with it or with its disk."""
 
-        others = [mac.node.state for mac in self.macs.values() if mac.node and mac.name != name]
+        others = [mac for mac in self.macs.values() if mac.node and mac.name != name]
         deeds = self.deeds
 
-        def told(deed: str, part: str) -> bool:
-            return any(deed in getattr(state, part) for state in others)
-
         def rest(done: dict[str, str], part: str) -> dict[str, str]:
-            return {deed: by for deed, by in done.items() if by != name or told(deed, part)}
+            """What somebody still knows, and who. That one may forget it next."""
+
+            left = {}
+            for deed, by in done.items():
+                knows = [mac.name for mac in others if deed in getattr(mac.node.state, part)]
+                if by != name:
+                    left[deed] = by
+                elif knows:
+                    left[deed] = knows[0]
+            return left
 
         deeds.pauses = rest(deeds.pauses, "pauses")
         deeds.lifted = rest(deeds.lifted, "lifted")
@@ -588,7 +594,7 @@ class LinkStory:
         deeds.withdrawn = {
             deed: (by, at)
             for deed, (by, at) in deeds.withdrawn.items()
-            if by != name or any(deed in state.withdrawals("handoff") for state in others)
+            if by != name or any(deed in mac.node.state.withdrawals("handoff") for mac in others)
         }
 
     # -- misfortune --------------------------------------------------------

@@ -21,7 +21,7 @@ from cortex.link.node import Node
 from cortex.link.outcome import Outcome
 from cortex.link.purse import Purse
 from cortex.link.relay import Refused, Relay
-from cortex.link.shared import DAY_MS, Shared
+from cortex.link.shared import DAY_MS, HOUR_MS, Shared
 from cortex.link.stamps import Daytime, Instant
 from cortex.tests.link import test_a_hostile_relay as hostile
 from cortex.tests.link import test_linked_macs as scenes
@@ -426,6 +426,20 @@ def _hours_by_the_wall() -> Any:
     return patch.object(node_module, "_elapsed", elapsed)
 
 
+def _an_hour_to_the_second() -> Any:
+    """Let what was used go as soon as this Mac's own clock says that the hour is over."""
+
+    real = node_module.two_purses
+
+    def two_purses(*, request_ceiling: int) -> Any:
+        purses = real(request_ceiling=request_ceiling)
+        for purse, window in zip(purses.values(), (HOUR_MS, DAY_MS), strict=True):
+            purse.window_ms = window
+        return purses
+
+    return patch.object(node_module, "two_purses", two_purses)
+
+
 def _the_clock_goes_unwatched() -> Any:
     """Write down what the wall says only when something is used."""
 
@@ -530,6 +544,9 @@ FOUND_BY_A_SCENE: dict[str, tuple[Mistake, Callable[[], None]]] = {
     "how long ago something was used is read off the wall": (
         _hours_by_the_wall,
         partial(scenes.test_setting_the_clock_does_not_refill_the_purse, "the process"),
+    ),
+    "an hour is over when a fast clock says so": (
+        _an_hour_to_the_second, scenes.test_a_fast_clock_frees_nothing_before_the_hour_is_over,
     ),
     "nobody notices that the clock was set": (
         _the_clock_goes_unwatched,

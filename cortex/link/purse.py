@@ -180,11 +180,16 @@ class Purse:
 
 
 def two_purses(*, request_ceiling: int) -> dict[str, Purse]:
-    """One for interruptions in any hour, one for money in any 24 hours."""
+    """One for interruptions in any hour, one for money in any 24 hours.
+
+    By a clock that is fast an hour is over too soon, and what was used in it would be
+    free a moment early. So both windows are longer than they say, by more than any
+    two clocks differ.
+    """
 
     from cortex.link.shared import INTERRUPTIONS, MONEY
 
     return {
-        INTERRUPTIONS: Purse(INTERRUPTIONS, HOUR_MS),
-        MONEY: Purse(MONEY, DAY_MS, step=request_ceiling),
+        INTERRUPTIONS: Purse(INTERRUPTIONS, int(HOUR_MS * (1 + MARGIN))),
+        MONEY: Purse(MONEY, int(DAY_MS * (1 + MARGIN)), step=request_ceiling),
     }

@@ -56,7 +56,8 @@ UNKNOWN = "?"
 """The holder when there may be one that these records do not know."""
 
 MAX_HOLD_MS = 24 * 3_600_000
-MAX_WINDOW_MS = 24 * 3_600_000
+MAX_WINDOW_MS = 25 * 3_600_000
+"""A day, and the little by which the Macs count it longer, because no clock is exact."""
 MAX_TOKEN = 1 << 52
 """Half of what a letter can hold, so that there is always a next one."""
 MAX_HEAD_CHARS = 64 * 1024
