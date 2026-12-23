@@ -314,6 +314,30 @@ def _its_own_summary_is_as_good() -> Any:
     return patch.object(Books, "_restart", restart)
 
 
+def _handing_in_whatever_was_read_back() -> Any:
+    """Forget what has gone over this connection already."""
+
+    real = Books._go_on
+
+    def go_on(self: Books, out: Outcome) -> None:
+        self._handed_in = 0
+        real(self, out)
+
+    return patch.object(Books, "_go_on", go_on)
+
+
+def _a_page_with_nothing_new_is_the_last() -> Any:
+    """Judge by the page alone, not by what was read since the question."""
+
+    real = Books.read
+
+    def read(self: Books, *args: Any) -> None:
+        self._asked_after = self.replica.have()
+        real(self, *args)
+
+    return patch.object(Books, "read", read)
+
+
 def _the_greeting_says_nothing_new() -> Any:
     """Drop old entries only when the answer about the summary itself arrives."""
 
@@ -558,6 +582,14 @@ FOUND_BY_A_SCENE: dict[str, tuple[Mistake, Callable[[], None]]] = {
     "a Mac that starts over goes by its own summary": (
         _its_own_summary_is_as_good,
         scenes.test_starting_over_takes_nothing_from_a_mac_that_it_had_summed_up_itself,
+    ),
+    "what was read back is handed in once more": (
+        _handing_in_whatever_was_read_back,
+        scenes.test_what_was_handed_in_is_not_handed_in_again_on_the_same_line,
+    ),
+    "a page on which nothing is new ends the reading": (
+        _a_page_with_nothing_new_is_the_last,
+        scenes.test_what_was_handed_in_is_not_handed_in_again_on_the_same_line,
     ),
     "the greeting does not count as an answer about the summary": (
         _the_greeting_says_nothing_new,

@@ -480,8 +480,9 @@ def test_a_mac_back_from_a_long_holiday_starts_from_a_summary() -> None:
     assert not macs.troubles("mac3")
 
 
-def test_starting_over_takes_nothing_from_a_mac_that_it_had_summed_up_itself() -> None:
-    """It dropped its first entries for its own summary. Everybody goes by another one."""
+def _away_with_a_summary_of_its_own() -> tuple[Calm, str]:
+    """A Mac that dropped its first entries for its own summary, and nobody has heard a word
+    of it. Meanwhile the others have summed up without it, so it will have to start over."""
 
     macs = Calm(3, short_logs=True)
     # The Mac whose name comes first sums up for all.
@@ -491,13 +492,17 @@ def test_starting_over_takes_nothing_from_a_mac_that_it_had_summed_up_itself() -
     macs._forget_everything(away)()
     macs._tick(away)()
     assert any(entry.covers for entry in macs.node(away).books._log.values())
-    macs._part(away)()  # and nobody has heard a word of it
+    macs._part(away)()
     for number in range(12):
         macs._goal(others[number % 2])()
         macs.wait(4 * MINUTE, awake=tuple(others))
     assert macs.relay_disk["base"], "old entries should have been dropped"
-
     macs._rejoin(away)()
+    return macs, away
+
+
+def test_starting_over_takes_nothing_from_a_mac_that_it_had_summed_up_itself() -> None:
+    macs, away = _away_with_a_summary_of_its_own()
     macs.dial(away)
     macs.wait(20_000)
     for name in macs.names:
@@ -505,19 +510,25 @@ def test_starting_over_takes_nothing_from_a_mac_that_it_had_summed_up_itself() -
         assert macs.node(name).unsent == 0 and not macs.troubles(name)
 
 
+def test_what_was_handed_in_is_not_handed_in_again_on_the_same_line() -> None:
+    """They go on working while their Mac still reads its own log back."""
+
+    macs, away = _away_with_a_summary_of_its_own()
+    macs._dial(away)()
+    while not any(flight.source == away and flight.label == "fetch" for flight in macs.world.in_flight):
+        macs._arrive(macs.world.arrivals()[0])()
+    for _ in range(3):
+        macs._forbid(away)()  # told at once, right behind the question
+    macs.deliver()  # and the relay refuses nothing
+    macs.wait(20_000)
+    states = [macs.node(name).state for name in macs.names]
+    assert states[0] == states[1] == states[2] and macs.node(away).unsent == 0
+    assert len(states[0].withdrawals("handoff")) == 4
+
+
 @pytest.mark.parametrize("dies", [False, True])
 def test_reading_its_own_log_back_can_be_interrupted(dies: bool) -> None:
-    macs = Calm(3, short_logs=True)
-    away, *others = sorted(macs.names, key=lambda name: macs.node(name).mac)
-    macs._forbid(away)()
-    macs._goal(away)()
-    macs._forget_everything(away)()
-    macs._tick(away)()
-    macs._part(away)()
-    for number in range(12):
-        macs._goal(others[number % 2])()
-        macs.wait(4 * MINUTE, awake=tuple(others))
-    macs._rejoin(away)()
+    macs, away = _away_with_a_summary_of_its_own()
     for _ in range(40):
         # Every few letters the line is cut, or the process dies.
         if macs.macs[away].line is None:

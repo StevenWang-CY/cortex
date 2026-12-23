@@ -235,7 +235,7 @@ other Mac shows what is offered, and only a press there does it.
   back, somebody hopping between two desks, Macs that come and Macs that go. A run is
   a tape of choices, so it can be played again and shortened.
   `cortex/tests/simulation`.
-- **Planted mistakes.** Thirty-eight errors a careful person could make are put back
+- **Planted mistakes.** Forty errors a careful person could make are put back
   into the code, one at a time. Each has to be noticed. A simulation that finds
   nothing when something is wrong says nothing when it finds nothing.
 - **Scenes.** The situations a person would describe, told step by step.

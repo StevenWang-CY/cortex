@@ -104,11 +104,15 @@ class Books:
         self._connected = False
         self._greeted_at = 0
         self._were_apart = False
+        self._handed_in = 0
+        """How far the relay has this Mac's own log, or was given it on this connection."""
         self._estranged = False
         """The relay's copy of this Mac's log is not the one it wrote."""
         self._catching_up_to = 0
         self._restarting: tuple[str, int] | None = None
         self._question = 0
+        self._asked_after: dict[str, int] = {}
+        """How far this Mac had read when it asked."""
         self._fetched_at = 0
         self._expected: dict[str, int] = {}
         """How far each log has to go in the answer, according to the other Macs."""
@@ -178,7 +182,14 @@ class Books:
         self.replica.add(news)
         self._mark_what_is_forgotten(news, out)
         self._keep_clock(out)
-        out.send.append({"op": "append", "entry": entry.to_json()})
+        self._hand_in(entry, out)
+
+    def _hand_in(self, entry: Entry, out: Outcome) -> None:
+        """Once on each connection. While that stands, nothing is lost on the way."""
+
+        if entry.seq > self._handed_in:
+            self._handed_in = entry.seq
+            out.send.append({"op": "append", "entry": entry.to_json()})
 
     def _heed(self, notes: Shared, out: Outcome) -> None:
         """What is to be forgotten must not wait here to be told after all."""
@@ -293,6 +304,7 @@ class Books:
         """Compare the relay's copy of this Mac's log with the original."""
 
         seq, digest = theirs
+        self._handed_in = seq
         mac, own = self.replica.mac, self.replica.tip(self.replica.mac)
         if seq > own.seq:
             # This Mac remembers less than it did. Read before writing anything.
@@ -306,22 +318,25 @@ class Books:
             return
         self.confirmed = seq
         out.keep["confirmed"] = seq
-        out.send += [{"op": "append", "entry": entry.to_json()} for entry in missing if entry]
+        for entry in missing:
+            if entry is not None:
+                self._hand_in(entry, out)
         # Its last answer may have been lost on the way.
         self._drop_what_is_forgotten(now, out)
 
     def _fetch(self, now: Instant, out: Outcome) -> None:
         self._question += 1
+        self._asked_after = self.replica.have()
         self._fetched_at = now.steady_ms
         self._expected = self.replica.lacks()
-        out.send.append({"op": "fetch", "after": self.replica.have(), "n": self._question})
+        out.send.append({"op": "fetch", "after": self._asked_after, "n": self._question})
 
     # -- reading -----------------------------------------------------------
 
     def read(self, message: Mapping[str, Any], here: Set[str], now: Instant, out: Outcome) -> None:
         """Take in a page of entries. ``here`` are the Macs that are connected."""
 
-        before, starting_over = self.replica.have(), self._restarting is not None
+        starting_over = self._restarting is not None
         for raw in message["entries"]:
             restarting = self._restarting is not None
             try:
@@ -338,13 +353,12 @@ class Books:
                 continue
             if news is not None:
                 self._add(news, now, out, starts_here=restarting)
-        got_further = self.replica.have() != before
         if starting_over and self._restarting is None:
             # The summary is in. What came after it is still to be read.
             self._fetch(now, out)
         elif message["more"]:
-            # If nothing on this page could be read, the next would be the same.
-            if got_further:
+            # If this Mac has read no further since it asked, the next page would be the same.
+            if self.replica.have() != self._asked_after:
                 self._fetch(now, out)
         elif message["n"] == self._question and self._restarting is None:
             self._judge(here, now, out)
@@ -365,7 +379,7 @@ class Books:
             if entry is None or entry.previous != tip.digest:
                 return
             self.replica.add(self.replica.read_kept(entry))
-            out.send.append({"op": "append", "entry": entry.to_json()})
+            self._hand_in(entry, out)
 
     def _judge(self, here: Set[str], now: Instant, out: Outcome) -> None:
         """The relay has handed over all it has. Did another Mac read more than that?
