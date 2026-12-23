@@ -7,8 +7,9 @@ for.
 
 ## The one picture
 
-In 1885 Étienne-Jules Marey printed the trains between Paris and Lyon as lines:
-hours run across, stations lie below one another, a train is a stroke. In 1978
+In 1885 Étienne-Jules Marey printed the trains between Paris and Lyon as lines, after
+a method of the engineer Charles Ibry: hours run across, stations lie below one
+another, a train is a stroke. In 1978
 Leslie Lamport drew processes the same way to explain what "happened before"
 can mean when there is no common clock.
 
@@ -65,12 +66,27 @@ held together by [`contracts/timetable.json`](../contracts/timetable.json).
 
 - A change of Macs within 45 minutes is one movement and leans; the longer it
   took, the flatter the lean. After that it was a break, and the line is broken.
+- **The line is heavier where somebody was with one thing.** An even line says nothing:
+  an ordinary hour, a divided one, or nobody can tell. No stretch is drawn as poor. The
+  last quarter of an hour is always even, and before that the weight comes slowly, so
+  nobody can watch it.
+- **What was hard going is underlined**, thinly, as with a pencil, at most twice a
+  day. The words below it are a fact that anybody can check: "the same error for 27
+  minutes". They begin with the stretch or end with it, and move only as far as
+  something else makes them. Where there is no room there is only the line, and the
+  day's own sentence has the words.
+- While others see the screen, the line is even and nothing is underlined. Another
+  Mac's line is always even here, because it keeps this to itself.
 - A Mac's line runs from edge to edge of the page. Hours keep a margin.
-- A Mac's name stands under its line, at the end where nothing crosses it.
-- **Paused:** the marker parts into two bars, as on a pause key, and the mark of
-  the app does the same. Resuming closes them again.
+- A Mac's name stands under its line, at the end where nothing crosses it. It gives
+  way to an underline and its words, and is cut only where nothing else helps.
+- **Paused:** the marker parts into two bars, as on a pause key. Resuming closes them
+  again. The mark of the app is parted whenever nothing is measured: while paused, once
+  the day has ended, and while Cortex isn't running.
 - Four sizes: `page`, `window`, `popup`, `small`. In `small`, one of many beside
-  each other, only the lines remain.
+  each other, only the lines remain. The list of days on the desktop has a row of its
+  own between `window` and `small`: 61 px high, the lines of two Macs 20 px apart, the
+  person's line 2.7 px.
 
 ## Motion
 
@@ -86,13 +102,15 @@ Things move along the lines or not at all.
   rest every surface draws zero frames.
 - With *Reduce Motion*, everything is simply there.
 
-The breathing screen is one line that rises and falls; a dot runs along it. Only
-the dot is redrawn.
+The breathing screen is one line that rises and falls, four seconds up and six down,
+for five minutes; a dot runs along it. Only the dot is redrawn. If the camera may
+look, the person's own breath is a second, thin line through the same picture.
 
 ## Words
 
 Short, exact, present tense. Cortex talks about work and time, never about the
-person's condition.
+person's condition. It estimates focus and strain, and that decides *when* it says
+something and *which* fact is worth a line. The facts are what it says.
 
 | Say | Not |
 | --- | --- |
@@ -105,11 +123,20 @@ person's condition.
 | Your Macs | devices, peers, nodes |
 | Diagnostics | advanced |
 | "Working since 13:58." | "Focus state: FLOW" |
-| "The same error, nine times in ten minutes." | "You seem overwhelmed." |
+| "The same error for eight minutes." | "You seem overwhelmed." |
+| in one piece: "Fifty minutes of it in one piece." | flow, focus session |
+| deep, deepest, about a time: "Your deepest time." | focused, high focus, 87 % |
+| hard going, about the work: "10:20 to 10:50 was hard going." | stressed, tense, strained |
+| than you usually do | normal, average, baseline |
+| "Cortex can't tell." | low confidence, no data |
 | "Cortex isn't running on this Mac." | "Daemon offline" |
 | "Mac Studio, away since 14:02" | "Peer disconnected" |
 | "Nothing changed. VS Code was closed." | "Operation failed" |
 
+- What Cortex is not sure of it does not say, except to somebody who asks. That a day
+  had no long piece in it is never said at all, and nothing is called divided.
+- "In one piece" is about time and what was in front, never about a mind: no sentence
+  says that somebody was focused.
 - Numbers in sentences are spelled out ("one hour twenty"); in columns they are
   figures ("1 h 20").
 - An address or a file is always shown by its real name beside whatever the
@@ -128,14 +155,16 @@ One window, three places: **Today**, **Days**, **Settings**. The window is 400 p
 wide for Today and grows for the other two. The suggestion card and the
 breathing screen are separate because they stand over other people's windows.
 
-Settings apply at once. Each group is one page with its own first line; the pages
+Settings apply at once. Each group is one page, and its first line says how things
+stand ("Chrome and VS Code are connected."), not what the page is called. The pages
 are listed at the left in the order in which people look for them: General,
-Interruptions, Your Macs, Browser and editor, Camera, Claude, Privacy,
+Interruptions, Your Macs, Browser and editor, Focus and strain, Claude, Privacy,
 Diagnostics.
 
-First run is a line with stops, one question on each: what it does, keyboard and
-mouse, Claude, browser and editor, another Mac. Every stop can be passed. Nobody is
-asked for the camera there, because it decides nothing; it waits in Settings.
+First run is a line with stops, one question on each: what it does, focus and strain,
+Claude, browser and editor, another Mac. Every stop can be passed, and none of them
+asks macOS for a permission. The camera is asked for where it is of use, on the
+breathing screen or beside its switch, and nowhere else.
 
 ## The website
 

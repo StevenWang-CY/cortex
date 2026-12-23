@@ -213,8 +213,7 @@ includes that wrapper. Tests isolate HOME and settings before importing
 Cortex. Do not disable that isolation for routine verification or reuse a
 personal application profile. Dataset replay requires a manifest with licensing,
 provenance, condition, checksum, and reference-timing metadata; participant
-data is never committed. See
-[`tests/physio/DATASETS.md`](../tests/physio/DATASETS.md).
+data is never committed.
 
 After changing a pulse, HRV or respiration estimator, gate or window, run the
 physiology qualification and update its report and the model card in the same

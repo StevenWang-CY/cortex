@@ -89,7 +89,7 @@ CORTEX_LLM__FALLBACK_MODE=rule_based   # default — deterministic plan if all e
 
 The repository catalog includes `claude-opus-5`, `claude-sonnet-5`,
 `claude-haiku-4-5`, `claude-opus-4-7` and `claude-sonnet-4-6`.
-[`resolve_anthropic_model_id`](../libs/llm/anthropic_client.py) maps each logical
+[`cortex/libs/llm/providers.py`](../libs/llm/providers.py) maps each logical
 id to the configured provider's identifier. A mapping does not establish that
 the account or region can serve that model:
 
@@ -102,7 +102,7 @@ the account or region can serve that model:
 | `claude-sonnet-4-6` | `anthropic.claude-sonnet-4-6` | `claude-sonnet-4-6`        | `claude-sonnet-4-6` |
 
 The daily ledger estimates USD cost using the local
-[`pricing.py`](../libs/llm/pricing.py) table and records prompt/completion token
+[`models.py`](../libs/llm/models.py) table and records prompt/completion token
 counters, including provider-reported cache usage when available. Its totals
 are estimates, not invoices or live provider price quotes.
 

@@ -102,10 +102,7 @@ support.
 ### Historical synthetic checks of the pulse publication gate
 
 The following results were recorded during earlier v0.5.0 POS/publication-gate
-repairs and are preserved as regression evidence. The fixtures and relevant
-measurement notes are in
-[`test_pulse_spectrum_and_gates.py`](../cortex/tests/physio/test_pulse_spectrum_and_gates.py)
-and [`rppg.py`](../cortex/services/physio_engine/rppg.py). They describe synthetic
+repairs, in code that is no longer part of Cortex. They describe synthetic
 windows, not participants, physical cameras, clinical accuracy, or a new
 external validation performed during the October refinement. Residual failure
 modes remain.
