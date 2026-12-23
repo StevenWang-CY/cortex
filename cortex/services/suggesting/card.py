@@ -1,0 +1,649 @@
+"""The one place where Cortex says something.
+
+A suggestion, pages somebody wants to go on with, or a break: only one of them has the
+place at a time. How it stands is read out of the journal and told to every surface as one
+document. What somebody presses there comes back here, and nowhere else.
+
+Every document is newer than the one before. After a press there is always a new one, also
+if nothing is another now, because the buttons wait for it.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from typing import NoReturn, Protocol
+from uuid import uuid4
+
+from countermand.coordinator import CLOSED, State
+from pydantic import ValidationError
+
+from cortex.application import pace
+from cortex.application.clock import Clock
+from cortex.libs.ports.clients import Client, Clients
+from cortex.libs.schemas.intervention import (
+    InterventionPlan,
+    MicroStep,
+    SuggestedAction,
+    UIPlan,
+)
+from cortex.libs.schemas.intervention_transaction import (
+    ActionManifest,
+    AuthorizationDenied,
+    InterventionApplyCommand,
+    InterventionAuthorizationRequest,
+    InterventionTransaction,
+)
+from cortex.libs.schemas.views import SuggestionAct, SuggestionView
+from cortex.services.consent.policy import ConsentPolicy
+from cortex.services.eval.helpfulness import Helpfulness, what_became_of
+from cortex.services.intervention_engine.manifest import build_action_manifest
+from cortex.services.keeping.rows import Page
+from cortex.services.keeping.sessions import Ending
+from cortex.services.presentation.breaks import gone, tell_break
+from cortex.services.presentation.story import Program, read_story
+from cortex.services.presentation.suggestion import WAITS_MS, tell
+from cortex.services.suggesting.breaks import LASTS
+
+logger = logging.getLogger(__name__)
+
+PLACE_MS = 5 * 60_000
+"""So long an undo keeps the place. It waits for a program that is closed, perhaps for
+days, and goes on without the card."""
+BREAK_MS = 10 * 60_000
+"""So long a break is offered."""
+SOON = 5.0
+"""Seconds between two looks at what has to go on by itself, while something goes on."""
+REST = 60.0
+"""The same while there is nothing on the card, and no program was told anything lately."""
+LATELY = 2 * 60.0
+"""Seconds in which it may turn out that a program has not heard what it was told."""
+_SAME_END_MS = 1_000
+_SURFACES = {"desktop": "desktop", "chrome": "browser", "edge": "browser", "vscode": "vscode"}
+_ONLY_SHOWN = "Cortex only shows this. Doing it is switched off in the settings"
+_OPENED = 160
+
+
+@dataclass(frozen=True, slots=True)
+class Suggestion:
+    """What is offered, or was done and can still be undone."""
+
+    rule: str
+    """What noticed it. Empty if somebody asked for it."""
+    manifest: ActionManifest
+    plan: InterventionPlan | None = None
+    """The words. They are not kept across a restart."""
+    hands: Mapping[str, str] = field(default_factory=dict)
+    """The programs that named the tabs and files in it, by what they carry out."""
+
+    @property
+    def id(self) -> str:
+        return self.manifest.intervention_id
+
+
+@dataclass(frozen=True, slots=True)
+class _Break:
+    id: str
+    worked_minutes: int
+    ends: int
+
+
+class Desk(Protocol):
+    """Writes everything down before anybody hears of it, and knows what came of it."""
+
+    async def register_proposal(self, manifest: ActionManifest) -> InterventionTransaction: ...
+    async def mark_delivered(self, intervention_id: str) -> InterventionTransaction: ...
+    async def abandon(self, intervention_id: str, reason: str) -> bool: ...
+    async def authorize_and_consume(
+        self, request: InterventionAuthorizationRequest, *, source_client_id: str | None
+    ) -> InterventionApplyCommand | AuthorizationDenied: ...
+    async def undo(self, intervention_id: str) -> object: ...
+    async def put_away(self, intervention_id: str) -> None: ...
+    async def get_transaction(self, intervention_id: str) -> InterventionTransaction | None: ...
+    async def close_what_is_over(self) -> Sequence[InterventionTransaction]: ...
+
+
+class Hands(Protocol):
+    """Takes commands to the programs."""
+
+    def places(self, hands: Mapping[str, str]) -> list[Program]: ...
+    async def hand_out(
+        self, command: InterventionApplyCommand, hands: Mapping[str, str], pressed_on: Client
+    ) -> None: ...
+    async def tell_all(self) -> bool: ...
+
+
+class Diary(Protocol):
+    """Whoever wants to know that something was said, and what became of it."""
+
+    def suggested(self, suggestion: str, title: str) -> None: ...
+    def became(self, suggestion: str, ending: Ending) -> None:
+        """It has left the card. Said once more when it ends without the card."""
+
+    def break_offered(self) -> None: ...
+
+
+Question = Callable[[], Awaitable[str | None]]
+"""The last question before something is shown: why not, or ``None``."""
+
+
+class Card:
+    """``only_shown`` says whether a press may do nothing. ``not_now`` hears that somebody
+    does not want to be spoken to for a while, and ``breathe`` opens the breathing screen
+    and comes back when it is closed. ``has_screen`` says whether there is one. While others
+    can see this screen, as ``watched`` says, there is no card on it. Whatever is still open
+    by then is there again."""
+
+    def __init__(
+        self,
+        *,
+        clock: Clock,
+        clients: Clients,
+        desk: Desk,
+        hands: Hands,
+        consent: ConsentPolicy,
+        helpfulness: Helpfulness,
+        diary: Diary,
+        only_shown: Callable[[], bool],
+        not_now: Callable[[], Awaitable[None]],
+        breathe: Callable[[], Awaitable[object]],
+        has_screen: Callable[[], bool],
+        watched: Callable[[], bool],
+        say: Callable[[SuggestionView], None],
+    ) -> None:
+        self._clock = clock
+        self._clients = clients
+        self._desk = desk
+        self._hands = hands
+        self._consent = consent
+        self._helpfulness = helpfulness
+        self._diary = diary
+        self._only_shown = only_shown
+        self._not_now = not_now
+        self._breathe = breathe
+        self._has_screen = has_screen
+        self._watched = watched
+        self._say = say
+        self._current: Suggestion | None = None
+        self._break: _Break | None = None
+        self._breathing: asyncio.Task[object] | None = None
+        self._refused = ""
+        """Why the last press on this suggestion did nothing."""
+        self._aside = ""
+        """A suggestion that nobody wants to look at while it is being done. It keeps the place,
+        and is on the card again as soon as there is something to say."""
+        self._new_at: int | None = None
+        """When the card will say something else although nothing has happened."""
+        self._picked = ""
+        """The last press on a page to go on with."""
+        self._last: SuggestionView | None = None
+        self._word: SuggestionView | None = None
+        """What was said about something that is over. The surfaces show it until it ends."""
+        self._rev = 0
+        self._turn = asyncio.Lock()
+        self._news = asyncio.Event()
+        self._told_at: int | None = None
+        """When a program was told last that something is to be undone, or stays for good."""
+
+    # -- questions ---------------------------------------------------------
+
+    @property
+    def current(self) -> Suggestion | None:
+        """The suggestion that has the place now."""
+
+        return self._current
+
+    @property
+    def taken(self) -> bool:
+        """Nothing else can be said now."""
+
+        return self._current is not None or self._break is not None or self.on_a_break
+
+    @property
+    def on_a_break(self) -> bool:
+        """The breathing screen is open."""
+
+        return self._breathing is not None and not self._breathing.done()
+
+    # -- saying something --------------------------------------------------
+
+    async def offer(self, suggestion: Suggestion, ask: Question) -> str | None:
+        """Show it, if the last question has no objection. Returns why not, otherwise.
+
+        It is written down first, so that nobody can agree to something nobody knows of.
+        """
+
+        async with self._turn:
+            if self.taken:
+                return "something else has the place"
+            if not self._clients.connected():
+                return "nobody could see it"
+            await self._write_down(suggestion)
+            why: str | None = "it could not be shown"
+            try:
+                why = await ask()
+            finally:
+                if why is not None:
+                    await self._desk.abandon(suggestion.id, why)
+            if why is not None:
+                return why
+            self._take(suggestion)
+            await self._tell()
+        await self._helpfulness.shown(suggestion.id, suggestion.rule)
+        title = suggestion.plan.headline if suggestion.plan else suggestion.rule
+        self._diary.suggested(suggestion.id, title)
+        return None
+
+    async def offer_break(self, worked_seconds: float, ask: Question) -> str | None:
+        """Offer the breathing screen, after so much work."""
+
+        async with self._turn:
+            if self.taken:
+                return "something else has the place"
+            if not self._clients.connected():
+                return "nobody could see it"
+            if (why := await ask()) is not None:
+                return why
+            ends = self._clock.unix_ms() + BREAK_MS
+            self._break = _Break(f"break_{uuid4().hex}", round(worked_seconds / 60), ends)
+            await self._tell()
+        self._diary.break_offered()
+        return None
+
+    async def pick_up(self, pages: Sequence[Page], request: str, client: Client) -> None:
+        """Somebody wants to go on with these pages. The press was the permission for
+        exactly these, so nothing is asked again. The same press twice is one."""
+
+        if request == self._picked:
+            return
+        self._picked = request
+        plan = _going_on(pages)
+        manifest = build_action_manifest(plan, consent_policy=self._consent, clock=self._clock)
+        if not manifest.action_count:
+            logger.info("Opening pages is switched off here")
+            return
+        async with self._turn:
+            await self._make_room()
+            suggestion = Suggestion("", manifest, plan)
+            await self._write_down(suggestion)
+            self._take(suggestion)
+            await self._helpfulness.shown(suggestion.id, suggestion.rule)
+            steps = tuple(step.action_id for step in manifest.body.actions)
+            await self._agree(suggestion, manifest.manifest_sha256, steps, request, client)
+            await self._tell(anew=True)
+
+    async def withdraw(self, why: str) -> None:
+        """Take an offer away that nobody has agreed to. What was agreed to stays.
+
+        A last word goes too. Whoever has just pressed Pause wants to see that it is quiet
+        now, and no longer what came of the press before.
+        """
+
+        async with self._turn:
+            if self._word is not None and (self._word.ends or 0) > self._clock.unix_ms():
+                self._over(self._word.id)
+            if self._break is not None:
+                self._over(self._break.id)
+                self._break = None
+            if self._current is not None and await self._desk.abandon(self._current.id, why):
+                await self._tell()
+
+    async def _make_room(self) -> None:
+        """Somebody asked for something, and that goes before anything Cortex has to say."""
+
+        if self._break is not None:
+            self._over(self._break.id)
+            self._break = None
+        if self._current is not None:
+            await self._desk.abandon(self._current.id, "something else was asked for")
+            await self._settle(self._current)
+            self._over(self._current.id)
+            self._current = None
+
+    # -- presses -----------------------------------------------------------
+
+    async def press(self, act: SuggestionAct, client: Client) -> None:
+        """Somebody pressed a button on the card."""
+
+        put_away = False
+        async with self._turn:
+            if self._break is not None and self._break.id == act.id:
+                await self._press_break(act)
+                return
+            match act.act:
+                case "do":
+                    await self._do(act, client)
+                case "undo":
+                    await self._desk.undo(act.id)
+                    await self._tell_programs()
+                case "not_now" | "close":
+                    put_away = await self._leave(act.id)
+                    if act.act == "not_now":
+                        await self._not_now()
+                case "why":
+                    pass
+            if self._is_current(act.id):
+                await self._tell(anew=True, put_away=put_away)
+            elif self.taken:
+                await self._tell(anew=True)
+            else:
+                # It was a last word that was still to be read somewhere.
+                self._over(act.id)
+
+    async def _leave(self, name: str) -> bool:
+        """Somebody wants to see no more of it. Says whether the card is done with it.
+
+        An offer is turned down. What was done stays, and can be taken back for as long as that
+        was promised. What is just being done has the card again when that is over.
+        """
+
+        known = await self._desk.get_transaction(name)
+        if known is not None and known.stage is State.APPLYING:
+            self._aside = name
+            return False
+        if known is not None and known.stage is not State.APPLIED:
+            await self._desk.put_away(name)
+        return True
+
+    async def _do(self, act: SuggestionAct, client: Client) -> None:
+        current = self._current
+        if current is None or current.id != act.id or act.manifest_sha256 is None:
+            logger.info("Somebody agreed to something that is not on the card any more")
+            return
+        await self._agree(current, act.manifest_sha256, act.step_ids, act.request_id, client)
+
+    async def _agree(
+        self, suggestion: Suggestion, digest: str, steps: Sequence[str], press: str, client: Client
+    ) -> None:
+        """Turn the press into one permission for exactly what was on the card, and use it."""
+
+        try:
+            request = InterventionAuthorizationRequest.model_validate(
+                {
+                    "authorization_request_id": f"press_{press}",
+                    "intervention_id": suggestion.id,
+                    "manifest_sha256": digest,
+                    "approved_action_ids": tuple(sorted(set(steps))),
+                    "source_surface": _SURFACES[client.kind],
+                    "requested_at_unix_ms": self._clock.unix_ms(),
+                    "requested_at_mono_ns": self._clock.monotonic_ns(),
+                    "boot_id": self._clock.boot_id,
+                }
+            )
+        except ValidationError as error:
+            logger.warning("A press was no agreement to anything: %s", error)
+            return
+        granted = await self._desk.authorize_and_consume(request, source_client_id=client.id)
+        if isinstance(granted, AuthorizationDenied):
+            logger.info("A press did nothing: %s", granted.detail)
+            if granted.reason_code == "consent_denied":
+                self._refused = "This is switched off in the settings"
+            return
+        await self._tell(anew=True)
+        self.nudge()
+        await self._hands.hand_out(granted, suggestion.hands, client)
+
+    async def _press_break(self, act: SuggestionAct) -> None:
+        if act.act == "why" or self._break is None:
+            return
+        self._over(self._break.id)
+        self._break = None
+        if act.act == "not_now":
+            await self._not_now()
+        if act.act == "do":
+            self._breathing = asyncio.create_task(self._breathes(), name="cortex-break")
+
+    async def _breathes(self) -> object:
+        try:
+            return await self._breathe()
+        except Exception:
+            logger.exception("The breathing screen failed")
+            return None
+
+    # -- what happens by itself --------------------------------------------
+
+    async def heard(self, suggestion: str) -> None:
+        """A program has reported something about this one."""
+
+        async with self._turn:
+            if self._is_current(suggestion):
+                await self._tell()
+            else:
+                await self._end_without_the_card(suggestion)
+
+    async def look_again(self) -> None:
+        """Something the card says may be another now: a program has come or gone, consent
+        was withdrawn, a minute is over."""
+
+        async with self._turn:
+            await self._tell()
+
+    async def greet(self, client: Client) -> None:
+        """Somebody has just connected. They are told what everybody else sees."""
+
+        self.nudge()
+        async with self._turn:
+            await self._tell()
+            if self._last is not None:
+                client.say("SUGGESTION_VIEW", self._last.model_dump(mode="json"))
+
+    async def recover(self) -> None:
+        """Go on with what was open when the last process ended."""
+
+        await self._helpfulness.load()
+        async with self._turn:
+            for name, rule in tuple(self._helpfulness.open.items()):
+                known = await self._desk.get_transaction(name)
+                if known is None or _is_over(known, self._clock.unix_ms()):
+                    await self._settle(Suggestion(rule, known.manifest) if known else None, name)
+                elif self._current is None:
+                    self._take(Suggestion(rule, known.manifest))
+            await self._tell()
+
+    def nudge(self) -> None:
+        """Something has happened. What follows from it is not to wait for the next look."""
+
+        self._news.set()
+
+    async def tend(self) -> None:
+        """Let everything go on that has to go on by itself."""
+
+        for closed in await self._desk.close_what_is_over():
+            async with self._turn:
+                if not self._is_current(closed.intervention_id):
+                    await self._end_without_the_card(closed.intervention_id)
+        await self._tell_programs()
+        await self.look_again()
+
+    async def run(self) -> NoReturn:
+        while True:
+            self._news.clear()
+            try:
+                await self.tend()
+            except Exception:
+                logger.exception("What is over could not be closed")
+            await pace.wait_until(self._next_look(asyncio.get_running_loop().time()), self._news)
+
+    async def close(self) -> None:
+        """Cortex ends. Nobody waits for a break that is not over."""
+
+        if self._breathing is not None:
+            self._breathing.cancel()
+            await asyncio.gather(self._breathing, return_exceptions=True)
+
+    async def _tell_programs(self) -> None:
+        if await self._hands.tell_all():
+            self._told_at = self._clock.continuous_ns()
+
+    def _next_look(self, now: float) -> float:
+        """On the clock of the event loop, as ``now``."""
+
+        since = None if self._told_at is None else self._clock.continuous_ns() - self._told_at
+        lately = since is not None and since < LATELY * 1e9
+        at = pace.next_look(SOON if self.taken or lately else REST, now)
+        left = 0 if self._new_at is None else self._new_at - self._clock.unix_ms()
+        return min(at, now + left / 1000 + 0.01) if left > 0 else at
+
+    # -- the document ------------------------------------------------------
+
+    async def _tell(self, *, anew: bool = False, put_away: bool = False) -> None:
+        """Say how it stands, and make room if it is over.
+
+        ``anew`` says it also if everybody has heard just that, and ``put_away`` that the
+        person wants to see no more of it.
+        """
+
+        if self._break is not None:
+            self._tell_break(self._break)
+            return
+        current = self._current
+        if current is None:
+            if self._word is not None and self._watched():
+                self._over(self._word.id)
+            elif anew and self._last is not None:
+                self._publish(self._last, anew=True)
+            return
+        known = await self._desk.get_transaction(current.id)
+        now = self._clock.unix_ms()
+        over = known is None or put_away or _is_over(known, now)
+        if known is None:
+            view = gone(current.id, 0)
+        else:
+            story = read_story(current.plan, known, self._hands.places(current.hands), now)
+            if not story.agreed and story.steps:
+                refused = self._refused or (_ONLY_SHOWN if self._only_shown() else "")
+                story = replace(story, obstacle=refused or story.obstacle)
+            if over and known.stage not in CLOSED:
+                # It goes on, or stays, without the card.
+                story = replace(story, closed=True)
+            view = tell(story, now, rev=0)
+            at_work = view.phase == "working"
+            self._new_at = story.changed_at + WAITS_MS if at_work and not view.asides else None
+            if self._aside == current.id and at_work:
+                view = gone(current.id, 0)
+            if view.phase == "nothing" and known.stage is State.APPLIED:
+                # All of it was so before. There is nothing that anybody could want back.
+                await self._desk.put_away(current.id)
+                over = True
+        if over:
+            self._current = self._new_at = None
+            await self._settle(current)
+        self._publish(view, anew=anew)
+        if over:
+            # Whoever connects later has nothing to see of it.
+            self._last, self._word = None, view
+
+    def _tell_break(self, offered: _Break) -> None:
+        now = self._clock.unix_ms()
+        if now >= offered.ends:
+            self._break = None
+            self._over(offered.id)
+            return
+        view = tell_break(
+            offered.id, worked_minutes=offered.worked_minutes, seconds=LASTS, ends=offered.ends,
+            screen=self._has_screen(), rev=0,
+        )  # fmt: skip
+        self._publish(view)
+
+    def _over(self, name: str) -> None:
+        """Whatever the surfaces show under this name is to go."""
+
+        self._publish(gone(name, 0), anew=True)
+        self._last = None
+
+    def _publish(self, view: SuggestionView, *, anew: bool = False) -> None:
+        if self._watched():
+            view = gone(view.id, 0)
+        if not anew and self._last is not None and _same(self._last, view):
+            return
+        # A surface ignores what is older than what it has, also after a restart of Cortex.
+        self._rev = max(self._rev + 1, self._clock.unix_ms())
+        self._last, self._word = view.model_copy(update={"rev": self._rev}), None
+        self._say(self._last)
+
+    # -- inside ------------------------------------------------------------
+
+    async def _write_down(self, suggestion: Suggestion) -> None:
+        await self._desk.register_proposal(suggestion.manifest)
+        await self._desk.mark_delivered(suggestion.id)
+
+    def _take(self, suggestion: Suggestion) -> None:
+        self._current, self._refused, self._last = suggestion, "", None
+        self.nudge()
+
+    def _is_current(self, name: str) -> bool:
+        return self._current is not None and self._current.id == name
+
+    async def _settle(self, suggestion: Suggestion | None, name: str = "") -> None:
+        """Count what became of it, once."""
+
+        name = suggestion.id if suggestion else name
+        known = await self._desk.get_transaction(name)
+        outcome = what_became_of(known) if known else None
+        if known is not None and known.stage is State.APPLIED:
+            # Somebody has seen what was done, and has put the card away with that in place.
+            outcome = "kept"
+        await self._helpfulness.ended(name, outcome)
+        self._diary.became(name, self._ending(known) if known else Ending(None))
+
+    async def _end_without_the_card(self, name: str) -> None:
+        """Something that had left the card has come to its end, or is one step nearer."""
+
+        known = await self._desk.get_transaction(name)
+        if known is not None and known.authorizations:
+            self._diary.became(name, self._ending(known))
+
+    def _ending(self, known: InterventionTransaction) -> Ending:
+        """What became of it, in the last words that a card would have for it."""
+
+        said = ""
+        if known.authorizations:
+            now = self._clock.unix_ms()
+            story = read_story(None, known, self._hands.places({}), now)
+            view = tell(replace(story, closed=False), now, rev=0)
+            said = f"{view.title} {view.text}".strip()
+        over = known.stage in CLOSED or known.stage is State.RESTORE_FAILED
+        return Ending(what_became_of(known), said, known.created_at_unix_ms, over)
+
+
+def _is_over(known: InterventionTransaction, now: int) -> bool:
+    """Whether there is nothing left to decide about it here."""
+
+    if known.stage in (State.RESTORING, State.RESTORE_FAILED):
+        return now - known.transitions[-1].at_unix_ms >= PLACE_MS
+    return known.stage in CLOSED
+
+
+def _same(one: SuggestionView, other: SuggestionView) -> bool:
+    """Whether they say the same. An end that moved by a moment is no news."""
+
+    apart = abs((one.ends or 0) - (other.ends or 0))
+    alike = {"rev": other.rev, "ends": other.ends}
+    return apart < _SAME_END_MS and one.model_copy(update=alike) == other
+
+
+def _going_on(pages: Sequence[Page]) -> InterventionPlan:
+    """What somebody chose to go on with, as something that can be done and undone."""
+
+    steps = [
+        SuggestedAction.model_validate(
+            {"action_type": "open_url", "target": page.url, "label": page.title[:_OPENED]}
+        )
+        for page in pages
+    ]
+    headline = pages[0].title[:100] if len(pages) == 1 else "Going on where you left off"
+    return InterventionPlan(
+        level="overlay_only",
+        headline=headline,
+        situation_summary="",
+        primary_focus=headline,
+        micro_steps=[MicroStep.model_validate({"text": headline})],
+        ui_plan=UIPlan.model_validate({}),
+        suggested_actions=steps,
+        metadata={"source": "person"},
+    )
+
+
+__all__ = ["Card", "Suggestion"]

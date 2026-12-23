@@ -34,7 +34,7 @@ from cortex.libs.schemas.session_history import (
     TrendsRequest,
     TrendsResponse,
 )
-from cortex.services.session_report.models import SessionReport, StateTransition
+from cortex.libs.schemas.session_report import SessionReport, SuggestionRecord
 
 
 def _make_summary(**overrides):
@@ -45,7 +45,6 @@ def _make_summary(**overrides):
         "end_time": datetime(2026, 5, 24, 10, 30, tzinfo=UTC),
         "duration_seconds": 5400.0,
         "flow_percentage": 72.5,
-        "peak_stress_integral": 312.0,
         "top_distraction_domain": "reddit.com",
         "intervention_count": 3,
     }
@@ -83,7 +82,6 @@ def test_session_summary_defaults_sane() -> None:
         duration_seconds=60.0,
     )
     assert s.flow_percentage == 0.0
-    assert s.peak_stress_integral == 0.0
     assert s.top_distraction_domain is None
     assert s.intervention_count == 0
 
@@ -154,29 +152,14 @@ def test_session_list_response_ignores_unknown_fields() -> None:
 
 
 def _make_full_session_report() -> SessionReport:
-    """A SessionReport with non-trivial sub-models so we exercise nesting."""
     now = datetime(2026, 5, 24, 9, 0, tzinfo=UTC)
     return SessionReport(
         session_id="full-1",
         start_time=now,
         end_time=now + timedelta(seconds=600),
         duration_seconds=600.0,
-        time_in_flow_seconds=400.0,
-        time_in_hyper_seconds=120.0,
-        time_in_hypo_seconds=0.0,
-        time_in_recovery_seconds=80.0,
-        flow_percentage=66.67,
-        peak_stress_integral=250.0,
-        top_distraction_domains=["reddit.com", "twitter.com"],
-        state_transitions=[
-            StateTransition(
-                from_state="FLOW",
-                to_state="HYPER",
-                timestamp=now + timedelta(seconds=300),
-            ),
-        ],
-        avg_hr_bpm=72.0,
-        avg_hrv_rmssd=45.0,
+        goal_title="finish the parser",
+        suggestions=[SuggestionRecord(id="int_1", at=now, title="It broke here", became="undone")],
     )
 
 
@@ -233,14 +216,11 @@ def test_trends_response_roundtrip_full() -> None:
             DailyBaseline(record_date=today - timedelta(days=1)),
             DailyBaseline(record_date=today),
         ],
-        trend_direction="improving",
-        sensitivity_multiplier=1.1,
         hourly_patterns=[HourlyOverloadRate(hour=14, overload_rate=0.4, sample_count=3)],
         task_patterns=[
             TaskOverloadPattern(
                 pattern_key="reddit.com",
                 overload_rate=0.7,
-                avg_stress_integral=120.0,
                 correlation="trigger",
             )
         ],
@@ -258,7 +238,7 @@ def test_trends_response_roundtrip_full() -> None:
     assert restored.model_dump(mode="json") == dumped
     assert restored.window == "month"
     assert len(restored.daily) == 2
-    assert restored.chronotype.trend_direction == "improving"
+    assert restored.chronotype.task_patterns[0].correlation == "trigger"
     assert restored.last_aggregated is not None
     assert restored.last_aggregated.tzinfo is not None
 

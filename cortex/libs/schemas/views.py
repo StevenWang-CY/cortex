@@ -11,7 +11,7 @@ no two of them can disagree, and none can claim more than the daemon can prove.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -39,6 +39,40 @@ class Stroke(View):
     lane: int = Field(ge=0)
     start: int = Field(ge=0, description="Unix milliseconds.")
     end: int = Field(ge=0, description="Unix milliseconds.")
+    weight: tuple[Annotated[int, Field(ge=0, le=100)], ...] = Field(
+        default=(),
+        description="How much heavier than usual the line is, from 0 to 100, at even distances"
+        " from its beginning to its end: there somebody was with one thing. 0 is usual, less than"
+        " usual, and whatever nobody can tell. Nothing at all if it is 0 everywhere.",
+    )
+
+
+class Underline(View):
+    """A stretch that was hard going, marked below the line as with a pencil."""
+
+    lane: int = Field(ge=0)
+    start: int = Field(ge=0)
+    end: int = Field(ge=0)
+    text: str = Field(description="A fact: 'the same error for 29 minutes'.")
+
+
+class Word(View):
+    """What the person can say about a stretch of their day. It has the last word."""
+
+    word: Literal["hard", "easy", "not one thing"]
+    label: str = Field(description="'It wasn’t'.")
+
+
+class Part(View):
+    """A stretch of the day at this Mac, for a press on the line."""
+
+    start: int = Field(ge=0)
+    end: int = Field(ge=0)
+    said: str = Field(description="'9:14 to 10:08, in one piece.'")
+    told: bool = Field(
+        default=False, description="There is something to say but the hours: the arrows stop here."
+    )
+    words: tuple[Word, ...] = Field(default=(), max_length=2)
 
 
 class Mark(View):
@@ -64,7 +98,11 @@ class Timetable(View):
     ticks: tuple[Tick, ...] = ()
     lanes: tuple[Lane, ...] = ()
     strokes: tuple[Stroke, ...] = Field(default=(), description="In order of time.")
+    underlined: tuple[Underline, ...] = Field(default=(), max_length=2)
     marks: tuple[Mark, ...] = ()
+    parts: tuple[Part, ...] = Field(
+        default=(), description="The first that covers a moment is the one that is meant there."
+    )
     spoken: str = Field(description="The same in one sentence, for those who listen.")
 
 
@@ -104,8 +142,20 @@ class DayView(View):
     title: str = Field(description="The goal in the person's own words, or a short sentence.")
     title_is_goal: bool = False
     detail: str = ""
+    told: tuple[str, ...] = Field(
+        default=(), max_length=2,
+        description="What the day was like, in facts. A sentence each, shown under the line.",
+    )
+    begin: PickUp | None = Field(
+        default=None,
+        description="Offered when the day has ended. The title is what the button says: 'Begin"
+        " tomorrow at parser.py, line 88'. Once it was pressed, there is a note instead.",
+    )
     day: str = Field(description="ISO date. A document from yesterday is not today's.")
     date: str = Field(description="'Tuesday 22 December'.")
+    hours24: bool = Field(
+        default=True, description="How this Mac writes the hours: '14:20', or else '2:20 pm'."
+    )
     table: Timetable
     pick_up: tuple[PickUp, ...] = Field(default=(), max_length=6)
     continue_from: str | None = Field(
@@ -114,16 +164,102 @@ class DayView(View):
     week: tuple[PastDay, ...] = Field(default=(), max_length=7)
     quieted: Quieted | None = None
     hide_words: bool = Field(
-        default=False, description="The screen is being shared: draw the line, keep the words."
+        default=False,
+        description="Others may see the screen. Nothing private is in here then; do not go on "
+        "showing what was known before, nor the suggestion.",
     )
     recent_goals: tuple[str, ...] = Field(default=(), max_length=12)
+
+
+class Finding(View):
+    """One thing the last weeks have in common, and what can be done with it."""
+
+    id: str
+    title: str = Field(description="'Nine to eleven is your deepest time.'")
+    text: str = Field(default="", description="'On eleven of the last thirteen days.'")
+    act: Literal["keep", "let_go"] | None = Field(
+        default=None, description="'keep' does what the label says from now on, 'let_go' ends it."
+    )
+    label: str = Field(default="", description="'Keep it quiet'.")
 
 
 class DaysView(View):
     """Reply to a request for past days, the latest first."""
 
     days: tuple[PastDay, ...] = ()
+    finding: Finding | None = Field(default=None, description="Above the days, with the first of them.")
+    quiet: tuple[int, int] | None = Field(
+        default=None,
+        description="Hours of the day, from 0 to 24, in which Cortex says nothing because of a "
+        "finding, also once there is nothing more to tell about it. Set in ink above the days.",
+    )
     before: str | None = Field(default=None, description="Ask again with this date for more.")
+
+
+# -- focus and strain -------------------------------------------------------
+
+
+class HardRow(View):
+    """The row in which somebody can say that it is hard going."""
+
+    text: str = Field(description="What it does, or 'Said at 14:32, until about 16:30.'")
+    said: bool = Field(default=False, description="Then the button takes it back.")
+    label: str
+
+
+class CameraChoice(View):
+    id: str
+    name: str
+    chosen: bool = False
+
+
+class LookRow(View):
+    """The row about looking whether somebody is there."""
+
+    note: str = Field(default="", description="'macOS will ask you first.', or when it last looked.")
+    allow: str = Field(
+        default="", description="Set if macOS forbids it: the button that opens its settings."
+    )
+    cameras: tuple[CameraChoice, ...] = Field(
+        default=(), description="Only if there is a choice. The one of this Mac comes first."
+    )
+
+
+class FocusView(View):
+    """The page 'Focus and strain'. Goes to the desktop app alone, while it is seen."""
+
+    rev: int = Field(ge=0)
+    on: bool = Field(default=True, description="Without it, there is nothing here but the first line.")
+    title: str = Field(description="'With one thing since 14:20.'")
+    text: str
+    usual: Timetable | None = Field(default=None, description="A day like most of theirs, as one line.")
+    usual_note: str = ""
+    finding: Finding | None = None
+    silent: str = Field(
+        default="", description="Which browser or editor does not say what is in it."
+    )
+    connect: str = Field(default="", description="The button for that: 'Connect Chrome'.")
+    hard: HardRow | None = None
+    look: LookRow | None = None
+
+
+# -- what became of what was said -------------------------------------------
+
+
+class Silence(View):
+    """Cortex has stopped speaking about something, because nobody took it up."""
+
+    reason: str = Field(description="The rule's name, or 'break'.")
+    line: str = Field(description="'Silent until Monday. You let it pass three times in a row.'")
+    label: str = Field(description="'Speak again'.")
+
+
+class SpokenView(View):
+    """For the page 'Interruptions'. Goes to the desktop app alone, while it is seen."""
+
+    rev: int = Field(ge=0)
+    text: str = Field(default="", description="What came of the last four weeks. Empty until there is something.")
+    silent: tuple[Silence, ...] = Field(default=(), max_length=8)
 
 
 # -- a suggestion -----------------------------------------------------------
@@ -149,7 +285,9 @@ class Choice(View):
 class SuggestionView(View):
     """The one suggestion there is, in every phase of its life."""
 
-    rev: int = Field(ge=0)
+    rev: int = Field(
+        ge=0, description="Puts all these documents in one order, whatever they are about."
+    )
     id: str
     manifest_sha256: str | None = Field(
         default=None, description="What 'do' agrees to, exactly. Sent back with the click."
@@ -178,6 +316,9 @@ class MacView(View):
     here: bool = False
     speaks: bool = False
     connected: bool = False
+    unlinking: bool = Field(
+        default=False, description="Was unlinked here, and the relay does not know yet."
+    )
 
 
 class InvitationView(View):
@@ -197,7 +338,9 @@ class ArrivalView(View):
 class TroubleView(View):
     title: str
     text: str
-    act: Literal["link_again", "leave", "check_clock", "update", "retry"] | None = None
+    act: Literal["link_again", "leave", "check_clock", "update", "retry", "door_key"] | None = Field(
+        default=None, description="'door_key' asks for the relay's new key and tries again."
+    )
     label: str | None = None
 
 
@@ -223,6 +366,9 @@ class MacsView(View):
 
 # -- what comes back --------------------------------------------------------
 
+Moment = Annotated[int, Field(ge=0, le=4_102_444_800_000)]
+"""Unix milliseconds that somebody else has sent. After the year 2100 they are a mistake."""
+
 
 class SuggestionAct(View):
     """A person pressed something on a suggestion."""
@@ -238,7 +384,35 @@ class PickUpAct(View):
     """A person chose rows to carry on with here."""
 
     ids: tuple[str, ...] = Field(min_length=1, max_length=6)
+    tomorrow: bool = Field(
+        default=False, description="Not now: it is to be the first thing tomorrow. For `begin`."
+    )
     request_id: str
+
+
+class FindingAct(View):
+    """A person pressed the button of a finding, or put it away."""
+
+    id: str
+    act: Literal["keep", "let_go", "close"]
+
+
+class SpeakAct(View):
+    """Cortex may speak about something again, although it was silent about it."""
+
+    reason: str = Field(max_length=40)
+
+
+class SaidAct(View):
+    """A person said how a stretch of their day was, or took that back."""
+
+    word: Literal["hard", "easy", "not one thing"]
+    start: Moment | None = Field(
+        default=None, description="Together with `end`. Without both it is about now: 'It is hard"
+        " going'."
+    )
+    end: Moment | None = None
+    take_back: bool = False
 
 
 class PauseAct(View):
@@ -254,7 +428,7 @@ class OpenPage(View):
     url: str = Field(max_length=2_048)
     title: str = Field(max_length=160)
     detail: str = Field(default="", max_length=40, description="'page 8 of 24'.")
-    seen: int = Field(ge=0)
+    seen: Moment
 
 
 class OpenFile(View):
@@ -271,11 +445,18 @@ class WorkspaceReport(View):
 
     pages: tuple[OpenPage, ...] = Field(default=(), max_length=5)
     file: OpenFile | None = None
+    repositories: tuple[Annotated[str, Field(max_length=200)], ...] = Field(
+        default=(), max_length=20,
+        description="All that are open in this window, whatever file is in front. Named like"
+        " that of the file.",
+    )
 
 
 __all__ = [
-    "ArrivalView", "Choice", "DayView", "DaysView", "InvitationView", "Lane", "MacView",
-    "MacsView", "Mark", "OpenFile", "OpenPage", "PastDay", "PauseAct", "PickUp", "PickUpAct",
-    "Quieted", "StepView", "Stroke", "SuggestionAct", "SuggestionView", "Tick", "Timetable",
-    "TroubleView", "View", "WorkspaceReport",
+    "ArrivalView", "CameraChoice", "Choice", "DayView", "DaysView", "Finding", "FindingAct",
+    "FocusView", "HardRow", "InvitationView", "Lane", "LookRow", "MacView", "MacsView", "Mark",
+    "OpenFile", "OpenPage", "Part", "PastDay", "PauseAct", "PickUp", "PickUpAct", "Quieted",
+    "SaidAct", "Silence", "SpeakAct", "SpokenView", "StepView", "Stroke", "SuggestionAct",
+    "SuggestionView", "Tick", "Timetable",
+    "TroubleView", "Underline", "View", "Word", "WorkspaceReport",
 ]

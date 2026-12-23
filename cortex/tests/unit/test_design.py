@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -83,3 +84,13 @@ def test_lines_never_run_backwards() -> None:
         for line in drawing.lines:
             across = [x for x, _ in line]
             assert across == sorted(across), (a, b, c)
+
+
+def test_one_weight_for_a_whole_stay_says_nothing_about_how_it_changes() -> None:
+    day, frame = table((0, 0, 100)), replace(FRAME, stroke=5)
+
+    def bodies(*weight: int) -> object:
+        stay = day.strokes[0].model_copy(update={"weight": weight})
+        return lay_out(day.model_copy(update={"strokes": (stay,)}), frame).bodies
+
+    assert bodies(80) == bodies() != bodies(80, 80)

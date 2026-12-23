@@ -1,0 +1,51 @@
+"""How often Cortex may speak, and how much it may spend.
+
+Both limits belong to a person, not to a Mac. Whoever keeps them for one Mac or for
+several stands behind this port, and nobody who asks needs to know which it is.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Protocol
+
+MICROS = 1_000_000
+"""Money is counted in millionths of a dollar."""
+
+
+@dataclass(frozen=True, slots=True)
+class Verdict:
+    """Whether Cortex may speak now, and in a word why not."""
+
+    may: bool
+    why: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class Spent:
+    """The money of the last 24 hours."""
+
+    micros: int
+    limit: int | None
+    """``None``: there is no limit."""
+
+
+class Spending(Protocol):
+    """Takes from the limits. A yes is written down before it is given."""
+
+    def may_speak(self) -> Verdict:
+        """What :meth:`speak` would say. It takes nothing."""
+
+    async def speak(self, kind: str) -> Verdict:
+        """Ask directly before something is shown, and show it only after a yes."""
+
+    async def reserve(self, micros: int) -> bool:
+        """Set aside the most that a request can cost, before it is sent."""
+
+    async def settle(self, reserved: int, micros: int) -> None:
+        """Replace what was set aside with what it has cost."""
+
+    def spent(self) -> Spent: ...
+
+
+__all__ = ["MICROS", "Spending", "Spent", "Verdict"]

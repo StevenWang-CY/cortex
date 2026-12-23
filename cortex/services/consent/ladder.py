@@ -1,500 +1,314 @@
-"""
-Consent Engine — Consent Ladder
+"""What a person lets Cortex do on this Mac, and what they have taken back.
 
-Implements the formalized consent hierarchy:
-    OBSERVE → SUGGEST → PREVIEW → REVERSIBLE_ACT → AUTONOMOUS_ACT
+A press is consent to exactly what the button says. Kept in here is what goes beyond one
+press: which kinds of change may be offered at all, and when consent was withdrawn, for
+one kind or for everything.
 
-Cortex is forbidden from executing autonomous actions until the user
-has manually approved that specific intervention type multiple times.
-
-Each action type has its own consent level that escalates independently
-based on the user's approval history.
+The revision counts what has changed here, and every permission says under which one it
+was given. A withdrawal with a higher number voids it, wherever it is. Whoever withdraws
+need tell nobody. The coordinator reads the withdrawals by itself, and takes back what was
+changed without consent and could still be undone at that moment.
 """
 
 from __future__ import annotations
 
 import asyncio
-import copy
 import logging
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Protocol
 
-from cortex.application.clock import SYSTEM_CLOCK, Clock, unix_seconds
-from cortex.libs.schemas.consent import ConsentDecision
-from cortex.services.consent.policy import ConsentPolicy
+from countermand.coordinator import LET_GO_AFTER_MS
+
+from cortex.application.clock import SYSTEM_CLOCK, Clock
+from cortex.services.consent.policy import KINDS, ConsentPolicy
+from cortex.storage.database import StorageCorruptionError, StorageError
 
 logger = logging.getLogger(__name__)
 
-# Consent level constants
-OBSERVE = 0
-SUGGEST = 1
-PREVIEW = 2
-REVERSIBLE_ACT = 3
-AUTONOMOUS_ACT = 4
+EVERYTHING = "*"
+"""The scope of a withdrawal that spares nothing."""
 
-_LEVEL_NAMES = {
-    0: "observe",
-    1: "suggest",
-    2: "preview",
-    3: "reversible_act",
-    4: "autonomous_act",
-}
+_KEY = "consent_ladder_state"
+_DAMAGED = (StorageCorruptionError, AttributeError, LookupError, TypeError, ValueError)
+"""What reading it raises if it is not what was written, or if no version up to this one
+could have written it."""
 
-# Default approvals needed to escalate to next level
-_DEFAULT_ESCALATION_THRESHOLD = 5
-_RECENCY_WINDOW_SECONDS = 30 * 24 * 3600
-_DECAY_HALF_LIFE_SECONDS = 10 * 24 * 3600
+
+class ConsentStore(Protocol):
+    """Where consent is kept."""
+
+    async def get_json(self, key: str) -> dict[str, Any] | None: ...
+
+    async def set_json(self, key: str, value: dict[str, Any]) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class Withdrawal:
+    """Consent was taken back, for one kind of change or for ``EVERYTHING``."""
+
+    scope: str
+    revision: int
+    at: int
+    """When it was made here, or heard of, in milliseconds on a clock that nobody can set
+    and that goes on while the Mac sleeps."""
+    name: str = ""
+    """What it is called on the Mac it comes from. Empty if that is this one."""
+
+
+@dataclass(frozen=True, slots=True)
+class Withdrawals:
+    """What there is no consent for at one moment."""
+
+    switched_off: frozenset[str] = frozenset()
+    """The kinds of change that may not be offered here."""
+    made: tuple[Withdrawal, ...] = ()
+    now: int = 0
+    """The moment, on the clock of the withdrawals."""
+
+    @property
+    def minimum(self) -> int:
+        """No permission given under an earlier revision is good any more."""
+
+        return max((one.revision for one in self.made), default=0)
+
+    def since(self, kind: str, revision: int, *, ago: int = 0) -> bool:
+        """Whether consent for this kind of change was withdrawn after ``revision``, and at
+        least so many milliseconds ago."""
+
+        return any(
+            one.scope in (kind, EVERYTHING)
+            and one.revision > revision
+            and max(0, self.now - one.at) >= ago
+            for one in self.made
+        )
 
 
 class ConsentLadder:
-    """
-    Manages consent levels for each action type.
+    """Keeps consent, one question at a time.
 
-    Levels escalate after N manual approvals. The user's trust is
-    built up gradually — Cortex earns autonomy, never assumes it.
-
-    Usage:
-        ladder = ConsentLadder(policy=ConsentPolicy(), store=redis_store)
-        decision = await ladder.check("close_tab", requested_level=REVERSIBLE_ACT)
-        if decision.allowed:
-            # A positive ladder decision is necessary but not executable
-            # authority. Materialize and consume an exact ActionAuthorization;
-            # only a verified adapter receipt may then count as approval.
-            await authorize_exact_manifest()
-        else:
-            present_lower_authority_proposal(decision.effective_level)
+    ``policy`` is shared with whoever writes suggestions, so that nobody offers what is
+    switched off.
     """
 
     def __init__(
         self,
         policy: ConsentPolicy | None = None,
-        store: Any = None,
-        escalation_threshold: int = _DEFAULT_ESCALATION_THRESHOLD,
+        store: ConsentStore | None = None,
         clock: Clock | None = None,
     ) -> None:
-        self._clock = clock or SYSTEM_CLOCK
         self._policy = policy or ConsentPolicy()
         self._store = store
-        self._escalation_threshold = escalation_threshold
-
-        # In-memory state: action_type → {level, approvals, rejections}
-        self._action_states: dict[str, dict[str, Any]] = {}
+        self._clock = clock or SYSTEM_CLOCK
+        self._lock = asyncio.Lock()
         self._loaded = False
-        # Every consent/policy mutation increments this persisted revision.
-        # Exact authorizations capture it and are invalidated if it changes
-        # before atomic consumption (e.g. concurrent reset/apply).
+        self._unsaved = False
+        """Something has changed that is not stored yet."""
         self._revision = 0
+        self._withdrawn: dict[int, Withdrawal] = {}
+        """By revision. Every withdrawal has one of its own."""
+        self._erased = 0
+        """What is not newer than this revision was erased, and is never stored again."""
 
-        # F24: serialize concurrent reads and writes against the
-        # in-memory state. The TriggerPolicy reads consent levels while
-        # ``POST /consent/reset`` may be clearing them in parallel; the
-        # pre-fix code had no synchronisation, so a reset arriving
-        # mid-plan-construction could leave a partially-reset state
-        # dict visible to the in-flight planner.
-        #
-        # Phase-4b TASK H: bind the lock at construction. Python 3.10+
-        # ``asyncio.Lock()`` no longer binds to a specific event loop
-        # at construction — it lazily picks the running loop on the
-        # first ``__aenter__`` / ``__aexit__``. The legacy lazy
-        # ``_get_lock()`` shim was therefore redundant. Cross-thread
-        # callers don't exist today (consent state is only mutated by
-        # the daemon's event loop); if that changes, swap to
-        # ``threading.RLock`` and adjust the ``async with`` blocks
-        # below.
-        self._lock: asyncio.Lock = asyncio.Lock()
+    # -- questions ---------------------------------------------------------
 
-    def _get_lock(self) -> asyncio.Lock:
-        """Return the lock bound to the running event loop (F24).
+    async def kinds(self) -> dict[str, bool]:
+        """Every kind of change there is, and whether it may be offered here."""
 
-        Phase-4b TASK H: retained as a thin wrapper for callers that
-        already referenced it. New code should use ``self._lock``
-        directly.
-        """
-        return self._lock
-
-    async def _ensure_loaded(self) -> None:
-        """Load consent state from store if available.
-
-        P1-BE-CONSENT-RACE: the load runs under the SAME ``self._lock``
-        that the mutating methods (``record_approval``/``record_rejection``
-        /``reset``) hold, and ``self._loaded`` is flipped to ``True`` only
-        AFTER the awaited store read completes. The pre-fix code set
-        ``self._loaded = True`` *before* the ``await`` and *outside* the
-        lock, so two concurrent first-callers interleaved:
-
-          * caller A enters, sees ``_loaded`` False, sets it True, awaits
-            ``get_json`` (yields control);
-          * caller B (e.g. a ``record_approval`` that already mutated
-            ``_action_states``) runs to completion;
-          * caller A resumes and *overwrites* ``_action_states`` with the
-            stale ``get_json`` payload — silently dropping B's recorded
-            approval. Consent gates autonomous workspace mutation, so a
-            lost approval is a correctness/safety bug.
-
-        Acquiring the lock here serialises the load against every mutator.
-        Callers MUST invoke this once at the top of each public entrypoint
-        *before* taking ``self._lock`` themselves — never while already
-        holding it (``asyncio.Lock`` is not re-entrant; that would
-        deadlock). The double check inside the lock makes a concurrent
-        second caller a cheap no-op once the first has loaded.
-        """
-        if self._loaded:
-            return
-        async with self._lock:
-            # Re-check under the lock: a racing caller may have completed
-            # the load while we were waiting to acquire it.
-            if self._loaded:
-                return
-            if self._store is None:
-                self._loaded = True
-                return
-            try:
-                data = await self._store.get_json("consent_ladder_state")
-                if data and isinstance(data, dict):
-                    self._action_states = data.get("action_states", {})
-                    policy_state = data.get("policy")
-                    if isinstance(policy_state, dict):
-                        levels = policy_state.get("levels", {})
-                        if isinstance(levels, dict):
-                            for action_type, level in levels.items():
-                                if isinstance(action_type, str) and isinstance(level, int):
-                                    self._policy.set_level(action_type, level)
-                        policy_global_max = policy_state.get("global_max")
-                        if isinstance(policy_global_max, int):
-                            self._policy.global_max_level = policy_global_max
-                    elif "global_max" in data:
-                        # Decode-only support for the pre-SQLite state shape.
-                        self._policy.global_max_level = data["global_max"]
-                    revision = data.get("revision", 0)
-                    if isinstance(revision, int) and revision >= 0:
-                        self._revision = revision
-            except Exception:
-                logger.debug("No stored consent state found, using defaults")
-            # Flip the flag only after the await resolves so a concurrent
-            # caller cannot observe ``_loaded`` True against an as-yet
-            # unpopulated ``_action_states``.
-            self._loaded = True
-
-    async def _persist(self) -> None:
-        """Persist consent state to store."""
-        if self._store is None:
-            return
-        try:
-            await self._store.set_json("consent_ladder_state", {
-                "action_states": self._action_states,
-                "global_max": self._policy.global_max_level,
-                "policy": self._policy.to_dict(),
-                "revision": self._revision,
-            })
-        except Exception:
-            logger.exception("Failed to persist consent state")
-
-    def _get_state(self, action_type: str) -> dict[str, Any]:
-        """Get or create state for an action type."""
-        if action_type not in self._action_states:
-            self._action_states[action_type] = {
-                "level": self._policy.get_minimum_level(action_type),
-                "approvals": 0,
-                "rejections": 0,
-                "total_approvals": 0,
-                "last_approval": None,
-                "last_rejection": None,
-                "approval_timestamps": [],
-                "rejection_timestamps": [],
-            }
-        return self._action_states[action_type]
-
-    async def check(
-        self,
-        action_type: str,
-        requested_level: int = REVERSIBLE_ACT,
-    ) -> ConsentDecision:
-        """
-        Check if an action is allowed at the requested consent level.
-
-        Args:
-            action_type: Type of action (close_tab, fold_code, etc.)
-            requested_level: Desired consent level.
-
-        Returns:
-            ConsentDecision with allowed/denied and effective level.
-        """
-        await self._ensure_loaded()
-        if requested_level not in _LEVEL_NAMES:
-            raise ValueError(
-                f"requested_level must be in 0..4, got {requested_level!r}"
-            )
-
-        # F24: calculate the complete decision under the same lock reset and
-        # policy changes use. Returning a decision assembled after releasing
-        # the lock would permit a mixed-revision read.
-        async with self._get_lock():
-            return self._decision_unlocked(action_type, requested_level)
-
-    def _decision_unlocked(
-        self,
-        action_type: str,
-        requested_level: int,
-    ) -> ConsentDecision:
-        """Evaluate one action while ``self._lock`` is held."""
-
-        state = self._get_state(action_type)
-        current_level = int(state["level"])
-        min_level = self._policy.get_minimum_level(action_type)
-        global_max = self._policy.global_max_level
-
-        # Effective level is capped by global max and current earned level.
-        # An action may only execute when the *exact requested manifest* is
-        # both at least the action's minimum and no more authoritative than
-        # the earned/global ceiling. A lower effective level is information
-        # for materializing a new plan; it is never permission to execute the
-        # original request.
-        max_allowed = min(current_level, global_max)
-
-        if min_level <= requested_level <= max_allowed:
-            return ConsentDecision(
-                allowed=True,
-                effective_level=requested_level,
-                requested_level=requested_level,
-                outcome="permit",
-                reason=f"Action '{action_type}' allowed at level {_LEVEL_NAMES.get(requested_level, '?')}",
-            )
-
-        # A downgrade is explicitly non-executable. The caller may present a
-        # newly materialized lower-authority plan and request consent again.
-        effective = min(max_allowed, requested_level)
-        outcome = (
-            "downgrade"
-            if requested_level > max_allowed and effective >= min_level
-            else "deny"
-        )
-        disposition = "downgraded" if outcome == "downgrade" else "denied"
-        return ConsentDecision(
-            allowed=False,
-            effective_level=effective,
-            requested_level=requested_level,
-            outcome=outcome,
-            reason=(
-                f"Action '{action_type}' {disposition} at "
-                f"{_LEVEL_NAMES.get(requested_level, '?')}; effective ceiling "
-                f"is {_LEVEL_NAMES.get(effective, '?')} "
-                f"(earned: {_LEVEL_NAMES.get(current_level, '?')}, "
-                f"cap: {_LEVEL_NAMES.get(global_max, '?')}, "
-                f"minimum: {_LEVEL_NAMES.get(min_level, '?')})"
-            ),
-        )
-
-    async def check_batch(
-        self,
-        requests: Sequence[tuple[str, int]],
-    ) -> tuple[tuple[ConsentDecision, ...], int]:
-        """Atomically evaluate an exact manifest subset.
-
-        The returned revision describes every decision in the tuple.  No
-        reset, approval, rejection, or policy update can interleave between
-        individual action checks.
-        """
-
-        async with self.exact_decision_scope(requests) as evaluated:
-            return evaluated
-
-    @asynccontextmanager
-    async def exact_decision_scope(
-        self,
-        requests: Sequence[tuple[str, int]],
-    ) -> AsyncIterator[tuple[tuple[ConsentDecision, ...], int]]:
-        """Hold the consent lock through an authorization commit.
-
-        The coordinator performs its durable one-time consumption while this
-        scope is open. A reset is therefore ordered wholly before the
-        decision or wholly after consumption; it cannot slip between them.
-        """
-
-        await self._ensure_loaded()
-        for _action_type, requested_level in requests:
-            if requested_level not in _LEVEL_NAMES:
-                raise ValueError(
-                    f"requested_level must be in 0..4, got {requested_level!r}"
-                )
-        async with self._get_lock():
-            decisions = tuple(
-                self._decision_unlocked(action_type, requested_level)
-                for action_type, requested_level in requests
-            )
-            yield decisions, self._revision
+        async with self._ready():
+            return {kind: self._policy.allows(kind) for kind in KINDS}
 
     async def revision(self) -> int:
-        """Return the current persisted consent revision."""
-
-        await self._ensure_loaded()
-        async with self._get_lock():
+        async with self._ready():
             return self._revision
 
-    async def set_policy_level(self, action_type: str, level: int) -> None:
-        """Mutate one policy override and invalidate issued authorizations."""
+    async def withdrawals(self) -> Withdrawals:
+        async with self._ready():
+            return Withdrawals(
+                self._policy.switched_off, tuple(self._withdrawn.values()), self._now()
+            )
 
-        await self._ensure_loaded()
-        async with self._get_lock():
-            self._policy.set_level(action_type, level)
-            self._revision += 1
-            await self._persist()
+    async def minimum_consent_revision(self) -> int:
+        """What participants are told, so that they refuse older permissions."""
 
-    async def set_global_max_level(self, level: int) -> None:
-        """Set the global autonomy ceiling under the consent revision lock."""
+        return (await self.withdrawals()).minimum
 
-        await self._ensure_loaded()
-        async with self._get_lock():
-            self._policy.global_max_level = level
-            self._revision += 1
-            await self._persist()
+    @asynccontextmanager
+    async def held(self) -> AsyncIterator[tuple[ConsentPolicy, int]]:
+        """What is allowed, under which revision, and nothing of it changes meanwhile.
 
-    async def record_approval(self, action_type: str) -> None:
+        Whoever writes a permission down does it in here. Consent can then be withdrawn
+        before the decision or after the permission is on the disk, never in between.
         """
-        Record that the user approved an action.
 
-        After enough approvals, the consent level escalates.
+        async with self._ready():
+            yield self._policy, self._revision
+
+    # -- changes -----------------------------------------------------------
+
+    async def switch(self, kind: str, *, on: bool) -> None:
+        """Say whether this kind of change may be offered here. ``off`` also withdraws.
+
+        Like every change in here it holds at once. An error says that it is not stored
+        yet. Whoever asks next, for whatever reason, has it stored first.
         """
-        await self._ensure_loaded()
-        # F24: mutate the state under the lock so a concurrent
-        # ``record_rejection`` or ``reset`` cannot interleave with the
-        # escalation check and leave the dict in an inconsistent shape.
-        async with self._get_lock():
-            state = self._get_state(action_type)
-            state["approvals"] += 1
-            state["total_approvals"] += 1
-            state["last_approval"] = unix_seconds(self._clock)
-            state.setdefault("approval_timestamps", []).append(state["last_approval"])
-            self._prune_old_timestamps(state)
 
-            # Check for escalation (recency-weighted trust, no recent reversals).
-            #
-            # Phase-4b TASK H: gate the threshold on the per-tier
-            # ``approvals`` counter (resets to 0 on escalation) rather
-            # than ``len(approval_timestamps)`` (which now persists
-            # across tiers to preserve the 30-day decay window). The
-            # timestamps list is still used for the recency-weighted
-            # trust factor, but only the counter decides "have we
-            # earned the next tier yet?".
-            now = unix_seconds(self._clock)
-            weighted_approvals = self._weighted_recent_approvals(state, now)
-            recent_rejections = len(state.get("rejection_timestamps", []))
-            tier_approvals = int(state["approvals"])
-            if (
-                tier_approvals >= self._escalation_threshold
-                and weighted_approvals >= (self._escalation_threshold * 0.8)
-                and recent_rejections == 0
-                and state["level"] < AUTONOMOUS_ACT
-            ):
-                old_level = state["level"]
-                state["level"] = min(state["level"] + 1, AUTONOMOUS_ACT)
-                # Phase-4b TASK H: reset only the approvals counter so
-                # the next escalation tier earns credit from scratch —
-                # do NOT clear ``approval_timestamps``. The 30-day
-                # decay window is the user's trust history and must
-                # survive across tier promotions; otherwise two
-                # consecutive escalations would silently bleed
-                # earned credit and ratchet the user back to suggest.
-                state["approvals"] = 0
-                # De-escalation counts "3 rejections at current level". Old
-                # rejections (already past the recency window, or escalation
-                # could not have happened) carried over, so one dismissal
-                # right after a promotion could undo it.
-                state["rejections"] = 0
-                logger.info(
-                    "Consent escalated for '%s': %s -> %s (after %d approvals)",
-                    action_type,
-                    _LEVEL_NAMES.get(old_level, "?"),
-                    _LEVEL_NAMES.get(state["level"], "?"),
-                    self._escalation_threshold,
-                )
+        if kind not in KINDS:
+            raise ValueError(f"there is no such kind of change: {kind}")
+        async with self._ready():
+            if (kind not in self._policy.switched_off) is not on:
+                if on:
+                    self._policy.switched_off -= {kind}
+                    self._count()
+                else:
+                    self._policy.switched_off |= {kind}
+                    self._withdraw(kind)
+            await self._save()
 
-            self._revision += 1
-            await self._persist()
+    async def withdraw(self, scope: str = EVERYTHING) -> None:
+        """Take back what was agreed to so far, for one kind of change or for all."""
 
-    async def record_rejection(self, action_type: str) -> None:
+        async with self._ready():
+            self._withdraw(scope)
+            await self._save()
+
+    async def apply_remote_revocation(self, scope: str, name: str) -> bool:
+        """Withdraw consent because the person did so on another Mac.
+
+        ``scope`` is a kind of change, or ``EVERYTHING``. Such news comes late, twice and
+        in any order, and no clock says which is the older one. So every withdrawal has a
+        name, and counts once. Returns whether it was news here. After an error it has to
+        be brought again, because this process may end before it is stored.
         """
-        Record that the user rejected an action.
 
-        Rejections count against the approval progress.
+        async with self._ready():
+            known = {(one.scope, one.name) for one in self._withdrawn.values()}
+            if (scope, name) not in known:
+                self._withdraw(scope, name)
+            await self._save()
+            return (scope, name) not in known
+
+    async def go_on_from(self, revision: int) -> None:
+        """A permission is known that was given under this revision.
+
+        If the numbers here are lower, they were lost with what was erased or damaged.
+        What is withdrawn from now on has to come after that permission.
         """
-        await self._ensure_loaded()
-        async with self._get_lock():
-            state = self._get_state(action_type)
-            state["rejections"] += 1
-            state["last_rejection"] = unix_seconds(self._clock)
-            state.setdefault("rejection_timestamps", []).append(state["last_rejection"])
-            self._prune_old_timestamps(state)
 
-            # 3 rejections at current level -> de-escalate, never below the
-            # action's own minimum. Dropping ``group_tabs`` (minimum PREVIEW)
-            # to SUGGEST after three dismissed proposals made every later
-            # user-confirmed PREVIEW authorization for it ``consent_denied``,
-            # and nothing could raise it again: approvals are recorded only
-            # after a verified receipt, which needs a permitted authorization.
-            floor = max(SUGGEST, self._policy.get_minimum_level(action_type))
-            if state["rejections"] >= 3 and state["level"] > floor:
-                old_level = state["level"]
-                state["level"] = max(state["level"] - 1, floor)
-                state["rejections"] = 0
-                state["approvals"] = 0
-                logger.info(
-                    "Consent de-escalated for '%s': %s -> %s (after 3 rejections)",
-                    action_type,
-                    _LEVEL_NAMES.get(old_level, "?"),
-                    _LEVEL_NAMES.get(state["level"], "?"),
-                )
+        async with self._ready():
+            self._revision = max(self._revision, revision)
 
-            self._revision += 1
-            await self._persist()
+    @asynccontextmanager
+    async def forget(self) -> AsyncIterator[None]:
+        """Hold still while somebody erases what is stored.
 
-    def _prune_old_timestamps(self, state: dict[str, Any]) -> None:
-        now = unix_seconds(self._clock)
-        cutoff = now - _RECENCY_WINDOW_SECONDS
-        approvals = [t for t in state.get("approval_timestamps", []) if t >= cutoff]
-        rejections = [t for t in state.get("rejection_timestamps", []) if t >= cutoff]
-        state["approval_timestamps"] = approvals
-        state["rejection_timestamps"] = rejections
+        However that ends, afterwards the disk is read again. If nothing is there any more,
+        this Mac has what a new user has. Forgotten consent is not withdrawn consent, and
+        what was withdrawn a moment ago is still known here, because it may still have to
+        be taken back. But nothing of it is ever stored again.
+        """
 
-    def _weighted_recent_approvals(self, state: dict[str, Any], now: float) -> float:
-        total = 0.0
-        for ts in state.get("approval_timestamps", []):
-            age = max(0.0, now - float(ts))
-            weight = 0.5 ** (age / _DECAY_HALF_LIFE_SECONDS)
-            total += weight
-        return total
+        async with self._ready():
+            await self._save()
+            self._loaded = False
+            yield
 
-    async def get_level(self, action_type: str) -> int:
-        """Get current consent level for an action type."""
-        await self._ensure_loaded()
-        async with self._get_lock():
-            state = self._get_state(action_type)
-            return int(state["level"])
+    # -- inside the lock ---------------------------------------------------
 
-    async def get_level_name(self, action_type: str) -> str:
-        """Get human-readable consent level name."""
-        level = await self.get_level(action_type)
-        return _LEVEL_NAMES.get(level, "unknown")
+    @asynccontextmanager
+    async def _ready(self) -> AsyncIterator[None]:
+        """One at a time, never before what is stored has been read, and not before what
+        could not be stored earlier has been tried again.
 
-    async def get_all_states(self) -> dict[str, dict[str, Any]]:
-        """Get all action consent states for display."""
-        await self._ensure_loaded()
-        # F24: deep-copy under the lock so the caller cannot observe a
-        # mid-mutation snapshot if a writer is also in flight.
-        async with self._get_lock():
-            return copy.deepcopy(self._action_states)
+        If it cannot be read now, the question fails instead of being answered with what a
+        new user would get. If it is damaged, nobody will ever know what was switched off.
+        So everything is, until the person says otherwise.
+        """
 
-    async def reset(self, action_type: str | None = None) -> None:
-        """Reset consent state for one or all action types."""
-        # F24: gate the reset behind the same lock readers use, so a
-        # plan being constructed cannot bake a now-rescinded level into
-        # an outgoing intervention. Lock is released even on exception
-        # because ``async with`` always runs ``__aexit__``.
-        await self._ensure_loaded()
-        async with self._get_lock():
-            if action_type:
-                self._action_states.pop(action_type, None)
-            else:
-                self._action_states.clear()
-            self._revision += 1
-            await self._persist()
+        async with self._lock:
+            if not self._loaded:
+                try:
+                    self._take_up(None if self._store is None else await self._store.get_json(_KEY))
+                except _DAMAGED as error:
+                    logger.error(
+                        "Consent is not believed, so nothing is offered: %s", type(error).__name__
+                    )
+                    self._policy.switched_off = frozenset(KINDS)
+                self._loaded = True
+            try:
+                await self._save()
+            except (OSError, StorageError) as error:
+                logger.warning("Consent is still not stored: %s", error)
+            yield
+
+    def _take_up(self, stored: Mapping[str, Any] | None) -> None:
+        if stored is None:
+            self._policy.switched_off, self._erased = frozenset(), self._revision
+            return
+        now, wall = self._now(), self._clock.unix_ms()
+        # How long ago that was, only the wall clock can tell. A date that lies in the
+        # future was written while it was wrong, and counts as long past.
+        withdrawn = {
+            revision: Withdrawal(scope, revision, now - abs(wall - date), name)
+            for scope, name, revision, date in stored.get("withdrawn", ())
+        }
+        off = frozenset(stored["switched_off"] if "switched_off" in stored else _out_of_reach(stored))
+        self._revision = max(self._revision, stored.get("revision", 0), *withdrawn)
+        self._withdrawn = withdrawn | self._withdrawn
+        self._policy.switched_off = off
+
+    def _count(self) -> int:
+        """From here on there is a newer consent."""
+
+        self._revision += 1
+        self._unsaved = True
+        return self._revision
+
+    def _withdraw(self, scope: str, name: str = "") -> None:
+        now, revision = self._now(), self._count()
+        # A name may come again at any time. One without is forgotten when participants
+        # could not take anything back any more because of it.
+        self._withdrawn = {
+            number: one
+            for number, one in self._withdrawn.items()
+            if one.name or now - one.at <= LET_GO_AFTER_MS
+        }
+        self._withdrawn[revision] = Withdrawal(scope, revision, now, name)
+
+    async def _save(self) -> None:
+        """Store what has changed, if anything has. After an error it is still to be done."""
+
+        if self._unsaved and self._store is not None:
+            began = self._clock.unix_ms() - self._now()
+            await self._store.set_json(
+                _KEY,
+                {
+                    "switched_off": sorted(self._policy.switched_off),
+                    "revision": self._revision,
+                    "withdrawn": [
+                        [one.scope, one.name, one.revision, began + one.at]
+                        for one in self._withdrawn.values()
+                        if one.revision > self._erased
+                    ],
+                },
+            )
+        self._unsaved = False
+
+    def _now(self) -> int:
+        return self._clock.continuous_ns() // 1_000_000
+
+
+def _out_of_reach(stored: Mapping[str, Any]) -> frozenset[str]:
+    """What nobody could agree to in versions up to 0.6.
+
+    They had a level for every kind of change, and a limit for all of them. An update is
+    no reason to allow more.
+    """
+
+    policy = stored.get("policy", stored)
+    needed, limit = {**KINDS, **policy.get("levels", {})}, policy.get("global_max", 3)
+    return frozenset(kind for kind in KINDS if needed[kind] > limit)
+
+
+__all__ = ["EVERYTHING", "ConsentLadder", "ConsentStore", "Withdrawal", "Withdrawals"]

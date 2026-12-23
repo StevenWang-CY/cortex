@@ -20,6 +20,7 @@ import sys
 from collections.abc import Sequence
 from dataclasses import asdict, replace
 from datetime import datetime
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -28,26 +29,33 @@ from cortex.libs.design.timetable import Frame, lay_out
 from cortex.libs.schemas.views import (
     ArrivalView,
     DayView,
+    FocusView,
     InvitationView,
     PickUp,
     Quieted,
+    SpokenView,
     SuggestionView,
     View,
 )
-from cortex.services.presentation.day import Facts, MacLane, Stay, compose_day, compose_days
+from cortex.services.presentation.day import compose_day, compose_days
+from cortex.services.presentation.facts import Begin, Facts, MacLane, Reading, Stay, Stretch
+from cortex.services.presentation.findings import DeepestHours, tell_hours
+from cortex.services.presentation.focus import FocusFacts, Look, compose_focus
 from cortex.services.presentation.macs import LinkFacts, Mac, compose_macs
+from cortex.services.presentation.spoken import Silent, Spoken, tell_spoken
 from cortex.services.presentation.suggestion import Step, Story, tell
-from cortex.services.presentation.words import MINUTE_MS, Calendar
+from cortex.services.presentation.words import HOUR_MS, MINUTE_MS, Calendar
 
 CONTRACTS = Path(__file__).resolve().parents[2] / "contracts"
 ZONE = ZoneInfo("Europe/Berlin")
 CALENDAR = Calendar(ZONE)
 FRAMES = {
-    "page": Frame(width=1440, top=62, gap=76, left=56, right=56),
-    "window": Frame(width=400, top=46, gap=46, left=24, right=24),
-    "popup": Frame(width=360, top=18, gap=26, left=20, right=20),
-    "small": Frame(width=112, top=6, gap=14),
+    "page": Frame(width=1440, top=62, gap=76, left=56, right=56, stroke=5.4, under=8.7),
+    "window": Frame(width=400, top=46, gap=46, left=24, right=24, stroke=3.6, under=6.3),
+    "popup": Frame(width=360, top=18, gap=26, left=20, right=20, stroke=3.1, under=5.4),
+    "small": Frame(width=112, top=6, gap=14, stroke=1.9),
 }
+"""The sizes of ``timetable.tsx`` and of the desktop. Their tests look here."""
 
 BOOK = MacLane("book", "MacBook Pro", here=True)
 STUDIO = MacLane("studio", "Mac Studio")
@@ -74,6 +82,36 @@ TODAY = stays(
     22, ("book", (8, 32), (10, 15)), ("book", (10, 28), (10, 55)), ("studio", (11, 18), (12, 42)),
     ("studio", (13, 0), (13, 35)), ("book", (13, 58), (15, 27)),
 )
+DEPTH = (
+    # From when on, and how undivided the time was at the MacBook. The Mac Studio keeps its own.
+    (at(8, 32), 0.45), (at(8, 45), 0.35), (at(9, 5), 0.4), (at(9, 14), 0.6), (at(9, 32), 0.88),
+    (at(9, 52), 0.94), (at(10, 8), 0.8), (at(10, 14), 0.55), (at(10, 28), 0.5), (at(10, 54), 0.55),
+    (at(13, 58), 0.4), (at(14, 12), 0.5), (at(14, 26), 0.78), (at(14, 46), 0.93), (at(15, 26), 0.88),
+)
+DEPTH_BEFORE = (
+    (at(8, 30, 16), 0.5), (at(9, 20, 16), 0.9), (at(10, 30, 16), 0.85), (at(11, 49, 16), 0.5),
+    (at(8, 45, 18), 0.6), (at(9, 30, 18), 0.92), (at(10, 39, 18), 0.6), (at(13, 20, 18), 0.4),
+    (at(15, 0, 18), 0.6), (at(16, 29, 18), 0.5), (at(8, 40, 21), 0.55), (at(9, 40, 21), 0.9),
+    (at(10, 50, 21), 0.88), (at(11, 29, 21), 0.5), (at(11, 55, 21), 0.45), (at(14, 54, 21), 0.6),
+)
+
+
+FIVE = 5 * MINUTE_MS
+
+
+def readings(depth: Sequence[tuple[int, float]]) -> list[Reading]:
+    """One for every five minutes, going gently from each that was noted to the next."""
+
+    found: list[Reading] = []
+    for (begin, share), (end, then) in pairwise(depth):
+        if end - begin > 2 * HOUR_MS:
+            continue
+        for moment in range(-(-begin // FIVE) * FIVE, end, FIVE):
+            part = (moment - begin) / (end - begin)
+            found.append(Reading(moment, share + (then - share) * part * part * (3 - 2 * part)))
+    return found
+
+
 ROWS = (
     PickUp(id="file", title="test_parser.py, line 212", detail="Mac Studio"),
     PickUp(
@@ -87,9 +125,12 @@ ROWS = (
 )
 ORDINARY = Facts(
     now=at(15, 28), macs=(BOOK, replace(STUDIO, away_since=at(14, 2))), stays=[*PAST, *TODAY],
-    marks=[("studio", at(11, 58)), ("book", at(14, 40))], goal="finish the failing parser test",
+    marks=[("book", at(8, 49)), ("studio", at(11, 58))], goal="finish the failing parser test",
     goal_since=at(14, 8), pick_up=ROWS, continue_from="Mac Studio",
     recent_goals=("finish the failing parser test", "write chapter two", "answer the reviewers"),
+    readings=readings([*DEPTH_BEFORE, *DEPTH]),
+    pieces=(Stretch(at(9, 14), at(10, 8)), Stretch(at(14, 20), at(15, 27))),
+    hard=(Stretch(at(8, 41), at(9, 8), "the same error for 27 minutes"),),
 )
 
 
@@ -101,10 +142,15 @@ def days() -> dict[str, DayView]:
         ("book", (13, 20), (15, 27)),
     )
     night = [*stays(21, ("book", (21, 30), (23, 59))), *stays(22, ("book", (0, 4), (1, 40)))]
+    ended = replace(
+        ORDINARY, now=at(18, 41), stays=[*PAST, *TODAY, *late],
+        quieted=Quieted(kind="day", until=at(4, 0, 23), title="Done for today"),
+        begin=Begin("file", "parser.py, line 88"),
+    )
     states = {
         "two Macs": ORDINARY,
         "one Mac": replace(
-            ORDINARY, macs=(BOOK,), stays=alone, marks=[("book", at(14, 40))], pick_up=ROWS[1:],
+            ORDINARY, macs=(BOOK,), stays=alone, marks=[("book", at(8, 49))], pick_up=ROWS[1:],
             continue_from=None,
         ),
         "three Macs": replace(
@@ -114,6 +160,9 @@ def days() -> dict[str, DayView]:
         "no goal": replace(ORDINARY, goal=""),
         "on a break": replace(ORDINARY, now=at(15, 50)),
         "just begun": replace(ORDINARY, goal_since=at(15, 26)),
+        "a goal from before": replace(
+            ORDINARY, goal_since=at(15, 26), goal_before=Stretch(at(13, 40, 18), at(14, 50, 18)),
+        ),
         "nothing yet": replace(ORDINARY, macs=(BOOK,), stays=[], marks=[], goal="", pick_up=(), recent_goals=()),
         "the day after": replace(ORDINARY, macs=(BOOK,), stays=[s for s in PAST if s.mac == "book"], marks=[], goal=""),
         "past midnight": replace(ORDINARY, now=at(1, 41), macs=(BOOK,), stays=night, marks=[]),
@@ -128,10 +177,8 @@ def days() -> dict[str, DayView]:
             ORDINARY,
             quieted=Quieted(kind="quiet", until=at(15, 45), title="No suggestions until 15:45"),
         ),
-        "day ended": replace(
-            ORDINARY, now=at(18, 41), stays=[*PAST, *TODAY, *late],
-            quieted=Quieted(kind="day", until=at(4, 0, 23), title="Done for today"),
-        ),
+        "day ended": ended,
+        "tomorrow is set": replace(ended, begin=Begin("file", "parser.py, line 88", chosen=True)),
         "a long goal": replace(
             ORDINARY,
             goal="Rewrite the section on failure models so that a reader who has never seen a"
@@ -139,6 +186,14 @@ def days() -> dict[str, DayView]:
         ),
         "a Chinese goal": replace(ORDINARY, goal="把分布式系统那一章写完"),
         "screen shared": replace(ORDINARY, hide_words=True),
+        "hard going": replace(
+            ORDINARY, marks=[("book", at(10, 36)), ("book", at(14, 29))], pieces=(),
+            readings=[Reading(one.at, 0.5 + 0.35 * (one.undivided - 0.5)) for one in ORDINARY.readings],
+            hard=(
+                Stretch(at(10, 30), at(10, 53), "four failed attempts"),
+                Stretch(at(14, 21), at(14, 58), "the same error for 37 minutes"),
+            ),
+        ),
     }
     return {name: compose_day(facts, CALENDAR, rev=1) for name, facts in states.items()}
 
@@ -162,6 +217,13 @@ def suggestions() -> dict[str, SuggestionView]:
         return replace(DOCS, state=docs), replace(FILE, state=file, trouble=trouble)
 
     undoable = replace(STORY, agreed=True, ends=now + 4 * MINUTE_MS + 20_000)
+    lost = "VS Code could not find parser.py"
+    away = "Chrome isn’t connected. As soon as it is, this is taken back"
+    used = replace(DOCS, state="yours", trouble="You have used this tab since")
+    there = replace(
+        DOCS, state="done",
+        trouble="Chrome has not been back since, so the tab may still be there",
+    )
     states = {
         "proposed": STORY,
         "one step": replace(STORY, steps=(DOCS,)),
@@ -173,10 +235,27 @@ def suggestions() -> dict[str, SuggestionView]:
         ),
         "working": replace(undoable, steps=steps("done", "working")),
         "done": replace(undoable, steps=steps("done", "done")),
+        "already so": replace(undoable, steps=steps("already", "already")),
         "taking back": replace(undoable, steps=steps("done", "undone"), taking_back=True),
+        "taking back a failure": replace(
+            undoable, steps=steps("done", "failed", lost), taking_back=True, gave_up=True,
+        ),
+        "waiting to take back": replace(
+            undoable, steps=steps("done", "undone"), taking_back=True, obstacle=away,
+        ),
         "undone": replace(undoable, steps=steps("undone", "undone")),
         "left in place": replace(undoable, steps=steps("yours", "undone")),
-        "nothing changed": replace(undoable, steps=steps("undone", "failed", "VS Code could not find parser.py")),
+        "left after a failure": replace(
+            undoable, steps=(used, replace(FILE, state="failed", trouble=lost)), gave_up=True,
+        ),
+        "nothing changed": replace(undoable, steps=steps("undone", "failed", lost), gave_up=True),
+        "not taken back": replace(
+            undoable, stuck=True,
+            steps=steps("undone", "done", "VS Code did not close parser.py"),
+        ),
+        "waited in vain": replace(
+            undoable, stuck=True, obstacle=away, steps=(there, replace(FILE, state="undone")),
+        ),
         "uncertain": replace(undoable, steps=steps("done", "unsure", "VS Code stopped answering")),
         "long": replace(
             STORY,
@@ -188,6 +267,58 @@ def suggestions() -> dict[str, SuggestionView]:
         ),
     }
     return {name: tell(story, now, rev=1) for name, story in states.items()}
+
+
+# -- focus and strain -------------------------------------------------------
+
+USUAL = tuple(
+    (minute, depth)
+    for minute, depth in zip(
+        [*range(510, 750, 30), *range(810, 1_080, 30)],
+        [0.46, 0.55, 0.68, 0.79, 0.82, 0.71, 0.55, 0.5, 0.44, 0.52, 0.66, 0.74, 0.76, 0.7, 0.57, 0.5, 0.42],
+        strict=True,
+    )
+)
+"""From half past eight to six, with a break at noon."""
+
+
+def focus() -> dict[str, FocusView]:
+    ordinary = FocusFacts(now=at(15, 28), since=at(14, 20), usual=USUAL)
+    found = DeepestHours(9, 11, on=11, of=13)
+    ours, other = ("built-in", "MacBook Pro Camera"), ("desk", "Studio Display Camera")
+    states = {
+        "with one thing": ordinary,
+        "with several things": replace(ordinary, since=None),
+        "hard going": replace(ordinary, hard="the same error for 37 minutes"),
+        "said so": replace(ordinary, said=at(14, 32), holds=at(16, 32)),
+        "nothing yet": FocusFacts(now=at(9, 4), unknown="too little seen", look=Look(asked=False)),
+        "nobody says what is open": replace(
+            ordinary, since=None, unknown="not told", front="Chrome", silent=("Chrome",),
+        ),
+        "two are silent": replace(ordinary, silent=("Chrome", "VS Code")),
+        "on a call": replace(ordinary, since=None, unknown="on a call"),
+        "paused": replace(ordinary, since=None, unknown="paused"),
+        "switched off": replace(ordinary, on=False),
+        "a finding": replace(ordinary, finding=tell_hours(found, CALENDAR)),
+        "a finding that is kept": replace(
+            ordinary, finding=tell_hours(replace(found, state="kept"), CALENDAR),
+        ),
+        "it has looked": replace(ordinary, look=Look(on=True, times=2, last=at(14, 20))),
+        "the camera is forbidden": replace(ordinary, look=Look(allowed=False)),
+        "two cameras": replace(ordinary, look=Look(on=True, cameras=(ours, other), chosen=ours[0])),
+    }
+    return {name: compose_focus(facts, CALENDAR, rev=1) for name, facts in states.items()}
+
+
+def spoken() -> dict[str, SpokenView]:
+    now = at(15, 28)
+    states = {
+        "nothing said yet": Spoken(),
+        "taken up now and then": Spoken(11, 6),
+        "silent about one": Spoken(11, 6, (Silent("adrift", at(9, day=24), 3),)),
+        "silent about two": Spoken(9, 0, (Silent("adrift", at(9, day=28), 4), Silent("break", at(9, day=30), 5))),
+    }
+    return {name: tell_spoken(facts, now, CALENDAR, rev=1) for name, facts in states.items()}
 
 
 # -- the Macs ---------------------------------------------------------------
@@ -214,7 +345,12 @@ def macs() -> dict[str, View]:
         ),
         "out of touch": replace(linked, connected=False, unsent=3),
         "out of touch, speaking": replace(linked, connected=False, unsent=1, speaks_apart=True),
-        "clock is wrong": replace(linked, trouble=("clock is wrong", "Mac Studio")),
+        "to be unlinked": replace(
+            linked, connected=False, macs=(here, replace(away, unlinking=True)),
+        ),
+        "clocks disagree": replace(linked, trouble=("clocks disagree", "three hours")),
+        "kept back": replace(linked, trouble=("kept back", "Mac Studio")),
+        "another door key": replace(linked, connected=False, trouble=("refused", "")),
         "a copy": replace(linked, connected=False, trouble=("copied", "")),
     }
     return {name: compose_macs(facts, CALENDAR, rev=1) for name, facts in states.items()}
@@ -224,9 +360,23 @@ def macs() -> dict[str, View]:
 
 
 def views() -> dict[str, Any]:
-    listed = {"some days": compose_days(ORDINARY, CALENDAR, limit=4)}
+    found = DeepestHours(9, 11, on=11, of=13)
+    listed = {
+        name: compose_days(
+            ORDINARY, CALENDAR, limit=4, quiet=quiet,
+            finding=tell_hours(hours, CALENDAR) if hours else None,
+        )
+        for name, (hours, quiet) in {
+            "some days": (None, None),
+            "a finding": (found, None),
+            "a finding that is kept": (replace(found, state="kept"), (9, 11)),
+            "a finding that is kept and put away": (None, (9, 11)),
+            "a finding that was no use": (replace(found, state="no better"), (9, 11)),
+        }.items()
+    }
     groups: dict[str, dict[str, Any]] = {
-        "day": days(), "days": listed, "suggestion": suggestions(), "macs": macs(),
+        "day": days(), "days": listed, "suggestion": suggestions(), "macs": macs(), "focus": focus(),
+        "spoken": spoken(),
     }
     return {
         group: {name: view.model_dump(mode="json") for name, view in documents.items()}
@@ -242,7 +392,7 @@ def drawings() -> list[dict[str, Any]]:
         }
         for name, view in days().items()
         for size, frame in FRAMES.items()
-        if size in ("page", "small") or name in ("two Macs", "three Macs")
+        if size in ("page", "small") or name in ("two Macs", "three Macs", "hard going")
     ]
 
 

@@ -1,39 +1,10 @@
-# Intervention Engine - plan validation, execute, restore
+"""From a suggestion to a change that can be taken back.
 
-from cortex.services.intervention_engine.executor import (
-    InterventionExecutor,
-    Mutation,
-    WorkspaceAdapter,
-)
-from cortex.services.intervention_engine.planner import (
-    AdapterCommand,
-    ValidationResult,
-    map_hide_targets,
-    materialize_suggestion_only,
-    prepare_plan,
-    validate_plan,
-)
-from cortex.services.intervention_engine.restore import (
-    ActiveIntervention,
-    RestoreManager,
-)
-from cortex.services.intervention_engine.snapshot import capture_snapshot
-
-# ``InterventionTrigger`` / ``TriggerDecision`` (the deprecated pre-v2
-# trigger) were removed (audit D17); the production trigger lives in
-# ``cortex.services.state_engine.trigger_policy``.
-
-__all__ = [
-    "ActiveIntervention",
-    "AdapterCommand",
-    "InterventionExecutor",
-    "Mutation",
-    "RestoreManager",
-    "ValidationResult",
-    "WorkspaceAdapter",
-    "capture_snapshot",
-    "map_hide_targets",
-    "materialize_suggestion_only",
-    "prepare_plan",
-    "validate_plan",
-]
+``planner``      checks what a model has written
+``manifest``     what Cortex can change, and the exact list behind one suggestion
+``approval``     what somebody may agree to, and the permission they get for it
+``transaction``  who agreed to what, what came of it, and what is taken back
+``records``      reads such a transaction
+``ages``         how long ago something in it happened, also after a sleep or a restart
+``reminders``    what each client was told, and when it has to hear it again
+"""

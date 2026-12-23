@@ -1,427 +1,129 @@
-"""
-Eval — Helpfulness Tracker
+"""What became of the suggestions of each rule, counted for Diagnostics.
 
-Tracks pre- and post-intervention state for the immediate local helpfulness
-summary. This descriptive score does not update the production policy. The
-durable policy reward is finalized separately after its prespecified window.
+The numbers are read out of the journal once a suggestion is over. They show which
+rules are worth an interruption, and decide nothing.
 """
 
 from __future__ import annotations
 
-import logging
-from collections import deque
-from typing import Any, TypedDict
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
+from typing import Any, Literal, Protocol, get_args
 
-from cortex.application.clock import SYSTEM_CLOCK, Clock, monotonic_seconds
+from countermand.coordinator import State
 
-logger = logging.getLogger(__name__)
+from cortex.libs.schemas.intervention_transaction import (
+    InterventionLifecycleState,
+    InterventionTransaction,
+)
+
+KEY = "suggestions_by_rule"
+
+Outcome = Literal["kept", "undone", "failed", "turned_down", "run_out"]
+"""``failed``: it was agreed to and did not work, so nothing of it is left."""
+OUTCOMES: tuple[Outcome, ...] = get_args(Outcome)
+
+_FAILED = InterventionLifecycleState.FAILED
+_ABANDONED: dict[str, Outcome] = {"timed_out": "run_out", "turned_down": "turned_down"}
+"""Why an offer was given up that nobody had agreed to. For any other reason, somebody
+paused Cortex for example, nobody has decided about it."""
+_WANTED = ("user_undo", "emergency_restore", "system_cancelled")
+"""The undos that somebody wanted: they pressed Undo, or took their consent back."""
 
 
-class HelpfulnessSummary(TypedDict):
-    """Explicit wire contract for :meth:`HelpfulnessTracker.get_summary`.
+class Store(Protocol):
+    async def get_json(self, key: str) -> dict[str, Any] | None: ...
+    async def set_json(self, key: str, value: dict[str, Any]) -> None: ...
 
-    The HTTP surface (``GET /api/helpfulness/summary`` in
-    ``api_gateway/routes.py``) maps this dict onto its
-    ``HelpfulnessSummaryResponse`` model. That model declares
-    ``total_interventions`` / ``mean_reward`` / ``engagement_rate`` /
-    ``recent_rewards`` and silently drops anything extra. The two
-    ``*_tracked`` / ``positive_rate`` keys below are deliberate
-    backward-compat aliases consumed by the WS dashboard and the unit
-    tests (``test_helpfulness.py::TestGetSummary``); they are NOT part
-    of the HTTP response model. Keeping the contract as a ``TypedDict``
-    makes every key — and the intentional superset over the HTTP model
-    — explicit and type-checked at the call site.
+
+def what_became_of(transaction: InterventionTransaction) -> Outcome | None:
+    """How it ended, or ``None`` if it has not, or if nobody decided anything.
+
+    Somebody who has pressed Undo has decided, however long it takes until the change
+    is taken back.
     """
 
-    total_interventions: int
-    total_tracked: int
-    mean_reward: float
-    engagement_rate: float
-    positive_rate: float
-    recent_rewards: list[float]
-
-
-# P0 §3.8: 200-character cap on the optional 👎 free-text feedback so
-# the helpfulness store never balloons even under adversarial input.
-# The text never reaches the LLM — it is stored locally only.
-_MAX_TEXT_FEEDBACK_CHARS = 200
-
-# Reward computation weights
-_RECOVERY_WEIGHT = 0.40  # Did user return to FLOW?
-_COMPLEXITY_WEIGHT = 0.15  # Did complexity decrease?
-_RATING_WEIGHT = 0.30  # Explicit user rating
-_IMPLICIT_WEIGHT = 0.15  # Was it engaged with vs ignored?
-
-# Timing
-_POST_OBSERVATION_SECONDS = 300.0  # 5 minutes post-intervention
-
-
-class _TrackedIntervention:
-    """Internal tracking state for a single intervention."""
-
-    def __init__(
-        self,
-        intervention_id: str,
-        intervention_type: str,
-        pre_state: str,
-        pre_confidence: float,
-        pre_complexity: float,
-        pre_tab_count: int,
-        pre_error_count: int,
-        pre_thrashing: float,
-        pre_stress: float,
-        started_at: float,
-        decision_id: str | None = None,
-        propensity: dict[str, float] | None = None,
-        policy_arm: str | None = None,
-    ) -> None:
-        self.intervention_id = intervention_id
-        self.intervention_type = intervention_type
-        self.pre_state = pre_state
-        self.pre_confidence = pre_confidence
-        self.pre_complexity = pre_complexity
-        self.pre_tab_count = pre_tab_count
-        self.pre_error_count = pre_error_count
-        self.pre_thrashing = pre_thrashing
-        self.pre_stress = pre_stress
-        self.started_at = started_at
-        self.decision_id = decision_id
-        self.propensity = propensity or {}
-        self.policy_arm = policy_arm
-
-        # Post-intervention (filled later)
-        self.post_state: str | None = None
-        self.post_confidence: float = 0.0
-        self.post_complexity: float = 0.0
-        self.post_tab_count: int = 0
-        self.post_error_count: int = 0
-        self.ended_at: float | None = None
-        self.time_to_flow: float | None = None
-
-        # User signals
-        self.was_undone: bool = False
-        self.was_ignored: bool = False  # Dismissed in < 2s
-        self.was_engaged: bool = False
-        self.user_rating: str | None = None  # "thumbs_up" or "thumbs_down"
-        self.user_action: str = "dismissed"
-        # P0 §3.8: optional one-line free-text feedback that the user
-        # typed on a 👎. Stored locally for qualitative product diagnostics;
-        # NEVER sent to the LLM.
-        self.text_feedback: str | None = None
-
-
-class HelpfulnessTracker:
-    """
-    Tracks intervention helpfulness for the descriptive product summary.
-
-    On intervention start: captures pre-state snapshot.
-    On intervention end (or +5 min): captures post-state, computes reward.
-
-    Usage:
-        tracker = HelpfulnessTracker(store=redis_store)
-        tracker.start_tracking(intervention_id, type, state, context)
-        # ... later ...
-        record = await tracker.end_tracking(intervention_id, state, context, outcome)
-    """
-
-    def __init__(self, store: Any = None, *, clock: Clock | None = None) -> None:
-        self._store = store
-        self._clock = clock or SYSTEM_CLOCK
-        self._active: dict[str, _TrackedIntervention] = {}
-        self._recent_rewards: list[float] = []
-        self._recent_engaged: list[bool] = []
-        # P0 §3.8: rolling timestamps of recent thumbs_down events so
-        # the daemon can detect a frustration spiral (5 downvotes in
-        # 30 s → trigger Quiet Mode for 30 min). The deque is bounded
-        # at 32 entries — large enough that the 30 s window is reliably
-        # observable even under rapid clicking.
-        self._recent_downvotes: deque[float] = deque(maxlen=32)
-
-    def start_tracking(
-        self,
-        intervention_id: str,
-        intervention_type: str,
-        state: str,
-        confidence: float,
-        complexity: float = 0.0,
-        tab_count: int = 0,
-        error_count: int = 0,
-        thrashing_score: float = 0.0,
-        stress_integral: float = 0.0,
-        decision_id: str | None = None,
-        propensity: dict[str, float] | None = None,
-        policy_arm: str | None = None,
-    ) -> None:
-        """
-        Start tracking an intervention.
-
-        Called when an intervention is triggered.
-        """
-        self._active[intervention_id] = _TrackedIntervention(
-            intervention_id=intervention_id,
-            intervention_type=intervention_type,
-            pre_state=state,
-            pre_confidence=confidence,
-            pre_complexity=complexity,
-            pre_tab_count=tab_count,
-            pre_error_count=error_count,
-            pre_thrashing=thrashing_score,
-            pre_stress=stress_integral,
-            started_at=monotonic_seconds(self._clock),
-            decision_id=decision_id,
-            propensity=propensity,
-            policy_arm=policy_arm,
-        )
-
-    def cancel_tracking(self, intervention_id: str) -> bool:
-        """Discard a proposal that never reached any presentation surface.
-
-        Cancellation records no reward or engagement observation; it is a
-        transport non-delivery, not a user outcome.
-        """
-
-        return self._active.pop(intervention_id, None) is not None
-
-    def record_user_action(
-        self,
-        intervention_id: str,
-        action: str,
-        timestamp: float | None = None,
-    ) -> None:
-        """Record a user action on an intervention."""
-        tracked = self._active.get(intervention_id)
-        if tracked is None:
-            return
-
-        tracked.user_action = action
-        ts = monotonic_seconds(self._clock) if timestamp is None else timestamp
-
-        if action == "engaged":
-            tracked.was_engaged = True
-        elif action == "dismissed":
-            # Check if ignored (dismissed in < 2s)
-            if ts - tracked.started_at < 2.0:
-                tracked.was_ignored = True
-
-    def record_undo(self, intervention_id: str) -> None:
-        """Record that the user undid an intervention."""
-        tracked = self._active.get(intervention_id)
-        if tracked:
-            tracked.was_undone = True
-
-    def record_rating(
-        self,
-        intervention_id: str,
-        rating: str,
-        *,
-        text_feedback: str | None = None,
-    ) -> None:
-        """Record explicit user rating (thumbs_up/thumbs_down).
-
-        P0 §3.8: ``text_feedback`` is an optional one-line free-text
-        comment the user typed on 👎. It is stored locally on the
-        tracker record and NEVER routed to the LLM. The string is
-        clipped to :data:`_MAX_TEXT_FEEDBACK_CHARS` and stripped before
-        store. Downvotes are timestamped on
-        :attr:`_recent_downvotes` so :meth:`downvote_count_within` can
-        gate the frustration-spiral throttle.
-        """
-        if rating not in ("thumbs_up", "thumbs_down"):
-            return
-        tracked = self._active.get(intervention_id)
-        if tracked is None:
-            # We still want to count the downvote for the throttle even
-            # if the intervention has already ended (tracker.pop on
-            # end_tracking) — a user who downvotes the dismissal toast
-            # of a stale intervention shouldn't be silently lost.
-            if rating == "thumbs_down":
-                self._recent_downvotes.append(monotonic_seconds(self._clock))
-            return
-        tracked.user_rating = rating
-        if text_feedback is not None:
-            cleaned = text_feedback.strip()[:_MAX_TEXT_FEEDBACK_CHARS]
-            tracked.text_feedback = cleaned or None
-        if rating == "thumbs_down":
-            self._recent_downvotes.append(monotonic_seconds(self._clock))
-
-    def downvote_count_within(self, window_seconds: float) -> int:
-        """Count thumbs_down events within the last ``window_seconds``."""
-        if window_seconds <= 0:
-            return 0
-        cutoff = monotonic_seconds(self._clock) - float(window_seconds)
-        # Drop entries that fall outside the window so the deque doesn't
-        # accumulate stale timestamps forever.
-        while self._recent_downvotes and self._recent_downvotes[0] < cutoff:
-            self._recent_downvotes.popleft()
-        return len(self._recent_downvotes)
-
-    def reset_downvote_window(self) -> None:
-        """Clear the downvote ring buffer (e.g. after entering Quiet Mode)."""
-        self._recent_downvotes.clear()
-
-    async def end_tracking(
-        self,
-        intervention_id: str,
-        state: str,
-        confidence: float,
-        complexity: float = 0.0,
-        tab_count: int = 0,
-        error_count: int = 0,
-    ) -> dict[str, Any] | None:
-        """
-        End tracking and compute the helpfulness reward.
-
-        Returns a HelpfulnessRecord dict, or None if not tracked.
-        """
-        tracked = self._active.pop(intervention_id, None)
-        if tracked is None:
+    match transaction.stage:
+        case State.KEPT:
+            return "kept"
+        case State.RESTORED | State.RESTORING | State.RESTORE_FAILED:
+            undo = transaction.restore_history[-1] if transaction.restore_history else None
+            return "undone" if undo is not None and undo.reason in _WANTED else "failed"
+        case State.FAILED:
+            return "failed"
+        case State.ABANDONED:
+            if any(step.to_state == _FAILED for step in transaction.transitions):
+                return "failed"
+            return _ABANDONED.get(transaction.transitions[-1].reason)
+        case _:
             return None
 
-        tracked.post_state = state
-        tracked.post_confidence = confidence
-        tracked.post_complexity = complexity
-        tracked.post_tab_count = tab_count
-        tracked.post_error_count = error_count
-        tracked.ended_at = monotonic_seconds(self._clock)
 
-        # Compute time to FLOW
-        if state == "FLOW":
-            tracked.time_to_flow = tracked.ended_at - tracked.started_at
+class Helpfulness:
+    """Remembers which suggestion came from which rule until it is over, also across a
+    restart. What somebody asked for comes from none. It is remembered too, and counts
+    neither for nor against anybody."""
 
-        # Compute reward
-        reward = self._compute_reward(tracked)
-        self._recent_rewards.append(reward)
-        if len(self._recent_rewards) > 100:
-            self._recent_rewards = self._recent_rewards[-100:]
-        self._recent_engaged.append(tracked.was_engaged)
-        if len(self._recent_engaged) > 100:
-            self._recent_engaged = self._recent_engaged[-100:]
+    def __init__(self, store: Store) -> None:
+        self._store = store
+        self._open: dict[str, str] = {}
+        self._counts: dict[str, dict[str, int]] = {}
 
-        record = {
-            "intervention_id": intervention_id,
-            "intervention_type": tracked.intervention_type,
-            "pre_state": tracked.pre_state,
-            "post_state": tracked.post_state,
-            "pre_complexity": tracked.pre_complexity,
-            "post_complexity": tracked.post_complexity,
-            "pre_tab_count": tracked.pre_tab_count,
-            "post_tab_count": tracked.post_tab_count,
-            "pre_error_count": tracked.pre_error_count,
-            "post_error_count": tracked.post_error_count,
-            "time_to_flow_seconds": tracked.time_to_flow,
-            "was_undone": tracked.was_undone,
-            "was_ignored": tracked.was_ignored,
-            "was_engaged": tracked.was_engaged,
-            "user_rating": tracked.user_rating,
-            "user_action": tracked.user_action,
-            "text_feedback": tracked.text_feedback,
-            "reward_signal": reward,
-            "decision_id": tracked.decision_id,
-            "policy_arm": tracked.policy_arm,
-            "propensity": tracked.propensity,
-            "duration_seconds": (tracked.ended_at - tracked.started_at)
-            if tracked.ended_at
-            else None,
+    async def load(self) -> None:
+        kept = await self._store.get_json(KEY) or {}
+        self._open = {str(name): str(rule) for name, rule in kept.get("open", {}).items()}
+        self._counts = {
+            str(rule): {str(what): int(number) for what, number in counts.items()}
+            for rule, counts in kept.get("counts", {}).items()
         }
 
-        # Persist to store
-        if self._store is not None:
-            try:
-                key = f"helpfulness:{intervention_id}"
-                await self._store.set_json(key, record, ttl_seconds=90 * 86400)
-            except Exception:
-                logger.debug("Failed to persist helpfulness record")
-
-        logger.info(
-            "Helpfulness: %s → reward=%.2f (action=%s, rating=%s, flow=%s)",
-            intervention_id,
-            reward,
-            tracked.user_action,
-            tracked.user_rating,
-            tracked.time_to_flow,
-        )
-        return record
-
-    def _compute_reward(self, tracked: _TrackedIntervention) -> float:
-        """
-        Compute helpfulness reward signal in [-1, 1].
-
-        Components:
-        1. Recovery signal: Did user return to FLOW?
-        2. Complexity reduction: Did workspace simplify?
-        3. Explicit rating: Thumbs up/down (30% weight when present)
-        4. Implicit signal: Engaged vs ignored vs undone
-
-        When explicit rating is absent, the 30% rating weight is
-        redistributed proportionally among the other three signals.
-        """
-        # Determine weights based on whether explicit rating is present
-        explicit_rating = tracked.user_rating
-        if explicit_rating is None:
-            w_recovery, w_complexity, w_implicit = (0.57, 0.21, 0.22)
-        else:
-            w_recovery, w_complexity, w_implicit = (0.40, 0.15, 0.15)
-
-        reward = 0.0
-
-        # 1. Recovery (0 to 1)
-        recovery = 0.0
-        if tracked.post_state == "FLOW":
-            recovery = 1.0
-        elif tracked.post_state == "RECOVERY":
-            recovery = 0.5
-        elif tracked.post_state in ("HYPO", "HYPER"):
-            recovery = -0.3
-        reward += w_recovery * recovery
-
-        # 2. Complexity reduction (-0.5 to 1)
-        complexity_delta = tracked.pre_complexity - tracked.post_complexity
-        complexity_signal = min(1.0, max(-0.5, complexity_delta * 2.0))
-        reward += w_complexity * complexity_signal
-
-        # 3. Explicit rating (-1 to 1) — only contributes when present
-        if explicit_rating == "thumbs_up":
-            reward += _RATING_WEIGHT * 1.0
-        elif explicit_rating == "thumbs_down":
-            reward += _RATING_WEIGHT * -1.0
-
-        # 4. Implicit signals (-1 to 1)
-        implicit = 0.0
-        if tracked.was_undone:
-            implicit = -1.0
-        elif tracked.was_ignored:
-            implicit = -0.5
-        elif tracked.was_engaged:
-            implicit = 0.5
-        reward += w_implicit * implicit
-
-        return float(max(-1.0, min(1.0, reward)))
-
     @property
-    def mean_reward(self) -> float:
-        """Mean reward of recent interventions."""
-        if not self._recent_rewards:
-            return 0.0
-        return sum(self._recent_rewards) / len(self._recent_rewards)
+    def open(self) -> Mapping[str, str]:
+        """The suggestions whose end has not been counted, each with its rule."""
 
-    async def get_summary(self) -> HelpfulnessSummary:
-        """Get helpfulness summary statistics.
+        return self._open
 
-        Returns the explicit :class:`HelpfulnessSummary` contract. The
-        HTTP route (``GET /api/helpfulness/summary``) consumes a subset
-        of these keys; ``total_tracked`` / ``positive_rate`` are
-        backward-compat aliases for the WS dashboard and unit tests.
-        """
-        total = len(self._recent_rewards)
-        engagement_rate = (
-            sum(1 for engaged in self._recent_engaged if engaged) / total if total > 0 else 0.0
-        )
-        positive_rate = sum(1 for r in self._recent_rewards if r > 0) / total if total > 0 else 0.0
-        return HelpfulnessSummary(
-            total_interventions=total,
-            total_tracked=total,  # backward compatibility
-            mean_reward=self.mean_reward,
-            engagement_rate=engagement_rate,
-            positive_rate=positive_rate,  # backward compatibility
-            recent_rewards=list(self._recent_rewards[-20:]),
-        )
+    async def shown(self, suggestion: str, rule: str) -> None:
+        """It has the place on the card. ``rule`` is empty if somebody asked for it."""
+
+        self._open[suggestion] = rule
+        self._add(rule, "shown")
+        await self._keep()
+
+    async def ended(self, suggestion: str, outcome: Outcome | None) -> None:
+        """Count it once, however often it is said."""
+
+        rule = self._open.pop(suggestion, None)
+        if rule is None:
+            return
+        if outcome is not None:
+            self._add(rule, outcome)
+        await self._keep()
+
+    def summary(self) -> dict[str, dict[str, int]]:
+        """For each rule how many were shown and done, and what became of them."""
+
+        return {
+            rule: {
+                "shown": counts.get("shown", 0),
+                "done": counts.get("kept", 0) + counts.get("undone", 0),
+                **{outcome: counts.get(outcome, 0) for outcome in OUTCOMES},
+            }
+            for rule, counts in sorted(self._counts.items())
+        }
+
+    @asynccontextmanager
+    async def forget(self) -> AsyncIterator[None]:
+        """Know nothing of them once everything else is erased."""
+
+        yield
+        self._open, self._counts = {}, {}
+
+    def _add(self, rule: str, what: str) -> None:
+        if not rule:
+            return
+        counts = self._counts.setdefault(rule, {})
+        counts[what] = counts.get(what, 0) + 1
+
+    async def _keep(self) -> None:
+        await self._store.set_json(KEY, {"open": self._open, "counts": self._counts})

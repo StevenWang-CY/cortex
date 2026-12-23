@@ -24,8 +24,6 @@ from __future__ import annotations
 import json
 from typing import Any
 
-import pytest
-
 # ---------------------------------------------------------------------------
 # In-process DaemonBridge (controller.py)
 # ---------------------------------------------------------------------------
@@ -200,61 +198,3 @@ def test_ws_bridge_last_seq_clears_on_reconnect_method() -> None:
     bridge._last_seq_by_type.clear()
     bridge._handle_message(_wsframe("STATE_UPDATE", {"state": "POST"}, 1))
     assert [p["state"] for p in collected["state"]] == ["FLOW", "POST"]
-
-
-# ---------------------------------------------------------------------------
-# Daemon-side: state callback stamps _seq
-# ---------------------------------------------------------------------------
-
-
-def test_daemon_state_callback_stamps_monotonic_seq() -> None:
-    """The runtime daemon must increment ``_state_callback_seq`` before
-    every callback invocation. We construct just enough of the daemon
-    to exercise the stamping logic without booting the camera / WS /
-    LLM stack."""
-    from cortex.libs.config.settings import CortexConfig
-    from cortex.services.runtime_daemon import CortexDaemon
-
-    daemon = CortexDaemon(config=CortexConfig())
-    recorded: list[dict] = []
-    daemon.set_state_callback(recorded.append)
-
-    from cortex.libs.schemas.state import SignalQuality, StateEstimate, StateScores
-
-    estimate = StateEstimate(
-        state="FLOW",
-        confidence=0.8,
-        scores=StateScores(flow=0.8, hypo=0.0, hyper=0.0, recovery=0.0),
-        reasons=[],
-        signal_quality=SignalQuality(physio=0.8, kinematics=0.7, telemetry=0.9),
-        timestamp=1.0,
-        dwell_seconds=0.0,
-    )
-    # Exercise the production projector instead of hand-simulating its
-    # counter. This also pins local/WS shape parity for capture health.
-    daemon._runtime_status.mark_capture_stale()
-    for _ in range(3):
-        daemon._publish_state_to_local_subscribers(estimate, None)
-    assert [p["_seq"] for p in recorded] == [1, 2, 3]
-    assert [p["sequence"] for p in recorded] == [1, 2, 3]
-    assert all(p["capture"]["stale"] is True for p in recorded)
-
-
-@pytest.mark.asyncio
-async def test_daemon_intervention_callback_stamps_monotonic_seq() -> None:
-    """Same contract for the intervention channel."""
-    from cortex.libs.config.settings import CortexConfig
-    from cortex.services.runtime_daemon import CortexDaemon
-
-    daemon = CortexDaemon(config=CortexConfig())
-    recorded: list[dict] = []
-    daemon.set_intervention_callback(recorded.append)
-
-    for i in range(3):
-        daemon._intervention_callback_seq += 1
-        if daemon._intervention_callback is not None:
-            daemon._intervention_callback({
-                "_seq": daemon._intervention_callback_seq,
-                "intervention_id": f"iv_{i}",
-            })
-    assert [p["_seq"] for p in recorded] == [1, 2, 3]

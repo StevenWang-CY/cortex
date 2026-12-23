@@ -1,121 +1,49 @@
-"""LLM Engine — Anthropic SDK production path.
+"""Claude, for those who have switched it on.
 
-The Cortex daemon always interacts with Claude through the
-:class:`LLMClient` Protocol. The single production implementation is
-:class:`AnthropicPlanner`, which wraps the Anthropic SDK and selects
-``AsyncAnthropicBedrockMantle`` / ``AsyncAnthropic`` /
-``AsyncAnthropicVertex`` via ``LLMConfig.provider``. Every request uses
-structured outputs (:mod:`plan_draft`) — no tools, no sampling params.
+==========================  ====================================================
+:mod:`~.client`             What the rest of Cortex knows of it: a plan, or why not.
+:mod:`~.context_broker`     Shows a request before it goes, and lets it go once.
+:mod:`~.cleaning`           Makes what may go out of what is there.
+:mod:`~.catalogue`          Every field there is, and under which choice it may go.
+:mod:`~.redaction`          Takes secrets, folders and addresses out of a text.
+:mod:`~.facts`              What Claude is told, and what stays here meanwhile.
+:mod:`~.prompts`            What it is asked, and how Cortex speaks.
+:mod:`~.request`            All of that as one request, and what it can cost.
+:mod:`~.anthropic_planner`  Sends it, within a time and a sum of money.
+:mod:`~.plan_draft`         What it may answer, and what Cortex makes of that.
+:mod:`~.addresses`          Which pages a suggestion may open.
+==========================  ====================================================
+
+Who Claude can be asked through, and what it costs there, is in ``cortex.libs.llm``. What it has
+cost is kept with the other limits, in ``cortex.services.keeping.spending``.
 """
-
-import logging
 
 from cortex.application.clock import Clock
 from cortex.libs.config.settings import LLMConfig
+from cortex.libs.ports.spending import Spending
 from cortex.services.llm_engine.anthropic_planner import AnthropicPlanner
-from cortex.services.llm_engine.cache import LLMCache
-from cortex.services.llm_engine.client import (
-    LLMClient,
-    LLMError,
-    RuleBasedLLMClient,
-    build_fallback_plan,
-)
-from cortex.services.llm_engine.context_broker import (
-    ContextBroker,
-    NoContentPlanner,
-    PrivacyAwarePlanner,
-    build_no_content_plan,
-)
-from cortex.services.llm_engine.parser import (
-    parse_and_validate,
-    parse_llm_response,
-    validate_intervention_plan,
-)
-from cortex.services.llm_engine.plan_draft import (
-    PlanDraft,
-    draft_to_plan_data,
-    structured_output_schema,
-)
-from cortex.services.llm_engine.prompts import (
-    PROMPT_TEMPLATES,
-    SYSTEM_PROMPT,
-    build_anthropic_messages,
-    build_messages,
-    build_user_prompt,
-    select_prompt_template,
-)
+from cortex.services.llm_engine.client import LLMClient, NoPlanner, PlannerError
+from cortex.services.llm_engine.context_broker import PrivacyAwarePlanner
 
-logger = logging.getLogger(__name__)
-
-__all__ = [
-    "AnthropicPlanner",
-    "LLMCache",
-    "LLMClient",
-    "LLMError",
-    "PROMPT_TEMPLATES",
-    "PlanDraft",
-    "RuleBasedLLMClient",
-    "ContextBroker",
-    "NoContentPlanner",
-    "PrivacyAwarePlanner",
-    "SYSTEM_PROMPT",
-    "build_anthropic_messages",
-    "build_fallback_plan",
-    "build_messages",
-    "build_no_content_plan",
-    "build_user_prompt",
-    "create_llm_client",
-    "draft_to_plan_data",
-    "parse_and_validate",
-    "parse_llm_response",
-    "select_prompt_template",
-    "structured_output_schema",
-    "validate_intervention_plan",
-]
+__all__ = ["LLMClient", "NoPlanner", "PlannerError", "create_llm_client"]
 
 
 def create_llm_client(
     config: LLMConfig | None = None,
     *,
     clock: Clock | None = None,
+    spending: Spending | None = None,
 ) -> LLMClient:
-    """Construct the production LLM client.
+    """What the settings ask for. Whoever has not switched Claude on gets a planner that has no
+    way out of this Mac.
 
-    Network access is opt-in. The default ``no_llm`` mode constructs no SDK
-    and uses the deterministic local rule planner. ``no_content`` constructs
-    neither an SDK nor a context-dependent planner. External mode is always
-    wrapped in :class:`PrivacyAwarePlanner`, which requires a fresh exact
-    preview confirmation for every request.
-
-    When external mode is configured but the provider credential is not
-    yet available (first-run BYOK), the wrapper is created without a
-    transport and given a factory so ``reload_credentials()`` can build it
-    later without a daemon restart.
+    Nothing is sent here, but it may take some seconds: the key is looked for, and with one the
+    library that sends is loaded. So call it in a thread.
     """
+
     cfg = config or LLMConfig()
-
-    if cfg.privacy.planner_mode == "no_content":
-        return NoContentPlanner()
-
-    if cfg.privacy.planner_mode == "no_llm":
-        return RuleBasedLLMClient()
-
-    if not cfg.privacy.external_transport_enabled:
-        return PrivacyAwarePlanner(cfg, None, clock=clock)
-
-    def _build_transport() -> AnthropicPlanner:
-        # The only production call site of the transport constructor
-        # (``test_production_modules_construct_anthropic_only_in_composition_root``).
-        return AnthropicPlanner(cfg, clock=clock)
-
-    transport: AnthropicPlanner | None
-    try:
-        transport = _build_transport()
-    except RuntimeError as exc:
-        logger.warning(
-            "External planner credentials missing (%s); the transport will be "
-            "constructed on reload_credentials() after the BYOK step",
-            exc,
-        )
-        transport = None
-    return PrivacyAwarePlanner(cfg, transport, clock=clock, transport_factory=_build_transport)
+    if cfg.privacy.planner_mode != "external_redacted":
+        return NoPlanner()
+    agreed = cfg.privacy.external_transport_enabled
+    inner = AnthropicPlanner(cfg, spending=spending) if agreed else None
+    return PrivacyAwarePlanner(cfg, inner, clock=clock)

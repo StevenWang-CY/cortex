@@ -145,18 +145,6 @@ def test_semantic_status_text_tokens_clear_aa_on_their_surfaces() -> None:
     assert _contrast(tokens.SEMANTIC_DARK["label_inverse"], tokens.SEMANTIC_DARK["label_primary"]) >= 4.5
 
 
-def test_browser_theme_boundary_defines_dark_border_and_text_fallbacks() -> None:
-    reset = (
-        Path(__file__).resolve().parents[2]
-        / "apps"
-        / "browser_extension"
-        / "page-reset.css"
-    ).read_text(encoding="utf-8")
-    assert "--cx-label-tertiary: rgba(235, 235, 245, 0.55);" in reset
-    assert "--cx-border-subtle: rgba(255, 255, 255, 0.10);" in reset
-    assert "--cx-shadow-float:" in reset
-
-
 # ---------------------------------------------------------------------------
 # Desktop shell: text tints on the surfaces they are actually drawn on
 # ---------------------------------------------------------------------------

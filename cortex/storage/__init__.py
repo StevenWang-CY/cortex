@@ -1,8 +1,8 @@
 """Authoritative local persistence for Cortex.
 
 The storage package deliberately owns no domain decisions.  It provides one
-rollback-journal SQLite connection, typed repositories, bounded best-effort
-analytics ingestion, and explicit maintenance operations.  Domain services
+rollback-journal SQLite connection, typed repositories, and explicit
+maintenance operations.  Domain services
 continue to validate their own Pydantic aggregates before crossing this
 boundary.
 """

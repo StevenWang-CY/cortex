@@ -194,3 +194,9 @@ def test_will_present_suppressed_during_shutdown() -> None:
         None, None, _completion,
     )
     assert received_options == [0]
+
+
+def test_nothing_is_sent_on_another_system(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mn, "_is_macos", lambda: False)
+    assert mn.send_intervention_notification(title="T", body="B") is False
+    assert mn.send_notification(title="T", body="B") is False

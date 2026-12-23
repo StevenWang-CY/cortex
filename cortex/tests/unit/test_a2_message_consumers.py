@@ -108,63 +108,6 @@ def test_intervention_failed_synthesizes_reason_from_action_types(qapp) -> None:
     assert "close tab" in received[0][1].lower()
 
 
-def test_intervention_failed_is_in_controller_dispatch_map(qapp) -> None:
-    """The broadcast-observer dispatch map must route INTERVENTION_FAILED
-    and INTERVENTION_PROMPT to the corresponding bridge methods. We rebuild
-    the map exactly as ``_install_broadcast_observer`` does and assert the
-    entries exist and are bound to the right handlers."""
-    from cortex.apps.desktop_shell.controller import (
-        CortexAppController,
-        DaemonBridge,
-    )
-    from cortex.libs.schemas.ws_message_types import MessageType
-
-    ctrl = CortexAppController.__new__(CortexAppController)
-    bridge = DaemonBridge()
-    ctrl._bridge = bridge
-
-    # Stand-in WS server exposing the transport-neutral subscription API.
-    captured: dict[str, Any] = {}
-
-    class _Subscription:
-        def cancel(self) -> None:
-            return None
-
-    class _WS:
-        listener: Any = None
-
-        def subscribe_outbound(self, listener: Any) -> _Subscription:
-            self.listener = listener
-            return _Subscription()
-
-    class _Daemon:
-        _ws_server = _WS()
-
-    ctrl._daemon = _Daemon()
-    ctrl._outbound_subscription = None
-    ctrl._install_ws_broadcast_observer()
-
-    # After install, the wrapped send_message must, for INTERVENTION_FAILED,
-    # reach the bridge handler. Spy on the error signal end-to-end.
-    received: list[tuple[str, str, str]] = []
-    bridge.error_occurred.connect(
-        lambda t, b, c: received.append((t, b, c))
-    )
-
-    from cortex.application.events import OutboundTransportEvent
-
-    assert ctrl._daemon._ws_server.listener is not None
-    ctrl._daemon._ws_server.listener(
-        OutboundTransportEvent(
-            message_type=MessageType.INTERVENTION_FAILED.value,
-            payload={"intervention_id": "iv-x", "error_reason": "boom"},
-        )
-    )
-    captured["after"] = list(received)
-    assert captured["after"], "INTERVENTION_FAILED did not reach the toast"
-    assert captured["after"][0][1] == "boom"
-
-
 def test_intervention_prompt_handler_is_safe(qapp) -> None:
     """The informational INTERVENTION_PROMPT handler must not raise and
     must not emit an error toast (it is log-only on desktop)."""

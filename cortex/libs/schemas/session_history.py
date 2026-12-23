@@ -77,14 +77,15 @@ class SessionSummary(BaseModel):
     start_time: datetime = Field(..., description="Session start (timezone-aware where present)")
     end_time: datetime = Field(..., description="Session end (timezone-aware where present)")
     duration_seconds: float = Field(..., ge=0.0, description="end_time - start_time in seconds")
-    flow_percentage: float = Field(0.0, ge=0.0, le=100.0, description="Biometrically-verified focus / wall-clock")
-    peak_stress_integral: float = Field(0.0, ge=0.0, description="Max cumulative HRV-suppression integral observed")
+    flow_percentage: float = Field(
+        0.0, ge=0.0, le=100.0, description="Share of the time in which they seemed to work steadily"
+    )
     top_distraction_domain: str | None = Field(
         None,
         max_length=253,
         description="Most-visited distraction hostname during the session (RFC 1035 FQDN ≤253).",
     )
-    intervention_count: int = Field(0, ge=0, description="Count of state_transitions whose to_state is HYPER (proxy for interventions fired)")
+    intervention_count: int = Field(0, ge=0, description="How many suggestions were shown")
 
 
 class SessionListResponse(BaseModel):
@@ -199,8 +200,7 @@ class TrendsResponse(BaseModel):
     """Reply envelope for ``REQUEST_TRENDS``.
 
     Combines the per-day ``DailyBaseline`` rows (the bars) with the
-    aggregated :class:`ChronotypeModel` (golden hour stripe, trend pill,
-    top task / hour patterns).
+    aggregated :class:`ChronotypeModel` (patterns by hour and by site).
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -218,7 +218,7 @@ class TrendsResponse(BaseModel):
     )
     chronotype: ChronotypeModel = Field(
         default_factory=ChronotypeModel,
-        description="Aggregated model — trend_direction, sensitivity_multiplier, hourly_patterns, task_patterns.",
+        description="The patterns by hour and by site over the whole window.",
     )
     last_aggregated: datetime | None = Field(
         None,

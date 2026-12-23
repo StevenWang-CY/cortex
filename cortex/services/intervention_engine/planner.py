@@ -1,13 +1,16 @@
-"""
-Intervention Engine — Plan Validation & Mapping
+"""Checks what a model has written before anybody sees it.
 
-Validates LLM-generated InterventionPlans against safety constraints and
-maps hide_targets to concrete adapter commands.
+A plan is a proposal and may advise anything. What is dropped here would mislead
+the person, or point at a tab nobody can be sure of. What of the rest can be agreed
+to is decided in ``manifest.py``.
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
+from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from cortex.libs.schemas.intervention import (
     AdapterCommand,
@@ -16,277 +19,148 @@ from cortex.libs.schemas.intervention import (
     ValidationResult,
 )
 
-# ``AdapterCommand`` / ``ValidationResult`` re-exported from libs to keep
-# the planner's public surface backwards compatible — both names were
-# importable from this module before the libs ⊥ services split.
-__all__ = [
-    "AdapterCommand",
-    "ValidationResult",
-    "validate_plan",
-    "sanitize_plan_actions",
-    "map_hide_targets",
-    "materialize_suggestion_only",
-    "prepare_plan",
-]
-
 logger = logging.getLogger(__name__)
 
-# ---------------------------------------------------------------------------
-# hide_targets → adapter command mapping
-# ---------------------------------------------------------------------------
-
-_HIDE_TARGET_MAP: dict[str, AdapterCommand] = {
-    "browser_tabs_except_active": AdapterCommand(
-        adapter="browser",
-        action="hide_tabs_except_active",
-    ),
-    "terminal_lines_before_last_error_block": AdapterCommand(
-        adapter="terminal",
-        action="collapse_before_error",
-    ),
-    "editor_symbols_except_current_function": AdapterCommand(
-        adapter="editor",
-        action="fold_except_current",
-    ),
-}
+_DESTRUCTIVE_WORDS = ("discard", "delete project", "delete file")
 
 
-def materialize_suggestion_only(plan: InterventionPlan) -> InterventionPlan:
-    """Return a presentation-only copy of a validated intervention plan.
+@dataclass(frozen=True, slots=True)
+class OpenTab:
+    """What names a tab. Its place in the row changes with every other tab."""
 
-    The original plan is retained only as descriptive context. Every field
-    that can cause an automatic workspace effect is removed, and suggested
-    actions are marked non-executable for clients that render the legacy
-    action shape. This conversion happens after validation so it cannot hide
-    an invalid LLM response from observability.
-    """
-    proposal = plan.model_copy(deep=True)
-    original_level = proposal.level
-    original_consent = proposal.consent_level
+    id: int
+    """The browser's number for it. Later it may belong to another page."""
+    page: str
+    """A digest of its address, made by the browser, which tells nobody the address."""
+    title: str
+    """What the page calls itself, which may be anything."""
+    url: str
+    """Its address as far as the browser tells it. No more than the site is kept."""
 
-    proposal.hide_targets = []
-    proposal.ui_plan = proposal.ui_plan.model_copy(
-        update={
-            "show_overlay": True,
-            "fold_unrelated_code": False,
-            "intervention_type": "overlay_only",
-        },
-        deep=True,
-    )
-    proposal.level = "overlay_only"
-    proposal.consent_level = "suggest"
-    proposal.metadata = dict(proposal.metadata or {})
-    proposal.metadata.update({
-        "execution_mode": "suggest_only",
-        "original_intervention_level": original_level,
-        "original_consent_level": original_consent,
-        "workspace_mutation_allowed": False,
-    })
-    for action in proposal.suggested_actions:
-        action.metadata = dict(action.metadata or {})
-        action.metadata["execution_available"] = False
-    return proposal
+    @property
+    def site(self) -> str:
+        """``https://docs.example.org``, or nothing if its address names no site."""
 
-
-# ---------------------------------------------------------------------------
-# Validation
-# ---------------------------------------------------------------------------
-
-
-def validate_plan(plan: InterventionPlan) -> ValidationResult:
-    """
-    Validate an InterventionPlan against safety and quality constraints.
-
-    Checks:
-    - headline < 15 words
-    - 1-3 micro_steps
-    - No destructive actions (delete, close, remove permanently, discard)
-    - Required fields present
-    - Valid level
-
-    Returns:
-        ValidationResult with is_valid flag, errors, and warnings.
-    """
-    errors: list[str] = []
-    warnings: list[str] = []
-
-    # Check headline length
-    word_count = len(plan.headline.split())
-    if word_count > 15:
-        errors.append(f"headline has {word_count} words (max 15)")
-
-    # Check micro_steps count
-    step_count = len(plan.micro_steps)
-    if step_count < 1:
-        errors.append("must have at least 1 micro_step")
-    elif step_count > 3:
-        errors.append(f"has {step_count} micro_steps (max 3)")
-
-    # Destructive-looking suggestions remain inert presentation copy unless
-    # the transaction catalog can mint an exact reversible capability.
-    if plan.is_destructive:
-        warnings.append("plan contains destructive actions (presentation-only)")
-
-    # Check required fields are non-empty
-    if not plan.situation_summary.strip():
-        errors.append("situation_summary is empty")
-    if not plan.primary_focus.strip():
-        errors.append("primary_focus is empty")
-
-    # Check valid level
-    valid_levels = {"overlay_only", "simplified_workspace", "guided_mode"}
-    if plan.level not in valid_levels:
-        errors.append(f"invalid level '{plan.level}'")
-
-    # SuggestedAction.reversible is a catalog-derived presentation hint, not
-    # authority and not a prerequisite for showing a proposal. Unsupported
-    # close/group actions are intentionally visible but omitted from the exact
-    # action manifest by build_action_manifest().
-    for action in plan.suggested_actions:
-        if not action.label:
-            warnings.append(f"action {action.action_id} has empty label")
-    if len(plan.suggested_actions) > 10:
-        warnings.append(
-            f"excessive suggested_actions ({len(plan.suggested_actions)}), capped at 10"
-        )
-
-    # Warnings for unusual but not invalid conditions
-    if not plan.hide_targets:
-        warnings.append("no hide_targets specified")
-
-    for target in plan.hide_targets:
-        if target not in _HIDE_TARGET_MAP:
-            warnings.append(f"unknown hide_target '{target}'")
-
-    return ValidationResult(
-        is_valid=len(errors) == 0,
-        errors=errors,
-        warnings=warnings,
-    )
-
-
-def sanitize_plan_actions(
-    plan: InterventionPlan,
-    *,
-    tab_count: int | None = None,
-) -> list[str]:
-    """
-    Drop invalid suggested actions in-place and return non-fatal warnings.
-    """
-    warnings: list[str] = []
-    sanitized = []
-
-    # P1-6: when tab_count is unknown (None), any action that references a
-    # specific tab by index is unsafe — we cannot validate the index and the
-    # executor would send a command to an arbitrary tab. Drop all such
-    # actions and emit a structured warning so the caller can surface it.
-    # The remaining (non-tab-indexed) actions still flow through the
-    # full safety-filter loop below.
-    if tab_count is None:
-        filtered: list[SuggestedAction] = []
-        for action in plan.suggested_actions:
-            if action.tab_index is not None:
-                msg = (
-                    f"dropped action {action.action_id}: tab_index={action.tab_index} "
-                    "cannot be validated because tab_count is unknown"
-                )
-                warnings.append(msg)
-                logger.warning(
-                    "sanitize_plan_actions: %s", msg,
-                    extra={"action_id": action.action_id, "tab_index": action.tab_index},
-                )
-            else:
-                filtered.append(action)
-        plan.suggested_actions = filtered
-
-    for action in plan.suggested_actions:
-        if action.tab_index is not None and tab_count is not None:
-            if action.tab_index < 0 or action.tab_index >= tab_count:
-                warnings.append(
-                    f"dropped action {action.action_id}: tab_index {action.tab_index} out of range"
-                )
-                continue
-        if any(tok in action.label.lower() for tok in ("discard", "delete project", "delete file")):
-            warnings.append(
-                f"dropped action {action.action_id}: destructive label content"
-            )
-            continue
-        sanitized.append(action)
-    plan.suggested_actions = sanitized
-    return warnings
-
-
-# ---------------------------------------------------------------------------
-# Mapping
-# ---------------------------------------------------------------------------
-
-
-def map_hide_targets(plan: InterventionPlan) -> list[AdapterCommand]:
-    """
-    Map a plan's hide_targets to concrete adapter commands.
-
-    Unknown targets are silently skipped (they'll appear as warnings
-    in validation).
-
-    Returns:
-        List of AdapterCommand objects to send to workspace adapters.
-    """
-    commands: list[AdapterCommand] = []
-
-    for target in plan.hide_targets:
-        cmd = _HIDE_TARGET_MAP.get(target)
-        if cmd is not None:
-            commands.append(cmd)
-
-    # Add UI plan commands based on the plan's ui_plan
-    if plan.ui_plan.dim_background:
-        commands.append(
-            AdapterCommand(adapter="overlay", action="dim_background")
-        )
-    if plan.ui_plan.show_overlay:
-        commands.append(
-            AdapterCommand(
-                adapter="overlay",
-                action="show_overlay",
-                params={
-                    "headline": plan.headline,
-                    "micro_steps": [s.model_dump(mode="json") for s in plan.micro_steps],
-                    "situation_summary": plan.situation_summary,
-                    "tone": plan.tone,
-                },
-            )
-        )
-    if plan.ui_plan.fold_unrelated_code:
-        # Only add if not already added via hide_targets
-        has_fold = any(
-            c.adapter == "editor" and c.action == "fold_except_current"
-            for c in commands
-        )
-        if not has_fold:
-            commands.append(
-                AdapterCommand(adapter="editor", action="fold_except_current")
-            )
-
-    return commands
+        try:
+            parts = urlsplit(self.url)
+        except ValueError:
+            return ""
+        return f"{parts.scheme}://{parts.netloc.rpartition('@')[2]}" if parts.netloc else ""
 
 
 def prepare_plan(
     plan: InterventionPlan,
     *,
     tab_count: int | None = None,
+    tabs: Sequence[OpenTab] | None = None,
 ) -> tuple[ValidationResult, list[AdapterCommand]]:
-    """
-    Validate and map a plan in one call.
+    """Clean a plan up in place, and say whether it can be shown.
 
-    Returns:
-        Tuple of (validation_result, adapter_commands).
-        Commands are empty if validation fails.
+    ``tabs`` are those the model was told about, in the same order. Without them no
+    tab can be named, and ``tab_count`` only tells which places exist. The list is
+    always empty: a planner cannot order anything.
     """
-    dropped_warnings = sanitize_plan_actions(plan, tab_count=tab_count)
+
+    dropped = sanitize_plan_actions(plan, tab_count=tab_count if tabs is None else len(tabs))
+    name_tabs(plan, tabs or ())
     result = validate_plan(plan)
-    if dropped_warnings:
-        result.warnings.extend(dropped_warnings)
-    if not result.is_valid:
-        return result, []
-    commands = map_hide_targets(plan)
-    return result, commands
+    result.warnings.extend(dropped)
+    return result, []
+
+
+def name_tabs(plan: InterventionPlan, tabs: Sequence[OpenTab]) -> None:
+    """Say which tab is meant instead of where it was.
+
+    Only the browser can name a tab. A name that a model has written is thrown
+    away.
+    """
+
+    for action in plan.suggested_actions:
+        if action.action_type != "highlight_tab":
+            continue
+        kept = {
+            key: value
+            for key, value in action.metadata.items()
+            if key not in ("tab_id", "page", "tab_title", "site")
+        }
+        place = action.tab_index
+        if place is not None and place < len(tabs):
+            tab = tabs[place]
+            kept |= {"tab_id": tab.id, "page": tab.page, "tab_title": tab.title, "site": tab.site}
+        action.metadata = kept
+        action.tab_index = None
+
+
+def sanitize_plan_actions(plan: InterventionPlan, *, tab_count: int | None = None) -> list[str]:
+    """Drop actions that point nowhere or promise to destroy something.
+
+    Returns what was dropped. With ``tab_count`` unknown no place in the row of tabs
+    can be checked, so every action that names one goes.
+    """
+
+    warnings = []
+    kept = []
+    for action in plan.suggested_actions:
+        problem = _problem(action, tab_count)
+        if problem is None:
+            kept.append(action)
+        else:
+            warnings.append(f"dropped action {action.action_id}: {problem}")
+            logger.warning("%s", warnings[-1])
+    plan.suggested_actions = kept
+    return warnings
+
+
+def _problem(action: SuggestedAction, tab_count: int | None) -> str | None:
+    place = action.tab_index
+    if place is not None and tab_count is None:
+        return f"tab_index={place} cannot be validated because tab_count is unknown"
+    if place is not None and tab_count is not None and not 0 <= place < tab_count:
+        return f"tab_index {place} out of range"
+    if any(word in action.label.lower() for word in _DESTRUCTIVE_WORDS):
+        return "destructive label content"
+    return None
+
+
+def validate_plan(plan: InterventionPlan) -> ValidationResult:
+    """Say what is wrong with a plan. Only errors keep it from being shown."""
+
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    words = len(plan.headline.split())
+    if words > 15:
+        errors.append(f"headline has {words} words (max 15)")
+    steps = len(plan.micro_steps)
+    if steps < 1:
+        errors.append("must have at least 1 micro_step")
+    elif steps > 3:
+        errors.append(f"has {steps} micro_steps (max 3)")
+    if not plan.situation_summary.strip():
+        errors.append("situation_summary is empty")
+    if not plan.primary_focus.strip():
+        errors.append("primary_focus is empty")
+    if plan.level not in {"overlay_only", "simplified_workspace", "guided_mode"}:
+        errors.append(f"invalid level '{plan.level}'")
+
+    if plan.is_destructive:
+        warnings.append("plan contains destructive actions (presentation-only)")
+    warnings.extend(
+        f"action {action.action_id} has empty label"
+        for action in plan.suggested_actions
+        if not action.label
+    )
+    if len(plan.suggested_actions) > 10:
+        warnings.append(f"excessive suggested_actions ({len(plan.suggested_actions)})")
+    return ValidationResult(is_valid=not errors, errors=errors, warnings=warnings)
+
+
+__all__ = [
+    "AdapterCommand",
+    "OpenTab",
+    "ValidationResult",
+    "name_tabs",
+    "prepare_plan",
+    "sanitize_plan_actions",
+    "validate_plan",
+]

@@ -1,0 +1,319 @@
+{
+ "written_by": "0.6.0",
+ "tables": {
+  "intervention_transactions": [
+   {
+    "intervention_id": "int_applied",
+    "manifest_sha256": "827392acd0bff421b611054f325bad630c4ac2d2908956611221a6d30de52b01",
+    "lifecycle_state": "applied",
+    "revision": 7,
+    "created_at_unix_ms": 1766400004164,
+    "updated_at_unix_ms": 1766400008246,
+    "aggregate_json": "{\"active_restore\":null,\"authorizations\":[{\"authorization\":{\"authorization_id\":\"authz_195cbe97cd5c440eade1bbfd0bab2507\",\"authorization_kind\":\"user_confirmed\",\"authorization_request_id\":\"req_int_applied\",\"authorized_action_ids\":[\"docs\",\"file\"],\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"consent_revision\":0,\"expires_at_unix_ms\":1766400038164,\"intervention_id\":\"int_applied\",\"issued_at_mono_ns\":98164000000,\"issued_at_unix_ms\":1766400008164,\"manifest_sha256\":\"827392acd0bff421b611054f325bad630c4ac2d2908956611221a6d30de52b01\",\"nonce\":\"eee884502ce54c629d6b7a953aea0377\",\"requester_boot_id\":\"00000000-0000-0000-0000-000000000060\",\"source_client_id\":\"desktop_shell\",\"source_surface\":\"desktop\",\"ttl_ms\":30000},\"consumed_at_mono_ns\":98164000000,\"consumed_at_unix_ms\":1766400008164,\"state\":\"consumed\",\"state_reason\":\"consumed_before_dispatch\"}],\"consent_evidence_receipt_ids\":[],\"created_at_unix_ms\":1766400004164,\"dispatch_history\":[{\"action_client_instance_ids\":{\"docs\":\"chrome_profile_01\",\"file\":\"vscode_window_01\"},\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"bound_at_mono_ns\":98164000000,\"bound_at_unix_ms\":1766400008164,\"command_id\":\"authz_195cbe97cd5c440eade1bbfd0bab2507\"}],\"intervention_id\":\"int_applied\",\"manifest\":{\"action_count\":2,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"canonical_json\":\"{\\\"actions\\\":[{\\\"action_id\\\":\\\"docs\\\",\\\"capability\\\":\\\"open_url\\\",\\\"executor\\\":\\\"browser\\\",\\\"ordinal\\\":0,\\\"parameters_json\\\":\\\"{\\\\\\\"suggested_action\\\\\\\":{\\\\\\\"action_id\\\\\\\":\\\\\\\"docs\\\\\\\",\\\\\\\"action_type\\\\\\\":\\\\\\\"open_url\\\\\\\",\\\\\\\"catalog_id\\\\\\\":null,\\\\\\\"category\\\\\\\":\\\\\\\"recommended\\\\\\\",\\\\\\\"group_id\\\\\\\":null,\\\\\\\"label\\\\\\\":\\\\\\\"Open str.split in the docs\\\\\\\",\\\\\\\"metadata\\\\\\\":{},\\\\\\\"reason\\\\\\\":\\\\\\\"It covers the error\\\\\\\",\\\\\\\"reversible\\\\\\\":true,\\\\\\\"tab_index\\\\\\\":null,\\\\\\\"target\\\\\\\":\\\\\\\"https://docs.example.org/library/stdtypes.html#str.split\\\\\\\"}}\\\",\\\"required_consent_level\\\":3,\\\"reverse_capability\\\":\\\"close_created_tab\\\",\\\"source\\\":\\\"suggested_action\\\",\\\"workspace_mutation\\\":true},{\\\"action_id\\\":\\\"file\\\",\\\"capability\\\":\\\"resume_last_active_file\\\",\\\"executor\\\":\\\"editor\\\",\\\"ordinal\\\":1,\\\"parameters_json\\\":\\\"{\\\\\\\"suggested_action\\\\\\\":{\\\\\\\"action_id\\\\\\\":\\\\\\\"file\\\\\\\",\\\\\\\"action_type\\\\\\\":\\\\\\\"resume_last_active_file\\\\\\\",\\\\\\\"catalog_id\\\\\\\":null,\\\\\\\"category\\\\\\\":\\\\\\\"recommended\\\\\\\",\\\\\\\"group_id\\\\\\\":null,\\\\\\\"label\\\\\\\":\\\\\\\"Show parser.py\\\\\\\",\\\\\\\"metadata\\\\\\\":{},\\\\\\\"reason\\\\\\\":\\\\\\\"The line that raises\\\\\\\",\\\\\\\"reversible\\\\\\\":true,\\\\\\\"tab_index\\\\\\\":null,\\\\\\\"target\\\\\\\":\\\\\\\"/work/parser/parser.py:88\\\\\\\"}}\\\",\\\"required_consent_level\\\":3,\\\"reverse_capability\\\":\\\"restore_active_file\\\",\\\"source\\\":\\\"suggested_action\\\",\\\"workspace_mutation\\\":true}],\\\"intervention_id\\\":\\\"int_applied\\\",\\\"schema_version\\\":\\\"1\\\"}\",\"created_at_mono_ns\":94164000000,\"created_at_unix_ms\":1766400004164,\"expires_at_unix_ms\":1766400304164,\"intervention_id\":\"int_applied\",\"manifest_sha256\":\"827392acd0bff421b611054f325bad630c4ac2d2908956611221a6d30de52b01\",\"schema_version\":\"1\",\"ttl_ms\":300000},\"receipts\":[{\"action_id\":\"docs\",\"after_fingerprint\":\"deca6d26ea1e4834e09b34cff8372db31b2e79b85ec7ce5f71d92bcda9ce189f\",\"attempt\":1,\"authorization_id\":\"authz_195cbe97cd5c440eade1bbfd0bab2507\",\"boot_id\":\"00000000-0000-0000-0000-0000000000b0\",\"duration_ms\":41,\"ended_at_mono_ns\":98205000000,\"ended_at_unix_ms\":1766400008205,\"error_code\":null,\"error_message\":null,\"idempotency_key\":\"authz_195cbe97cd5c440eade1bbfd0bab2507:docs:apply:1\",\"intervention_id\":\"int_applied\",\"inverse_payload_json\":\"{\\\"tabId\\\":71,\\\"url\\\":\\\"https://docs.example.org/library/stdtypes.html#str.split\\\"}\",\"manifest_sha256\":\"827392acd0bff421b611054f325bad630c4ac2d2908956611221a6d30de52b01\",\"phase\":\"apply\",\"receipt_id\":\"rcpt_d1afc919fbd04739bbaf335a1e22649c\",\"retryable\":false,\"source_client_id\":\"chrome_profile_01\",\"source_client_type\":\"chrome\",\"started_at_mono_ns\":98164000000,\"started_at_unix_ms\":1766400008164,\"status\":\"succeeded\",\"verification\":\"verified\",\"verification_detail\":\"Opened in the background\"},{\"action_id\":\"file\",\"after_fingerprint\":\"951afb4ab9fb735b09f132c2a0bb512e803481fb819e2d4983f374f270b5e899\",\"attempt\":1,\"authorization_id\":\"authz_195cbe97cd5c440eade1bbfd0bab2507\",\"boot_id\":\"00000000-0000-0000-0000-0000000000b0\",\"duration_ms\":41,\"ended_at_mono_ns\":98246000000,\"ended_at_unix_ms\":1766400008246,\"error_code\":null,\"error_message\":null,\"idempotency_key\":\"authz_195cbe97cd5c440eade1bbfd0bab2507:file:apply:1\",\"intervention_id\":\"int_applied\",\"inverse_payload_json\":\"{\\\"file\\\":\\\"/work/parser/parser.py\\\",\\\"line\\\":87,\\\"prior\\\":\\\"/work/parser/README.md\\\"}\",\"manifest_sha256\":\"827392acd0bff421b611054f325bad630c4ac2d2908956611221a6d30de52b01\",\"phase\":\"apply\",\"receipt_id\":\"rcpt_a5db1949c13341fda7fef253281af5b6\",\"retryable\":false,\"source_client_id\":\"vscode_window_01\",\"source_client_type\":\"vscode\",\"started_at_mono_ns\":98205000000,\"started_at_unix_ms\":1766400008205,\"status\":\"succeeded\",\"verification\":\"verified\",\"verification_detail\":\"Opened in the background\"}],\"restore_history\":[],\"revision\":7,\"state\":\"applied\",\"transitions\":[{\"at_mono_ns\":94164000000,\"at_unix_ms\":1766400004164,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":null,\"reason\":\"manifest_registered\",\"to_state\":\"proposed\"},{\"at_mono_ns\":94164000000,\"at_unix_ms\":1766400004164,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"proposed\",\"reason\":\"proposal_delivered\",\"to_state\":\"delivered\"},{\"at_mono_ns\":98164000000,\"at_unix_ms\":1766400008164,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"delivered\",\"reason\":\"exact_manifest_authorized\",\"to_state\":\"authorized\"},{\"at_mono_ns\":98164000000,\"at_unix_ms\":1766400008164,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"authorized\",\"reason\":\"authorization_consumed_before_dispatch\",\"to_state\":\"applying\"},{\"at_mono_ns\":98246000000,\"at_unix_ms\":1766400008246,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"applying\",\"reason\":\"all_authorized_actions_verified\",\"to_state\":\"applied\"}],\"updated_at_unix_ms\":1766400008246}",
+    "aggregate_sha256": "f25ddaf2d78c3d5a904d65619dafe33fb46c050e9c381b8efc36996cd5bd105b"
+   },
+   {
+    "intervention_id": "int_restored",
+    "manifest_sha256": "f9e74805852fa890abbb48b4ce9d55741b718b82664b9880b73fdb5406a7d649",
+    "lifecycle_state": "restored",
+    "revision": 15,
+    "created_at_unix_ms": 1766400000000,
+    "updated_at_unix_ms": 1766400004164,
+    "aggregate_json": "{\"active_restore\":null,\"authorizations\":[{\"authorization\":{\"authorization_id\":\"authz_174d1eed309041adaaf879637e702bd3\",\"authorization_kind\":\"user_confirmed\",\"authorization_request_id\":\"req_int_restored\",\"authorized_action_ids\":[\"docs\",\"file\"],\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"consent_revision\":0,\"expires_at_unix_ms\":1766400034000,\"intervention_id\":\"int_restored\",\"issued_at_mono_ns\":94000000000,\"issued_at_unix_ms\":1766400004000,\"manifest_sha256\":\"f9e74805852fa890abbb48b4ce9d55741b718b82664b9880b73fdb5406a7d649\",\"nonce\":\"851cd0e77a3846d6b70a0745847ae8af\",\"requester_boot_id\":\"00000000-0000-0000-0000-000000000060\",\"source_client_id\":\"desktop_shell\",\"source_surface\":\"desktop\",\"ttl_ms\":30000},\"consumed_at_mono_ns\":94000000000,\"consumed_at_unix_ms\":1766400004000,\"state\":\"consumed\",\"state_reason\":\"consumed_before_dispatch\"}],\"consent_evidence_receipt_ids\":[\"rcpt_625da021a49547d3a6efe80b8ba901b9\"],\"created_at_unix_ms\":1766400000000,\"dispatch_history\":[{\"action_client_instance_ids\":{\"docs\":\"chrome_profile_01\",\"file\":\"vscode_window_01\"},\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"bound_at_mono_ns\":94000000000,\"bound_at_unix_ms\":1766400004000,\"command_id\":\"authz_174d1eed309041adaaf879637e702bd3\"},{\"action_client_instance_ids\":{\"docs\":\"chrome_profile_01\"},\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"bound_at_mono_ns\":94082000000,\"bound_at_unix_ms\":1766400004082,\"command_id\":\"restore_9b05b220fd7c42ab922312d3571a0b95\"}],\"intervention_id\":\"int_restored\",\"manifest\":{\"action_count\":2,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"canonical_json\":\"{\\\"actions\\\":[{\\\"action_id\\\":\\\"docs\\\",\\\"capability\\\":\\\"open_url\\\",\\\"executor\\\":\\\"browser\\\",\\\"ordinal\\\":0,\\\"parameters_json\\\":\\\"{\\\\\\\"suggested_action\\\\\\\":{\\\\\\\"action_id\\\\\\\":\\\\\\\"docs\\\\\\\",\\\\\\\"action_type\\\\\\\":\\\\\\\"open_url\\\\\\\",\\\\\\\"catalog_id\\\\\\\":null,\\\\\\\"category\\\\\\\":\\\\\\\"recommended\\\\\\\",\\\\\\\"group_id\\\\\\\":null,\\\\\\\"label\\\\\\\":\\\\\\\"Open str.split in the docs\\\\\\\",\\\\\\\"metadata\\\\\\\":{},\\\\\\\"reason\\\\\\\":\\\\\\\"It covers the error\\\\\\\",\\\\\\\"reversible\\\\\\\":true,\\\\\\\"tab_index\\\\\\\":null,\\\\\\\"target\\\\\\\":\\\\\\\"https://docs.example.org/library/stdtypes.html#str.split\\\\\\\"}}\\\",\\\"required_consent_level\\\":3,\\\"reverse_capability\\\":\\\"close_created_tab\\\",\\\"source\\\":\\\"suggested_action\\\",\\\"workspace_mutation\\\":true},{\\\"action_id\\\":\\\"file\\\",\\\"capability\\\":\\\"resume_last_active_file\\\",\\\"executor\\\":\\\"editor\\\",\\\"ordinal\\\":1,\\\"parameters_json\\\":\\\"{\\\\\\\"suggested_action\\\\\\\":{\\\\\\\"action_id\\\\\\\":\\\\\\\"file\\\\\\\",\\\\\\\"action_type\\\\\\\":\\\\\\\"resume_last_active_file\\\\\\\",\\\\\\\"catalog_id\\\\\\\":null,\\\\\\\"category\\\\\\\":\\\\\\\"recommended\\\\\\\",\\\\\\\"group_id\\\\\\\":null,\\\\\\\"label\\\\\\\":\\\\\\\"Show parser.py\\\\\\\",\\\\\\\"metadata\\\\\\\":{},\\\\\\\"reason\\\\\\\":\\\\\\\"The line that raises\\\\\\\",\\\\\\\"reversible\\\\\\\":true,\\\\\\\"tab_index\\\\\\\":null,\\\\\\\"target\\\\\\\":\\\\\\\"/work/parser/parser.py:88\\\\\\\"}}\\\",\\\"required_consent_level\\\":3,\\\"reverse_capability\\\":\\\"restore_active_file\\\",\\\"source\\\":\\\"suggested_action\\\",\\\"workspace_mutation\\\":true}],\\\"intervention_id\\\":\\\"int_restored\\\",\\\"schema_version\\\":\\\"1\\\"}\",\"created_at_mono_ns\":90000000000,\"created_at_unix_ms\":1766400000000,\"expires_at_unix_ms\":1766400300000,\"intervention_id\":\"int_restored\",\"manifest_sha256\":\"f9e74805852fa890abbb48b4ce9d55741b718b82664b9880b73fdb5406a7d649\",\"schema_version\":\"1\",\"ttl_ms\":300000},\"receipts\":[{\"action_id\":\"docs\",\"after_fingerprint\":\"1d76bcd7f363441825f2db88562207b622f60e9ae8f3514816d7ae968172ef73\",\"attempt\":1,\"authorization_id\":\"authz_174d1eed309041adaaf879637e702bd3\",\"boot_id\":\"00000000-0000-0000-0000-0000000000b0\",\"duration_ms\":41,\"ended_at_mono_ns\":94041000000,\"ended_at_unix_ms\":1766400004041,\"error_code\":null,\"error_message\":null,\"idempotency_key\":\"authz_174d1eed309041adaaf879637e702bd3:docs:apply:1\",\"intervention_id\":\"int_restored\",\"inverse_payload_json\":\"{\\\"tabId\\\":71,\\\"url\\\":\\\"https://docs.example.org/library/stdtypes.html#str.split\\\"}\",\"manifest_sha256\":\"f9e74805852fa890abbb48b4ce9d55741b718b82664b9880b73fdb5406a7d649\",\"phase\":\"apply\",\"receipt_id\":\"rcpt_625da021a49547d3a6efe80b8ba901b9\",\"retryable\":false,\"source_client_id\":\"chrome_profile_01\",\"source_client_type\":\"chrome\",\"started_at_mono_ns\":94000000000,\"started_at_unix_ms\":1766400004000,\"status\":\"succeeded\",\"verification\":\"verified\",\"verification_detail\":\"Opened in the background\"},{\"action_id\":\"file\",\"after_fingerprint\":null,\"attempt\":1,\"authorization_id\":\"authz_174d1eed309041adaaf879637e702bd3\",\"boot_id\":\"00000000-0000-0000-0000-0000000000b0\",\"duration_ms\":41,\"ended_at_mono_ns\":94082000000,\"ended_at_unix_ms\":1766400004082,\"error_code\":\"file_missing\",\"error_message\":\"No such file\",\"idempotency_key\":\"authz_174d1eed309041adaaf879637e702bd3:file:apply:1\",\"intervention_id\":\"int_restored\",\"inverse_payload_json\":\"{\\\"noEffect\\\":true}\",\"manifest_sha256\":\"f9e74805852fa890abbb48b4ce9d55741b718b82664b9880b73fdb5406a7d649\",\"phase\":\"apply\",\"receipt_id\":\"rcpt_2a316487a9a541869862699e18758a1d\",\"retryable\":true,\"source_client_id\":\"vscode_window_01\",\"source_client_type\":\"vscode\",\"started_at_mono_ns\":94041000000,\"started_at_unix_ms\":1766400004041,\"status\":\"failed\",\"verification\":\"failed\",\"verification_detail\":\"The file was not found\"},{\"action_id\":\"docs\",\"after_fingerprint\":null,\"attempt\":1,\"authorization_id\":\"restore_9b05b220fd7c42ab922312d3571a0b95\",\"boot_id\":\"00000000-0000-0000-0000-0000000000b0\",\"duration_ms\":41,\"ended_at_mono_ns\":94123000000,\"ended_at_unix_ms\":1766400004123,\"error_code\":\"file_missing\",\"error_message\":\"No such file\",\"idempotency_key\":\"restore_9b05b220fd7c42ab922312d3571a0b95:docs:compensate:1\",\"intervention_id\":\"int_restored\",\"inverse_payload_json\":\"{}\",\"manifest_sha256\":\"f9e74805852fa890abbb48b4ce9d55741b718b82664b9880b73fdb5406a7d649\",\"phase\":\"compensate\",\"receipt_id\":\"rcpt_7aec2104a87c47f0a9be1266c6074968\",\"retryable\":true,\"source_client_id\":\"chrome_profile_01\",\"source_client_type\":\"chrome\",\"started_at_mono_ns\":94082000000,\"started_at_unix_ms\":1766400004082,\"status\":\"failed\",\"verification\":\"failed\",\"verification_detail\":\"The file was not found\"},{\"action_id\":\"docs\",\"after_fingerprint\":\"108c6782e327f090cae11777a47a8c5aa7483da30108805236ba081ce2082d81\",\"attempt\":2,\"authorization_id\":\"restore_9b05b220fd7c42ab922312d3571a0b95\",\"boot_id\":\"00000000-0000-0000-0000-0000000000b0\",\"duration_ms\":41,\"ended_at_mono_ns\":94164000000,\"ended_at_unix_ms\":1766400004164,\"error_code\":null,\"error_message\":null,\"idempotency_key\":\"restore_9b05b220fd7c42ab922312d3571a0b95:docs:compensate:2\",\"intervention_id\":\"int_restored\",\"inverse_payload_json\":\"{\\\"tabId\\\":71,\\\"url\\\":\\\"https://docs.example.org/library/stdtypes.html#str.split\\\"}\",\"manifest_sha256\":\"f9e74805852fa890abbb48b4ce9d55741b718b82664b9880b73fdb5406a7d649\",\"phase\":\"compensate\",\"receipt_id\":\"rcpt_d730e1a517e349cdb2c809253b1c7ee9\",\"retryable\":false,\"source_client_id\":\"chrome_profile_01\",\"source_client_type\":\"chrome\",\"started_at_mono_ns\":94123000000,\"started_at_unix_ms\":1766400004123,\"status\":\"succeeded\",\"verification\":\"verified\",\"verification_detail\":\"Opened in the background\"}],\"restore_history\":[{\"actions\":[{\"action_id\":\"docs\",\"executor\":\"browser\",\"inverse_payload_json\":\"{\\\"tabId\\\":71,\\\"url\\\":\\\"https://docs.example.org/library/stdtypes.html#str.split\\\"}\",\"inverse_receipt_id\":\"rcpt_625da021a49547d3a6efe80b8ba901b9\",\"original_authorization_id\":\"authz_174d1eed309041adaaf879637e702bd3\",\"owner_client_instance_id\":\"chrome_profile_01\",\"reverse_capability\":\"close_created_tab\"}],\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"intervention_id\":\"int_restored\",\"manifest_sha256\":\"f9e74805852fa890abbb48b4ce9d55741b718b82664b9880b73fdb5406a7d649\",\"reason\":\"partial_compensation\",\"requested_at_mono_ns\":94082000000,\"requested_at_unix_ms\":1766400004082,\"restore_id\":\"restore_9b05b220fd7c42ab922312d3571a0b95\"}],\"revision\":15,\"state\":\"restored\",\"transitions\":[{\"at_mono_ns\":90000000000,\"at_unix_ms\":1766400000000,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":null,\"reason\":\"manifest_registered\",\"to_state\":\"proposed\"},{\"at_mono_ns\":90000000000,\"at_unix_ms\":1766400000000,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"proposed\",\"reason\":\"proposal_delivered\",\"to_state\":\"delivered\"},{\"at_mono_ns\":94000000000,\"at_unix_ms\":1766400004000,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"delivered\",\"reason\":\"exact_manifest_authorized\",\"to_state\":\"authorized\"},{\"at_mono_ns\":94000000000,\"at_unix_ms\":1766400004000,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"authorized\",\"reason\":\"authorization_consumed_before_dispatch\",\"to_state\":\"applying\"},{\"at_mono_ns\":94082000000,\"at_unix_ms\":1766400004082,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"applying\",\"reason\":\"partial_apply_requires_compensation\",\"to_state\":\"partial\"},{\"at_mono_ns\":94082000000,\"at_unix_ms\":1766400004082,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"partial\",\"reason\":\"partial_compensation\",\"to_state\":\"restoring\"},{\"at_mono_ns\":94123000000,\"at_unix_ms\":1766400004123,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"restoring\",\"reason\":\"inverse_receipts_failed\",\"to_state\":\"restore_failed\"},{\"at_mono_ns\":94123000000,\"at_unix_ms\":1766400004123,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"restore_failed\",\"reason\":\"restore_retry_reuses_active_command\",\"to_state\":\"restoring\"},{\"at_mono_ns\":94164000000,\"at_unix_ms\":1766400004164,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"restoring\",\"reason\":\"compensation_receipts_verified\",\"to_state\":\"restored\"}],\"updated_at_unix_ms\":1766400004164}",
+    "aggregate_sha256": "070e1850daeff2e461c0c995ba71a44d3a61deefca8e62aa6d33ba03991c38e1"
+   }
+  ],
+  "intervention_authorizations": [
+   {
+    "authorization_id": "authz_174d1eed309041adaaf879637e702bd3",
+    "intervention_id": "int_restored",
+    "authorization_request_id": "req_int_restored",
+    "state": "consumed",
+    "issued_at_unix_ms": 1766400004000,
+    "expires_at_unix_ms": 1766400034000,
+    "consumed_at_unix_ms": 1766400004000,
+    "payload_json": "{\"authorization\":{\"authorization_id\":\"authz_174d1eed309041adaaf879637e702bd3\",\"authorization_kind\":\"user_confirmed\",\"authorization_request_id\":\"req_int_restored\",\"authorized_action_ids\":[\"docs\",\"file\"],\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"consent_revision\":0,\"expires_at_unix_ms\":1766400034000,\"intervention_id\":\"int_restored\",\"issued_at_mono_ns\":94000000000,\"issued_at_unix_ms\":1766400004000,\"manifest_sha256\":\"f9e74805852fa890abbb48b4ce9d55741b718b82664b9880b73fdb5406a7d649\",\"nonce\":\"851cd0e77a3846d6b70a0745847ae8af\",\"requester_boot_id\":\"00000000-0000-0000-0000-000000000060\",\"source_client_id\":\"desktop_shell\",\"source_surface\":\"desktop\",\"ttl_ms\":30000},\"consumed_at_mono_ns\":94000000000,\"consumed_at_unix_ms\":1766400004000,\"state\":\"consumed\",\"state_reason\":\"consumed_before_dispatch\"}",
+    "payload_sha256": "0e4100cda9484a7f51260b3dd959f0a91afdc0cf114879ad0ebc237920e1e4be"
+   },
+   {
+    "authorization_id": "authz_195cbe97cd5c440eade1bbfd0bab2507",
+    "intervention_id": "int_applied",
+    "authorization_request_id": "req_int_applied",
+    "state": "consumed",
+    "issued_at_unix_ms": 1766400008164,
+    "expires_at_unix_ms": 1766400038164,
+    "consumed_at_unix_ms": 1766400008164,
+    "payload_json": "{\"authorization\":{\"authorization_id\":\"authz_195cbe97cd5c440eade1bbfd0bab2507\",\"authorization_kind\":\"user_confirmed\",\"authorization_request_id\":\"req_int_applied\",\"authorized_action_ids\":[\"docs\",\"file\"],\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"consent_revision\":0,\"expires_at_unix_ms\":1766400038164,\"intervention_id\":\"int_applied\",\"issued_at_mono_ns\":98164000000,\"issued_at_unix_ms\":1766400008164,\"manifest_sha256\":\"827392acd0bff421b611054f325bad630c4ac2d2908956611221a6d30de52b01\",\"nonce\":\"eee884502ce54c629d6b7a953aea0377\",\"requester_boot_id\":\"00000000-0000-0000-0000-000000000060\",\"source_client_id\":\"desktop_shell\",\"source_surface\":\"desktop\",\"ttl_ms\":30000},\"consumed_at_mono_ns\":98164000000,\"consumed_at_unix_ms\":1766400008164,\"state\":\"consumed\",\"state_reason\":\"consumed_before_dispatch\"}",
+    "payload_sha256": "3ed6ecc7f9238160496c28ebd1090183882173b3affcfb1d217fdb9a4e6404c3"
+   }
+  ],
+  "intervention_receipts": [
+   {
+    "receipt_id": "rcpt_2a316487a9a541869862699e18758a1d",
+    "intervention_id": "int_restored",
+    "command_id": "authz_174d1eed309041adaaf879637e702bd3",
+    "action_id": "file",
+    "phase": "apply",
+    "attempt": 1,
+    "idempotency_key": "authz_174d1eed309041adaaf879637e702bd3:file:apply:1",
+    "status": "failed",
+    "verification": "failed",
+    "ended_at_unix_ms": 1766400004082,
+    "payload_json": "{\"action_id\":\"file\",\"after_fingerprint\":null,\"attempt\":1,\"authorization_id\":\"authz_174d1eed309041adaaf879637e702bd3\",\"boot_id\":\"00000000-0000-0000-0000-0000000000b0\",\"duration_ms\":41,\"ended_at_mono_ns\":94082000000,\"ended_at_unix_ms\":1766400004082,\"error_code\":\"file_missing\",\"error_message\":\"No such file\",\"idempotency_key\":\"authz_174d1eed309041adaaf879637e702bd3:file:apply:1\",\"intervention_id\":\"int_restored\",\"inverse_payload_json\":\"{\\\"noEffect\\\":true}\",\"manifest_sha256\":\"f9e74805852fa890abbb48b4ce9d55741b718b82664b9880b73fdb5406a7d649\",\"phase\":\"apply\",\"receipt_id\":\"rcpt_2a316487a9a541869862699e18758a1d\",\"retryable\":true,\"source_client_id\":\"vscode_window_01\",\"source_client_type\":\"vscode\",\"started_at_mono_ns\":94041000000,\"started_at_unix_ms\":1766400004041,\"status\":\"failed\",\"verification\":\"failed\",\"verification_detail\":\"The file was not found\"}",
+    "payload_sha256": "02d1417afaf99667f16e984d023261f9d4f92f9554f318d53dc3565ba83980d6"
+   },
+   {
+    "receipt_id": "rcpt_625da021a49547d3a6efe80b8ba901b9",
+    "intervention_id": "int_restored",
+    "command_id": "authz_174d1eed309041adaaf879637e702bd3",
+    "action_id": "docs",
+    "phase": "apply",
+    "attempt": 1,
+    "idempotency_key": "authz_174d1eed309041adaaf879637e702bd3:docs:apply:1",
+    "status": "succeeded",
+    "verification": "verified",
+    "ended_at_unix_ms": 1766400004041,
+    "payload_json": "{\"action_id\":\"docs\",\"after_fingerprint\":\"1d76bcd7f363441825f2db88562207b622f60e9ae8f3514816d7ae968172ef73\",\"attempt\":1,\"authorization_id\":\"authz_174d1eed309041adaaf879637e702bd3\",\"boot_id\":\"00000000-0000-0000-0000-0000000000b0\",\"duration_ms\":41,\"ended_at_mono_ns\":94041000000,\"ended_at_unix_ms\":1766400004041,\"error_code\":null,\"error_message\":null,\"idempotency_key\":\"authz_174d1eed309041adaaf879637e702bd3:docs:apply:1\",\"intervention_id\":\"int_restored\",\"inverse_payload_json\":\"{\\\"tabId\\\":71,\\\"url\\\":\\\"https://docs.example.org/library/stdtypes.html#str.split\\\"}\",\"manifest_sha256\":\"f9e74805852fa890abbb48b4ce9d55741b718b82664b9880b73fdb5406a7d649\",\"phase\":\"apply\",\"receipt_id\":\"rcpt_625da021a49547d3a6efe80b8ba901b9\",\"retryable\":false,\"source_client_id\":\"chrome_profile_01\",\"source_client_type\":\"chrome\",\"started_at_mono_ns\":94000000000,\"started_at_unix_ms\":1766400004000,\"status\":\"succeeded\",\"verification\":\"verified\",\"verification_detail\":\"Opened in the background\"}",
+    "payload_sha256": "0618639e43b65ac6577b52d0a68500afe41d3bb69f07a2b65815c7fe3082b2a3"
+   },
+   {
+    "receipt_id": "rcpt_7aec2104a87c47f0a9be1266c6074968",
+    "intervention_id": "int_restored",
+    "command_id": "restore_9b05b220fd7c42ab922312d3571a0b95",
+    "action_id": "docs",
+    "phase": "compensate",
+    "attempt": 1,
+    "idempotency_key": "restore_9b05b220fd7c42ab922312d3571a0b95:docs:compensate:1",
+    "status": "failed",
+    "verification": "failed",
+    "ended_at_unix_ms": 1766400004123,
+    "payload_json": "{\"action_id\":\"docs\",\"after_fingerprint\":null,\"attempt\":1,\"authorization_id\":\"restore_9b05b220fd7c42ab922312d3571a0b95\",\"boot_id\":\"00000000-0000-0000-0000-0000000000b0\",\"duration_ms\":41,\"ended_at_mono_ns\":94123000000,\"ended_at_unix_ms\":1766400004123,\"error_code\":\"file_missing\",\"error_message\":\"No such file\",\"idempotency_key\":\"restore_9b05b220fd7c42ab922312d3571a0b95:docs:compensate:1\",\"intervention_id\":\"int_restored\",\"inverse_payload_json\":\"{}\",\"manifest_sha256\":\"f9e74805852fa890abbb48b4ce9d55741b718b82664b9880b73fdb5406a7d649\",\"phase\":\"compensate\",\"receipt_id\":\"rcpt_7aec2104a87c47f0a9be1266c6074968\",\"retryable\":true,\"source_client_id\":\"chrome_profile_01\",\"source_client_type\":\"chrome\",\"started_at_mono_ns\":94082000000,\"started_at_unix_ms\":1766400004082,\"status\":\"failed\",\"verification\":\"failed\",\"verification_detail\":\"The file was not found\"}",
+    "payload_sha256": "cb32313eb37a59fa106125f6af176ee8ca4b6ab2b12e5583fd894675b1f5f963"
+   },
+   {
+    "receipt_id": "rcpt_a5db1949c13341fda7fef253281af5b6",
+    "intervention_id": "int_applied",
+    "command_id": "authz_195cbe97cd5c440eade1bbfd0bab2507",
+    "action_id": "file",
+    "phase": "apply",
+    "attempt": 1,
+    "idempotency_key": "authz_195cbe97cd5c440eade1bbfd0bab2507:file:apply:1",
+    "status": "succeeded",
+    "verification": "verified",
+    "ended_at_unix_ms": 1766400008246,
+    "payload_json": "{\"action_id\":\"file\",\"after_fingerprint\":\"951afb4ab9fb735b09f132c2a0bb512e803481fb819e2d4983f374f270b5e899\",\"attempt\":1,\"authorization_id\":\"authz_195cbe97cd5c440eade1bbfd0bab2507\",\"boot_id\":\"00000000-0000-0000-0000-0000000000b0\",\"duration_ms\":41,\"ended_at_mono_ns\":98246000000,\"ended_at_unix_ms\":1766400008246,\"error_code\":null,\"error_message\":null,\"idempotency_key\":\"authz_195cbe97cd5c440eade1bbfd0bab2507:file:apply:1\",\"intervention_id\":\"int_applied\",\"inverse_payload_json\":\"{\\\"file\\\":\\\"/work/parser/parser.py\\\",\\\"line\\\":87,\\\"prior\\\":\\\"/work/parser/README.md\\\"}\",\"manifest_sha256\":\"827392acd0bff421b611054f325bad630c4ac2d2908956611221a6d30de52b01\",\"phase\":\"apply\",\"receipt_id\":\"rcpt_a5db1949c13341fda7fef253281af5b6\",\"retryable\":false,\"source_client_id\":\"vscode_window_01\",\"source_client_type\":\"vscode\",\"started_at_mono_ns\":98205000000,\"started_at_unix_ms\":1766400008205,\"status\":\"succeeded\",\"verification\":\"verified\",\"verification_detail\":\"Opened in the background\"}",
+    "payload_sha256": "ad3f514df2db57383bd03eb0395aa6d202dfb220b8e6cb4dea93937a868ea62b"
+   },
+   {
+    "receipt_id": "rcpt_d1afc919fbd04739bbaf335a1e22649c",
+    "intervention_id": "int_applied",
+    "command_id": "authz_195cbe97cd5c440eade1bbfd0bab2507",
+    "action_id": "docs",
+    "phase": "apply",
+    "attempt": 1,
+    "idempotency_key": "authz_195cbe97cd5c440eade1bbfd0bab2507:docs:apply:1",
+    "status": "succeeded",
+    "verification": "verified",
+    "ended_at_unix_ms": 1766400008205,
+    "payload_json": "{\"action_id\":\"docs\",\"after_fingerprint\":\"deca6d26ea1e4834e09b34cff8372db31b2e79b85ec7ce5f71d92bcda9ce189f\",\"attempt\":1,\"authorization_id\":\"authz_195cbe97cd5c440eade1bbfd0bab2507\",\"boot_id\":\"00000000-0000-0000-0000-0000000000b0\",\"duration_ms\":41,\"ended_at_mono_ns\":98205000000,\"ended_at_unix_ms\":1766400008205,\"error_code\":null,\"error_message\":null,\"idempotency_key\":\"authz_195cbe97cd5c440eade1bbfd0bab2507:docs:apply:1\",\"intervention_id\":\"int_applied\",\"inverse_payload_json\":\"{\\\"tabId\\\":71,\\\"url\\\":\\\"https://docs.example.org/library/stdtypes.html#str.split\\\"}\",\"manifest_sha256\":\"827392acd0bff421b611054f325bad630c4ac2d2908956611221a6d30de52b01\",\"phase\":\"apply\",\"receipt_id\":\"rcpt_d1afc919fbd04739bbaf335a1e22649c\",\"retryable\":false,\"source_client_id\":\"chrome_profile_01\",\"source_client_type\":\"chrome\",\"started_at_mono_ns\":98164000000,\"started_at_unix_ms\":1766400008164,\"status\":\"succeeded\",\"verification\":\"verified\",\"verification_detail\":\"Opened in the background\"}",
+    "payload_sha256": "fb332c1dfa545e6757f8a66d65edc1ca9bbf0dfec4a3b5223fe510022a0fb4fd"
+   },
+   {
+    "receipt_id": "rcpt_d730e1a517e349cdb2c809253b1c7ee9",
+    "intervention_id": "int_restored",
+    "command_id": "restore_9b05b220fd7c42ab922312d3571a0b95",
+    "action_id": "docs",
+    "phase": "compensate",
+    "attempt": 2,
+    "idempotency_key": "restore_9b05b220fd7c42ab922312d3571a0b95:docs:compensate:2",
+    "status": "succeeded",
+    "verification": "verified",
+    "ended_at_unix_ms": 1766400004164,
+    "payload_json": "{\"action_id\":\"docs\",\"after_fingerprint\":\"108c6782e327f090cae11777a47a8c5aa7483da30108805236ba081ce2082d81\",\"attempt\":2,\"authorization_id\":\"restore_9b05b220fd7c42ab922312d3571a0b95\",\"boot_id\":\"00000000-0000-0000-0000-0000000000b0\",\"duration_ms\":41,\"ended_at_mono_ns\":94164000000,\"ended_at_unix_ms\":1766400004164,\"error_code\":null,\"error_message\":null,\"idempotency_key\":\"restore_9b05b220fd7c42ab922312d3571a0b95:docs:compensate:2\",\"intervention_id\":\"int_restored\",\"inverse_payload_json\":\"{\\\"tabId\\\":71,\\\"url\\\":\\\"https://docs.example.org/library/stdtypes.html#str.split\\\"}\",\"manifest_sha256\":\"f9e74805852fa890abbb48b4ce9d55741b718b82664b9880b73fdb5406a7d649\",\"phase\":\"compensate\",\"receipt_id\":\"rcpt_d730e1a517e349cdb2c809253b1c7ee9\",\"retryable\":false,\"source_client_id\":\"chrome_profile_01\",\"source_client_type\":\"chrome\",\"started_at_mono_ns\":94123000000,\"started_at_unix_ms\":1766400004123,\"status\":\"succeeded\",\"verification\":\"verified\",\"verification_detail\":\"Opened in the background\"}",
+    "payload_sha256": "0be68a77a3001b8584f0774aa1d6b068d786ac01b4c2ee2b73d78a072da58760"
+   }
+  ],
+  "intervention_transitions": [
+   {
+    "intervention_id": "int_applied",
+    "ordinal": 0,
+    "from_state": null,
+    "to_state": "proposed",
+    "reason": "manifest_registered",
+    "at_unix_ms": 1766400004164,
+    "payload_json": "{\"at_mono_ns\":94164000000,\"at_unix_ms\":1766400004164,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":null,\"reason\":\"manifest_registered\",\"to_state\":\"proposed\"}",
+    "payload_sha256": "3893c85000defa5a745317b0a2945cac49f06dfd3d47948100f031f7625c59b3"
+   },
+   {
+    "intervention_id": "int_applied",
+    "ordinal": 1,
+    "from_state": "proposed",
+    "to_state": "delivered",
+    "reason": "proposal_delivered",
+    "at_unix_ms": 1766400004164,
+    "payload_json": "{\"at_mono_ns\":94164000000,\"at_unix_ms\":1766400004164,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"proposed\",\"reason\":\"proposal_delivered\",\"to_state\":\"delivered\"}",
+    "payload_sha256": "251816415a6e562e49d5943f93340643ee1e5b625fa066988b539d8ec31bf895"
+   },
+   {
+    "intervention_id": "int_applied",
+    "ordinal": 2,
+    "from_state": "delivered",
+    "to_state": "authorized",
+    "reason": "exact_manifest_authorized",
+    "at_unix_ms": 1766400008164,
+    "payload_json": "{\"at_mono_ns\":98164000000,\"at_unix_ms\":1766400008164,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"delivered\",\"reason\":\"exact_manifest_authorized\",\"to_state\":\"authorized\"}",
+    "payload_sha256": "b6d1d4f8342fa53a138d4c27d4d9a84a1860a859e3b4b478f0d79b8ba4275d23"
+   },
+   {
+    "intervention_id": "int_applied",
+    "ordinal": 3,
+    "from_state": "authorized",
+    "to_state": "applying",
+    "reason": "authorization_consumed_before_dispatch",
+    "at_unix_ms": 1766400008164,
+    "payload_json": "{\"at_mono_ns\":98164000000,\"at_unix_ms\":1766400008164,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"authorized\",\"reason\":\"authorization_consumed_before_dispatch\",\"to_state\":\"applying\"}",
+    "payload_sha256": "4a9f7b26b9c6db5b0216d3d3003b4f79a9aa0ed7a626422c629d8c0d84ef898b"
+   },
+   {
+    "intervention_id": "int_applied",
+    "ordinal": 4,
+    "from_state": "applying",
+    "to_state": "applied",
+    "reason": "all_authorized_actions_verified",
+    "at_unix_ms": 1766400008246,
+    "payload_json": "{\"at_mono_ns\":98246000000,\"at_unix_ms\":1766400008246,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"applying\",\"reason\":\"all_authorized_actions_verified\",\"to_state\":\"applied\"}",
+    "payload_sha256": "c71311d69d07d8fb5f72d2f139118b0f7e33b2fff6438030d1400634d4580c4a"
+   },
+   {
+    "intervention_id": "int_restored",
+    "ordinal": 0,
+    "from_state": null,
+    "to_state": "proposed",
+    "reason": "manifest_registered",
+    "at_unix_ms": 1766400000000,
+    "payload_json": "{\"at_mono_ns\":90000000000,\"at_unix_ms\":1766400000000,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":null,\"reason\":\"manifest_registered\",\"to_state\":\"proposed\"}",
+    "payload_sha256": "e7c895ecec62135c41e083a29fff80e1e317573f2f70875820217876a85e1f85"
+   },
+   {
+    "intervention_id": "int_restored",
+    "ordinal": 1,
+    "from_state": "proposed",
+    "to_state": "delivered",
+    "reason": "proposal_delivered",
+    "at_unix_ms": 1766400000000,
+    "payload_json": "{\"at_mono_ns\":90000000000,\"at_unix_ms\":1766400000000,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"proposed\",\"reason\":\"proposal_delivered\",\"to_state\":\"delivered\"}",
+    "payload_sha256": "0ae18817050d578ac4b484c50e4e659e67d2a303758d7dbb2b24a61ae1aad785"
+   },
+   {
+    "intervention_id": "int_restored",
+    "ordinal": 2,
+    "from_state": "delivered",
+    "to_state": "authorized",
+    "reason": "exact_manifest_authorized",
+    "at_unix_ms": 1766400004000,
+    "payload_json": "{\"at_mono_ns\":94000000000,\"at_unix_ms\":1766400004000,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"delivered\",\"reason\":\"exact_manifest_authorized\",\"to_state\":\"authorized\"}",
+    "payload_sha256": "ac575e6ca57be98ea8fd42a6030879b71dbd21fb502078fd68b81d797a741d47"
+   },
+   {
+    "intervention_id": "int_restored",
+    "ordinal": 3,
+    "from_state": "authorized",
+    "to_state": "applying",
+    "reason": "authorization_consumed_before_dispatch",
+    "at_unix_ms": 1766400004000,
+    "payload_json": "{\"at_mono_ns\":94000000000,\"at_unix_ms\":1766400004000,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"authorized\",\"reason\":\"authorization_consumed_before_dispatch\",\"to_state\":\"applying\"}",
+    "payload_sha256": "6e7d42dc0b857f3fdf174e669e520ae1f9f05e57f049e30d4663b24f1ff71d67"
+   },
+   {
+    "intervention_id": "int_restored",
+    "ordinal": 4,
+    "from_state": "applying",
+    "to_state": "partial",
+    "reason": "partial_apply_requires_compensation",
+    "at_unix_ms": 1766400004082,
+    "payload_json": "{\"at_mono_ns\":94082000000,\"at_unix_ms\":1766400004082,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"applying\",\"reason\":\"partial_apply_requires_compensation\",\"to_state\":\"partial\"}",
+    "payload_sha256": "248e53f267ba7962b2fff375832dd172e72e2a8db0783f7392684a54e69fbd04"
+   },
+   {
+    "intervention_id": "int_restored",
+    "ordinal": 5,
+    "from_state": "partial",
+    "to_state": "restoring",
+    "reason": "partial_compensation",
+    "at_unix_ms": 1766400004082,
+    "payload_json": "{\"at_mono_ns\":94082000000,\"at_unix_ms\":1766400004082,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"partial\",\"reason\":\"partial_compensation\",\"to_state\":\"restoring\"}",
+    "payload_sha256": "fc75dd6c8ea571785135e4f85b8e6dda2eb2612d6da0142465b96c5f3c136236"
+   },
+   {
+    "intervention_id": "int_restored",
+    "ordinal": 6,
+    "from_state": "restoring",
+    "to_state": "restore_failed",
+    "reason": "inverse_receipts_failed",
+    "at_unix_ms": 1766400004123,
+    "payload_json": "{\"at_mono_ns\":94123000000,\"at_unix_ms\":1766400004123,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"restoring\",\"reason\":\"inverse_receipts_failed\",\"to_state\":\"restore_failed\"}",
+    "payload_sha256": "125aec27934d9f4947e92c5efa2d6c5d5c7f4ebc5cb0bb87685c0feb45288f68"
+   },
+   {
+    "intervention_id": "int_restored",
+    "ordinal": 7,
+    "from_state": "restore_failed",
+    "to_state": "restoring",
+    "reason": "restore_retry_reuses_active_command",
+    "at_unix_ms": 1766400004123,
+    "payload_json": "{\"at_mono_ns\":94123000000,\"at_unix_ms\":1766400004123,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"restore_failed\",\"reason\":\"restore_retry_reuses_active_command\",\"to_state\":\"restoring\"}",
+    "payload_sha256": "808e39ea9ce53b8cbbad2b08c13203a7cfa63cdcddd365b2bd7db25ccdd24688"
+   },
+   {
+    "intervention_id": "int_restored",
+    "ordinal": 8,
+    "from_state": "restoring",
+    "to_state": "restored",
+    "reason": "compensation_receipts_verified",
+    "at_unix_ms": 1766400004164,
+    "payload_json": "{\"at_mono_ns\":94164000000,\"at_unix_ms\":1766400004164,\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"from_state\":\"restoring\",\"reason\":\"compensation_receipts_verified\",\"to_state\":\"restored\"}",
+    "payload_sha256": "72dd8b1b5d80b5353a07c8baec04692b8591ba784e04bb248441732650e9a947"
+   }
+  ],
+  "intervention_dispatch_bindings": [
+   {
+    "command_id": "authz_174d1eed309041adaaf879637e702bd3",
+    "intervention_id": "int_restored",
+    "bound_at_unix_ms": 1766400004000,
+    "payload_json": "{\"action_client_instance_ids\":{\"docs\":\"chrome_profile_01\",\"file\":\"vscode_window_01\"},\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"bound_at_mono_ns\":94000000000,\"bound_at_unix_ms\":1766400004000,\"command_id\":\"authz_174d1eed309041adaaf879637e702bd3\"}",
+    "payload_sha256": "c7dcec9d4cbf4ed7b51e82dbdc0bc89af8cea4448431c51b7b9fc52b42d6a377"
+   },
+   {
+    "command_id": "authz_195cbe97cd5c440eade1bbfd0bab2507",
+    "intervention_id": "int_applied",
+    "bound_at_unix_ms": 1766400008164,
+    "payload_json": "{\"action_client_instance_ids\":{\"docs\":\"chrome_profile_01\",\"file\":\"vscode_window_01\"},\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"bound_at_mono_ns\":98164000000,\"bound_at_unix_ms\":1766400008164,\"command_id\":\"authz_195cbe97cd5c440eade1bbfd0bab2507\"}",
+    "payload_sha256": "6eeb7789ee325a8cfd22a4e4d6fdeb634535d385aa453cce156895153ffc6867"
+   },
+   {
+    "command_id": "restore_9b05b220fd7c42ab922312d3571a0b95",
+    "intervention_id": "int_restored",
+    "bound_at_unix_ms": 1766400004082,
+    "payload_json": "{\"action_client_instance_ids\":{\"docs\":\"chrome_profile_01\"},\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"bound_at_mono_ns\":94082000000,\"bound_at_unix_ms\":1766400004082,\"command_id\":\"restore_9b05b220fd7c42ab922312d3571a0b95\"}",
+    "payload_sha256": "1b49498a5cc7b79b593437efbfdb4b8d8d6947c456ec9b4eccf615ddc4ab0b7b"
+   }
+  ],
+  "intervention_restores": [
+   {
+    "restore_id": "restore_9b05b220fd7c42ab922312d3571a0b95",
+    "intervention_id": "int_restored",
+    "reason": "partial_compensation",
+    "requested_at_unix_ms": 1766400004082,
+    "is_active": 0,
+    "payload_json": "{\"actions\":[{\"action_id\":\"docs\",\"executor\":\"browser\",\"inverse_payload_json\":\"{\\\"tabId\\\":71,\\\"url\\\":\\\"https://docs.example.org/library/stdtypes.html#str.split\\\"}\",\"inverse_receipt_id\":\"rcpt_625da021a49547d3a6efe80b8ba901b9\",\"original_authorization_id\":\"authz_174d1eed309041adaaf879637e702bd3\",\"owner_client_instance_id\":\"chrome_profile_01\",\"reverse_capability\":\"close_created_tab\"}],\"boot_id\":\"00000000-0000-0000-0000-000000000060\",\"intervention_id\":\"int_restored\",\"manifest_sha256\":\"f9e74805852fa890abbb48b4ce9d55741b718b82664b9880b73fdb5406a7d649\",\"reason\":\"partial_compensation\",\"requested_at_mono_ns\":94082000000,\"requested_at_unix_ms\":1766400004082,\"restore_id\":\"restore_9b05b220fd7c42ab922312d3571a0b95\"}",
+    "payload_sha256": "4bec0222dc84f46a7ee89d59a66ae685849ffccf3673fa9e4ebf912a74d1f0d5"
+   }
+  ],
+  "intervention_consent_evidence": [
+   {
+    "intervention_id": "int_restored",
+    "receipt_id": "rcpt_625da021a49547d3a6efe80b8ba901b9"
+   }
+  ]
+ }
+}

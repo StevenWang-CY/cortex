@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from typing import Any, Literal, Self
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -11,87 +11,6 @@ from cortex.application.clock import SYSTEM_CLOCK, Clock
 
 WIRE_SCHEMA_VERSION = "2.0"
 LEGACY_BOOT_ID = UUID(int=0)
-
-
-class EventTime(BaseModel):
-    """Dual-clock metadata for one observation or domain event."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    schema_version: Literal["2.0"] = "2.0"
-    observed_at_unix_ms: int = Field(
-        ...,
-        ge=0,
-        description="UTC Unix epoch milliseconds for display and persistence",
-    )
-    observed_at_mono_ns: int = Field(
-        ...,
-        ge=0,
-        description="Process-local monotonic nanoseconds for elapsed-time ordering",
-    )
-    boot_id: UUID = Field(
-        ...,
-        description="Monotonic clock domain; values compare only within one boot_id",
-    )
-
-    @classmethod
-    def from_clock(cls, clock: Clock) -> EventTime:
-        """Capture both clocks at one explicit event boundary."""
-
-        return cls(
-            observed_at_unix_ms=clock.unix_ms(),
-            observed_at_mono_ns=clock.monotonic_ns(),
-            boot_id=clock.boot_id,
-        )
-
-
-class EventMetadata(BaseModel):
-    """Identity, ordering, causality, and dual-clock metadata for a wire event."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    schema_version: Literal["2.0"] = "2.0"
-    event_id: UUID = Field(default_factory=uuid4)
-    sequence: int = Field(0, ge=0)
-    observed_at_unix_ms: int = Field(..., ge=0)
-    observed_at_mono_ns: int = Field(..., ge=0)
-    boot_id: UUID
-    correlation_id: UUID | str | None = None
-    causation_id: UUID | str | None = None
-
-    @classmethod
-    def from_clock(
-        cls,
-        clock: Clock,
-        *,
-        sequence: int = 0,
-        correlation_id: UUID | str | None = None,
-        causation_id: UUID | str | None = None,
-        event_id: UUID | None = None,
-    ) -> EventMetadata:
-        """Construct deterministic metadata using an injected clock."""
-
-        return cls(
-            event_id=event_id or uuid4(),
-            sequence=sequence,
-            observed_at_unix_ms=clock.unix_ms(),
-            observed_at_mono_ns=clock.monotonic_ns(),
-            boot_id=clock.boot_id,
-            correlation_id=correlation_id,
-            causation_id=causation_id,
-        )
-
-
-class PersistedDeadline(BaseModel):
-    """Wire/storage representation of a reboot-safe bounded deadline."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    expires_at_unix_ms: int = Field(..., ge=0)
-    duration_ms: int = Field(..., ge=0)
-    created_at_unix_ms: int = Field(..., ge=0)
-    created_at_mono_ns: int = Field(..., ge=0)
-    boot_id: UUID
 
 
 class DualClockModel(BaseModel):

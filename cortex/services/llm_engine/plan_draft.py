@@ -1,442 +1,268 @@
-"""Model-authored plan draft — the structured-output contract of the planner.
+"""What Claude may answer, and what Cortex makes of it.
 
-:class:`PlanDraft` is the *only* shape the model may author. It carries the
-narrative and proposal fields of an
-:class:`~cortex.libs.schemas.intervention.InterventionPlan` and nothing
-else: every daemon-owned field (``intervention_id``, ``metadata``,
-``consent_level``, ``trigger_url``, ``causal_signals``, ``plan_warnings``,
-``action_id``, ``catalog_id``, ``max_visible_lines``) is absent here, so
-model output can never set it. ``extra="forbid"`` on every draft model plus
-``additionalProperties: false`` in the emitted JSON schema make that a
-contract enforced on both sides of the wire.
-
-:func:`structured_output_schema` derives the ``output_config.format``
-JSON schema from the Pydantic model, tightened to what the Claude API's
-structured-output grammar accepts: every object closed
-(``additionalProperties: false``), every property required (absence is
-expressed as ``null`` / an empty list), and no numeric/string constraint
-keywords. :func:`draft_to_plan_data` turns a validated draft into the
-plain dict the existing parser normalisation consumes.
+An answer has a headline, a sentence and one step, in a form that both sides enforce. Everything
+else in a plan belongs to Cortex. Of the step, Claude says only which kind it is and what it is
+about. What stands on the button is said by Cortex, from what the button does. Only a page has a
+name that nobody here could know, and that is taken only if its address bears it out.
 """
 
 from __future__ import annotations
 
 import copy
-from functools import cache, lru_cache
 from typing import Any, Final, Literal
 
-from annotated_types import MaxLen
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from cortex.libs.llm.wire import Heard
+from cortex.libs.schemas.context import llm_visible_tab_indices
 from cortex.libs.schemas.intervention import (
-    _TARGET_MAX_LEN,
-    ErrorAnalysis,
     InterventionPlan,
     MicroStep,
     SuggestedAction,
-    TabRecommendation,
-    TabRecommendations,
+    UIPlan,
 )
+from cortex.services.intervention_engine.planner import prepare_plan
+from cortex.services.llm_engine.addresses import digests_of, public_page, says_something_else
+from cortex.services.llm_engine.client import PlannerError
+from cortex.services.llm_engine.facts import Here, Outbound
+from cortex.services.llm_engine.redaction import redact_text
+from cortex.services.presentation.words import sentence
 
-# Fields of InterventionPlan / SuggestedAction / UIPlan that only the
-# daemon may set. ``test_plan_draft.py`` asserts none of them appear
-# anywhere in the structured-output schema.
-DAEMON_OWNED_FIELDS: Final[frozenset[str]] = frozenset(
-    {
-        "intervention_id",
-        "metadata",
-        "consent_level",
-        "trigger_url",
-        "causal_signals",
-        "plan_warnings",
-        "action_id",
-        "catalog_id",
-        "max_visible_lines",
-    }
-)
-
-# Keep in lock-step with ``SuggestedAction.action_type`` in
-# ``cortex/libs/schemas/intervention.py`` — ``test_plan_draft.py`` asserts
-# the two literal sets are identical.
-DraftActionType = Literal[
-    "close_tab",
-    "group_tabs",
-    "bookmark_and_close",
-    "open_url",
-    "search_error",
-    "highlight_tab",
-    "save_session",
-    "copy_to_clipboard",
-    "start_timer",
-    "resume_last_active_file",
-    "prompt_micro_commit",
-    "suggest_movement_break",
-    "take_biology_break",
-]
-HideTarget = Literal[
-    "browser_tabs_except_active",
-    "terminal_lines_before_last_error_block",
-    "editor_symbols_except_current_function",
-]
-InterventionType = Literal["overlay_only", "simplified_workspace", "guided_mode"]
-Tone = Literal["direct", "supportive", "minimal"]
-ActionCategory = Literal["recommended", "optional", "informational"]
-TabAction = Literal["keep", "close", "group", "bookmark_and_close"]
-RootCauseCategory = Literal[
-    "type_mismatch",
-    "null_reference",
-    "missing_import",
-    "logic_error",
-    "api_misuse",
-    "concurrency",
-    "config",
-    "other",
-]
+# -- the form of an answer --------------------------------------------------
 
 
-class _DraftModel(BaseModel):
-    # Base for every model-authored shape: unknown keys are a hard error.
-    # (No docstring on purpose — it would leak into the schema description.)
+class _Closed(BaseModel):
+    # Without a docstring, because that would become part of the schema.
     model_config = ConfigDict(extra="forbid")
 
 
-# The structured-output grammar only accepts ``additionalProperties: false``,
-# so a free-form ``dict[str, str]`` cannot be expressed; the draft carries
-# key/value pairs and :func:`draft_to_plan_data` folds them into the
-# ``SuggestedAction.metadata`` dict. Class docstrings become schema
-# descriptions the model reads, so they stay short and model-facing.
-class DraftMetadataEntry(_DraftModel):
-    """One key/value metadata pair of a suggested action."""
+class DraftStep(_Closed):
+    """What the button does."""
 
-    key: str = Field(description="Metadata key, e.g. search_query or tab_title")
-    value: str = Field(description="Metadata value")
-
-
-class DraftUIPlan(_DraftModel):
-    dim_background: bool = Field(description="Whether to dim background windows")
-    show_overlay: bool = Field(description="Whether to show the intervention overlay")
-    fold_unrelated_code: bool = Field(description="Whether to fold unrelated code in the editor")
-    intervention_type: InterventionType = Field(description="Type of intervention")
+    kind: Literal["open_page", "search", "go_to_tab", "show_line", "nothing"]
+    address: str | None = Field(description="For open_page: the whole https address")
+    name: str | None = Field(description="For open_page: what the page is called")
+    search: str | None = Field(description="For search: what to look for")
+    tab: int | None = Field(description="For go_to_tab: the number after the word Tab")
+    line: int | None = Field(description="For show_line: the number of the line")
 
 
-class DraftSuggestedAction(_DraftModel):
-    action_type: DraftActionType = Field(description="Type of proposed action")
-    tab_index: int | None = Field(
-        description=(
-            "Integer index from the 'Tab N:' lines in the context for tab "
-            "actions; null for actions that do not target a tab"
-        )
-    )
-    target: str = Field(
-        description="Search query, URL for open_url, session name, etc.; empty when unused"
-    )
-    label: str = Field(description="Short human-readable button label")
-    reason: str = Field(description="Why this action helps right now")
-    category: ActionCategory = Field(description="How strongly recommended")
-    reversible: bool = Field(description="Whether the action can be undone")
-    group_id: str | None = Field(description="Groups related actions together; null if none")
-    metadata: list[DraftMetadataEntry] = Field(
-        description="Action-specific metadata pairs (tab_title, search_query, ...)"
-    )
+class PlanDraft(_Closed):
+    """One suggestion."""
+
+    headline: str = Field(description="What is wrong or has happened, in at most twelve words")
+    step: DraftStep
+    summary: str = Field(description="What helps with it, in one sentence")
 
 
-class DraftErrorAnalysis(_DraftModel):
-    error_type: str = Field(description="Classified error type (syntax, import, type, runtime, ...)")
-    root_cause: str = Field(description="1-2 sentence root cause")
-    suggested_fix: str = Field(description="Concrete code fix or approach; empty if unknown")
-    search_query: str = Field(description="Pre-crafted search query; empty if none")
-    relevant_doc_url: str = Field(
-        description="URL to relevant documentation if identifiable from context; empty if none"
-    )
-    failing_abstraction: str = Field(
-        description="The specific function/class/module that is failing; empty if unknown"
-    )
-    symbol_location: str = Field(
-        description="file:line location of the failing symbol; empty if unknown"
-    )
-    root_cause_category: RootCauseCategory = Field(description="Classified root cause category")
-    minimal_edit: str = Field(
-        description="Smallest code change that fixes the issue; empty if unknown"
-    )
-
-
-class DraftTabRecommendation(_DraftModel):
-    tab_index: int = Field(description="Integer index into the context tab list")
-    tab_title: str = Field(description="Exact tab title copied from the context")
-    action: TabAction = Field(description="Recommended action for this tab")
-    reason: str = Field(description="Why this recommendation")
-    relevance_score: float = Field(description="Relevance to the focus goal, 0.0 to 1.0")
-    group_name: str | None = Field(description="Group name if action is 'group'; otherwise null")
-
-
-class DraftTabRecommendations(_DraftModel):
-    tabs: list[DraftTabRecommendation] = Field(description="One entry per tab in the context")
-    summary: str = Field(description="Why these recommendations")
-
-
-class PlanDraft(_DraftModel):
-    """The intervention proposal: a non-authoritative plan for the user."""
-
-    situation_summary: str = Field(description="1-2 sentence summary of the situation")
-    primary_focus: str = Field(description="The one thing to look at")
-    headline: str = Field(description="Headline for the overlay, under 15 words")
-    causal_explanation: str = Field(
-        description=(
-            "1-2 sentences explaining WHY support may help, referencing specific "
-            "observable workspace behaviour"
-        )
-    )
-    micro_steps: list[str] = Field(description="1-3 concrete next steps, most impactful first")
-    hide_targets: list[HideTarget] = Field(description="Workspace elements to hide or fold")
-    ui_plan: DraftUIPlan = Field(description="UI manipulation instructions")
-    tone: Tone = Field(description="Tone of the intervention text")
-    suggested_actions: list[DraftSuggestedAction] = Field(
-        description="Bounded action proposals (0-5); empty when none are warranted"
-    )
-    error_analysis: DraftErrorAnalysis | None = Field(
-        description="Root-cause analysis when actual error text is in the context; otherwise null"
-    )
-    tab_recommendations: DraftTabRecommendations | None = Field(
-        description="Per-tab keep/close/group triage when 4+ tabs are listed; otherwise null"
-    )
-
-    def is_degenerate(self) -> bool:
-        """True when the draft carries no usable plan text.
-
-        A structurally valid but empty draft (``""`` headline, no steps)
-        must never become a live plan with placeholder text.
-        """
-        steps = [step for step in self.micro_steps if step.strip()]
-        return not (self.headline.strip() and self.situation_summary.strip() and steps)
-
-
-# JSON-schema keywords the structured-output grammar rejects (numeric and
-# string constraints, array bounds) plus the ones that only add tokens.
-_STRIPPED_KEYWORDS: Final[frozenset[str]] = frozenset(
+_NOT_IN_THE_GRAMMAR: Final = frozenset(
     {
-        "default",
-        "title",
-        "minimum",
-        "maximum",
-        "exclusiveMinimum",
-        "exclusiveMaximum",
-        "multipleOf",
-        "minLength",
-        "maxLength",
-        "pattern",
-        "format",
-        "minItems",
-        "maxItems",
-        "uniqueItems",
-        "minProperties",
-        "maxProperties",
+        "default", "title", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
+        "multipleOf", "minLength", "maxLength", "pattern", "format", "minItems", "maxItems",
+        "uniqueItems", "minProperties", "maxProperties",
     }
-)
+)  # fmt: skip
+"""Keywords that structured outputs do not take."""
+
+
+def structured_output_schema() -> dict[str, Any]:
+    """The schema of :class:`PlanDraft` as a request carries it: every object is closed
+    and every field required. What does not apply is null."""
+
+    schema = _tighten(copy.deepcopy(PlanDraft.model_json_schema()))
+    assert isinstance(schema, dict)
+    return schema
 
 
 def _tighten(node: Any) -> Any:
-    """Recursively close objects, require every property, strip constraints."""
     if isinstance(node, list):
         return [_tighten(item) for item in node]
     if not isinstance(node, dict):
         return node
     out: dict[str, Any] = {}
     for key, value in node.items():
-        if key in _STRIPPED_KEYWORDS:
-            continue
         if key in {"properties", "$defs"}:
-            # Maps of name -> schema: the names are data, not keywords.
+            # Names of ours, not keywords.
             out[key] = {name: _tighten(sub) for name, sub in value.items()}
-        else:
+        elif key not in _NOT_IN_THE_GRAMMAR:
             out[key] = _tighten(value)
-    if out.get("type") == "object" or "properties" in out:
-        properties = out.setdefault("properties", {})
-        out["required"] = list(properties.keys())
+    if "properties" in out:
+        out["required"] = list(out["properties"])
         out["additionalProperties"] = False
     return out
 
 
-def structured_output_schema() -> dict[str, Any]:
-    """JSON schema for ``output_config.format`` derived from :class:`PlanDraft`.
+# -- what came back ---------------------------------------------------------
 
-    The result keeps only ``type`` / ``properties`` / ``required`` /
-    ``additionalProperties: false`` / ``enum`` / ``items`` / ``anyOf`` /
-    ``$defs`` / ``$ref`` / ``description``; every object is closed and
-    every property required. A fresh deep copy is returned each call so a
-    caller can never mutate the cached model schema.
-    """
-    raw = copy.deepcopy(PlanDraft.model_json_schema())
-    tightened = _tighten(raw)
-    assert isinstance(tightened, dict)
-    return tightened
+STOPPED: Final = {
+    "refusal": "refusal",
+    "max_tokens": "max_tokens_truncated",
+    "model_context_window_exceeded": "context_window_exceeded",
+}
+"""Why Claude may stop before there is an answer. The same question would end the same."""
 
 
-_PLAN_TEXT_FIELDS: Final[tuple[str, ...]] = (
-    "situation_summary",
-    "primary_focus",
-    "headline",
-    "causal_explanation",
-)
+def read_answer(heard: Heard, outbound: Outbound) -> InterventionPlan:
+    """The plan in an answer. Raises :class:`~cortex.services.llm_engine.client.PlannerError` if
+    there is none, with nothing in it of what Claude has written."""
+
+    if heard.stopped in STOPPED:
+        raise PlannerError(STOPPED[heard.stopped], went=True)
+    if heard.stopped != "end_turn" or heard.text is None:
+        # It never fitted the schema, or it was not finished.
+        raise _unusable("it was not finished")
+    try:
+        draft = PlanDraft.model_validate_json(heard.text)
+    except ValidationError as error:
+        wrong = f"{error.error_count()} mistakes in its form"
+    else:
+        return draft_to_plan(draft, outbound)
+    raise _unusable(wrong)
 
 
-@cache
-def _text_limits(model_cls: type[BaseModel]) -> tuple[tuple[str, int], ...]:
-    """Every ``MaxLen``-bounded string field on *model_cls*, read from the schema.
+def draft_to_plan(draft: PlanDraft, outbound: Outbound) -> InterventionPlan:
+    """A plan with the one step of the draft. Raises if the step leads nowhere."""
 
-    The structured-output grammar rejects ``maxLength``, so the schema handed
-    to the model carries no length bound while the real models still enforce
-    one. An otherwise-good plan whose text ran a few characters long therefore
-    failed validation and was discarded whole, the planner burned every retry
-    (each one billed — ``_record_cost`` runs before the parse), and the user
-    got the deterministic fallback.
-
-    The first fix clamped only the four top-level plan fields, which left every
-    nested one still able to sink a whole plan: a 250-character micro-step, a
-    long ``suggested_actions[].reason``, any ``error_analysis`` field, or a
-    ``start_timer`` target over its 32-character cap. Caps are read per model
-    rather than listed, so a schema change cannot silently escape the clamp.
-    """
-
-    limits: list[tuple[str, int]] = []
-    for name, field in model_cls.model_fields.items():
-        cap = next(
-            (item.max_length for item in field.metadata if isinstance(item, MaxLen)),
-            None,
-        )
-        if isinstance(cap, int) and cap > 1:
-            limits.append((name, cap))
-    return tuple(limits)
-
-
-def _plan_text_limits() -> dict[str, int]:
-    """Caps for the top-level plan fields this module emits directly."""
-
-    return {
-        name: cap
-        for name, cap in _text_limits(InterventionPlan)
-        if name in _PLAN_TEXT_FIELDS
-    }
+    if draft.step.kind == "nothing":
+        raise PlannerError("no_step", went=True)
+    headline, summary = _headline(draft.headline), _sentence(draft.summary, 500)
+    if not headline or not summary:
+        raise _unusable("it says nothing")
+    if "://" in headline or "://" in summary:
+        # The one address on a card is that of the button, and the card says whose it is.
+        raise _unusable("there is an address in the text")
+    step = _step(draft.step, outbound)
+    plan = InterventionPlan(
+        level="overlay_only",
+        headline=headline,
+        situation_summary=summary,
+        primary_focus=step.label,
+        micro_steps=[MicroStep.model_validate({"text": step.label})],
+        ui_plan=UIPlan.model_validate({}),
+        suggested_actions=[step],
+    )
+    tried = plan.model_copy(deep=True)
+    checked, _ = prepare_plan(tried, tab_count=len(outbound.here.tabs))
+    if not checked.is_valid or not tried.suggested_actions:
+        raise _unusable("a card cannot show it")
+    return plan
 
 
-def _clamp_model_strings(
-    data: dict[str, Any],
-    model_cls: type[BaseModel],
-    *,
-    overrides: dict[str, int] | None = None,
-) -> dict[str, Any]:
-    """Clamp every bounded string in *data* against *model_cls*'s own caps."""
-
-    limits = dict(_text_limits(model_cls))
-    for name, cap in (overrides or {}).items():
-        limits[name] = min(limits.get(name, cap), cap)
-    for name, cap in limits.items():
-        value = data.get(name)
-        if isinstance(value, str):
-            data[name] = _clamp_text(value, cap)
-    return data
+def _unusable(why: str) -> PlannerError:
+    return PlannerError("invalid_response", why, went=True)
 
 
-def _clamp_text(value: str, limit: int | None) -> str:
-    """Trim to *limit* on a word boundary, marking that it was shortened."""
-
-    if limit is None or len(value) <= limit:
-        return value
-    head = value[: limit - 1].rstrip()
-    cut = head.rfind(" ")
-    # Only fall back to a hard cut when there is no sensible word boundary.
-    if cut >= limit // 2:
-        head = head[:cut].rstrip()
-    return head + "\u2026"
+# -- the step ---------------------------------------------------------------
 
 
-def draft_to_plan_data(draft: PlanDraft) -> dict[str, Any]:
-    """Convert a validated draft into the dict the parser normalisation takes.
-
-    Only model-authored fields are emitted; ``level`` is derived from
-    ``ui_plan.intervention_type`` exactly as the parser would infer it.
-    Empty micro-steps are dropped, metadata pairs become a dict, and the
-    optional analyses are omitted (not ``None``) when the model declined
-    them so the downstream defaults apply.
-    """
-    limits = _plan_text_limits()
-    data: dict[str, Any] = {
-        "situation_summary": _clamp_text(
-            draft.situation_summary.strip(), limits.get("situation_summary")
-        ),
-        "primary_focus": _clamp_text(
-            draft.primary_focus.strip(), limits.get("primary_focus")
-        ),
-        "headline": _clamp_text(draft.headline.strip(), limits.get("headline")),
-        "causal_explanation": _clamp_text(
-            draft.causal_explanation.strip(), limits.get("causal_explanation")
-        ),
-        "micro_steps": [
-            _clamp_text(step.strip(), _micro_step_limit())
-            for step in draft.micro_steps
-            if step.strip()
-        ],
-        "hide_targets": list(draft.hide_targets),
-        "ui_plan": draft.ui_plan.model_dump(),
-        "level": draft.ui_plan.intervention_type,
-        "tone": draft.tone,
-        "suggested_actions": [
-            _clamp_action(action)
-            for action in draft.suggested_actions
-        ],
-    }
-    if draft.error_analysis is not None:
-        data["error_analysis"] = _clamp_model_strings(
-            draft.error_analysis.model_dump(), ErrorAnalysis,
-        )
-    if draft.tab_recommendations is not None:
-        recommendations = _clamp_model_strings(
-            draft.tab_recommendations.model_dump(), TabRecommendations,
-        )
-        tabs = recommendations.get("tabs")
-        if isinstance(tabs, list):
-            recommendations["tabs"] = [
-                _clamp_model_strings(tab, TabRecommendation)
-                if isinstance(tab, dict) else tab
-                for tab in tabs
-            ]
-        data["tab_recommendations"] = recommendations
-    return data
+def _step(step: DraftStep, outbound: Outbound) -> SuggestedAction:
+    match step.kind:
+        case "open_page" if step.address:
+            return _page(step.address, step.name or "", outbound)
+        case "search" if step.search:
+            return _search(step.search)
+        case "go_to_tab" if step.tab is not None:
+            return _shown_tab(step.tab, outbound)
+        case "show_line" if step.line is not None:
+            return _line(step.line, outbound)
+    raise _unusable(f"{step.kind} without what belongs to it")
 
 
-@lru_cache(maxsize=1)
-def _micro_step_limit() -> int | None:
-    return dict(_text_limits(MicroStep)).get("text")
+def _page(address: str, name: str, outbound: Outbound) -> SuggestedAction:
+    try:
+        target = public_page(address)
+    except ValueError as error:
+        why = str(error)
+    else:
+        same = digests_of(target) | digests_of(address.strip())
+        for number, tab in enumerate(outbound.here.tabs):
+            if tab.page in same:
+                # Nobody needs a page twice.
+                return _tab(number, outbound.here)
+        site = target.split("/")[2].removeprefix("www.")
+        called = _on_one_line(name, 80)
+        if not called or says_something_else(called, target):
+            called = site
+        return SuggestedAction(action_type="open_url", target=target, label=called)
+    raise _unusable(f"no page can be there: {why}")
 
 
-def _clamp_action(action: DraftSuggestedAction) -> dict[str, Any]:
-    """Clamp one suggested action, honouring its per-type target cap.
+def _search(words: str) -> SuggestedAction:
+    cleaned = redact_text(_on_one_line(words, 160), max_chars=160)
+    if not cleaned.value or cleaned.redactions or "[REDACTED" in words or "://" in words:
+        raise _unusable("nobody should look for that")
+    return SuggestedAction(
+        action_type="search_error",
+        target=cleaned.value,
+        label=f"Search for {cleaned.value}",
+        metadata={"search_query": cleaned.value},
+    )
 
-    ``target`` has both a field-level cap and a tighter per-``action_type`` one
-    (``start_timer`` allows 32 characters against the field's 500), and the
-    narrower of the two is what validation enforces.
-    """
 
-    payload: dict[str, Any] = {
-        **action.model_dump(exclude={"metadata"}),
-        "metadata": {entry.key: entry.value for entry in action.metadata},
-    }
-    overrides: dict[str, int] = {}
-    target_cap = _TARGET_MAX_LEN.get(str(action.action_type))
-    if isinstance(target_cap, int) and target_cap > 1:
-        overrides["target"] = target_cap
-    return _clamp_model_strings(payload, SuggestedAction, overrides=overrides)
+def _shown_tab(number: int, outbound: Outbound) -> SuggestedAction:
+    browser = outbound.context.browser_context
+    if browser is None or number not in llm_visible_tab_indices(browser.all_tabs):
+        raise _unusable("nobody has shown it such a tab")
+    return _tab(number, outbound.here)
+
+
+def _tab(number: int, here: Here) -> SuggestedAction:
+    """``number`` is the place of the tab. Which one that is by then, only the browser can say."""
+
+    tab = here.tabs[number]
+    if tab.in_front:
+        raise _unusable("that is in front already")
+    name = _on_one_line(tab.title, 200) or "that tab"
+    return SuggestedAction(action_type="highlight_tab", tab_index=number, label=name)
+
+
+def _line(number: int, outbound: Outbound) -> SuggestedAction:
+    editor = outbound.context.editor_context
+    if editor is None or not editor.file_path or not outbound.here.file:
+        raise _unusable("nobody has shown it a file")
+    named = f"{editor.file_path}, line {number}:"
+    if named not in outbound.words and number not in {bad.line for bad in editor.diagnostics}:
+        # The code goes without numbers, so this one was counted or made up.
+        raise _unusable("nobody has named that line")
+    return SuggestedAction(
+        action_type="resume_last_active_file",
+        target=f"{outbound.here.file}:{number}",
+        label=f"{editor.file_path}, line {number}",
+    )
+
+
+# -- the words --------------------------------------------------------------
+
+
+def _headline(text: str) -> str:
+    """At most as many words as a card has room for. A good answer is not thrown away for a word
+    too many."""
+
+    words = text.split()
+    return _sentence(" ".join(words) if len(words) <= 15 else f"{' '.join(words[:15])}…", 100)
+
+
+def _sentence(text: str, longest: int) -> str:
+    """On one line, and it begins and ends like one of Cortex's own."""
+
+    return _on_one_line(sentence(text.strip().rstrip("!")), longest)
+
+
+def _on_one_line(text: str, longest: int) -> str:
+    """Cut between two words if it is too long."""
+
+    line = " ".join(text.split())
+    if len(line) <= longest:
+        return line
+    head = line[: longest - 1]
+    return f"{head[: head.rfind(' ')] if ' ' in head[longest // 2 :] else head}…"
 
 
 __all__ = [
-    "DAEMON_OWNED_FIELDS",
-    "DraftActionType",
-    "DraftErrorAnalysis",
-    "DraftMetadataEntry",
-    "DraftSuggestedAction",
-    "DraftTabRecommendation",
-    "DraftTabRecommendations",
-    "DraftUIPlan",
+    "STOPPED",
+    "DraftStep",
     "PlanDraft",
-    "draft_to_plan_data",
+    "draft_to_plan",
+    "read_answer",
     "structured_output_schema",
 ]

@@ -16,12 +16,13 @@ operational policy retention sweep.
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
+import json
 import logging
 import os
 import sqlite3
 import threading
+from collections.abc import Callable
 from importlib import resources
 from pathlib import Path
 from uuid import UUID
@@ -34,9 +35,7 @@ from cortex.storage import (
     CURRENT_SCHEMA_VERSION,
     SQLiteDatabase,
     StorageCorruptionError,
-    StorageError,
 )
-from cortex.storage.event_writer import BoundedAnalyticsWriter
 from cortex.storage.maintenance import RESEARCH_POLICY_MODE, StorageMaintenance
 
 # Pinned sha256 of the packaged migrations. If a test here fails because
@@ -47,6 +46,8 @@ from cortex.storage.maintenance import RESEARCH_POLICY_MODE, StorageMaintenance
 PINNED_MIGRATION_SHA256 = {
     1: "15fd3e3538e00780129d2fdec5b0d255107262153b64222db637ae6ff5e4f00c",
     2: "2394acb17f10b7c55953837cdc925af709bb9a0b8c7fee9c94be4a479161d6e1",
+    3: "d048ebf2f2e45edd9b4a2dc0967525425e503f773de5c097eb05344add175056",
+    4: "ac19b8e18cb91674d32e30198d8890de66ea1075a3c22f11ce6eebb0c06ae79d",
 }
 
 _BOOT_ID = UUID("00000000-0000-0000-0000-000000000909")
@@ -178,10 +179,12 @@ async def test_upgrade_from_schema_v1_backs_up_prunes_and_ledgers(tmp_path: Path
                 ],
             )
         )
-        assert version == CURRENT_SCHEMA_VERSION == 2
+        assert version == CURRENT_SCHEMA_VERSION == 4
         assert ledger == [
             (1, "0001_initial.sql", PINNED_MIGRATION_SHA256[1]),
             (2, "0002.sql", PINNED_MIGRATION_SHA256[2]),
+            (3, "0003.sql", PINNED_MIGRATION_SHA256[3]),
+            (4, "0004.sql", PINNED_MIGRATION_SHA256[4]),
         ]
         mode, reward = await database.read(
             lambda connection: (
@@ -219,6 +222,107 @@ async def test_upgrade_from_schema_v1_backs_up_prunes_and_ledgers(tmp_path: Path
     await again.close()
 
 
+def _of_version_0_6(path: Path, fill: Callable[[sqlite3.Connection], object]) -> None:
+    """A database as version 0.6 left it."""
+
+    helper = SQLiteDatabase(path)
+    with sqlite3.connect(path, isolation_level=None) as connection:
+        connection.execute(f"PRAGMA application_id={CORTEX_APPLICATION_ID}")
+        for version in (1, 2):
+            name, source, sha = helper._read_migration(version)
+            for statement in SQLiteDatabase._migration_statements(source):
+                connection.execute(statement)
+            connection.execute(
+                "INSERT INTO schema_migrations(version, name, source_sha256, applied_at_unix_ms) "
+                "VALUES (?, ?, ?, 1)",
+                (version, name, sha),
+            )
+        fill(connection)
+        connection.execute("PRAGMA user_version=2")
+    path.chmod(0o600)
+
+
+async def _rows_after_the_update(path: Path, *questions: str) -> list[list[tuple[object, ...]]]:
+    database = SQLiteDatabase(path, clock=_clock())
+    try:
+        return [
+            await database.read(lambda c, ask=ask: [tuple(row) for row in c.execute(ask)])
+            for ask in questions
+        ]
+    finally:
+        await database.close()
+
+
+async def test_what_the_camera_had_measured_of_somebody_goes_with_the_update(tmp_path: Path) -> None:
+    """Versions up to 0.6 kept how somebody blinks and holds their head."""
+
+    def fill(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            "INSERT INTO calibration_profiles(profile_id, profile_sha256, provenance, "
+            "approved_at_unix_ms, created_at_unix_ms, profile_json) "
+            "VALUES ('one', ?, 'measured', 1, 1, '{}')",
+            ("a" * 64,),
+        )
+        connection.execute(
+            "INSERT INTO active_calibration(singleton, profile_id, profile_sha256, "
+            "activated_at_unix_ms) VALUES (1, 'one', ?, 1)",
+            ("a" * 64,),
+        )
+
+    _of_version_0_6(tmp_path / "cortex.sqlite3", fill)
+    [rows] = await _rows_after_the_update(
+        tmp_path / "cortex.sqlite3", "SELECT name FROM sqlite_master WHERE type='table'"
+    )
+    tables = {name for (name,) in rows}
+    assert not tables & {"calibration_profiles", "active_calibration", "analytics_events"}
+    assert {"intervention_transactions", "session_aggregates"} <= tables
+
+
+async def test_an_update_keeps_every_suggestion_and_what_was_switched_off_and_nothing_else(
+    tmp_path: Path,
+) -> None:
+    """The record of a suggestion says everything. What stood beside it only repeated that, and
+    what older versions had learned nobody reads any more."""
+
+    tables = json.loads(
+        (Path(__file__).parents[1] / "fixtures" / "transactions_0_6_0.json").read_text("utf-8")
+    )["tables"]
+    learned = [
+        ("cortex", "consent_ladder_state", "json"), ("cortex", "bandit_weights", "json"),
+        ("cortex", "tab_relevance:x", "json"), ("cortex", "daily_baseline:1", "json"),
+        ("cortex", "visits", "integer"), ("cortex", "suggestions_by_rule", "json"),
+        ("cortex", "day:2026-12-24", "json"), ("lasting", "settings", "json"),
+    ]  # fmt: skip
+
+    def fill(connection: sqlite3.Connection) -> None:
+        for table, rows in tables.items():
+            for row in rows:
+                places = ",".join("?" for _ in row)
+                connection.execute(
+                    f"INSERT INTO {table}({','.join(row)}) VALUES ({places})", tuple(row.values())
+                )
+        connection.executemany(
+            "INSERT INTO key_values(namespace, key, value_kind, value_json, value_sha256, "
+            "updated_at_unix_ms) VALUES (?, ?, ?, '{}', hex(zeroblob(32)), 1)",
+            learned,
+        )
+
+    _of_version_0_6(tmp_path / "cortex.sqlite3", fill)
+    found, suggestions, kept = await _rows_after_the_update(
+        tmp_path / "cortex.sqlite3",
+        "SELECT name FROM sqlite_master WHERE type='table' AND name GLOB 'intervention_*'",
+        "SELECT * FROM intervention_transactions ORDER BY intervention_id",
+        "SELECT namespace, key FROM key_values ORDER BY namespace, key",
+    )
+    assert found == [("intervention_transactions",)]
+    before = sorted(tables["intervention_transactions"], key=lambda row: str(row["intervention_id"]))
+    assert suggestions == [tuple(row.values()) for row in before]
+    assert kept == [
+        ("cortex", "consent_ladder_state"), ("cortex", "day:2026-12-24"),
+        ("cortex", "suggestions_by_rule"), ("lasting", "settings"),
+    ]  # fmt: skip
+
+
 # ---------------------------------------------------------------------------
 # D13
 # ---------------------------------------------------------------------------
@@ -247,7 +351,6 @@ async def test_research_randomized_decisions_survive_policy_retention(tmp_path: 
     maintenance = StorageMaintenance(
         database,
         storage_root=tmp_path,
-        analytics_writer=BoundedAnalyticsWriter(database),
         clock=clock,
         retention_days={"sessions": 180, "policy": 90, "interventions": 90},
     )
@@ -261,7 +364,7 @@ async def test_research_randomized_decisions_survive_policy_retention(tmp_path: 
     assert remaining == ["research-1"]
 
     # An explicit user erase still removes everything.
-    erased, _ = await maintenance.delete(("policy",))
+    erased = (await maintenance.erase(("policy",))).counts
     assert erased["policy"] == 1
     await database.close()
 
@@ -269,35 +372,6 @@ async def test_research_randomized_decisions_survive_policy_retention(tmp_path: 
 # ---------------------------------------------------------------------------
 # D9
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_sync_bridge_rejects_event_loop_thread(tmp_path: Path) -> None:
-    database = SQLiteDatabase(tmp_path / "cortex.sqlite3", clock=_clock())
-    await database.start()
-    try:
-        with pytest.raises(StorageError, match="event loop"):
-            database.call_sync(lambda connection: 1)
-        with pytest.raises(StorageError, match="event loop"):
-            database.transaction_sync(lambda connection: 1)
-        # Dispatched to a worker thread the same call is fine.
-        assert (
-            await asyncio.to_thread(
-                database.call_sync,
-                lambda connection: int(connection.execute("SELECT 41 + 1").fetchone()[0]),
-            )
-            == 42
-        )
-    finally:
-        await database.close()
-
-
-def test_sync_bridge_works_without_a_running_loop(tmp_path: Path) -> None:
-    database = SQLiteDatabase(tmp_path / "cortex.sqlite3", clock=_clock())
-    try:
-        assert database.call_sync(lambda connection: 7) == 7
-    finally:
-        asyncio.run(database.close())
 
 
 @pytest.mark.asyncio

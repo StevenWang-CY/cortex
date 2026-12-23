@@ -14,9 +14,13 @@ use :meth:`Clock.continuous_ns`.
 
 from __future__ import annotations
 
+import ctypes
+import sys
 import time
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
+from functools import cache
+from pathlib import Path
 from typing import Final, Protocol, runtime_checkable
 from uuid import UUID, uuid4
 
@@ -43,12 +47,17 @@ class Clock(Protocol):
     def continuous_ns(self) -> int:
         """Return monotonic nanoseconds that keep counting during sleep."""
 
-    def today_utc(self) -> date:
-        """Return the UTC calendar date derived from wall time."""
-
     @property
     def boot_id(self) -> UUID:
         """Identify the process boot domain of monotonic timestamps."""
+
+    @property
+    def machine_boot(self) -> str:
+        """Name this start of the computer, to which :meth:`continuous_ns` belongs.
+
+        A process that begins anew finds the same name and the same clock, so what was
+        kept by it still means something. Empty if nobody can tell.
+        """
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +67,10 @@ class SystemClock:
     @property
     def boot_id(self) -> UUID:
         return _PROCESS_BOOT_ID
+
+    @property
+    def machine_boot(self) -> str:
+        return _machine_boot()
 
     def unix_ms(self) -> int:
         return time.time_ns() // 1_000_000
@@ -70,9 +83,6 @@ class SystemClock:
             return time.monotonic_ns()
         return time.clock_gettime_ns(_CONTINUOUS_CLOCK_ID)
 
-    def today_utc(self) -> date:
-        return datetime.fromtimestamp(self.unix_ms() / 1000, tz=UTC).date()
-
 
 @dataclass(slots=True)
 class FakeClock:
@@ -82,6 +92,7 @@ class FakeClock:
     mono_ns: int = 0
     _boot_id: UUID = field(default_factory=uuid4)
     slept_ns: int = 0
+    _machine_boot: str = field(default_factory=lambda: str(uuid4()))
 
     def __post_init__(self) -> None:
         if self.wall_unix_ms < 0 or self.mono_ns < 0 or self.slept_ns < 0:
@@ -91,6 +102,10 @@ class FakeClock:
     def boot_id(self) -> UUID:
         return self._boot_id
 
+    @property
+    def machine_boot(self) -> str:
+        return self._machine_boot
+
     def unix_ms(self) -> int:
         return self.wall_unix_ms
 
@@ -99,9 +114,6 @@ class FakeClock:
 
     def continuous_ns(self) -> int:
         return self.mono_ns + self.slept_ns
-
-    def today_utc(self) -> date:
-        return datetime.fromtimestamp(self.wall_unix_ms / 1000, tz=UTC).date()
 
     def advance(self, *, wall_ms: int = 0, monotonic_ns: int = 0) -> None:
         """Advance either clock; negative movement is forbidden here."""
@@ -127,33 +139,46 @@ class FakeClock:
             raise ValueError("wall clock cannot precede Unix epoch")
         self.wall_unix_ms = target
 
+    def restart(self) -> None:
+        """Another process on the same computer: the clocks go on, its name is new."""
+
+        self._boot_id = uuid4()
+
     def reboot(self, *, monotonic_ns: int = 0) -> None:
-        """Start a new monotonic domain while retaining wall time."""
+        """Start the computer anew. Only the wall clock goes on."""
 
         if monotonic_ns < 0:
             raise ValueError("monotonic_ns must be non-negative")
         self.mono_ns = monotonic_ns
         self.slept_ns = 0
         self._boot_id = uuid4()
+        self._machine_boot = str(uuid4())
+
+
+@cache
+def _machine_boot() -> str:
+    """Ask the system once. It gives every start of the computer a random name."""
+
+    if sys.platform != "darwin":
+        try:
+            return Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
+        except OSError:
+            return ""
+    name = ctypes.create_string_buffer(64)
+    size = ctypes.c_size_t(len(name))
+    failed = ctypes.CDLL(None).sysctlbyname(
+        b"kern.bootsessionuuid", name, ctypes.byref(size), None, 0
+    )
+    return "" if failed else name.value.decode("ascii")
 
 
 SYSTEM_CLOCK: Final[Clock] = SystemClock()
-"""Process-wide production clock used at compatibility boundaries.
-
-Domain services should still receive a ``Clock`` in their constructor. This
-singleton exists for framework/Pydantic default factories whose construction
-is outside the composition root.
-"""
-
-
-def unix_seconds(clock: Clock) -> float:
-    """Return epoch seconds only for legacy compatibility fields."""
-
-    return clock.unix_ms() / 1000.0
+"""For whoever is built where nobody can hand them a clock, a model with a default for
+instance. Everybody else is given theirs."""
 
 
 def monotonic_seconds(clock: Clock) -> float:
-    """Return monotonic seconds for legacy internal APIs during migration."""
+    """The clock that nobody sets in seconds, for whoever counts in them."""
 
     return clock.monotonic_ns() / 1_000_000_000.0
 
@@ -161,32 +186,16 @@ def monotonic_seconds(clock: Clock) -> float:
 def utc_datetime(clock: Clock) -> datetime:
     """Return a timezone-aware UTC datetime derived from ``clock``."""
 
-    return datetime.fromtimestamp(unix_seconds(clock), tz=UTC)
-
-
-def clock_or_system(candidate: object) -> Clock:
-    """Return a valid injected clock or the compatibility boundary clock.
-
-    Structural mocks satisfy a runtime-checkable protocol surprisingly
-    easily: ``MagicMock`` fabricates every requested method and property.
-    Requiring a real UUID clock domain prevents such objects from leaking
-    mock values into serialized contracts while still accepting alternate
-    production/test ``Clock`` implementations.
-    """
-
-    if isinstance(candidate, Clock) and isinstance(candidate.boot_id, UUID):
-        return candidate
-    return SYSTEM_CLOCK
+    return datetime.fromtimestamp(clock.unix_ms() / 1000.0, tz=UTC)
 
 
 @dataclass(frozen=True, slots=True)
 class BoundedDeadline:
-    """Persistable deadline that cannot be extended by clock rollback.
+    """An end that nobody can put off by setting the clock back.
 
-    ``expires_at_unix_ms`` preserves restart behavior. ``duration_ms`` and
-    the monotonic anchor cap the remaining lifetime during the originating
-    boot. After reboot, the original duration remains the upper bound even if
-    the wall clock moved backwards while Cortex was stopped.
+    What is left goes by whichever clock says less: the one on the wall, or the one that
+    nobody sets. In another process only the first is left, and it never gives more than the
+    whole time.
     """
 
     expires_at_unix_ms: int
@@ -233,26 +242,3 @@ class BoundedDeadline:
         """Return whether no bounded lifetime remains."""
 
         return self.remaining_ms(clock) == 0
-
-    def to_record(self) -> dict[str, int | str]:
-        """Return a JSON-safe persistence record."""
-
-        return {
-            "expires_at_unix_ms": self.expires_at_unix_ms,
-            "duration_ms": self.duration_ms,
-            "created_at_unix_ms": self.created_at_unix_ms,
-            "created_at_mono_ns": self.created_at_mono_ns,
-            "boot_id": str(self.boot_id),
-        }
-
-    @classmethod
-    def from_record(cls, value: dict[str, object]) -> BoundedDeadline:
-        """Validate and reconstruct a persisted deadline record."""
-
-        return cls(
-            expires_at_unix_ms=int(str(value["expires_at_unix_ms"])),
-            duration_ms=int(str(value["duration_ms"])),
-            created_at_unix_ms=int(str(value["created_at_unix_ms"])),
-            created_at_mono_ns=int(str(value["created_at_mono_ns"])),
-            boot_id=UUID(str(value["boot_id"])),
-        )

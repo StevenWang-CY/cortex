@@ -1,0 +1,230 @@
+"""What the editor and the browser have in front of them.
+
+Whoever looks asks only the program that is in front, and in it only the window. A browser
+or an editor that says by itself what has come to its front is asked less often still: a
+browser only if it has said something new since its last answer. So its extension can sleep
+while somebody reads.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, TypeVar
+from urllib.parse import urlsplit
+
+from pydantic import BaseModel, ValidationError
+
+from cortex.application.clock import Clock
+from cortex.libs.ports.clients import BROWSERS, EDITORS, Client, Clients
+from cortex.libs.schemas.context import BrowserContext, EditorContext, InFront, TaskContext
+from cortex.libs.schemas.leetcode import LeetCodeContext
+from cortex.services.context_engine.known import what_is, who_answers
+
+logger = logging.getLogger(__name__)
+
+PATIENCE = 3.0
+"""Seconds. Somebody else looks again soon."""
+
+Answer = Mapping[str, Any]
+Said = TypeVar("Said", bound=BaseModel)
+
+
+@dataclass(frozen=True, slots=True)
+class Told:
+    """What they have told at one look."""
+
+    context: TaskContext
+    named_by: Mapping[str, str]
+    """Whose words these are, by what they carry out: ``browser``, ``editor``. Only they can
+    find again what they named in there, a tab for example."""
+
+
+class Programs:
+    """The editors and browsers that are connected, and which of them is in front.
+
+    ``in_front`` names the program that has the keyboard, as macOS does.
+    """
+
+    def __init__(self, clients: Clients, in_front: Callable[[], str], clock: Clock) -> None:
+        self._clients = clients
+        self._in_front = in_front
+        self._clock = clock
+        self._fronts: dict[str, InFront] = {}
+        """What each of them has said last by itself. Whoever never does is not in here."""
+        self._answers: dict[str, Answer] = {}
+        """What a browser has answered, until it says that something else is in front."""
+        self._used: dict[str, int] = {}
+
+    def used(self, client: Client) -> int:
+        """When somebody was in this window last, as far as it has said. Unix ms."""
+
+        return self._used.get(client.id, 0)
+
+    # -- what they say by themselves ---------------------------------------
+
+    def hear(self, client: Client, front: InFront) -> None:
+        """Something else has come to the front in there, or it is not in front any more."""
+
+        self._fronts[client.id] = front
+        self._answers.pop(client.id, None)
+        if not front.nothing:
+            self._used[client.id] = self._clock.unix_ms()
+
+    def gone(self, client: Client) -> None:
+        for kept in (self._fronts, self._answers, self._used):
+            kept.pop(client.id, None)
+
+    # -- asking ------------------------------------------------------------
+
+    async def look(self, goal: str = "", *, anew: bool = False) -> Told:
+        """What is in front now. ``anew`` also asks a browser that has said nothing new."""
+
+        if anew:
+            self._answers.clear()
+        program = self._in_front()
+        return await self._ask(self._could_be_in_front(program), program, goal)
+
+    async def everything(self, goal: str = "") -> TaskContext:
+        """What every editor and browser has in front of it, whichever is in front itself."""
+
+        self._answers.clear()
+        there = self._clients.connected(*EDITORS, *BROWSERS)
+        return (await self._ask(there, self._in_front(), goal)).context
+
+    def rest(self) -> None:
+        """Nobody looks any more. Forget what they answered."""
+
+        self._answers.clear()
+
+    def pause(self) -> None:
+        """Nobody hears them for a while. What they have said until now may be wrong by the
+        time they are heard again, so it counts as if they had never said anything."""
+
+        self._answers.clear()
+        self._fronts.clear()
+
+    def _could_be_in_front(self, program: str) -> Sequence[Client]:
+        """The one window of this program that says so. If none does, those that never say
+        anything by themselves. What a private window shows is nobody's business."""
+
+        kinds = who_answers(program)
+        there = self._clients.connected(*kinds) if kinds else ()
+        says_so = [c for c in there if (front := self._fronts.get(c.id)) and not front.nothing]
+        if says_so:
+            return [max(says_so, key=self.used)]
+        return [client for client in there if client.id not in self._fronts]
+
+    async def _ask(self, clients: Sequence[Client], program: str, goal: str) -> Told:
+        answers = await asyncio.gather(*(self._answer_of(client) for client in clients))
+        said = list(zip(clients, answers, strict=True))
+        for client, answer in said:
+            if client.kind in EDITORS and (at := _whole(answer.get("used_at_unix_ms"))):
+                self._used[client.id] = max(at, self.used(client))
+        front = who_answers(program)
+        editor = _best(said, "editor_context", EditorContext, lambda c, _: (self.used(c), 0.0))
+        browser = _best(
+            said, "browser_context", BrowserContext,
+            lambda c, context: (c.kind in front, _nearness(context)),
+        )  # fmt: skip
+        context = TaskContext(
+            active_app=what_is(program),
+            goal=goal,
+            editor_context=editor[1] if editor else None,
+            browser_context=browser[1] if browser else None,
+        )
+        found = {"editor": editor, "browser": browser}
+        return Told(context, {name: best[0] for name, best in found.items() if best})
+
+    async def _answer_of(self, client: Client) -> Answer:
+        if (known := self._answers.get(client.id)) is not None:
+            return known
+        before = self._fronts.get(client.id)
+        answer = await client.ask("CONTEXT_REQUEST", within=PATIENCE)
+        # An editor finds errors while the same file stays in front, so it has to be asked.
+        told = client.kind in BROWSERS and before is not None
+        if told and answer and self._fronts.get(client.id) is before:
+            self._answers[client.id] = answer
+        return answer
+
+
+def _best(
+    answers: Sequence[tuple[Client, Answer]],
+    name: str,
+    form: type[Said],
+    rank: Callable[[Client, Said], tuple[int, float]],
+) -> tuple[str, Said] | None:
+    """Whoever comes first by ``rank`` among those that answered in the right form."""
+
+    good: list[tuple[Client, Said]] = []
+    for client, said in answers:
+        if not said.get(name):
+            continue
+        try:
+            good.append((client, form.model_validate(said[name])))
+        except ValidationError as error:
+            logger.warning(
+                "%s described itself in a form nobody knows (%d mistakes)",
+                client.kind, error.error_count(),
+            )  # fmt: skip
+    if not good:
+        return None
+    client, best = max(good, key=lambda one: rank(*one))
+    return client.id, best
+
+
+def _nearness(said: BrowserContext) -> float:
+    """Of several browsers the one with the tab that was used last."""
+
+    ages = [tab.last_activated_ago_seconds for tab in said.all_tabs if tab.is_active]
+    known = [age for age in ages if age is not None]
+    return -min(known) if known else float("-inf")
+
+
+def _whole(value: object) -> int:
+    return value if isinstance(value, int) and value >= 0 else 0
+
+
+class Attempts:
+    """The LeetCode problem somebody is at.
+
+    Its page reports by itself, at least every ten seconds while it can be seen.
+    """
+
+    FRESH = 60.0
+    """Seconds after which nobody can say that they are still at it."""
+    SITES = ("leetcode.com", "leetcode.cn")
+
+    def __init__(self, clock: Clock) -> None:
+        self._clock = clock
+        self._heard: tuple[float, LeetCodeContext] | None = None
+
+    def hear(self, said: object) -> None:
+        try:
+            self._heard = self._now(), LeetCodeContext.model_validate(said)
+        except ValidationError as error:
+            logger.warning(
+                "A LeetCode page described itself in a form nobody knows (%d mistakes)",
+                error.error_count(),
+            )
+
+    def forget(self) -> None:
+        self._heard = None
+
+    def at(self, context: TaskContext) -> LeetCodeContext | None:
+        """The attempt, if it was reported within the last minute and its page is in front."""
+
+        browser = context.browser_context if context.active_app == "chrome" else None
+        if self._heard is None or browser is None:
+            return None
+        heard, attempt = self._heard
+        fresh = self._now() - heard <= self.FRESH
+        return attempt if fresh and urlsplit(browser.active_tab_url).hostname in self.SITES else None
+
+    def _now(self) -> float:
+        return self._clock.continuous_ns() / 1_000_000_000
+
+
+__all__ = ["Attempts", "Programs", "Told"]

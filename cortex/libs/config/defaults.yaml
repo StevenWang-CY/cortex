@@ -1,268 +1,81 @@
-# Cortex Default Configuration
-# These values can be overridden by environment variables or .env file
+# What holds if nobody has set anything else: the environment, an .env file and what
+# somebody has chosen in a window go before it. What each of these means is told in
+# cortex/docs/configuration-reference.md, and every value here is the same as there.
 
 llm:
-  # Anthropic SDK transport. AWS Bedrock (Mantle Messages endpoint, bearer
-  # token from Keychain) is the production path; AsyncAnthropic (direct) and
-  # AsyncAnthropicVertex are escape hatches selected by config.llm.provider.
-  provider: bedrock
-  # Safe by default: local deterministic planning, with no model network call.
-  # External planning additionally requires the current disclosure revision
-  # and a one-time, user-confirmed payload preview for every request.
+  # Through whom Claude is asked: direct is Anthropic itself, the others are bedrock and vertex.
+  provider: direct
+  # Nothing is sent anywhere unless somebody switches it on, and then every request is
+  # shown first and confirmed once.
   privacy:
     planner_mode: no_llm
     external_context_enabled: false
     consent_revision: ""
     required_consent_revision: context-disclosure-v1
-    preview_ttl_seconds: 60
-    max_pending_previews: 16
+    preview_ttl_seconds: 600
     provider_retention_mode: unverified
   bedrock:
     aws_region: us-east-2
-    keychain_service: cortex.bedrock
-    keychain_account: bearer_token
+  google_region: global
+  google_project: ""
   use_keychain: true
-  model_default: claude-sonnet-5
-  model_fast: claude-haiku-4-5
-  model_deep: claude-opus-5
-  # Structured-output plans (per-tab triage for up to 30 tabs + error
-  # analysis) need headroom; Opus 5 / Sonnet 5 also spend part of this
-  # budget on adaptive thinking. Sampling params are never sent.
-  max_tokens: 8192
-  # output_config.effort for models that accept it (omitted for Haiku 4.5).
-  effort: medium
-  timeout_seconds: 30.0
-  cache_ttl_seconds: 60
-  fallback_mode: rule_based
-  max_concurrent_requests: 3
-  circuit_failure_threshold: 5
-  circuit_window_seconds: 60.0
-  circuit_open_seconds: 30.0
-
-capture:
-  device_id: null
-  fps: 30
-  width: 640
-  height: 480
-  min_brightness: 50
-  max_jitter_px: 5.0
-  max_motion_face_widths_per_second: 0.75
-  face_lost_tolerance_frames: 5
-  face_lost_tolerance_seconds: null
-  observation_buffer_seconds: 30.0
-  observation_buffer_max_items: 3600
-
-state:
-  # Hysteresis thresholds
-  entry_threshold: 0.85
-  exit_threshold: 0.70
-  estimate_entry_threshold: 0.40
-  estimate_exit_threshold: 0.25
-  # Set to safety_null for an operational fail-closed rollback.
-  inference_mode: deterministic
-  # Share of a support score that qualified camera physiology (heart rate,
-  # pulse-rate variability, breathing, blinking) may move when fully observed.
-  # 0 makes the rules behaviour-only.
-  physiology_weight: 0.35
-
-  # Dwell times (seconds before state transition)
-  hyper_dwell_seconds: 30
-  hypo_dwell_seconds: 60
-  flow_dwell_seconds: 120
-
-  # Exponential moving average alpha for smoothing
-  ema_alpha: 0.3
-
-  # Overwhelm score weights (should sum to 1.0)
+  model_default: claude-sonnet-5-6
+  daily_cost_budget_usd: 1.5
 
 intervention:
-  # Safety boundary: proposals are presentation-only until an exact
-  # authorization transaction is available. Existing configs missing this
-  # key inherit the same least-authority default from InterventionConfig.
-  execution_mode: suggest_only
+  # What a press may do. suggest_only only shows it.
+  execution_mode: authorized
+  # So long somebody can take it back.
+  undo_minutes: 5
 
-  # Confidence thresholds for intervention levels
-  overlay_threshold: 0.70
+  # How often Cortex may suggest something, and how far apart.
+  cooldown_seconds: 600
+  max_interventions_per_hour: 2
 
-  # Workspace complexity threshold to trigger
-  complexity_threshold: 0.6
-
-  # Cooldown and dismissal behavior
-  cooldown_seconds: 60
-  quiet_mode_minutes: 30
-  max_dismissals: 3
-  dismissal_window_minutes: 5
-  timeout_minutes: 5
-
-  # Adaptive threshold adjustment on dismissal
-  dismissal_threshold_bump: 0.05
-  dismissal_decay_hours: 1
-  receptivity_enforced: true
-  receptivity_typing_burst_seconds: 10.0
-  receptivity_block_fullscreen: true
-  receptivity_block_if_mic_active: true
-  receptivity_work_hours_start: 7
-  receptivity_work_hours_end: 22
-  adaptive_threshold_enabled: true
-  adaptive_threshold_min: 0.60
-  adaptive_threshold_max: 0.95
-  dismissal_model_enabled: true
-  dismissal_model_threshold: 0.6
-
-  # Opt-in, preference-based reminder. Active time pauses while input is idle;
-  # camera, pulse, HRV, and support labels are never inputs to this policy.
+  # A break after so many minutes of work, for those who want to be told. It waits for neither.
   enable_focus_break_reminders: false
   focus_break_interval_minutes: 50
-  focus_break_duration_seconds: 300
-  focus_break_inactivity_pause_seconds: 60.0
-
-  # Body-aware break suggestion: offered when sustained physiological strain
-  # (heart rate up, variability down, breathing fast, each against your own
-  # reference) has accumulated past the threshold. Needs the camera.
-  enable_strain_break_suggestions: true
-  strain_break_threshold_seconds: 600.0
-  strain_recovery_half_life_seconds: 600.0
-  strain_break_duration_seconds: 180
-  guided_break_audio_mute_after_mic_seconds: 300.0
-
-  # P0 §3.10 — Auto-armed distraction blocking on sustained HYPER.
-  # Defaults OFF (principle of least surprise; users opt in from Settings).
-  enable_auto_distraction_block: false
-
-  # P0 §3.12 — OS-level notification fallback (macOS UNUserNotification +
-  # Chrome action badge + VS Code status-bar pulse).
-  enable_os_notifications: true
-
-handover:
-  late_hour: 23
 
 api:
   host: "127.0.0.1"
   port: 9472
   ws_port: 9473
-
-telemetry:
-  mouse_sample_hz: 60
-  window_seconds: 15
-
-signal:
-  rppg:
-    window_seconds: 10
-    long_window_seconds: 20
-    stride_seconds: 1
-    backend: pos
-    backend_expected_sha256: null
-    dynamic_backend_selection: false
-    bandpass_low: 0.7
-    bandpass_high: 3.5
-    bandpass_order: 4
-    nsqi_threshold: 0.293
-    min_cardiac_snr_db: 0.0
-    skin_region: face
-    max_head_jitter_deg: 7.5
-    min_valid_coverage: 0.80
-    max_interpolation_gap_ms: 250.0
-    max_motion_rejected_fraction: 0.10
-    hrv_min_window_seconds: 60
-    hrv_min_valid_ibi: 40
-    experimental_hrv_enabled: true
-    respiration_window_seconds: 45
-    respiration_low_hz: 0.08
-    respiration_high_hz: 0.50
-    respiration_min_channel_quality: 0.35
-    respiration_max_channel_disagreement_bpm: 3.0
-    experimental_respiration_enabled: true
-    # Sampling-rate correctness (B1): derive fps from real frame
-    # timestamps instead of trusting the configured rate.
-    fps_clamp_min: 10.0
-    fps_clamp_max: 60.0
-    # Temporal stabilizer (B2): Schmitt-trigger + last-valid hold + BPM
-    # smoothing to stop the "Reading your pulse…" flicker.
-    stabilize: true
-    lock_enter_windows: 1
-    lock_grace_seconds: 4.0
-    snr_release_db: 0.0
-    sqi_release: 0.20
-    bpm_smoothing_seconds: 6.0
-    bpm_max_slew_bpm_per_s: 12.0
-
-  blink:
-    ear_threshold: 0.21
-    ear_recovery: 0.25
-    min_closed_ms: 80.0
-    max_closed_ms: 1000.0
-    min_valid_exposure_seconds: 15.0
-    history_window_seconds: 60.0
-    max_valid_gap_ms: 250.0
-
-  posture:
-    head_neck_flexion_threshold_deg: 20.0
-    head_neck_sustain_seconds: 30.0
-    face_scale_change_tolerance: 0.25
-    max_valid_gap_ms: 250.0
-
-# MediaPipe FaceMesh landmark indices for ROI extraction
-landmarks:
-  forehead: [10, 67, 69, 104, 108, 151, 299, 337, 338]
-  left_cheek: [50, 101, 116, 117, 118, 119, 120, 121]
-  right_cheek: [280, 330, 345, 346, 347, 348, 349, 350]
-  left_eye: [33, 160, 158, 133, 153, 144]
-  right_eye: [362, 385, 387, 263, 373, 380]
+  expose_api_docs: false
 
 storage:
-  path: ./storage
   sqlite_filename: cortex.sqlite3
   sqlite_busy_timeout_ms: 5000
   backup_retention_count: 3
-  analytics_queue_capacity: 256
   session_retention_days: 180
-  feature_retention_days: 7
   error_retention_days: 90
-
-debug:
-  enabled: false
-  capture: false
-  rppg: false
-  state: false
-  llm: false
+  max_total_size_mb: 500
 
 logging:
   level: INFO
-  format: json
-  include_timestamp: true
+  format: text
 
 eval:
   policy: deterministic
-  decision_interval_seconds: 60
-  production:
-    preferred_low_friction_arm: null
   outcome:
     reward_window_seconds: 300
-    reward_version: helpfulness-v2
-    collector_interval_seconds: 5.0
   research:
     enabled: false
     study_id: ""
     study_epoch: ""
     consent_version: ""
     seed_hex: ""
-    action_catalog: [no_action, suggest_only]
-    minimum_probability: 0.1
     bootstrap_samples: 1000
     analysis_seed: 0
     eligibility_rule: >-
-      Eligible when the reviewed deterministic trigger gate passes and both MRT arms
-      remain safe and feasible.
+      Eligible when a rule has noticed something that has a step and was not shown
+      within the last four hours.
     availability_rule: >-
-      Available when the receptivity gate passes, no repeated-dismissal suppression
-      is active, and no other safety exclusion applies.
+      Available when suggestions are switched on, somebody is present, nothing else is
+      offered, and nothing speaks against it: no pause, quiet hours, steady work,
+      hands at work, call or slides, and neither limit is reached.
     missing_outcome_rule: >-
       Retain the decision point, mark the proximal outcome censored, and exclude it
       from the complete-case primary analysis.
     contamination_rule: >-
       Retain the decision point, record every overlapping delivery, and exclude a
       contaminated proximal window from the primary analysis.
-    online_learning: false
-  policy_diagnostics:
-    enabled: true
-    nightly_hour_local: 2

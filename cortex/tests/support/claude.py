@@ -1,0 +1,328 @@
+"""Whoever Claude is asked through, played by a small server on this Mac.
+
+It speaks HTTP as they do, so that the SDK that is asked is the real one. It writes down whatever
+arrives, and answers what a test has laid out, one reply after the other. Nothing in here can
+reach anybody else, and nothing asks the Keychain.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field, replace
+from types import MappingProxyType
+from typing import Any
+
+import pytest
+
+from cortex.application.clock import FakeClock
+from cortex.libs.config.settings import LLMConfig, LLMPrivacyConfig
+from cortex.libs.llm import providers
+from cortex.libs.llm.keys import Keys
+from cortex.libs.ports.spending import MICROS
+from cortex.libs.schemas.context import (
+    BrowserContext,
+    Diagnostic,
+    EditorContext,
+    TabInfo,
+    TaskContext,
+)
+from cortex.libs.schemas.intervention import InterventionPlan
+from cortex.libs.schemas.privacy import ContextSourceSelection
+from cortex.libs.utils import secrets
+from cortex.services.keeping.spending import OneMac
+from cortex.services.llm_engine.anthropic_planner import AnthropicPlanner
+from cortex.services.llm_engine.cleaning import clean
+from cortex.services.llm_engine.client import PlannerError
+from cortex.services.llm_engine.facts import Facts, Outbound
+from cortex.tests.support.shelf import Shelf
+
+KEY = "sk-ant-api03-" + "Ab3dEf6h" * 11
+"""It looks like one, and opens nothing."""
+EVERYTHING = ContextSourceSelection(**dict.fromkeys(ContextSourceSelection.model_fields, True))
+AGREED = LLMPrivacyConfig(
+    planner_mode="external_redacted", external_context_enabled=True,
+    consent_revision="context-disclosure-v1",
+)  # fmt: skip
+
+FACTS = Facts(
+    "The same error for eight minutes.",
+    "parser.py, line 88: 'str' object is not callable",
+    ("It appeared eight minutes ago, while you were working on parser.py.",),
+)
+WORK = TaskContext(
+    active_app="vscode",
+    goal="finish the parser",
+    editor_context=EditorContext(
+        file_path="/Users/somebody/shop/parser.py",
+        visible_range=(70, 110),
+        symbol_at_cursor="parse_row",
+        diagnostics=[
+            Diagnostic(severity="error", message="'str' object is not callable", line=88)
+        ],
+        visible_code="str = row[0]\nreturn str(row[1])",
+    ),
+    browser_context=BrowserContext(
+        active_tab_title="Rain",
+        active_tab_url="https://www.youtube.com",
+        all_tabs=[
+            TabInfo(tab_id=4, page="a" * 16, title="Rain", url="https://www.youtube.com", is_active=True),
+            TabInfo(tab_id=9, page="b" * 16, title="str.split", url="https://docs.python.org"),
+        ],
+    ),
+)  # fmt: skip
+
+
+def outbound(context: TaskContext = WORK, note: str = "", facts: Facts | None = FACTS) -> Outbound:
+    return clean(context, EVERYTHING, facts=facts, note=note).outbound
+
+
+# -- what comes back --------------------------------------------------------
+
+STEP: dict[str, Any] = {
+    "kind": "open_page",
+    "address": "https://docs.python.org/3/library/functions.html",
+    "name": "Built-in Functions",
+    "search": None,
+    "tab": None,
+    "line": None,
+}
+ANSWER: dict[str, Any] = {
+    "headline": "A name hides the function str.",
+    "step": STEP,
+    "summary": "Another name for the variable in line 80 brings the function back.",
+}
+SPENT = {"input_tokens": 1_200, "output_tokens": 180}
+
+
+def text(answer: Any = ANSWER) -> dict[str, Any]:
+    return {"type": "text", "text": answer if isinstance(answer, str) else json.dumps(answer)}
+
+
+def message(*content: dict[str, Any], stopped: str = "end_turn", **changes: Any) -> dict[str, Any]:
+    """A whole answer, as Anthropic writes it."""
+
+    return {
+        "id": "msg_1", "type": "message", "role": "assistant", "model": "claude",
+        "content": list(content) or [text()], "stop_reason": stopped, "stop_sequence": None,
+        "usage": dict(SPENT), **changes,
+    }  # fmt: skip
+
+
+def refused(kind: str, words: str = "no", **details: Any) -> dict[str, Any]:
+    """An error, as Anthropic writes it."""
+
+    error = {"type": kind, "message": words, **({"details": details} if details else {})}
+    return {"type": "error", "error": error, "request_id": "req_1"}
+
+
+@dataclass
+class Reply:
+    body: Any = field(default_factory=message)
+    status: int = 200
+    headers: Mapping[str, str] = field(default_factory=dict)
+    after: float = 0.0
+    """Seconds until it comes."""
+    cut: bool = False
+    """The connection ends in the middle of it."""
+    kind: str = "application/json"
+
+
+NEVER = Reply(after=float("inf"))
+
+
+@dataclass(frozen=True)
+class Arrived:
+    method: str
+    path: str
+    headers: dict[str, str]
+    body: Any
+
+
+class Server:
+    """``replies`` in the order in which they are given. ``seen`` is what has arrived."""
+
+    def __init__(self, *replies: Reply) -> None:
+        self.replies = list(replies)
+        self.seen: list[Arrived] = []
+        self.left = 0
+        """Connections that the other side has closed."""
+        self.port = 0
+        self._server: asyncio.Server | None = None
+        self._talking: set[asyncio.Task[Any]] = set()
+
+    async def __aenter__(self) -> Server:
+        self._server = await asyncio.start_server(self._talk, "127.0.0.1", 0)
+        self.port = self._server.sockets[0].getsockname()[1]
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        assert self._server is not None
+        self._server.close()
+        for task in list(self._talking):
+            task.cancel()
+        await asyncio.gather(*self._talking, return_exceptions=True)
+
+    @property
+    def address(self) -> str:
+        return f"http://127.0.0.1:{self.port}"
+
+    async def is_left(self, times: int = 1) -> None:
+        """Wait until so many connections were closed by the other side. This side hears of it a
+        moment later."""
+
+        async with asyncio.timeout(5):
+            while self.left < times:
+                await asyncio.sleep(0.005)
+
+    async def _talk(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        task = asyncio.current_task()
+        assert task is not None
+        self._talking.add(task)
+        try:
+            while head := await reader.readuntil(b"\r\n\r\n"):
+                arrived = await self._read(head.decode("latin-1"), reader)
+                self.seen.append(arrived)
+                reply = self.replies.pop(0) if self.replies else Reply(refused("api_error"), 500)
+                if not await self._waited(reply.after, reader):
+                    return
+                writer.write(_written(reply))
+                await writer.drain()
+                if reply.cut:
+                    return
+        except (asyncio.IncompleteReadError, ConnectionError):
+            self.left += 1
+        finally:
+            writer.close()
+            self._talking.discard(task)
+
+    async def _waited(self, seconds: float, reader: asyncio.StreamReader) -> bool:
+        """``False`` if the other side has gone meanwhile."""
+
+        if seconds == 0:
+            return True
+        gone = asyncio.ensure_future(reader.read(1))
+        done, _ = await asyncio.wait({gone}, timeout=None if seconds == float("inf") else seconds)
+        if done:
+            self.left += 1
+            return False
+        gone.cancel()
+        await asyncio.gather(gone, return_exceptions=True)
+        return True
+
+    async def _read(self, head: str, reader: asyncio.StreamReader) -> Arrived:
+        first, *lines = head.split("\r\n")
+        method, path, _ = first.split(" ")
+        headers = {
+            name.lower(): value.strip()
+            for name, _, value in (line.partition(":") for line in lines if line)
+        }
+        body = await reader.readexactly(int(headers.get("content-length", 0)))
+        is_json = headers.get("content-type", "").startswith("application/json")
+        return Arrived(method, path, headers, json.loads(body) if body and is_json else body)
+
+
+def _written(reply: Reply) -> bytes:
+    body = reply.body if isinstance(reply.body, bytes) else (
+        reply.body if isinstance(reply.body, str) else json.dumps(reply.body)
+    ).encode()  # fmt: skip
+    headers = {
+        "content-type": reply.kind, "content-length": str(len(body)), "connection": "keep-alive",
+        **reply.headers,
+    }  # fmt: skip
+    lines = [
+        f"HTTP/1.1 {reply.status} So",
+        *(f"{name}: {value}" for name, value in headers.items()),
+    ]
+    return (
+        "\r\n".join(lines).encode() + b"\r\n\r\n" + (body[: len(body) // 2] if reply.cut else body)
+    )
+
+
+# -- somebody who asks ------------------------------------------------------
+
+
+class NoKeychain:
+    """A Keychain that a test has filled. ``silent``: it does not answer."""
+
+    def __init__(self, patch: pytest.MonkeyPatch) -> None:
+        self.kept: dict[tuple[str, str], str] = {}
+        self.silent = False
+        self.asked = 0
+        patch.setattr(secrets, "read", self.read)
+
+    def read(self, service: str, account: str, *, within: float = 0.0) -> str | None:
+        self.asked += 1
+        if self.silent:
+            raise secrets.KeychainSilent("a test wants it to be")
+        return self.kept.get((service, account))
+
+    def keep(self, provider: str, key: str) -> None:
+        place = providers.PROVIDERS[provider].opens  # type: ignore[index]
+        assert isinstance(place, Keys)
+        self.kept[place.service, place.account] = key
+
+
+def stand_in(patch: pytest.MonkeyPatch, address: str) -> None:
+    """Whoever is asked from now on, it is ``address``."""
+
+    patch.setenv("NO_PROXY", "127.0.0.1")
+    table = {
+        name: replace(
+            row,
+            places=tuple(
+                replace(place, address=address + ("/v1" if name == "vertex" else ""))
+                for place in row.places
+            ),
+        )
+        for name, row in providers.PROVIDERS.items()
+    }
+    patch.setattr(providers, "PROVIDERS", MappingProxyType(table))
+
+
+class Desk:
+    """A planner with a key, a server in the place of the provider, and some dollars."""
+
+    def __init__(
+        self, patch: pytest.MonkeyPatch, server: Server, *, dollars: float | None = 20.0,
+        **config: Any,
+    ) -> None:  # fmt: skip
+        stand_in(patch, server.address)
+        self.server = server
+        self.keychain = NoKeychain(patch)
+        self.clock = FakeClock(wall_unix_ms=1_900_000_000_000, mono_ns=10**12)
+        self.money = OneMac(Shelf(), self.clock)
+        self.allow(dollars)
+        self.config = LLMConfig(**{"privacy": AGREED, **config})
+        if self.config.provider != "vertex":
+            self.keychain.keep(self.config.provider, KEY)
+        self.planner = AnthropicPlanner(self.config, spending=self.money)
+
+    def allow(self, dollars: float | None) -> None:
+        micros = None if dollars is None else round(dollars * MICROS)
+        self.money.set_limits(an_hour=1, micros=micros)
+
+    async def asks(self, within: float = 8.0, what: Outbound | None = None) -> InterventionPlan:
+        return await self.planner.write_plan(what or outbound(), within=within)
+
+    async def fails(self, within: float = 8.0, what: Outbound | None = None) -> PlannerError:
+        with pytest.raises(PlannerError) as error:
+            await self.asks(within, what)
+        return error.value
+
+    @property
+    def spent(self) -> int:
+        """In millionths of a dollar."""
+
+        return self.money.spent().micros
+
+    async def settled(self) -> None:
+        """Nothing is on its way any more."""
+
+        async with asyncio.timeout(5):
+            while self.planner._on_the_way:
+                await asyncio.sleep(0.005)
+
+
+Sit = Callable[..., Awaitable[Desk]]

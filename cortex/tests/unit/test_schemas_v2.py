@@ -2,95 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-
 import pytest
 
-from cortex.libs.schemas.features import FeatureVector
 from cortex.libs.schemas.intervention import (
-    DismissalRecord,
     ErrorAnalysis,
-    InterventionOutcome,
     InterventionPlan,
     UIPlan,
 )
-from cortex.libs.schemas.state import UserBaselines, UserState
-
-# ---------------------------------------------------------------------------
-# FeatureVector
-# ---------------------------------------------------------------------------
-
-class TestFeatureVector:
-    def test_to_array_14_dimensions(self):
-        """to_array() should return a 14-element list."""
-        fv = FeatureVector(
-            timestamp=1.0,
-            hr=72.0,
-            hrv_rmssd=50.0,
-            hr_delta=1.0,
-            blink_rate=17.0,
-            blink_rate_delta=-1.0,
-            shoulder_drop_ratio=0.3,
-            forward_lean_angle=10.0,
-            mouse_velocity_mean=400.0,
-            mouse_velocity_variance=5000.0,
-            click_frequency=0.5,
-            keystroke_interval_variance=100.0,
-            tab_switch_frequency=2.0,
-            respiration_rate=15.0,
-            thrashing_score=0.2,
-        )
-        arr = fv.to_array()
-        assert len(arr) == 14
-
-    def test_to_array_includes_respiration_rate(self):
-        fv = FeatureVector(timestamp=1.0, respiration_rate=16.0, thrashing_score=0.3)
-        arr = fv.to_array()
-        assert 16.0 in arr
-
-    def test_to_array_includes_thrashing_score(self):
-        fv = FeatureVector(timestamp=1.0, thrashing_score=0.7)
-        arr = fv.to_array()
-        assert 0.7 in arr
-
-    def test_has_respiration_true(self):
-        fv = FeatureVector(timestamp=1.0, respiration_rate=14.0)
-        assert fv.has_respiration is True
-
-    def test_has_respiration_false(self):
-        fv = FeatureVector(timestamp=1.0)
-        assert fv.has_respiration is False
-
-    def test_minimal_construction(self):
-        """FeatureVector should construct with only timestamp."""
-        fv = FeatureVector(timestamp=0.0)
-        arr = fv.to_array()
-        assert len(arr) == 14
-
-
-# ---------------------------------------------------------------------------
-# UserState and UserBaselines
-# ---------------------------------------------------------------------------
-
-class TestStateSchemas:
-    def test_all_states(self):
-        """UserState includes an explicit fail-closed UNKNOWN state.
-
-        HYPO_APNEA remains removed as dead enum drift; UNKNOWN represents
-        warm-up or insufficient evidence and is never an inferred condition.
-        """
-        expected = {"UNKNOWN", "FLOW", "HYPO", "HYPER", "RECOVERY"}
-        actual = {s.value for s in UserState}
-        assert expected == actual
-
-    def test_resp_baseline_default(self):
-        baselines = UserBaselines()
-        assert baselines.resp_baseline == 15.0
-
-    def test_baselines_not_calibrated_by_default(self):
-        baselines = UserBaselines()
-        assert baselines.is_calibrated is False
-
 
 # ---------------------------------------------------------------------------
 # InterventionPlan — causal_explanation and consent_level
@@ -153,39 +71,6 @@ class TestInterventionPlan:
 
 
 # ---------------------------------------------------------------------------
-# DismissalRecord — Finding-11: tz-aware/naive age_seconds
-# ---------------------------------------------------------------------------
-
-
-class TestDismissalRecordAge:
-    def test_age_seconds_with_aware_timestamp_does_not_raise(self):
-        """Finding-11: a tz-aware timestamp (the shape the structured
-        logging layer emits) previously raised TypeError when subtracting
-        from a naive datetime.now()."""
-        from datetime import UTC
-
-        rec = DismissalRecord(
-            intervention_id="int_1",
-            timestamp=datetime.now(UTC),
-            state_at_dismissal="HYPER",
-            confidence_at_dismissal=0.9,
-        )
-        age = rec.age_seconds  # must not raise
-        assert age >= 0.0
-        assert age < 5.0  # just created
-
-    def test_age_seconds_with_naive_timestamp(self):
-        rec = DismissalRecord(
-            intervention_id="int_2",
-            timestamp=datetime.now(),
-            state_at_dismissal="HYPER",
-            confidence_at_dismissal=0.9,
-        )
-        assert rec.age_seconds >= 0.0
-        assert rec.age_seconds < 5.0
-
-
-# ---------------------------------------------------------------------------
 # ErrorAnalysis extended fields
 # ---------------------------------------------------------------------------
 
@@ -223,45 +108,3 @@ class TestErrorAnalysis:
         assert ea.symbol_location == ""
         assert ea.root_cause_category == "other"
         assert ea.minimal_edit == ""
-
-
-# ---------------------------------------------------------------------------
-# InterventionOutcome — helpfulness_score and user_rating
-# ---------------------------------------------------------------------------
-
-class TestInterventionOutcome:
-    def test_helpfulness_score_field(self):
-        outcome = InterventionOutcome(
-            intervention_id="int_001",
-            started_at=datetime.now(),
-            user_action="engaged",
-            helpfulness_score=0.75,
-        )
-        assert outcome.helpfulness_score == 0.75
-
-    def test_user_rating_field(self):
-        outcome = InterventionOutcome(
-            intervention_id="int_002",
-            started_at=datetime.now(),
-            user_action="dismissed",
-            user_rating="thumbs_down",
-        )
-        assert outcome.user_rating == "thumbs_down"
-
-    def test_user_rating_none_by_default(self):
-        outcome = InterventionOutcome(
-            intervention_id="int_003",
-            started_at=datetime.now(),
-            user_action="engaged",
-        )
-        assert outcome.user_rating is None
-        assert outcome.helpfulness_score is None
-
-    def test_helpfulness_score_bounds(self):
-        outcome = InterventionOutcome(
-            intervention_id="int_004",
-            started_at=datetime.now(),
-            user_action="engaged",
-            helpfulness_score=-1.0,
-        )
-        assert outcome.helpfulness_score == -1.0

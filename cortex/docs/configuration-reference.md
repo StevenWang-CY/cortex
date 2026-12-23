@@ -4,214 +4,55 @@
 
 `CortexConfig` is the runtime source of truth. YAML uses dotted paths below; environment overrides use the corresponding `CORTEX_…` name and double underscores. Secrets are deliberately not fields on `CortexConfig`.
 
-This reference contains **204 runtime settings**.
+This reference contains **45 runtime settings**.
 
 | YAML path | Environment variable | Type | Default | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
-| `llm.provider` | `CORTEX_LLM__PROVIDER` | `Literal[bedrock, vertex, direct]` | `"bedrock"` | — | — |
-| `llm.bedrock.aws_region` | `CORTEX_LLM__BEDROCK__AWS_REGION` | `str` | `"us-east-2"` | — | — |
-| `llm.bedrock.keychain_service` | `CORTEX_LLM__BEDROCK__KEYCHAIN_SERVICE` | `str` | `"cortex.bedrock"` | — | — |
-| `llm.bedrock.keychain_account` | `CORTEX_LLM__BEDROCK__KEYCHAIN_ACCOUNT` | `str` | `"bearer_token"` | — | — |
-| `llm.privacy.planner_mode` | `CORTEX_LLM__PRIVACY__PLANNER_MODE` | `Literal[no_llm, no_content, external_redacted]` | `"no_llm"` | — | — |
+| `llm.provider` | `CORTEX_LLM__PROVIDER` | `Literal[direct, bedrock, vertex]` | `"direct"` | — | Through whom Claude is asked: Anthropic itself (direct), Amazon Bedrock or Google Vertex AI |
+| `llm.bedrock.aws_region` | `CORTEX_LLM__BEDROCK__AWS_REGION` | `str` | `"us-east-2"` | pattern ^[a-z]{2}(-[a-z]+)+-[0-9]$ | The region that is asked. If it is in the United States, a request is worked on there. From any other, Amazon works on it wherever there is room, all over the world |
+| `llm.google_region` | `CORTEX_LLM__GOOGLE_REGION` | `Literal[global, us, eu]` | `"global"` | — | Where Google works on a request: wherever there is room, in the United States or in the European Union |
+| `llm.google_project` | `CORTEX_LLM__GOOGLE_PROJECT` | `str` | `""` | pattern ^[a-z0-9:.-]*$ | Which project pays at Google. Empty: the one that the sign-in on this Mac names |
+| `llm.privacy.planner_mode` | `CORTEX_LLM__PRIVACY__PLANNER_MODE` | `Literal[no_llm, external_redacted]` | `"no_llm"` | — | — |
 | `llm.privacy.external_context_enabled` | `CORTEX_LLM__PRIVACY__EXTERNAL_CONTEXT_ENABLED` | `bool` | `false` | — | — |
 | `llm.privacy.consent_revision` | `CORTEX_LLM__PRIVACY__CONSENT_REVISION` | `str` | `""` | length ≤ 64 | — |
 | `llm.privacy.required_consent_revision` | `CORTEX_LLM__PRIVACY__REQUIRED_CONSENT_REVISION` | `Literal[context-disclosure-v1]` | `"context-disclosure-v1"` | — | — |
-| `llm.privacy.preview_ttl_seconds` | `CORTEX_LLM__PRIVACY__PREVIEW_TTL_SECONDS` | `int` | `60` | ≥ 15; ≤ 60 | — |
-| `llm.privacy.max_pending_previews` | `CORTEX_LLM__PRIVACY__MAX_PENDING_PREVIEWS` | `int` | `16` | ≥ 1; ≤ 64 | — |
-| `llm.privacy.provider_retention_mode` | `CORTEX_LLM__PRIVACY__PROVIDER_RETENTION_MODE` | `Literal[unverified, provider_default, zero_data_retention_contract]` | `"unverified"` | — | — |
-| `llm.use_keychain` | `CORTEX_LLM__USE_KEYCHAIN` | `bool` | `true` | — | — |
-| `llm.model_default` | `CORTEX_LLM__MODEL_DEFAULT` | `Literal[claude-opus-5, claude-sonnet-5, claude-haiku-4-5, claude-opus-4-7, claude-sonnet-4-6]` | `"claude-sonnet-5"` | — | — |
-| `llm.model_fast` | `CORTEX_LLM__MODEL_FAST` | `Literal[claude-opus-5, claude-sonnet-5, claude-haiku-4-5, claude-opus-4-7, claude-sonnet-4-6]` | `"claude-haiku-4-5"` | — | — |
-| `llm.model_deep` | `CORTEX_LLM__MODEL_DEEP` | `Literal[claude-opus-5, claude-sonnet-5, claude-haiku-4-5, claude-opus-4-7, claude-sonnet-4-6]` | `"claude-opus-5"` | — | — |
-| `llm.max_tokens` | `CORTEX_LLM__MAX_TOKENS` | `int` | `8192` | ≥ 1024 | — |
-| `llm.effort` | `CORTEX_LLM__EFFORT` | `Literal[low, medium, high, xhigh, max]` | `"medium"` | — | — |
-| `llm.timeout_seconds` | `CORTEX_LLM__TIMEOUT_SECONDS` | `float` | `30.0` | — | — |
-| `llm.cache_ttl_seconds` | `CORTEX_LLM__CACHE_TTL_SECONDS` | `int` | `60` | ≥ 0; ≤ 60 | — |
-| `llm.template_tier_overrides` | `CORTEX_LLM__TEMPLATE_TIER_OVERRIDES` | `dict[str, Literal[fast, default, deep]]` | `{}` | — | — |
-| `llm.fallback_mode` | `CORTEX_LLM__FALLBACK_MODE` | `Literal[direct_anthropic, rule_based]` | `"rule_based"` | — | — |
-| `llm.max_concurrent_requests` | `CORTEX_LLM__MAX_CONCURRENT_REQUESTS` | `int` | `3` | — | — |
-| `llm.circuit_failure_threshold` | `CORTEX_LLM__CIRCUIT_FAILURE_THRESHOLD` | `int` | `5` | — | — |
-| `llm.circuit_window_seconds` | `CORTEX_LLM__CIRCUIT_WINDOW_SECONDS` | `float` | `60.0` | — | — |
-| `llm.circuit_open_seconds` | `CORTEX_LLM__CIRCUIT_OPEN_SECONDS` | `float` | `30.0` | — | — |
-| `llm.cost_warn_usd` | `CORTEX_LLM__COST_WARN_USD` | `float` | `5.0` | — | — |
-| `llm.daily_cost_budget_usd` | `CORTEX_LLM__DAILY_COST_BUDGET_USD` | `float` | `20.0` | — | — |
-| `capture.device_id` | `CORTEX_CAPTURE__DEVICE_ID` | `int | NoneType` | `null` | — | — |
-| `capture.fps` | `CORTEX_CAPTURE__FPS` | `int` | `30` | — | — |
-| `capture.width` | `CORTEX_CAPTURE__WIDTH` | `int` | `640` | — | — |
-| `capture.height` | `CORTEX_CAPTURE__HEIGHT` | `int` | `480` | — | — |
-| `capture.min_brightness` | `CORTEX_CAPTURE__MIN_BRIGHTNESS` | `int` | `50` | — | — |
-| `capture.max_jitter_px` | `CORTEX_CAPTURE__MAX_JITTER_PX` | `float` | `5.0` | — | — |
-| `capture.max_motion_face_widths_per_second` | `CORTEX_CAPTURE__MAX_MOTION_FACE_WIDTHS_PER_SECOND` | `float` | `0.75` | > 0.0 | — |
-| `capture.face_lost_tolerance_frames` | `CORTEX_CAPTURE__FACE_LOST_TOLERANCE_FRAMES` | `int` | `5` | — | — |
-| `capture.face_lost_tolerance_seconds` | `CORTEX_CAPTURE__FACE_LOST_TOLERANCE_SECONDS` | `float | NoneType` | `null` | ≥ 0.0 | — |
-| `capture.observation_buffer_seconds` | `CORTEX_CAPTURE__OBSERVATION_BUFFER_SECONDS` | `float` | `30.0` | > 0.0 | — |
-| `capture.observation_buffer_max_items` | `CORTEX_CAPTURE__OBSERVATION_BUFFER_MAX_ITEMS` | `int` | `3600` | ≥ 2 | — |
-| `capture.face_mesh_subsample_n` | `CORTEX_CAPTURE__FACE_MESH_SUBSAMPLE_N` | `int` | `1` | — | — |
-| `state.entry_threshold` | `CORTEX_STATE__ENTRY_THRESHOLD` | `float` | `0.85` | — | — |
-| `state.exit_threshold` | `CORTEX_STATE__EXIT_THRESHOLD` | `float` | `0.7` | — | — |
-| `state.estimate_entry_threshold` | `CORTEX_STATE__ESTIMATE_ENTRY_THRESHOLD` | `float` | `0.4` | ≥ 0.0; ≤ 1.0 | — |
-| `state.estimate_exit_threshold` | `CORTEX_STATE__ESTIMATE_EXIT_THRESHOLD` | `float` | `0.25` | ≥ 0.0; ≤ 1.0 | — |
-| `state.inference_mode` | `CORTEX_STATE__INFERENCE_MODE` | `Literal[deterministic, safety_null]` | `"deterministic"` | — | — |
-| `state.physiology_weight` | `CORTEX_STATE__PHYSIOLOGY_WEIGHT` | `float` | `0.35` | ≥ 0.0; ≤ 0.5 | Share of a support score that camera physiology may move when fully observed; 0 makes the rules behaviour-only. Physiology can lower any eligible score but can raise one only if behaviour alone is already past estimate_entry_threshold, so it cannot establish a state. |
-| `state.hyper_dwell_seconds` | `CORTEX_STATE__HYPER_DWELL_SECONDS` | `int` | `30` | ≥ 0 | — |
-| `state.hypo_dwell_seconds` | `CORTEX_STATE__HYPO_DWELL_SECONDS` | `int` | `60` | ≥ 0 | — |
-| `state.flow_dwell_seconds` | `CORTEX_STATE__FLOW_DWELL_SECONDS` | `int` | `120` | ≥ 0 | — |
-| `state.ema_alpha` | `CORTEX_STATE__EMA_ALPHA` | `float` | `0.3` | > 0.0; ≤ 1.0 | EMA weight per nominal 500 ms; scaled by actual elapsed time |
-| `intervention.execution_mode` | `CORTEX_INTERVENTION__EXECUTION_MODE` | `Literal[suggest_only, authorized, research_autonomous]` | `"suggest_only"` | — | — |
-| `intervention.overlay_threshold` | `CORTEX_INTERVENTION__OVERLAY_THRESHOLD` | `float` | `0.7` | — | — |
-| `intervention.complexity_threshold` | `CORTEX_INTERVENTION__COMPLEXITY_THRESHOLD` | `float` | `0.6` | — | — |
-| `intervention.cooldown_seconds` | `CORTEX_INTERVENTION__COOLDOWN_SECONDS` | `int` | `60` | — | — |
-| `intervention.intervention_dismiss_cooldown_ms` | `CORTEX_INTERVENTION__INTERVENTION_DISMISS_COOLDOWN_MS` | `int` | `1800000` | — | — |
-| `intervention.url_dismiss_cooldown_ms` | `CORTEX_INTERVENTION__URL_DISMISS_COOLDOWN_MS` | `int` | `600000` | — | — |
-| `intervention.quiet_mode_minutes` | `CORTEX_INTERVENTION__QUIET_MODE_MINUTES` | `int` | `30` | — | — |
-| `intervention.max_dismissals` | `CORTEX_INTERVENTION__MAX_DISMISSALS` | `int` | `3` | — | — |
-| `intervention.dismissal_window_minutes` | `CORTEX_INTERVENTION__DISMISSAL_WINDOW_MINUTES` | `int` | `5` | — | — |
-| `intervention.timeout_minutes` | `CORTEX_INTERVENTION__TIMEOUT_MINUTES` | `int` | `5` | — | — |
-| `intervention.dismissal_threshold_bump` | `CORTEX_INTERVENTION__DISMISSAL_THRESHOLD_BUMP` | `float` | `0.05` | — | — |
-| `intervention.dismissal_decay_hours` | `CORTEX_INTERVENTION__DISMISSAL_DECAY_HOURS` | `int` | `1` | — | — |
-| `intervention.receptivity_enforced` | `CORTEX_INTERVENTION__RECEPTIVITY_ENFORCED` | `bool` | `true` | — | — |
-| `intervention.receptivity_typing_burst_seconds` | `CORTEX_INTERVENTION__RECEPTIVITY_TYPING_BURST_SECONDS` | `float` | `10.0` | — | — |
-| `intervention.receptivity_block_fullscreen` | `CORTEX_INTERVENTION__RECEPTIVITY_BLOCK_FULLSCREEN` | `bool` | `true` | — | — |
-| `intervention.receptivity_block_if_mic_active` | `CORTEX_INTERVENTION__RECEPTIVITY_BLOCK_IF_MIC_ACTIVE` | `bool` | `true` | — | — |
-| `intervention.receptivity_work_hours_start` | `CORTEX_INTERVENTION__RECEPTIVITY_WORK_HOURS_START` | `int` | `7` | — | — |
-| `intervention.receptivity_work_hours_end` | `CORTEX_INTERVENTION__RECEPTIVITY_WORK_HOURS_END` | `int` | `22` | — | — |
-| `intervention.adaptive_threshold_enabled` | `CORTEX_INTERVENTION__ADAPTIVE_THRESHOLD_ENABLED` | `bool` | `true` | — | — |
-| `intervention.adaptive_threshold_min` | `CORTEX_INTERVENTION__ADAPTIVE_THRESHOLD_MIN` | `float` | `0.6` | — | — |
-| `intervention.adaptive_threshold_max` | `CORTEX_INTERVENTION__ADAPTIVE_THRESHOLD_MAX` | `float` | `0.95` | — | — |
-| `intervention.dismissal_model_enabled` | `CORTEX_INTERVENTION__DISMISSAL_MODEL_ENABLED` | `bool` | `true` | — | — |
-| `intervention.dismissal_model_threshold` | `CORTEX_INTERVENTION__DISMISSAL_MODEL_THRESHOLD` | `float` | `0.6` | — | — |
-| `intervention.breathing_pattern` | `CORTEX_INTERVENTION__BREATHING_PATTERN` | `tuple[int, int, int]` | `[4, 7, 8]` | — | — |
-| `intervention.max_interventions_per_hour` | `CORTEX_INTERVENTION__MAX_INTERVENTIONS_PER_HOUR` | `int` | `6` | — | — |
-| `intervention.oscillation_window_seconds` | `CORTEX_INTERVENTION__OSCILLATION_WINDOW_SECONDS` | `float` | `600.0` | — | — |
-| `intervention.oscillation_max_flips` | `CORTEX_INTERVENTION__OSCILLATION_MAX_FLIPS` | `int` | `6` | — | — |
-| `intervention.oscillation_dwell_multiplier` | `CORTEX_INTERVENTION__OSCILLATION_DWELL_MULTIPLIER` | `float` | `2.0` | — | — |
-| `intervention.enable_hypo_recovery_interventions` | `CORTEX_INTERVENTION__ENABLE_HYPO_RECOVERY_INTERVENTIONS` | `bool` | `false` | — | — |
-| `intervention.enable_focus_break_reminders` | `CORTEX_INTERVENTION__ENABLE_FOCUS_BREAK_REMINDERS` | `bool` | `false` | — | — |
-| `intervention.focus_break_interval_minutes` | `CORTEX_INTERVENTION__FOCUS_BREAK_INTERVAL_MINUTES` | `int` | `50` | ≥ 15; ≤ 180 | — |
-| `intervention.focus_break_duration_seconds` | `CORTEX_INTERVENTION__FOCUS_BREAK_DURATION_SECONDS` | `int` | `300` | ≥ 60; ≤ 1800 | — |
-| `intervention.focus_break_inactivity_pause_seconds` | `CORTEX_INTERVENTION__FOCUS_BREAK_INACTIVITY_PAUSE_SECONDS` | `float` | `60.0` | ≥ 5.0; ≤ 900.0 | — |
-| `intervention.enable_strain_break_suggestions` | `CORTEX_INTERVENTION__ENABLE_STRAIN_BREAK_SUGGESTIONS` | `bool` | `true` | — | — |
-| `intervention.strain_break_threshold_seconds` | `CORTEX_INTERVENTION__STRAIN_BREAK_THRESHOLD_SECONDS` | `float` | `600.0` | ≥ 120.0; ≤ 7200.0 | — |
-| `intervention.strain_recovery_half_life_seconds` | `CORTEX_INTERVENTION__STRAIN_RECOVERY_HALF_LIFE_SECONDS` | `float` | `600.0` | ≥ 60.0; ≤ 7200.0 | — |
-| `intervention.strain_break_duration_seconds` | `CORTEX_INTERVENTION__STRAIN_BREAK_DURATION_SECONDS` | `int` | `180` | ≥ 60; ≤ 1800 | — |
-| `intervention.guided_break_audio_mute_after_mic_seconds` | `CORTEX_INTERVENTION__GUIDED_BREAK_AUDIO_MUTE_AFTER_MIC_SECONDS` | `float` | `300.0` | — | — |
-| `intervention.enable_auto_distraction_block` | `CORTEX_INTERVENTION__ENABLE_AUTO_DISTRACTION_BLOCK` | `bool` | `false` | — | — |
-| `intervention.auto_distraction_block_confidence` | `CORTEX_INTERVENTION__AUTO_DISTRACTION_BLOCK_CONFIDENCE` | `float` | `0.85` | — | — |
-| `intervention.auto_distraction_block_dwell_seconds` | `CORTEX_INTERVENTION__AUTO_DISTRACTION_BLOCK_DWELL_SECONDS` | `float` | `30.0` | — | — |
-| `intervention.auto_distraction_block_exit_seconds` | `CORTEX_INTERVENTION__AUTO_DISTRACTION_BLOCK_EXIT_SECONDS` | `float` | `300.0` | — | — |
-| `intervention.auto_distraction_block_preset` | `CORTEX_INTERVENTION__AUTO_DISTRACTION_BLOCK_PRESET` | `Literal[developer, student, writer, custom]` | `"developer"` | — | — |
-| `intervention.auto_distraction_block_custom_domains` | `CORTEX_INTERVENTION__AUTO_DISTRACTION_BLOCK_CUSTOM_DOMAINS` | `list[str]` | `[]` | — | — |
-| `intervention.enable_os_notifications` | `CORTEX_INTERVENTION__ENABLE_OS_NOTIFICATIONS` | `bool` | `true` | — | — |
-| `handover.late_hour` | `CORTEX_HANDOVER__LATE_HOUR` | `int` | `23` | — | — |
-| `handover.posture_slump_threshold` | `CORTEX_HANDOVER__POSTURE_SLUMP_THRESHOLD` | `float` | `0.6` | — | — |
-| `handover.hrv_drop_threshold` | `CORTEX_HANDOVER__HRV_DROP_THRESHOLD` | `float` | `0.7` | — | — |
-| `handover.error_rate_threshold` | `CORTEX_HANDOVER__ERROR_RATE_THRESHOLD` | `int` | `3` | — | — |
-| `api.host` | `CORTEX_API__HOST` | `str` | `"127.0.0.1"` | — | — |
-| `api.port` | `CORTEX_API__PORT` | `int` | `9472` | — | — |
-| `api.ws_port` | `CORTEX_API__WS_PORT` | `int` | `9473` | — | — |
-| `api.cors_allow_origins` | `CORTEX_API__CORS_ALLOW_ORIGINS` | `list[str]` | `["http://localhost", "http://127.0.0.1"]` | — | Static CORS allowlist for the HTTP API. The dynamic extension/webview regex is still applied in app.py via ``allow_origin_regex``; this list is the simple-match fallback for browser tabs that aren't extensions. |
-| `api.expose_api_docs` | `CORTEX_API__EXPOSE_API_DOCS` | `bool` | `false` | — | Serve FastAPI's /docs, /redoc and /openapi.json. These are mounted by FastAPI itself, outside the public-liveness and capability-gated routers, so they published the whole local API surface — every mutating route, its parameters and its response shapes — to any local process without a capability token. Off by default; enable only for local development. |
-| `telemetry.mouse_sample_hz` | `CORTEX_TELEMETRY__MOUSE_SAMPLE_HZ` | `int` | `60` | — | — |
-| `telemetry.window_seconds` | `CORTEX_TELEMETRY__WINDOW_SECONDS` | `int` | `15` | — | — |
-| `signal.rppg.window_seconds` | `CORTEX_SIGNAL__RPPG__WINDOW_SECONDS` | `int` | `10` | ≥ 8; ≤ 60 | Shortest pulse analysis window; used until long_window_seconds of observations have accumulated |
-| `signal.rppg.long_window_seconds` | `CORTEX_SIGNAL__RPPG__LONG_WINDOW_SECONDS` | `int` | `20` | ≥ 8; ≤ 40 | Preferred pulse analysis window once enough observations exist. Twice the span halves the spectral noise under the cardiac line: on the 4TU reference videos it took heart-rate MAE from 2.6 to 1.6 BPM at the same publication level |
-| `signal.rppg.stride_seconds` | `CORTEX_SIGNAL__RPPG__STRIDE_SECONDS` | `int` | `1` | ≥ 1 | — |
-| `signal.rppg.backend` | `CORTEX_SIGNAL__RPPG__BACKEND` | `Literal[pos, chrom, green]` | `"pos"` | — | — |
-| `signal.rppg.backend_expected_sha256` | `CORTEX_SIGNAL__RPPG__BACKEND_EXPECTED_SHA256` | `str | NoneType` | `null` | pattern ^[0-9a-f]{64}$ | Optional expected checksum of the packaged backend implementation |
-| `signal.rppg.dynamic_backend_selection` | `CORTEX_SIGNAL__RPPG__DYNAMIC_BACKEND_SELECTION` | `bool` | `false` | — | Requires separate held-out validation before it may be enabled |
-| `signal.rppg.bandpass_low` | `CORTEX_SIGNAL__RPPG__BANDPASS_LOW` | `float` | `0.7` | > 0.0 | — |
-| `signal.rppg.bandpass_high` | `CORTEX_SIGNAL__RPPG__BANDPASS_HIGH` | `float` | `3.5` | > 0.0 | — |
-| `signal.rppg.bandpass_order` | `CORTEX_SIGNAL__RPPG__BANDPASS_ORDER` | `int` | `4` | ≥ 1; ≤ 8 | — |
-| `signal.rppg.nsqi_threshold` | `CORTEX_SIGNAL__RPPG__NSQI_THRESHOLD` | `float` | `0.293` | ≥ 0.0; ≤ 1.0 | Minimum normalized spectral quality index for a window to count as carrying a cardiac signal |
-| `signal.rppg.min_cardiac_snr_db` | `CORTEX_SIGNAL__RPPG__MIN_CARDIAC_SNR_DB` | `float` | `0.0` | — | Minimum harmonic SNR in dB (power at the candidate rate and its second harmonic over the rest of the band) for a window to count as carrying a cardiac signal. Windows between this floor and 3 dB are published only when they continue an established rate |
-| `signal.rppg.skin_region` | `CORTEX_SIGNAL__RPPG__SKIN_REGION` | `Literal[face, patches]` | `"face"` | — | Where the skin colour is sampled: 'face' averages the whole facial skin inside the face outline (eyes, brows and lips removed); 'patches' is the earlier forehead-and-cheeks sample |
-| `signal.rppg.minimum_window_quality` | `CORTEX_SIGNAL__RPPG__MINIMUM_WINDOW_QUALITY` | `float` | `0.3` | ≥ 0.0; ≤ 1.0 | Minimum composite acquisition quality (motion, face coverage and spectrum) for a pulse window to be published |
-| `signal.rppg.max_head_jitter_deg` | `CORTEX_SIGNAL__RPPG__MAX_HEAD_JITTER_DEG` | `float` | `7.5` | > 0.0 | — |
-| `signal.rppg.min_valid_coverage` | `CORTEX_SIGNAL__RPPG__MIN_VALID_COVERAGE` | `float` | `0.8` | ≥ 0.0; ≤ 1.0 | — |
-| `signal.rppg.max_interpolation_gap_ms` | `CORTEX_SIGNAL__RPPG__MAX_INTERPOLATION_GAP_MS` | `float` | `250.0` | > 0.0 | — |
-| `signal.rppg.max_motion_rejected_fraction` | `CORTEX_SIGNAL__RPPG__MAX_MOTION_REJECTED_FRACTION` | `float` | `0.1` | ≥ 0.0; ≤ 1.0 | — |
-| `signal.rppg.hrv_min_window_seconds` | `CORTEX_SIGNAL__RPPG__HRV_MIN_WINDOW_SECONDS` | `int` | `60` | ≥ 30; ≤ 300 | Clean beat coverage required before beat-to-beat variability (RMSSD, pNN50, SD1) is published; dispersion metrics need twice this |
-| `signal.rppg.hrv_min_valid_ibi` | `CORTEX_SIGNAL__RPPG__HRV_MIN_VALID_IBI` | `int` | `40` | ≥ 20 | Accepted beat intervals required before RMSSD is published |
-| `signal.rppg.experimental_hrv_enabled` | `CORTEX_SIGNAL__RPPG__EXPERIMENTAL_HRV_ENABLED` | `bool` | `true` | — | Publish camera pulse-rate variability when its evidence gates pass |
-| `signal.rppg.respiration_window_seconds` | `CORTEX_SIGNAL__RPPG__RESPIRATION_WINDOW_SECONDS` | `int` | `45` | ≥ 30; ≤ 60 | — |
-| `signal.rppg.respiration_low_hz` | `CORTEX_SIGNAL__RPPG__RESPIRATION_LOW_HZ` | `float` | `0.08` | > 0.0 | — |
-| `signal.rppg.respiration_high_hz` | `CORTEX_SIGNAL__RPPG__RESPIRATION_HIGH_HZ` | `float` | `0.5` | > 0.0 | — |
-| `signal.rppg.respiration_min_channel_quality` | `CORTEX_SIGNAL__RPPG__RESPIRATION_MIN_CHANNEL_QUALITY` | `float` | `0.35` | ≥ 0.0; ≤ 1.0 | — |
-| `signal.rppg.respiration_max_channel_disagreement_bpm` | `CORTEX_SIGNAL__RPPG__RESPIRATION_MAX_CHANNEL_DISAGREEMENT_BPM` | `float` | `3.0` | > 0.0 | — |
-| `signal.rppg.experimental_respiration_enabled` | `CORTEX_SIGNAL__RPPG__EXPERIMENTAL_RESPIRATION_ENABLED` | `bool` | `true` | — | Publish the camera breathing-rate estimate when head movement and a pulse-derived channel agree |
-| `signal.rppg.fps_clamp_min` | `CORTEX_SIGNAL__RPPG__FPS_CLAMP_MIN` | `float` | `10.0` | — | — |
-| `signal.rppg.fps_clamp_max` | `CORTEX_SIGNAL__RPPG__FPS_CLAMP_MAX` | `float` | `60.0` | — | — |
-| `signal.rppg.stabilize` | `CORTEX_SIGNAL__RPPG__STABILIZE` | `bool` | `true` | — | — |
-| `signal.rppg.lock_enter_windows` | `CORTEX_SIGNAL__RPPG__LOCK_ENTER_WINDOWS` | `int` | `1` | — | — |
-| `signal.rppg.lock_grace_seconds` | `CORTEX_SIGNAL__RPPG__LOCK_GRACE_SECONDS` | `float` | `4.0` | — | — |
-| `signal.rppg.snr_release_db` | `CORTEX_SIGNAL__RPPG__SNR_RELEASE_DB` | `float` | `0.0` | — | — |
-| `signal.rppg.sqi_release` | `CORTEX_SIGNAL__RPPG__SQI_RELEASE` | `float` | `0.2` | — | — |
-| `signal.rppg.bpm_smoothing_seconds` | `CORTEX_SIGNAL__RPPG__BPM_SMOOTHING_SECONDS` | `float` | `6.0` | — | — |
-| `signal.rppg.bpm_max_slew_bpm_per_s` | `CORTEX_SIGNAL__RPPG__BPM_MAX_SLEW_BPM_PER_S` | `float` | `12.0` | — | — |
-| `signal.blink.ear_threshold` | `CORTEX_SIGNAL__BLINK__EAR_THRESHOLD` | `float` | `0.21` | > 0.0; < 1.0 | — |
-| `signal.blink.ear_recovery` | `CORTEX_SIGNAL__BLINK__EAR_RECOVERY` | `float` | `0.25` | > 0.0; < 1.0 | — |
-| `signal.blink.min_closed_ms` | `CORTEX_SIGNAL__BLINK__MIN_CLOSED_MS` | `float` | `80.0` | > 0.0 | — |
-| `signal.blink.max_closed_ms` | `CORTEX_SIGNAL__BLINK__MAX_CLOSED_MS` | `float` | `1000.0` | > 0.0 | — |
-| `signal.blink.min_valid_exposure_seconds` | `CORTEX_SIGNAL__BLINK__MIN_VALID_EXPOSURE_SECONDS` | `float` | `15.0` | > 0.0 | — |
-| `signal.blink.history_window_seconds` | `CORTEX_SIGNAL__BLINK__HISTORY_WINDOW_SECONDS` | `float` | `60.0` | > 0.0 | — |
-| `signal.blink.max_valid_gap_ms` | `CORTEX_SIGNAL__BLINK__MAX_VALID_GAP_MS` | `float` | `250.0` | > 0.0 | — |
-| `signal.posture.head_neck_flexion_threshold_deg` | `CORTEX_SIGNAL__POSTURE__HEAD_NECK_FLEXION_THRESHOLD_DEG` | `float` | `20.0` | > 0.0; ≤ 60.0 | — |
-| `signal.posture.head_neck_sustain_seconds` | `CORTEX_SIGNAL__POSTURE__HEAD_NECK_SUSTAIN_SECONDS` | `float` | `30.0` | > 0.0 | — |
-| `signal.posture.face_scale_change_tolerance` | `CORTEX_SIGNAL__POSTURE__FACE_SCALE_CHANGE_TOLERANCE` | `float` | `0.25` | > 0.0; ≤ 1.0 | — |
-| `signal.posture.max_valid_gap_ms` | `CORTEX_SIGNAL__POSTURE__MAX_VALID_GAP_MS` | `float` | `250.0` | > 0.0 | — |
-| `landmarks.forehead` | `CORTEX_LANDMARKS__FOREHEAD` | `list[int]` | `[10, 67, 69, 104, 108, 151, 299, 337, 338]` | — | — |
-| `landmarks.left_cheek` | `CORTEX_LANDMARKS__LEFT_CHEEK` | `list[int]` | `[50, 101, 116, 117, 118, 119, 120, 121]` | — | — |
-| `landmarks.right_cheek` | `CORTEX_LANDMARKS__RIGHT_CHEEK` | `list[int]` | `[280, 330, 345, 346, 347, 348, 349, 350]` | — | — |
-| `landmarks.left_eye` | `CORTEX_LANDMARKS__LEFT_EYE` | `list[int]` | `[33, 160, 158, 133, 153, 144]` | — | — |
-| `landmarks.right_eye` | `CORTEX_LANDMARKS__RIGHT_EYE` | `list[int]` | `[362, 385, 387, 263, 373, 380]` | — | — |
-| `storage.path` | `CORTEX_STORAGE__PATH` | `str` | `"./storage"` | — | — |
-| `storage.sqlite_filename` | `CORTEX_STORAGE__SQLITE_FILENAME` | `str` | `"cortex.sqlite3"` | pattern ^[A-Za-z0-9][A-Za-z0-9._-]*\.sqlite3$ | Filename only; the database always remains under storage.path. |
-| `storage.sqlite_busy_timeout_ms` | `CORTEX_STORAGE__SQLITE_BUSY_TIMEOUT_MS` | `int` | `5000` | ≥ 1; ≤ 60000 | — |
-| `storage.backup_retention_count` | `CORTEX_STORAGE__BACKUP_RETENTION_COUNT` | `int` | `3` | ≥ 1; ≤ 20 | — |
-| `storage.analytics_queue_capacity` | `CORTEX_STORAGE__ANALYTICS_QUEUE_CAPACITY` | `int` | `256` | ≥ 16; ≤ 16384 | — |
-| `storage.session_retention_days` | `CORTEX_STORAGE__SESSION_RETENTION_DAYS` | `int` | `180` | ≥ 1; ≤ 3650 | — |
-| `storage.feature_retention_days` | `CORTEX_STORAGE__FEATURE_RETENTION_DAYS` | `int` | `7` | ≥ 1; ≤ 3650 | — |
-| `storage.error_retention_days` | `CORTEX_STORAGE__ERROR_RETENTION_DAYS` | `int` | `90` | ≥ 1; ≤ 3650 | — |
-| `storage.max_total_size_mb` | `CORTEX_STORAGE__MAX_TOTAL_SIZE_MB` | `int` | `500` | — | — |
-| `storage.session_checkpoint_seconds` | `CORTEX_STORAGE__SESSION_CHECKPOINT_SECONDS` | `float` | `90.0` | — | — |
-| `storage.session_checkpoint_min_seconds` | `CORTEX_STORAGE__SESSION_CHECKPOINT_MIN_SECONDS` | `float` | `30.0` | — | — |
-| `debug.enabled` | `CORTEX_DEBUG__ENABLED` | `bool` | `false` | — | — |
-| `debug.capture` | `CORTEX_DEBUG__CAPTURE` | `bool` | `false` | — | — |
-| `debug.rppg` | `CORTEX_DEBUG__RPPG` | `bool` | `false` | — | — |
-| `debug.state` | `CORTEX_DEBUG__STATE` | `bool` | `false` | — | — |
-| `debug.llm` | `CORTEX_DEBUG__LLM` | `bool` | `false` | — | — |
-| `debug.record_full_state_stream` | `CORTEX_DEBUG__RECORD_FULL_STATE_STREAM` | `bool` | `false` | — | — |
-| `logging.level` | `CORTEX_LOGGING__LEVEL` | `str` | `"INFO"` | — | — |
-| `logging.format` | `CORTEX_LOGGING__FORMAT` | `str` | `"json"` | — | — |
-| `logging.include_timestamp` | `CORTEX_LOGGING__INCLUDE_TIMESTAMP` | `bool` | `true` | — | — |
-| `redis.host` | `CORTEX_REDIS__HOST` | `str` | `"localhost"` | — | — |
-| `redis.port` | `CORTEX_REDIS__PORT` | `int` | `6379` | — | — |
-| `redis.db` | `CORTEX_REDIS__DB` | `int` | `0` | — | — |
-| `redis.enabled` | `CORTEX_REDIS__ENABLED` | `bool` | `false` | — | — |
-| `redis.key_prefix` | `CORTEX_REDIS__KEY_PREFIX` | `str` | `"cortex"` | — | — |
-| `eval.policy` | `CORTEX_EVAL__POLICY` | `Literal[deterministic, research_randomized]` | `"deterministic"` | — | — |
-| `eval.decision_interval_seconds` | `CORTEX_EVAL__DECISION_INTERVAL_SECONDS` | `int` | `60` | ≥ 10; ≤ 3600 | — |
-| `eval.production.preferred_low_friction_arm` | `CORTEX_EVAL__PRODUCTION__PREFERRED_LOW_FRICTION_ARM` | `Literal[suggest_only, workspace_simplify, task_decompose, breath_box, nature_break, flow_shield, defusion_prompt, circuit_breaker] | NoneType` | `null` | — | — |
-| `eval.outcome.reward_window_seconds` | `CORTEX_EVAL__OUTCOME__REWARD_WINDOW_SECONDS` | `int` | `300` | ≥ 30; ≤ 86400 | — |
-| `eval.outcome.reward_version` | `CORTEX_EVAL__OUTCOME__REWARD_VERSION` | `Literal[helpfulness-v2]` | `"helpfulness-v2"` | — | — |
-| `eval.outcome.collector_interval_seconds` | `CORTEX_EVAL__OUTCOME__COLLECTOR_INTERVAL_SECONDS` | `float` | `5.0` | ≥ 0.25; ≤ 60.0 | — |
+| `llm.privacy.preview_ttl_seconds` | `CORTEX_LLM__PRIVACY__PREVIEW_TTL_SECONDS` | `int` | `600` | ≥ 15; ≤ 600 | So long a request that was shown can be sent |
+| `llm.privacy.provider_retention_mode` | `CORTEX_LLM__PRIVACY__PROVIDER_RETENTION_MODE` | `Literal[unverified, provider_default, zero_data_retention_contract]` | `"unverified"` | — | What you have agreed with whoever receives the requests. Cortex can check none of it, and says so where it repeats it |
+| `llm.use_keychain` | `CORTEX_LLM__USE_KEYCHAIN` | `bool` | `true` | — | Look for the key in the Keychain. Without it, only a key in the environment counts, which is meant for those who develop |
+| `llm.model_default` | `CORTEX_LLM__MODEL_DEFAULT` | `Literal[claude-sonnet-5-6, claude-opus-5-6, claude-haiku-5-5]` | `"claude-sonnet-5-6"` | — | The model that writes suggestions. claude-opus-5-6 can be asked only where whatever is sent may be kept for 30 days: Anthropic refuses it to an organization that has agreed otherwise, and Amazon until the account allows aws_review |
+| `llm.daily_cost_budget_usd` | `CORTEX_LLM__DAILY_COST_BUDGET_USD` | `float | NoneType` | `1.5` | > 0 | In any 24 hours. At this limit the rules write for themselves. Null, or 0, is no limit |
+| `intervention.execution_mode` | `CORTEX_INTERVENTION__EXECUTION_MODE` | `Literal[suggest_only, authorized]` | `"authorized"` | — | suggest_only only shows what could be done; authorized does exactly what somebody has pressed |
+| `intervention.undo_minutes` | `CORTEX_INTERVENTION__UNDO_MINUTES` | `int` | `5` | ≥ 1; ≤ 60 | So long somebody can take back what they agreed to |
+| `intervention.cooldown_seconds` | `CORTEX_INTERVENTION__COOLDOWN_SECONDS` | `int` | `600` | ≥ 0 | So long nothing more is suggested after something was said |
+| `intervention.max_interventions_per_hour` | `CORTEX_INTERVENTION__MAX_INTERVENTIONS_PER_HOUR` | `int | NoneType` | `2` | ≥ 1 | So many suggestions at most in any hour. More than six count as six |
+| `intervention.enable_focus_break_reminders` | `CORTEX_INTERVENTION__ENABLE_FOCUS_BREAK_REMINDERS` | `bool` | `false` | — | Offer a break after so many minutes of work |
+| `intervention.focus_break_interval_minutes` | `CORTEX_INTERVENTION__FOCUS_BREAK_INTERVAL_MINUTES` | `int` | `50` | ≥ 15; ≤ 180 | After how many minutes of work |
+| `api.host` | `CORTEX_API__HOST` | `str` | `"127.0.0.1"` | — | Nobody outside this Mac is to reach it |
+| `api.port` | `CORTEX_API__PORT` | `int` | `9472` | — | Of the HTTP server |
+| `api.ws_port` | `CORTEX_API__WS_PORT` | `int` | `9473` | — | Of the WebSocket server |
+| `api.expose_api_docs` | `CORTEX_API__EXPOSE_API_DOCS` | `bool` | `false` | — | Serve /docs, /redoc and /openapi.json. They ask for no key, so any program of this Mac can then read what can be asked of Cortex |
+| `storage.path` | `CORTEX_STORAGE__PATH` | `str` | `"./storage"` | — | The folder of all of it. The app keeps it with the person, in Application Support |
+| `storage.sqlite_filename` | `CORTEX_STORAGE__SQLITE_FILENAME` | `str` | `"cortex.sqlite3"` | pattern ^[A-Za-z0-9][A-Za-z0-9._-]*\.sqlite3$ | The name alone. The database is always in the folder of storage.path |
+| `storage.sqlite_busy_timeout_ms` | `CORTEX_STORAGE__SQLITE_BUSY_TIMEOUT_MS` | `int` | `5000` | ≥ 1; ≤ 60000 | So long somebody waits who finds the database locked |
+| `storage.backup_retention_count` | `CORTEX_STORAGE__BACKUP_RETENTION_COUNT` | `int` | `3` | ≥ 1; ≤ 20 | Copies of the database, one from before each change of its form |
+| `storage.session_retention_days` | `CORTEX_STORAGE__SESSION_RETENTION_DAYS` | `int` | `180` | ≥ 1; ≤ 3650 | At least one: with none, a slip of the pen erases all |
+| `storage.error_retention_days` | `CORTEX_STORAGE__ERROR_RETENTION_DAYS` | `int` | `90` | ≥ 1; ≤ 3650 | Of suggestions, logs and reports |
+| `storage.max_total_size_mb` | `CORTEX_STORAGE__MAX_TOTAL_SIZE_MB` | `int` | `500` | — | Of all sessions together. If a new one does not fit, the oldest go |
+| `logging.level` | `CORTEX_LOGGING__LEVEL` | `Literal[DEBUG, INFO, WARNING, ERROR]` | `"INFO"` | — | Whatever is less important than this is not written |
+| `logging.format` | `CORTEX_LOGGING__FORMAT` | `Literal[text, json]` | `"text"` | — | One line for each event, for people or for programs |
+| `eval.policy` | `CORTEX_EVAL__POLICY` | `Literal[deterministic, research_randomized]` | `"deterministic"` | — | research_randomized is the study |
+| `eval.outcome.reward_window_seconds` | `CORTEX_EVAL__OUTCOME__REWARD_WINDOW_SECONDS` | `int` | `300` | ≥ 30; ≤ 86400 | So long after the decision |
 | `eval.research.enabled` | `CORTEX_EVAL__RESEARCH__ENABLED` | `bool` | `false` | — | — |
 | `eval.research.study_id` | `CORTEX_EVAL__RESEARCH__STUDY_ID` | `str` | `""` | pattern ^$|^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$ | — |
 | `eval.research.study_epoch` | `CORTEX_EVAL__RESEARCH__STUDY_EPOCH` | `str` | `""` | pattern ^$|^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$ | — |
 | `eval.research.consent_version` | `CORTEX_EVAL__RESEARCH__CONSENT_VERSION` | `str` | `""` | pattern ^$|^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ | — |
 | `eval.research.seed_hex` | `CORTEX_EVAL__RESEARCH__SEED_HEX` | `str` | `""` | — | — |
-| `eval.research.action_catalog` | `CORTEX_EVAL__RESEARCH__ACTION_CATALOG` | `tuple[Literal[no_action, suggest_only], Ellipsis]` | `["no_action", "suggest_only"]` | — | — |
-| `eval.research.minimum_probability` | `CORTEX_EVAL__RESEARCH__MINIMUM_PROBABILITY` | `float` | `0.1` | > 0.0; ≤ 0.5 | — |
 | `eval.research.bootstrap_samples` | `CORTEX_EVAL__RESEARCH__BOOTSTRAP_SAMPLES` | `int` | `1000` | ≥ 200; ≤ 100000 | — |
 | `eval.research.analysis_seed` | `CORTEX_EVAL__RESEARCH__ANALYSIS_SEED` | `int` | `0` | ≥ 0; ≤ 9223372036854775807 | — |
-| `eval.research.eligibility_rule` | `CORTEX_EVAL__RESEARCH__ELIGIBILITY_RULE` | `str` | `"Eligible when the reviewed deterministic trigger gate passes and both MRT arms remain safe and feasible."` | length ≥ 1; length ≤ 500 | — |
-| `eval.research.availability_rule` | `CORTEX_EVAL__RESEARCH__AVAILABILITY_RULE` | `str` | `"Available when the receptivity gate passes, no repeated-dismissal suppression is active, and no other safety exclusion applies."` | length ≥ 1; length ≤ 500 | — |
+| `eval.research.eligibility_rule` | `CORTEX_EVAL__RESEARCH__ELIGIBILITY_RULE` | `str` | `"Eligible when a rule has noticed something that has a step and was not shown within the last four hours."` | length ≥ 1; length ≤ 500 | — |
+| `eval.research.availability_rule` | `CORTEX_EVAL__RESEARCH__AVAILABILITY_RULE` | `str` | `"Available when suggestions are switched on, somebody is present, nothing else is offered, and nothing speaks against it: no pause, quiet hours, steady work, hands at work, call or slides, and neither limit is reached."` | length ≥ 1; length ≤ 500 | — |
 | `eval.research.missing_outcome_rule` | `CORTEX_EVAL__RESEARCH__MISSING_OUTCOME_RULE` | `str` | `"Retain the decision point, mark the proximal outcome censored, and exclude it from the complete-case primary analysis."` | length ≥ 1; length ≤ 500 | — |
 | `eval.research.contamination_rule` | `CORTEX_EVAL__RESEARCH__CONTAMINATION_RULE` | `str` | `"Retain the decision point, record every overlapping delivery, and exclude a contaminated proximal window from the primary analysis."` | length ≥ 1; length ≤ 500 | — |
-| `eval.research.online_learning` | `CORTEX_EVAL__RESEARCH__ONLINE_LEARNING` | `Literal[False]` | `false` | — | — |
-| `eval.policy_diagnostics.enabled` | `CORTEX_EVAL__POLICY_DIAGNOSTICS__ENABLED` | `bool` | `true` | — | — |
-| `eval.policy_diagnostics.nightly_hour_local` | `CORTEX_EVAL__POLICY_DIAGNOSTICS__NIGHTLY_HOUR_LOCAL` | `int` | `2` | ≥ 0; ≤ 23 | — |
-| `launcher.user_command_allowlist` | `CORTEX_LAUNCHER__USER_COMMAND_ALLOWLIST` | `list[str]` | `[]` | — | Extra binary basenames the project launcher will accept in addition to the built-in editor/terminal allowlist. |
 
 ## Operational and credential variables
 
@@ -219,13 +60,7 @@ These variables are consumed by build/installer/provider entry points rather tha
 
 | Variable | Purpose |
 | --- | --- |
-| `CORTEX_ENV` | Runtime environment label; use `test` only in tests. |
-| `CORTEX_DEBUG` | Enable native-host debug logging (`1` only while diagnosing). |
-| `CORTEX_JSON2TS_CMD` | Override the schema generator executable. |
-| `CORTEX_NATIVE_HOST_PROJECT_ROOTS` | Comma-separated roots the native host may launch. |
 | `CORTEX_NATIVE_HOST_PYTHON` | Interpreter written into the installed native-host shebang. |
-| `CORTEX_PROJECT_ROOT` | Launcher-agent project root override. |
-| `CORTEX_PYTHON` | Launcher-agent interpreter override. |
 | `CORTEX_SIGN_IDENTITY` | Developer ID identity used for release signing. |
 | `CORTEX_NOTARIZE_PROFILE` | `notarytool` Keychain profile used by release builds. |
 | `CORTEX_NOTARIZE_KEYCHAIN` | Non-default Keychain containing the notary profile. |

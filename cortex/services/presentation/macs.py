@@ -16,8 +16,8 @@ from cortex.libs.schemas.views import (
 from cortex.services.presentation.words import Calendar, count
 
 What = Literal[
-    "copied", "unlinked", "clock is wrong", "needs update", "broken entry", "relay differs",
-    "no network", "proxy", "refused", "keychain",
+    "copied", "unlinked", "clocks disagree", "needs update", "broken entry", "relay differs",
+    "kept back", "full", "not let in", "no network", "proxy", "refused", "keychain",
 ]
 
 
@@ -29,6 +29,8 @@ class Mac:
     speaks: bool = False
     connected: bool = False
     seen: int | None = None
+    unlinking: bool = False
+    """Unlinked here, while the relay was out of reach."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,7 +44,8 @@ class LinkFacts:
     arrival: ArrivalView | None = None
     joining: bool = False
     trouble: tuple[What, str] | None = None
-    """What went wrong, and the label of the Mac it is about, if any."""
+    """What went wrong, and which Mac it is about. For "clocks disagree", by how
+    much, in words."""
     shares_day: bool = True
     shares_goals: bool = True
     shares_workspace: bool = False
@@ -66,7 +69,7 @@ def _state(
     facts: LinkFacts,
 ) -> tuple[Literal["alone", "inviting", "joining", "connecting", "connected", "apart"], str]:
     if facts.invitation is not None:
-        return "inviting", "Type this code on the other Mac. It works once, for ten minutes."
+        return "inviting", "Type both lines on the other Mac. The code works once, for ten minutes."
     if facts.joining:
         return "joining", "Now say yes on the other Mac."
     if len(facts.macs) < 2:
@@ -75,12 +78,12 @@ def _state(
         return "connected", f"Connected through {facts.relay}."
     if facts.connecting:
         return "connecting", f"Connecting through {facts.relay}."
-    waiting = f" {_changes(facts.unsent)} until then." if facts.unsent else ""
+    waiting = f" {_changes(facts.unsent)}." if facts.unsent else ""
     others = "the other" if len(facts.macs) == 2 else "the others"
     manner = (
-        "Until then it makes at most one suggestion an hour here."
+        "It makes at most one suggestion an hour here until it can."
         if facts.speaks_apart
-        else "Until then it makes no suggestions."
+        else "It makes no suggestions until it can."
     )
     return "apart", f"Cortex can’t reach {others}. {manner}{waiting}"
 
@@ -91,7 +94,9 @@ def _changes(unsent: int) -> str:
 
 
 def _mac(mac: Mac, facts: LinkFacts, calendar: Calendar) -> MacView:
-    if mac.speaks:
+    if mac.unlinking:
+        line = "Unlinked, as soon as the relay can be reached"
+    elif mac.speaks:
         line = "Speaks for Cortex until you move" if len(facts.macs) > 1 else "This Mac"
     elif mac.here:
         line = "This Mac"
@@ -103,15 +108,15 @@ def _mac(mac: Mac, facts: LinkFacts, calendar: Calendar) -> MacView:
         line = f"Away, last here {calendar.when(mac.seen, facts.now)}"
     return MacView(
         id=mac.id, label=mac.label, line=line, here=mac.here, speaks=mac.speaks,
-        connected=mac.connected or (mac.here and facts.connected),
+        connected=mac.connected or (mac.here and facts.connected), unlinking=mac.unlinking,
     )
 
 
 def _trouble(facts: LinkFacts) -> TroubleView | None:
     if facts.trouble is None:
         return None
-    what, mac = facts.trouble
-    name = mac or "Another Mac"
+    what, about = facts.trouble
+    name = about or "Another Mac"
     title, text, act, label = {
         "copied": (
             "This Mac is a copy.",
@@ -124,11 +129,27 @@ def _trouble(facts: LinkFacts) -> TroubleView | None:
             "What it already had stays here. It gets nothing new.",
             "link_again", "Link it again",
         ),
-        "clock is wrong": (
-            f"The clock on {name} is wrong.",
-            "What it says would seem to come from the future, so it waits. Set the clock in"
-            " System Settings, General, Date & Time.",
-            "check_clock", None,
+        "clocks disagree": (
+            "This Mac and the relay disagree about the time.",
+            f"They are {about or 'more than five minutes'} apart, so one of them is wrong. A pause"
+            " still reaches the other Macs. Everything else waits here until they agree.",
+            "check_clock", "Open Date & Time",
+        ),
+        "kept back": (
+            f"The relay keeps something from {name} back.",
+            "Another Mac has read more from it than arrives here. Pauses may be missing, too. Cortex"
+            " goes on asking.",
+            "link_again", "Link through another relay",
+        ),
+        "full": (
+            "There is no room for another Mac.",
+            "Eight can be linked at a time. Unlink one of them first.",
+            None, None,
+        ),
+        "not let in": (
+            "The relay did not let the other Mac in.",
+            "Nothing has changed. Show a new code and try once more.",
+            "retry", "Show a new code",
         ),
         "needs update": (
             f"{name} has a newer Cortex.",
@@ -153,9 +174,9 @@ def _trouble(facts: LinkFacts) -> TroubleView | None:
             "retry", "Try now",
         ),
         "refused": (
-            "The relay does not let this Mac in.",
-            "Its door key has changed. Ask whoever runs it.",
-            "retry", "Try now",
+            "The relay wants another door key.",
+            "Whoever runs it has changed it. Enter the new one here, and on your other Macs.",
+            "door_key", "Enter the key",
         ),
         "keychain": (
             "The keychain is locked.",

@@ -56,31 +56,9 @@ class OperationalVariable:
 
 OPERATIONAL_VARIABLES: tuple[OperationalVariable, ...] = (
     OperationalVariable(
-        "CORTEX_ENV", "dev", "Runtime environment label; use `test` only in tests."
-    ),
-    OperationalVariable(
-        "CORTEX_DEBUG", "0", "Enable native-host debug logging (`1` only while diagnosing)."
-    ),
-    OperationalVariable(
-        "CORTEX_JSON2TS_CMD",
-        "/opt/homebrew/bin/json2ts",
-        "Override the schema generator executable.",
-    ),
-    OperationalVariable(
-        "CORTEX_NATIVE_HOST_PROJECT_ROOTS",
-        "/path/to/cortex",
-        "Comma-separated roots the native host may launch.",
-    ),
-    OperationalVariable(
         "CORTEX_NATIVE_HOST_PYTHON",
         "/path/to/python3",
         "Interpreter written into the installed native-host shebang.",
-    ),
-    OperationalVariable(
-        "CORTEX_PROJECT_ROOT", "/path/to/cortex", "Launcher-agent project root override."
-    ),
-    OperationalVariable(
-        "CORTEX_PYTHON", "/path/to/python3", "Launcher-agent interpreter override."
     ),
     OperationalVariable(
         "CORTEX_SIGN_IDENTITY",

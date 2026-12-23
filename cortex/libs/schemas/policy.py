@@ -1,8 +1,8 @@
-"""Versioned policy, outcome-window, and research-analysis contracts.
+"""What the randomised study writes down, exports and analyses.
 
-These models deliberately distinguish deterministic product decisions from
-randomized research decisions.  A one-hot deterministic choice is not exposed
-as a propensity and can never satisfy the ``supports_ope`` invariant.
+A decision point is something that was noticed and that nothing spoke against saying.
+Chance decides whether it is said, and both the draw and what came of it are kept in a
+form that anybody with the seed can check. Without a study there are no such records.
 """
 
 from __future__ import annotations
@@ -18,26 +18,13 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from cortex.libs.schemas.temporal import DualClockModel
 
-PolicyMode = Literal["deterministic", "research_randomized", "legacy_diagnostic"]
-PolicyArm = Literal[
-    "no_action",
-    "suggest_only",
-    "workspace_simplify",
-    "task_decompose",
-    "breath_box",
-    "nature_break",
-    "flow_shield",
-    "defusion_prompt",
-    "circuit_breaker",
-]
+PolicyArm = Literal["no_action", "suggest_only"]
 DeliveryStatus = Literal["delivered", "not_delivered", "not_applicable"]
 OutcomeWindowStatus = Literal["pending", "finalized", "censored"]
-PolicyObservationKind = Literal[
-    "user_rating",
-    "user_action",
-    "undo",
-    "restore_failure",
-]
+
+REWARD_VERSION = "journal-v3"
+"""What a decision came to, as one number: from what the journal says became of the
+suggestion, and from how many errors were left. Another definition is another version."""
 
 
 def canonical_policy_json(value: object) -> str:
@@ -57,139 +44,67 @@ def policy_payload_sha256(value: object) -> str:
 
 
 class PolicyContextSnapshot(BaseModel):
-    """Minimal, content-free context frozen at a policy decision point."""
+    """What was known when chance decided. It names nothing that was on the screen."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    schema_version: Literal["policy-context/2.0"] = "policy-context/2.0"
-    support_state: str = Field(..., min_length=1, max_length=32)
-    support_status: str = Field(..., min_length=1, max_length=32)
-    support_confidence: float = Field(..., ge=0.0, le=1.0)
-    evidence_coverage: float = Field(..., ge=0.0, le=1.0)
-    complexity_score: float = Field(..., ge=0.0, le=1.0)
+    schema_version: Literal["policy-context/4.0"] = "policy-context/4.0"
+    rule: str = Field(..., min_length=1, max_length=32, description="What had noticed it")
     tab_count: int = Field(..., ge=0, le=10_000)
     error_count: int = Field(..., ge=0, le=100_000)
-    thrashing_score: float = Field(..., ge=0.0, le=1.0)
     hour_utc: int = Field(..., ge=0, le=23)
-
-    def normalized_features(self) -> tuple[float, ...]:
-        """Versioned bounded vector with an explicit intercept."""
-
-        state_codes = {
-            "UNKNOWN": 0.0,
-            "FLOW": 0.25,
-            "RECOVERY": 0.5,
-            "HYPO": 0.75,
-            "HYPER": 1.0,
-        }
-        return (
-            1.0,
-            state_codes.get(self.support_state.upper(), 0.0),
-            self.support_confidence,
-            self.evidence_coverage,
-            self.complexity_score,
-            min(1.0, self.tab_count / 20.0),
-            min(1.0, self.error_count / 10.0),
-            self.thrashing_score,
-            self.hour_utc / 23.0,
-        )
 
 
 class PolicyDecisionRecord(BaseModel):
-    """Complete immutable decision-point record written before delivery."""
+    """One draw, complete, and written down before anything is said."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    schema_version: Literal["policy-decision/2.0"] = "policy-decision/2.0"
+    schema_version: Literal["policy-decision/3.0"] = "policy-decision/3.0"
     decision_id: UUID = Field(default_factory=uuid4)
     decision_point_id: UUID
     session_id: str = Field(..., min_length=1, max_length=128)
     policy_name: str = Field(..., min_length=1, max_length=64)
     policy_version: str = Field(..., min_length=1, max_length=64)
-    policy_mode: PolicyMode
+    policy_mode: Literal["research_randomized"] = "research_randomized"
     policy_state_sha256: str = Field(..., pattern=r"^[0-9a-f]{64}$")
     context: PolicyContextSnapshot
-    eligible: bool
-    available: bool
-    availability_reason: str = Field(..., min_length=1, max_length=160)
-    feasible_arms: tuple[PolicyArm, ...]
-    propensities: dict[PolicyArm, float] | None = None
+    eligible: Literal[True] = True
+    available: Literal[True] = True
+    availability_reason: str = Field(
+        "noticed_and_nothing_against_it", min_length=1, max_length=160
+    )
+    feasible_arms: tuple[Literal["no_action"], Literal["suggest_only"]] = (
+        "no_action",
+        "suggest_only",
+    )
+    propensities: dict[PolicyArm, float]
     selected_arm: PolicyArm
-    selected_probability: float = Field(..., ge=0.0, le=1.0)
-    supports_ope: bool = False
-    randomization_id: UUID | None = None
-    random_seed_hex: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
-    random_counter: int | None = Field(None, ge=0)
-    research_study_id: str | None = Field(None, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
-    research_study_epoch: str | None = Field(None, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
-    research_consent_version: str | None = Field(None, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-    research_specification_sha256: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
-    reward_version: str = Field(..., min_length=1, max_length=64)
+    selected_probability: float = Field(..., gt=0.0, lt=1.0)
+    supports_ope: Literal[True] = True
+    randomization_id: UUID
+    random_seed_hex: str = Field(..., pattern=r"^[0-9a-f]{64}$")
+    random_counter: int = Field(..., ge=0)
+    research_study_id: str = Field(..., pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
+    research_study_epoch: str = Field(..., pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
+    research_consent_version: str = Field(..., pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+    research_specification_sha256: str = Field(..., pattern=r"^[0-9a-f]{64}$")
+    reward_version: str = Field(REWARD_VERSION, min_length=1, max_length=64)
     occurred_at_unix_ms: int = Field(..., ge=0)
     occurred_at_mono_ns: int = Field(..., ge=0)
     boot_id: UUID
 
-    @field_validator("feasible_arms")
-    @classmethod
-    def _feasible_arms_are_canonical(cls, value: tuple[PolicyArm, ...]) -> tuple[PolicyArm, ...]:
-        if not value or len(value) != len(set(value)):
-            raise ValueError("feasible_arms must be non-empty and unique")
-        if "no_action" not in value:
-            raise ValueError("no_action must remain feasible at every decision point")
-        return value
-
     @model_validator(mode="after")
-    def _validate_selection_contract(self) -> PolicyDecisionRecord:
-        if self.selected_arm not in self.feasible_arms:
-            raise ValueError("selected_arm is not feasible")
-        if self.policy_mode == "research_randomized":
-            if not self.supports_ope:
-                raise ValueError("randomized research decisions must declare OPE support")
-            if self.propensities is None:
-                raise ValueError("randomized research decisions require propensities")
-            if set(self.propensities) != set(self.feasible_arms):
-                raise ValueError("propensities must cover exactly the feasible arms")
-            if any(
-                not math.isfinite(value) or value <= 0.0 for value in self.propensities.values()
-            ):
-                raise ValueError("every feasible research arm needs positive probability")
-            if not math.isclose(sum(self.propensities.values()), 1.0, abs_tol=1e-9):
-                raise ValueError("propensities must sum to one")
-            if not math.isclose(
-                self.selected_probability,
-                self.propensities[self.selected_arm],
-                abs_tol=1e-12,
-            ):
-                raise ValueError("selected_probability does not match the logged propensity")
-            if (
-                self.randomization_id is None
-                or self.random_seed_hex is None
-                or self.random_counter is None
-                or self.research_study_id is None
-                or self.research_study_epoch is None
-                or self.research_consent_version is None
-                or self.research_specification_sha256 is None
-            ):
-                raise ValueError(
-                    "randomized decisions require study/consent, seed, counter, and draw identity"
-                )
-        elif (
-            self.propensities is not None
-            or self.supports_ope
-            or self.randomization_id is not None
-            or self.random_seed_hex is not None
-            or self.random_counter is not None
-            or self.research_study_id is not None
-            or self.research_study_epoch is not None
-            or self.research_consent_version is not None
-            or self.research_specification_sha256 is not None
-        ):
-            raise ValueError("deterministic/legacy records cannot masquerade as randomized data")
-        elif self.selected_probability != 1.0:
-            raise ValueError("deterministic selected_probability must be exactly one")
-        if not self.eligible or not self.available:
-            if self.selected_arm != "no_action":
-                raise ValueError("ineligible or unavailable decision points must choose no_action")
+    def _the_draw_can_be_checked(self) -> PolicyDecisionRecord:
+        if tuple(self.propensities) != self.feasible_arms:
+            raise ValueError("propensities must cover exactly the arms, in their order")
+        if any(not 0.0 < value < 1.0 for value in self.propensities.values()):
+            raise ValueError("every arm needs a chance")
+        if not math.isclose(sum(self.propensities.values()), 1.0, abs_tol=1e-9):
+            raise ValueError("propensities must sum to one")
+        chance = self.propensities[self.selected_arm]
+        if not math.isclose(self.selected_probability, chance, abs_tol=1e-12):
+            raise ValueError("selected_probability does not match the logged propensity")
         return self
 
 
@@ -214,23 +129,10 @@ class PolicyDeliveryRecord(BaseModel):
         return self
 
 
-class PolicyObservation(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    schema_version: Literal["policy-observation/2.0"] = "policy-observation/2.0"
-    observation_id: UUID = Field(default_factory=uuid4)
-    decision_id: UUID
-    reward_version: str = Field(..., min_length=1, max_length=64)
-    kind: PolicyObservationKind
-    idempotency_key: str = Field(..., min_length=1, max_length=160)
-    observed_at_unix_ms: int = Field(..., ge=0)
-    payload: dict[str, Any]
-
-
 class PolicyRewardRecord(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    schema_version: Literal["policy-reward/2.0"] = "policy-reward/2.0"
+    schema_version: Literal["policy-reward/3.0"] = "policy-reward/3.0"
     decision_id: UUID
     reward_version: str = Field(..., min_length=1, max_length=64)
     value: float = Field(..., ge=-1.0, le=1.0)
@@ -343,12 +245,10 @@ __all__ = [
     "PolicyContextSnapshot",
     "PolicyDecisionRecord",
     "PolicyDeliveryRecord",
-    "PolicyMode",
-    "PolicyObservation",
-    "PolicyObservationKind",
     "PolicyDiagnosticsRequest",
     "PolicyDiagnosticsResponse",
     "PolicyRewardRecord",
+    "REWARD_VERSION",
     "canonical_policy_json",
     "policy_payload_sha256",
 ]

@@ -1,0 +1,86 @@
+"""How often somebody breathes, from a coarse grey picture that goes up and down."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from cortex.services.camera import chest
+from cortex.services.camera.answers import Nothing, Value
+from cortex.services.camera.chest import Chest
+from cortex.services.camera.reading import rate_of_breathing
+from cortex.tests.unit.camera.signals import skin, times, trace
+
+CLOTH = np.random.default_rng(0).uniform(40, 200, (40, 40))
+
+
+def up(rows: float) -> np.ndarray:
+    """A shirt, twenty rows of it, gone up by so many."""
+
+    at = 10 + np.arange(20) + rows
+    low = at.astype(int)
+    part = (at - low)[:, None]
+    smooth = (CLOTH + np.roll(CLOTH, 1, 0) + np.roll(CLOTH, -1, 0)) / 3
+    return np.asarray(smooth[low] * (1 - part) + smooth[low + 1] * part, np.float32)
+
+
+def rises(height: np.ndarray, t: np.ndarray, grain: float = 0.3, seed: int = 0) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    watched = Chest()
+    for at, h in zip(t, height, strict=True):
+        watched.add(float(at), (up(h) + rng.normal(0, grain, (20, 40))).astype(np.float32))
+    return np.array(watched.rises)
+
+
+def test_up_in_the_picture_is_up() -> None:
+    assert chest.rise(up(0.0).astype(float), up(0.2).astype(float)) == pytest.approx(0.2, abs=0.03)
+    assert chest.rise(up(0.0).astype(float), up(-0.2).astype(float)) == pytest.approx(-0.2, abs=0.03)
+
+
+@pytest.mark.parametrize("rate", [10, 12, 15, 18, 22, 28])
+def test_breathing_is_read_from_10_to_28_a_minute(rate: int) -> None:
+    t = times(60, 15.0)
+    found = rises(0.15 * np.sin(2 * np.pi * rate / 60 * t), t)
+    said = rate_of_breathing(trace(t, skin(t), rises=found))
+    assert isinstance(said, Value)
+    assert said.value == pytest.approx(rate, abs=0.7)
+
+
+@pytest.mark.parametrize("rate", [4.0, 5.0, 6.0, 7.0])
+@pytest.mark.parametrize("into", [0.4, 0.5])
+def test_somebody_who_breathes_very_slowly_is_not_told_the_double(rate: float, into: float) -> None:
+    """Their chest does not move like a sine, and its overtones look like a quicker breath."""
+
+    t = times(60)
+    at = (t * rate / 60) % 1
+    way = np.where(at < into, -np.cos(np.pi * at / into), np.cos(np.pi * (at - into) / (1 - into)))
+    said = rate_of_breathing(trace(t, skin(t), rises=rises(0.2 * way, t)))
+    assert said == Nothing("not sure")
+
+
+def test_who_only_fidgets_or_holds_still_does_not_breathe_at_any_rate() -> None:
+    t = times(60, 15.0)
+    rng = np.random.default_rng(1)
+    fidgets = np.cumsum(rng.normal(0, 0.02, len(t)))
+    for height in (fidgets - fidgets.mean(), np.zeros(len(t))):
+        said = [
+            rate_of_breathing(trace(t, skin(t), rises=rises(height, t, seed=seed)))
+            for seed in range(3)
+        ]
+        assert said == [Nothing("not sure")] * 3
+
+
+def test_the_reasons_for_nothing() -> None:
+    t = times(60, 15.0)
+    breath = rises(0.15 * np.sin(2 * np.pi * t / 4), t)
+    assert rate_of_breathing(trace(t, skin(t), rises=None)) == Nothing("no shoulders")
+    assert rate_of_breathing(trace(t, skin(t), rises=breath[: 40 * 5])) == Nothing("too short")
+    assert rate_of_breathing(trace(t, skin(t), rises=0 * breath, light=20.0)) == Nothing("too dark")
+
+
+def test_missing_moments_count_as_no_movement_and_keep_the_time() -> None:
+    watched = Chest()
+    for at in (0.0, 0.1, 0.25, 1.3, 1.45):
+        watched.add(at, up(0.0))
+    # The fifths from 0 to 1.4 that are over, less the first one, which has none before it.
+    assert len(watched.rises) == 6

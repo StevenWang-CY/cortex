@@ -1,104 +1,159 @@
-"""User-visible export, deletion, retention, and health operations."""
+"""Erasing: what somebody wants gone, and what has been kept for long enough. And how the database
+is doing."""
 
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import json
 import logging
-from contextlib import suppress
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping, Sequence
+from contextlib import (
+    AbstractAsyncContextManager,
+    AsyncExitStack,
+    asynccontextmanager,
+    suppress,
+)
+from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
-from uuid import uuid4
 
 from cortex.application.clock import SYSTEM_CLOCK, Clock
-from cortex.libs.schemas.storage import (
-    StorageDeleteScope,
-    StorageExportCategory,
-    StorageExportResponse,
-    StorageHealthReport,
-)
-from cortex.libs.utils.atomic_write import atomic_write_json, atomic_write_text
+from cortex.libs.schemas.storage import StorageDeleteScope, StorageHealthReport
+from cortex.libs.utils.atomic_write import atomic_write_json
 from cortex.storage.database import DEFAULT_SESSION_RETENTION_DAYS, SQLiteDatabase
-from cortex.storage.event_writer import BoundedAnalyticsWriter
+from cortex.storage.estimate_store import TABLES as ESTIMATE_TABLES
+from cortex.storage.kept_files import kept_files
+from cortex.storage.key_value_store import CONSENT, LEARNED, OLD_STORE
+from cortex.storage.whole_copy import FOLDER as COPIES
 
 logger = logging.getLogger(__name__)
 
-# D13: decisions recorded under the randomized research policy are the
-# study's primary data (propensities, randomization ids, consent version)
-# and must outlive the operational ``error_retention_days`` window that
-# prunes ordinary policy rows; the user's explicit ``delete`` still erases
-# them. Cascades from ``policy_decisions`` take deliveries, outcomes,
-# rewards, outcome windows and observations with them, which is why the
-# exemption lives on the parent row.
 RESEARCH_POLICY_MODE = "research_randomized"
+"""Decisions of a study are its data, so they outlive the time after which others are swept
+out. Whoever erases them erases them all the same."""
 
-_MUTATION_RISK_STATES = {
-    "applying",
-    "applied",
-    "partial",
-    "restoring",
-    "restore_failed",
-}
+_DELETE_SCOPES = (
+    "interventions",
+    "consent",
+    "policy",
+    "sessions",
+    "derived",
+)
+"""Everything ``all`` stands for, in the order in which its owners are told to hold
+still. The coordinator asks the consent ladder while it holds its own lock, so it
+has to come first."""
 
-
-# Every scope the ``all`` shorthand expands to. Declared once so the delete
-# path and the "did this request cover everything" check can never drift.
-_ALL_DELETE_SCOPES: frozenset[str] = frozenset(
+_IMPORTED_AS: Mapping[str, frozenset[str]] = MappingProxyType(
     {
-        "consent",
-        "interventions",
-        "policy",
-        "calibration",
-        "sessions",
-        "derived",
-        "analytics",
+        "consent": frozenset({"key_value_json", "consent_overrides_json"}),
+        "policy": frozenset({"legacy_amip_jsonl"}),
+        "sessions": frozenset({"session_report_json"}),
+        "derived": frozenset(
+            {"key_value_json", "calibration_profile_json", "active_calibration_json"}
+        ),
     }
 )
+"""The kinds of file from before the database that hold any of this."""
 
 
 class ActiveInterventionDataError(RuntimeError):
-    """Deletion would erase evidence needed to restore a workspace effect."""
+    """Something is being changed at this moment, and these rows say what."""
+
+
+Forget = Callable[[], AbstractAsyncContextManager[Sequence[str] | None]]
+"""Entered before the rows go and left when they are gone. In between its owner must not
+write, and afterwards it must know nothing of what was erased. It may yield sentences for
+the person about what stays behind although it is erased."""
+
+
+@dataclass(frozen=True, slots=True)
+class Erased:
+    """What became of a request to erase something."""
+
+    counts: dict[str, int]
+    vacuumed: bool
+    """Whether the file of the database was written anew, so that nothing is left in it."""
+    may_stay: tuple[str, ...] = ()
+    """What may be left outside, in sentences: "One tab in Chrome may stay open."."""
+
+
+class _Files:
+    """Removes files, one after the other, whatever becomes of each."""
+
+    def __init__(self) -> None:
+        self.removed = 0
+        self.stay = 0
+        """Files that are still there, although they were to go."""
+
+    def remove(self, path: Path) -> None:
+        """If it is there. Of a link only the link goes, and never what it leads to."""
+
+        if not (path.is_symlink() or path.is_file()):
+            return
+        try:
+            path.unlink()
+            self.removed += 1
+        except OSError as exc:
+            self.stay += 1
+            logger.warning("delete: could not remove %s (%s)", path.name, exc)
 
 
 class StorageMaintenance:
+    """``storage_root`` is the folder where everything is stored, and ``settings_root`` the one for
+    what was set."""
+
     def __init__(
         self,
         database: SQLiteDatabase,
         *,
-        storage_root: str | Path,
-        analytics_writer: BoundedAnalyticsWriter,
+        storage_root: Path,
+        settings_root: Path | None = None,
         clock: Clock | None = None,
         retention_days: dict[str, int] | None = None,
-        namespace: str = "cortex",
-        legacy_store_path: str | Path | None = None,
     ) -> None:
         self._database = database
-        self._root = Path(storage_root).expanduser().resolve()
-        self._exports_dir = self._root / "exports"
-        self._writer = analytics_writer
+        self._storage = storage_root.expanduser().resolve()
+        self._settings = settings_root
         self._clock = clock or SYSTEM_CLOCK
         self.retention_days = dict(retention_days or {})
-        self._namespace = namespace
-        self._legacy_store_path = (
-            Path(legacy_store_path).expanduser().resolve()
-            if legacy_store_path is not None
-            else None
-        )
         self._last_health_report: StorageHealthReport | None = None
-        # Files a delete could not remove; reported, never raised, because
-        # the rows are already gone by the time files are swept.
-        self._unlink_failures = 0
+        self._owners: dict[str, list[Forget]] = {}
+        self._before: dict[str, list[Callable[[], Awaitable[object]]]] = {}
+
+    def when_erased(self, scope: StorageDeleteScope, forget: Forget) -> None:
+        """Let whoever remembers rows of this kind forget them together with the disk.
+
+        Otherwise the next write would bring them back.
+        """
+
+        self._owners.setdefault(scope, []).append(forget)
+
+    def before_erasing(self, scope: StorageDeleteScope, act: Callable[[], Awaitable[object]]) -> None:
+        """Do this while everything is still known."""
+
+        self._before.setdefault(scope, []).append(act)
+
+    @asynccontextmanager
+    async def _held(self, scopes: Collection[str]) -> AsyncIterator[tuple[str, ...]]:
+        """Everybody who remembers any of this holds still. Yields what they had to say."""
+
+        said: list[str] = []
+        async with AsyncExitStack() as held:
+            for scope in (name for name in _DELETE_SCOPES if name in scopes):
+                for forget in self._owners.get(scope, ()):
+                    words: Sequence[str] | None = await held.enter_async_context(forget())
+                    said.extend(words or ())
+            yield tuple(said)
 
     @property
     def last_health_report(self) -> StorageHealthReport | None:
-        """Most recent :meth:`health` result, or ``None`` before the first probe.
+        """What the last question found, or ``None`` if nobody has asked yet.
 
-        D4: the unauthenticated, unlimited ``GET /health`` must not run a
-        ``PRAGMA quick_check`` (O(database) on the single DB worker) per
-        call. It reports this cached snapshot instead; the live probe
-        stays on the authenticated ``GET /storage/status``.
+        To look anew takes longer the more there is in the database, and everything else waits
+        meanwhile. So whoever may be asked by anybody answers with this.
         """
+
         return self._last_health_report
 
     async def health(self, *, full_integrity_check: bool = False) -> StorageHealthReport:
@@ -108,428 +163,170 @@ class StorageMaintenance:
         # ``health`` itself is the currently pending read operation; expose
         # only work queued behind/in addition to that probe.
         raw["pending_operations"] = max(0, int(raw["pending_operations"]) - 1)
-        raw["analytics_queue_depth"] = self._writer.queue_depth
-        raw["analytics_dropped_total"] = self._writer.dropped_total
         report = StorageHealthReport.model_validate(raw)
         self._last_health_report = report
         return report
 
-    async def export(
-        self,
-        categories: tuple[StorageExportCategory, ...],
-    ) -> StorageExportResponse:
-        """Write a deterministic, user-owned JSON export under storage root."""
+    async def erase(self, scopes: Collection[StorageDeleteScope]) -> Erased:
+        """Erase all of this, on the disk and in the memory of its owners.
 
-        selected = set(categories)
+        A change that was accepted is no obstacle: it stays, and can no longer be taken
+        back with one press. An undo that waits for somebody is given up, and the answer
+        says what may stay. Only while something is being made, which lasts seconds, is
+        this refused, with ``ActiveInterventionDataError``.
 
-        def collect(connection: Any) -> tuple[dict[str, Any], dict[str, int]]:
-            data: dict[str, Any] = {}
-            counts: dict[str, int] = {}
-            if "consent" in selected:
-                row = connection.execute(
-                    "SELECT value_json FROM key_values "
-                    "WHERE namespace=? AND key='consent_ladder_state'",
-                    (self._namespace,),
-                ).fetchone()
-                records = [] if row is None else [json.loads(str(row[0]))]
-                data["consent"] = records
-                counts["consent"] = len(records)
-            if "interventions" in selected:
-                records = [
-                    json.loads(str(row[0]))
-                    for row in connection.execute(
-                        "SELECT aggregate_json FROM intervention_transactions "
-                        "ORDER BY created_at_unix_ms, intervention_id"
-                    )
-                ]
-                data["interventions"] = records
-                counts["interventions"] = len(records)
-            if "policy" in selected:
-                decisions: list[dict[str, Any]] = []
-                for row in connection.execute(
-                    "SELECT d.payload_json, l.payload_json, o.payload_json, "
-                    "r.reward_version, r.reward_value, r.components_json "
-                    "FROM policy_decisions d "
-                    "LEFT JOIN policy_deliveries l ON l.decision_id=d.decision_id "
-                    "LEFT JOIN policy_outcomes o ON o.decision_id=d.decision_id "
-                    "LEFT JOIN policy_rewards r ON r.decision_id=d.decision_id "
-                    "AND r.reward_version=d.reward_version "
-                    "ORDER BY d.occurred_at_unix_ms, d.decision_id"
-                ):
-                    decisions.append(
-                        {
-                            "decision": json.loads(str(row[0])),
-                            "delivery": json.loads(str(row[1])) if row[1] else None,
-                            "outcome": json.loads(str(row[2])) if row[2] else None,
-                            "reward": (
-                                {
-                                    "version": str(row[3]),
-                                    "value": float(row[4]),
-                                    "components": json.loads(str(row[5])),
-                                }
-                                if row[3] is not None
-                                else None
-                            ),
-                        }
-                    )
-                data["policy"] = decisions
-                counts["policy"] = len(decisions)
-            if "calibration" in selected:
-                records = [
-                    json.loads(str(row[0]))
-                    for row in connection.execute(
-                        "SELECT profile_json FROM calibration_profiles "
-                        "ORDER BY created_at_unix_ms, profile_id"
-                    )
-                ]
-                active = connection.execute(
-                    "SELECT profile_id, profile_sha256, activated_at_unix_ms "
-                    "FROM active_calibration WHERE singleton=1"
-                ).fetchone()
-                data["calibration"] = {
-                    "profiles": records,
-                    "active": dict(active) if active is not None else None,
-                }
-                counts["calibration"] = len(records)
-            if "sessions" in selected:
-                records = [
-                    dict(row)
-                    for row in connection.execute(
-                        "SELECT session_id, schema_version, started_at_unix_ms, "
-                        "ended_at_unix_ms, duration_seconds, flow_seconds, hyper_seconds, "
-                        "hypo_seconds, recovery_seconds, interventions_triggered, "
-                        "interventions_accepted, breaks_taken, source_sha256 "
-                        "FROM session_aggregates ORDER BY started_at_unix_ms, session_id"
-                    )
-                ]
-                data["sessions"] = records
-                counts["sessions"] = len(records)
-            if "derived" in selected:
-                records = []
-                for row in connection.execute(
-                    "SELECT key, value_kind, value_json, expires_at_unix_ms "
-                    "FROM key_values WHERE namespace=? "
-                    "AND key <> 'consent_ladder_state' ORDER BY key",
-                    (self._namespace,),
-                ):
-                    records.append(
-                        {
-                            "key": str(row[0]),
-                            "kind": str(row[1]),
-                            "value": json.loads(str(row[2])),
-                            "expires_at_unix_ms": row[3],
-                        }
-                    )
-                data["derived"] = records
-                counts["derived"] = len(records)
-            return data, counts
+        If this raises, ask again: the rows may be gone or not. Once they are, nothing that
+        goes wrong is raised any more. It stands in the answer.
+        """
 
-        data, counts = await self._database.read(collect)
-        export_id = uuid4()
-        document = {
-            "schema_version": "1.0",
-            "export_id": str(export_id),
-            "generated_at_unix_ms": self._clock.unix_ms(),
-            "categories": list(categories),
-            "record_counts": counts,
-            "data": data,
-            "notice": (
-                "Cortex exports contain derived local activity and may include "
-                "workspace targets from intervention receipts. No API keys or "
-                "capability tokens are stored in the database."
-            ),
-        }
-        encoded = json.dumps(
-            document,
-            sort_keys=True,
-            separators=(",", ":"),
-            ensure_ascii=False,
-            allow_nan=False,
-        )
-        filename = f"cortex-export-{export_id}.json"
-        destination = self._exports_dir / filename
-        await asyncio.to_thread(
-            atomic_write_text,
-            destination,
-            encoded,
-        )
-        try:
-            destination.chmod(0o600)
-        except OSError:
-            pass
-        payload = await asyncio.to_thread(destination.read_bytes)
-        return StorageExportResponse.from_clock(
-            self._clock,
-            export_id=export_id,
-            filename=filename,
-            sha256=hashlib.sha256(payload).hexdigest(),
-            bytes_written=len(payload),
-            record_counts=counts,
-        )
+        selected: set[str] = set(_DELETE_SCOPES) if "all" in scopes else set(scopes)
+        for act in [act for scope in selected for act in self._before.get(scope, ())]:
+            await act()
+        async with self._held(selected) as may_stay:
+            counts, backup_names = await self._erase_rows(selected)
+        vacuumed = await self._clear_up(selected, backup_names, counts)
+        return Erased(counts, vacuumed, may_stay)
 
-    async def delete(
-        self,
-        scopes: tuple[StorageDeleteScope, ...],
-    ) -> tuple[dict[str, int], bool]:
-        selected: set[str] = set(_ALL_DELETE_SCOPES) if "all" in scopes else set(scopes)
-        self._unlink_failures = 0
+    async def _erase_rows(self, selected: set[str]) -> tuple[dict[str, int], tuple[str, ...]]:
+        """Returns how many went from where, and the names of the copies made of older files."""
 
-        legacy_kinds: set[str] = set()
-        if "sessions" in selected:
-            legacy_kinds.add("session_report_json")
-        if "calibration" in selected:
-            legacy_kinds.update({"calibration_profile_json", "active_calibration_json"})
-        if "policy" in selected:
-            legacy_kinds.add("legacy_amip_jsonl")
-        if "interventions" in selected:
-            legacy_kinds.add("intervention_transactions_json")
-        if selected.intersection({"consent", "derived"}):
-            legacy_kinds.add("key_value_json")
-        if "consent" in selected:
-            legacy_kinds.add("consent_overrides_json")
+        imported_as = _imported_as(selected)
+        now = self._clock.unix_ms()
 
         def erase(connection: Any) -> tuple[dict[str, int], tuple[str, ...]]:
-            if "interventions" in selected:
-                risky = connection.execute(
-                    "SELECT intervention_id, lifecycle_state "
-                    "FROM intervention_transactions WHERE lifecycle_state IN "
-                    "('applying', 'applied', 'partial', 'restoring', 'restore_failed') "
-                    "LIMIT 1"
-                ).fetchone()
-                if risky is not None:
-                    raise ActiveInterventionDataError(
-                        "restore or emergency-restore active Cortex effects before "
-                        f"deleting intervention evidence ({risky['intervention_id']})"
-                    )
+            if "interventions" in selected and _something_is_being_made(connection, now):
+                raise ActiveInterventionDataError(
+                    "a change is just being made; try again in a moment"
+                )
             deleted: dict[str, int] = {}
 
             def execute(label: str, sql: str, parameters: tuple[Any, ...] = ()) -> None:
                 cursor = connection.execute(sql, parameters)
                 deleted[label] = deleted.get(label, 0) + max(0, int(cursor.rowcount))
 
-            if "analytics" in selected:
-                execute("analytics", "DELETE FROM analytics_events")
             if "sessions" in selected:
                 execute("sessions", "DELETE FROM session_aggregates")
-            if "calibration" in selected:
-                execute("active_calibration", "DELETE FROM active_calibration")
-                execute("calibration", "DELETE FROM calibration_profiles")
             if "policy" in selected:
                 # Child decision rows cascade; policy state is independent.
                 execute("policy", "DELETE FROM policy_decisions")
                 execute("policy_states", "DELETE FROM policy_states")
-                execute(
-                    "derived",
-                    "DELETE FROM key_values WHERE namespace=? AND key='bandit_weights'",
-                    (self._namespace,),
-                )
+                execute("research_exports", "DELETE FROM research_exports")
             if "interventions" in selected:
                 execute("interventions", "DELETE FROM intervention_transactions")
             if "consent" in selected:
                 execute(
                     "consent",
-                    "DELETE FROM key_values WHERE namespace=? AND key='consent_ladder_state'",
-                    (self._namespace,),
+                    "DELETE FROM key_values WHERE namespace=? AND key=?",
+                    (LEARNED, CONSENT),
                 )
             if "derived" in selected:
                 execute(
                     "derived",
-                    "DELETE FROM key_values WHERE namespace=? AND key <> 'consent_ladder_state'",
-                    (self._namespace,),
+                    "DELETE FROM key_values WHERE namespace=? AND key <> ?",
+                    (LEARNED, CONSENT),
                 )
-            backup_names: tuple[str, ...] = ()
-            if legacy_kinds:
-                placeholders = ",".join("?" for _ in legacy_kinds)
-                backup_names = tuple(
-                    str(row[0])
-                    for row in connection.execute(
-                        "SELECT backup_name FROM legacy_migrations "
-                        f"WHERE source_kind IN ({placeholders})",
-                        tuple(sorted(legacy_kinds)),
-                    )
-                )
-            return deleted, backup_names
+                # The days are among these, and what was estimated of them goes with them.
+                for table in ESTIMATE_TABLES:
+                    execute("estimate", f"DELETE FROM {table}")
+            places = ",".join("?" for _ in imported_as)
+            backup_names = connection.execute(
+                f"SELECT backup_name FROM legacy_migrations WHERE source_kind IN ({places})",
+                imported_as,
+            )
+            return deleted, tuple(str(row[0]) for row in backup_names)
 
-        deleted, backup_names = await self._database.transaction(erase)
-        projection_count = await asyncio.to_thread(
-            self._delete_compatibility_projections,
-            selected,
-            backup_names,
-        )
-        if projection_count:
-            deleted["projection_files"] = projection_count
-        if legacy_kinds:
-            placeholders = ",".join("?" for _ in legacy_kinds)
-            parameters = tuple(sorted(legacy_kinds))
+        # The person is told that it is gone, so it must not come back with the power.
+        return await self._database.transaction(erase, firm=True)
 
-            def delete_ledger(connection: Any) -> int:
-                return max(
-                    0,
-                    int(
-                        connection.execute(
-                            f"DELETE FROM legacy_migrations WHERE source_kind IN ({placeholders})",
-                            parameters,
-                        ).rowcount
-                    ),
-                )
+    async def _clear_up(
+        self, selected: set[str], backup_names: tuple[str, ...], counts: dict[str, int]
+    ) -> bool:
+        """Remove what is left of it in files. Returns whether the database file is clean.
 
-            ledger_deleted = await self._database.transaction(delete_ledger)
-            if ledger_deleted:
-                deleted["migration_ledger"] = ledger_deleted
-        vacuumed = False
-        if any(deleted.values()):
-            await self._database.maintenance(lambda connection: connection.execute("VACUUM"))
-            vacuumed = True
-        if self._unlink_failures:
-            # Reported rather than raised: the rows are already gone, so the
-            # caller needs to know exactly what is left on disk.
-            deleted["files_not_removed"] = self._unlink_failures
-        return deleted, vacuumed
-
-    def _unlink_best_effort(self, path: Path) -> bool:
-        """Remove one file, recording rather than raising on failure.
-
-        The database erase has already committed by the time these files are
-        swept, so letting a single ``OSError`` escape answered the request with
-        HTTP 500 after the user's rows were gone: the operation looked failed
-        while most of it had succeeded, and the caller could not tell what
-        remained. Every removable file is now removed and the survivors are
-        reported in ``deleted_counts`` as ``files_not_removed``.
+        The person has to hear that the rows are gone, and what may stay outside, whatever
+        goes wrong in here. So this counts it, and raises nothing.
         """
 
+        files = await asyncio.to_thread(self._remove_files, selected, backup_names)
+        if files.removed:
+            counts["projection_files"] = files.removed
+        if files.stay:
+            counts["files_not_removed"] = files.stay
         try:
-            path.unlink()
-        except OSError as exc:
-            self._unlink_failures += 1
-            logger.warning(
-                "delete: could not remove %s (%s: %s)",
-                path.name,
-                type(exc).__name__,
-                exc,
-            )
+            imported_as = _imported_as(selected)
+            if imported_as and not files.stay:
+                # As long as one of the files is there, the ledger has to say that it was
+                # imported. Otherwise the next start would bring back what is in it.
+                places = ",".join("?" for _ in imported_as)
+                statement = f"DELETE FROM legacy_migrations WHERE source_kind IN ({places})"
+                forgotten = await self._database.transaction(
+                    lambda connection: int(connection.execute(statement, imported_as).rowcount)
+                )
+                if forgotten > 0:
+                    counts["migration_ledger"] = forgotten
+            await self._database.maintenance(lambda connection: connection.execute("VACUUM"))
+        except Exception:
+            logger.exception("The rows are erased, but the file was not written anew")
             return False
         return True
 
-    def _delete_compatibility_projections(
-        self,
-        selected: set[str],
-        backup_names: tuple[str, ...],
-    ) -> int:
-        """Remove exact pre-SQLite projections and their migration copies.
+    def _remove_files(self, selected: set[str], backup_names: tuple[str, ...]) -> _Files:
+        """The files from before the database, and the copies that were made of them."""
 
-        The migration ledger remains in SQLite until this cleanup succeeds.
-        A retry therefore cannot accidentally re-import a surviving source.
-        """
+        files = _Files()
+        for path in kept_files(
+            selected, storage_root=self._storage, settings_root=self._settings
+        ).values():
+            files.remove(path)
+        for name in backup_names:
+            if Path(name).name != name:
+                logger.warning("delete: a copy has a name that leads somewhere else")
+                files.stay += 1
+                continue
+            files.remove(self._database.backup_dir / "legacy" / name)
 
-        candidates: set[Path] = set()
-        if "sessions" in selected:
-            for pattern in ("session_*.json", "session_*.jsonl", "session_*.md"):
-                candidates.update((self._root / "sessions").glob(pattern))
-        if "calibration" in selected:
-            candidates.add(self._root / "calibration" / "active.json")
-            candidates.add(self._root / "baselines" / "default.json")
-            candidates.update((self._root / "calibration" / "profiles").glob("*.json"))
-            candidates.update((self._root / "calibration" / "demo_profiles").glob("*.json"))
-            candidates.update((self._root / "baselines").glob("baseline_*.json"))
-        if "policy" in selected:
-            candidates.update((self._root / "policy_log").glob("*.jsonl"))
-            # Nightly policy diagnostics are derived from the policy log, so
-            # erasing the log without them left the conclusions behind.
-            reports = self._root / "reports"
-            candidates.update(reports.glob("policy_diagnostics_*.md"))
-            candidates.update(reports.glob("legacy_policy_diagnostics_*.md"))
-        if "interventions" in selected:
-            candidates.add(self._root / "intervention_transactions.json")
-        if "consent" in selected:
-            candidates.add(self._root / "consent_overrides.json")
-        if selected.intersection({"sessions", "derived"}):
-            # Chronotype rollups are per-day baselines and hourly/task patterns
-            # derived from session history, stored as files rather than rows.
-            # They were outside every delete scope, so "Delete all Cortex data"
-            # left them behind and the Trends panel kept serving the deleted
-            # days' figures from disk.
-            chronotype = self._root / "chronotype"
-            candidates.add(chronotype / "model.json")
-            candidates.add(chronotype / "scheduler_state.json")
-            candidates.update((chronotype / "daily").glob("*.json"))
-        for backup_name in backup_names:
-            if Path(backup_name).name != backup_name:
-                raise ValueError("invalid migration backup name")
-            candidates.add(self._database.backup_dir / "legacy" / backup_name)
+        if self._settings is not None and selected.intersection({"consent", "derived"}):
+            self._erase_in_old_store(self._settings / OLD_STORE, selected, files)
 
-        removed = 0
-        for path in sorted(candidates, key=str):
-            # unlink() on a symlink removes the link itself, never its target.
-            if path.is_symlink() or path.is_file():
-                if self._unlink_best_effort(path):
-                    removed += 1
+        if selected.issuperset(_DELETE_SCOPES):
+            # Whoever wants everything gone means the copies that were made of it too: for
+            # themselves, and before each migration.
+            for path in sorted((self._storage / COPIES).glob("cortex-*.json*"), key=str):
+                files.remove(path)
+            for path in sorted(self._database.backup_dir.rglob("*"), key=str, reverse=True):
+                files.remove(path)
+                if path.is_dir():
+                    with suppress(OSError):
+                        path.rmdir()
+        return files
 
-        if self._legacy_store_path is not None and selected.intersection({"consent", "derived"}):
-            removed += self._sanitize_legacy_store(selected)
+    def _erase_in_old_store(self, path: Path, selected: set[str], files: _Files) -> None:
+        """Versions up to 0.6 had consent and what they learned in one file. If only one of them is
+        to go, the other stays, unless nobody can tell what is in it."""
 
-        # Migration backups are verbatim copies of the user's own records, kept
-        # so an import can be retried. Only ledger-named legacy files were
-        # removed above, so a whole-database backup — or a legacy copy whose
-        # ledger row had already gone — outlived a request to erase everything.
-        # A delete covering every scope must leave no copy behind.
-        if selected.issuperset(_ALL_DELETE_SCOPES):
-            # Exports are user-owned -- the retention sweep deliberately never
-            # touches them -- but "delete everything" must still mean
-            # everything, and nothing else reached them. A full dump of the
-            # user's records outliving a request to erase all of it is exactly
-            # the outcome the erase path exists to prevent.
-            exports = self._root / "exports"
-            if exports.exists():
-                for path in sorted(exports.glob("cortex-export-*.json"), key=str):
-                    if path.is_symlink() or path.is_file():
-                        if self._unlink_best_effort(path):
-                            removed += 1
-            backup_root = self._database.backup_dir
-            if backup_root.exists():
-                for path in sorted(backup_root.rglob("*"), key=str, reverse=True):
-                    if path.is_symlink() or path.is_file():
-                        if self._unlink_best_effort(path):
-                            removed += 1
-                    elif path.is_dir():
-                        with suppress(OSError):
-                            path.rmdir()
-        return removed
-
-    def _sanitize_legacy_store(self, selected: set[str]) -> int:
-        path = self._legacy_store_path
-        if path is None or (not path.is_file() and not path.is_symlink()):
-            return 0
-        if path.is_symlink() or selected.issuperset({"consent", "derived"}):
-            path.unlink()
-            return 1
+        if not path.is_file() or path.is_symlink() or selected.issuperset({"consent", "derived"}):
+            files.remove(path)
+            return
         try:
             document = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-            # An unreadable obsolete file cannot prove the requested class is
-            # absent, so erasing the entire projection is the safe result.
-            path.unlink()
-            return 1
-        data = document.get("data") if isinstance(document, dict) else None
-        expiry = document.get("expiry") if isinstance(document, dict) else None
-        if not isinstance(data, dict) or not isinstance(expiry, dict):
-            path.unlink()
-            return 1
-        prefix = f"{self._namespace}:"
-        for internal_key in tuple(data):
-            if not isinstance(internal_key, str) or not internal_key.startswith(prefix):
-                continue
-            key = internal_key[len(prefix) :]
-            remove = ("consent" in selected and key == "consent_ladder_state") or (
-                "derived" in selected and key != "consent_ladder_state"
-            )
-            if remove:
-                data.pop(internal_key, None)
-                expiry.pop(internal_key, None)
-        atomic_write_json(path, document)
-        return 1
+            for part in ("data", "expiry"):
+                document[part] = {
+                    name: value
+                    for name, value in document[part].items()
+                    if (name == f"{LEARNED}:{CONSENT}") is ("derived" in selected)
+                }
+        except (OSError, ValueError, LookupError, TypeError, AttributeError):
+            files.remove(path)
+            return
+        try:
+            atomic_write_json(path, document)
+            files.removed += 1
+        except OSError as exc:
+            logger.warning("delete: could not write %s anew (%s)", path.name, exc)
+            files.stay += 1
 
     async def enforce_retention(self) -> dict[str, int]:
-        """Delete expired non-authority records; active effects are immortal."""
+        """Delete what is older than its time, except what is still open."""
 
         now = self._clock.unix_ms()
         session_days = max(
@@ -545,15 +342,6 @@ class StorageMaintenance:
         def sweep(connection: Any) -> dict[str, int]:
             deleted: dict[str, int] = {}
             commands = {
-                "key_values": (
-                    "DELETE FROM key_values WHERE expires_at_unix_ms IS NOT NULL "
-                    "AND expires_at_unix_ms <= ?",
-                    (now,),
-                ),
-                "analytics": (
-                    "DELETE FROM analytics_events WHERE expires_at_unix_ms <= ?",
-                    (now,),
-                ),
                 "sessions": (
                     "DELETE FROM session_aggregates WHERE ended_at_unix_ms <= ?",
                     (now - session_days * 86_400_000,),
@@ -565,7 +353,8 @@ class StorageMaintenance:
                 ),
                 "interventions": (
                     "DELETE FROM intervention_transactions "
-                    "WHERE lifecycle_state IN ('restored', 'abandoned', 'failed') "
+                    "WHERE lifecycle_state IN "
+                    "('restored', 'kept', 'abandoned', 'failed', 'restore_failed') "
                     "AND updated_at_unix_ms <= ?",
                     (now - intervention_days * 86_400_000,),
                 ),
@@ -575,7 +364,37 @@ class StorageMaintenance:
                 deleted[label] = max(0, int(cursor.rowcount))
             return deleted
 
-        return await self._database.transaction(sweep)
+        async with self._held({"interventions"}):
+            return await self._database.transaction(sweep)
 
 
-__all__ = ["RESEARCH_POLICY_MODE", "ActiveInterventionDataError", "StorageMaintenance"]
+def _imported_as(scopes: Collection[str]) -> tuple[str, ...]:
+    """The kinds of older file that hold any of this, in order."""
+
+    return tuple(sorted({kind for scope in scopes for kind in _IMPORTED_AS.get(scope, ())}))
+
+
+def _something_is_being_made(connection: Any, now: int) -> bool:
+    """Whether somebody has a permission in hand that is still good.
+
+    What is left from an earlier process, or cannot be believed any more, has none.
+    """
+
+    for (text,) in connection.execute(
+        "SELECT aggregate_json FROM intervention_transactions WHERE lifecycle_state='applying'"
+    ):
+        try:
+            permissions = [entry["authorization"] for entry in json.loads(text)["authorizations"]]
+            if any(p["issued_at_unix_ms"] <= now < p["expires_at_unix_ms"] for p in permissions):
+                return True
+        except (LookupError, TypeError, ValueError):
+            continue
+    return False
+
+
+__all__ = [
+    "RESEARCH_POLICY_MODE",
+    "ActiveInterventionDataError",
+    "Erased",
+    "StorageMaintenance",
+]

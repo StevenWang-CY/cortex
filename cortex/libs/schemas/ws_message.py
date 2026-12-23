@@ -1,28 +1,12 @@
-"""
-WebSocket Message Envelope — Pydantic Source of Truth
+"""The envelope of every message between Cortex and its clients, and the small payloads.
 
-A single ``WSMessage`` Pydantic model that mirrors the legacy dataclass
-in ``cortex/services/api_gateway/websocket_server.py`` and is the source
-of truth for the TypeScript ``WSMessage`` interface emitted by the
-codegen pipeline.
-
-This closes the structural half of Debt-1 for the WS envelope: the
-extension's hand-written interface (``background.ts:23``) gets replaced
-with the generated type in Commit 4.
-
-Backwards compatibility
------------------------
-
-The legacy dataclass stays in place for one release. New code is
-expected to construct ``WSMessage`` through this Pydantic model; the
-dataclass's ``to_json`` / ``from_json`` are rewritten in
-``websocket_server.py`` to round-trip through the Pydantic version so
-the wire format is bit-for-bit identical.
+Whatever has a document or a model of its own is in ``views.py``,
+``intervention_transaction.py`` and ``context.py``.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -33,37 +17,13 @@ from cortex.libs.schemas.ws_message_types import MessageType
 
 
 class WSMessage(BaseModel):
-    """A WebSocket message exchanged between the Cortex daemon and clients.
+    """One message. ``type`` says what it is about, and ``payload`` what it says."""
 
-    Field set is identical to the legacy dataclass; the only change is
-    that ``type`` is a ``MessageType`` enum so callers cannot send a
-    typo at the wire boundary (F45 closure).
-
-    Serialisation contract
-    ----------------------
-
-    ``model_dump_json()`` produces JSON with ``"type": "STATE_UPDATE"``
-    style string values (not the enum's ``str(member)`` repr). This is
-    guaranteed by ``ConfigDict(use_enum_values=True)`` so the wire
-    format matches the legacy dataclass's ``json.dumps`` output.
-
-    Field ordering matches the legacy dataclass for stability of the
-    generated TypeScript interface and the recorded session JSONL.
-    """
-
-    model_config = ConfigDict(
-        use_enum_values=True,
-        # Stay liberal on the input side — unknown keys are ignored so
-        # a future schema bump doesn't crash older clients mid-frame.
-        extra="ignore",
-        # Pydantic v2 default is to validate on construction; we keep
-        # that so a typo at the call site (e.g. ``WSMessage(type="STAT_UPDATE")``)
-        # fails fast in tests.
-        validate_assignment=True,
-    )
+    # A key nobody here knows was written by a newer version, and is left alone.
+    model_config = ConfigDict(use_enum_values=True, extra="ignore", validate_assignment=True)
 
     type: MessageType = Field(
-        ..., description="Wire-level message type; see ``MessageType``."
+        ..., description="What it is about; see ``MessageType``."
     )
     payload: dict[str, Any] = Field(
         default_factory=dict,
@@ -107,17 +67,11 @@ class WSMessage(BaseModel):
     )
     sequence: int = Field(
         default=0,
-        description=(
-            "Monotonically-increasing sequence number assigned by the "
-            "producer; clients drop frames with stale sequences (F17)."
-        ),
+        description="Counts what the sender has said. A lower number is an older message.",
     )
     correlation_id: str | None = Field(
         default=None,
-        description=(
-            "End-to-end correlation id (F19). Threaded from the original "
-            "user action through every layer that touches this message."
-        ),
+        description="Names a question. Its answer has the same one.",
     )
     causation_id: str | None = Field(
         default=None,
@@ -142,11 +96,10 @@ class WSMessage(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _migrate_legacy_time(cls, raw: Any) -> Any:
-        """Dual-read v1 epoch seconds and v2 explicit dual-clock metadata.
+        """Read messages of version 1 too, which said when they were sent in seconds.
 
-        A v1 frame has no monotonic provenance. It receives the all-zero
-        legacy boot domain and monotonic value instead of pretending its
-        epoch timestamp came from a monotonic clock.
+        Nobody knows what the steady clock showed then. So it gets the time zero of a start
+        that never was, instead of one that could be compared with anything.
         """
 
         if not isinstance(raw, dict):
@@ -189,7 +142,7 @@ class WSMessage(BaseModel):
         protocol_version: str = "2.0",
         event_id: UUID | None = None,
     ) -> WSMessage:
-        """Construct a v2 event with one injected clock capture."""
+        """A message of this moment."""
 
         unix_ms = clock.unix_ms()
         canonical_type = type if isinstance(type, MessageType) else MessageType(type)
@@ -211,10 +164,91 @@ class WSMessage(BaseModel):
         )
 
     def to_json(self) -> str:
-        """Serialise to a JSON string matching the legacy wire format."""
         return self.model_dump_json()
 
     @classmethod
     def from_json(cls, data: str) -> WSMessage:
-        """Parse a wire-format JSON string into a ``WSMessage``."""
         return cls.model_validate_json(data)
+
+
+# -- small payloads ---------------------------------------------------------
+
+
+class Identify(BaseModel):
+    """Who a client is."""
+
+    client_type: Literal["desktop", "chrome", "edge", "vscode"]
+    client_instance_id: str = Field(
+        ...,
+        pattern=r"^[A-Za-z0-9._:-]{8,128}$",
+        description="Names this browser profile or editor window, also after a restart",
+    )
+    program: str | None = Field(
+        None,
+        max_length=40,
+        description="Which one of its kind it is, as it calls itself, if there are several:"
+        " 'Cursor', 'VSCodium'",
+    )
+
+
+class Forgotten(BaseModel):
+    """The answer to ``FORGET_EVERYTHING``."""
+
+    forgotten: bool = Field(..., description="Nothing of it is kept here any more")
+
+
+class GoalSet(BaseModel):
+    title: str = Field(..., max_length=2_000, description="In their own words. Empty: no goal")
+
+
+class SettingsSync(BaseModel):
+    """What of the settings concerns every client."""
+
+    execution_mode: Literal["suggest_only", "authorized"]
+    minimum_consent_revision: int = Field(
+        ..., ge=0, description="No permission given under an earlier revision is good any more"
+    )
+    new_tab_page: bool | None = Field(
+        None, description="Whether Cortex draws new tabs. Null until somebody has chosen"
+    )
+
+
+class ReceiptResult(BaseModel):
+    """One report, as it was written down."""
+
+    receipt_id: str
+    action_id: str
+    status: str
+    detail: str = ""
+
+
+class TransactionState(BaseModel):
+    """Where a suggestion stands, to whoever carries it out."""
+
+    intervention_id: str
+    manifest_sha256: str
+    state: str = Field(..., description="'kept': it stays for good, and can be forgotten")
+    authorization_id: str | None = Field(
+        None, description="The command that the reports answer. Missing if there are none"
+    )
+    receipt_results: list[ReceiptResult] = Field(default_factory=list)
+
+
+class ReceiptRejected(BaseModel):
+    """Reports that were not taken."""
+
+    receipt_ids: list[str]
+    reason: str
+    final: bool = Field(..., description="It makes no sense to send them again")
+
+
+__all__ = [
+    "Forgotten",
+    "GoalSet",
+    "Identify",
+    "ReceiptRejected",
+    "ReceiptResult",
+    "SettingsSync",
+    "TransactionState",
+    "WSMessage",
+]

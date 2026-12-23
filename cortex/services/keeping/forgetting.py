@@ -1,0 +1,199 @@
+"""That browsers and editors forget too, once somebody has had everything erased.
+
+They keep for themselves how far somebody has read, and what they need to take a change back.
+Those that are there are asked at once, and any other as soon as it is. So it is written down
+when everything was erased last, which programs have been here, and which of them have done it
+since.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections import Counter
+from collections.abc import Callable, Coroutine, Iterator, Sequence
+from dataclasses import asdict, dataclass
+from typing import Any
+
+from cortex.application.clock import Clock
+from cortex.libs.ports.clients import BROWSERS, EDITORS, Client, Clients, Kind, called
+from cortex.libs.ports.store import Store
+from cortex.libs.schemas.ws_message_types import MessageType
+from cortex.services.keeping.record import Record
+from cortex.services.presentation.words import listed, sentence
+
+_DAY_MS = 24 * 3_600_000
+KEEPS_MS = 90 * _DAY_MS
+"""A browser keeps for so long how far somebody has read, and nothing for longer. After that
+there is nothing left to ask it for."""
+WITHIN = 5.0
+"""Seconds. Erasing a few files is quick, and somebody waits to hear what became of it."""
+_AT_THE_LATEST = 60.0
+"""Seconds in which an answer still counts."""
+
+
+@dataclass(slots=True)
+class _Known:
+    """A browser profile or an editor window that has been here."""
+
+    kind: Kind
+    program: str
+    seen: int
+    """When it came last, to the day. Unix milliseconds."""
+    done: bool = False
+    """Nothing is kept there any more from before everything was erased."""
+
+    @property
+    def name(self) -> str:
+        return called(self.kind, self.program)
+
+
+class Forgetting:
+    """``spawn`` runs something beside everything else, and ``note`` is told what has happened."""
+
+    def __init__(
+        self,
+        store: Store,
+        clock: Clock,
+        clients: Clients,
+        spawn: Callable[[Coroutine[Any, Any, object], str], asyncio.Task[object]],
+        note: Callable[[str], None],
+    ) -> None:
+        self._clock = clock
+        self._clients = clients
+        self._spawn = spawn
+        self._note = note
+        self._record = Record(store, "programs", self._to_json)
+        self._erased: int | None = None
+        """When somebody had everything erased last. Unix milliseconds."""
+        self._programs: dict[str, _Known] = {}
+        self._asked: dict[str, Client] = {}
+        """On which of its connections each of them was asked last."""
+
+    @property
+    def since(self) -> int:
+        """Whatever was before this moment is erased, whoever still tells of it. Unix ms."""
+
+        return self._erased or 0
+
+    async def load(self) -> None:
+        kept = await self._record.read()
+        self._erased = kept.get("erased")
+        self._programs = {name: _Known(**known) for name, known in kept.get("programs", {}).items()}
+        self._tidy()
+
+    async def came(self, client: Client) -> None:
+        """It has said who it is, for the first time or again. If something is still to be
+        forgotten there, it is asked, and not twice while it stays."""
+
+        self._tidy()
+        news = self._meet(client)
+        if (
+            self._erased is not None
+            and not self._programs[client.id].done
+            and self._asked.get(client.id) is not client
+        ):
+            self._ask(client)
+        if news:
+            await self._record.write()
+
+    async def everything(self) -> tuple[str, ...]:
+        """Everything has just been erased here. Have the programs do the same, and say in
+        sentences which of them have not done it yet."""
+
+        self._tidy()
+        self._erased = self._clock.unix_ms()
+        there = self._clients.connected(*BROWSERS, *EDITORS)
+        for client in there:
+            self._meet(client)
+        for known in self._programs.values():
+            known.done = False
+        written = await self._record.write()
+        if asked := [self._ask(client) for client in there]:
+            await asyncio.wait(asked, timeout=WITHIN)
+        return (*self._silent(there), *self._away(there, written=written))
+
+    # -- asking ------------------------------------------------------------
+
+    def _ask(self, client: Client) -> asyncio.Task[object]:
+        self._asked[client.id] = client
+        return self._spawn(self._hear(client, self._erased), "cortex-forget")
+
+    async def _hear(self, client: Client, erased: int | None) -> None:
+        """Ask, and write down that it was done. Only an answer that says so counts, and only for
+        the time for which it was asked."""
+
+        answer = await client.ask(MessageType.FORGET_EVERYTHING.value, within=_AT_THE_LATEST)
+        if answer.get("forgotten") is True and erased == self._erased:
+            known = self._programs[client.id]
+            known.done = True
+            self._note(f"{known.name} has erased what it had kept.")
+            await self._record.write()
+
+    # -- who has been here -------------------------------------------------
+
+    def _meet(self, client: Client) -> bool:
+        """It is there. Says whether that has to be written down, which is once a day."""
+
+        known, now = self._programs.get(client.id), self._clock.unix_ms()
+        if known is not None and now - known.seen < _DAY_MS:
+            return False
+        done = known is not None and known.done
+        self._programs[client.id] = _Known(client.kind, client.program, now, done)
+        return True
+
+    def _tidy(self) -> None:
+        """Let go of whatever is too long ago to matter."""
+
+        since = self._clock.unix_ms() - KEEPS_MS
+        if self._erased is not None and self._erased < since:
+            self._erased = None
+        self._programs = {name: known for name, known in self._programs.items() if known.seen >= since}
+
+    def _to_json(self) -> dict[str, Any]:
+        return {
+            "erased": self._erased,
+            "programs": {name: asdict(known) for name, known in self._programs.items()},
+        }
+
+    # -- in words ----------------------------------------------------------
+
+    def _silent(self, there: Sequence[Client]) -> Iterator[str]:
+        """Those that are there and have not said that they have done it."""
+
+        known = [self._programs[client.id] for client in there]
+        names = sorted({program.name for program in known if not program.done})
+        if len(names) == 1:
+            yield f"{names[0]} has not said that it has erased everything. Cortex asks it again."
+        elif names:
+            who = listed(names)
+            yield f"{who} have not said that they have erased everything. Cortex asks them again."
+
+    def _away(self, there: Sequence[Client], *, written: bool) -> Iterator[str]:
+        """Those that have been here, and are not there to be asked."""
+
+        here = {client.id for client in there}
+        present = {self._programs[name].name for name in here}
+        away = Counter(
+            (known.name, known.kind)
+            for name, known in self._programs.items()
+            if name not in here and not known.done
+        )
+        names: list[str] = []
+        for (name, kind), several in away.items():
+            if name not in present:
+                names.append(name)
+            elif kind in BROWSERS:
+                # No profile reaches another. A window of an editor erases for closed ones as well.
+                names.append(f"{'another profile' if several == 1 else 'other profiles'} of {name}")
+        if not names:
+            return
+        one = len(names) == 1 and not names[0].startswith("other")
+        yield sentence(f"{listed(sorted(names))} {'was' if one else 'were'} not open")
+        if written:
+            yield f"{'It forgets' if one else 'They forget'} as soon as {'it is' if one else 'they are'}."
+        else:
+            # Cortex knows nothing of it any more after its next start.
+            yield f"Erase everything once more when {'it is' if one else 'they are'}."
+
+
+__all__ = ["KEEPS_MS", "WITHIN", "Forgetting"]

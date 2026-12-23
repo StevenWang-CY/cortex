@@ -27,26 +27,8 @@ get exercised honestly. Mirrors the existing
 from __future__ import annotations
 
 import os
-import sys
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-
-# Drop any stale PySide6 mocks installed by other test modules so we
-# pick up the real Qt under the offscreen platform.
-for _name in list(sys.modules):
-    if _name == "PySide6" or _name.startswith("PySide6."):
-        mod = sys.modules[_name]
-        if not hasattr(mod, "__file__") or "site-packages" not in str(
-            getattr(mod, "__file__", "") or ""
-        ):
-            del sys.modules[_name]
-
-# Also drop cached desktop_shell modules so they re-import against the
-# real PySide6 (the other test_desktop_shell.py module installs Qt mocks
-# at import time).
-for _name in list(sys.modules):
-    if _name.startswith("cortex.apps.desktop_shell"):
-        del sys.modules[_name]
 
 import pytest
 

@@ -1,20 +1,4 @@
-"""Phase-4a Debt-1: regression tests for the small schema-correctness
-fixes that landed alongside the new envelopes.
-
-These are the loose ends Phase-4a closed (one assertion each):
-
-* :class:`SessionReport` carries an explicit ``schema_version`` that
-  defaults to 1.
-* :class:`SessionDetailResponse` accepts ``"handler_not_registered"``
-  as a valid error literal.
-* :class:`SessionListResponse` / :class:`TrendsResponse` reject
-  free-form error strings and accept only the documented vocabulary.
-* :class:`WSMessage` stamps its ``timestamp`` in unix epoch seconds
-  (so JavaScript ``Date.now()/1000`` is directly comparable) — not
-  ``time.monotonic`` which is process-local.
-* :class:`AckResponse` / :class:`ShutdownResponse` (REST) follow the
-  same epoch-seconds convention.
-"""
+"""Answers name only errors that are known, and a message says when it was sent."""
 
 from __future__ import annotations
 
@@ -33,8 +17,6 @@ from cortex.libs.schemas.session_report import SessionReport
 from cortex.libs.schemas.ws_message import WSMessage
 from cortex.libs.schemas.ws_message_types import MessageType
 
-# ─── SessionReport.schema_version ──────────────────────────────────────
-
 
 def _minimal_report() -> SessionReport:
     now = datetime.now(UTC)
@@ -46,19 +28,10 @@ def _minimal_report() -> SessionReport:
     )
 
 
-def test_session_report_schema_version_defaults_to_1() -> None:
+def test_a_session_that_does_not_say_in_which_form_it_was_written_is_an_old_one() -> None:
+    """Today's say so themselves."""
+
     assert _minimal_report().schema_version == 1
-
-
-def test_session_report_schema_version_can_be_overridden() -> None:
-    rep = SessionReport(
-        schema_version=2,
-        session_id="abc",
-        start_time=datetime.now(UTC),
-        end_time=datetime.now(UTC),
-        duration_seconds=10.0,
-    )
-    assert rep.schema_version == 2
 
 
 def test_session_report_schema_version_rejects_zero() -> None:

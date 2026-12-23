@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, tzinfo
 
 MINUTE_MS = 60_000
 HOUR_MS = 60 * MINUTE_MS
+
+LOOKED_ON = (
+    "Others may see this screen.", "What you were on is back once you are by yourself again.",
+)
+"""A title and a line under it, in place of everything that is nobody else's business."""
 
 _ONES = (
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
@@ -64,12 +70,14 @@ def listed(names: Sequence[str]) -> str:
 
 
 def sentence(text: str) -> str:
-    """Begin with a capital and end with a full stop."""
+    """Begin with a capital and end with a full stop. A name such as parser.py, npm2 or
+    iTerm keeps its first letter."""
 
     text = " ".join(text.split())
     if not text:
         return ""
-    text = text[0].upper() + text[1:]
+    if re.match(r"[^\W\d_A-Z]+['’,;:-]*(?![\w@/]|\.\w)", text):
+        text = text[0].upper() + text[1:]
     return text if text[-1] in ".!?…" else text + "."
 
 
@@ -91,13 +99,22 @@ class Calendar:
             return f"{at.hour}:{at.minute:02d}"
         return f"{at.hour % 12 or 12}:{at.minute:02d} {'am' if at.hour < 12 else 'pm'}"
 
+    def span(self, start: int, end: int) -> str:
+        """"9:15 to 11:40"."""
+
+        return f"{self.clock(start)} to {self.clock(end)}"
+
     def hour(self, unix_ms: int) -> str:
         """For the head of a timetable: "14", or "2 pm"."""
 
-        at = self.moment(unix_ms)
+        return self.of_day(self.moment(unix_ms).hour)
+
+    def of_day(self, hour: int) -> str:
+        """The same for an hour from 0 to 24."""
+
         if self.hours24:
-            return str(at.hour)
-        return f"{at.hour % 12 or 12} {'am' if at.hour < 12 else 'pm'}"
+            return str(hour)
+        return f"{hour % 12 or 12} {'am' if hour % 24 < 12 else 'pm'}"
 
     def long_date(self, day: date) -> str:
         return f"{_DAYS[day.weekday()]} {day.day} {_MONTHS[day.month - 1]}"
@@ -114,9 +131,23 @@ class Calendar:
         apart = self.moment(now).date() - self.moment(unix_ms).date()
         if apart <= timedelta(0):
             return f"at {self.clock(unix_ms)}"
-        if apart == timedelta(days=1):
-            return f"yesterday at {self.clock(unix_ms)}"
+        day = self.which_day(unix_ms, now)
+        return day if apart >= timedelta(days=7) else f"{day} at {self.clock(unix_ms)}"
+
+    def until_day(self, unix_ms: int, now: int) -> str:
+        """"later today", "tomorrow", "Monday", "24 January"."""
+
         day = self.moment(unix_ms).date()
-        if apart < timedelta(days=7):
-            return f"on {self.weekday(day)} at {self.clock(unix_ms)}"
-        return f"on {self.short_date(day)}"
+        ahead = (day - self.moment(now).date()).days
+        if ahead < 2:
+            return "tomorrow" if ahead == 1 else "later today"
+        return self.weekday(day) if ahead < 7 else f"{day.day} {_MONTHS[day.month - 1]}"
+
+    def which_day(self, unix_ms: int, now: int) -> str:
+        """"today", "yesterday", "on Monday", "on 3 Dec"."""
+
+        day = self.moment(unix_ms).date()
+        apart = (self.moment(now).date() - day).days
+        if apart < 2:
+            return "yesterday" if apart == 1 else "today"
+        return f"on {self.weekday(day) if apart < 7 else self.short_date(day)}"

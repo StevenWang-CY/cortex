@@ -1,15 +1,4 @@
-"""Audit F48 — breathing pacer cadence is configurable.
-
-The 4-7-8 pattern (inhale 4 s, hold 7 s, exhale 8 s) is the default
-relaxation cadence Dr. Andrew Weil recommends, but users with COPD,
-anxiety disorders, or simply different lung capacity sometimes prefer
-shorter or longer counts. Pre-fix the values were hardcoded at module
-level (_INHALE_SECONDS = 4 etc.) and could not be tuned without patching
-the source. F48 moves the spec to
-``InterventionConfig.breathing_pattern`` and ``BreathingPacer`` reads
-from there at construction time, falling back to 4-7-8 if no config is
-available.
-"""
+"""The breathing pacer keeps to its pattern, and stands still for whoever wants less motion."""
 
 from __future__ import annotations
 
@@ -49,13 +38,6 @@ def qapp() -> QApplication:
     return app
 
 
-def test_intervention_config_has_breathing_pattern_default() -> None:
-    from cortex.libs.config.settings import InterventionConfig
-
-    cfg = InterventionConfig()
-    assert tuple(cfg.breathing_pattern) == (4, 7, 8)
-
-
 def test_pacer_honours_explicit_pattern_argument(qapp: QApplication) -> None:
     from cortex.apps.desktop_shell.overlay import BreathingPacer
 
@@ -66,30 +48,11 @@ def test_pacer_honours_explicit_pattern_argument(qapp: QApplication) -> None:
     assert pacer._cycle == 10
 
 
-def test_pacer_reads_breathing_pattern_from_config(
-    qapp: QApplication,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Patch the global config to return a 3-5-7 pattern and confirm a
-    pacer constructed without an explicit pattern picks it up."""
-    from cortex.libs.config.settings import InterventionConfig
-
-    class _ProxyConfig:
-        intervention = InterventionConfig(breathing_pattern=(3, 5, 7))
-
-    monkeypatch.setattr(
-        "cortex.libs.config.settings.get_config",
-        lambda: _ProxyConfig(),
-    )
-
+def test_without_an_argument_it_breathes_as_always(qapp: QApplication) -> None:
     from cortex.apps.desktop_shell.overlay import BreathingPacer
 
     pacer = BreathingPacer()
-    assert pacer._inhale == 3
-    assert pacer._hold == 5
-    assert pacer._exhale == 7
-    assert pacer._cycle == 15
-    # monkeypatch automatically restores ``get_config`` after the test.
+    assert (pacer._inhale, pacer._hold, pacer._exhale) == (4, 7, 8)
 
 
 def test_pacer_phase_math_uses_configured_cadence(qapp: QApplication) -> None:

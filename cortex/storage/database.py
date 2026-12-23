@@ -4,8 +4,7 @@ SQLite calls can include a FULL-synchronous fsync and therefore must never run
 on Cortex's capture/event loop.  :class:`SQLiteDatabase` owns one dedicated
 worker thread and creates the connection on that thread.  Every read, critical
 transaction, backup, and maintenance operation is serialized through that
-same worker.  Best-effort analytics use the bounded writer in
-``cortex.storage.event_writer`` rather than submitting unbounded executor work.
+same worker.
 
 The deployment intentionally uses the rollback journal.  WAL is not enabled
 until the packaged SQLite build and a multi-process stress matrix are fixed and
@@ -24,7 +23,7 @@ import sqlite3
 import stat
 import threading
 from collections.abc import Callable
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor
 from importlib import resources
 from pathlib import Path
 from typing import Any, TypeVar, cast
@@ -40,7 +39,7 @@ T = TypeVar("T")
 # were introduced in SQLite 3.37.0, so accepting an older runtime would make
 # migration behavior platform-dependent.
 MINIMUM_SQLITE_VERSION = (3, 37, 0)
-CURRENT_SCHEMA_VERSION = 2
+CURRENT_SCHEMA_VERSION = 4
 CORTEX_APPLICATION_ID = 0x43545831  # ASCII-ish "CTX1", positive signed int.
 # D6: in-code fallback for session aggregate/report retention when the
 # caller does not thread ``StorageConfig.session_retention_days`` through.
@@ -108,6 +107,42 @@ def _sqlite_error(exc: BaseException, *, operation: str) -> StorageError:
     if primary in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
         return StorageBusyError(message)
     return StorageError(message)
+
+
+def _as_text(stored: bytes) -> str:
+    """Read a text in which a byte was damaged like any other.
+
+    It is not what was written any more, and whoever has kept its digest sees that. SQLite
+    itself would refuse to hand it over, and with it everything that is read beside it.
+    """
+
+    return stored.decode("utf-8", "replace")
+
+
+def _hold_firmly(connection: sqlite3.Connection, firmly: bool) -> None:
+    """Choose what the next commits have to survive.
+
+    With ``FULL`` a commit has reached the drive, but may still be in its cache,
+    and the journal may reappear after a power cut and undo it. ``EXTRA`` also
+    makes sure that the journal is gone, and ``fullfsync`` empties the cache.
+    That takes some milliseconds, so it is for the commits that need it. Neither
+    can be chosen any more once a transaction has begun.
+    """
+
+    connection.execute(f"PRAGMA synchronous={'EXTRA' if firmly else 'FULL'}")
+    connection.execute(f"PRAGMA fullfsync={'ON' if firmly else 'OFF'}")
+
+
+def _leave_out_the_estimate(copy: sqlite3.Connection) -> None:
+    """How somebody was doing stands in one file only, so that erasing it there is enough."""
+
+    tables = copy.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name GLOB 'estimate_*'"
+    ).fetchall()
+    for (table,) in tables:
+        copy.execute(f"DELETE FROM {table}")
+    if tables:
+        copy.execute("VACUUM")
 
 
 class SQLiteDatabase:
@@ -184,21 +219,6 @@ class SQLiteDatabase:
             await self._submit_raw(self._open_sync, critical=True)
             self._started = True
 
-    def start_sync(self) -> None:
-        """Open synchronously for a legacy command invoked before ``start``.
-
-        The connection is still created on the same dedicated owner thread;
-        this method does not create a second connection.
-        """
-
-        if self._started:
-            return
-        if self._closed:
-            raise StorageError("cannot restart a closed SQLiteDatabase")
-        future = self._executor.submit(self._open_sync)
-        future.result(timeout=max(10.0, self._busy_timeout_ms / 1_000 + 5.0))
-        self._started = True
-
     def _prepare_directory_sync(self) -> None:
         if self._requested_path.is_symlink():
             raise StorageCompatibilityError("SQLite database path must not be a symbolic link")
@@ -263,6 +283,7 @@ class SQLiteDatabase:
                 check_same_thread=True,
             )
             connection.row_factory = sqlite3.Row
+            connection.text_factory = _as_text
             self._configure_connection_sync(connection)
             self._verify_identity_sync(connection)
             self._integrity_check_sync(connection, quick=True)
@@ -481,18 +502,29 @@ class SQLiteDatabase:
         """Run a read callback on the connection owner thread."""
 
         await self.start()
+        return await self._submit_raw(lambda: self._run("read", operation), critical=False)
 
-        def invoke() -> T:
+    def _run(self, name: str, operation: Callable[[sqlite3.Connection], T]) -> T:
+        """Whatever goes wrong in SQLite or on the disk is a ``StorageError`` for the caller."""
+
+        try:
             return operation(self._require_connection())
+        except (sqlite3.Error, OSError) as exc:
+            mapped = _sqlite_error(exc, operation=name)
+            self._last_error = str(mapped)
+            raise mapped from exc
 
-        return await self._submit_raw(invoke, critical=False)
-
-    async def transaction(self, operation: Callable[[sqlite3.Connection], T]) -> T:
+    async def transaction(
+        self, operation: Callable[[sqlite3.Connection], T], *, firm: bool = False
+    ) -> T:
         """Run one durable ``BEGIN IMMEDIATE`` transaction.
 
         Cancellation is delayed until SQLite has committed or rolled back, so
         callers never leave an unknown half-transaction merely because their
         asyncio parent was cancelled during shutdown.
+
+        ``firm`` is for a commit that somebody acts on in the next moment, outside
+        this database. It then survives even a power cut right after it.
         """
 
         await self.start()
@@ -500,6 +532,8 @@ class SQLiteDatabase:
         def invoke() -> T:
             connection = self._require_connection()
             try:
+                if firm:
+                    _hold_firmly(connection, True)
                 connection.execute("BEGIN IMMEDIATE")
                 result = operation(connection)
                 connection.execute("COMMIT")
@@ -519,6 +553,9 @@ class SQLiteDatabase:
                 if connection.in_transaction:
                     connection.execute("ROLLBACK")
                 raise
+            finally:
+                if firm and not connection.in_transaction:
+                    _hold_firmly(connection, False)
 
         return await self._submit_raw(invoke, critical=True)
 
@@ -531,81 +568,7 @@ class SQLiteDatabase:
         """
 
         await self.start()
-
-        def invoke() -> T:
-            try:
-                return operation(self._require_connection())
-            except StorageError:
-                raise
-            except (sqlite3.Error, OSError) as exc:
-                mapped = _sqlite_error(exc, operation="maintenance")
-                self._last_error = str(mapped)
-                raise mapped from exc
-
-        return await self._submit_raw(invoke, critical=True)
-
-    @staticmethod
-    def _reject_event_loop_thread(method: str) -> None:
-        """D9: refuse to block a running asyncio loop with SQLite work.
-
-        ``asyncio.get_running_loop`` only succeeds on the thread that is
-        running a loop, so a caller dispatched through
-        ``asyncio.to_thread`` (or any plain worker thread) passes while a
-        coroutine calling the sync bridge directly is rejected instead of
-        silently freezing every WS client, HTTP request and capture tick
-        for the duration of the call (up to the busy timeout).
-        """
-        try:
-            asyncio.get_running_loop()
-        except RuntimeError:
-            return
-        raise StorageError(
-            f"SQLiteDatabase.{method} was called from a thread running an asyncio "
-            "event loop; it would block the loop for the duration of the SQLite "
-            "call. Use the async API (read/transaction) or run the caller with "
-            "asyncio.to_thread()."
-        )
-
-    def call_sync(self, operation: Callable[[sqlite3.Connection], T]) -> T:
-        """Run a callback synchronously after async startup.
-
-        This narrow bridge exists for legacy synchronous calibration readers.
-        It never opens a second connection. New application services should
-        use :meth:`read` or :meth:`transaction`. It must never be invoked
-        from the event-loop thread (D9) — see :meth:`_reject_event_loop_thread`.
-        """
-
-        self._reject_event_loop_thread("call_sync")
-        if self._closed:
-            raise StorageError("call_sync requires an open database")
-        if not self._started:
-            self.start_sync()
-        if threading.get_ident() == self._worker_thread_id:
-            return operation(self._require_connection())
-        future: Future[T] = self._executor.submit(lambda: operation(self._require_connection()))
-        return future.result(timeout=max(5.0, self._busy_timeout_ms / 1_000 + 1.0))
-
-    def transaction_sync(self, operation: Callable[[sqlite3.Connection], T]) -> T:
-        """Synchronous compatibility bridge with atomic commit semantics.
-
-        Same event-loop-thread guard as :meth:`call_sync` (D9).
-        """
-
-        self._reject_event_loop_thread("transaction_sync")
-
-        def invoke(connection: sqlite3.Connection) -> T:
-            try:
-                connection.execute("BEGIN IMMEDIATE")
-                result = operation(connection)
-                connection.execute("COMMIT")
-                self._last_error = None
-                return result
-            except BaseException:
-                if connection.in_transaction:
-                    connection.execute("ROLLBACK")
-                raise
-
-        return self.call_sync(invoke)
+        return await self._submit_raw(lambda: self._run("maintenance", operation), critical=True)
 
     async def _submit_raw(self, operation: Callable[[], T], *, critical: bool) -> T:
         if self._closed:
@@ -653,6 +616,7 @@ class SQLiteDatabase:
         try:
             target = sqlite3.connect(temp, isolation_level=None)
             connection.backup(target)
+            _leave_out_the_estimate(target)
             rows = [str(row[0]) for row in target.execute("PRAGMA integrity_check")]
             if rows != ["ok"]:
                 raise StorageCorruptionError(
@@ -724,7 +688,6 @@ class SQLiteDatabase:
                     str(row[0]): int(row[1])
                     for row in connection.execute(
                         "SELECT 'interventions', COUNT(*) FROM intervention_transactions "
-                        "UNION ALL SELECT 'receipts', COUNT(*) FROM intervention_receipts "
                         "UNION ALL SELECT 'policy_decisions', COUNT(*) FROM policy_decisions "
                         "UNION ALL SELECT 'sessions', COUNT(*) FROM session_aggregates"
                     )
@@ -785,6 +748,9 @@ class SQLiteDatabase:
                     connection = self._require_connection()
                     try:
                         connection.execute("PRAGMA optimize")
+                    except sqlite3.Error as exc:
+                        # It would only have made later queries quicker.
+                        logger.warning("SQLite was closed without being optimised: %s", exc)
                     finally:
                         connection.close()
                         self._connection = None

@@ -1,7 +1,6 @@
-"""Tests for trust surface — causal explanation in interventions."""
-from datetime import datetime
+"""A plan keeps its reasons and its level of consent on its way."""
 
-from cortex.libs.schemas.intervention import InterventionOutcome, InterventionPlan, UIPlan
+from cortex.libs.schemas.intervention import InterventionPlan, UIPlan
 
 
 class TestTrustSurface:
@@ -19,27 +18,6 @@ class TestTrustSurface:
         assert "causal_explanation" in data
         restored = InterventionPlan.model_validate(data)
         assert "stress integral" in restored.causal_explanation
-
-    def test_intervention_outcome_with_ratings(self):
-        outcome = InterventionOutcome(
-            intervention_id="int_123",
-            started_at=datetime.now(),
-            user_action="engaged",
-            helpfulness_score=0.85,
-            user_rating="thumbs_up",
-        )
-        assert outcome.helpfulness_score == 0.85
-        assert outcome.user_rating == "thumbs_up"
-
-    def test_intervention_outcome_without_ratings(self):
-        """Outcome without explicit rating still works."""
-        outcome = InterventionOutcome(
-            intervention_id="int_456",
-            started_at=datetime.now(),
-            user_action="dismissed",
-        )
-        assert outcome.helpfulness_score is None
-        assert outcome.user_rating is None
 
     def test_consent_level_in_plan(self):
         plan = InterventionPlan(

@@ -15,8 +15,6 @@ Run isolated/offscreen like the other real-Qt desktop tests.
 
 from __future__ import annotations
 
-import pathlib
-
 import pytest
 
 pytest.importorskip("PySide6.QtWidgets")
@@ -31,31 +29,14 @@ def app() -> QApplication:
     return QApplication.instance() or QApplication([])
 
 
-@pytest.fixture()
-def seeded_store(monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path):
-    """Redirect the goal store to a temp dir and return the module."""
-    import cortex.libs.store.goal_store as gs
-
-    monkeypatch.setattr(gs, "get_config_dir", lambda: tmp_path)
-    return gs
-
-
-def test_goal_affordance_hidden_when_store_empty(app, seeded_store) -> None:
+def test_goal_affordance_hidden_without_recent_goals(app) -> None:
     tab = _ConsumerTab()
     tab._refresh_recent_goals_dropdown()
     assert tab._goal_history_action is not None
     assert tab._goal_history_action.isVisible() is False
 
 
-def test_goal_affordance_shown_when_store_has_goals(app, seeded_store) -> None:
-    seeded_store.add_goal("write the audit report")
-    tab = _ConsumerTab()
-    tab._refresh_recent_goals_dropdown()
-    assert tab._goal_history_action.isVisible() is True
-
-
-def test_choosing_recent_goal_fills_field_and_emits(app, seeded_store) -> None:
-    seeded_store.add_goal("ship the redesign")
+def test_choosing_recent_goal_fills_field_and_emits(app) -> None:
     tab = _ConsumerTab()
     emitted: list[str] = []
     tab.goal_set.connect(emitted.append)
