@@ -29,6 +29,7 @@ order and repetition do not matter. What a word means decides how it merges:
 | --- | --- |
 | Pauses | added and lifted by name; lifting touches only pauses that Mac has seen |
 | Goals, limits | the latest writer, each one separately |
+| Quiet hours of the week | the latest writer, the week as a whole |
 | Days, sessions, moments when Cortex spoke | only ever added; forgetting wins, and erases |
 | Withdrawn permission | added by name, and kept for good |
 | Permission | never travels, and is void if there is a withdrawal it did not know of |

@@ -411,12 +411,15 @@ class LinkStory:
         return act
 
     def _goal(self, name: str) -> Callable[[], None]:
+        """Set a goal, and draw over the quiet hours at the same time."""
+
         def act() -> None:
             self.count += 1
-            title = f"goal {self.count}"
+            title, week = f"goal {self.count}", {"monday": ((self.count % 24, 24),)}
 
             def work(node: Node, now: Instant) -> Outcome:
-                return node.share(Shared(goal=Written(title, node.stamp(now))), now)
+                goal, quiet = Written(title, node.stamp(now)), Written(week, node.stamp(now))
+                return node.share(Shared(goal=goal, week=quiet), now)
 
             self._at(name, work)
 

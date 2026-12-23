@@ -41,6 +41,7 @@ def _change(rng: random.Random) -> Shared:
             Shared(lifted={name: rng.randrange(5)}),
             Shared(goal=Written(f"goal {at}", at)),
             Shared(goals={name: Written(f"{at}" if at.wall_ms % 2 else None, at)}),
+            Shared(week=Written({"monday": ((at.wall_ms, 9), (10 + at.tick, 24))}, at)),
             # Never written twice in life. If it ever were, all must still agree.
             Shared(sessions={name: {"ended_at": rng.randrange(1, 4)}}),
             Shared(forgotten={name: rng.randrange(5)}),
@@ -197,6 +198,7 @@ def test_a_date_that_has_not_come_is_put_right() -> None:
         pauses={"p": Pause("pause", wrong, wrong + 60), "q": Pause("pause", now - 9, now + 9)},
         lifted={"o": wrong},
         goal=Written("write", Stamp(wrong, 0, "book")),
+        week=Written({"monday": ((9, 11),)}, Stamp(wrong + 1, 0, "book")),
         goals={"kept": Written("kept", Stamp(3, 0, "book"))},
         sessions={"s": {"ended_at": wrong}, "t": {"ended_at": now}},
         stretches={("book", now - 5): wrong, ("book", wrong): wrong + 1},
@@ -211,6 +213,7 @@ def test_a_date_that_has_not_come_is_put_right() -> None:
     assert right.pauses == {"p": Pause("pause", now, now + 60), "q": Pause("pause", now - 9, now + 9)}
     assert right.lifted == {"o": now} and right.cleared == {"book": now}
     assert right.goal == Written("write", Stamp(now, 0, "book"))
+    assert right.week == Written({"monday": ((9, 11),)}, Stamp(now, 1, "book"))
     assert right.goals["kept"].at == Stamp(3, 0, "book")
     assert set(right.sessions) == {"t"} and not right.marks
     assert right.stretches == {("book", now - 5): now} and right.spent == {("book", 1_000): 2}
@@ -298,7 +301,10 @@ def test_a_month_of_drift_is_not_a_wrong_clock() -> None:
         {"goals": {"g": [True, [1, 0, "m"]]}}, {"lifted": {"p": True}},
         {"stretches": {"m": [[1]]}}, {"limits": {"money": [1]}}, {"sessions": {"s": 4}},
         {"marks": [["m", 1, "x"]]}, {"cleared": 5}, {"left": {"m": -1}}, {"revoked": [["s", 1]]},
-        {"goal": ["x" * 3_000, [1, 0, "m"]]},
+        {"goal": ["x" * 3_000, [1, 0, "m"]]}, {"week": [{"someday": []}, [1, 0, "m"]]},
+        {"week": [{"monday": [[11, 9]]}, [1, 0, "m"]]}, {"week": [{"monday": [[9, 25]]}, [1, 0, "m"]]},
+        {"week": [{"monday": [[9, 12], [11, 13]]}, [1, 0, "m"]]}, {"week": [[], [1, 0, "m"]]},
+        {"week": [{"monday": [[9, 11], [11, 13]]}, [1, 0, "m"]]}, {"week": {"monday": []}},
     ],
 )
 def test_malformed_contents_are_refused(broken: dict[str, object]) -> None:

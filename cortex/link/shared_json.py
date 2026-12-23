@@ -9,9 +9,10 @@ form: whatever a later version wants to add gets a part of its own.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from itertools import pairwise
 from typing import Any, TypeVar
 
-from cortex.link.shared import MacInfo, Pause, Shared, Written
+from cortex.link.shared import MacInfo, Pause, Shared, Week, Written
 from cortex.link.stamps import Stamp
 
 T = TypeVar("T")
@@ -22,9 +23,10 @@ _MAX_TEXT = 2_000
 PARTS = frozenset(
     {
         "pauses", "lifted", "goal", "goals", "sessions", "forgotten", "stretches",
-        "marks", "spent", "revoked", "limits", "macs", "left", "cleared",
+        "marks", "spent", "revoked", "limits", "macs", "left", "cleared", "week",
     }
 )
+_DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
 
 class Unreadable(ValueError):
@@ -58,6 +60,9 @@ def to_json(shared: Shared) -> dict[str, Any]:
     }
     if shared.goal is not None:
         parts["goal"] = [shared.goal.value, shared.goal.at.to_json()]
+    if shared.week is not None:
+        week = {day: [list(span) for span in spans] for day, spans in shared.week.value.items()}
+        parts["week"] = [week, shared.week.at.to_json()]
     return {name: part for name, part in parts.items() if part}
 
 
@@ -71,6 +76,7 @@ def from_json(everything: Mapping[str, Any]) -> Shared:
             lifted=_map(value, "lifted", _whole),
             goal=_goal(value.get("goal")),
             goals=_map(value, "goals", _title),
+            week=_week(value.get("week")),
             sessions=_map(value, "sessions", _object),
             forgotten=_map(value, "forgotten", _whole),
             stretches=_per_mac(value, "stretches", _whole),
@@ -97,6 +103,25 @@ def _title(value: Any) -> Written[str | None]:
 
 def _goal(value: Any) -> Written[str | None] | None:
     return None if value is None else _title(value)
+
+
+def _week(value: Any) -> Written[Week] | None:
+    if value is None:
+        return None
+    week, at = value
+    if not isinstance(week, Mapping) or not set(week) <= set(_DAYS):
+        raise Unreadable("a week has seven days, and they have names")
+    return Written({day: _spans(week[day]) for day in week}, Stamp.from_json(at))
+
+
+def _spans(value: Any) -> tuple[tuple[int, int], ...]:
+    """In order, apart from each other, and within one day."""
+
+    spans = tuple((_whole(begin), _whole(end)) for begin, end in _items(value))
+    hours = [-1, *(hour for span in spans for hour in span)]
+    if any(later <= earlier for earlier, later in pairwise(hours)) or hours[-1] > 24:
+        raise Unreadable("hours of a day come one after the other, from 0 to 24")
+    return spans
 
 
 def _mac_info(value: Any) -> Written[MacInfo]:

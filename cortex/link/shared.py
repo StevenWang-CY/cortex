@@ -13,6 +13,9 @@ Each part has the meaning its subject needs:
 *   **Goals**, **limits** and the names of **Macs** follow the latest writer,
     each one separately. That a Mac has **left** is not part of its name, or
     somebody who renames it at the same moment would call it back.
+*   The quiet hours of the **week** follow the latest writer as a whole.
+    Whoever draws over them sees all of them, and a week put together from two
+    would be one that nobody has drawn.
 *   **Sessions** are added once and never change. Forgetting one wins over
     adding it, because forgetting is a request about privacy, and what is
     forgotten is erased here and now, not merely hidden.
@@ -56,6 +59,10 @@ INTERRUPTIONS = "interruptions"
 """The limit on how often Cortex may speak in any hour."""
 MONEY = "money"
 """The limit on what it may spend in any 24 hours, in millionths of a dollar."""
+
+
+Week = Mapping[str, tuple[tuple[int, int], ...]]
+"""For a day of the week, from which hour to which: ``{"monday": ((9, 11), (18, 24))}``."""
 
 
 def _empty() -> Mapping[Any, Any]:
@@ -167,6 +174,8 @@ class Shared:
     goal: Written[str | None] | None = None
     goals: Mapping[str, Written[str | None]] = field(default_factory=_empty)
     """By :func:`goal_key`; the title as it was typed, or ``None`` once removed."""
+    week: Written[Week] | None = None
+    """The hours of every week in which Cortex says nothing by itself."""
     sessions: Mapping[str, Mapping[str, Any]] = field(default_factory=_empty)
     forgotten: Mapping[str, int] = field(default_factory=_empty)
     stretches: Mapping[tuple[str, int], int] = field(default_factory=_empty)
@@ -202,6 +211,7 @@ class Shared:
             lifted=_merge(self.lifted, other.lifted, min),
             goal=_join(mine.goal, theirs.goal),
             goals=_merge(mine.goals, theirs.goals, Written.join),
+            week=_join(self.week, other.week),
             sessions=_merge(mine.sessions, theirs.sessions, _same_session),
             forgotten=forgotten,
             stretches=_merge(mine.stretches, theirs.stretches, max),
@@ -326,10 +336,11 @@ class Shared:
 
         def rest(part: str) -> Any:
             mine, gone = getattr(self, part), getattr(change, part)
+            if part in _REGISTERS:
+                return None if mine == gone else mine
             return _kept(mine, lambda key, value: key not in gone or gone[key] != value)
 
-        parts = {name: rest(name) for name in _MAPS}
-        return Shared(goal=None if self.goal == change.goal else self.goal, **parts)
+        return Shared(**{part.name: rest(part.name) for part in fields(self)})
 
     def urgent(self) -> tuple[Shared, Shared]:
         """What the person asked for just now and must not wait, and the rest.
@@ -360,11 +371,11 @@ class Shared:
 
         first = {part: split(part, slice(None, middle(part))) for part in _MAPS}
         second = {part: split(part, slice(middle(part), None)) for part in _MAPS}
-        return Shared(goal=self.goal, **first), Shared(**second)
+        return Shared(goal=self.goal, week=self.week, **first), Shared(**second)
 
     def stamps(self) -> set[Stamp]:
         registers: list[Written[Any] | None] = [
-            self.goal, *self.goals.values(), *self.limits.values(), *self.macs.values()
+            self.goal, self.week, *self.goals.values(), *self.limits.values(), *self.macs.values()
         ]
         return {written.at for written in registers if written is not None}
 
@@ -409,6 +420,7 @@ class Shared:
             lifted={name: by_now(at) for name, at in self.lifted.items()},
             goal=None if self.goal is None else anew(self.goal),
             goals={key: anew(title) for key, title in self.goals.items()},
+            week=None if self.week is None else anew(self.week),
             sessions=_kept(self.sessions, lambda _, session: _ended(session) <= limit),
             forgotten={name: by_now(at) for name, at in self.forgotten.items()},
             stretches={k: by_now(end) for k, end in self.stretches.items() if k[1] <= limit},
@@ -422,7 +434,9 @@ class Shared:
         )
 
 
-_MAPS = tuple(part.name for part in fields(Shared) if part.name != "goal")
+_REGISTERS = ("goal", "week")
+"""One value each. Every other part is a map."""
+_MAPS = tuple(part.name for part in fields(Shared) if part.name not in _REGISTERS)
 
 
 def _ended(session: Mapping[str, Any]) -> int:
