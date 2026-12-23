@@ -25,7 +25,7 @@ from cortex.link.chain import Entry
 from cortex.link.envelope import Card, Identity, Keyring
 from cortex.link.node import Node
 from cortex.link.outcome import Belonging, Changed, Left, LeftOff, Outcome, Trouble
-from cortex.link.relay import UNKNOWN, Relay
+from cortex.link.relay import ABSENT_MS, UNKNOWN, Relay
 from cortex.link.roster import Roster, found
 from cortex.link.shared import DAY_MS, HOUR_MS, INTERRUPTIONS, MONEY, Pause, Shared, Written
 from cortex.link.stamps import Instant
@@ -187,13 +187,11 @@ class LinkStory:
             self._at(name, lambda node, now: node.leave(now))
 
     def _wake_relay(self, *, unwatched: bool = True) -> Relay:
-        relay = Relay(
+        return Relay(
             SPACE, copy.deepcopy(self.relay_disk), unwatched=unwatched,
+            absent_ms=HOUR_MS // 4 if self.short_logs else ABSENT_MS,
             nonce=lambda: f"nonce{next(self.nonces)}",
         )
-        if self.short_logs:
-            relay.absent_ms = HOUR_MS // 4
-        return relay
 
     # -- what can happen ---------------------------------------------------
 

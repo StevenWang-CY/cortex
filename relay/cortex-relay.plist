@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The relay on a Mac that stays awake. Copy this file to ~/Library/LaunchAgents, and
+     put the address your Macs dial after the option "name". The rest is in relay/README.md. -->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>cortex-relay</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/sh</string>
+        <string>-c</string>
+        <string>cd "$HOME/cortex-relay" &amp;&amp; exec .venv/bin/python -m cortex.link.server --data data --door-key-file door-key --name relay.example.com 2>>relay.log</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+</dict>
+</plist>

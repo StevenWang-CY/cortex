@@ -25,7 +25,8 @@ the Mac you are at ever says anything.
 `cortex/link/` is a pure core with two shells. The core decides everything and
 does nothing: no clock, no socket, no disk. The daemon's shell keeps first, then
 sends. The relay is the same kind of machine, run by `python -m cortex.link.server`
-or, translated, by a Cloudflare Durable Object.
+or, translated, by a Cloudflare Durable Object. How to run either is in
+[the relay's own guide](../relay/README.md).
 
 | Module | What it decides |
 | --- | --- |
@@ -66,9 +67,20 @@ beyond it is promised.
 
 - A Mac's Keychain or a paired Mac in hostile hands. Unlinking gives the others a
   new key; what the lost Mac had read it has read.
-- The wall clock of a Mac set while it is switched off. Set back, limits count as
-  used up, which is too strict. Set forward, they count as free.
+- The wall clock of a Mac set while it is switched off, for as long as nobody can
+  tell. Set back, limits count as used up, which is too strict. Set forward, they
+  count as free until the clock is put right or the relay is reached. From then on
+  they count as used.
 - Two relays for one link at the same time.
+- Letters on one connection overtaking each other. A WebSocket does not do that, and
+  the right to speak relies on it.
+- The relay's clock jumping ahead while the relay is running. Our server reads the
+  clock on the wall once and counts by itself from there. A Cloudflare Worker cannot,
+  so there we rely on Cloudflare's clocks.
+
+Between "may I speak" and the card on the screen a few milliseconds pass. A lid that
+closes right there can show the card after waking, so the question is asked again
+when it is shown.
 
 ## What we promise
 
@@ -77,11 +89,11 @@ Each promise has a name in the simulator, which checks it after every step.
 | Promise | How it is kept | What would break it |
 | --- | --- | --- |
 | **One voice at a time.** Never do two Macs both hold the right to speak. | A lease of 90 s, counted by its holder from when the request was *sent*, on a clock that counts sleep, minus 2 %. The relay counts from when it *answered*, which is later. | `time.monotonic()`, which stops with the lid; counting from the answer's arrival; accepting an answer from before stepping back |
-| **The limit holds.** Interruptions in any hour and money in any day, over all Macs, stay within the limit. | The relay hands out shares that never add up to more than the whole. A Mac holds what it used and one step more, so one that vanishes takes only that step with it. Used shares count until they leave the window. | freeing a share when it is given back; raising it before the answer; speaking before writing it down |
+| **The limit holds.** Interruptions in any hour and money in any day, over all Macs, stay within the limit. | The relay hands out shares that never add up to more than the whole. A Mac holds what it used and one step more, so one that vanishes takes only that step with it. What was used counts until the hour, or the day, is over by any clock: both are counted 2 % longer. | freeing a share when it is given back; raising it before the answer; speaking before writing it down; an hour that is over when a fast clock says so |
 | **No old news.** Where you left off never jumps back. | Only the holder of the current floor may write it, and shows its token. | a Mac that slept through its lease and writes on |
 | **A pause nobody lifted stands**, and one that was lifted stays lifted. | Lifting names the pauses it has seen. One made elsewhere at the same moment is not among them. | last writer wins; a version number per Mac; a summary by somebody who has not heard of the resume |
 | **A withdrawal counts everywhere.** | It has a name. A permission knows which withdrawals came before it, and is void if there is another. | comparing times, when one of the clocks is slow |
-| **Forgotten is forgotten.** | What the person wants forgotten is erased as soon as a Mac hears of it, and is not taken in again. | hiding it; the note that hides it is dropped after a month |
+| **Forgotten is forgotten.** | What the person wants forgotten is erased as soon as a Mac hears of it, from its disk too, and is not taken in again. A summary follows at once, so that the relay and every Mac can drop the sealed entries that held it. If the Mac whose turn it is cannot write one, the next in line does. The relay waits for a Mac that is away, for a month at most. | hiding it, because the note that hides it is dropped after a month; a session that still waits to be told |
 | **Everyone agrees** once connected, and **everything arrives**. | Logs are read to the end; merging is commutative, associative and idempotent. | |
 | **The floor follows the person.** | The Mac just touched asks, and the relay asks the other to step back. | a new process that ignores what the last one was given |
 | **Gone means gone.** A Mac that was unlinked reads nothing new, and nothing counts that appears in its name afterwards. | The statement that removes it is signed, hands a new key to those who stay, and names the last entry of its log. | dropping its log with it: what it wrote while it belonged still counts |
@@ -168,7 +180,12 @@ Because lifting names the pauses it has seen, the other one stands.
 
 A new Mac is let in at a meeting place. One Mac shows a code of 16 letters; both
 derive from it where to meet and a key that nobody else has. The person sees the
-newcomer's name on the first Mac and says yes. Only then does it get the keys.
+newcomer's name on the first Mac and says yes. Only then does it get the keys, sealed
+once more for it alone, so that a code found later on a photograph opens nothing.
+
+A Mac writes its keys into the Keychain once, as it received them. When somebody
+leaves, those who stay get a new one, which stands in the signed roster, sealed for
+each of them, and can be read there again at any time.
 
 **Unlinking works while the other Mac is away**, which is when it matters. It is
 remembered until the relay has it. The Mac that is out of touch does not know yet
@@ -178,13 +195,17 @@ nobody before then and goes on counting its shares.
 **A Mac that leaves by itself says goodbye** and forgets its keys. It cannot remove
 itself, for it would know the key it leaves behind. The first of the others to read
 the goodbye does it. The last Mac of all takes the link with it: the relay deletes
-everything it has.
+everything it has. At Cloudflare, what was deleted can be restored for thirty days, as
+sealed as it was.
 
 ## What the relay sees
 
-Which addresses connect and when; how many Macs there are; the size of each
-entry, padded; when the floor changes hands; bare numbers for the shares, filed
-under names it cannot read. It sees no goal, page, file, name, reason or key.
+Which addresses connect and when; how many Macs there are; the size of each entry,
+rounded up; which Mac was used last, to the second, and when the right to speak
+changes hands; and of each limit its height, its window, and when something was used of
+it. The limits are filed under names it cannot read, but an hour and a small number are
+easily told from a day and a large one. So it can work out when Cortex speaks, and when
+money was spent. It sees no goal, page, file, name, reason or key.
 
 ## What never travels
 
@@ -214,7 +235,7 @@ other Mac shows what is offered, and only a press there does it.
   back, somebody hopping between two desks, Macs that come and Macs that go. A run is
   a tape of choices, so it can be played again and shortened.
   `cortex/tests/simulation`.
-- **Planted mistakes.** Twenty-six errors a careful person could make are put back
+- **Planted mistakes.** Thirty-eight errors a careful person could make are put back
   into the code, one at a time. Each has to be noticed. A simulation that finds
   nothing when something is wrong says nothing when it finds nothing.
 - **Scenes.** The situations a person would describe, told step by step.
@@ -223,6 +244,8 @@ other Mac shows what is offered, and only a press there does it.
   must equal its records.
 - **Two languages, one behaviour.** Recorded sessions with every answer to the
   byte. `contracts/link`.
+- **A model of the right to speak.** Everything else left out, and every order of
+  events tried, with seven mistakes that must be found. [`specs`](../specs/README.md).
 
 ```
 python -m cortex.tests.simulation.tell yes to two            # plant a mistake, hear the story

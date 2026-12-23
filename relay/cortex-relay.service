@@ -1,0 +1,30 @@
+# The relay under systemd. Copy this file to /etc/systemd/system, and put the
+# address your Macs dial after --name. The rest is in relay/README.md.
+
+[Unit]
+Description=Relay for linked Macs that run Cortex
+Wants=network-online.target
+After=network-online.target time-sync.target
+# Without this systemd gives up after five attempts, for example if the disk is full.
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=/opt/cortex-relay
+ExecStart=/opt/cortex-relay/.venv/bin/python -m cortex.link.server --data ${STATE_DIRECTORY} --door-key-file ${CREDENTIALS_DIRECTORY}/door-key --name relay.example.com
+StateDirectory=cortex-relay
+StateDirectoryMode=0700
+LoadCredential=door-key:/etc/cortex-relay/door-key
+Restart=on-failure
+RestartSec=5
+
+# It needs its own folder and the network, and nothing else.
+DynamicUser=yes
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

@@ -17,9 +17,8 @@ day. So nothing here may matter that is not also stored.
 What the relay can see: how many Macs there are and when they are connected; which
 of them was used last, to the second, and which may speak; the size (padded) and
 time of each entry; and of each limit its height, its window, what is reserved, and
-to the minute when something was used of it. So it can tell how often Cortex speaks.
-It cannot see names, goals, sites, files, reasons, or anything else a person would
-recognise.
+when something was used of it. So it can tell when Cortex speaks. It cannot see names,
+goals, sites, files, reasons, or anything else a person would recognise.
 
 It judges no date that a Mac writes. Its own clock may be the wrong one; it says
 what that clock shows, and each Mac draws its own conclusions.
@@ -138,6 +137,7 @@ class Relay:
         stored: Mapping[str, Any],
         *,
         unwatched: bool = False,
+        absent_ms: int = ABSENT_MS,
         nonce: Callable[[], str] = lambda: secrets.token_hex(16),
     ) -> None:
         """Take up the records.
@@ -147,7 +147,7 @@ class Relay:
         """
 
         self.space = space
-        self.absent_ms = ABSENT_MS
+        self.absent_ms = absent_ms
         self._nonce = nonce
         self._unwatched = unwatched
         self._lines: dict[str, _Line] = {}
