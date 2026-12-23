@@ -8,6 +8,10 @@ three sealed letters:
 2.  The person sees the guest's name on the first Mac and agrees, or not.
 3.  The first Mac hands over the keys and the signed roster, or says no.
 
+The keys in the third letter are sealed once more, for the guest alone. So a code
+that turns up later, on a photograph or in a clipboard, does not open a letter
+that somebody has recorded.
+
 :class:`Meeting` is the relay's side: it passes letters on and forgets them.
 :class:`Host` and :class:`Guest` are the two Macs' sides. None of them does
 any input or output.
@@ -111,16 +115,25 @@ class Host:
 
     def __init__(self, code: str) -> None:
         self.place = Rendezvous.from_code(code)
+        self._guest: Card | None = None
 
     def read(self, letter: Mapping[str, Any]) -> Arrival:
+        """Hear who is there. Whoever comes first is the one the person decides about."""
+
         said = _open(self.place, "guest", letter)
+        if self._guest is not None:
+            raise SealBroken("somebody is there already")
         name, model, app = said["info"]
-        return Arrival(
+        arrival = Arrival(
             Card.from_json(said["card"]),
             MacInfo(_short(name), _short(model), _short(app)),
         )
+        self._guest = arrival.card
+        return arrival
 
     def admit(self, admission: Admission) -> dict[str, Any]:
+        if self._guest is None:
+            raise ValueError("nobody is there")
         return _write(
             self.place,
             "host",
@@ -128,7 +141,7 @@ class Host:
                 "space": admission.space,
                 "relay": admission.relay,
                 "door": admission.door,
-                "keyring": admission.keyring.to_json(),
+                "keys": admission.keyring.handed_to(self._guest),
                 "roster": admission.roster,
             },
         )
@@ -165,7 +178,7 @@ class Guest:
             raise SealBroken("the roster does not follow its own rules") from error
         if cards.get(self.identity.mac) != self.identity.card():
             raise SealBroken("the roster does not name this Mac")
-        keyring = Keyring.from_json(said["keyring"])
+        keyring = Keyring.opened_by(self.identity, said["keys"])
         return Admission(
             str(said["space"]), str(said["relay"]), str(said["door"]), keyring, roster
         )

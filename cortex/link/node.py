@@ -106,7 +106,7 @@ class Node:
         still has the floor while the person is there, so that no other speaks."""
         self.daytime = Daytime()
         self._own_limits = dict(limits)
-        roster = Roster.read(kept["roster"])
+        roster, keyring = Roster().followed(kept["roster"], identity, keyring)
         self.books = Books(
             space, identity, keyring, roster, kept,
             daytime=self.daytime, fell_behind=self._count_all_as_used,
@@ -125,10 +125,15 @@ class Node:
                 purse.remember(record[name], _elapsed(record, now, boot), now.steady_ms)
             if boot and record["boot"] == boot:
                 self._kept_purses_at = Instant(int(record["wall"]), int(record["steady"]))
+        purses = kept.get("purses", {"boot": boot})
+        self._by_the_wall = purses["boot"] != boot or bool(purses.get("by the wall"))
+        """Only the clock on the wall could say how long this Mac was off, and the
+        relay has not confirmed yet that this clock is right."""
         self._asked_for: dict[str, tuple[int, int]] = {}
         self._asked_at: dict[str, int] = {}
-        self._heard_of: dict[str, int] = {}
-        """When this Mac first knew of each pause."""
+        self._heard_of: dict[str, tuple[int, int]] = {}
+        """When this Mac first knew of each pause with an end, and when it ended by
+        what the clocks showed then. Both in steady time: somebody may set a clock."""
         self.connection: Literal["down", "proving", "up"] = "down"
         self.here: frozenset[str] = frozenset()
         self.seen: dict[str, int] = {}
@@ -195,14 +200,18 @@ class Node:
         return {
             name: pause
             for name, pause in self.state.standing().items()
-            if pause.covers(time) and not self._has_lasted(name, pause, now)
+            if not self._has_lasted(name, pause, now)
+            and (pause.covers(time) or now.steady_ms < self._heard_of[name][1])
         }
 
     def _has_lasted(self, name: str, pause: Pause, now: Instant) -> bool:
         """Whether a pause has been known here for as long as it was meant to last."""
 
-        known_for = now.steady_ms - self._heard_of.setdefault(name, now.steady_ms)
-        return pause.until is not None and known_for >= pause.until - pause.since
+        if pause.until is None:
+            return False
+        left = pause.until - self.daytime.earliest(now)
+        heard, _ = self._heard_of.setdefault(name, (now.steady_ms, now.steady_ms + left))
+        return now.steady_ms - heard >= pause.until - pause.since
 
     def _overdue(self, now: Instant) -> dict[str, int]:
         """Pauses that have lasted, although by the clocks they go on for long.
@@ -304,6 +313,9 @@ class Node:
         """Pause everywhere. Replaces whatever pause this Mac knows of."""
 
         lifted = dict.fromkeys(self.state.standing(), now.wall_ms)
+        if pause.until is not None:
+            # Made here and now, so no clock has a say in when it began.
+            self._heard_of[name] = now.steady_ms, now.steady_ms + pause.until - pause.since
         out = self.share(Shared(pauses={name: pause}, lifted=lifted), now)
         self._step_back(now, out)
         return out
@@ -329,12 +341,13 @@ class Node:
         """Erase the past on every Mac: sessions, days, goals, what was spent.
 
         Also what a Mac that is out of touch has not told the others yet. And
-        what is known here although it happened a little later, by the clock of
-        another Mac.
+        whatever is known here, by the clock of another Mac a little later or by
+        a clock of this Mac's that is behind.
         """
 
-        time = self.daytime.latest(now)
-        until = min(max(time, self.state.latest_record() + 1), time + MAX_APART_MS)
+        until = max(self.daytime.latest(now), self.books.replica.state.latest_record() + 1)
+        # What the person writes from here on comes after it.
+        self.replica.clock.stamp(until)
         return self.share(Shared(cleared={self.mac: until}), now)
 
     def left_off(self, workspace: Mapping[str, Any] | None, now: Instant) -> Outcome:
@@ -359,6 +372,21 @@ class Node:
         return out
 
     # -- coming and going --------------------------------------------------
+
+    def _look_at_the_wall(self, now: Instant, out: Outcome, ahead: bool = False) -> None:
+        """Write down what the clock says as soon as somebody has set it.
+
+        Switched off, this Mac will have nothing else to go by. If its clock was
+        ahead when it started, it was off for less time than it thought, and what
+        it had used still counts. That shows when the clock is set back, or when the
+        relay says so.
+        """
+
+        moved = None if self._kept_purses_at is None else _set_by(self._kept_purses_at, now)
+        if self._by_the_wall and (ahead or (moved is not None and moved < 0)):
+            self._count_all_as_used(now, out)
+        elif moved != 0:
+            self._keep_purses(now, out)
 
     def going_to_sleep(self, now: Instant) -> Outcome:
         """The lid is closing. Give back the floor and the shares at once.
@@ -404,9 +432,7 @@ class Node:
             # Whatever this Mac still shows has to go.
             out.news.append(FloorMoved(None))
         out.then(self.share(Shared(lifted=self._overdue(now)), now))
-        if _clock_was_set(self._kept_purses_at, now):
-            # Switched off, this Mac will have only the clock on the wall to go by.
-            self._keep_purses(now, out)
+        self._look_at_the_wall(now, out)
         if self.connection == "up" and self.books.should_greet_again(now):
             out.hang_up = True
             return out
@@ -414,7 +440,10 @@ class Node:
         if self._dozing is not None and now.steady_ms - self._dozing < FALLING_ASLEEP_MS:
             return out
         self._dozing = None
-        if self.connection != "up" or len(self.macs) <= 1 or self._parting:
+        if self.connection != "up" or len(self.macs) <= 1:
+            return out
+        if self._parting:
+            self.books.look_after(my_turn=False, now=now, out=out)
             return out
         if self.quiet(now) is not None:
             self._step_back(now, out)
@@ -477,6 +506,8 @@ class Node:
         apart = self.daytime.apart(now)
         if apart:
             out.news.append(Trouble("clocks disagree", self.mac, str(apart)))
+        self._look_at_the_wall(now, out, ahead=apart > 0)
+        self._by_the_wall = False
         self.connection = "up"
         self.membership.online = True
         if not self.membership.follow(message["roster"], out):
@@ -484,7 +515,7 @@ class Node:
             return
         self._who_belongs_changed(out)
         self._on_presence(message, now, out)
-        self.floor.hear({**message["floor"], "n": None}, now.steady_ms)
+        self._hear_floor({**message["floor"], "n": None}, now, out)
         self.books.came_up(message["tips"], now, out)
         if message["head"] is not None:
             self._on_head(message["head"], now, out)
@@ -537,10 +568,7 @@ class Node:
     # -- floor, presence, head ---------------------------------------------
 
     def _on_floor(self, message: Mapping[str, Any], now: Instant, out: Outcome) -> None:
-        before = self.floor.holder
-        self.floor.hear(dict(message), now.steady_ms)
-        if self.floor.holder != before:
-            out.news.append(FloorMoved(self.floor.holder))
+        if self._hear_floor(message, now, out):
             self._look_after_shares(now, out)
         # React to the announcement, never to this Mac's own idea of the floor:
         # one announcement then causes at most one request from each Mac.
@@ -555,6 +583,15 @@ class Node:
             and self.floor.may_take_free_floor(now.steady_ms)
         ):
             out.send.append(self.floor.ask(idle, now.steady_ms))
+
+    def _hear_floor(self, message: Mapping[str, Any], now: Instant, out: Outcome) -> bool:
+        """Learn who has the floor. What this Mac still shows has to go if it is another."""
+
+        before = self.floor.holder
+        self.floor.hear(dict(message), now.steady_ms)
+        if self.floor.holder != before:
+            out.news.append(FloorMoved(self.floor.holder))
+        return self.floor.holder != before
 
     def _on_please_yield(self, message: Mapping[str, Any], now: Instant, out: Outcome) -> None:
         """The person is at another Mac. Step back, unless they are here after all."""
@@ -676,6 +713,7 @@ class Node:
             "boot": self._boot,
             "wall": now.wall_ms,
             "steady": now.steady_ms,
+            "by the wall": self._by_the_wall,
             **{name: purse.to_json(now.steady_ms) for name, purse in self.purses.items()},
         }
 
@@ -764,13 +802,12 @@ def _elapsed(purses: Mapping[str, Any], now: Instant, boot: str) -> int | None:
     return off_for if off_for >= 0 else None
 
 
-def _clock_was_set(then: Instant | None, now: Instant) -> bool:
-    """Whether the wall clock moved differently from the one that counts sleep."""
+def _set_by(then: Instant, now: Instant) -> int:
+    """How far somebody has set the clock on the wall since then. Zero if nobody has."""
 
-    if then is None:
-        return True
-    by_wall, by_steady = now.wall_ms - then.wall_ms, now.steady_ms - then.steady_ms
-    return abs(by_wall - by_steady) > 5_000 + by_steady // 100
+    by_steady = now.steady_ms - then.steady_ms
+    moved = now.wall_ms - then.wall_ms - by_steady
+    return moved if abs(moved) > 5_000 + by_steady // 100 else 0
 
 
 __all__ = ["AT_HAND_MS", "READING_MS", "Alone", "Node", "Verdict"]

@@ -6,7 +6,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from cortex.link.envelope import Keyring
 from cortex.link.shared import Shared
 from cortex.link.stamps import Instant
 
@@ -80,13 +79,11 @@ News = Changed | LeftOff | FloorMoved | Presence | Belonging | Left | Trouble
 
 @dataclass(slots=True)
 class Outcome:
-    """Keep ``keys``, then ``keep``, all of it or none. Then ``send``. Then tell ``news``.
+    """Keep ``keep``, all of it or none. Then ``send``. Then tell ``news``.
 
     Then ``hang_up``, if it says so, and dial again after a while.
     """
 
-    keys: Keyring | None = None
-    """New shared keys. They go to the Keychain, before anything else is kept."""
     keep: dict[str, Any] = field(default_factory=dict)
     """Records to write, by key. ``None`` removes one."""
     send: list[dict[str, Any]] = field(default_factory=list)
@@ -94,7 +91,6 @@ class Outcome:
     hang_up: bool = False
 
     def then(self, other: Outcome) -> Outcome:
-        self.keys = other.keys or self.keys
         self.keep.update(other.keep)
         self.send.extend(other.send)
         self.news.extend(other.news)

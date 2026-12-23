@@ -298,6 +298,88 @@ def _what_waits_is_summed_up() -> Any:
     return patch.object(Books, "_keep_snapshot", keep_snapshot)
 
 
+def _its_own_summary_is_as_good() -> Any:
+    """Start over with whatever entries of its own are at hand, and count on the rest."""
+
+    real = Books._restart
+
+    def restart(self: Books, entry: Any) -> News | None:
+        mine = self.replica.tip(self.replica.mac)
+        news = real(self, entry)
+        if self._catching_up_to:
+            self._catching_up_to = 0
+            self.replica.tips[self.replica.mac] = mine
+        return news
+
+    return patch.object(Books, "_restart", restart)
+
+
+def _the_greeting_says_nothing_new() -> Any:
+    """Drop old entries only when the answer about the summary itself arrives."""
+
+    real = Books._compare
+
+    def compare(self: Books, *args: Any) -> None:
+        with patch.object(Books, "_drop_what_is_forgotten", lambda self, now, out: None):
+            real(self, *args)
+
+    return patch.object(Books, "_compare", compare)
+
+
+def _forgetting_up_to_some_wrong_moment() -> Any:
+    """Erase by the date that the wish bears, although that may still be put right."""
+
+    real = Books.write
+
+    def write(self: Books, change: Shared, now: Instant, out: Outcome) -> None:
+        real(self, change, now, out)
+        if change.cleared and self._waiting:
+            self._gone_up_to = max(change.cleared.values())
+            self._keep_snapshot(out)
+            self._gone_up_to = 0
+
+    return patch.object(Books, "write", write)
+
+
+def _a_backup_is_trusted() -> Any:
+    """Keep what a backup had of its own, also when it starts over from a summary."""
+
+    real = Books._mark_what_is_forgotten
+
+    def mark(self: Books, news: News, out: Outcome, *, starts_here: bool = False) -> None:
+        if not starts_here:
+            real(self, news, out)
+
+    return patch.object(Books, "_mark_what_is_forgotten", mark)
+
+
+def _the_clock_was_right_when_it_started() -> Any:
+    """Never doubt how long this Mac was off."""
+
+    real = Node._look_at_the_wall
+
+    def look(self: Node, now: Instant, out: Outcome, ahead: bool = False) -> None:
+        self._by_the_wall = False
+        real(self, now, out)
+
+    return patch.object(Node, "_look_at_the_wall", look)
+
+
+def _a_goal_may_bear_any_later_number() -> Any:
+    """Turn the clock back to what the relay has confirmed, whatever was written since."""
+
+    real = Books._put_dates_right
+
+    def put_right(self: Books, now: Instant, out: Outcome) -> None:
+        written, self._log = self._log, {}
+        try:
+            real(self, now, out)
+        finally:
+            self._log = written
+
+    return patch.object(Books, "_put_dates_right", put_right)
+
+
 def _hours_by_the_wall() -> Any:
     """Tell from the clock on the wall how long ago something was used."""
 
@@ -310,7 +392,7 @@ def _hours_by_the_wall() -> Any:
 def _the_clock_goes_unwatched() -> Any:
     """Write down what the wall says only when something is used."""
 
-    return patch.object(node_module, "_clock_was_set", lambda then, now: False)
+    return patch.object(node_module, "_set_by", lambda then, now: 0)
 
 
 def _keeping_all_it_used() -> Any:
@@ -414,10 +496,37 @@ FOUND_BY_A_SCENE: dict[str, tuple[Mistake, Callable[[], None]]] = {
     ),
     "nobody notices that the clock was set": (
         _the_clock_goes_unwatched,
-        partial(scenes.test_setting_the_clock_does_not_refill_the_purse, "the Mac"),
+        scenes.test_setting_the_clock_does_not_refill_the_purse_of_a_mac_out_of_touch,
     ),
     "a Mac nobody is at keeps all that it used": (
         _keeping_all_it_used, scenes.test_a_mac_nobody_is_at_keeps_one_step_and_not_all_it_used,
+    ),
+    "a Mac that starts over goes by its own summary": (
+        _its_own_summary_is_as_good,
+        scenes.test_starting_over_takes_nothing_from_a_mac_that_it_had_summed_up_itself,
+    ),
+    "the greeting does not count as an answer about the summary": (
+        _the_greeting_says_nothing_new,
+        scenes.test_a_summary_that_only_the_next_greeting_confirms_lets_the_old_entries_go,
+    ),
+    "everything is forgotten up to a moment that is put right later": (
+        _forgetting_up_to_some_wrong_moment,
+        scenes.test_forgetting_everything_by_a_wrong_clock_means_the_same_on_every_mac,
+    ),
+    "a backup keeps what was forgotten since": (
+        _a_backup_is_trusted,
+        scenes.test_a_backup_does_not_bring_back_what_was_forgotten_since,
+    ),
+    "a clock that was ahead at the start is never doubted": (
+        _the_clock_was_right_when_it_started,
+        partial(
+            scenes.test_a_mac_whose_clock_was_ahead_when_it_started_still_counts_what_it_used,
+            "by the relay",
+        ),
+    ),
+    "the clock is turned back behind what is already written": (
+        _a_goal_may_bear_any_later_number,
+        scenes.test_a_later_goal_wins_although_the_clock_was_set_back_in_between,
     ),
     "nobody asks for what is missing": (
         _nobody_asks_what_is_missing,

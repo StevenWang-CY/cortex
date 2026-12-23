@@ -50,17 +50,12 @@ class Membership:
         False if it does not, or if this Mac no longer belongs.
         """
 
-        roster, keyring = self.roster, self._replica.keyring
-        me, known = self._replica.identity, len(roster.statements)
-        if tuple(statements[:known]) != roster.statements:
+        me, known = self._replica.identity, len(self.roster.statements)
+        if tuple(statements[:known]) != self.roster.statements:
             out.news.append(Trouble("relay differs", me.mac, "roster"))
             return False
         try:
-            for statement in statements[known:]:
-                roster = roster.after(statement)
-                key = roster.new_key(me)
-                if key is not None:
-                    keyring = keyring.with_epoch(roster.epoch, key)
+            roster, keyring = self.roster.followed(statements[known:], me, self._replica.keyring)
         except (Refused, ValueError) as error:
             out.news.append(Trouble("relay differs", me.mac, str(error)[:200]))
             return False
@@ -68,8 +63,7 @@ class Membership:
             out.news.append(Trouble("unlinked", me.mac))
             return False
         if roster is not self.roster:
-            if keyring is not self._replica.keyring:
-                self._replica.keyring = out.keys = keyring
+            self._replica.keyring = keyring
             self._adopt(roster, out)
         return True
 

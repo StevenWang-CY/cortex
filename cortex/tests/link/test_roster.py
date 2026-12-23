@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from cortex.link.chain import MOST_LOGS, NO_ENTRY, Tip
-from cortex.link.envelope import Identity, SealBroken, canonical, encode, new_key
+from cortex.link.envelope import Identity, Keyring, SealBroken, canonical, encode, new_key
 from cortex.link.roster import MAX_MACS, Roster, fingerprint, found
 from cortex.link.wire import MAX_FRAME_CHARS, Refused, pack
 
@@ -101,6 +101,23 @@ def test_everyone_who_stays_gets_the_key_and_nobody_else() -> None:
     for keys in (too_few, too_many):
         with pytest.raises(Refused, match="malformed"):
             THREE.after(signed({**good, "keys": keys}))
+
+
+def test_a_mac_finds_every_key_since_it_was_let_in_in_the_roster() -> None:
+    """What it stored then never has to be written again."""
+
+    received, second, third = Keyring.create(), new_key(), new_key()
+    chain = THREE.after(THREE.shutting_out(STUDIO.mac, Tip(), second, BOOK))
+    guest = Identity.create()
+    chain = chain.after(chain.letting_in(guest.card(), MINI))
+    chain = chain.after(chain.shutting_out(BOOK.mac, Tip(), third, MINI))
+    after, keyring = Roster().followed(chain.statements, MINI, received)
+    assert after == chain and keyring.epochs == {**received.epochs, 2: second, 3: third}
+    # One that came later was given the first two when it was let in.
+    given = Keyring({**received.epochs, 2: second})
+    assert Roster().followed(chain.statements, guest, given)[1].epochs == keyring.epochs
+    # One that has left finds nothing new.
+    assert Roster().followed(chain.statements, STUDIO, received)[1] == received
 
 
 def test_no_mac_shuts_itself_out() -> None:

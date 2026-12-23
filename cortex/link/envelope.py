@@ -313,6 +313,23 @@ class Keyring:
         except KeyError as error:
             raise SealBroken(f"no key for epoch {epoch}") from error
 
+    def handed_to(self, card: Card) -> dict[str, str]:
+        """All keys, each sealed so that only this Mac can open it."""
+
+        return {
+            str(epoch): encode(card.hand_over(key, f"join/{epoch}"))
+            for epoch, key in self.epochs.items()
+        }
+
+    @classmethod
+    def opened_by(cls, reader: Identity, handed: Mapping[str, Any]) -> Keyring:
+        return cls(
+            {
+                int(epoch): reader.open_from(decode(box), f"join/{epoch}")
+                for epoch, box in handed.items()
+            }
+        )
+
     def to_json(self) -> dict[str, str]:
         return {str(epoch): encode(key) for epoch, key in self.epochs.items()}
 
@@ -338,7 +355,7 @@ class Rendezvous:
 
     @classmethod
     def from_code(cls, code: str) -> Rendezvous:
-        stretched = Scrypt(salt=_LABEL + b"code", length=48, n=2**15, r=8, p=1).derive(
+        stretched = Scrypt(salt=_LABEL + b"code", length=48, n=2**17, r=8, p=1).derive(
             tidy_code(code).encode()
         )
         return cls(stretched[:16].hex(), stretched[16:])

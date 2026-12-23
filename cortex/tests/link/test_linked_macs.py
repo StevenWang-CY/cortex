@@ -93,6 +93,22 @@ def test_a_new_process_does_not_go_by_what_the_greeting_says_about_the_floor() -
     assert macs.speak("mac2") == "" and macs.speak("mac1") == "out of touch"
 
 
+def test_a_mac_that_slept_hears_in_the_greeting_that_the_floor_has_moved() -> None:
+    """What it was showing when the lid closed has to go."""
+
+    macs = Calm()
+    macs.sit_down("mac1")
+    assert macs.speak("mac1") == ""
+    macs._close_lid("mac1", warned=False)()
+    macs._hang_up("mac1")
+    macs.world.pass_time(10 * MINUTE)
+    macs.sit_down("mac2")
+    macs.news.clear()
+    macs._open_lid("mac1")()
+    macs.dial("mac1")
+    assert ("mac1", FloorMoved(macs.node("mac2").mac)) in macs.news
+
+
 def test_a_mac_out_of_touch_hears_when_its_turn_is_over() -> None:
     """Whatever it still shows has to go: somebody else may be speaking now."""
 
@@ -388,6 +404,26 @@ def test_whoever_says_goodbye_is_shown_out_by_the_next_one() -> None:
     assert macs.node("mac1").macs == macs.node("mac3").macs
 
 
+def test_whoever_says_goodbye_still_asks_for_what_it_lacks() -> None:
+    """It cannot write its farewell before it has read its own log back."""
+
+    macs = Calm()
+    macs._restore("mac1")()  # makes the backup
+    macs._goal("mac1")()
+    macs.deliver()
+    macs._restore("mac1")()  # goes back to it
+    macs._dial("mac1")()
+    while not (answers := [f for f in macs.world.arrivals() if f.label == "entries"]):
+        macs._arrive(macs.world.arrivals()[0])()
+    macs.world.in_flight.remove(answers[0])  # the relay had just lost it, in a power cut
+    macs.deliver()
+    macs._say_goodbye("mac1")()
+    macs.deliver()
+    assert ("mac1", Left()) not in macs.news
+    macs.wait(MINUTE, awake=("mac1", "mac2"))
+    assert ("mac1", Left()) in macs.news and list(macs.node("mac2").macs) == [macs.node("mac2").mac]
+
+
 def test_the_last_one_to_leave_takes_the_link_with_it() -> None:
     macs = Calm()
     macs._goal("mac1")()
@@ -442,6 +478,65 @@ def test_a_mac_back_from_a_long_holiday_starts_from_a_summary() -> None:
     assert states[0] == states[1] == states[2]
     assert all(macs.node(name).unsent == 0 for name in macs.names)
     assert not macs.troubles("mac3")
+
+
+def test_starting_over_takes_nothing_from_a_mac_that_it_had_summed_up_itself() -> None:
+    """It dropped its first entries for its own summary. Everybody goes by another one."""
+
+    macs = Calm(3, short_logs=True)
+    # The Mac whose name comes first sums up for all.
+    away, *others = sorted(macs.names, key=lambda name: macs.node(name).mac)
+    macs._forbid(away)()
+    macs._goal(away)()
+    macs._forget_everything(away)()
+    macs._tick(away)()
+    assert any(entry.covers for entry in macs.node(away).books._log.values())
+    macs._part(away)()  # and nobody has heard a word of it
+    for number in range(12):
+        macs._goal(others[number % 2])()
+        macs.wait(4 * MINUTE, awake=tuple(others))
+    assert macs.relay_disk["base"], "old entries should have been dropped"
+
+    macs._rejoin(away)()
+    macs.dial(away)
+    macs.wait(20_000)
+    for name in macs.names:
+        assert macs.node(name).state.withdrawals("handoff") == {"w1"}
+        assert macs.node(name).unsent == 0 and not macs.troubles(name)
+
+
+@pytest.mark.parametrize("dies", [False, True])
+def test_reading_its_own_log_back_can_be_interrupted(dies: bool) -> None:
+    macs = Calm(3, short_logs=True)
+    away, *others = sorted(macs.names, key=lambda name: macs.node(name).mac)
+    macs._forbid(away)()
+    macs._goal(away)()
+    macs._forget_everything(away)()
+    macs._tick(away)()
+    macs._part(away)()
+    for number in range(12):
+        macs._goal(others[number % 2])()
+        macs.wait(4 * MINUTE, awake=tuple(others))
+    macs._rejoin(away)()
+    for _ in range(40):
+        # Every few letters the line is cut, or the process dies.
+        if macs.macs[away].line is None:
+            macs._dial(away)()
+        for flight in macs.world.arrivals()[:7]:
+            if flight in macs.world.arrivals():
+                macs._arrive(flight)()
+        if dies:
+            macs._die(away)()
+        else:
+            macs._part(away)()
+            macs._rejoin(away)()
+        macs._forbid(away)()
+    macs._dial(away)()
+    macs.deliver()
+    macs.wait(40_000)
+    states = [macs.node(name).state for name in macs.names]
+    assert states[0] == states[1] == states[2] and macs.node(away).unsent == 0
+    assert len(states[0].withdrawals("handoff")) == 41
 
 
 def test_a_pause_lifted_long_ago_does_not_come_back() -> None:
@@ -502,6 +597,44 @@ def test_what_is_forgotten_on_one_mac_is_gone_from_all_and_stays_away() -> None:
     for name in macs.names:
         state = macs.node(name).state
         assert not state.forgotten and not state.sessions
+
+
+def test_a_backup_does_not_bring_back_what_was_forgotten_since() -> None:
+    macs = Calm(3, short_logs=True)
+    restored = macs.names[2]
+    macs._end_a_session(restored)()
+    macs.deliver()
+    macs._restore(restored)()  # makes the backup
+    macs._part(restored)()
+    macs._forget_everything("mac1")()
+    for number in range(12):
+        macs._goal(macs.names[number % 2])()
+        macs.wait(4 * MINUTE, awake=("mac1", "mac2"))
+    assert macs.relay_disk["base"], "old entries should have been dropped"
+    macs._restore(restored)()  # goes back to it
+    assert macs._sessions_on(macs.macs[restored].disk, restored)
+    macs._rejoin(restored)()
+    macs.dial(restored)
+    macs.wait(20_000)
+    assert not macs.node(restored).state.sessions
+    assert not macs._sessions_on(macs.macs[restored].disk, restored)
+
+
+def test_a_summary_that_only_the_next_greeting_confirms_lets_the_old_entries_go() -> None:
+    macs = Calm()
+    summing, other = sorted(macs.names, key=lambda name: macs.node(name).mac)
+    macs._end_a_session(summing)()
+    macs.deliver()
+    macs._forget_a_session(summing)()
+    macs.deliver()
+    macs._tick(summing)()
+    for flight in [f for f in macs.world.arrivals() if f.target == "relay"]:
+        macs._arrive(flight)()
+    macs._part(summing)()  # before it hears that the relay has it
+    assert macs._sessions_on(macs.macs[summing].disk, summing)
+    macs._rejoin(summing)()
+    macs.dial(summing)
+    assert not macs._sessions_on(macs.macs[summing].disk, summing)
 
 
 def test_what_an_older_cortex_cannot_read_is_there_after_its_update() -> None:
@@ -668,6 +801,17 @@ def test_a_pause_for_half_an_hour_lasts_half_an_hour_whichever_clock_is_wrong(wh
     assert macs.speak("mac2") != "paused"
 
 
+def test_putting_the_clock_forward_does_not_end_a_pause() -> None:
+    macs = Calm()
+    macs._part("mac1")()
+    macs.do("mac1", lambda node, now: node.pause("p", Pause("pause", now.wall_ms, now.wall_ms + 30 * MINUTE), now))
+    macs.world.machines["mac1"].offset_ms = HOUR_MS
+    macs.wait(20 * MINUTE)
+    assert macs.speak("mac1") == "paused"
+    macs.wait(11 * MINUTE)
+    assert macs.speak("mac1") != "paused"
+
+
 def test_a_relay_whose_clock_was_set_right_is_believed_after_a_while() -> None:
     """Nobody tells the Macs. They ask again every ten minutes."""
 
@@ -758,6 +902,56 @@ def test_forgetting_everything_takes_what_another_clock_put_a_little_later() -> 
     assert len(macs.node("mac2").state.sessions) == 1, "what comes afterwards is kept"
 
 
+def test_forgetting_everything_by_a_wrong_clock_means_the_same_on_every_mac() -> None:
+    """The date of the wish is put right before anybody else hears of it."""
+
+    macs = Calm()
+    macs.sit_down("mac1")
+    macs._pay("mac1")()
+    macs._end_a_session("mac2")()
+    macs.deliver()
+    assert macs.node("mac2").state.spent
+    _set_the_clock(macs, "mac1", DAY_MS)
+    macs._name_a_goal("mac1")()
+    macs._forget_everything("mac1")()
+    assert not macs.node("mac1").state.goals and not macs._sessions_on(macs.macs["mac1"].disk, "mac1")
+    macs._die("mac1")()
+    _set_the_clock(macs, "mac1", 0)
+    macs.wait(20_000)
+    here, there = macs.node("mac1").state, macs.node("mac2").state
+    assert here == there and not here.sessions and not here.goals
+    macs._goal("mac1")()
+    macs.deliver()
+    assert macs.node("mac2").state.goal is not None, "what comes afterwards is kept"
+
+
+@pytest.mark.parametrize("ahead", [0, 200, 3 * MINUTE])
+def test_a_goal_set_right_after_forgetting_everything_stays(ahead: int) -> None:
+    macs = Calm()
+    macs.world.machines["mac2"].offset_ms = ahead
+    macs._goal("mac2")()
+    macs.deliver()
+    macs._forget_everything("mac1")()
+    macs.world.pass_time(50)
+    macs._goal("mac1")()
+    macs.deliver()
+    assert macs.node("mac1").state.goal == macs.node("mac2").state.goal is not None
+
+
+def test_a_later_goal_wins_although_the_clock_was_set_back_in_between() -> None:
+    macs = Calm()
+    macs.world.machines["mac2"].offset_ms = 4 * MINUTE  # as much is allowed
+    macs._goal("mac2")()  # the relay has not confirmed it yet
+    macs.world.machines["mac2"].offset_ms = DAY_MS
+    macs._goal("mac2")()  # waits, with tomorrow's date
+    later = macs.node("mac2").state.goal.value
+    macs.world.machines["mac2"].offset_ms = 0
+    macs.wait(MINUTE)
+    _dial_again(macs)
+    macs.wait(MINUTE)
+    assert [macs.node(name).state.goal.value for name in macs.names] == [later, later]
+
+
 def test_a_wrong_clock_throws_nothing_away() -> None:
     macs = Calm(short_logs=True)
     macs._end_a_session("mac1")()
@@ -792,6 +986,42 @@ def test_the_purse_survives_a_restart_of_the_mac() -> None:
     macs._restart("mac1")()
     macs.dial("mac1")
     macs.sit_down("mac1")
+    assert macs.speak("mac1") == "enough"
+
+
+@pytest.mark.parametrize("found_out", ["by the relay", "by somebody who sets it right"])
+def test_a_mac_whose_clock_was_ahead_when_it_started_still_counts_what_it_used(found_out: str) -> None:
+    """Its battery was empty. It thinks that it was off since yesterday."""
+
+    macs = Calm()
+    macs.sit_down("mac1")
+    assert [macs.speak("mac1") for _ in range(3)] == ["", "", ""]
+    macs.world.machines["mac1"].offset_ms = DAY_MS
+    macs._restart("mac1")()
+    if found_out == "by somebody who sets it right":
+        macs._tick("mac1")()
+        macs.world.machines["mac1"].offset_ms = 0
+        macs._tick("mac1")()
+    macs.dial("mac1")
+    macs.sit_down("mac1")
+    assert macs.speak("mac1") in ("enough", "out of touch")
+    macs.world.machines["mac1"].offset_ms = 0
+    macs.wait(MINUTE)
+    _dial_again(macs)
+    macs.sit_down("mac1")
+    assert macs.speak("mac1") == "enough"
+
+
+def test_setting_the_clock_does_not_refill_the_purse_of_a_mac_out_of_touch() -> None:
+    macs = Calm(alone="share")
+    macs.sit_down("mac1")
+    assert "enough" in [macs.speak("mac1") for _ in range(4)]
+    macs._part("mac1")()
+    macs.world.pass_time(2 * MINUTE)
+    macs.world.machines["mac1"].offset_ms = 2 * HOUR_MS
+    macs._tick("mac1")()
+    macs._restart("mac1")()
+    macs._sit_down("mac1")()
     assert macs.speak("mac1") == "enough"
 
 

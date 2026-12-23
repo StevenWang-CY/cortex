@@ -22,7 +22,15 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from cortex.link.chain import MOST_LOGS, NO_ENTRY, Tip
-from cortex.link.envelope import HANDED_BYTES, Card, Identity, canonical, decode, encode
+from cortex.link.envelope import (
+    HANDED_BYTES,
+    Card,
+    Identity,
+    Keyring,
+    canonical,
+    decode,
+    encode,
+)
 from cortex.link.wire import MAX_WHOLE, Refused, is_digest, is_id
 
 Statement = dict[str, Any]
@@ -78,6 +86,23 @@ class Roster:
         body = {name: value for name, value in statement.items() if name != "sig"}
         author.verify("roster", canonical(body), decode(statement["sig"]))
         return self._let_in(statement) if adds else self._shut_out(statement)
+
+    def followed(
+        self, statements: Iterable[Any], reader: Identity, keyring: Keyring
+    ) -> tuple[Roster, Keyring]:
+        """The chain with these statements, and every key they hand to ``reader``.
+
+        So a Mac needs to store its keys only once, as it received them when it was
+        let in. Whatever came later stands in the roster, sealed for it.
+        """
+
+        roster = self
+        for statement in statements:
+            roster = roster.after(statement)
+            key = roster.new_key(reader)
+            if key is not None:
+                keyring = keyring.with_epoch(roster.epoch, key)
+        return roster, keyring
 
     def _let_in(self, statement: Statement) -> Roster:
         card = Card.from_json(statement["adds"])

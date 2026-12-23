@@ -48,12 +48,12 @@ class Mac:
     identity: Identity
     disk: dict[str, Any]
     keys: Keyring
-    """In the Keychain, which is written before the disk and restored with it."""
+    """In the Keychain, written once, when the Mac was linked."""
     node: Node | None = None
     line: str | None = None
     lines: int = 0
     last_input: int = -10_000_000
-    backup: tuple[dict[str, Any], Keyring] | None = None
+    backup: dict[str, Any] | None = None
 
 
 @dataclass
@@ -279,9 +279,6 @@ class LinkStory:
         try:
             outcome = work(mac.node, self._instant(name))
             self.world.may_crash(name, "before keeping")
-            if outcome.keys is not None:
-                mac.keys = outcome.keys
-                self.world.may_crash(name, "keys kept, nothing else")
             for key, value in outcome.keep.items():
                 if value is None:
                     mac.disk.pop(key, None)
@@ -639,16 +636,12 @@ class LinkStory:
         def act() -> None:
             mac = self.macs[name]
             if mac.backup is None:
-                mac.backup = copy.deepcopy(mac.disk), mac.keys
+                mac.backup = copy.deepcopy(mac.disk)
                 self.world.note(name, "backs up")
                 return
             self.world.note(name, "goes back to its backup", "crash")
             self._hang_up(name)
-            disk, keys = mac.backup
-            mac.disk = copy.deepcopy(disk)
-            if self.world.tape.draw(2) == 1:
-                # Sometimes the Keychain comes back with it, sometimes not.
-                mac.keys = keys
+            mac.disk = copy.deepcopy(mac.backup)
             purses = mac.disk.get("purses", {})
             held = {name: purses[name]["units"] for name in LIMITS if name in purses}
             self.deeds.restored.append((self.world.now, held))
@@ -955,7 +948,7 @@ class LinkStory:
         for name, mac in self.gone.items():
             if mac.identity.mac not in roster.ended:
                 raise Broken("gone means gone", f"{name} is still in the roster")
-            if roster.epoch in mac.keys.epochs:
+            if mac.node is not None and roster.epoch in mac.node.keyring.epochs:
                 raise Broken("gone means gone", f"{name} has the key of those who stayed")
 
 

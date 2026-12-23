@@ -369,7 +369,7 @@ class Relay:
         if entry.covers is not None:
             self._note_checkpoint(entry, out)
         self._note_have(mac, {**self._have.get(mac, {}), mac: entry.seq}, out)
-        self._tidy(now, out)
+        self._tidy(out)
 
     def _note_checkpoint(self, entry: Entry, out: Outcome) -> None:
         """Remember the latest summary, unless its author had read too little.
@@ -399,20 +399,20 @@ class Relay:
             out.pages.append(Page(line, {by: at - 1}, only=by))
         else:
             out.pages.append(Page(line, after, n=number))
-        self._tidy(now, out)
+        self._tidy(out)
 
     def _read(self, line: str, mac: str, message: Message, now: int, out: Outcome) -> None:
         """A Mac says how far it has read, now that it holds a checkpoint."""
 
         self._note_have(mac, _places(message["upto"]), out)
-        self._tidy(now, out)
+        self._tidy(out)
 
     def _note_have(self, mac: str, have: dict[str, int], out: Outcome) -> None:
         if self._have.get(mac) != have:
             self._have[mac] = have
             out.keep[f"have/{mac}"] = have
 
-    def _tidy(self, now: int, out: Outcome) -> None:
+    def _tidy(self, out: Outcome) -> None:
         """Drop entries a checkpoint contains, once nobody needs them singly."""
 
         if self._covers is None:
@@ -596,7 +596,7 @@ class Relay:
         self._tell(out, {"op": "roster", "statement": statement})
         if gone is not None:
             self._say_goodbye(gone, out)
-            self._tidy(now, out)
+            self._tidy(out)
 
     def _say_goodbye(self, gone: str, out: Outcome) -> None:
         """A Mac was shut out. Its log stays, which the others may still need.

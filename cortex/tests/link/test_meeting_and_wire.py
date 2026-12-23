@@ -7,7 +7,17 @@ import time
 
 import pytest
 
-from cortex.link.envelope import Identity, Keyring, SealBroken, decode, encode, new_code
+from cortex.link.envelope import (
+    HANDED_BYTES,
+    Identity,
+    Keyring,
+    Rendezvous,
+    SealBroken,
+    decode,
+    encode,
+    new_code,
+    unseal,
+)
 from cortex.link.meeting import (
     MAX_LETTERS,
     MEETING_MS,
@@ -54,10 +64,45 @@ def test_nobody_without_the_code_can_read_or_answer() -> None:
 
 def test_a_roster_without_this_mac_is_refused() -> None:
     code, book = new_code(), Identity.create()
-    guest = Guest(code, Identity.create(), MacInfo("Studio"))
-    letter = Host(code).admit(Admission("s", "r", "", Keyring.create(), [found(book)]))
+    guest, host = Guest(code, Identity.create(), MacInfo("Studio")), Host(code)
+    host.read(guest.introduce())
+    letter = host.admit(Admission("s", "r", "", Keyring.create(), [found(book)]))
     with pytest.raises(SealBroken, match="does not name"):
         guest.read(letter)
+
+
+def test_the_code_alone_does_not_open_the_keys() -> None:
+    """Somebody recorded the letters, and finds the code on a photograph a year later."""
+
+    code, book, studio = new_code(), Identity.create(), Identity.create()
+    guest, host = Guest(code, studio, MacInfo("Studio")), Host(code)
+    arrival = host.read(guest.introduce())
+    alone = Roster.read([found(book)])
+    roster = [found(book), alone.letting_in(arrival.card, book)]
+    letter = host.admit(Admission("s", "r", "", Keyring.create(), roster))
+    later = Guest(code, Identity(studio.mac, *_others_keys()), MacInfo("Studio"))
+    with pytest.raises(SealBroken):
+        later.read(letter)
+    place = Rendezvous.from_code(code)
+    said = unseal(place.key, decode(letter["box"]), f"meeting/{place.mailbox}/host".encode())
+    assert "keyring" not in said and len(decode(said["keys"]["1"])) == HANDED_BYTES
+
+
+def _others_keys() -> tuple[bytes, bytes]:
+    other = Identity.create()
+    return other.signing, other.agreeing
+
+
+def test_only_the_first_guest_is_heard() -> None:
+    """The person says yes to a name on the screen. Nobody may slip in behind it."""
+
+    code = new_code()
+    host = Host(code)
+    host.read(Guest(code, Identity.create(), MacInfo("Studio")).introduce())
+    with pytest.raises(SealBroken, match="already"):
+        host.read(Guest(code, Identity.create(), MacInfo("Studio")).introduce())
+    with pytest.raises(ValueError, match="nobody"):
+        Host(code).admit(Admission("s", "r", "", Keyring.create(), []))
 
 
 def test_a_meeting_place_is_small_and_short() -> None:
