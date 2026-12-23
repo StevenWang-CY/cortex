@@ -1,4 +1,4 @@
-"""Repository documentation and generated-surface drift gates."""
+"""What has to hold between files that nobody writes together."""
 
 from __future__ import annotations
 
@@ -15,69 +15,17 @@ def test_repository_contracts_are_synchronized() -> None:
     assert problems == [], "\n".join(problems)
 
 
-def test_dependency_contract_rejects_overlapping_opencv_providers(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    (tmp_path / "pyproject.toml").write_text(
-        """
-[project]
-dependencies = ["opencv-contrib-python>=4.9.0,<5"]
-""".lstrip(),
-        encoding="utf-8",
-    )
-    (tmp_path / "uv.lock").write_text(
-        """
-version = 1
-
-[[package]]
-name = "opencv-contrib-python"
-version = "4.11.0.86"
-
-[[package]]
-name = "opencv-python"
-version = "4.11.0.86"
-""".lstrip(),
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(verify_repository_contracts, "_PROJECT", tmp_path)
-
-    problems = verify_repository_contracts.check_dependency_graph_contract()
-
-    assert any("must not co-install opencv-python" in problem for problem in problems)
-
-
-def test_protobuf_json_boundary_rejects_production_import(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    source = tmp_path / "unsafe_parser.py"
-    source.write_text(
-        "from google.protobuf import json_format\n",
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(verify_repository_contracts, "_ROOT", tmp_path)
-    monkeypatch.setattr(
-        verify_repository_contracts,
-        "_production_sources",
-        lambda: (source,),
-    )
-
-    problems = verify_repository_contracts.check_protobuf_json_boundary()
-
-    assert any("imports the Protobuf JSON parser" in problem for problem in problems)
-
-
 def _link_problems(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, markdown: str
 ) -> list[str]:
     (tmp_path / "docs").mkdir(exist_ok=True)
     (tmp_path / "docs" / "present.md").write_text("# present\n", encoding="utf-8")
     (tmp_path / "wiki").mkdir(exist_ok=True)
-    page = tmp_path / "wiki" / "Page.md"
-    page.write_text(markdown, encoding="utf-8")
+    (tmp_path / "wiki" / "Page.md").write_text(markdown, encoding="utf-8")
     monkeypatch.setattr(verify_repository_contracts, "_ROOT", tmp_path)
-    monkeypatch.setattr(verify_repository_contracts, "_repository_markdown", lambda: (page,))
+    monkeypatch.setattr(
+        verify_repository_contracts, "_repository_files", lambda: tuple(tmp_path.rglob("*.md"))
+    )
     return verify_repository_contracts.check_local_markdown_links()
 
 
@@ -94,6 +42,23 @@ def test_a_self_link_to_a_file_in_the_tree_passes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: str
 ) -> None:
     assert _link_problems(tmp_path, monkeypatch, f"See [it]({target}).\n") == []
+
+
+@pytest.mark.parametrize("target", ["../docs/present.md", "../docs", "Page", "/docs/present.md"])
+def test_a_local_link_to_a_file_in_the_tree_passes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: str
+) -> None:
+    assert _link_problems(tmp_path, monkeypatch, f"See [it]({target}).\n") == []
+
+
+def test_a_local_link_to_nothing_is_reported_with_its_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = "```\n[quoted](gone.md)\n```\n`[quoted](gone.md)`\n[it](gone.md)\n"
+
+    assert _link_problems(tmp_path, monkeypatch, text) == [
+        "wiki/Page.md:5: missing local link 'gone.md'"
+    ]
 
 
 def test_a_self_link_to_a_missing_file_is_reported(

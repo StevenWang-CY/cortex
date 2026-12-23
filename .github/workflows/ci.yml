@@ -53,12 +53,12 @@ jobs:
           test "$(pnpm --version)" = "${PNPM_VERSION}"
       - name: Install frozen dependency graphs
         run: |
-          uv sync --project cortex --locked --extra codegen
+          uv sync --project cortex --locked --extra dev
           pnpm --dir cortex/apps/browser_extension install --frozen-lockfile
-      - name: Generated schema drift
-        run: uv run --project cortex --locked --extra codegen python -m cortex.scripts.generate_ts_schemas --check
+      - name: Everything a program wrote is up to date
+        run: uv run --project cortex --locked --extra dev python -m cortex.scripts.generated --check
       - name: Repository contracts
-        run: uv run --project cortex --locked --extra codegen python -m cortex.scripts.verify_repository_contracts
+        run: uv run --project cortex --locked --extra dev python -m cortex.scripts.verify_repository_contracts
   dependency-audit:
     name: dependency-audit-policy
     runs-on: ubuntu-latest
@@ -82,21 +82,24 @@ jobs:
           test "$(pnpm --version)" = "${PNPM_VERSION}"
       - name: Install frozen dependency graphs
         run: |
-          uv sync --project cortex --locked --extra dev --extra codegen
+          uv sync --project cortex --locked --extra dev
           pnpm --dir cortex/apps/browser_extension install --frozen-lockfile
           npm --prefix cortex/apps/vscode_extension ci
+          npm --prefix relay/cloudflare ci
       - name: Generate machine-readable audit reports
         run: |
           mkdir -p audit-results
           uv run --project cortex --locked --extra dev pip-audit --format json --output audit-results/python.json || true
           pnpm --dir cortex/apps/browser_extension audit --json > audit-results/browser.json || true
           npm --prefix cortex/apps/vscode_extension audit --json > audit-results/vscode.json || true
+          npm --prefix relay/cloudflare audit --json > audit-results/relay.json || true
       - name: Enforce vulnerability and exception policy
         run: |
           status=0
           uv run --project cortex --locked --extra dev python cortex/scripts/verify_dependency_audit.py --ecosystem pip --report audit-results/python.json --summary-out audit-results/python-summary.json || status=1
           uv run --project cortex --locked --extra dev python cortex/scripts/verify_dependency_audit.py --ecosystem pnpm --report audit-results/browser.json --exceptions cortex/security/node-audit-exceptions.json --summary-out audit-results/browser-summary.json || status=1
           uv run --project cortex --locked --extra dev python cortex/scripts/verify_dependency_audit.py --ecosystem npm --report audit-results/vscode.json --summary-out audit-results/vscode-summary.json || status=1
+          uv run --project cortex --locked --extra dev python cortex/scripts/verify_dependency_audit.py --ecosystem npm --report audit-results/relay.json --summary-out audit-results/relay-summary.json || status=1
           exit "${status}"
       - if: always()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
@@ -134,7 +137,7 @@ jobs:
           python-version: ${{ matrix.python }}
           enable-cache: true
       - name: Resolve only from committed lock
-        run: uv sync --project cortex --locked --extra dev --extra codegen
+        run: uv sync --project cortex --locked --extra dev
       - name: Verify exact interpreter architecture
         env:
           EXPECTED_ARCH: ${{ matrix.arch }}
@@ -166,24 +169,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  eval-regression:
-    name: recorded-trace-regression
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-        with:
-          version: ${{ env.UV_VERSION }}
-          python-version: ${{ env.PYTHON_PRIMARY }}
-          enable-cache: true
-      - name: Install from lock
-        run: uv sync --project cortex --locked --extra dev
-      - name: Run committed regression baseline
-        run: uv run --project cortex --locked --extra dev python -m cortex.services.eval.regression_harness
-
   extension:
     name: browser-type-test-build
     runs-on: ubuntu-latest
@@ -207,27 +192,112 @@ jobs:
           corepack enable
           corepack prepare "pnpm@${PNPM_VERSION}" --activate
           test "$(pnpm --version)" = "${PNPM_VERSION}"
-      - name: Install frozen Python/native and browser graphs
-        run: |
-          uv sync --project ../.. --locked
-          echo "${GITHUB_WORKSPACE}/cortex/.venv/bin" >> "${GITHUB_PATH}"
-          pnpm install --frozen-lockfile
+      - name: Install the frozen graph
+        run: pnpm install --frozen-lockfile
       - name: Typecheck and test
         run: |
-          pnpm exec tsc --noEmit
+          pnpm check
           pnpm test
-      - name: Build Chrome and Edge MV3
-        run: |
-          pnpm exec plasmo build
-          pnpm exec plasmo build --target=edge-mv3
-      # The source-size proxy runs in the Python gate; the real bundle can
-      # only be measured where it has just been built. Without this step the
-      # bundle assertions skip everywhere and only the proxy is ever enforced.
+      - name: Build for Chrome and Edge
+        run: pnpm build
+      # The bundle can only be measured where it has just been built.
       - name: Bundle size budget
         working-directory: ${{ github.workspace }}
         run: |
           uv run --project cortex --locked --extra dev pytest \
             cortex/tests/performance/test_bundle_size.py -q
+
+  extension-chromium:
+    name: browser-stories
+    # The pages are drawn with the system's typeface, so their size is only right on a Mac.
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: cortex/apps/browser_extension
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Activate exact pnpm without the action-setup version shim
+        run: |
+          corepack enable
+          corepack prepare "pnpm@${PNPM_VERSION}" --activate
+          test "$(pnpm --version)" = "${PNPM_VERSION}"
+      - name: Install the frozen graph and Chromium
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright-core install chromium
+      - name: Every page in every state, and the extension in a real browser
+        run: pnpm test:browser
+
+  models:
+    name: protocol-models
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      # Fetches one pinned version of the tools and compares its fingerprint.
+      - name: Every promise holds, and every planted mistake is found
+        run: python3 specs/check.py
+
+  undo-library:
+    name: countermand-typescript
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: packages/countermand/ts
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Activate exact pnpm without the action-setup version shim
+        run: |
+          corepack enable
+          corepack prepare "pnpm@${PNPM_VERSION}" --activate
+          test "$(pnpm --version)" = "${PNPM_VERSION}"
+      - name: Frozen install, types, and the stories both languages have to end alike
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm check
+          pnpm test
+
+  relay-worker:
+    name: relay-cloudflare
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: relay/cloudflare
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: relay/cloudflare/package-lock.json
+      - name: Frozen install, types, and the recorded conversations
+        run: |
+          npm ci
+          npm run check
+          npm test
 
   extension-vscode:
     name: vscode-compile-test-package
@@ -252,3 +322,27 @@ jobs:
           npm test
       - name: Package locked VSIX
         run: npm exec -- vsce package --out "${{ runner.temp }}/cortex-somatic.vsix"
+
+  extension-vscode-panel:
+    name: vscode-panel-stories
+    # Like the browser's pages, the panel is drawn with the system's typeface.
+    runs-on: macos-15
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: cortex/apps/vscode_extension
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: cortex/apps/vscode_extension/package-lock.json
+      - name: Install the frozen graph and Chromium
+        run: |
+          npm ci
+          npm exec -- playwright-core install chromium
+      - name: The panel in every state and theme, at rest, and beside somebody who types
+        run: npm run test:panel

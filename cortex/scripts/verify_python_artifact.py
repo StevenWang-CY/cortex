@@ -17,12 +17,13 @@ REQUIRED_MEMBERS = frozenset(
         "cortex/link/node.py",
         "cortex/link/relay.py",
         "cortex/link/server.py",
-        "cortex/models/face_landmarker.task",
         "cortex/scripts/run_dev.py",
         "cortex/services/runtime_daemon.py",
         "cortex/storage/database.py",
         "cortex/storage/migrations/0001_initial.sql",
         "cortex/storage/migrations/0002.sql",
+        "cortex/storage/migrations/0003.sql",
+        "cortex/storage/migrations/0004.sql",
     }
 )
 FORBIDDEN_PREFIXES = (

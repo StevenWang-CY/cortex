@@ -50,28 +50,25 @@ jobs:
           test "$(pnpm --version)" = "${PNPM_VERSION}"
       - name: Frozen install
         run: |
-          uv sync --project cortex --locked --extra dev --extra codegen
+          uv sync --project cortex --locked --extra dev
           pnpm --dir cortex/apps/browser_extension install --frozen-lockfile
           npm --prefix cortex/apps/vscode_extension ci
       - name: Tag, schema, config, docs, and version contracts
         run: |
-          uv run --project cortex --locked --extra dev --extra codegen python -m cortex.scripts.sync_versions --check --tag "${RELEASE_TAG}"
-          uv run --project cortex --locked --extra dev --extra codegen python -m cortex.scripts.generate_ts_schemas --check
-          uv run --project cortex --locked --extra dev --extra codegen python -m cortex.scripts.verify_repository_contracts
+          uv run --project cortex --locked --extra dev python -m cortex.scripts.sync_versions --check --tag "${RELEASE_TAG}"
+          uv run --project cortex --locked --extra dev python -m cortex.scripts.generated --check
+          uv run --project cortex --locked --extra dev python -m cortex.scripts.verify_repository_contracts
           git fetch --no-tags origin main
           git merge-base --is-ancestor HEAD origin/main
       - name: Canonical Python gate
         run: ./cortex/scripts/run_python_gate.sh
       - name: Browser extension typecheck, contract tests, and dual-browser builds
         run: |
-          pnpm --dir cortex/apps/browser_extension exec tsc --noEmit
+          pnpm --dir cortex/apps/browser_extension check
           pnpm --dir cortex/apps/browser_extension test
-          pnpm --dir cortex/apps/browser_extension exec plasmo build
-          pnpm --dir cortex/apps/browser_extension exec plasmo build --target=edge-mv3
-      - name: Enforce built-bundle budgets and deterministic replay
-        run: |
-          uv run --project cortex --locked --extra dev --extra codegen pytest cortex/tests/performance/test_bundle_size.py -q
-          uv run --project cortex --locked --extra dev --extra codegen python -m cortex.services.eval.regression_harness
+          pnpm --dir cortex/apps/browser_extension build
+      - name: Keep the browser extension small
+        run: uv run --project cortex --locked --extra dev pytest cortex/tests/performance/test_bundle_size.py -q
       - name: VS Code extension lint, compile, and test
         run: |
           npm --prefix cortex/apps/vscode_extension run lint
@@ -152,7 +149,7 @@ jobs:
           test "$(pnpm --version)" = "${PNPM_VERSION}"
       - name: Frozen install
         run: |
-          uv sync --project cortex --locked --extra dev --extra codegen
+          uv sync --project cortex --locked --extra dev
           pnpm --dir cortex/apps/browser_extension install --frozen-lockfile
           npm --prefix cortex/apps/vscode_extension ci
           echo "${GITHUB_WORKSPACE}/cortex/.venv/bin" >> "${GITHUB_PATH}"

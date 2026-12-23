@@ -1,10 +1,15 @@
-"""Verify documentation, configuration, and live wire-schema contracts."""
+"""What has to hold between files that nobody writes together.
+
+Links lead to files, every setting and every message is used by something, and the
+workflows use the versions the repository names. Files that a program wrote are the
+business of ``cortex.scripts.generated``.
+"""
 
 from __future__ import annotations
 
-import argparse
 import ast
 import json
+import os
 import re
 import subprocess
 import sys
@@ -18,12 +23,7 @@ from urllib.parse import unquote, urlsplit
 import yaml
 
 from cortex.libs.schemas.ws_message_types import MessageType
-from cortex.scripts import (
-    generate_support_model_identity,
-    sync_config_docs,
-    sync_design_tokens,
-    sync_versions,
-)
+from cortex.scripts import sync_config_docs
 
 _ROOT = Path(__file__).resolve().parents[2]
 _PROJECT = _ROOT / "cortex"
@@ -40,83 +40,66 @@ _SELF_LINK_RE = re.compile(
 _ENV_ASSIGNMENT_RE = re.compile(r"^\s*#?\s*([A-Z][A-Z0-9_]*)\s*=", re.MULTILINE)
 
 
-def _repository_markdown() -> tuple[Path, ...]:
+def _repository_files() -> tuple[Path, ...]:
+    """What a checkout holds, and what is new and not ignored."""
+
     result = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "*.md"],
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
         cwd=_ROOT,
         check=True,
         capture_output=True,
     )
-    return tuple(_ROOT / item.decode("utf-8") for item in result.stdout.split(b"\0") if item)
+    files = (_ROOT / item.decode("utf-8") for item in result.stdout.split(b"\0") if item)
+    return tuple(file for file in files if file.exists())
+
+
+def _repository_markdown() -> tuple[Path, ...]:
+    return tuple(file for file in _repository_files() if file.suffix == ".md")
+
+
+def _without_code(text: str) -> str:
+    """Blank what is quoted, and keep every line where it was."""
+
+    text = re.sub(
+        r"^\s*(```|~~~).*?^\s*\1\s*$",
+        lambda match: "\n" * match.group(0).count("\n"),
+        text,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    return re.sub(r"`[^`\n]+`", lambda match: " " * len(match.group(0)), text)
 
 
 def check_local_markdown_links() -> list[str]:
-    """Require every tracked local Markdown target to exist in a checkout."""
+    """Every link to a file of this repository leads to one that a checkout has."""
 
+    there = set(_repository_files())
+    there |= {folder for file in there for folder in file.parents}
     problems: list[str] = []
     for document in _repository_markdown():
-        text = document.read_text(encoding="utf-8")
-        # Markdown-looking expressions in fenced source/math blocks are not
-        # links. Preserve newlines while blanking their content so diagnostics
-        # retain exact source line numbers.
-        searchable = re.sub(
-            r"^\s*(```|~~~).*?^\s*\1\s*$",
-            lambda match: "\n" * match.group(0).count("\n"),
-            text,
-            flags=re.MULTILINE | re.DOTALL,
-        )
-        searchable = re.sub(
-            r"`[^`\n]+`",
-            lambda match: " " * len(match.group(0)),
-            searchable,
-        )
-        for match in _MARKDOWN_LINK_RE.finditer(searchable):
+        text = _without_code(document.read_text(encoding="utf-8"))
+        for match in _MARKDOWN_LINK_RE.finditer(text):
             raw = match.group("target").strip("<>")
             self_link = _SELF_LINK_RE.match(raw)
             parts = urlsplit(raw)
             if self_link is not None:
-                target_text = "/" + unquote(self_link.group("path")).rstrip("/")
+                target = "/" + unquote(self_link.group("path")).rstrip("/")
             elif parts.scheme or parts.netloc or raw.startswith(("#", "mailto:")):
                 continue
             else:
-                target_text = unquote(parts.path)
-            if not target_text:
+                target = unquote(parts.path)
+            if not target:
                 continue
-            candidate = (
-                (_ROOT / target_text.lstrip("/"))
-                if target_text.startswith("/")
-                else (document.parent / target_text)
-            )
-            candidates = (
-                (candidate, candidate.with_suffix(".md")) if not candidate.suffix else (candidate,)
-            )
-
-            def is_repository_content(item: Path) -> bool:
-                if not item.exists():
-                    return False
-                ignored = (
-                    subprocess.run(
-                        ["git", "check-ignore", "--quiet", str(item)],
-                        cwd=_ROOT,
-                        check=False,
-                    ).returncode
-                    == 0
+            file = Path(
+                os.path.normpath(
+                    _ROOT / target.lstrip("/") if target.startswith("/") else document.parent / target
                 )
-                tracked = (
-                    subprocess.run(
-                        ["git", "ls-files", "--error-unmatch", str(item)],
-                        cwd=_ROOT,
-                        check=False,
-                        capture_output=True,
-                    ).returncode
-                    == 0
-                )
-                return tracked or not ignored
-
-            if not any(is_repository_content(item) for item in candidates):
-                line = searchable.count("\n", 0, match.start()) + 1
-                kind = "repository link" if self_link is not None else "local link"
-                problems.append(f"{document.relative_to(_ROOT)}:{line}: missing {kind} {raw!r}")
+            )
+            # Pages of the wiki name each other without the ending.
+            if file in there or (not file.suffix and file.with_suffix(".md") in there):
+                continue
+            line = text.count("\n", 0, match.start()) + 1
+            kind = "repository link" if self_link is not None else "local link"
+            problems.append(f"{document.relative_to(_ROOT)}:{line}: missing {kind} {raw!r}")
     return problems
 
 
@@ -130,7 +113,7 @@ def _flatten_yaml(value: object, prefix: tuple[str, ...] = ()) -> set[str]:
 
 
 def check_configuration_contract() -> list[str]:
-    problems = sync_config_docs.check()
+    problems: list[str] = []
     defaults_path = _PROJECT / "libs" / "config" / "defaults.yaml"
     raw_defaults = yaml.safe_load(defaults_path.read_text(encoding="utf-8")) or {}
     unknown_defaults = sorted(
@@ -171,6 +154,7 @@ def _production_sources() -> tuple[Path, ...]:
         _PROJECT / "application",
         _PROJECT / "apps",
         _PROJECT / "libs",
+        _PROJECT / "link",
         _PROJECT / "services",
         _PROJECT / "scripts",
         _PROJECT / "storage",
@@ -240,17 +224,6 @@ def check_live_message_catalog() -> list[str]:
             and quoted is None
         ):
             problems.append(f"MessageType.{member.name} has no production producer or consumer")
-    return problems
-
-
-def check_generated_surfaces() -> list[str]:
-    problems: list[str] = []
-    problems.extend(sync_versions.check(sync_versions.canonical_version()))
-    problems.extend(generate_support_model_identity.check())
-    for path, expected in sync_design_tokens.expected_outputs(sync_design_tokens._load()).items():
-        actual = path.read_text(encoding="utf-8") if path.exists() else ""
-        if actual != expected:
-            problems.append(f"{path.relative_to(_ROOT)} design tokens are stale")
     return problems
 
 
@@ -406,130 +379,23 @@ def check_toolchain_pins() -> list[str]:
     return problems
 
 
-def check_dependency_graph_contract() -> list[str]:
-    """Reject mutually overwriting native providers in the locked runtime."""
-
-    problems: list[str] = []
-    with (_PROJECT / "pyproject.toml").open("rb") as handle:
-        project_metadata = tomllib.load(handle)
-    dependencies = [
-        str(dependency).split(";", 1)[0].strip()
-        for dependency in project_metadata.get("project", {}).get("dependencies", [])
-    ]
-    opencv_dependencies = [
-        dependency
-        for dependency in dependencies
-        if re.match(r"^opencv-(?:contrib-)?python(?:\W|$)", dependency)
-    ]
-    if opencv_dependencies != ["opencv-contrib-python>=4.9.0,<5"]:
-        problems.append(
-            "project dependencies must use one capped opencv-contrib-python provider; "
-            f"found {opencv_dependencies!r}"
-        )
-
-    with (_PROJECT / "uv.lock").open("rb") as handle:
-        lock = tomllib.load(handle)
-    locked_packages = [package for package in lock.get("package", []) if isinstance(package, dict)]
-    base_versions = sorted(
-        str(package.get("version") or "")
-        for package in locked_packages
-        if package.get("name") == "opencv-python"
-    )
-    if base_versions:
-        problems.append(
-            "uv.lock must not co-install opencv-python with opencv-contrib-python; "
-            f"found base versions {base_versions!r}"
-        )
-    contrib_versions = sorted(
-        str(package.get("version") or "")
-        for package in locked_packages
-        if package.get("name") == "opencv-contrib-python"
-    )
-    if not contrib_versions:
-        problems.append("uv.lock is missing the canonical opencv-contrib-python provider")
-    elif any(not re.fullmatch(r"[0-4](?:\.\d+)+", version) for version in contrib_versions):
-        problems.append(f"uv.lock contains an uncapped OpenCV contrib major: {contrib_versions!r}")
-    return problems
-
-
-def check_protobuf_json_boundary() -> list[str]:
-    """Keep the Intel Protobuf exception's vulnerable API out of Cortex."""
-
-    problems: list[str] = []
-    for path in _production_sources():
-        if path.suffix != ".py":
-            continue
-        try:
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-        except (OSError, SyntaxError):
-            continue
-        imports_boundary = any(
-            (
-                isinstance(node, ast.Import)
-                and any(alias.name == "google.protobuf.json_format" for alias in node.names)
-            )
-            or (
-                isinstance(node, ast.ImportFrom)
-                and (
-                    node.module == "google.protobuf.json_format"
-                    or (
-                        node.module == "google.protobuf"
-                        and any(alias.name == "json_format" for alias in node.names)
-                    )
-                )
-            )
-            for node in ast.walk(tree)
-        )
-        if imports_boundary:
-            problems.append(
-                f"{path.relative_to(_ROOT)} imports the Protobuf JSON parser "
-                "excluded by the Intel audit boundary"
-            )
-    return problems
-
-
 def all_problems() -> list[str]:
     return [
         *check_local_markdown_links(),
         *check_configuration_contract(),
         *check_live_message_catalog(),
-        *check_generated_surfaces(),
         *check_workflow_action_pins(),
         *check_toolchain_pins(),
-        *check_dependency_graph_contract(),
-        *check_protobuf_json_boundary(),
     ]
-
-
-def _parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--skip-links", action="store_true")
-    return parser.parse_args()
 
 
 def main() -> int:
-    args = _parse_args()
-    problems = [
-        *(check_local_markdown_links() if not args.skip_links else []),
-        *check_configuration_contract(),
-        *check_live_message_catalog(),
-        *check_generated_surfaces(),
-        *check_workflow_action_pins(),
-        *check_toolchain_pins(),
-        *check_dependency_graph_contract(),
-        *check_protobuf_json_boundary(),
-    ]
-    if problems:
-        print("repository contracts FAILED:", file=sys.stderr)
-        for problem in problems:
-            print(f" - {problem}", file=sys.stderr)
-        return 1
-    print(
-        "repository contracts pass "
-        "(links, config reachability, live messages, generated surfaces, "
-        "action/tool pins, dependency/security boundaries)"
-    )
-    return 0
+    problems = all_problems()
+    for problem in problems:
+        print(problem, file=sys.stderr)
+    if not problems:
+        print("Links, settings, messages, pins and dependencies agree.")
+    return 1 if problems else 0
 
 
 if __name__ == "__main__":

@@ -1,0 +1,70 @@
+name: look-further
+
+# What takes longer than a pull request should wait for. The simulator goes where
+# nobody has been yet, with new random hours every time, and the wide models run
+# to their end. A story that breaks is printed in its shortest form: it becomes a
+# scene in the tests before the mistake is repaired.
+
+on:
+  schedule:
+    - cron: "41 4 * * 6"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: How long each simulation looks
+        default: "1800"
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.10.12"
+  PYTHON_PRIMARY: "3.11.15"
+  NODE_VERSION: "22.23.2"
+  PNPM_VERSION: "9.15.9"
+
+jobs:
+  stories:
+    name: new-stories-${{ matrix.about }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        about: [linked_macs, interventions]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_PRIMARY }}
+          enable-cache: true
+      - name: Install from lock
+        run: uv sync --project cortex --locked --extra dev
+      - name: Random hours that nobody has seen
+        env:
+          CORTEX_SIMULATION_SECONDS: ${{ inputs.seconds || '1800' }}
+        run: |
+          uv run --project cortex --locked --extra dev pytest -s \
+            "cortex/tests/simulation/test_${{ matrix.about }}_hold.py"
+
+  models:
+    name: every-model
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Every state of every model
+        run: python3 specs/check.py --all

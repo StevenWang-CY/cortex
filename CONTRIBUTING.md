@@ -50,15 +50,14 @@ make verify           # full local source, client build, replay and audit gates
 This is the project's most important convention. The Pydantic models in
 [cortex/libs/schemas/](cortex/libs/schemas/) are the single source of
 truth for every shape that crosses the daemon ↔ browser-extension
-boundary. The generated TypeScript declarations at
-[cortex/apps/browser_extension/types/generated/cortex_schemas.d.ts](cortex/apps/browser_extension/types/generated/cortex_schemas.d.ts)
-and [cortex/apps/vscode_extension/src/generated/cortex_schemas.d.ts](cortex/apps/vscode_extension/src/generated/cortex_schemas.d.ts)
+boundary. The TypeScript declarations that both extensions compile against,
+[cortex/apps/shared/src/generated/cortex_schemas.d.ts](cortex/apps/shared/src/generated/cortex_schemas.d.ts),
 are hands-off:
 
 1. Edit a Pydantic model in `cortex/libs/schemas/`.
-2. Run `make codegen` to regenerate both `.d.ts` files.
-3. Commit the Python change and both regenerated `.d.ts` files
-   together.
+2. Run `make generate`, which writes the `.d.ts` file and everything else that
+   follows from a schema.
+3. Commit the Python change and what was written together.
 4. The pre-commit hook and the `schema-codegen-check` CI job both
    run `make codegen-check`, which fails the commit / PR if the
    `.d.ts` is stale.

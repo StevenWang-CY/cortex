@@ -40,9 +40,8 @@ _CREDENTIAL_PATTERNS: tuple[tuple[str, re.Pattern[bytes]], ...] = (
     ),
     (
         "aws-access-key-id",
-        # AWS documentation reserves values ending in EXAMPLE for public
-        # fixtures (for example AKIAIOSFODNN7EXAMPLE). Those fixtures ship in
-        # boto3/botocore and are not credentials.
+        # Those that end in EXAMPLE stand in Amazon's own documentation, and in whatever
+        # quotes it. They open nothing.
         re.compile(
             rb"(?<![A-Z0-9])(?:AKIA|ASIA)(?![0-9A-Z]{9}EXAMPLE)"
             rb"[0-9A-Z]{16}(?![A-Z0-9])"
@@ -109,6 +108,7 @@ _NON_PERSONAL_BUILD_USERS = frozenset({"root", "runner", "runneradmin"})
 _DEEP_SIGNATURE_TIMEOUT_SECONDS = 300.0
 _DETACH_NORMAL_ATTEMPTS = 3
 _DETACH_RETRY_DELAY_SECONDS = 0.5
+_LARGEST_APP_BYTES = 140 * 1024 * 1024
 _SENSITIVE_ENV_NAMES = (
     "ANTHROPIC_API_KEY",
     "OPENAI_API_KEY",
@@ -391,6 +391,20 @@ def _verify_gui_info_plist(plist: dict[str, Any]) -> dict[str, Any]:
     return {**required_plist, "LSBackgroundOnly": False, "LSUIElement": False}
 
 
+def _verify_size(app: Path) -> int:
+    """How many bytes it takes. What nobody needs comes in unnoticed, one library at a time."""
+
+    size = sum(
+        path.stat().st_size for path in app.rglob("*") if path.is_file() and not path.is_symlink()
+    )
+    if size > _LARGEST_APP_BYTES:
+        raise ReleaseVerificationError(
+            f"the app takes {size >> 20} MB and {_LARGEST_APP_BYTES >> 20} have to do: "
+            "look what has come in (cortex/scripts/cortex.spec, excludes and _UNUSED)"
+        )
+    return size
+
+
 def _verify_installer_layout(mount: Path) -> dict[str, str]:
     """Require the Finder-visible drag-to-Applications installation contract.
 
@@ -591,9 +605,8 @@ def _probe_frozen_startup(
     The probe uses an isolated HOME/storage directory and the explicit
     headless-hardware boundary. It therefore exercises QApplication,
     CortexAppController, CortexDaemon construction, SQLite migration, service
-    registration, and both local servers without touching a user's state,
-    camera, or input-monitoring authority. A resource-only smoke cannot prove
-    these paths.
+    registration, and both local servers without touching a user's state or camera.
+    A resource-only smoke cannot prove these paths.
     """
 
     with tempfile.TemporaryDirectory(prefix="cortex-startup-probe-") as raw_probe:
@@ -620,7 +633,6 @@ def _probe_frozen_startup(
                 # Defense in depth if the explicit headless hardware boundary
                 # ever regresses; this index must never resolve to a device.
                 "CORTEX_CAPTURE__DEVICE_ID": "2147483647",
-                "CORTEX_REDIS__ENABLED": "false",
                 "CORTEX_HEADLESS_STARTUP": "1",
             }
         )
@@ -655,12 +667,10 @@ def _probe_frozen_startup(
                     time.sleep(0.20)
                     continue
                 if health_payload is not None:
-                    raw_services = health_payload.get("services")
-                    services = raw_services if isinstance(raw_services, dict) else {}
                     if (
                         health_payload.get("status") == "healthy"
                         and health_payload.get("version") == __version__
-                        and services.get("support_model_registry") == "up"
+                        and health_payload.get("ready") is True
                     ):
                         break
                 time.sleep(0.20)
@@ -821,6 +831,7 @@ def verify(
         with plist_path.open("rb") as handle:
             plist = plistlib.load(handle)
         evidence["info_plist"] = _verify_gui_info_plist(plist)
+        evidence["app_bytes"] = _verify_size(app)
 
         arch_result = _run(["lipo", "-archs", str(executable)])
         commands.append(arch_result)

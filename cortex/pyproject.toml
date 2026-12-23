@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "cortex"
 version = "0.6.0"
-description = "Local sensing and conservative workspace-support research prototype"
+description = "Notices when work gets stuck, offers one step, and takes it back when asked"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11,<3.13"
@@ -16,16 +16,13 @@ maintainers = [
     { name = "Cortex Maintainers", email = "noreply@cortex.invalid" }
 ]
 keywords = [
-    "biofeedback",
-    "rppg",
-    "workspace",
-    "cognitive-load",
-    "computer-vision",
-    "anthropic",
-    "claude",
-    "mediapipe",
     "macos",
-    "signal-processing",
+    "focus",
+    "local-first",
+    "distributed-systems",
+    "crdt",
+    "undo",
+    "claude",
 ]
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -44,106 +41,40 @@ dependencies = [
     # and installed from there; see [tool.uv.sources].
     "countermand",
 
-    # API Framework
+    # What the programs of this Mac say to one another
     "fastapi>=0.141.1",
-    # Cortex imports Starlette directly. This floor also excludes the
-    # multipart/range parsing advisories fixed across the 1.0-1.3 line.
     "starlette>=1.3.1",
-    "uvicorn[standard]>=0.27.0",
-    "click>=8.3.3",
+    "uvicorn>=0.27.0",
     "websockets>=16.0",
 
-    # Data Validation & Config
-    # Upper bound: the bundled ``pydantic.mypy`` plugin (enabled in
-    # [tool.mypy]) must stay ABI-compatible with the pinned mypy in the
-    # [dev] extra. Bumping across a major requires re-validating the gate.
+    # What they say, and what can be set. The bundled ``pydantic.mypy`` plugin has to fit the
+    # mypy that is pinned below, so a new major version is a step of its own.
     "pydantic>=2.6.0,<3",
     "pydantic-settings>=2.14.2",
     "pyyaml>=6.0.3",
 
-    # Computer Vision & Face Tracking
-    # MediaPipe already requires the contrib distribution, which is a superset
-    # of the base OpenCV wheel. Installing both distributions makes two wheels
-    # own the same ``cv2`` package and lets install order bypass this major cap.
-    # Keep exactly one provider and test major upgrades through the installed-
-    # artifact camera/release matrix.
-    "opencv-contrib-python>=4.9.0,<5",
-    # MediaPipe dropped macOS Intel wheels after 0.10.21. Keep the last
-    # universal/Intel build on that architecture while arm64/Linux receive the
-    # maintained line; both branches run the same source and full test gate.
-    "mediapipe==0.10.21 ; sys_platform == 'darwin' and platform_machine == 'x86_64'",
-    "mediapipe>=0.10.22,<1 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
-    # Explicit transitive security floors: these ship through MediaPipe,
-    # Google auth, and Keychain/provider paths even though Cortex does not
-    # import each package directly.
-    # Raised on 2026-11-25 to the releases that close the advisories published
-    # since the 0.5.1 lock (pillow: 42, including GHSA-78g4-xqwv-q3g8;
-    # pyasn1: CVE-2026-119194 to -119197; certifi: PYSEC-2026-4320).
-    "pillow>=13.0.0",
+    # Linked Macs
     "cryptography>=50.0.0",
-    "idna>=3.15",
-    "pyasn1>=0.6.5",
-    "certifi>=2026.10.18",
-    # urllib3's chunked-response bounds and streaming checks were fixed in
-    # 2.8.0 (GHSA-vxq7-64xx-v4gw, GHSA-gh4c-6fx4-qh6g, GHSA-8988-9cw3-xx77).
-    "urllib3>=2.8.0,<3",
 
-    # Signal Processing & Numerics
-    "scipy>=1.12.0",
-    # MediaPipe's final Intel wheel requires NumPy 1.x. The exclusive markers
-    # make the architecture split explicit and lockable instead of allowing a
-    # resolver-dependent downgrade on arm64/Linux.
-    "numpy>=1.26.4,<2 ; sys_platform == 'darwin' and platform_machine == 'x86_64'",
-    "numpy>=2.3.5,<2.4 ; sys_platform != 'darwin' or platform_machine != 'x86_64'",
-
-    # Input Telemetry
-    "pynput>=1.7.6",
-
-    # Desktop UI
-    "PySide6>=6.6.0",
-
-    # macOS Keychain for BYOK storage
-    "keyring>=24.3.0",
-
-    # HTTP Client
+    # Claude. Bedrock is asked over the same connection and needs nothing more; Vertex signs in
+    # with Google's library. The next major version of the SDK is a step of its own.
+    "anthropic[vertex]>=0.91.0,<1",
     "httpx>=0.26.0",
 
-    # Anthropic SDK — production LLM path (AWS Bedrock primary,
-    # direct Anthropic / Vertex as escape hatches behind the same
-    # interface, per ADR-0004-style provider routing).
-    # The 1.x SDK removed request parameters used by the reviewed planner.
-    # Migrate deliberately with transport fixtures before lifting this bound.
-    #
-    # The floor is 0.91.0, not 0.39.0: ``cortex.libs.llm.anthropic_client``
-    # imports ``AsyncAnthropicBedrockMantle`` at module scope, and
-    # ``anthropic/lib/bedrock/_mantle.py`` first shipped in 0.91.0 (verified
-    # by installing 0.90.0 and 0.91.0 and importing the symbol). Every
-    # release from 0.39.0 to 0.90.0 satisfied the old specifier and then
-    # failed at import, taking the planner down with it -- including for
-    # users on the ``direct`` provider who never touch Bedrock.
-    "anthropic[bedrock,vertex]>=0.91.0,<1",
-    "boto3>=1.34.0",
+    # The windows. The other half of Qt (a browser, charts, maps) is not installed.
+    "PySide6-Essentials>=6.6.0",
 
-    # ML Inference
-    "onnxruntime>=1.17.0",
+    # The camera
+    "numpy>=2.3.5,<3",
+    "pyobjc-framework-AVFoundation>=12.2; sys_platform == 'darwin'",
+    "pyobjc-framework-CoreMedia>=12.2; sys_platform == 'darwin'",
+    "pyobjc-framework-Vision>=12.2; sys_platform == 'darwin'",
 
-    # macOS-specific (optional)
-    "pyobjc-framework-AVFoundation>=10.1; sys_platform == 'darwin'",
+    # What macOS knows: the program in front, the screen, who listens, the Keychain
+    "keyring>=24.3.0; sys_platform == 'darwin'",
     "pyobjc-framework-Cocoa>=12.2; sys_platform == 'darwin'",
-    "pyobjc-framework-Quartz>=10.1; sys_platform == 'darwin'",
-    "pyobjc-framework-CoreAudio>=10.1; sys_platform == 'darwin'",
-    # P0 §3.12: UNUserNotificationCenter for OS-level intervention
-    # banners when the desktop dashboard is not the key window.
-    "pyobjc-framework-UserNotifications>=10.1; sys_platform == 'darwin'",
-
-    # Structured Logging
-    "structlog>=24.1.0",
-
-    # Metrics / observability — P1-19
-    "prometheus-client>=0.19.0",
-
-    # Redis
-    "redis[hiredis]>=5.0.0,<8",
+    "pyobjc-framework-CoreAudio>=12.2; sys_platform == 'darwin'",
+    "pyobjc-framework-Quartz>=12.2; sys_platform == 'darwin'",
 ]
 
 [project.urls]
@@ -156,60 +87,24 @@ Releases = "https://github.com/StevenWang-CY/cortex/releases"
 
 [project.optional-dependencies]
 dev = [
-    # Testing
     "pytest>=9.0.3",
-    "pytest-cov>=7.1.0",
     "pytest-asyncio>=1.4.0",
-    "pytest-mock>=3.12.0",
-
-    # Type Checking
-    # Upper bound pins the plugin-loading ABI: the in-tree gate runs with
-    # ``plugins = ["pydantic.mypy"]`` and pydantic>=2.6,<3. The 1.19.x line
-    # is the validated pair; lifting the cap requires re-running the full
-    # ``mypy --config-file cortex/pyproject.toml cortex/ --strict`` gate.
-    "mypy>=1.17.0,<1.20",
-
-    # Linting & Formatting
+    "pytest-cov>=7.1.0",
     "ruff>=0.2.0",
-
-    # Development utilities
-    "ipython>=9.14.0",
-    "rich>=13.7.0",
-    "pygments>=2.20.0",
-    "pyinstaller>=6.6.0",
-    "pip-audit>=2.10.1,<3",
+    # The pair of mypy and pydantic is checked together: ``plugins = ["pydantic.mypy"]``.
+    "mypy>=1.17.0,<1.20",
     "pre-commit>=4.3.0,<5",
-    # pre-commit's environment builder needs the activation-script quoting
-    # fixes, including GHSA-p58f-9548-mpm2, shipped in 21.7.13; 21.14.10
-    # closes PYSEC-2026-4372 to -4375 and the related CVEs.
-    "virtualenv>=21.14.10,<22",
-    # Build- and audit-tool dependencies with advisories fixed after the
-    # 0.5.1 lock: filelock (via virtualenv), msgpack (via pip-audit's cache)
-    # and setuptools (via PyInstaller, GHSA-xmj3-9gf7-h52w).
-    "filelock>=4.0.9",
-    "msgpack>=1.2.3",
-    "setuptools>=84.1.0",
+    "pip-audit>=2.10.1,<3",
     "jsonschema[format]>=4.25.0,<5",
-
-    # Schema codegen — Pydantic → TypeScript (Debt-1 closure).
-    # ``pydantic-to-typescript`` is the actively-maintained package
-    # (formerly known as ``pydantic2ts``); imports as ``pydantic2ts``.
-    # Requires the ``json2ts`` binary from ``json-schema-to-typescript``
-    # to be on PATH (installed via ``npm i -g json-schema-to-typescript``
-    # or co-located in the browser extension's pnpm workspace).
-    "pydantic-to-typescript>=2.0.0",
-]
-
-# Dedicated codegen extra for CI jobs that only need the schema generator
-# without pulling the full dev toolchain (mypy, pyinstaller, etc.).
-codegen = [
-    "pydantic-to-typescript>=2.0.0",
+    # Letters as shapes, for the pictures in the documentation
+    "fonttools>=4.60.0",
+    # The app and its disk image
+    "pyinstaller>=6.6.0",
+    "ds-store>=1.3.1; sys_platform == 'darwin'",
 ]
 
 [project.scripts]
 cortex-dev = "cortex.scripts.run_dev:main"
-cortex-capture = "cortex.scripts.run_capture:main"
-cortex-calibrate = "cortex.scripts.calibrate:main"
 
 [tool.hatch.build]
 # The source rewrite below adds the package prefix for distributable wheels.
@@ -235,10 +130,10 @@ only-include = [
     "apps/__init__.py",
     "apps/desktop_shell",
     "assets/audio",
-    "assets/logo.svg",
+    "assets/fonts",
+    "assets/icons",
     "libs",
     "link",
-    "models",
     "scripts",
     "services",
     "storage",
@@ -294,33 +189,22 @@ required-environments = [
     "sys_platform == 'darwin' and platform_machine == 'x86_64'",
 ]
 
+# Not used here directly, but by something that is. Older ones have known holes.
+constraint-dependencies = [
+    "certifi>=2026.10.18",
+    "click>=8.3.3",
+    "filelock>=4.0.9",
+    "idna>=3.15",
+    "msgpack>=1.2.3",
+    "pyasn1>=0.6.5",
+    "pygments>=2.20.0",
+    "setuptools>=84.1.0",
+    "urllib3>=2.8.0,<3",
+    "virtualenv>=21.14.10,<22",
+]
+
 [tool.uv.sources]
 countermand = { path = "../packages/countermand", editable = true }
-
-# MediaPipe 0.10.21 is the last release with a macOS Intel wheel and is
-# installed on Intel only.  It declares ``protobuf<5,>=4.25.3``, and every 4.x
-# release is affected by PYSEC-2026-1805 (CVE-2026-0994), fixed only in 5.29.6
-# and 6.33.5.  This entry restates that one release's requirements with the
-# Protobuf line moved to the patched 5.x series; nothing else differs from
-# what PyPI publishes.  The real-model test in
-# ``tests/integration/test_mediapipe_runtime_boundary.py`` is the evidence
-# that the FaceLandmarker still loads and runs with it on Intel.
-[[tool.uv.dependency-metadata]]
-name = "mediapipe"
-version = "0.10.21"
-requires-dist = [
-    "absl-py",
-    "attrs>=19.1.0",
-    "flatbuffers>=2.0",
-    "jax",
-    "jaxlib",
-    "matplotlib",
-    "numpy<2",
-    "opencv-contrib-python",
-    "protobuf>=5.29.6,<6",
-    "sentencepiece",
-    "sounddevice>=0.4.4",
-]
 
 [tool.coverage.run]
 branch = true
@@ -338,27 +222,8 @@ exclude_lines = [
     "if TYPE_CHECKING:",
     "if __name__ == .__main__.:",
 ]
-# Measured 2026-09-19 over the canonical gate suite (branch coverage on,
-# tests omitted): 68.79 % across 44,086 statements.
-#
-# This said 85 for a long time and meant nothing. Nothing in the repository
-# ever passed ``--cov``: not the CI workflows, not the release workflow, not
-# ``cortex/scripts/run_python_gate.sh``, not a Makefile target, not
-# ``addopts``. And even a run that did pass it from the repository root would
-# not have seen this: coverage searches the working directory for its config,
-# so from the root it attempted ``./.coveragerc``, found nothing, and read
-# none of this block — which is also why ``omit`` never took effect and every
-# test module was being counted as covered source. The gate now runs with an
-# explicit ``--cov-config`` (see ``run_python_gate.sh``) so both work.
-#
-# 65 rather than 85: a floor is only a gate if it holds. The gate runs on two
-# runners with different Python versions and different skip sets, so a floor
-# pinned a fraction under the local figure would flap on ordinary variance and
-# be removed again within a release. This one sits far enough below to hold and
-# high enough to notice a subsystem's tests being deleted or silently skipped,
-# and it ratchets: raising it is a deliberate commit with a fresh measurement,
-# and nothing may lower it. Closing the gap to the old aspiration is tracked in
-# docs/limitations.md, not by leaving a number here the suite has never met.
+# A floor under what the tests run through. It is set anew, upwards only, when a measurement
+# on both runners allows it; run_python_gate.sh passes this file to coverage by name.
 fail_under = 65
 
 [tool.mypy]
@@ -425,6 +290,20 @@ module = "cortex.apps.desktop_shell.*"
 disallow_untyped_defs = false
 warn_return_any = false
 disable_error_code = [
+    "type-arg", "no-untyped-call", "no-redef", "annotation-unchecked",
+    "union-attr", "arg-type", "misc", "call-overload", "override",
+    "assignment", "func-returns-value",
+]
+
+# The parts the new windows are made of have no such excuse.
+[[tool.mypy.overrides]]
+module = [
+    "cortex.apps.desktop_shell.theme.*", "cortex.apps.desktop_shell.ui.*",
+    "cortex.apps.desktop_shell.views.*", "cortex.apps.desktop_shell.window",
+]
+disallow_untyped_defs = true
+warn_return_any = true
+enable_error_code = [
     "type-arg", "no-untyped-call", "no-redef", "annotation-unchecked",
     "union-attr", "arg-type", "misc", "call-overload", "override",
     "assignment", "func-returns-value",

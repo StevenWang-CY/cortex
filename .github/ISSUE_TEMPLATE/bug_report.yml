@@ -1,87 +1,47 @@
-name: Bug report
-description: Something is broken or behaving unexpectedly.
-title: "bug: <one-line summary>"
-labels: ["bug", "triage"]
+name: Something is wrong
+description: Cortex does something it should not, or does not do what it should.
+labels: ["bug"]
 body:
-  - type: markdown
-    attributes:
-      value: |
-        Thanks for taking the time to file a bug. Before submitting,
-        please skim
-        [Troubleshooting](https://github.com/StevenWang-CY/cortex/wiki/Troubleshooting)
-        — most camera, native-messaging, and stop-button issues are
-        covered there.
   - type: textarea
-    id: what-happened
+    id: happened
     attributes:
-      label: What happened?
-      description: What did you expect, what did you see instead?
+      label: What happened, and what did you expect?
       placeholder: |
-        I clicked Start Cortex in the Chrome popup, expected the dashboard
-        to open, but the daemon never started and the popup showed "Native host not found".
+        I pressed Undo on a suggestion. The page in Chrome closed, but parser.py stayed open in VS Code,
+        and the card said "Undone."
     validations:
       required: true
   - type: textarea
-    id: repro
+    id: steps
     attributes:
-      label: Steps to reproduce
-      description: Minimal numbered steps.
-      placeholder: |
-        1. Open Chrome
-        2. Click the Cortex extension icon
-        3. Click "Start Cortex"
-        4. ...
+      label: How can somebody else see it?
+      description: Numbered steps, as few as possible. If it happened once and never again, say when.
     validations:
       required: true
-  - type: input
-    id: cortex-version
-    attributes:
-      label: Cortex version
-      description: From the dashboard "About" panel or `cortex/pyproject.toml`.
-      placeholder: "v0.2.1"
-    validations:
-      required: true
-  - type: dropdown
-    id: install-method
-    attributes:
-      label: Install method
-      options:
-        - DMG (Cortex.app)
-        - Developer setup (cortex-dev from source)
-    validations:
-      required: true
-  - type: input
-    id: macos-version
-    attributes:
-      label: macOS version
-      placeholder: "14.5 (Sonoma) / Apple Silicon"
-    validations:
-      required: true
-  - type: input
-    id: browser
-    attributes:
-      label: Browser + version (if relevant)
-      placeholder: "Chrome 124 / Edge 124 / N/A"
   - type: textarea
-    id: logs
+    id: report
     attributes:
-      label: Daemon log excerpt
+      label: What Cortex says about itself
       description: |
-        From `cortex-dev` stdout or
-        `~/Library/Logs/Cortex/cortex.log`. Include the
-        `cid:` correlation id from any error toast if present.
-      render: shell
-  - type: textarea
-    id: screenshots
+        In the app: Settings, Diagnostics, *Copy a report*. It has versions, connections and the last events, and no titles,
+        paths, addresses or keys. Read it before you paste it.
+        If the app does not start: `~/Library/Logs/Cortex/last-startup-error.txt`.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: mac
     attributes:
-      label: Screenshots / video
-      description: Drag-and-drop welcomed.
+      label: The Mac
+      placeholder: "MacBook Pro M3, macOS 15.6. Two linked Macs, relay on a Mac mini."
+    validations:
+      required: true
   - type: checkboxes
     id: checks
     attributes:
-      label: Pre-flight
+      label: Before you send it
       options:
-        - label: I searched existing issues (open + closed) before filing.
+        - label: It is not a security hole. Those go to [a private report](https://github.com/StevenWang-CY/cortex/security/advisories/new).
           required: true
-        - label: I am not reporting a security vulnerability (those go to [Security Advisories](https://github.com/StevenWang-CY/cortex/security/advisories/new)).
+        - label: There is nothing in it that others should not read.
           required: true

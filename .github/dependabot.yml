@@ -53,7 +53,7 @@ updates:
       - dependency-name: "uvicorn"
         update-types: ["version-update:semver-major"]
 
-  # ─── Browser extension (Plasmo / React / MV3) ───────────────────────
+  # ─── Browser extension ──────────────────────────────────────────────
   - package-ecosystem: "npm"
     directory: "/cortex/apps/browser_extension"
     schedule:
@@ -80,11 +80,9 @@ updates:
     ignore:
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
-      - dependency-name: "react"
+      - dependency-name: "preact"
         update-types: ["version-update:semver-major"]
-      - dependency-name: "react-dom"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "plasmo"
+      - dependency-name: "vite"
         update-types: ["version-update:semver-major"]
 
   # ─── VS Code extension ──────────────────────────────────────────────
@@ -114,7 +112,32 @@ updates:
     ignore:
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+      # They must not be newer than engines.vscode, or vsce refuses to package.
       - dependency-name: "@types/vscode"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  # ─── The relay for linked Macs, as a Cloudflare Worker ──────────────
+  - package-ecosystem: "npm"
+    directory: "/relay/cloudflare"
+    schedule:
+      interval: "monthly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/Los_Angeles"
+    open-pull-requests-limit: 2
+    labels:
+      - "dependencies"
+      - "relay"
+    commit-message:
+      prefix: "deps(relay)"
+    groups:
+      relay-minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - "minor"
+          - "patch"
+    ignore:
+      - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
 
   # ─── GitHub Actions ─────────────────────────────────────────────────

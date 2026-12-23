@@ -1,192 +1,57 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""
-PyInstaller spec for Cortex.app — macOS desktop application.
+"""Cortex.app: what goes into it, and what macOS is told about it.
 
-Run via: pyinstaller cortex/scripts/cortex.spec --noconfirm --clean
+    pyinstaller cortex/scripts/cortex.spec --noconfirm --clean
+
+``build_macos_app.sh`` calls this, signs the result and packs it. PyInstaller follows every
+import, also one inside a function, so nothing is named here but what no import shows.
 """
 
 import os
-import sys
+import tomllib
 from pathlib import Path
-
-try:
-    import tomllib  # py3.11+
-except ImportError:  # pragma: no cover
-    import tomli as tomllib  # type: ignore[import-not-found,no-redef]
-
-from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, copy_metadata
-
-# ---------------------------------------------------------------------------
-# Paths
-# ---------------------------------------------------------------------------
 
 ROOT = Path(os.environ.get("CORTEX_ROOT", os.getcwd()))
 CORTEX = ROOT / "cortex"
 # Installed in editable form, which PyInstaller cannot be relied on to follow.
 COUNTERMAND = str(ROOT / "packages" / "countermand" / "src")
 
-# Single source of truth: read version from pyproject.toml.
-with (CORTEX / "pyproject.toml").open("rb") as _f:
-    CORTEX_VERSION = tomllib.load(_f)["project"]["version"]
+with (CORTEX / "pyproject.toml").open("rb") as _file:
+    CORTEX_VERSION = tomllib.load(_file)["project"]["version"]
 
-# ---------------------------------------------------------------------------
-# Data files
-# ---------------------------------------------------------------------------
-
-# MediaPipe ships hidden binary graphs + calculator files that
-# PyInstaller's default analyzer cannot see.
-mediapipe_datas = collect_data_files("mediapipe")
-mediapipe_bins = collect_dynamic_libs("mediapipe")
-
-# keyring uses importlib.metadata entry_points to discover its macOS backend.
-# Without this, keyring.get_password() raises NoKeyringError in the frozen app.
-keyring_meta = copy_metadata("keyring")
-
-# NOTE on destination paths: PyInstaller's macOS bundle maps MEIPASS to
-# ``Contents/Resources/`` (not ``Contents/Frameworks/``), and the desktop
-# shell's ConnectionsPanel resolves paths like
-# ``Contents/Resources/browser_extension_chrome``. The native messaging host
-# is a dedicated executable under ``Contents/MacOS`` and is intentionally not
-# mutable resource data. Keep the data destinations here aligned with those
-# expectations — do NOT add an extra ``resources/`` prefix.
+# Folders below Contents/Resources. Nothing of the machine it is built on is among them, and no
+# ``.env``: what holds when nobody has chosen anything stands in defaults.yaml alone.
 datas = [
-    # Configuration
     (str(CORTEX / "libs" / "config" / "defaults.yaml"), "cortex/libs/config"),
-
-    # WP7 SQLite schema migrations are loaded through importlib.resources at
-    # first launch and checksum-verified on every subsequent launch. Package
-    # only the immutable SQL resources: copying the directory wholesale would
-    # also collect ignored local __pycache__ files whose code objects embed the
-    # builder's absolute source path.
+    # Only the steps themselves. The folder may hold __pycache__ with paths of this machine.
     (str(CORTEX / "storage" / "migrations" / "*.sql"), "cortex/storage/migrations"),
-
-    # Browser extensions (pre-built) — loaded via "Load unpacked" from the
-    # ConnectionsPanel, which expects Contents/Resources/<ext_subdir>.
-    (str(CORTEX / "apps" / "browser_extension" / "build" / "chrome-mv3-prod"),
-     "browser_extension_chrome"),
-    (str(CORTEX / "apps" / "browser_extension" / "build" / "edge-mv3-prod"),
-     "browser_extension_edge"),
-
-    # VS Code extension — installed via `code --install-extension <vsix>`
-    # from ConnectionsPanel. Version tracks pyproject.toml.
-    (str(CORTEX / "apps" / "vscode_extension" / f"cortex-somatic-{CORTEX_VERSION}.vsix"),
-     "."),
-
-    # MediaPipe task model used by FaceTracker. Without this data file the
-    # frozen app falls back to telemetry-only mode even when camera access works.
-    (str(CORTEX / "models" / "face_landmarker.task"),
-     "cortex/models"),
-
-    # P0 §3.7: bundled audio loops for the biology break overlay. The
-    # ``BreakOverlayWindow`` resolves these via ``_audio_root()`` which
-    # walks two parents up from ``cortex/apps/desktop_shell/break_overlay.py``
-    # to ``cortex/assets/audio/``. Without this datas entry the frozen
-    # app silently runs the break without sound (QSoundEffect cannot
-    # locate ``box_4s.wav`` etc. inside MEIPASS).
-    (str(CORTEX / "assets" / "audio"),
-     "cortex/assets/audio"),
-
-    # The display typeface is an intentional part of the product identity,
-    # not an optional host-machine dependency. Both variable faces and their
-    # OFL license are registered before desktop surfaces are constructed.
-    (str(CORTEX / "assets" / "fonts"),
-     "cortex/assets/fonts"),
-
-    # App icon (used by build script, not runtime)
-    (str(CORTEX / "assets" / "logo.svg"), "."),
-] + mediapipe_datas + keyring_meta
-
-# Add key-free .env if it exists (generated by build script).
-# build_macos_app.sh copies .env.bundled -> .env before PyInstaller runs so
-# the file lands in MEIPASS as ".env" — which is what _bundled_env_files()
-# searches for at runtime. If .env is missing we fall through to defaults.yaml.
-env_file = ROOT / ".env"
-if env_file.exists():
-    datas.append((str(env_file), "."))
-
-# ---------------------------------------------------------------------------
-# Hidden imports
-# ---------------------------------------------------------------------------
-
-hiddenimports = [
-    # PyObjC frameworks
-    "objc",
-    "AVFoundation",
-    "Cocoa",
-    "Quartz",
-    "CoreFoundation",
-    "Foundation",
-    "ApplicationServices",
-    # P0 §3.12: UNUserNotificationCenter access for OS-level
-    # intervention banners. PyInstaller cannot infer this from
-    # ``import UserNotifications`` because PyObjC frameworks are
-    # resolved through the dynamic ``objc.loadBundle`` machinery.
-    "UserNotifications",
-    # The microphone receptivity probe (``libs/utils/receptivity.py``)
-    # imports CoreAudio lazily inside the probe; name it so the frozen app
-    # cannot silently lose the mic-active gate.
-    "CoreAudio",
-
-    # MediaPipe
-    "mediapipe",
-    "mediapipe.tasks",
-    "mediapipe.tasks.python",
-    "mediapipe.tasks.python.vision",
-
-    # PySide6
-    "PySide6.QtCore",
-    "PySide6.QtGui",
-    "PySide6.QtWidgets",
-    "PySide6.QtSvg",
-
-    # Pydantic
-    "pydantic",
-    "pydantic_settings",
-
-    # Uvicorn internals
-    "uvicorn.logging",
-    "uvicorn.loops",
-    "uvicorn.loops.auto",
-    "uvicorn.protocols",
-    "uvicorn.protocols.http",
-    "uvicorn.protocols.http.auto",
-    "uvicorn.protocols.websockets",
-    "uvicorn.protocols.websockets.auto",
-    "uvicorn.lifespan",
-    "uvicorn.lifespan.on",
-
-    # Networking
-    "websockets",
-    "websockets.legacy",
-    "websockets.legacy.server",
-
-    # Data / ML
-    "numpy",
-    "scipy",
-    "scipy.signal",
-    "onnxruntime",
-
-    # Input hooks
-    "pynput",
-    "pynput.keyboard",
-    "pynput.mouse",
-
-    # Storage
-    "redis",
-
-    # Logging
-    "structlog",
-
-    # Keychain (BYOK)
-    "keyring",
-    "keyring.backends.macOS",
-
-    # YAML
-    "yaml",
-
-    # httpx
-    "httpx",
+    (str(CORTEX / "assets" / "fonts"), "cortex/assets/fonts"),
+    (str(CORTEX / "assets" / "icons"), "cortex/assets/icons"),
+    # Both extensions. "Programs" in the settings hands them to the browser and the editor.
+    (str(CORTEX / "apps" / "browser_extension" / "build" / "chrome-mv3-prod"), "browser_extension_chrome"),
+    (str(CORTEX / "apps" / "browser_extension" / "build" / "edge-mv3-prod"), "browser_extension_edge"),
+    (str(CORTEX / "apps" / "vscode_extension" / f"cortex-somatic-{CORTEX_VERSION}.vsix"), "."),
 ]
+
+# Read as a folder of files, and imported by nobody.
+hiddenimports = ["cortex.storage.migrations"]
+
+# Whoever builds has these, and a library that is needed names them for people who write code.
+excludes = ["mypy", "pygments", "rich", "tkinter"]
+
+# What comes along with Qt and nobody here uses: its words in thirty languages, pictures that
+# are no PNG, and a network of its own.
+_QT = "PySide6/Qt"
+_UNUSED = (
+    f"{_QT}/translations/", f"{_QT}/plugins/generic/", f"{_QT}/plugins/iconengines/",
+    f"{_QT}/plugins/imageformats/", f"{_QT}/plugins/networkinformation/", f"{_QT}/plugins/tls/",
+    f"{_QT}/lib/QtNetwork.", f"{_QT}/lib/QtSvg.", "PySide6/QtNetwork.", "QtNetwork", "QtSvg",
+)
+
+
+def used(entries):
+    return [entry for entry in entries if not entry[0].startswith(_UNUSED)]
+
 
 # ---------------------------------------------------------------------------
 # Analysis
@@ -195,22 +60,18 @@ hiddenimports = [
 a = Analysis(
     [str(CORTEX / "apps" / "desktop_shell" / "bootstrap.py")],
     pathex=[str(ROOT), COUNTERMAND],
-    binaries=mediapipe_bins,
+    binaries=[],
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=excludes,
     noarchive=False,
 )
 
-# Native messaging must not depend on a Python installation outside the app.
-# Build a second, console-capable executable that shares the app's collected
-# libraries but has its own minimal Python module archive. Chrome and Edge
-# launch this binary directly and communicate over stdin/stdout; ``console=True``
-# preserves those file descriptors while the desktop executable remains a
-# normal GUI application.
+# Chrome and Edge start this one themselves and speak with it over stdin and stdout, so it is
+# a program for a console. It shares the libraries of the app and has few modules of its own.
 native_host_a = Analysis(
     [str(CORTEX / "scripts" / "native_host.py")],
     pathex=[str(ROOT), COUNTERMAND],
@@ -220,9 +81,11 @@ native_host_a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=excludes,
     noarchive=False,
 )
+
+a.binaries, a.datas = used(a.binaries), used(a.datas)
 
 pyz = PYZ(a.pure, a.zipped_data)
 native_host_pyz = PYZ(native_host_a.pure, native_host_a.zipped_data)
@@ -274,7 +137,7 @@ coll = COLLECT(
 app = BUNDLE(
     coll,
     name="Cortex.app",
-    icon=None,  # Set by build script after .icns conversion
+    icon=str(CORTEX / "assets" / "cortex.icns"),
     bundle_identifier="com.cortex.daemon",
     info_plist={
         "CFBundleName": "Cortex",
@@ -282,32 +145,18 @@ app = BUNDLE(
         "CFBundleIdentifier": "com.cortex.daemon",
         "CFBundleVersion": CORTEX_VERSION,
         "CFBundleShortVersionString": CORTEX_VERSION,
+        # The one permission Cortex ever asks for, and only when a look is wanted.
         "NSCameraUsageDescription": (
-            "Cortex uses the camera to estimate your pulse, breathing and "
-            "blink rate on this Mac. Frames are analysed in memory and are "
-            "not saved or sent anywhere."
+            "To show you your breath and pulse while you breathe along, and, if you switch "
+            "that on, to see whether you are still there. No picture is kept or sent."
         ),
-        # macOS 14+ requires this declaration when AVFoundation enumerates a
-        # Continuity Camera. Cortex still rejects iPhone/iPad devices during
-        # automatic selection; the declaration makes enumeration explicit and
-        # prevents the deprecated external-camera compatibility path.
+        # A phone says that it is one. Cortex never opens the camera of a phone, and without
+        # this macOS would list it like one that hangs on the Mac.
         "NSCameraUseContinuityCameraDeviceType": True,
-        "NSAppleEventsUsageDescription": (
-            "Cortex needs automation access to manage workspace windows."
-        ),
-        "NSInputMonitoringUsageDescription": (
-            "Cortex needs input monitoring access to estimate typing and mouse "
-            "patterns locally for focus-state detection."
-        ),
         "LSUIElement": False,  # Show in Dock
-        # PyInstaller's COLLECT inherits ``console`` from the *last* EXE it is
-        # given, and BUNDLE turns ``console=True`` into ``LSBackgroundOnly``.
-        # The console-capable CortexNativeHost therefore silently marked the
-        # whole application background-only in the first two-executable
-        # bundles: no Dock presence and, critically, windows that can never
-        # become key, so the goal field and every other control ignored the
-        # keyboard. The user dictionary wins over the inherited default, and
-        # ``verify_macos_release`` rejects any bundle where this drifts.
+        # COLLECT takes ``console`` from the last program it is given, and BUNDLE makes
+        # ``LSBackgroundOnly`` of it: no icon in the Dock, and windows that never get the
+        # keyboard. What stands here goes before that.
         "LSBackgroundOnly": False,
         "NSHighResolutionCapable": True,
         "LSMinimumSystemVersion": "13.0",

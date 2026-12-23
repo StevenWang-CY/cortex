@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import plistlib
+import re
+import struct
 import subprocess
 import sys
 from copy import deepcopy
@@ -13,15 +16,13 @@ import pytest
 from jsonschema import Draft202012Validator, FormatChecker
 
 from cortex import __version__
+from cortex.scripts import arrange_disk_image
 from cortex.scripts.create_macos_dmg import DmgCreationError, create_macos_dmg
 from cortex.scripts.generate_release_evidence import (
     ReleaseEvidenceError,
     _command,
     generate,
     sha256_file,
-)
-from cortex.scripts.generate_support_model_identity import (
-    check as check_support_model_identity,
 )
 from cortex.scripts.release_smoke import inspect_release_resources
 from cortex.scripts.select_notary_auth import (
@@ -49,6 +50,7 @@ from cortex.scripts.verify_macos_release import (
     _scan_forbidden,
     _verify_gui_info_plist,
     _verify_installer_layout,
+    _verify_size,
 )
 from cortex.scripts.verify_repository_contracts import (
     _dependency_audit_calls_missing_summary,
@@ -133,9 +135,8 @@ def test_release_tag_gate_rechecks_all_shipped_client_surfaces() -> None:
     workflow = (_ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
 
     assert "git merge-base --is-ancestor HEAD origin/main" in workflow
-    assert "pnpm --dir cortex/apps/browser_extension exec tsc --noEmit" in workflow
-    assert "pnpm --dir cortex/apps/browser_extension test" in workflow
-    assert "plasmo build --target=edge-mv3" in workflow
+    for script in ("check", "test", "build"):
+        assert f"pnpm --dir cortex/apps/browser_extension {script}\n" in workflow
     assert "npm --prefix cortex/apps/vscode_extension test" in workflow
     assert "npm --prefix cortex/apps/vscode_extension run package:vsix" in workflow
     verifier_segments = workflow.split("verify_dependency_audit.py")[1:]
@@ -171,33 +172,26 @@ def test_release_workflow_attests_every_standalone_checksum_manifest() -> None:
     assert "release-assets/Cortex-*-macos-x86_64-evidence.zip" in publish_workflow
 
 
-def test_make_targets_never_run_process_global_qt_stubs_in_parent() -> None:
-    makefile = (_ROOT / "Makefile").read_text(encoding="utf-8")
-
-    unsafe_invocation = "$(PYTEST) cortex/tests/unit/test_desktop_shell.py"
-    assert unsafe_invocation not in makefile
-    assert makefile.count("--ignore=cortex/tests/unit/test_desktop_shell.py") == 2
-
-
 def test_macos_builder_preserves_caller_selected_node_before_gui_fallbacks() -> None:
     build_script = (_ROOT / "cortex/scripts/build_macos_app.sh").read_text(encoding="utf-8")
     assert 'export PATH="${PATH}:/opt/homebrew/bin:/usr/local/bin"' in build_script
     assert 'export PATH="/opt/homebrew/bin:/usr/local/bin:${PATH}"' not in build_script
 
 
-def test_macos_builder_keeps_temporary_env_inputs_outside_checkout() -> None:
-    build_script = (_ROOT / "cortex/scripts/build_macos_app.sh").read_text(encoding="utf-8")
+def test_nobody_packs_settings_into_the_app() -> None:
+    """They would go before the defaults for everybody, and nobody could see where they come from."""
 
-    assert '"${ROOT_DIR}/.env.bundled"' not in build_script
-    assert (
-        'BUNDLED_ENV_PATH="$(mktemp "${TMPDIR:-/tmp}/cortex-bundled-env.XXXXXX")"'
-        in build_script
-    )
-    assert 'ENV_BACKUP_PATH="$(mktemp "${TMPDIR:-/tmp}/cortex-env-backup.XXXXXX")"' in (
-        build_script
-    )
-    assert 'cp "${BUNDLED_ENV_PATH}" "${ROOT_DIR}/.env"' in build_script
-    assert '--require-clean' in build_script
+    for name in ("build_macos_app.sh", "cortex.spec"):
+        said = (_ROOT / "cortex/scripts" / name).read_text(encoding="utf-8")
+        used = [line for line in said.splitlines() if not line.lstrip().startswith("#")]
+        assert not [line for line in used if re.search(r"""["'/ ]\.env\b""", line)]
+
+
+def test_the_app_asks_for_the_camera_and_for_nothing_else() -> None:
+    entitlements = plistlib.loads((_ROOT / "cortex/scripts/cortex_entitlements.plist").read_bytes())
+    assert entitlements == {"com.apple.security.device.camera": True}
+    spec = (_ROOT / "cortex/scripts/cortex.spec").read_text(encoding="utf-8")
+    assert re.findall(r"NS\w+UsageDescription", spec) == ["NSCameraUsageDescription"]
 
 
 def test_macos_builder_signs_and_architecture_checks_native_host() -> None:
@@ -330,6 +324,20 @@ def test_macos_builder_owns_drag_to_applications_layout_before_image_creation() 
     assert '--evidence-dir "${EVIDENCE_DIR}"' in build_script[builder_index:]
     assert "create-dmg" not in build_script
     assert "--app-drop-link" not in build_script
+
+
+def test_finder_shows_the_app_beside_the_folder_it_belongs_in() -> None:
+    """The first window somebody sees of Cortex: two icons, the app at the left."""
+
+    settings = arrange_disk_image.ARRANGED.read_bytes()
+    for name, (x, y) in arrange_disk_image.PLACES.items():
+        place = struct.pack(">4s4sIII", b"Iloc", b"blob", 16, x, y)
+        assert struct.pack(">I", len(name)) + name.encode("utf-16-be") + place in settings
+    assert arrange_disk_image.WINDOW.encode() in settings
+
+    build_script = (_ROOT / "cortex/scripts/build_macos_app.sh").read_text(encoding="utf-8")
+    copied = build_script.index(f'"${{CORTEX_DIR}}/assets/{arrange_disk_image.ARRANGED.name}" "${{DMG_STAGE_DIR}}/.DS_Store"')
+    assert copied < build_script.index("-m cortex.scripts.create_macos_dmg")
 
 
 def test_macos_dmg_creation_retries_resource_busy_and_keeps_evidence(
@@ -485,6 +493,19 @@ def test_mounted_app_deep_signature_verification_has_bounded_intel_budget() -> N
         ["codesign", "--verify", "--deep", "--strict", "--verbose=2", str(app)],
         300.0,
     )
+
+
+def test_an_app_that_has_grown_is_refused(tmp_path: Path) -> None:
+    app = tmp_path / "Cortex.app"
+    app.mkdir()
+    with (app / "library").open("wb") as library:
+        library.truncate(100 * 1024 * 1024)
+    (app / "the same again").symlink_to(app / "library")
+    assert _verify_size(app) == 100 * 1024 * 1024
+    with (app / "nobody needs this").open("wb") as library:
+        library.truncate(50 * 1024 * 1024)
+    with pytest.raises(ReleaseVerificationError, match="the app takes 150 MB"):
+        _verify_size(app)
 
 
 def test_installer_layout_requires_applications_symlink(tmp_path: Path) -> None:
@@ -786,10 +807,6 @@ def test_settings_slider_stylesheet_has_balanced_rule_boundaries() -> None:
     assert "}}" not in _SLIDER_QSS
 
 
-def test_generated_support_model_identity_is_current() -> None:
-    assert check_support_model_identity() == []
-
-
 def _write_approved_release_record(
     root: Path,
     *,
@@ -883,31 +900,30 @@ def _write_approved_release_record(
 def test_source_release_smoke_covers_critical_resources() -> None:
     report = inspect_release_resources(_ROOT, frozen=False)
     assert report.cortex_version == __version__
-    assert report.checks["face_landmarker"] != ""
-    assert report.checks["font_display"] != ""
-    assert report.checks["font_display_italic"] != ""
+    assert report.checks["font_voice"] != ""
     assert report.checks["font_license"] != ""
+    assert report.checks["menu_icon"] != report.checks["menu_icon_paused"]
     assert report.checks["migration_0002"] != ""
+    assert report.checks["migration_0003"] != ""
+    assert report.checks["migration_0004"] != ""
     assert report.checks["browser_source"] == "present"
-    assert len(report.checks["support_model_identity"]) == 64
-    assert report.checks["support_model_registry"].startswith(
-        "deterministic-support/"
-    )
-    assert report.checks["support_inference"] == "constructed"
+    assert report.checks["daemon"] == "constructed"
 
 
-def test_frozen_release_smoke_rejects_secret_bearing_env(tmp_path: Path) -> None:
+@pytest.mark.parametrize("name", [".env", ".env.local"])
+def test_an_app_with_settings_of_its_own_is_refused(tmp_path: Path, name: str) -> None:
     required = (
         "cortex/libs/config/defaults.yaml",
         "cortex/storage/migrations/0001_initial.sql",
         "cortex/storage/migrations/0002.sql",
+        "cortex/storage/migrations/0003.sql",
+        "cortex/storage/migrations/0004.sql",
         "cortex/scripts/native_host.py",
         "cortex/scripts/install_native_host.py",
-        "cortex/models/face_landmarker.task",
-        "cortex/assets/audio/box_4s.wav",
-        "cortex/assets/fonts/CormorantGaramond[wght].ttf",
-        "cortex/assets/fonts/CormorantGaramond-Italic[wght].ttf",
+        "cortex/assets/fonts/YsabeauOffice[wght].ttf",
         "cortex/assets/fonts/OFL.txt",
+        "cortex/assets/icons/menuTemplate.png",
+        "cortex/assets/icons/pausedTemplate@2x.png",
     )
     for relative in required:
         path = tmp_path / relative
@@ -918,9 +934,9 @@ def test_frozen_release_smoke_rejects_secret_bearing_env(tmp_path: Path) -> None
         directory.mkdir()
         (directory / "manifest.json").write_text("{}", encoding="utf-8")
     (tmp_path / f"cortex-somatic-{__version__}.vsix").write_bytes(b"fixture")
-    (tmp_path / ".env").write_text("AWS_BEARER_TOKEN_BEDROCK=must-not-ship\n", encoding="utf-8")
+    (tmp_path / name).write_text("CORTEX_API__PORT=1111\n", encoding="utf-8")
 
-    with pytest.raises(RuntimeError, match="forbidden"):
+    with pytest.raises(RuntimeError, match="settings of its own"):
         inspect_release_resources(tmp_path, frozen=True)
 
 
@@ -1327,19 +1343,6 @@ def test_manual_release_template_is_valid_and_cannot_be_released() -> None:
     false_release = deepcopy(template)
     false_release["decision"] = "release"
     assert list(validator.iter_errors(false_release)) != []
-
-
-def test_dataset_manifest_example_matches_published_schema() -> None:
-    schema = json.loads(
-        (_ROOT / "cortex/tests/physio/manifest.schema.json").read_text(encoding="utf-8")
-    )
-    example = json.loads(
-        (_ROOT / "cortex/tests/physio/manifest.example.json").read_text(encoding="utf-8")
-    )
-    Draft202012Validator.check_schema(schema)
-    validator = Draft202012Validator(schema, format_checker=FormatChecker())
-    assert list(validator.iter_errors(example)) == []
-    assert example["participant_data_committed"] is False
 
 
 def test_release_record_validator_requires_complete_two_architecture_evidence(

@@ -1,92 +1,27 @@
-# Cortex pre-commit gates.
-#
-# The schema-codegen drift hook is the primary gate (audit Debt-1).
-# It regenerates ``cortex/apps/browser_extension/types/generated/
-# cortex_schemas.d.ts`` from the Pydantic source of truth in
-# ``cortex/libs/schemas/`` and fails the commit if the result differs
-# from the staged version. This is the local-dev mirror of the
-# GitHub Actions ``schema-codegen-check`` job — running it before
-# every commit means contributors can't accidentally land a Pydantic
-# change without the regenerated TypeScript declarations.
-#
-# Install:
-#   make setup
-#   make precommit
-#
-# Run manually (does not require commit):
-#   pre-commit run --all-files
-#
-# Bypass (rarely needed; CI catches drift anyway):
-#   git commit --no-verify
+# Checks before every commit. `make setup`, then once `make precommit`.
+# CI runs the same two, so skipping them here only postpones the answer.
 
 repos:
   - repo: local
     hooks:
-      # Hook fires whenever either side of the schema contract is
-      # touched: a Pydantic model under cortex/libs/schemas/, the
-      # generator script itself, or the committed .d.ts (the latter
-      # so a manual hand-edit is rejected — see audit findings F42-
-      # F45).
-      - id: cortex-schema-codegen
-        name: cortex schema codegen (Debt-1 drift gate)
-        entry: uv run --project cortex --locked --extra codegen python -m cortex.scripts.generate_ts_schemas --check
+      # Files that a program wrote. The list of them, and of what each follows
+      # from, is in cortex/scripts/generated.py: given the changed files, it
+      # writes again only what they touch and compares.
+      - id: generated
+        name: generated files
+        entry: uv run --project cortex --locked --extra dev python -m cortex.scripts.generated --check
         language: system
-        pass_filenames: false
-        files: |
-          (?x)^(
-            cortex/libs/schemas/.*\.py|
-            cortex/scripts/generate_ts_schemas\.py|
-            cortex/apps/browser_extension/types/generated/cortex_schemas\.d\.ts
-          )$
-        # ``--check`` writes the diff to stdout; pre-commit captures
-        # and prints it on failure, so the developer immediately
-        # sees what changed without re-running the generator.
+        require_serial: true
 
-      # P1-18: Design-token parity drift gate. Fires whenever the YAML
-      # source, the sync script, or any emitted token file is touched.
-      # ``--check`` regenerates in memory and fails on any diff so a
-      # developer who edits tokens.yaml without re-running the emitter
-      # cannot land drift.
-      - id: cortex-design-tokens-check
-        name: cortex design tokens (drift gate)
-        entry: uv run --project cortex --locked --extra codegen python -m cortex.scripts.sync_design_tokens --check
-        language: system
-        pass_filenames: false
-        files: |
-          (?x)^(
-            cortex/libs/design/tokens\.yaml|
-            cortex/scripts/sync_design_tokens\.py|
-            cortex/apps/desktop_shell/tokens\.py|
-            cortex/apps/browser_extension/design-tokens\.ts|
-            cortex/apps/vscode_extension/src/design-tokens\.ts
-          )$
-
-      - id: cortex-support-model-identity
-        name: cortex support-model identity (frozen-safe drift gate)
-        entry: uv run --project cortex --locked --extra dev python -m cortex.scripts.generate_support_model_identity --check
-        language: system
-        pass_filenames: false
-        files: |
-          (?x)^(
-            cortex/services/state_engine/(feature_schema|model_registry|rule_scorer|support_inference)\.py|
-            cortex/services/state_engine/generated_model_identity\.py|
-            cortex/scripts/generate_support_model_identity\.py
-          )$
-
-      - id: cortex-repository-contracts
-        name: cortex repository contracts (links/config/live schemas/generated docs)
-        entry: uv run --project cortex --locked --extra dev --extra codegen python -m cortex.scripts.verify_repository_contracts
+      - id: repository
+        name: links, message types, configuration
+        entry: uv run --project cortex --locked --extra dev python -m cortex.scripts.verify_repository_contracts
         language: system
         pass_filenames: false
         files: |
           (?x)^(
             .*\.md|
-            cortex/\.env\.example|
-            cortex/libs/config/.*|
             cortex/libs/schemas/ws_message_types\.py|
-            cortex/scripts/(sync_config_docs|sync_design_tokens|sync_versions|verify_repository_contracts)\.py|
-            cortex/apps/.*\.(py|ts|tsx)|
-            cortex/services/.*\.py|
-            cortex/link/.*\.py|
-            cortex/storage/.*\.py
+            cortex/scripts/verify_repository_contracts\.py|
+            cortex/(apps|application|link|services|storage)/.*\.(py|ts|tsx)
           )$
