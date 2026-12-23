@@ -1,0 +1,3638 @@
+{
+ "format": "cortex/participant/1",
+ "surface": "editor",
+ "instance": "participant_under_test_01",
+ "workspace": "/workspace",
+ "wall": 1900000000000,
+ "coordinators": {
+  "A": "00000000-0000-0000-0000-00000000000a",
+  "B": "00000000-0000-0000-0000-00000000000b"
+ },
+ "frames": {
+  "do": {
+   "type": "INTERVENTION_APPLY",
+   "payload": {
+    "manifest": {
+     "schema_version": "1",
+     "intervention_id": "iv-1",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "action_count": 1,
+     "created_at_unix_ms": 1899999999000,
+     "created_at_mono_ns": 14000000000,
+     "expires_at_unix_ms": 1900000299000,
+     "ttl_ms": 300000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a"
+    },
+    "authorization": {
+     "authorization_id": "grant-1",
+     "authorization_request_id": "req-grant-1",
+     "intervention_id": "iv-1",
+     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "authorized_action_ids": [
+      "act-1"
+     ],
+     "consent_revision": 5,
+     "authorization_kind": "user_confirmed",
+     "source_surface": "desktop",
+     "source_client_id": "desktop_shell",
+     "requester_boot_id": "00000000-0000-0000-0000-00000000000a",
+     "issued_at_unix_ms": 1900000000000,
+     "issued_at_mono_ns": 15000000000,
+     "expires_at_unix_ms": 1900000030000,
+     "ttl_ms": 30000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a",
+     "nonce": "grant1grant1grant1grant1grant1gr"
+    },
+    "actions": [
+     {
+      "action_id": "act-1",
+      "ordinal": 0,
+      "executor": "editor",
+      "capability": "resume_last_active_file",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:4\"}}",
+      "reverse_capability": "restore_active_file",
+      "workspace_mutation": true,
+      "required_consent_level": 3,
+      "source": "suggested_action"
+     }
+    ]
+   }
+  },
+  "do, under another permission": {
+   "type": "INTERVENTION_APPLY",
+   "payload": {
+    "manifest": {
+     "schema_version": "1",
+     "intervention_id": "iv-1",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "action_count": 1,
+     "created_at_unix_ms": 1900000000000,
+     "created_at_mono_ns": 15000000000,
+     "expires_at_unix_ms": 1900000300000,
+     "ttl_ms": 300000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a"
+    },
+    "authorization": {
+     "authorization_id": "grant-9",
+     "authorization_request_id": "req-grant-9",
+     "intervention_id": "iv-1",
+     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "authorized_action_ids": [
+      "act-1"
+     ],
+     "consent_revision": 5,
+     "authorization_kind": "user_confirmed",
+     "source_surface": "desktop",
+     "source_client_id": "desktop_shell",
+     "requester_boot_id": "00000000-0000-0000-0000-00000000000a",
+     "issued_at_unix_ms": 1900000001000,
+     "issued_at_mono_ns": 16000000000,
+     "expires_at_unix_ms": 1900000031000,
+     "ttl_ms": 30000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a",
+     "nonce": "grant9grant9grant9grant9grant9gr"
+    },
+    "actions": [
+     {
+      "action_id": "act-1",
+      "ordinal": 0,
+      "executor": "editor",
+      "capability": "resume_last_active_file",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:4\"}}",
+      "reverse_capability": "restore_active_file",
+      "workspace_mutation": true,
+      "required_consent_level": 3,
+      "source": "suggested_action"
+     }
+    ]
+   }
+  },
+  "do, another change under the same permission": {
+   "type": "INTERVENTION_APPLY",
+   "payload": {
+    "manifest": {
+     "schema_version": "1",
+     "intervention_id": "iv-1",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:40\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "f89b6f8fd5e45a74e600de8de341d1d21c9b60310798ac329ce9913d95256f79",
+     "action_count": 1,
+     "created_at_unix_ms": 1899999999000,
+     "created_at_mono_ns": 14000000000,
+     "expires_at_unix_ms": 1900000299000,
+     "ttl_ms": 300000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a"
+    },
+    "authorization": {
+     "authorization_id": "grant-1",
+     "authorization_request_id": "req-grant-1",
+     "intervention_id": "iv-1",
+     "manifest_sha256": "f89b6f8fd5e45a74e600de8de341d1d21c9b60310798ac329ce9913d95256f79",
+     "authorized_action_ids": [
+      "act-1"
+     ],
+     "consent_revision": 5,
+     "authorization_kind": "user_confirmed",
+     "source_surface": "desktop",
+     "source_client_id": "desktop_shell",
+     "requester_boot_id": "00000000-0000-0000-0000-00000000000a",
+     "issued_at_unix_ms": 1900000000000,
+     "issued_at_mono_ns": 15000000000,
+     "expires_at_unix_ms": 1900000030000,
+     "ttl_ms": 30000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a",
+     "nonce": "grant1grant1grant1grant1grant1gr"
+    },
+    "actions": [
+     {
+      "action_id": "act-1",
+      "ordinal": 0,
+      "executor": "editor",
+      "capability": "resume_last_active_file",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:40\"}}",
+      "reverse_capability": "restore_active_file",
+      "workspace_mutation": true,
+      "required_consent_level": 3,
+      "source": "suggested_action"
+     }
+    ]
+   }
+  },
+  "do, tampered with": {
+   "type": "INTERVENTION_APPLY",
+   "payload": {
+    "manifest": {
+     "schema_version": "1",
+     "intervention_id": "iv-1",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the elsewhere\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "action_count": 1,
+     "created_at_unix_ms": 1899999999000,
+     "created_at_mono_ns": 14000000000,
+     "expires_at_unix_ms": 1900000299000,
+     "ttl_ms": 300000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a"
+    },
+    "authorization": {
+     "authorization_id": "grant-1",
+     "authorization_request_id": "req-grant-1",
+     "intervention_id": "iv-1",
+     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "authorized_action_ids": [
+      "act-1"
+     ],
+     "consent_revision": 5,
+     "authorization_kind": "user_confirmed",
+     "source_surface": "desktop",
+     "source_client_id": "desktop_shell",
+     "requester_boot_id": "00000000-0000-0000-0000-00000000000a",
+     "issued_at_unix_ms": 1900000000000,
+     "issued_at_mono_ns": 15000000000,
+     "expires_at_unix_ms": 1900000030000,
+     "ttl_ms": 30000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a",
+     "nonce": "grant1grant1grant1grant1grant1gr"
+    },
+    "actions": [
+     {
+      "action_id": "act-1",
+      "ordinal": 0,
+      "executor": "editor",
+      "capability": "resume_last_active_file",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the elsewhere\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:4\"}}",
+      "reverse_capability": "restore_active_file",
+      "workspace_mutation": true,
+      "required_consent_level": 3,
+      "source": "suggested_action"
+     }
+    ]
+   }
+  },
+  "do, with another step than was approved": {
+   "type": "INTERVENTION_APPLY",
+   "payload": {
+    "manifest": {
+     "schema_version": "1",
+     "intervention_id": "iv-1",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "action_count": 1,
+     "created_at_unix_ms": 1899999999000,
+     "created_at_mono_ns": 14000000000,
+     "expires_at_unix_ms": 1900000299000,
+     "ttl_ms": 300000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a"
+    },
+    "authorization": {
+     "authorization_id": "grant-1",
+     "authorization_request_id": "req-grant-1",
+     "intervention_id": "iv-1",
+     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "authorized_action_ids": [
+      "act-1"
+     ],
+     "consent_revision": 5,
+     "authorization_kind": "user_confirmed",
+     "source_surface": "desktop",
+     "source_client_id": "desktop_shell",
+     "requester_boot_id": "00000000-0000-0000-0000-00000000000a",
+     "issued_at_unix_ms": 1900000000000,
+     "issued_at_mono_ns": 15000000000,
+     "expires_at_unix_ms": 1900000030000,
+     "ttl_ms": 30000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a",
+     "nonce": "grant1grant1grant1grant1grant1gr"
+    },
+    "actions": [
+     {
+      "action_id": "act-1",
+      "ordinal": 0,
+      "executor": "editor",
+      "capability": "resume_last_active_file",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the elsewhere\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:4\"}}",
+      "reverse_capability": "restore_active_file",
+      "workspace_mutation": true,
+      "required_consent_level": 3,
+      "source": "suggested_action"
+     }
+    ]
+   }
+  },
+  "do, agreed to elsewhere": {
+   "type": "INTERVENTION_APPLY",
+   "payload": {
+    "manifest": {
+     "schema_version": "1",
+     "intervention_id": "iv-1",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "action_count": 1,
+     "created_at_unix_ms": 1899999999000,
+     "created_at_mono_ns": 14000000000,
+     "expires_at_unix_ms": 1900000299000,
+     "ttl_ms": 300000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a"
+    },
+    "authorization": {
+     "authorization_id": "grant-1",
+     "authorization_request_id": "req-grant-1",
+     "intervention_id": "iv-1",
+     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "authorized_action_ids": [
+      "act-1"
+     ],
+     "consent_revision": 5,
+     "authorization_kind": "user_confirmed",
+     "source_surface": "vscode",
+     "source_client_id": "somebody_else_000000001",
+     "requester_boot_id": "00000000-0000-0000-0000-00000000000a",
+     "issued_at_unix_ms": 1900000000000,
+     "issued_at_mono_ns": 15000000000,
+     "expires_at_unix_ms": 1900000030000,
+     "ttl_ms": 30000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a",
+     "nonce": "grant1grant1grant1grant1grant1gr"
+    },
+    "actions": [
+     {
+      "action_id": "act-1",
+      "ordinal": 0,
+      "executor": "editor",
+      "capability": "resume_last_active_file",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:4\"}}",
+      "reverse_capability": "restore_active_file",
+      "workspace_mutation": true,
+      "required_consent_level": 3,
+      "source": "suggested_action"
+     }
+    ]
+   }
+  },
+  "do, though nobody agreed": {
+   "type": "INTERVENTION_APPLY",
+   "payload": {
+    "manifest": {
+     "schema_version": "1",
+     "intervention_id": "iv-1",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "action_count": 1,
+     "created_at_unix_ms": 1899999999000,
+     "created_at_mono_ns": 14000000000,
+     "expires_at_unix_ms": 1900000299000,
+     "ttl_ms": 300000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a"
+    },
+    "authorization": {
+     "authorization_id": "grant-1",
+     "authorization_request_id": "req-grant-1",
+     "intervention_id": "iv-1",
+     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "authorized_action_ids": [
+      "act-1"
+     ],
+     "consent_revision": 5,
+     "authorization_kind": "research_autonomous",
+     "source_surface": "daemon",
+     "source_client_id": "daemon",
+     "requester_boot_id": "00000000-0000-0000-0000-00000000000a",
+     "issued_at_unix_ms": 1900000000000,
+     "issued_at_mono_ns": 15000000000,
+     "expires_at_unix_ms": 1900000030000,
+     "ttl_ms": 30000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a",
+     "nonce": "grant1grant1grant1grant1grant1gr"
+    },
+    "actions": [
+     {
+      "action_id": "act-1",
+      "ordinal": 0,
+      "executor": "editor",
+      "capability": "resume_last_active_file",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:4\"}}",
+      "reverse_capability": "restore_active_file",
+      "workspace_mutation": true,
+      "required_consent_level": 3,
+      "source": "suggested_action"
+     }
+    ]
+   }
+  },
+  "do something else": {
+   "type": "INTERVENTION_APPLY",
+   "payload": {
+    "manifest": {
+     "schema_version": "1",
+     "intervention_id": "iv-2",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act:2\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act:2\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/other.ts:2\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-2\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "4a5641334318442ad94d93b7b5383a859250e5b071214179a07d115aa90bbff0",
+     "action_count": 1,
+     "created_at_unix_ms": 1900000001000,
+     "created_at_mono_ns": 16000000000,
+     "expires_at_unix_ms": 1900000301000,
+     "ttl_ms": 300000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a"
+    },
+    "authorization": {
+     "authorization_id": "grant-2",
+     "authorization_request_id": "req-grant-2",
+     "intervention_id": "iv-2",
+     "manifest_sha256": "4a5641334318442ad94d93b7b5383a859250e5b071214179a07d115aa90bbff0",
+     "authorized_action_ids": [
+      "act:2"
+     ],
+     "consent_revision": 5,
+     "authorization_kind": "user_confirmed",
+     "source_surface": "desktop",
+     "source_client_id": "desktop_shell",
+     "requester_boot_id": "00000000-0000-0000-0000-00000000000a",
+     "issued_at_unix_ms": 1900000002000,
+     "issued_at_mono_ns": 17000000000,
+     "expires_at_unix_ms": 1900000032000,
+     "ttl_ms": 30000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a",
+     "nonce": "grant2grant2grant2grant2grant2gr"
+    },
+    "actions": [
+     {
+      "action_id": "act:2",
+      "ordinal": 0,
+      "executor": "editor",
+      "capability": "resume_last_active_file",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act:2\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/other.ts:2\"}}",
+      "reverse_capability": "restore_active_file",
+      "workspace_mutation": true,
+      "required_consent_level": 3,
+      "source": "suggested_action"
+     }
+    ]
+   }
+  },
+  "do something else, four weeks later": {
+   "type": "INTERVENTION_APPLY",
+   "payload": {
+    "manifest": {
+     "schema_version": "1",
+     "intervention_id": "iv-8",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act:2\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act:2\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/other.ts:2\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-8\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "737637b6e363694e5a8c85aeffa191288d48918edf8df1d4ca7421b23b901c6f",
+     "action_count": 1,
+     "created_at_unix_ms": 1902332799000,
+     "created_at_mono_ns": 2332814000000000,
+     "expires_at_unix_ms": 1902333099000,
+     "ttl_ms": 300000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a"
+    },
+    "authorization": {
+     "authorization_id": "grant-8",
+     "authorization_request_id": "req-grant-8",
+     "intervention_id": "iv-8",
+     "manifest_sha256": "737637b6e363694e5a8c85aeffa191288d48918edf8df1d4ca7421b23b901c6f",
+     "authorized_action_ids": [
+      "act:2"
+     ],
+     "consent_revision": 5,
+     "authorization_kind": "user_confirmed",
+     "source_surface": "desktop",
+     "source_client_id": "desktop_shell",
+     "requester_boot_id": "00000000-0000-0000-0000-00000000000a",
+     "issued_at_unix_ms": 1902332800000,
+     "issued_at_mono_ns": 2332815000000000,
+     "expires_at_unix_ms": 1902332830000,
+     "ttl_ms": 30000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a",
+     "nonce": "grant8grant8grant8grant8grant8gr"
+    },
+    "actions": [
+     {
+      "action_id": "act:2",
+      "ordinal": 0,
+      "executor": "editor",
+      "capability": "resume_last_active_file",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act:2\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/other.ts:2\"}}",
+      "reverse_capability": "restore_active_file",
+      "workspace_mutation": true,
+      "required_consent_level": 3,
+      "source": "suggested_action"
+     }
+    ]
+   }
+  },
+  "do something else, a month later": {
+   "type": "INTERVENTION_APPLY",
+   "payload": {
+    "manifest": {
+     "schema_version": "1",
+     "intervention_id": "iv-9",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act:2\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act:2\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/other.ts:2\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-9\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "09c57cbdf28b25e3f4e905fdccb57f0cd26651ecc4b07ef10dc9234dde21eb10",
+     "action_count": 1,
+     "created_at_unix_ms": 1902678399000,
+     "created_at_mono_ns": 2678414000000000,
+     "expires_at_unix_ms": 1902678699000,
+     "ttl_ms": 300000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a"
+    },
+    "authorization": {
+     "authorization_id": "grant-9",
+     "authorization_request_id": "req-grant-9",
+     "intervention_id": "iv-9",
+     "manifest_sha256": "09c57cbdf28b25e3f4e905fdccb57f0cd26651ecc4b07ef10dc9234dde21eb10",
+     "authorized_action_ids": [
+      "act:2"
+     ],
+     "consent_revision": 5,
+     "authorization_kind": "user_confirmed",
+     "source_surface": "desktop",
+     "source_client_id": "desktop_shell",
+     "requester_boot_id": "00000000-0000-0000-0000-00000000000a",
+     "issued_at_unix_ms": 1902678400000,
+     "issued_at_mono_ns": 2678415000000000,
+     "expires_at_unix_ms": 1902678430000,
+     "ttl_ms": 30000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a",
+     "nonce": "grant9grant9grant9grant9grant9gr"
+    },
+    "actions": [
+     {
+      "action_id": "act:2",
+      "ordinal": 0,
+      "executor": "editor",
+      "capability": "resume_last_active_file",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act:2\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/other.ts:2\"}}",
+      "reverse_capability": "restore_active_file",
+      "workspace_mutation": true,
+      "required_consent_level": 3,
+      "source": "suggested_action"
+     }
+    ]
+   }
+  },
+  "do, under older consent": {
+   "type": "INTERVENTION_APPLY",
+   "payload": {
+    "manifest": {
+     "schema_version": "1",
+     "intervention_id": "iv-3",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-3\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "536eaa8d617e7a214dc6ef093bb85000f08cedb3aa6073d350fa89e63b11d2b8",
+     "action_count": 1,
+     "created_at_unix_ms": 1900000002000,
+     "created_at_mono_ns": 17000000000,
+     "expires_at_unix_ms": 1900000302000,
+     "ttl_ms": 300000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a"
+    },
+    "authorization": {
+     "authorization_id": "grant-3",
+     "authorization_request_id": "req-grant-3",
+     "intervention_id": "iv-3",
+     "manifest_sha256": "536eaa8d617e7a214dc6ef093bb85000f08cedb3aa6073d350fa89e63b11d2b8",
+     "authorized_action_ids": [
+      "act-1"
+     ],
+     "consent_revision": 2,
+     "authorization_kind": "user_confirmed",
+     "source_surface": "desktop",
+     "source_client_id": "desktop_shell",
+     "requester_boot_id": "00000000-0000-0000-0000-00000000000a",
+     "issued_at_unix_ms": 1900000003000,
+     "issued_at_mono_ns": 18000000000,
+     "expires_at_unix_ms": 1900000033000,
+     "ttl_ms": 30000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a",
+     "nonce": "grant3grant3grant3grant3grant3gr"
+    },
+    "actions": [
+     {
+      "action_id": "act-1",
+      "ordinal": 0,
+      "executor": "editor",
+      "capability": "resume_last_active_file",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:4\"}}",
+      "reverse_capability": "restore_active_file",
+      "workspace_mutation": true,
+      "required_consent_level": 3,
+      "source": "suggested_action"
+     }
+    ]
+   }
+  },
+  "do, from another coordinator": {
+   "type": "INTERVENTION_APPLY",
+   "payload": {
+    "manifest": {
+     "schema_version": "1",
+     "intervention_id": "iv-4",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-4\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "fc373889b2015ea077a5ff6142e8f844a66c1e77df9f10f0b91f9950451193f0",
+     "action_count": 1,
+     "created_at_unix_ms": 1899999999000,
+     "created_at_mono_ns": 14000000000,
+     "expires_at_unix_ms": 1900000299000,
+     "ttl_ms": 300000,
+     "boot_id": "00000000-0000-0000-0000-00000000000b"
+    },
+    "authorization": {
+     "authorization_id": "grant-4",
+     "authorization_request_id": "req-grant-4",
+     "intervention_id": "iv-4",
+     "manifest_sha256": "fc373889b2015ea077a5ff6142e8f844a66c1e77df9f10f0b91f9950451193f0",
+     "authorized_action_ids": [
+      "act-1"
+     ],
+     "consent_revision": 5,
+     "authorization_kind": "user_confirmed",
+     "source_surface": "desktop",
+     "source_client_id": "desktop_shell",
+     "requester_boot_id": "00000000-0000-0000-0000-00000000000b",
+     "issued_at_unix_ms": 1900000000000,
+     "issued_at_mono_ns": 15000000000,
+     "expires_at_unix_ms": 1900000030000,
+     "ttl_ms": 30000,
+     "boot_id": "00000000-0000-0000-0000-00000000000b",
+     "nonce": "grant4grant4grant4grant4grant4gr"
+    },
+    "actions": [
+     {
+      "action_id": "act-1",
+      "ordinal": 0,
+      "executor": "editor",
+      "capability": "resume_last_active_file",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:4\"}}",
+      "reverse_capability": "restore_active_file",
+      "workspace_mutation": true,
+      "required_consent_level": 3,
+      "source": "suggested_action"
+     }
+    ]
+   }
+  },
+  "do, in ten days": {
+   "type": "INTERVENTION_APPLY",
+   "payload": {
+    "manifest": {
+     "schema_version": "1",
+     "intervention_id": "iv-5",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-5\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "c5431a2e7b5cb570ed36468030c402f026213ebec5036f0e89fc72d697e76821",
+     "action_count": 1,
+     "created_at_unix_ms": 1900863999000,
+     "created_at_mono_ns": 864014000000000,
+     "expires_at_unix_ms": 1900864299000,
+     "ttl_ms": 300000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a"
+    },
+    "authorization": {
+     "authorization_id": "grant-5",
+     "authorization_request_id": "req-grant-5",
+     "intervention_id": "iv-5",
+     "manifest_sha256": "c5431a2e7b5cb570ed36468030c402f026213ebec5036f0e89fc72d697e76821",
+     "authorized_action_ids": [
+      "act-1"
+     ],
+     "consent_revision": 5,
+     "authorization_kind": "user_confirmed",
+     "source_surface": "desktop",
+     "source_client_id": "desktop_shell",
+     "requester_boot_id": "00000000-0000-0000-0000-00000000000a",
+     "issued_at_unix_ms": 1900864000000,
+     "issued_at_mono_ns": 864015000000000,
+     "expires_at_unix_ms": 1900864030000,
+     "ttl_ms": 30000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a",
+     "nonce": "grant5grant5grant5grant5grant5gr"
+    },
+    "actions": [
+     {
+      "action_id": "act-1",
+      "ordinal": 0,
+      "executor": "editor",
+      "capability": "resume_last_active_file",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:4\"}}",
+      "reverse_capability": "restore_active_file",
+      "workspace_mutation": true,
+      "required_consent_level": 3,
+      "source": "suggested_action"
+     }
+    ]
+   }
+  },
+  "do, once the clock is right again": {
+   "type": "INTERVENTION_APPLY",
+   "payload": {
+    "manifest": {
+     "schema_version": "1",
+     "intervention_id": "iv-6",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-6\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "bf5fba4fb5591b80312842794af51dc92ea0b1e3990e56905de6c89ae0e5cc75",
+     "action_count": 1,
+     "created_at_unix_ms": 1899999999000,
+     "created_at_mono_ns": 864045000000000,
+     "expires_at_unix_ms": 1900000299000,
+     "ttl_ms": 300000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a"
+    },
+    "authorization": {
+     "authorization_id": "grant-6",
+     "authorization_request_id": "req-grant-6",
+     "intervention_id": "iv-6",
+     "manifest_sha256": "bf5fba4fb5591b80312842794af51dc92ea0b1e3990e56905de6c89ae0e5cc75",
+     "authorized_action_ids": [
+      "act-1"
+     ],
+     "consent_revision": 5,
+     "authorization_kind": "user_confirmed",
+     "source_surface": "desktop",
+     "source_client_id": "desktop_shell",
+     "requester_boot_id": "00000000-0000-0000-0000-00000000000a",
+     "issued_at_unix_ms": 1900000000000,
+     "issued_at_mono_ns": 864046000000000,
+     "expires_at_unix_ms": 1900000030000,
+     "ttl_ms": 30000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a",
+     "nonce": "grant6grant6grant6grant6grant6gr"
+    },
+    "actions": [
+     {
+      "action_id": "act-1",
+      "ordinal": 0,
+      "executor": "editor",
+      "capability": "resume_last_active_file",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:4\"}}",
+      "reverse_capability": "restore_active_file",
+      "workspace_mutation": true,
+      "required_consent_level": 3,
+      "source": "suggested_action"
+     }
+    ]
+   }
+  },
+  "do, half a year after the Mac was started": {
+   "type": "INTERVENTION_APPLY",
+   "payload": {
+    "manifest": {
+     "schema_version": "1",
+     "intervention_id": "iv-7",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-7\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "75619232227c1f2827f596718d0bbf7c02064a818250b3141eee691e4d969df7",
+     "action_count": 1,
+     "created_at_unix_ms": 1899999999000,
+     "created_at_mono_ns": 15552014000000000,
+     "expires_at_unix_ms": 1900000299000,
+     "ttl_ms": 300000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a"
+    },
+    "authorization": {
+     "authorization_id": "grant-7",
+     "authorization_request_id": "req-grant-7",
+     "intervention_id": "iv-7",
+     "manifest_sha256": "75619232227c1f2827f596718d0bbf7c02064a818250b3141eee691e4d969df7",
+     "authorized_action_ids": [
+      "act-1"
+     ],
+     "consent_revision": 5,
+     "authorization_kind": "user_confirmed",
+     "source_surface": "desktop",
+     "source_client_id": "desktop_shell",
+     "requester_boot_id": "00000000-0000-0000-0000-00000000000a",
+     "issued_at_unix_ms": 1900000000000,
+     "issued_at_mono_ns": 15552015000000000,
+     "expires_at_unix_ms": 1900000030000,
+     "ttl_ms": 30000,
+     "boot_id": "00000000-0000-0000-0000-00000000000a",
+     "nonce": "grant7grant7grant7grant7grant7gr"
+    },
+    "actions": [
+     {
+      "action_id": "act-1",
+      "ordinal": 0,
+      "executor": "editor",
+      "capability": "resume_last_active_file",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:4\"}}",
+      "reverse_capability": "restore_active_file",
+      "workspace_mutation": true,
+      "required_consent_level": 3,
+      "source": "suggested_action"
+     }
+    ]
+   }
+  },
+  "undo": {
+   "type": "INTERVENTION_RESTORE",
+   "payload": {
+    "restore_id": "undo-1",
+    "intervention_id": "iv-1",
+    "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+    "reason": "user_undo",
+    "requested_at_unix_ms": 1900000005000,
+    "requested_at_mono_ns": 20000000000,
+    "boot_id": "00000000-0000-0000-0000-00000000000a",
+    "actions": [
+     {
+      "action_id": "act-1",
+      "executor": "editor",
+      "reverse_capability": "restore_active_file",
+      "inverse_payload_json": "{}",
+      "original_authorization_id": "grant-1",
+      "inverse_receipt_id": null,
+      "owner_client_instance_id": "participant_under_test_01"
+     }
+    ]
+   }
+  },
+  "undo, by another command": {
+   "type": "INTERVENTION_RESTORE",
+   "payload": {
+    "restore_id": "undo-2",
+    "intervention_id": "iv-1",
+    "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+    "reason": "user_undo",
+    "requested_at_unix_ms": 1900000005000,
+    "requested_at_mono_ns": 20000000000,
+    "boot_id": "00000000-0000-0000-0000-00000000000a",
+    "actions": [
+     {
+      "action_id": "act-1",
+      "executor": "editor",
+      "reverse_capability": "restore_active_file",
+      "inverse_payload_json": "{}",
+      "original_authorization_id": "grant-1",
+      "inverse_receipt_id": null,
+      "owner_client_instance_id": "participant_under_test_01"
+     }
+    ]
+   }
+  },
+  "undo, because it failed as a whole": {
+   "type": "INTERVENTION_RESTORE",
+   "payload": {
+    "restore_id": "undo-1",
+    "intervention_id": "iv-1",
+    "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+    "reason": "partial_compensation",
+    "requested_at_unix_ms": 1900000005000,
+    "requested_at_mono_ns": 20000000000,
+    "boot_id": "00000000-0000-0000-0000-00000000000a",
+    "actions": [
+     {
+      "action_id": "act-1",
+      "executor": "editor",
+      "reverse_capability": "restore_active_file",
+      "inverse_payload_json": "{}",
+      "original_authorization_id": "grant-1",
+      "inverse_receipt_id": null,
+      "owner_client_instance_id": "participant_under_test_01"
+     }
+    ]
+   }
+  },
+  "undo, though nobody asked": {
+   "type": "INTERVENTION_RESTORE",
+   "payload": {
+    "restore_id": "undo-1",
+    "intervention_id": "iv-1",
+    "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+    "reason": "startup_recovery",
+    "requested_at_unix_ms": 1900000005000,
+    "requested_at_mono_ns": 20000000000,
+    "boot_id": "00000000-0000-0000-0000-00000000000a",
+    "actions": [
+     {
+      "action_id": "act-1",
+      "executor": "editor",
+      "reverse_capability": "restore_active_file",
+      "inverse_payload_json": "{}",
+      "original_authorization_id": "grant-1",
+      "inverse_receipt_id": null,
+      "owner_client_instance_id": "participant_under_test_01"
+     }
+    ]
+   }
+  },
+  "undo, with an inverse of its own": {
+   "type": "INTERVENTION_RESTORE",
+   "payload": {
+    "restore_id": "undo-1",
+    "intervention_id": "iv-1",
+    "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+    "reason": "user_undo",
+    "requested_at_unix_ms": 1900000005000,
+    "requested_at_mono_ns": 20000000000,
+    "boot_id": "00000000-0000-0000-0000-00000000000a",
+    "actions": [
+     {
+      "action_id": "act-1",
+      "executor": "editor",
+      "reverse_capability": "restore_active_file",
+      "inverse_payload_json": "{\"tabId\":1,\"url\":\"https://person.example/\"}",
+      "original_authorization_id": "grant-1",
+      "inverse_receipt_id": null,
+      "owner_client_instance_id": "participant_under_test_01"
+     }
+    ]
+   }
+  },
+  "undo, of another permission": {
+   "type": "INTERVENTION_RESTORE",
+   "payload": {
+    "restore_id": "undo-9",
+    "intervention_id": "iv-1",
+    "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+    "reason": "user_undo",
+    "requested_at_unix_ms": 1900000005000,
+    "requested_at_mono_ns": 20000000000,
+    "boot_id": "00000000-0000-0000-0000-00000000000a",
+    "actions": [
+     {
+      "action_id": "act-1",
+      "executor": "editor",
+      "reverse_capability": "restore_active_file",
+      "inverse_payload_json": "{}",
+      "original_authorization_id": "grant-9",
+      "inverse_receipt_id": null,
+      "owner_client_instance_id": "participant_under_test_01"
+     }
+    ]
+   }
+  },
+  "undo, for somebody else": {
+   "type": "INTERVENTION_RESTORE",
+   "payload": {
+    "restore_id": "undo-1",
+    "intervention_id": "iv-1",
+    "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+    "reason": "user_undo",
+    "requested_at_unix_ms": 1900000005000,
+    "requested_at_mono_ns": 20000000000,
+    "boot_id": "00000000-0000-0000-0000-00000000000a",
+    "actions": [
+     {
+      "action_id": "act-1",
+      "executor": "editor",
+      "reverse_capability": "restore_active_file",
+      "inverse_payload_json": "{}",
+      "original_authorization_id": "grant-1",
+      "inverse_receipt_id": null,
+      "owner_client_instance_id": "somebody_else_000000001"
+     }
+    ]
+   }
+  },
+  "undo, from another coordinator": {
+   "type": "INTERVENTION_RESTORE",
+   "payload": {
+    "restore_id": "undo-4",
+    "intervention_id": "iv-4",
+    "manifest_sha256": "fc373889b2015ea077a5ff6142e8f844a66c1e77df9f10f0b91f9950451193f0",
+    "reason": "user_undo",
+    "requested_at_unix_ms": 1900000005000,
+    "requested_at_mono_ns": 20000000000,
+    "boot_id": "00000000-0000-0000-0000-00000000000b",
+    "actions": [
+     {
+      "action_id": "act-1",
+      "executor": "editor",
+      "reverse_capability": "restore_active_file",
+      "inverse_payload_json": "{}",
+      "original_authorization_id": "grant-4",
+      "inverse_receipt_id": null,
+      "owner_client_instance_id": "participant_under_test_01"
+     }
+    ]
+   }
+  },
+  "undo, in ten days": {
+   "type": "INTERVENTION_RESTORE",
+   "payload": {
+    "restore_id": "undo-5",
+    "intervention_id": "iv-5",
+    "manifest_sha256": "c5431a2e7b5cb570ed36468030c402f026213ebec5036f0e89fc72d697e76821",
+    "reason": "user_undo",
+    "requested_at_unix_ms": 1900864005000,
+    "requested_at_mono_ns": 864020000000000,
+    "boot_id": "00000000-0000-0000-0000-00000000000a",
+    "actions": [
+     {
+      "action_id": "act-1",
+      "executor": "editor",
+      "reverse_capability": "restore_active_file",
+      "inverse_payload_json": "{}",
+      "original_authorization_id": "grant-5",
+      "inverse_receipt_id": null,
+      "owner_client_instance_id": "participant_under_test_01"
+     }
+    ]
+   }
+  },
+  "undo, half a year after the Mac was started": {
+   "type": "INTERVENTION_RESTORE",
+   "payload": {
+    "restore_id": "undo-7",
+    "intervention_id": "iv-7",
+    "manifest_sha256": "75619232227c1f2827f596718d0bbf7c02064a818250b3141eee691e4d969df7",
+    "reason": "user_undo",
+    "requested_at_unix_ms": 1900000005000,
+    "requested_at_mono_ns": 15552015000001000,
+    "boot_id": "00000000-0000-0000-0000-00000000000a",
+    "actions": [
+     {
+      "action_id": "act-1",
+      "executor": "editor",
+      "reverse_capability": "restore_active_file",
+      "inverse_payload_json": "{}",
+      "original_authorization_id": "grant-7",
+      "inverse_receipt_id": null,
+      "owner_client_instance_id": "participant_under_test_01"
+     }
+    ]
+   }
+  },
+  "kept": {
+   "type": "INTERVENTION_TRANSACTION_STATE",
+   "payload": {
+    "intervention_id": "iv-1",
+    "authorization_id": "grant-1",
+    "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+    "state": "kept",
+    "receipt_results": []
+   }
+  },
+  "forget everything": {
+   "type": "FORGET_EVERYTHING",
+   "payload": {}
+  }
+ },
+ "everything": {
+  "schema_version": "1",
+  "intervention_id": "iv-everything",
+  "canonical_json": "{\"actions\":[{\"action_id\":\"open_url\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"open_url\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true},{\"action_id\":\"search_error\",\"capability\":\"search_error\",\"executor\":\"browser\",\"ordinal\":1,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"search_error\\\",\\\"action_type\\\":\\\"search_error\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"TypeError in split\\\"}}\",\"required_consent_level\":2,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true},{\"action_id\":\"highlight_tab\",\"capability\":\"highlight_tab\",\"executor\":\"browser\",\"ordinal\":2,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"highlight_tab\\\",\\\"action_type\\\":\\\"highlight_tab\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{\\\"page\\\":\\\"0123456789abcdef\\\",\\\"tab_id\\\":7,\\\"tab_title\\\":\\\"Reference\\\"},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"\\\"}}\",\"required_consent_level\":1,\"reverse_capability\":\"restore_active_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true},{\"action_id\":\"resume_last_active_file\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":3,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"resume_last_active_file\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/elsewhere/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true},{\"action_id\":\"open_workspace_file\",\"capability\":\"open_workspace_file\",\"executor\":\"editor\",\"ordinal\":4,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"open_workspace_file\\\",\\\"action_type\\\":\\\"open_workspace_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{\\\"line\\\":4,\\\"path\\\":\\\"src/target.ts\\\",\\\"repository\\\":\\\"github.com/example/project\\\"},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"src/target.ts\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-everything\",\"schema_version\":\"1\"}",
+  "manifest_sha256": "f238041f3a6e145c92caa3de37bb7e2e9805c55e3ad7ffca34e795edcf41f4f7",
+  "action_count": 5,
+  "created_at_unix_ms": 1900000000000,
+  "created_at_mono_ns": 15000000000,
+  "expires_at_unix_ms": 1900000300000,
+  "ttl_ms": 300000,
+  "boot_id": "00000000-0000-0000-0000-00000000000a"
+ },
+ "texts": [
+  {
+   "said": "It did not close",
+   "written": "It did not close"
+  },
+  {
+   "said": "",
+   "written": "busy"
+  },
+  {
+   "said": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "written": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "said": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀 and more",
+   "written": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀"
+  },
+  {
+   "said": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀",
+   "written": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "said": "half a face \ud83d",
+   "written": "half a face �"
+  },
+  {
+   "said": "\ude00 the wrong way round \ud83d",
+   "written": "� the wrong way round �"
+  }
+ ],
+ "searches": [
+  {
+   "words": "TypeError in split",
+   "good": true
+  },
+  {
+   "words": "one\ttwo",
+   "good": true
+  },
+  {
+   "words": "one\u001ftwo",
+   "good": true
+  },
+  {
+   "words": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "good": true
+  },
+  {
+   "words": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "good": true
+  },
+  {
+   "words": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "good": false
+  },
+  {
+   "words": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "good": false
+  },
+  {
+   "words": "",
+   "good": false
+  },
+  {
+   "words": "one\ntwo",
+   "good": false
+  },
+  {
+   "words": "one\rtwo",
+   "good": false
+  },
+  {
+   "words": "one\u000btwo",
+   "good": false
+  },
+  {
+   "words": "one\ftwo",
+   "good": false
+  },
+  {
+   "words": "one\u001ctwo",
+   "good": false
+  },
+  {
+   "words": "one\u001dtwo",
+   "good": false
+  },
+  {
+   "words": "one\u001etwo",
+   "good": false
+  },
+  {
+   "words": "one\u0085two",
+   "good": false
+  },
+  {
+   "words": "one\u2028two",
+   "good": false
+  },
+  {
+   "words": "one\u2029two",
+   "good": false
+  }
+ ],
+ "stories": [
+  {
+   "name": "do, then undo",
+   "why": "The ordinary story. When it is over, the journal is empty.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       }
+      ],
+      "standing": 1,
+      "made": 1,
+      "journal": {
+       "iv-1:act-1": "done"
+      }
+     }
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "restore",
+        "status": "succeeded",
+        "disposition": "undone"
+       }
+      ],
+      "standing": 0,
+      "made": 1,
+      "journal": {
+       "iv-1:act-1": "undone"
+      }
+     }
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "wait": 30000
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 0,
+      "made": 1,
+      "entries": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "two changes at once",
+   "why": "What happens to one change does not touch the other.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "deliver": "do something else"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null,
+        "action_id": "act:2"
+       }
+      ],
+      "standing": 2,
+      "made": 2
+     }
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "restore",
+        "status": "succeeded",
+        "disposition": "undone"
+       }
+      ],
+      "standing": 1,
+      "made": 2,
+      "journal": {
+       "iv-1:act-1": "undone",
+       "iv-2:act:2": "done"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "an undo that arrives first counts",
+   "why": "Paths do not keep order. The late original is refused, and answered with the latest word.",
+   "moves": [
+    {
+     "deliver": "undo, because it failed as a whole"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "compensate",
+        "status": "already_complete",
+        "disposition": "nothing"
+       }
+      ],
+      "standing": 0,
+      "made": 0,
+      "journal": {
+       "iv-1:act-1": "void"
+      }
+     }
+    },
+    {
+     "deliver": "do"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "again": true
+       }
+      ],
+      "standing": 0,
+      "made": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "the same command twice",
+   "why": "It is made once, and reported in the same words.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       }
+      ],
+      "standing": 1,
+      "made": 1
+     }
+    },
+    {
+     "deliver": "do"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "again": true
+       }
+      ],
+      "standing": 1,
+      "made": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "the same undo twice",
+   "why": "It is taken back once, and reported in the same words.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "restore",
+        "status": "succeeded",
+        "disposition": "undone"
+       }
+      ],
+      "standing": 0,
+      "made": 1
+     }
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "again": true
+       }
+      ],
+      "standing": 0,
+      "made": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "another undo afterwards",
+   "why": "A new command gets an answer of its own.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "restore",
+        "status": "succeeded",
+        "disposition": "undone"
+       }
+      ],
+      "standing": 0,
+      "made": 1
+     }
+    },
+    {
+     "deliver": "undo, by another command"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "restore",
+        "status": "already_complete",
+        "disposition": "gone"
+       }
+      ],
+      "standing": 0,
+      "made": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "a duplicate after the confirmed undo",
+   "why": "The permission is still good, so the entry about it must still be there.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "restore",
+        "status": "succeeded",
+        "disposition": "undone"
+       }
+      ],
+      "standing": 0,
+      "made": 1
+     }
+    },
+    {
+     "deliver": "do"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "again": true
+       }
+      ],
+      "standing": 0,
+      "made": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "a change that nobody has asked back yet",
+   "why": "Its report is confirmed and its permission has ended, and still the way back is known.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "wait": 30000
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       }
+      ],
+      "standing": 1,
+      "made": 1,
+      "entries": 1,
+      "journal": {
+       "iv-1:act-1": "done"
+      }
+     }
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "restore",
+        "status": "succeeded",
+        "disposition": "undone"
+       }
+      ],
+      "standing": 0,
+      "made": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "a permission that has ended",
+   "why": "Nothing is done and nothing is said. The coordinator has a deadline of its own.",
+   "moves": [
+    {
+     "wait": 30000
+    },
+    {
+     "deliver": "do"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 0,
+      "made": 0,
+      "entries": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "the clock is set back after everything was forgotten",
+   "why": "By this clock the permission is good again. But its coordinator has said more since.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "wait": 30000
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "restore",
+        "status": "succeeded",
+        "disposition": "undone"
+       }
+      ],
+      "standing": 0,
+      "made": 1,
+      "entries": 0
+     }
+    },
+    {
+     "wait": -30000
+    },
+    {
+     "deliver": "do"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 0,
+      "made": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "the same, and a restart in between",
+   "why": "Meeting the same coordinator again is not meeting another one.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "wait": 30000
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "restore",
+        "status": "succeeded",
+        "disposition": "undone"
+       }
+      ],
+      "standing": 0,
+      "made": 1,
+      "entries": 0
+     }
+    },
+    {
+     "restart": "A"
+    },
+    {
+     "wait": -30000
+    },
+    {
+     "deliver": "do"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 0,
+      "made": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "the clock ran ahead, and is set right",
+   "why": "What was forgotten under the wrong time does not shut out what is granted afterwards, and is itself not good for ten days more.",
+   "moves": [
+    {
+     "wait": 864000000
+    },
+    {
+     "deliver": "do, in ten days"
+    },
+    {
+     "deliver": "undo, in ten days"
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "wait": 30000
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "restore",
+        "status": "succeeded",
+        "disposition": "undone"
+       }
+      ],
+      "standing": 0,
+      "made": 1,
+      "entries": 0
+     }
+    },
+    {
+     "wait": -864030000
+    },
+    {
+     "deliver": "do, once the clock is right again"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       }
+      ],
+      "standing": 1,
+      "made": 2
+     }
+    },
+    {
+     "deliver": "do, in ten days"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 1,
+      "made": 2
+     }
+    }
+   ]
+  },
+  {
+   "name": "an undo that came early, and an original that comes very late",
+   "why": "The undo does not say when the permission has ended. That it was asked for later is enough.",
+   "moves": [
+    {
+     "deliver": "undo"
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "wait": 305000
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "restore",
+        "status": "already_complete",
+        "disposition": "nothing"
+       }
+      ],
+      "standing": 0,
+      "made": 0,
+      "entries": 0
+     }
+    },
+    {
+     "wait": -305000
+    },
+    {
+     "deliver": "do"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 0,
+      "made": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "an undo overtakes the greeting of its coordinator",
+   "why": "It is booked to whoever has asked for it, and not to whoever speaks at the moment.",
+   "moves": [
+    {
+     "deliver": "undo, from another coordinator"
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "wait": 305000
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "restore",
+        "status": "already_complete",
+        "disposition": "nothing"
+       }
+      ],
+      "standing": 0,
+      "made": 0,
+      "entries": 0
+     }
+    },
+    {
+     "wait": -305000
+    },
+    {
+     "connect": "B"
+    },
+    {
+     "deliver": "do, from another coordinator"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 0,
+      "made": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "an old greeting arrives once more",
+   "why": "How far a coordinator had come is remembered, also while another one speaks.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "wait": 30000
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "restore",
+        "status": "succeeded",
+        "disposition": "undone"
+       },
+       {
+        "again": true
+       }
+      ],
+      "standing": 0,
+      "made": 1,
+      "entries": 0
+     }
+    },
+    {
+     "connect": "B"
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "wait": -30000
+    },
+    {
+     "deliver": "do"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 0,
+      "made": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "the Mac has been awake for half a year",
+   "why": "Its clock counts nanoseconds, and has passed what a number in JavaScript can hold exactly.",
+   "moves": [
+    {
+     "deliver": "do, half a year after the Mac was started"
+    },
+    {
+     "deliver": "undo, half a year after the Mac was started"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "restore",
+        "status": "succeeded",
+        "disposition": "undone"
+       }
+      ],
+      "standing": 0,
+      "made": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "one connection, for a long time",
+   "why": "What is over is forgotten also if nobody confirms anything and nobody connects anew.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "wait": 864000000
+    },
+    {
+     "deliver": "do, in ten days"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "restore",
+        "status": "succeeded",
+        "disposition": "undone"
+       },
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       }
+      ],
+      "standing": 1,
+      "made": 2,
+      "entries": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "the clock ran ahead for a while",
+   "why": "What the last coordinator granted under a wrong clock does not shut out the next one.",
+   "moves": [
+    {
+     "wait": 864000000
+    },
+    {
+     "deliver": "do, in ten days"
+    },
+    {
+     "deliver": "undo, in ten days"
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "wait": 30000
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "restore",
+        "status": "succeeded",
+        "disposition": "undone"
+       }
+      ],
+      "standing": 0,
+      "made": 1,
+      "entries": 0
+     }
+    },
+    {
+     "wait": -864030000
+    },
+    {
+     "connect": "B"
+    },
+    {
+     "deliver": "do, from another coordinator"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       }
+      ],
+      "standing": 1,
+      "made": 2
+     }
+    }
+   ]
+  },
+  {
+   "name": "a command from another coordinator",
+   "why": "The coordinator that granted it is gone, or not the one that speaks here.",
+   "moves": [
+    {
+     "deliver": "do, from another coordinator"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 0,
+      "made": 0,
+      "entries": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "the report was lost",
+   "why": "The coordinator knows nothing that could undo it. The journal does.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       }
+      ],
+      "standing": 1,
+      "made": 1
+     }
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "restore",
+        "status": "succeeded",
+        "disposition": "undone"
+       }
+      ],
+      "standing": 0,
+      "made": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "a command with an inverse of its own",
+   "why": "Nothing in a command says how to undo anything.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       }
+      ],
+      "standing": 1,
+      "made": 1
+     }
+    },
+    {
+     "deliver": "undo, with an inverse of its own"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "restore",
+        "status": "succeeded",
+        "disposition": "undone"
+       }
+      ],
+      "standing": 0,
+      "made": 1,
+      "untouched": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "another permission for a known step",
+   "why": "The step belongs to the permission that is known. Whatever was said about the other one could turn out wrong once this one is forgotten, so nothing is.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "deliver": "do, under another permission"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       }
+      ],
+      "standing": 1,
+      "made": 1,
+      "journal": {
+       "iv-1:act-1": "done"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "another change under a known permission",
+   "why": "It has the right name and another content. The answer would go to the right one.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "deliver": "do, another change under the same permission"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       }
+      ],
+      "standing": 1,
+      "made": 1,
+      "journal": {
+       "iv-1:act-1": "done"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "an undo of another permission",
+   "why": "The change stays, and nothing is said about it.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "deliver": "undo, of another permission"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       }
+      ],
+      "standing": 1,
+      "made": 1,
+      "journal": {
+       "iv-1:act-1": "done"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "a command for somebody else",
+   "why": "It is not ours to answer.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "deliver": "undo, for somebody else"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       }
+      ],
+      "standing": 1,
+      "made": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "a command that was tampered with",
+   "why": "Nothing in it can be trusted, not even whom to answer.",
+   "moves": [
+    {
+     "deliver": "do, tampered with"
+    },
+    {
+     "deliver": "do, with another step than was approved"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 0,
+      "made": 0,
+      "entries": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "somebody has agreed to it in another window",
+   "why": "An approval counts for the suggestion, and not for the place where the button was pressed.",
+   "moves": [
+    {
+     "deliver": "do, agreed to elsewhere"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       }
+      ],
+      "standing": 1,
+      "made": 1,
+      "journal": {
+       "iv-1:act-1": "done"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "nobody has agreed to it",
+   "why": "What a coordinator allows itself is no permission.",
+   "moves": [
+    {
+     "deliver": "do, though nobody agreed"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 0,
+      "made": 0,
+      "entries": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "this participant says no",
+   "why": "That is its answer for good, even if a moment later it would be allowed.",
+   "moves": [
+    {
+     "allow": false
+    },
+    {
+     "deliver": "do"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "failed",
+        "inverse": {
+         "noEffect": true
+        },
+        "error_code": "execution_mode_denied"
+       }
+      ],
+      "standing": 0,
+      "made": 0
+     }
+    },
+    {
+     "allow": true
+    },
+    {
+     "deliver": "do"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "again": true
+       }
+      ],
+      "standing": 0,
+      "made": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "consent was withdrawn meanwhile",
+   "why": "A permission given under older consent than this participant knows of is refused.",
+   "moves": [
+    {
+     "consent": 5
+    },
+    {
+     "deliver": "do, under older consent"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "failed",
+        "inverse": {
+         "noEffect": true
+        },
+        "error_code": "consent_withdrawn"
+       }
+      ],
+      "standing": 0,
+      "made": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "dies before writing anything down",
+   "why": "Nothing happened, so nothing is claimed. The later undo finds nothing.",
+   "moves": [
+    {
+     "die": {
+      "before": "begin"
+     }
+    },
+    {
+     "deliver": "do"
+    },
+    {
+     "restart": "A"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 0,
+      "made": 0,
+      "entries": 0
+     }
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "restore",
+        "status": "already_complete",
+        "disposition": "nothing"
+       }
+      ],
+      "standing": 0,
+      "made": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "dies after writing it down, before acting",
+   "why": "It looks, and says so at the next connection instead of at the deadline.",
+   "moves": [
+    {
+     "die": {
+      "after": "begin"
+     }
+    },
+    {
+     "deliver": "do"
+    },
+    {
+     "restart": "A"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "failed",
+        "inverse": {
+         "noEffect": true
+        }
+       }
+      ],
+      "standing": 0,
+      "made": 0,
+      "journal": {
+       "iv-1:act-1": "failed"
+      }
+     }
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "deliver": "undo, by another command"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "restore",
+        "status": "already_complete",
+        "disposition": "nothing"
+       },
+       {
+        "phase": "restore",
+        "status": "already_complete",
+        "disposition": "nothing"
+       }
+      ],
+      "standing": 0,
+      "made": 0,
+      "journal": {
+       "iv-1:act-1": "failed"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "dies after acting, before writing it down",
+   "why": "Something may stand, so it says that. The undo finds it and removes it.",
+   "moves": [
+    {
+     "die": {
+      "after": "make"
+     }
+    },
+    {
+     "deliver": "do"
+    },
+    {
+     "restart": "A"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "failed",
+        "inverse": {
+         "cortexEffectMayExist": true
+        }
+       }
+      ],
+      "standing": 1,
+      "made": 1,
+      "journal": {
+       "iv-1:act-1": "begun"
+      }
+     }
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "restore",
+        "status": "succeeded",
+        "disposition": "undone"
+       }
+      ],
+      "standing": 0,
+      "made": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "dies before the outcome is written",
+   "why": "The outcome and the report about it are one write: both survive, or neither.",
+   "moves": [
+    {
+     "die": {
+      "before": "finish"
+     }
+    },
+    {
+     "deliver": "do"
+    },
+    {
+     "restart": "A"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "failed",
+        "inverse": {
+         "cortexEffectMayExist": true
+        }
+       }
+      ],
+      "standing": 1,
+      "made": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "dies after the outcome is written, before sending",
+   "why": "The report survived with the outcome. It is repeated until it is confirmed.",
+   "moves": [
+    {
+     "die": {
+      "after": "finish"
+     }
+    },
+    {
+     "deliver": "do"
+    },
+    {
+     "restart": "A"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       }
+      ],
+      "standing": 1,
+      "made": 1
+     }
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "again": true
+       }
+      ],
+      "standing": 1,
+      "made": 1
+     }
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 1,
+      "made": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "dies after undoing, before writing it down",
+   "why": "The second attempt finds that it is gone.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "die": {
+      "after": "undo"
+     }
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "restart": "A"
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "again": true
+       },
+       {
+        "phase": "restore",
+        "status": "already_complete",
+        "disposition": "gone"
+       }
+      ],
+      "standing": 0,
+      "made": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "dies after the undo is written, before sending",
+   "why": "It is repeated at the next connection, and the same command gets the same words.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "die": {
+      "after": "close"
+     }
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "restart": "A"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "restore",
+        "status": "succeeded",
+        "disposition": "undone"
+       }
+      ],
+      "standing": 0,
+      "made": 1
+     }
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "again": true
+       }
+      ],
+      "standing": 0,
+      "made": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "an answer meant for others",
+   "why": "A broadcast that repeats none of its reports confirms none of them.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "confirm": "somebody else's"
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "again": true
+       }
+      ],
+      "standing": 1,
+      "made": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "an undo that fails, then works",
+   "why": "The answer to the first report does not silence the second.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "obstacles": 1
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "restore",
+        "status": "failed",
+        "disposition": null
+       }
+      ],
+      "standing": 1,
+      "made": 1
+     }
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "restore",
+        "status": "succeeded",
+        "disposition": "undone"
+       }
+      ],
+      "standing": 0,
+      "made": 1
+     }
+    },
+    {
+     "confirm": "earlier"
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "again": true
+       }
+      ],
+      "standing": 0,
+      "made": 1
+     }
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 0,
+      "made": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "the same obstacle twice",
+   "why": "It is no news, so it takes no new number.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "obstacles": 2
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "restore",
+        "status": "failed",
+        "disposition": null
+       }
+      ],
+      "standing": 1,
+      "made": 1
+     }
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "again": true
+       }
+      ],
+      "standing": 1,
+      "made": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "an undo that worked is forgotten before anybody heard of it",
+   "why": "The answer from an empty memory is final, and outranks the failure reported before.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "obstacles": 1
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "restore",
+        "status": "failed",
+        "disposition": null,
+        "attempt": 2
+       },
+       {
+        "phase": "restore",
+        "status": "succeeded",
+        "disposition": "undone",
+        "attempt": 3
+       }
+      ],
+      "standing": 0,
+      "made": 1
+     }
+    },
+    {
+     "wait": 30000
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "again": true
+       }
+      ],
+      "standing": 0,
+      "made": 1,
+      "entries": 0
+     }
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "restore",
+        "status": "already_complete",
+        "disposition": "nothing",
+        "attempt": 100
+       }
+      ],
+      "standing": 0,
+      "made": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "the person has made it their own",
+   "why": "What somebody else has changed since stays, and the story still ends.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "person": "makes it their own"
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "restore",
+        "status": "already_complete",
+        "disposition": "left"
+       }
+      ],
+      "standing": 1,
+      "made": 1,
+      "journal": {
+       "iv-1:act-1": "left"
+      }
+     }
+    },
+    {
+     "wait": 30000
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "again": true
+       }
+      ],
+      "standing": 1,
+      "made": 1,
+      "entries": 1
+     }
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 1,
+      "made": 1,
+      "entries": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "the approval failed as a whole",
+   "why": "What was approved together is put back together, at once and without asking.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "deliver": "undo, because it failed as a whole"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "compensate",
+        "status": "succeeded",
+        "disposition": "undone"
+       }
+      ],
+      "standing": 0,
+      "made": 1,
+      "journal": {
+       "iv-1:act-1": "undone"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "nobody asked, and the person is reading it",
+   "why": "A restart or a timer is no reason to take away what somebody is using.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "person": "reads it"
+    },
+    {
+     "wait": 20000
+    },
+    {
+     "deliver": "undo, though nobody asked"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "restore",
+        "status": "already_complete",
+        "disposition": "left"
+       }
+      ],
+      "standing": 1,
+      "made": 1,
+      "journal": {
+       "iv-1:act-1": "left"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "the person asks, although they are reading it",
+   "why": "Being asked is reason enough, as long as it is still what was opened. Their word holds for ten minutes: it may take a while until it arrives.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "person": "reads it"
+    },
+    {
+     "wait": 545000
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "restore",
+        "status": "succeeded",
+        "disposition": "undone"
+       }
+      ],
+      "standing": 0,
+      "made": 1,
+      "journal": {
+       "iv-1:act-1": "undone"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "the person asked, and that was a while ago",
+   "why": "Who knows what they would say now? An undo that comes this late is one like any other, and what is in use stays.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "person": "reads it"
+    },
+    {
+     "wait": 665000
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "restore",
+        "status": "already_complete",
+        "disposition": "left"
+       }
+      ],
+      "standing": 1,
+      "made": 1,
+      "journal": {
+       "iv-1:act-1": "left"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "the person asks at a time that is still to come",
+   "why": "Somebody has set the clock back since. Nobody can tell how long ago they asked, so it does not count as a moment ago.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "person": "reads it"
+    },
+    {
+     "wait": -3600000
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "restore",
+        "status": "already_complete",
+        "disposition": "left"
+       }
+      ],
+      "standing": 1,
+      "made": 1,
+      "journal": {
+       "iv-1:act-1": "left"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "the person closed it",
+   "why": "Gone is gone.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "person": "closes it"
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "restore",
+        "status": "already_complete",
+        "disposition": "gone"
+       }
+      ],
+      "standing": 0,
+      "made": 1,
+      "journal": {
+       "iv-1:act-1": "undone"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "kept for good",
+   "why": "Once the coordinator no longer offers the undo, the step is let go, and a late undo leaves it alone.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "deliver": "kept"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       }
+      ],
+      "standing": 1,
+      "made": 1,
+      "journal": {
+       "iv-1:act-1": "left"
+      }
+     }
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "restore",
+        "status": "already_complete",
+        "disposition": "left"
+       }
+      ],
+      "standing": 1,
+      "made": 1
+     }
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "wait": 30000
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 1,
+      "made": 1,
+      "entries": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "kept for good, although nobody can tell if it was made",
+   "why": "What the person has put away is over, also if the participant has died over it.",
+   "moves": [
+    {
+     "die": {
+      "after": "make"
+     }
+    },
+    {
+     "deliver": "do"
+    },
+    {
+     "restart": "A"
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "deliver": "kept"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "failed",
+        "inverse": {
+         "cortexEffectMayExist": true
+        }
+       }
+      ],
+      "standing": 1,
+      "made": 1,
+      "journal": {
+       "iv-1:act-1": "left"
+      }
+     }
+    },
+    {
+     "wait": 30000
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 1,
+      "made": 1,
+      "entries": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "somebody asks for it after four weeks",
+   "why": "The desk may do that, because its own story can take as long. The way back is still known.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "wait": 2332800000
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "deliver": "do something else, four weeks later"
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null,
+        "action_id": "act:2"
+       },
+       {
+        "phase": "restore",
+        "status": "succeeded",
+        "disposition": "undone"
+       }
+      ],
+      "standing": 1,
+      "made": 2,
+      "journal": {
+       "iv-1:act-1": "undone"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "nobody has said that it is kept, and a month is over",
+   "why": "A journal must not grow for ever, so the way back is thrown away. But not as soon as the coordinator is there again: the undo that has waited for this participant comes next.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "wait": 2678400000
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       }
+      ],
+      "standing": 1,
+      "made": 1,
+      "journal": {
+       "iv-1:act-1": "done"
+      }
+     }
+    },
+    {
+     "deliver": "do something else, a month later"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null,
+        "action_id": "act:2"
+       }
+      ],
+      "standing": 2,
+      "made": 2,
+      "journal": {
+       "iv-1:act-1": "left"
+      }
+     }
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "restore",
+        "status": "already_complete",
+        "disposition": "left",
+        "attempt": 2
+       }
+      ],
+      "standing": 2,
+      "made": 2,
+      "journal": {
+       "iv-1:act-1": "left"
+      }
+     }
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "wait": 2678400000
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 2,
+      "made": 2,
+      "entries": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "the person wants everything forgotten",
+   "why": "Nothing is left of it. But what was granted before that is not good any more either.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "deliver": "forget everything"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       }
+      ],
+      "standing": 1,
+      "made": 1,
+      "entries": 0
+     }
+    },
+    {
+     "deliver": "do"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 1,
+      "made": 1,
+      "entries": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "part of the memory is unreadable",
+   "why": "What was lost may have been a refusal or a change. Nothing old is done again, and nothing is claimed that nobody can know, also after the next restart.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       }
+      ],
+      "standing": 1,
+      "made": 1
+     }
+    },
+    {
+     "damage": true
+    },
+    {
+     "restart": "A"
+    },
+    {
+     "deliver": "do"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 1,
+      "made": 1
+     }
+    },
+    {
+     "restart": "A"
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "restore",
+        "status": "failed",
+        "disposition": null,
+        "error_code": "memory_lost"
+       }
+      ],
+      "standing": 1,
+      "made": 1
+     }
+    },
+    {
+     "deliver": "undo, by another command"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "restore",
+        "status": "failed",
+        "disposition": null,
+        "error_code": "memory_lost"
+       }
+      ],
+      "standing": 1,
+      "made": 1
+     }
+    }
+   ]
+  }
+ ]
+}

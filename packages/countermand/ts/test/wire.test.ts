@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Entry } from "@countermand/journal";
-import type { Outcome, Report } from "@countermand/participant";
+import { type Outcome, type Report, WORD_HOLDS_MS } from "@countermand/participant";
 import {
     canonicalJson, type Self, sha256Hex, suggestionOf, verifyActionManifest, verifyApplyCommand, verifyRestoreCommand,
 } from "@shared/wire/manifest";
-import { batchOf, confirmed, readDo, readUndo, released, wordReceipt } from "@shared/wire/receipts";
+import { batchOf, confirmed, LET_GO_AFTER_MS, readDo, readUndo, released, turnedDown, wordReceipt } from "@shared/wire/receipts";
 import stories from "../../../../contracts/participant/browser.json";
+import times from "../../../../contracts/participant/times.json";
 
 type Fields = Record<string, unknown>;
 interface Command extends Fields { manifest: Fields; authorization: Fields; actions: Fields[] }
@@ -40,8 +41,9 @@ async function rewritten(change: (body: { intervention_id: string; schema_versio
 
 describe("a command to do something", () => {
     it("is read as what was approved", async () => {
-        const { place, revision, steps } = await readDo(doCommand(), SELF, NOW);
+        const { place, revision, letGoAfter, steps } = await readDo(doCommand(), SELF, NOW);
         expect([place, revision]).toEqual([{ epoch: stories.coordinators.A, at: 15_000_000_000 }, 5]);
+        expect(letGoAfter).toBe(times.let_go_after_ms);
         expect(steps).toMatchObject([{ step: "iv-1:act-1", grant: "grant-1", ends: NOW + 30_000 }]);
         expect(suggestionOf(firstOf(steps).act).target).toBe("https://example.com/reference");
     });
@@ -161,13 +163,14 @@ describe("a command to do something", () => {
         await expect(verifyApplyCommand(doCommand(), SELF, NOW + 30_000)).rejects.toThrow("authorization expired");
     });
 
-    it("that was approved in one browser is not carried out by another", async () => {
+    it.each(["browser", "vscode", "desktop", "http"])("counts for the suggestion, whoever pressed the button (%s)", async (surface) => {
         const command = doCommand();
-        Object.assign(command.authorization, { source_surface: "browser", source_client_id: SELF.instance });
+        Object.assign(command.authorization, { source_surface: surface, source_client_id: "somebody_else_0001" });
         await expect(verifyApplyCommand(command, SELF, NOW)).resolves.toBeDefined();
-        await expect(verifyApplyCommand(command, { ...SELF, instance: "another_browser_0001" }, NOW)).rejects.toThrow("another client instance");
-        // What was approved elsewhere is routed by the daemon.
-        await expect(verifyApplyCommand(command, { ...SELF, executor: "editor" }, NOW)).rejects.toThrow("no editor capability");
+    });
+
+    it("is for the kind of client that can do it", async () => {
+        await expect(verifyApplyCommand(doCommand(), { ...SELF, executor: "editor" }, NOW)).rejects.toThrow("no editor capability");
     });
 
     it("may hold numbers that the two languages write differently", async () => {
@@ -182,6 +185,24 @@ describe("a command to do something", () => {
             expect(() => suggestionOf({ ...firstOf(ownActions), ...other })).toThrow("not the one that was suggested");
         }
     });
+
+    describe("to search the web", () => {
+        const searchFor = async (target: unknown): Promise<ReturnType<typeof suggestionOf>> => {
+            const command = await rewritten(({ actions }) => {
+                const suggested = { action_id: "act-1", action_type: "search_error", target };
+                Object.assign(firstOf(actions), { capability: "search_error", parameters_json: canonicalJson({ suggested_action: suggested }) });
+            });
+            return suggestionOf(firstOf((await verifyApplyCommand(command, SELF, NOW)).ownActions));
+        };
+
+        it.each(stories.searches.filter(({ good }) => good))("looks for $words", async ({ words }) => {
+            expect((await searchFor(words)).target).toBe(words);
+        });
+
+        it.each([...stories.searches.filter(({ good }) => !good).map(({ words }) => words), 5, null, undefined])("does not look for %j", async (words) => {
+            await expect(searchFor(words)).rejects.toThrow();
+        });
+    });
 });
 
 describe("a command to take something back", () => {
@@ -194,7 +215,7 @@ describe("a command to take something back", () => {
 
     it("names the step and who wants it", () => {
         expect(readUndo(undoCommand(), SELF)).toEqual({
-            id: "undo-1", why: "user_undo", asked: true,
+            id: "undo-1", why: "user_undo", asked: true, since: NOW + 5_000,
             place: { epoch: stories.coordinators.A, at: 20_000_000_000 },
             // It was asked for after five seconds. A permission given before that is over five minutes later.
             steps: [{ step: "iv-1:act-1", grant: "grant-1", digest: stories.frames.undo.payload.manifest_sha256, ends: NOW + 5_000 + 300_000 }],
@@ -316,30 +337,34 @@ describe("an answer", () => {
         step: "iv-1:act-1", grant: "g", digest: "d", ends: 0, phase: "undone", inverse: {},
         word: { to: "undo-1", says: "undone", body }, said: 3, heard: false,
     };
-    const state = (line: Fields, more: Fields = {}): Fields => ({ intervention_id: "iv-1", authorization_id: "undo-1", receipt_results: [line], ...more });
-    const same = { action_id: "act-1", status: "succeeded", detail: "Closed again" };
+    const theReport = [{ step: "iv-1:act-1", said: 3 }];
+    const state = (...lines: unknown[]): Fields => ({ intervention_id: "iv-1", authorization_id: "undo-1", receipt_results: lines });
+    const line = { receipt_id: "r-2", action_id: "act-1", status: "succeeded", detail: "Closed again" };
 
-    it("confirms the report it repeats", () => {
-        expect(confirmed(state(same), [entry])).toEqual([{ step: "iv-1:act-1", said: 3 }]);
+    it("confirms the report it lists", () => {
+        expect(confirmed(state(line), [entry])).toEqual(theReport);
         // Whatever else is in the list is about somebody else, or about nothing.
-        expect(confirmed({ ...state(same), receipt_results: [null, "?", 7, {}, same] }, [entry])).toHaveLength(1);
-        // Where it names the receipt, nothing else is compared.
-        expect(confirmed(state({ receipt_id: "r-2" }), [entry])).toHaveLength(1);
-        expect(confirmed(state({ ...same, receipt_id: "r-1" }), [entry])).toEqual([]);
+        expect(confirmed(state(null, "?", 7, {}, { ...line, receipt_id: "r-7" }, line), [entry])).toEqual(theReport);
     });
 
     it.each<[string, Fields, Entry]>([
-        ["an attempt that ended differently", state({ ...same, status: "already_complete" }), entry],
-        ["an attempt that met something else", state({ ...same, detail: "Closed again, after a while" }), entry],
-        ["another command", state(same, { authorization_id: "undo-9" }), entry],
-        ["another suggestion", state(same, { intervention_id: "iv-9" }), entry],
-        ["another step", state({ ...same, action_id: "act-9" }), entry],
-        ["nothing", state(same, { receipt_results: "?" }), entry],
-        ["something nobody can read", state(same, { receipt_results: [null, "?", 7] }), entry],
-        ["what is heard already", state(same), { ...entry, heard: true }],
-        ["a step nobody spoke about", state(same), { ...entry, word: null }],
+        ["an earlier attempt that ended in the same way", state({ ...line, receipt_id: "r-1" }), entry],
+        ["a report without a name", state({ ...line, receipt_id: undefined }), entry],
+        ["nothing", { ...state(), receipt_results: "?" }, entry],
+        ["something nobody can read", state(null, "?", 7), entry],
+        ["what is heard already", state(line), { ...entry, heard: true }],
+        ["a step nobody spoke about", state(line), { ...entry, word: null }],
+        ["a report that has no name here", state({ ...line, receipt_id: undefined }), { ...entry, word: { to: "undo-1", says: "undone", body: {} } }],
     ])("about %s confirms nothing", (_, payload, about) => {
         expect(confirmed(payload, [about])).toEqual([]);
+    });
+
+    it("that turns a report down for good ends it, and one that turns it down for now does not", () => {
+        expect(turnedDown({ receipt_ids: ["r-1", "r-2"], reason: "too old", final: true }, [entry])).toEqual(theReport);
+        for (const other of [{ receipt_ids: ["r-2"], final: false }, { receipt_ids: ["r-2"] }, { receipt_ids: ["r-1"], final: true }, { receipt_ids: "r-2", final: true }]) {
+            expect(turnedDown(other, [entry])).toEqual([]);
+        }
+        expect(turnedDown({ receipt_ids: ["r-2"], final: true }, [{ ...entry, heard: true }])).toEqual([]);
     });
 
     it("that says kept lets go of every step it is about", () => {
@@ -347,6 +372,12 @@ describe("an answer", () => {
         const payload = { intervention_id: "iv-1", manifest_sha256: "d", state: "kept" };
         expect(released(payload, [entry, ...others])).toEqual(["iv-1:act-1", "iv-1:act-2"]);
         expect(released({ ...payload, state: "restored" }, [entry])).toEqual([]);
+    });
+});
+
+it("has the times that the contract has", () => {
+    expect({ word_holds_ms: WORD_HOLDS_MS, let_go_after_ms: LET_GO_AFTER_MS }).toMatchObject({
+        word_holds_ms: times.word_holds_ms, let_go_after_ms: times.let_go_after_ms,
     });
 });
 

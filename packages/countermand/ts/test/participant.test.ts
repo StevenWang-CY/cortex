@@ -1,9 +1,9 @@
 /** What a participant does with commands, and what it does when it dies over one. */
 import { describe, expect, it } from "vitest";
 import { CLOSED, type Entry, NOTHING_KEPT } from "@countermand/journal";
-import { type Already, type Refused, sameMoment, type Stuck } from "@countermand/participant";
+import { type Already, type Refused, sameMoment, type Stuck, WORD_HOLDS_MS, wordHolds } from "@countermand/participant";
 import limits from "../../tests/limits.json";
-import { doing, END, Room, type Said, step, undoing } from "./room";
+import { doing, END, LETS_GO, Room, type Said, step, undoing } from "./room";
 
 const BEGUN: Entry = {
     step: "lamp", grant: "grant-1", digest: "digest-1", ends: END, phase: "begun", inverse: { mark: "lamp 0" },
@@ -265,12 +265,27 @@ describe("reports", () => {
 });
 
 describe("what somebody uses", () => {
-    it.each([[false, "left", 1], [true, "undone", 0]] as const)("goes only if the person asks (%s)", async (asked, says, left) => {
+    it.each([
+        ["goes if the person asks", true, 0, "undone"],
+        ["goes if they have asked within ten minutes", true, WORD_HOLDS_MS - 1, "undone"],
+        ["stays if they have asked before that", true, WORD_HOLDS_MS, "left"],
+        ["stays if the clock was set back since, and nobody can tell", true, -1, "left"],
+        ["stays if nobody asks", false, 0, "left"],
+    ] as const)("%s", async (_, asked, ago, says) => {
         const room = new Room();
         await room.participant.do(doing());
         room.things.set("lamp 0", "in use");
-        await room.participant.undo(undoing([step()], { asked }));
-        expect([room.says().at(-1), room.things.size]).toEqual([says, left]);
+        room.wall = 5_000 + ago;
+        await room.participant.undo(undoing([step()], { asked, since: 5_000 }));
+        expect([room.says(), room.things.size]).toEqual([["made", says], says === "left" ? 1 : 0]);
+    });
+
+    it("is not what nobody uses, and that goes however old the word is", async () => {
+        const room = new Room();
+        await room.participant.do(doing());
+        room.wall = 9 * WORD_HOLDS_MS;
+        await room.participant.undo(undoing());
+        expect([room.says(), room.things.size]).toEqual([["made", "undone"], 0]);
     });
 
     it("stays left, and that is what it says", async () => {
@@ -298,6 +313,125 @@ describe("what somebody uses", () => {
     it("was a moment ago, or was not", () => {
         expect([sameMoment(5, 5), sameMoment(5, 10_004)]).toEqual([true, true]);
         expect([sameMoment(5, 10_005), sameMoment(5, 4), sameMoment(undefined, 5)]).toEqual([false, false, false]);
+    });
+
+    it("was asked for within ten minutes, or was not", () => {
+        expect([wordHolds(5, 5), wordHolds(5, 600_004)]).toEqual([true, true]);
+        expect([wordHolds(5, 600_005), wordHolds(5, 4)]).toEqual([false, false]);
+    });
+});
+
+/** Since its permission has ended, nobody has said that it is kept, for as long as anybody could still ask for it. */
+const LONG_AGO = END + LETS_GO;
+
+describe("what nobody can ask for any more", () => {
+    const chair = (ends = LONG_AGO + END) => doing([step("chair", { ends })], { at: 3 });
+
+    it("is let go, and said to be left", async () => {
+        const room = new Room();
+        await room.participant.do(doing());
+        await room.participant.heard([{ step: "lamp", said: 1 }]);
+        room.wall = LONG_AGO + 1;
+        await room.participant.do(chair());
+        // How to undo it is nobody's business any more.
+        expect(room.journal.get("lamp")).toMatchObject({ phase: "left", inverse: {}, word: null, heard: true });
+        room.says();
+        for (const id of ["undo-1", "undo-2"]) {
+            await room.participant.undo(undoing([step()], { id, at: 4 }));
+            await room.participant.heard([{ step: "lamp", said: room.sent.at(-1)?.number ?? 0 }]);
+        }
+        // That there was nothing would be a lie, and nobody has taken it away.
+        expect(room.sent.map(({ says, number, detail }) => [says, number, detail])).toEqual([
+            ["left", 2, "It was left as it is"], ["left", 3, "It was left as it is"],
+        ]);
+        expect([...room.things.keys()]).toEqual(["lamp 0", "chair 1"]);
+        // It is known for as long again, and then it is over.
+        room.wall += LETS_GO - 1;
+        await room.participant.connected("A");
+        expect(room.phase()).toBe("left");
+        room.wall += 1;
+        await room.participant.connected("A");
+        expect(room.phase()).toBeUndefined();
+    });
+
+    it.each([0, LONG_AGO])("is nothing yet, as long as somebody could ask (%i ms)", async (ago) => {
+        const room = new Room();
+        await room.participant.do(doing());
+        room.wall = ago;
+        await room.participant.do(chair(ago + END));
+        await room.participant.undo(undoing([step()], { at: 4 }));
+        expect([room.says(), [...room.things.keys()]]).toEqual([["made", "made", "undone"], ["chair 1"]]);
+    });
+
+    it("is let go only when something is done: after a greeting comes the undo that has waited", async () => {
+        const room = new Room();
+        await room.participant.do(doing());
+        room.wall = 2 * LONG_AGO;
+        await room.participant.connected("A");
+        await room.participant.heard([{ step: "lamp", said: 1 }]);
+        await room.participant.undo(undoing([step("something else")], { at: 4 }));
+        expect(room.phase()).toBe("done");
+        await room.participant.undo(undoing([step()], { at: 5 }));
+        expect([room.says().at(-1), room.things.size]).toEqual(["undone", 0]);
+    });
+
+    it("ends the story of an undo that never worked with another answer than the last obstacle", async () => {
+        const room = new Room();
+        await room.participant.do(doing());
+        room.fails.set("take back", new Error("locked"));
+        await room.participant.undo(undoing());
+        room.wall = LONG_AGO + 1;
+        await room.participant.do(chair());
+        await room.participant.undo(undoing());
+        expect(numbers(room.sent.filter((body) => body.step === "lamp"))).toEqual([["grant-1", 1, "made"], ["undo-1", 2, "stuck"], ["undo-1", 3, "left"]]);
+    });
+
+    it("may be something of which nobody could tell whether it was made", async () => {
+        const room = afterADeath({ made: true });
+        await room.participant.connected("A");
+        room.wall = LONG_AGO + 1;
+        await room.participant.do(chair());
+        expect(room.phase()).toBe("left");
+    });
+});
+
+describe("everything", () => {
+    it("can be forgotten, and nothing is done again", async () => {
+        const room = new Room();
+        await room.participant.do(doing([step("lamp"), step("chair")]));
+        await room.participant.undo(undoing([step("chair")]));
+        await room.participant.undo(undoing([step("table")]));
+        room.says();
+        await room.participant.forget();
+        expect([room.journal.all(), JSON.stringify(room.kept).includes("lamp")]).toEqual([[], false]);
+        // The network has every one of these commands once more, and the permissions are still good.
+        await room.participant.connected("A");
+        for (const name of ["lamp", "chair", "table"]) await room.participant.do(doing([step(name)]));
+        expect([room.says(), [...room.things.keys()]]).toEqual([[], ["lamp 0"]]);
+        await room.participant.do(doing([step("sofa")], { at: 3 }));
+        expect(room.says()).toEqual(["made"]);
+    });
+
+    it("is forgotten in turn", async () => {
+        const room = new Room();
+        let forgetting = Promise.resolve();
+        room.during.set("made", () => { forgetting = room.participant.forget(); });
+        await room.participant.do(doing());
+        await forgetting;
+        expect([room.says(), room.journal.all(), room.troubles]).toEqual([["made"], [], []]);
+    });
+
+    it("is still known if it cannot be forgotten, and whoever asked for it is told", async () => {
+        const room = new Room();
+        await room.participant.do(doing());
+        room.full = true;
+        await expect(room.participant.forget()).rejects.toThrow("disk full");
+        expect([room.phase(), room.troubles]).toEqual(["done", []]);
+        room.full = false;
+        await room.participant.forget();
+        room.visited = [];
+        await room.participant.forget();
+        expect([room.journal.all(), room.visited]).toEqual([[], []]);
     });
 });
 

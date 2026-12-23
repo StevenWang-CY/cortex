@@ -13,6 +13,8 @@ of it that survives, and its rules are the whole safety argument:
     journal keeps a ``VOID`` entry, and the late original is refused.
 *   No entry goes before its permission has ended. A command that comes twice
     is recognised until then, and answered as it was before.
+*   What stands has its entry for as long as anybody may want it back. After that
+    the entry still says for a while that it was left.
 *   An entry that goes leaves its **place**: when its coordinator gave the
     command, on a clock of that coordinator's own that only moves forward. All
     that was said up to there is over. No wall clock is asked, so one that was
@@ -319,6 +321,16 @@ class Journal:
         if entry is not None and entry.phase not in CLOSED:
             self._put(replace(entry, phase=Phase.LEFT, heard=True))
 
+    def let_go(self, step: str, until: int) -> None:
+        """Nobody has said that it is kept, and nobody asks for it any more. Forget how to
+        undo it. If somebody asks all the same, they hear until then that it was left: that
+        there was nothing would not be true."""
+
+        entry = self._expect(step, Phase.BEGUN, Phase.DONE)
+        self._put(replace(
+            entry, phase=Phase.LEFT, ends=until, inverse=_nothing(), word=None, heard=True,
+        ))
+
     # -- reporting ---------------------------------------------------------
 
     def say(self, step: str, word: Word) -> Entry:
@@ -358,6 +370,12 @@ class Journal:
         if gone:
             self._write(Change(self.epoch, self._kept.forgotten, drop=gone))
         return gone
+
+    def forget(self) -> None:
+        """Forget every step, whatever came of it. What was said about them so far is over."""
+
+        if steps := tuple(entry.step for entry in self):
+            self._write(Change(self.epoch, self._kept.forgotten, drop=steps))
 
     def turn(self, epoch: str) -> None:
         """This coordinator speaks from now on, and only its permissions count.

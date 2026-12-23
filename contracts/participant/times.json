@@ -1,0 +1,5 @@
+{
+ "format": "cortex/participant-times/1",
+ "word_holds_ms": 600000,
+ "let_go_after_ms": 2592000000
+}

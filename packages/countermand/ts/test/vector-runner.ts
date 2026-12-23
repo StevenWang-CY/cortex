@@ -114,6 +114,8 @@ export interface Stories {
     readonly everything: unknown;
     /** What a report says, and what of it stands in the receipt. */
     readonly texts: readonly { readonly said: string; readonly written: string }[];
+    /** What can be searched for, and what cannot. */
+    readonly searches: readonly { readonly words: string; readonly good: boolean }[];
     readonly stories: readonly Story[];
 }
 
@@ -187,7 +189,7 @@ function answer(receipts: readonly Receipt[], which: "latest" | "earlier" | "som
     const told = [...new Map(receipts.map((receipt) => [receipt.receipt_id, receipt])).values()];
     const latest = need(told.at(-1), "report to confirm");
     const receipt = which === "earlier" ? need(told.at(-2), "earlier report")
-        : which === "latest" ? latest : { ...latest, authorization_id: "grant-other", action_id: "other" };
+        : which === "latest" ? latest : { ...latest, receipt_id: "rcpt_other", authorization_id: "grant-other", action_id: "other" };
     return {
         type: "INTERVENTION_TRANSACTION_STATE",
         payload: {
@@ -195,7 +197,9 @@ function answer(receipts: readonly Receipt[], which: "latest" | "earlier" | "som
             authorization_id: receipt.authorization_id,
             manifest_sha256: receipt.manifest_sha256,
             state: receipt.status === "failed" ? "restore_failed" : receipt.phase === "apply" ? "applied" : "restored",
-            receipt_results: [{ action_id: receipt.action_id, status: receipt.status, detail: receipt.verification_detail }],
+            receipt_results: [{
+                receipt_id: receipt.receipt_id, action_id: receipt.action_id, status: receipt.status, detail: receipt.verification_detail,
+            }],
         },
     };
 }

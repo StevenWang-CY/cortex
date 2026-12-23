@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from countermand.coordinator import LET_GO_AFTER_MS
 from countermand.journal import Change, Inverse, Journal, Kept, Permission, Place
 from countermand.lab import Crash
 from countermand.participant import (
@@ -37,15 +38,18 @@ def step(name: str = "lamp", *, grant: str = "grant-1", ends: int = END) -> Step
     return Step(name, grant, "digest-1", ends, act=name)
 
 
-def do(*steps: Step, by: str = "A", at: int = 1) -> Do:
-    return Do(Place(by, at), 1, steps or (step(),))
+def do(
+    *steps: Step, by: str = "A", at: int = 1, let_go_after: int = LET_GO_AFTER_MS
+) -> Do:
+    return Do(Place(by, at), 1, let_go_after, steps or (step(),))
 
 
 def undo(
-    *steps: Permission, name: str = "undo-1", asked: bool = True, by: str = "A", at: int = 2
+    *steps: Permission, name: str = "undo-1", asked: bool = True, since: int = 0,
+    by: str = "A", at: int = 2,
 ) -> Undo:
     why = "asked" if asked else "tidying up"
-    return Undo(name, why, asked, Place(by, at), steps or (step(),))
+    return Undo(name, why, asked, since, Place(by, at), steps or (step(),))
 
 
 @dataclass

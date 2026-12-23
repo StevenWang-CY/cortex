@@ -143,11 +143,20 @@ question itself is settled. An undo uses what the participant wrote down itself,
 what a command claims. And an undo that nobody asked for takes nothing that a person is
 using.
 
+If a person did ask, it does. But commands can take long to arrive, and after ten minutes
+nobody knows what they would say now. So an undo says when it was asked for, and one that
+is older leaves alone what is in use. For that, both ends have to read the same wall clock.
+
 A command brings the name of its step, a permission that ends, a fingerprint of what may
 be done, and its **place**: when it was given, on a clock of the sender's process that
 never goes back. A participant forgets a step once its story and its permission are over.
 By their places it still tells what is new from what it has forgotten, whatever the wall
 clock says.
+
+The sender says when a change is kept for good. If it never does, the participant looks
+after the change for as long as the command to make it said, and then throws the way back
+away. It does not forget that the change was made: whoever asks for it after that hears
+that it was left as it is.
 
 The smallest whole participant is in [`tests/room.py`](tests/room.py), in TypeScript in
 [`ts/test/room.ts`](ts/test/room.ts). [Cortex](https://github.com/StevenWang-CY/cortex) has
@@ -215,6 +224,9 @@ not notice, they would prove nothing:
 | An error means that nobody knows | something that was said to have failed is there |
 | Whoever remembers nothing answers with the highest number | two answers under one number |
 | An undo that nobody asked for leaves alone what is in use | it goes under somebody's hands |
+| The word of a person holds for ten minutes, no longer | the same, long after they had asked for it |
+| Whoever has just asked is heeded | something that stays although they said that it should go |
+| What is not looked after any more is known to have been made | "there was nothing", about something that is there |
 | What is over is forgotten | a memory that grows for ever |
 
 **Every order.** [`specs/Undo.tla`](../../specs/Undo.tla) is a small model of the rules. A

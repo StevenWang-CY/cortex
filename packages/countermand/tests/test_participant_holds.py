@@ -3,8 +3,9 @@
 A desk has things put into the room and, sooner or later, wants them gone. What
 it asks arrives late, twice, out of order or never. The room's participant may
 die at any line, its disk may refuse a write, its hand may slip, and somebody
-may set its clock. A desk may be replaced by another one, which knows everything
-the last one knew, but whose own clock begins anew.
+may set its clock. Nobody may be there for a while, and what is old by then is let
+go of. A desk may be replaced by another one, which knows everything the last one
+knew, but whose own clock begins anew.
 
 A desk is as simple as a coordinator can be. Of all answers to one command it
 believes the one with the highest number, and it asks again until one of them
@@ -21,10 +22,11 @@ from unittest.mock import patch
 import pytest
 from room import END, Room, do, step
 
-from countermand import journal
+from countermand import journal, participant
 from countermand.journal import Change, Entry, Inverse, Journal, Kept, Phase, Place
 from countermand.lab import Broken, Crash, Findings, Flight, Move, Tape, Weather, World, explore
 from countermand.participant import (
+    WORD_HOLDS_MS,
     Gone,
     Left,
     Nothing,
@@ -44,14 +46,20 @@ MOST_STEPS = 4
 NOTHING_LEFT = ("Undone", "Gone", "Nothing")
 """What a desk may hear when nothing is there any more."""
 WEATHER = Weather(ordered=False, duplicate=0.2, lose=0.1, crash=0.03)
-LONG = 100_000
-"""By then every permission has ended, whatever somebody did to the clock."""
+BREAKS = 3
+"""So often nobody is there for ten minutes."""
+LETS_GO = WORD_HOLDS_MS * BREAKS // 2
+"""After two breaks nobody looks after a change any more. That it was left is known until
+after the third, and no desk asks later than that."""
+LONG = 4 * LETS_GO
+"""By then everything is over, whatever somebody did to the clock."""
 
 ONCE = "made at most once"
 GONE = "undone means gone"
 NO = "a no is for good"
 SAME = "one number, one content"
 THEIRS = "nobody loses what they use"
+HEEDED = "whoever has just asked is heeded"
 ENDS = "every story ends"
 FORGOTTEN = "nothing is remembered for ever"
 NEW = "what is new is not shut out"
@@ -66,9 +74,12 @@ class StormyRoom(Room):
     refuses: float = 0.0
     """How often the disk does not take a write."""
     asked: bool = False
-    """Whether the person wants it back, read off the command at hand."""
+    """Whether the person has just asked for it back, read off the command at hand."""
     taken: list[str] = field(default_factory=list)
-    """What went while somebody was using it, and nobody had asked for that."""
+    """What went while somebody was using it, and nobody had just asked for that."""
+    kept_back: list[str] = field(default_factory=list)
+    """What stayed for no other reason than that somebody was using it, although they had
+    just asked for it."""
 
     def _at(self, where: str) -> None:
         if self.world is not None and not self.world.calm:
@@ -86,6 +97,8 @@ class StormyRoom(Room):
         outcome = super().undo(inverse, asked)
         if in_use and isinstance(outcome, Undone) and not self.asked:
             self.taken.append(inverse["mark"])
+        if in_use and isinstance(outcome, Left) and self.asked:
+            self.kept_back.append(inverse["mark"])
         return outcome
 
     def send(self, body: dict[str, Any]) -> None:
@@ -109,6 +122,7 @@ class Errands:
         self.somebody_sets_the_clock = tape.chance(0.6)
         self.desks_change = tape.chance(0.6)
         self.old_greetings = tape.chance(0.4)
+        self.breaks = BREAKS if tape.chance(0.6) else 0
         self.room = StormyRoom(
             slips=0.1 if tape.chance(0.4) else 0.0, refuses=0.05 if tape.chance(0.4) else 0.0
         )
@@ -132,6 +146,8 @@ class Errands:
     def moves(self) -> Sequence[Move]:
         moves = [Move(flight.label, self._deliver(flight), 5) for flight in self.world.arrivals()]
         moves.append(Move("time passes", self._wait, 2))
+        if self.breaks:
+            moves.append(Move("a break", self._break))
         moves.append(Move("the desk says hello", lambda: self._greet(self.desk), 2))
         if len(self.granted) < MOST_STEPS:
             moves.append(Move("the desk wants something", self._ask, 3))
@@ -150,9 +166,15 @@ class Errands:
         return moves
 
     def _wait(self) -> None:
-        passed = self.world.tape.pick([10, 300, END])
-        self.world.pass_time(passed)
-        self.room.wall += passed
+        self._pass(self.world.tape.pick([10, 300, END]))
+
+    def _break(self) -> None:
+        self.breaks -= 1
+        self._pass(WORD_HOLDS_MS)
+
+    def _pass(self, milliseconds: int) -> None:
+        self.world.pass_time(milliseconds)
+        self.room.wall += milliseconds
 
     def _set_the_clock(self) -> None:
         by = self.world.tape.pick([-10, 10, -END, END, -5 * END, 5 * END])
@@ -182,7 +204,7 @@ class Errands:
             for n in range(self.world.tape.pick([1, 2]))
         ]
         self.granted.update({one.step: (one, self.desk) for one in steps})
-        command = do(*steps, by=self.desk, at=self._next_moment())
+        command = do(*steps, by=self.desk, at=self._next_moment(), let_go_after=LETS_GO)
         self.world.send("desk", "room", (self.desk, "do", command), "make it")
 
     def _ask_back(self, name: str | None = None) -> None:
@@ -198,7 +220,9 @@ class Errands:
             self.asked_back += 1
             asked = self.world.calm or self.world.tape.chance(0.5)
             place = Place(self.desk, self._next_moment())
-            known = Undo(f"undo-{self.asked_back}", "", asked, place, (permission,))
+            known = Undo(
+                f"undo-{self.asked_back}", "", asked, self.room.wall, place, (permission,)
+            )
             self.undos[name] = known
         if known is not None:
             self.world.send("desk", "room", (self.desk, "undo", known), f"undo {name}")
@@ -230,7 +254,8 @@ class Errands:
                 return
             self._introduce(desk, kind, command)
             if kind == "undo":
-                self.room.asked = command.asked
+                ago = self.room.wall - command.since
+                self.room.asked = command.asked and 0 <= ago < WORD_HOLDS_MS
             self._in_the_room(lambda: getattr(self.room.participant, kind)(command))
 
         return act
@@ -274,6 +299,8 @@ class Errands:
                 raise Broken(NO, f"{name} was made, although it was said that it would not be")
         if self.room.taken:
             raise Broken(THEIRS, f"{self.room.taken} went while in use")
+        if self.room.kept_back:
+            raise Broken(HEEDED, f"{self.room.kept_back} stayed, although somebody asked")
         there = {mark.split(" ")[0] for mark in self.room.things}
         if lies := there & self._said_to_be_gone() - self.theirs:
             raise Broken(GONE, f"{sorted(lies)} still there")
@@ -379,6 +406,23 @@ def _whoever_asks_the_person_wanted_it() -> Any:
     return patch.object(Participant, "_reverse", lambda self, entry, asked: real(self, entry, True))
 
 
+def _a_word_holds_for_ever() -> Any:
+    return patch.object(participant, "word_holds", lambda since, now: True)
+
+
+def _a_word_is_worth_nothing() -> Any:
+    return patch.object(participant, "word_holds", lambda since, now: False)
+
+
+def _what_is_let_go_of_is_forgotten() -> Any:
+    """It is over, so nothing has to be known of it."""
+
+    def let_go(self: Journal, step: str, until: int) -> None:
+        self._write(Change(self.epoch, 0, drop=(step,)))
+
+    return patch.object(Journal, "let_go", let_go)
+
+
 MISTAKES: dict[Callable[[], Any], set[str]] = {
     _an_early_undo_is_not_written_down: {GONE},
     _what_is_forgotten_leaves_no_trace: {GONE, ONCE, NO},
@@ -387,6 +431,9 @@ MISTAKES: dict[Callable[[], Any], set[str]] = {
     _an_error_means_that_nothing_happened: {ENDS, GONE, NO},
     _nothing_is_tidied_up: {FORGOTTEN},
     _whoever_asks_the_person_wanted_it: {THEIRS},
+    _a_word_holds_for_ever: {THEIRS},
+    _a_word_is_worth_nothing: {HEEDED},
+    _what_is_let_go_of_is_forgotten: {GONE},
 }
 
 
@@ -398,4 +445,6 @@ def test_the_laboratory_finds_each_rule_when_it_is_missing(plant: Callable[[], A
 
 
 def test_every_promise_can_be_broken() -> None:
-    assert set().union(*MISTAKES.values()) == {ONCE, GONE, NO, SAME, THEIRS, ENDS, FORGOTTEN, NEW}
+    assert set().union(*MISTAKES.values()) == {
+        ONCE, GONE, NO, SAME, THEIRS, HEEDED, ENDS, FORGOTTEN, NEW,
+    }

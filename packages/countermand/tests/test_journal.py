@@ -171,6 +171,46 @@ def test_what_is_closed_has_nothing_to_let_go() -> None:
     journal.release("s")
     journal.release("something else")
     assert [entry.phase for entry in journal.unheard()] == [Phase.UNDONE]
+    with pytest.raises(JournalError, match="'s' is undone, expected begun or done"):
+        journal.let_go("s", 9_999)
+
+
+@pytest.mark.parametrize("open_step", [begun, done])
+def test_what_nobody_asks_for_any_more_is_left_and_known_for_a_while(
+    open_step: Callable[[Disk], Journal],
+) -> None:
+    disk = Disk()
+    journal = open_step(disk)
+    said = 0 if open_step is begun else MADE.number
+    journal.let_go("s", 5_000)
+    for opened in (journal, disk.open()):
+        entry = opened.recall(ASKED, WANTED_BACK)
+        assert isinstance(entry, Entry) and entry.phase is Phase.LEFT
+        # Nothing is left of how to undo it, and nothing has to be said about it.
+        assert (dict(entry.inverse), entry.word, entry.said) == ({}, None, said)
+        assert opened.unheard() == () and opened.sweep(4_999) == ()
+    # The next answer goes on counting.
+    journal.say("s", Word("undo-1", said + 1, "left", {}))
+    journal.hear("s", said + 1)
+    assert journal.sweep(5_000) == ("s",)
+
+
+@pytest.mark.parametrize("phase", [None, *Phase])
+def test_everything_can_be_forgotten_and_is_over_then(phase: Phase | None) -> None:
+    disk = Disk()
+    journal = (
+        disk.open() if phase is None
+        else begun(disk) if phase is Phase.BEGUN
+        else done(disk) if phase is Phase.DONE
+        else closed(phase, disk)
+    )
+    before = len(disk.changes)
+    journal.forget()
+    assert list(journal) == [] and len(disk.changes) - before == (phase is not None)
+    for opened in (journal, disk.open()):
+        # Whoever knows of nothing yet may still be told of it for the first time.
+        assert (opened.admit(ASKED, GRANTED, now=0) is None) == (phase is not None)
+        assert isinstance(opened.admit(ASKED, Place("A", 10), now=0), Go)
 
 
 def test_steps_proceed_in_order() -> None:

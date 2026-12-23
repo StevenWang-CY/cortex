@@ -177,6 +177,37 @@ describe("a journal", () => {
         await journal.release("s");
         await journal.release("something else");
         expect(journal.unheard().map((entry) => entry.phase)).toEqual(["undone"]);
+        await expect(journal.letGo("s", 9_999)).rejects.toThrow("step s is undone, expected begun or done");
+    });
+
+    it.each([["begun", begun, 0], ["done", done, 1]] as const)("says for a while that a %s step was left, once nobody asks for it any more", async (_, open, said) => {
+        const disk = new Disk();
+        const journal = await open(disk);
+        await journal.letGo("s", 5_000);
+        for (const opened of [journal, disk.open()]) {
+            // Nothing is left of how to undo it, and nothing has to be said about it.
+            expect(opened.recall(ASKED, WANTED_BACK)).toMatchObject({ phase: "left", inverse: {}, word: null, said });
+            expect([opened.unheard(), await opened.sweep(4_999)]).toEqual([[], []]);
+        }
+        // The next answer goes on counting.
+        await journal.say("s", { to: "undo-1", number: said + 1, says: "left", body: {} });
+        await journal.hear("s", said + 1);
+        expect(await journal.sweep(5_000)).toEqual(["s"]);
+    });
+
+    it.each([null, "begun", "done", ...CLOSED] as const)("can forget everything, and that is over then (%s)", async (phase) => {
+        const disk = new Disk();
+        const journal = phase === null ? disk.open()
+            : phase === "begun" ? await begun(disk)
+            : phase === "done" ? await done(disk) : await closed(phase, disk);
+        const before = disk.changes.length;
+        await journal.forget();
+        expect([journal.all(), disk.changes.length - before]).toEqual([[], phase === null ? 0 : 1]);
+        for (const opened of [journal, disk.open()]) {
+            // Whoever knows of nothing yet may still be told of it for the first time.
+            expect(opened.admit(ASKED, GRANTED, 0) === null).toBe(phase !== null);
+            expect(isGo(opened.admit(ASKED, { epoch: "A", at: 10 }, 0))).toBe(true);
+        }
     });
 });
 

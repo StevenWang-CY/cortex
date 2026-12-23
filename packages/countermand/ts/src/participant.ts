@@ -44,6 +44,21 @@ export function sameMoment(since: unknown, now: number): boolean {
     return typeof since === "number" && now >= since && now - since < SAME_MOMENT_MS;
 }
 
+/**
+ * So long the word of a person holds. What they ask back goes although it is in use.
+ * But an undo may have to wait, for a process that is not running, and whoever comes
+ * back to a thing hours later uses it for a reason.
+ */
+export const WORD_HOLDS_MS = 600_000;
+
+/**
+ * Whether what a person asked for at `since` still counts as their word. If the clock
+ * was set back in between, nobody can tell, and it does not.
+ */
+export function wordHolds(since: number, now: number): boolean {
+    return now >= since && now - since < WORD_HOLDS_MS;
+}
+
 // -- commands ----------------------------------------------------------------------
 
 /** One step to be made. */
@@ -55,6 +70,11 @@ export interface Do<Act> {
     readonly place: Place;
     /** The consent it was granted under. The number grows when consent changes. */
     readonly revision: number;
+    /**
+     * So many milliseconds after a permission has ended, whoever sends this does not ask
+     * for its change any more. The participant lets go of what is older.
+     */
+    readonly letGoAfter: number;
     readonly steps: readonly Step<Act>[];
 }
 
@@ -64,6 +84,11 @@ export interface Undo {
     readonly why: string;
     /** The person asked for this. If nobody did, what they use now stays. */
     readonly asked: boolean;
+    /**
+     * When it was asked for, by the clock on the wall. The word of a person holds for ten
+     * minutes. After that it is an undo like any other.
+     */
+    readonly since: number;
     /** Who wants them back, and since when. That is later than they were granted. */
     readonly place: Place;
     readonly steps: readonly Permission[];
@@ -128,7 +153,7 @@ export interface Effects<Act> {
     find(inverse: Inverse): Promise<Standing | Absent | Unsure>;
     /**
      * Take it back, unless somebody else has changed it since. If nobody `asked`
-     * for it, being in use is reason enough to leave it.
+     * for it, or that is too long ago, being in use is reason enough to leave it.
      *
      * Looking and taking have to be one act where the other side allows it. A change
      * that falls between the two is lost otherwise.
@@ -210,6 +235,7 @@ export class Participant<Act> {
         return this.inTurn(async () => {
             await this.listen();
             for (const step of command.steps) this.repeat(await this.doStep(command, step));
+            await this.letGo(command.letGoAfter);
             await this.tidy(command.steps);
         });
     }
@@ -235,6 +261,16 @@ export class Participant<Act> {
             for (const step of steps) await this.journal.release(step);
             await this.tidy();
         });
+    }
+
+    /**
+     * Remember nothing of any step. Whatever stands stays, and what was asked for until
+     * now is not done if it comes once more. It throws if that could not be written down.
+     */
+    forget(): Promise<void> {
+        const mine = this.queue.then(() => this.journal.forget());
+        this.queue = mine.catch(() => undefined);
+        return mine;
     }
 
     // -- doing ---------------------------------------------------------------------
@@ -343,7 +379,7 @@ export class Participant<Act> {
             }
             return number >= LAST_NUMBER ? entry : this.journal.say(step.step, await report(closed(entry)));
         }
-        const outcome = await this.reverse(entry, command.asked);
+        const outcome = await this.reverse(entry, command.asked && wordHolds(command.since, since.wall));
         const news = await report(outcome);
         if (outcome.kind === "stuck") {
             // The same obstacle again is no news, and one number has to be left for
@@ -405,6 +441,20 @@ export class Participant<Act> {
             this.host.send(entry.word.body);
         } catch (error) {
             this.host.trouble(error);
+        }
+    }
+
+    /**
+     * Stop looking after changes that nobody asks for any more.
+     *
+     * The coordinator says when a change is kept, but a journal must not grow for ever if
+     * it does not. Only doing makes it grow. Once the coordinator is back would be too
+     * early, because the undo that has waited for this participant comes next.
+     */
+    private async letGo(after: number): Promise<void> {
+        const now = this.host.clock().wall;
+        for (const { step, phase, ends } of this.journal.all()) {
+            if (!CLOSED.has(phase) && now - ends > after) await this.journal.letGo(step, now + after);
         }
     }
 

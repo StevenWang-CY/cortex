@@ -4,7 +4,7 @@ import {
     type Do, type Effects, type Host, type Moment, Participant, type Refused, type Report, sameMoment, type Undo,
 } from "@countermand/participant";
 import type { ManifestAction } from "@shared/generated/cortex_schemas";
-import { LONGEST_PERMISSION_MS, type Self } from "@shared/wire/manifest";
+import { LONGEST_PERMISSION_MS, type Self, suggestionOf } from "@shared/wire/manifest";
 import { batchOf, confirmed, readDo, readUndo, released, wordReceipt } from "@shared/wire/receipts";
 import type { Death, Deed, Frame, Point, Receipt, Stories, Subject } from "./vector-runner";
 
@@ -65,6 +65,8 @@ export class Stage implements Subject {
         } else if (type === "INTERVENTION_RESTORE") {
             const command = attempt(() => readUndo(payload, this.self));
             if (command) await this.survive(participant.undo(command));
+        } else if (type === "FORGET_EVERYTHING") {
+            await this.survive(participant.forget());
         } else {
             await this.survive(participant.heard(confirmed(payload, memory.all())));
             await this.survive(participant.release(released(payload, memory.all())));
@@ -120,10 +122,13 @@ export class Stage implements Subject {
     // -- what a participant needs --------------------------------------------------
 
     private effects(): Effects<ManifestAction> {
-        const inFront = this.stories.surface === "editor";
+        // An editor has one file in sight, and whoever stays there uses it. A page opens behind what
+        // somebody is doing, and they use it once they have looked at it.
+        const isInUse = (thing: Thing): boolean => (this.stories.surface === "browser" ? thing.read
+            : thing === this.screen.at(-1) && (thing.read || !sameMoment(thing.shownAt, this.wall)));
         const thingOf = (inverse: Inverse): Thing | undefined => this.screen.find((thing) => thing.mark === inverse.mark);
         return {
-            prepare: async (act) => ({ kind: "ready", inverse: { mark: `${act.action_id} ${this.marks}` } }),
+            prepare: async (act) => ({ kind: "ready", inverse: { mark: `${suggestionOf(act).action_id} ${this.marks}` } }),
             make: async (_act, inverse, amend) => {
                 this.marks += 1;
                 this.screen.push({ mark: String(inverse.mark), shownAt: this.wall, read: false, changed: false });
@@ -135,8 +140,7 @@ export class Stage implements Subject {
             undo: async (inverse, asked) => {
                 const thing = thingOf(inverse);
                 if (!thing) return { kind: "gone", detail: "It was closed already", seen: null };
-                const inUse = thing.read || (inFront && !sameMoment(thing.shownAt, this.wall));
-                if (thing.changed || (inUse && !asked)) return { kind: "left", detail: "It is in use", seen: null };
+                if (thing.changed || (isInUse(thing) && !asked)) return { kind: "left", detail: "It is in use", seen: null };
                 if (this.failures > 0) {
                     this.failures -= 1;
                     return { kind: "stuck", code: "busy", detail: "It did not close" };

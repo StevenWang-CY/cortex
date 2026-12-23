@@ -8,12 +8,15 @@ export function step(name = "lamp", { grant = "grant-1", ends = END } = {}): Ste
     return { step: name, grant, digest: "digest-1", ends, act: name };
 }
 
+/** Nobody asks for a change any more this long after its permission has ended. */
+export const LETS_GO = 1_000_000;
+
 export function doing(steps: Step<string>[] = [step()], { by = "A", at = 1 } = {}): Do<string> {
-    return { place: { epoch: by, at }, revision: 1, steps };
+    return { place: { epoch: by, at }, revision: 1, letGoAfter: LETS_GO, steps };
 }
 
-export function undoing(steps: Permission[] = [step()], { id = "undo-1", asked = true, by = "A", at = 2 } = {}): Undo {
-    return { id, why: asked ? "asked" : "tidying up", asked, place: { epoch: by, at }, steps };
+export function undoing(steps: Permission[] = [step()], { id = "undo-1", asked = true, since = 0, by = "A", at = 2 } = {}): Undo {
+    return { id, why: asked ? "asked" : "tidying up", asked, since, place: { epoch: by, at }, steps };
 }
 
 export interface Said {

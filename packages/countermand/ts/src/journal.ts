@@ -13,6 +13,8 @@
  *     journal keeps a `void` entry, and the late original is refused.
  *   - No entry goes before its permission has ended. A command that comes twice
  *     is recognised until then, and answered as it was before.
+ *   - What stands has its entry for as long as anybody may want it back. After that
+ *     the entry still says for a while that it was left.
  *   - An entry that goes leaves its place: when its coordinator gave the command,
  *     on a clock of that coordinator's own that only moves forward. All that was
  *     said up to there is over. No wall clock is asked, so one that was wrong, or
@@ -284,6 +286,15 @@ export class Journal {
         if (entry && !CLOSED.has(entry.phase)) await this.put({ ...entry, phase: "left", heard: true });
     }
 
+    /**
+     * Nobody has said that it is kept, and nobody asks for it any more. Forget how to
+     * undo it. If somebody asks all the same, they hear until then that it was left: that
+     * there was nothing would not be true.
+     */
+    async letGo(step: string, until: number): Promise<void> {
+        await this.put({ ...this.expect(step, "begun", "done"), phase: "left", ends: until, inverse: {}, word: null, heard: true });
+    }
+
     // -- reporting -------------------------------------------------------------
 
     /** Replace the latest report. Where the step stands does not change. */
@@ -318,6 +329,12 @@ export class Journal {
             .map((entry) => entry.step);
         if (gone.length > 0) await this.write({ epoch: this.epoch, forgotten: this.kept.forgotten, put: null, drop: gone });
         return gone;
+    }
+
+    /** Forget every step, whatever came of it. What was said about them so far is over. */
+    async forget(): Promise<void> {
+        const steps = this.all().map(({ step }) => step);
+        if (steps.length > 0) await this.write({ epoch: this.epoch, forgotten: this.kept.forgotten, put: null, drop: steps });
     }
 
     /**

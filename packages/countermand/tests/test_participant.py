@@ -13,10 +13,12 @@ from typing import Any
 import pytest
 from room import END, Room, do, step, undo
 
+from countermand.coordinator import LET_GO_AFTER_MS
 from countermand.journal import Entry, Kept, Phase, Place
 from countermand.lab import Crash
 from countermand.participant import (
     LAST_NUMBER,
+    WORD_HOLDS_MS,
     Already,
     Made,
     Ready,
@@ -25,6 +27,7 @@ from countermand.participant import (
     Stuck,
     Unmade,
     same_moment,
+    word_holds,
 )
 
 LIMITS = json.loads(Path(__file__).with_name("limits.json").read_text(encoding="utf-8"))["cases"]
@@ -321,14 +324,34 @@ def test_a_step_belongs_to_one_permission_and_nothing_is_said_about_another() ->
 # -- whose is it now? ----------------------------------------------------------
 
 
-def test_what_somebody_uses_goes_only_if_the_person_asks() -> None:
-    for asked, left in ((False, 1), (True, 0)):
-        room = Room()
-        room.participant.do(do())
-        room.things[next(iter(room.things))] = "in use"
-        room.participant.undo(undo(asked=asked))
-        assert len(room.things) == left
-        assert room.says()[-1] == ("Left" if left else "Undone")
+@pytest.mark.parametrize(
+    ("asked", "ago", "says"),
+    [
+        (True, 0, "Undone"),
+        (True, WORD_HOLDS_MS - 1, "Undone"),
+        (True, WORD_HOLDS_MS, "Left"),
+        # The clock was set back since, and nobody can tell how long ago it was.
+        (True, -1, "Left"),
+        (False, 0, "Left"),
+    ],
+)
+def test_what_somebody_uses_goes_only_if_the_person_has_just_asked(
+    asked: bool, ago: int, says: str
+) -> None:
+    room = Room()
+    room.participant.do(do())
+    room.things["lamp 0"] = "in use"
+    room.wall = 5_000 + ago
+    room.participant.undo(undo(asked=asked, since=5_000))
+    assert room.says() == ["Made", says] and len(room.things) == (says == "Left")
+
+
+def test_what_nobody_uses_goes_however_old_the_word_is() -> None:
+    room = Room()
+    room.participant.do(do())
+    room.wall = 9 * WORD_HOLDS_MS
+    room.participant.undo(undo())
+    assert room.says() == ["Made", "Undone"] and not room.things
 
 
 def test_what_was_left_stays_left_and_that_is_what_it_says() -> None:
@@ -355,6 +378,11 @@ def test_what_is_kept_for_good_can_no_longer_be_undone() -> None:
 def test_a_moment_is_short_and_does_not_reach_back() -> None:
     assert same_moment(5, 5) and same_moment(5, 10_004)
     assert not same_moment(5, 10_005) and not same_moment(5, 4)
+
+
+def test_a_word_holds_for_ten_minutes_and_does_not_reach_back() -> None:
+    assert word_holds(5, 5) and word_holds(5, 600_004)
+    assert not word_holds(5, 600_005) and not word_holds(5, 4)
 
 
 # -- forgetting ----------------------------------------------------------------
@@ -444,6 +472,126 @@ def test_an_old_greeting_brings_nothing_back() -> None:
     room.says()
     room.participant.do(do())
     assert room.says() == [] and room.made == 1
+
+
+# -- letting go ------------------------------------------------------------------
+
+LONG_AGO = END + LET_GO_AFTER_MS
+"""Since its permission has ended, nobody has said that it is kept, for as long as anybody
+could still ask for it."""
+
+
+def test_what_nobody_can_ask_for_any_more_is_let_go_and_said_to_be_left() -> None:
+    room = Room()
+    room.participant.do(do())
+    room.participant.heard([("lamp", 1)])
+    room.wall = LONG_AGO + 1
+    room.participant.do(do(step("chair", ends=LONG_AGO + END), at=3))
+    entry = room.journal.get("lamp")
+    # How to undo it is nobody's business any more.
+    assert entry is not None and (entry.phase, dict(entry.inverse), entry.word) == ("left", {}, None)
+    room.says()
+    for name in ("undo-1", "undo-2"):
+        room.participant.undo(undo(name=name, at=4))
+        room.participant.heard([("lamp", room.sent[-1]["number"])])
+    # That there was nothing would be a lie, and nobody has taken it away.
+    assert [(b["says"], b["number"], b["detail"]) for b in room.sent] == [
+        ("Left", 2, "It was left as it is"), ("Left", 3, "It was left as it is"),
+    ]
+    assert sorted(room.things) == ["chair 1", "lamp 0"]
+    # It is known for as long again, and then it is over.
+    room.wall += LET_GO_AFTER_MS - 1
+    room.participant.connected("A")
+    assert room.phase() == "left"
+    room.wall += 1
+    room.participant.connected("A")
+    assert room.phase() is None
+
+
+@pytest.mark.parametrize("ago", [0, LONG_AGO])
+def test_nothing_is_let_go_as_long_as_somebody_could_ask(ago: int) -> None:
+    room = Room()
+    room.participant.do(do())
+    room.wall = ago
+    room.participant.do(do(step("chair", ends=ago + END), at=3))
+    room.participant.undo(undo(at=4))
+    assert room.says() == ["Made", "Made", "Undone"] and list(room.things) == ["chair 1"]
+
+
+def test_only_doing_something_lets_go_of_what_is_old() -> None:
+    """Whoever was away for long is greeted first. The undo that has waited comes next."""
+
+    room = Room()
+    room.participant.do(do())
+    room.wall = 2 * LONG_AGO
+    room.participant.connected("A")
+    room.participant.heard([("lamp", 1)])
+    room.participant.undo(undo(step("something else"), at=4))
+    assert room.phase() == "done"
+    room.participant.undo(undo(at=5))
+    assert room.says()[-1] == "Undone" and not room.things
+
+
+def test_letting_go_ends_the_story_of_an_undo_that_never_worked() -> None:
+    """The same undo gets another answer then, and not the last obstacle for ever."""
+
+    room = Room()
+    room.participant.do(do())
+    room.fails["take back"] = PermissionError("locked")
+    room.participant.undo(undo())
+    room.wall = LONG_AGO + 1
+    room.participant.do(do(step("chair", ends=LONG_AGO + END), at=3))
+    room.participant.undo(undo())
+    assert [(b["to"], b["says"], b["number"]) for b in room.sent if b["step"] == "lamp"] == [
+        ("grant-1", "Made", 1), ("undo-1", "Stuck", 2), ("undo-1", "Left", 3),
+    ]
+
+
+def test_what_nobody_can_tell_is_let_go_as_well() -> None:
+    room = after_a_death(made=True)
+    room.participant.connected("A")
+    room.wall = LONG_AGO + 1
+    room.participant.do(do(step("chair", ends=LONG_AGO + END), at=3))
+    assert room.phase() == "left"
+
+
+# -- forgetting everything -------------------------------------------------------
+
+
+def test_everything_can_be_forgotten_and_nothing_is_done_again() -> None:
+    room = Room()
+    room.participant.do(do(step("lamp"), step("chair")))
+    room.participant.undo(undo(step("chair")))
+    room.participant.undo(undo(step("table")))
+    room.says()
+    room.participant.forget()
+    assert len(room.journal) == 0 and "lamp" not in repr(room.kept)
+    # The network has every one of these commands once more, and the permissions are still good.
+    room.participant.connected("A")
+    for name in ("lamp", "chair", "table"):
+        room.participant.do(do(step(name)))
+    assert room.says() == [] and list(room.things) == ["lamp 0"]
+    room.participant.do(do(step("sofa"), at=3))
+    assert room.says() == ["Made"]
+
+
+def test_forgetting_waits_its_turn() -> None:
+    room = Room()
+    room.during["made"] = lambda: room.participant.forget()
+    room.participant.do(do())
+    assert room.says() == ["Made"] and len(room.journal) == 0 and room.troubles == []
+
+
+def test_what_cannot_be_forgotten_is_still_known() -> None:
+    room = Room()
+    room.participant.do(do())
+    room.full = True
+    room.participant.forget()
+    assert room.phase() == "done" and room.troubles == ["disk full"]
+    room.full = False
+    room.participant.forget()
+    room.participant.forget()
+    assert len(room.journal) == 0 and room.visited[-2:] == ["write", "written"]
 
 
 # -- reasons not to ------------------------------------------------------------

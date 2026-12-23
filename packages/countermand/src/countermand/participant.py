@@ -58,6 +58,19 @@ def same_moment(since: int, now: int) -> bool:
     return 0 <= now - since < SAME_MOMENT_MS
 
 
+WORD_HOLDS_MS = 600_000
+"""So long the word of a person holds. What they ask back goes although it is in use. But an
+undo may have to wait, for a process that is not running, and whoever comes back to a thing
+hours later uses it for a reason."""
+
+
+def word_holds(since: int, now: int) -> bool:
+    """Whether what a person asked for at ``since`` still counts as their word. If the clock
+    was set back in between, nobody can tell, and it does not."""
+
+    return 0 <= now - since < WORD_HOLDS_MS
+
+
 # -- commands -----------------------------------------------------------------
 
 
@@ -76,6 +89,9 @@ class Do:
     """Who grants it, and when. What was granted later stands later."""
     revision: int
     """The consent it was granted under. The number grows when consent changes."""
+    let_go_after: int
+    """So many milliseconds after a permission has ended, whoever sends this does not ask for
+    its change any more. The participant lets go of what is older."""
     steps: tuple[Step, ...]
 
 
@@ -87,6 +103,9 @@ class Undo:
     why: str
     asked: bool
     """The person asked for this. If nobody did, what they use now stays."""
+    since: int
+    """When it was asked for, by the clock on the wall. The word of a person holds for ten
+    minutes. After that it is an undo like any other."""
     place: Place
     """Who wants them back, and since when. That is later than they were granted."""
     steps: tuple[Permission, ...]
@@ -213,7 +232,8 @@ class Effects(Protocol):
     def undo(self, inverse: Inverse, asked: bool) -> Undone | Gone | Left | Stuck:
         """Take it back, unless somebody else has changed it since.
 
-        If nobody ``asked`` for it, being in use is reason enough to leave it.
+        If nobody ``asked`` for it, or that is too long ago, being in use is reason enough to
+        leave it.
 
         Looking and taking have to be one act where the other side allows it. A
         change that falls between the two is lost otherwise.
@@ -300,6 +320,7 @@ class Participant:
             self._listen()
             for step in command.steps:
                 self._repeat(self._do(command, step))
+            self._let_go(command.let_go_after)
             self._tidy(command.steps)
 
         self._in_turn(work)
@@ -332,6 +353,12 @@ class Participant:
             self._tidy()
 
         self._in_turn(work)
+
+    def forget(self) -> None:
+        """Remember nothing of any step. Whatever stands stays, and what was asked for until
+        now is not done if it comes once more."""
+
+        self._in_turn(self._journal.forget)
 
     # -- doing -------------------------------------------------------------
 
@@ -451,7 +478,7 @@ class Participant:
             if number >= LAST_NUMBER:
                 return entry
             return self._journal.say(step.step, report(_closed(entry)))
-        outcome = self._reverse(entry, command.asked)
+        outcome = self._reverse(entry, command.asked and word_holds(command.since, since.wall))
         word = report(outcome)
         if isinstance(outcome, Stuck):
             # The same obstacle again is no news, and one number has to be left
@@ -522,6 +549,19 @@ class Participant:
                 self._host.send(entry.word.body)
             except Exception as error:
                 self._host.trouble(error)
+
+    def _let_go(self, after: int) -> None:
+        """Stop looking after changes that nobody asks for any more.
+
+        The coordinator says when a change is kept, but a journal must not grow for ever if
+        it does not. Only doing makes it grow. Once the coordinator is back would be too
+        early, because the undo that has waited for this participant comes next.
+        """
+
+        now = self._host.clock().wall
+        for entry in self._journal:
+            if entry.phase not in CLOSED and now - entry.ends > after:
+                self._journal.let_go(entry.step, now + after)
 
     def _tidy(self, just_named: Iterable[Permission] = ()) -> None:
         """Forget what is over, but not what was said a moment ago."""

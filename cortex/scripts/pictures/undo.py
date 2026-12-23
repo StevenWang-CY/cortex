@@ -10,7 +10,8 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from countermand.journal import Change, Journal, Kept
+from countermand.coordinator import LET_GO_AFTER_MS
+from countermand.journal import Change, Journal, Kept, Place
 from countermand.participant import (
     Absent,
     Do,
@@ -120,8 +121,8 @@ def overtaken(mistake: bool) -> Picture:
         far.connected("agent")
     page = picture.strokes["browser"] = Stretches()
     letters: list[tuple[float, float, Callable[[], None]]] = [
-        (18, 62, lambda: far.do(Do("agent", 1, (STEP,)))),
-        (34, 37, lambda: far.undo(Undo("undo", "asked", True, (STEP,)))),
+        (18, 62, lambda: far.do(Do(Place("agent", 18), 1, LET_GO_AFTER_MS, (STEP,)))),
+        (34, 37, lambda: far.undo(Undo("undo", "asked", True, 34, Place("agent", 34), (STEP,)))),
     ]
     for sent, arrives, read in sorted(letters, key=lambda letter: letter[1]):
         page.look(arrives, browser.open)
