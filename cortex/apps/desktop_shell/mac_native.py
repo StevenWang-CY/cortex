@@ -1,36 +1,13 @@
-"""macOS AppKit bridge — keeps the desktop shell visually native.
+"""Where Qt and AppKit meet: window chrome, appearance, menu bar item, screen capture.
 
-This module is the single point where Qt widgets cross over into AppKit so
-windows pick up a safe system background tint, a unified title bar, a pinned
-appearance that matches the stylesheet they were designed for, the system
-menu bar, and SF system fonts. It deliberately leaves Qt's content view in
-place: replacing it with an ``NSVisualEffectView`` caused packaged windows to
-disappear during launch. Every entry point is guarded so non-mac harnesses +
-headless tests stub cleanly — see :func:`is_macos`.
+Everything here does nothing, and says so with ``False`` or ``None``, when AppKit
+is missing or Qt does not draw through it: in tests, in headless probes, on other
+systems.
 
-Appearance contract
-===================
-
-Every Qt stylesheet in the shell is authored against the *light* semantic
-palette (``tokens.SEMANTIC_LIGHT``); the intervention HUD is authored against
-the dark HUD palette. Until a real dark theme is wired through
-:func:`palette`, each window pins the AppKit appearance its stylesheet was
-designed for (``NSAppearanceNameAqua`` for windows, ``DarkAqua`` for the HUD)
-so a system-wide Dark Mode cannot render light text on a dark native
-background. :func:`application_palette` gives Qt-drawn controls (menus,
-message boxes, combo popups) the same light palette.
-
-Usage pattern (called once per window after construction)::
-
-    from cortex.apps.desktop_shell import mac_native
-
-    window.show()  # must be shown so winId() is non-zero
-    mac_native.apply_unified_titlebar(window)
-    mac_native.apply_vibrancy(window)               # light chrome
-    mac_native.apply_vibrancy(hud, appearance="dark")  # HUD chrome
-
-Brand identity is *preserved* — the system accent color is read for focus
-rings only; the Cortex terracotta accent is layered on top.
+Qt keeps the content view of its windows. A window whose content view was
+exchanged for an ``NSVisualEffectView`` never appeared. So the look of a window is
+made with what AppKit offers on the window itself: its appearance, the colour
+behind its title bar, and no title.
 """
 
 from __future__ import annotations
@@ -57,6 +34,12 @@ _APPEARANCE_NAMES: dict[str, str] = {
     "light": "NSAppearanceNameAqua",
     "dark": "NSAppearanceNameDarkAqua",
 }
+
+# What AppKit calls NSWindowTitleHidden, NSWindowCollectionBehaviorCanJoinAllSpaces
+# and NSWindowCollectionBehaviorFullScreenAuxiliary.
+_TITLE_HIDDEN = 1
+_JOIN_ALL_SPACES = 1 << 0
+_BESIDE_FULL_SCREEN = 1 << 8
 
 # ---------------------------------------------------------------------------
 # Platform guard — all AppKit calls live behind this. Tests stub via
@@ -116,25 +99,12 @@ def _objc() -> Any | None:
 
 
 def _qt_platform_is_cocoa() -> bool:
-    """True only while Qt draws through the native macOS platform plugin.
+    """Whether Qt draws through the Mac's own windows.
 
-    ``winId()`` is an ``NSView`` pointer **only** under the ``cocoa`` plugin.
-    Under ``offscreen`` or ``minimal`` -- CI, headless probes, some remote
-    sessions -- it is an opaque non-zero handle, and passing that to
-    ``objc_object(c_void_p=...)`` dereferences an address that was never an
-    Objective-C object. That is a segmentation fault, which no ``try``/
-    ``except`` can catch: the ``if wid == 0`` guard below does not help
-    because the handle is not zero, merely meaningless.
-
-    ``is_macos()`` already honours ``CORTEX_HEADLESS_STARTUP=1``, but that is
-    an opt-in flag a caller must remember to set; running the Qt suite with
-    ``QT_QPA_PLATFORM=offscreen`` and no flag crashed the interpreter outright
-    (``test_show_intervention`` -> ``showEvent`` -> ``apply_unified_titlebar``).
-    The platform name is authoritative, so it is checked instead of trusted.
-
-    Deliberately uncached: the plugin is not known until a ``QGuiApplication``
-    exists, and caching a pre-application ``False`` would disable native
-    decoration for the whole process.
+    Only then ``winId()`` is the address of an ``NSView``. Offscreen it is some
+    number that is not zero, and AppKit would take it for an address: a crash
+    that no ``except`` catches. So the platform is asked, each time, because it
+    is not known before there is an application.
     """
     try:
         from PySide6.QtGui import QGuiApplication
@@ -152,10 +122,8 @@ def _ns_window_for(widget: Any) -> Any | None:
     Returns ``None`` on non-mac, under a non-native Qt platform plugin, or
     when the widget is not yet realized.
     """
-    AppKit = _appkit()
-    if AppKit is None:
-        return None
-    if not _qt_platform_is_cocoa():
+    objc = _objc()
+    if _appkit() is None or objc is None or not _qt_platform_is_cocoa():
         return None
     try:
         wid = int(widget.winId())
@@ -164,8 +132,7 @@ def _ns_window_for(widget: Any) -> Any | None:
     if wid == 0:
         return None
     try:
-        # NSView pointer comes back from winId(); ask its window.
-        view = _objc().objc_object(c_void_p=wid)
+        view = objc.objc_object(c_void_p=wid)
         return view.window() if view is not None else None
     except Exception as exc:  # pragma: no cover - mac-only path
         logger.debug("Cannot resolve NSWindow for widget: %s", exc)
@@ -175,6 +142,38 @@ def _ns_window_for(widget: Any) -> Any | None:
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
+
+
+def dress(widget: Any, ground: str, *, dark: bool) -> bool:
+    """Make the title bar part of the page: its colour, no title, buttons to match.
+
+    The bar keeps its height above the content, because it is the only place by
+    which such a window can be dragged. Call it when the window is shown and when
+    day and night change. Returns whether it was done.
+    """
+
+    AppKit = _appkit()
+    window = _ns_window_for(widget)
+    if AppKit is None or window is None:
+        return False
+    name = _APPEARANCE_NAMES["dark" if dark else "light"]
+    window.setAppearance_(AppKit.NSAppearance.appearanceNamed_(name))
+    window.setBackgroundColor_(_hex_to_nscolor(ground))
+    window.setTitlebarAppearsTransparent_(True)
+    window.setTitleVisibility_(_TITLE_HIDDEN)
+    return True
+
+
+def float_above(widget: Any) -> bool:
+    """Have a sheet show up where the person is, also over a full-screen window."""
+
+    window = _ns_window_for(widget)
+    if window is None:
+        return False
+    window.setCollectionBehavior_(_JOIN_ALL_SPACES | _BESIDE_FULL_SCREEN)
+    window.setHasShadow_(True)
+    window.invalidateShadow()
+    return True
 
 
 def apply_vibrancy(widget: Any, *, appearance: Appearance = "light") -> bool:
@@ -316,11 +315,7 @@ def apply_unified_titlebar(widget: Any, *, transparent: bool = True) -> bool:
 
 
 def is_dark_appearance() -> bool:
-    """Return True when the user's effective appearance is dark.
-
-    Updated each call (cheap) — used by the token resolver in ``tokens.py``
-    so palette flips without a restart when System Settings changes.
-    """
+    """Whether macOS shows dark windows now. Asked each time: it can change."""
     AppKit = _appkit()
     if AppKit is None:
         return False
@@ -334,27 +329,16 @@ def is_dark_appearance() -> bool:
         name = appearance.bestMatchFromAppearancesWithNames_(
             ["NSAppearanceNameDarkAqua", "NSAppearanceNameAqua"]
         )
-        return name == "NSAppearanceNameDarkAqua"
+        return bool(name == "NSAppearanceNameDarkAqua")
     except Exception:  # pragma: no cover
         return False
 
 
 def prefers_reduced_motion() -> bool:
-    """Return True when the user has the macOS "Reduce Motion"
-    accessibility preference enabled (System Settings → Accessibility →
-    Display → Reduce motion). Phase J-4.
+    """Whether this person asked macOS for less motion.
 
-    UI surfaces that animate (overlay headline scale-in, fade-ins,
-    transitions) should consult this and skip the tween — applying the
-    end state directly — when it returns True. The result is read fresh
-    every call rather than cached because the user can toggle the
-    preference mid-session; the AppKit call is cheap (a single property
-    read on ``NSWorkspace``).
-
-    Falls back to ``False`` on non-mac platforms and when AppKit is
-    unavailable — motion is then governed by the calling code's
-    explicit timing constants. This is intentional: a non-mac harness
-    or test stub should exercise the animation path, not the skip path.
+    Asked each time, because the answer can change while a window is open.
+    Without AppKit the answer is no, so that tests see the motion.
     """
     AppKit = _appkit()
     if AppKit is None:
@@ -363,49 +347,9 @@ def prefers_reduced_motion() -> bool:
         workspace = AppKit.NSWorkspace.sharedWorkspace()
         if workspace is None:
             return False
-        # ``accessibilityDisplayShouldReduceMotion`` is the canonical
-        # public API (10.12+). Older fallback path is the deprecated
-        # ``defaults read com.apple.universalaccess reduceMotion`` which
-        # we do not need — Cortex's minimum macOS is well above 10.12.
         return bool(workspace.accessibilityDisplayShouldReduceMotion())
     except Exception:  # pragma: no cover
         return False
-
-
-def system_accent_hex() -> str | None:
-    """Hex string of the user's current macOS accent color, or None.
-
-    Cortex *does not* paint with this — the brand terracotta is always used
-    for emphasis. We expose it only so focus rings (which Apple's HIG says
-    should respect the system accent) can match. See dashboard.py focus
-    style on the goal input.
-    """
-    AppKit = _appkit()
-    if AppKit is None:
-        return None
-    try:
-        color = AppKit.NSColor.controlAccentColor()
-        srgb = color.colorUsingColorSpace_(AppKit.NSColorSpace.sRGBColorSpace())
-        r = int(round(srgb.redComponent() * 255))
-        g = int(round(srgb.greenComponent() * 255))
-        b = int(round(srgb.blueComponent() * 255))
-        return f"#{r:02X}{g:02X}{b:02X}"
-    except Exception:  # pragma: no cover
-        return None
-
-
-# Maps the names used in ``tokens.yaml`` to the AppKit weight constants.
-_WEIGHT_MAP: dict[str, float] = {
-    "ultralight": -0.8,
-    "thin": -0.6,
-    "light": -0.4,
-    "regular": 0.0,
-    "medium": 0.23,
-    "semibold": 0.3,
-    "bold": 0.4,
-    "heavy": 0.56,
-    "black": 0.62,
-}
 
 
 def system_font(point_size: float, weight: str = "regular") -> Any:
@@ -780,11 +724,13 @@ __all__ = [
     "application_palette",
     "apply_unified_titlebar",
     "apply_vibrancy",
+    "dress",
+    "float_above",
     "install_appearance_observer",
     "is_dark_appearance",
     "is_macos",
     "palette",
+    "prefers_reduced_motion",
     "screen_share_active",
-    "system_accent_hex",
     "system_font",
 ]

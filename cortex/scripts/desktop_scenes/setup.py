@@ -1,0 +1,112 @@
+"""The first day, stop by stop."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+from functools import partial
+from pathlib import Path
+
+from PySide6.QtWidgets import QWidget
+
+from cortex.apps.desktop_shell.theme.motion import FirstLook
+from cortex.apps.desktop_shell.views.claude.keychain import Drawer
+from cortex.apps.desktop_shell.views.programs.connecting import Programs
+from cortex.apps.desktop_shell.views.settings.store import Store
+from cortex.apps.desktop_shell.views.setup.progress import STOPS, Progress
+from cortex.apps.desktop_shell.views.setup.stops import ClaudeStop
+from cortex.apps.desktop_shell.views.setup.window import SetupWindow
+from cortex.scripts.desktop_scenes import Scene
+from cortex.scripts.desktop_scenes.claude import NoKeys
+from cortex.scripts.desktop_scenes.programs import (
+    NOT_THERE,
+    SET_UP,
+    AtOnce,
+    OneMac,
+    programs_on,
+)
+
+
+def scenes() -> Iterator[Scene]:
+    apart = {"chrome": NOT_THERE, "vscode": NOT_THERE}
+    ways: dict[str, Callable[[], SetupWindow]] = {
+        "what it does": lambda: setup_at(0),
+        "focus and strain": lambda: setup_at(1),
+        "Claude": lambda: setup_at(2),
+        "Claude, a key was pasted": _pasted,
+        "Claude, a key from before": lambda: setup_at(2, keys=NoKeys("direct")),
+        "Claude, switched on": lambda: setup_at(2, claude=True),
+        "browser and editor": lambda: setup_at(3, programs_on(OneMac(dict(apart)))),
+        "browser and editor, steps": lambda: setup_at(3, programs_on(OneMac(dict(apart)), press=["chrome"])),
+        "browser and editor, connected": lambda: setup_at(
+            3, programs_on(OneMac({"chrome": SET_UP, "vscode": NOT_THERE}), ["chrome"])
+        ),
+        "browser and editor, none here": lambda: setup_at(3, programs_on(OneMac({}))),
+        "browser and editor, in the wrong folder": lambda: setup_at(
+            3, programs_on(OneMac(dict(apart), misplaced=True))
+        ),
+        "browser and editor, not running": lambda: _not_running(
+            setup_at(3, programs_on(OneMac(dict(apart))))
+        ),
+        "another Mac": lambda: setup_at(4),
+        "smallest, steps": lambda: _smallest(
+            setup_at(3, programs_on(OneMac(dict(apart)), press=["chrome"]))
+        ),
+        "large, what it does": lambda: _large(setup_at(0)),
+        "large, focus and strain": lambda: _large(setup_at(1)),
+        "after an older version": lambda: setup_at(1, from_before=True),
+    }
+    for name, make in ways.items():
+        yield Scene(f"setup, {name}", partial(_window, make), view=True, foreign="pasted" in name)
+
+
+class _Nobodys(Progress):
+    """The first day of nobody. It is not written down."""
+
+    def __init__(self, done: int) -> None:
+        super().__init__(Path("/nowhere/state.json"), Path("/nowhere/over"))
+        self._done = {name for name, _ in STOPS[:done]}
+
+    def _write(self) -> None:
+        pass
+
+
+def setup_at(
+    place: int, programs: Programs | None = None, *, claude: bool = False, keys: Drawer | None = None,
+    from_before: bool = False,
+) -> SetupWindow:
+    store = Store()
+    store.hear({"settings": {"claude": claude}})
+    progress = _Nobodys(place)
+    if from_before:
+        progress._done |= {"llm_backend", "extensions"}
+    return SetupWindow(
+        progress, store,
+        programs or programs_on(OneMac({"chrome": NOT_THERE})), keys or NoKeys(),
+        errands=AtOnce(), first=FirstLook({FirstLook.KEY: "an example"}),
+    )
+
+
+def _pasted() -> SetupWindow:
+    window = setup_at(2)
+    [claude] = [stop for stop in window.stops if isinstance(stop, ClaudeStop)]
+    claude.key.line.line.setText("sk-ant-api03-" + "x" * 95)
+    return window
+
+
+def _smallest(window: SetupWindow) -> SetupWindow:
+    window.resize(window.minimumSize())
+    return window
+
+
+def _large(window: SetupWindow) -> SetupWindow:
+    window.resize(1440, 860)
+    return window
+
+
+def _not_running(window: SetupWindow) -> SetupWindow:
+    window._store.lose()
+    return window
+
+
+def _window(make: Callable[[], SetupWindow]) -> QWidget:
+    return make()

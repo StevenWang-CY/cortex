@@ -1,0 +1,186 @@
+"""Who Claude is reached through, what it costs, and what there is to say about that."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Final
+
+from cortex.libs.llm.keys import Keys
+from cortex.libs.llm.providers import PROVIDERS, Provider
+from cortex.libs.schemas.privacy import CONTEXT_DISCLOSURE_REVISION as TERMS
+from cortex.services.llm_engine.client import TRANSPORT_CREDENTIALS_MISSING as NO_KEY
+from cortex.services.llm_engine.client import TRANSPORT_KEYCHAIN_SILENT as LOCKED
+from cortex.services.llm_engine.client import TRANSPORT_PROJECT_MISSING as NO_PROJECT
+from cortex.services.llm_engine.client import TRANSPORT_READY as READY
+
+LACKS: Final = frozenset({NO_KEY, LOCKED, NO_PROJECT})
+"""What Cortex may say of itself instead of ``READY``. Anything else says nothing about that."""
+
+# Whoever switches Claude on agrees to these terms. If Cortex asks for others by then, it
+# says no, and nothing is sent.
+
+FIRST: Final = next(iter(PROVIDERS.values()))
+"""Through whom it goes as long as nobody has chosen."""
+
+
+def provider_of(through: str) -> Provider:
+    """A name that nobody knows here may come from a newer Cortex."""
+
+    return next((provider for provider in PROVIDERS.values() if provider.id == through), FIRST)
+
+
+# -- a key, or a sign-in ----------------------------------------------------
+
+_FROM: Final[Mapping[str, str]] = {
+    "direct": "From the Claude Console, under “API keys”. It stays in the Keychain of this Mac.",
+    "bedrock": "From your Amazon account. It stays in the Keychain of this Mac.",
+    "vertex": "Cortex uses the sign-in that Google’s command line keeps on this Mac.",
+}
+"""Where each of them has it."""
+_AT_GOOGLE: Final[Mapping[str, str]] = {
+    NO_KEY: "Sign in with “gcloud auth application-default login”, and come back.",
+    NO_PROJECT: (
+        "Google asks which project pays. Name it with “gcloud auth application-default"
+        " set-quota-project”, and come back."
+    ),
+}
+_UNLOCK: Final = "Open Keychain Access, unlock “login” there, and come back."
+
+
+def whose(key: str) -> Provider:
+    """Of whom a key has to be that somebody has pasted without saying so. Anthropic says how
+    its keys begin, and Amazon does not."""
+
+    return provider_of("direct" if key.startswith("sk-") else "bedrock")
+
+
+def not_a_key(provider: Provider, pasted: str) -> str:
+    """Why this cannot be one of theirs, in words for whoever has pasted it."""
+
+    return provider.opens.why_not(pasted) if isinstance(provider.opens, Keys) else ""
+
+
+def needs(provider: Provider) -> str:
+    """What opens it."""
+
+    return "key" if provider.takes_a_key else "sign-in"
+
+
+def about_the_key(provider: Provider, there: bool | None, state: str) -> str:
+    """What is known about it. ``there``: one is in the Keychain, or nobody has looked yet.
+    ``state``: of :class:`Facts`."""
+
+    where = _FROM.get(provider.id, "")
+    if not provider.takes_a_key:
+        return f"{where} {_AT_GOOGLE.get(state, '')}".rstrip()
+    if there:
+        if state in LACKS:
+            return f"There is one in the Keychain, but Cortex can’t get at it. {_UNLOCK}"
+        return "There is one in the Keychain. Whether it is good shows with the first request."
+    if state == LOCKED:
+        return f"The Keychain does not say whether there is one. {_UNLOCK}"
+    if there is False and state == READY:
+        return "Cortex has found one where it was started. If you paste one here, it takes that."
+    return where
+
+
+# -- money ------------------------------------------------------------------
+
+
+def dollars(amount: float | None) -> str:
+    """On a button: "$5", "$1.50", "None"."""
+
+    if amount is None:
+        return "None"
+    return f"${amount:.0f}" if float(amount).is_integer() else f"${amount:.2f}"
+
+
+@dataclass(frozen=True, slots=True)
+class Money:
+    """Of any 24 hours. An unknown sum is not said to be nothing."""
+
+    spent: float | None = None
+    limit: float | None = None
+    fits: bool | None = None
+    """Whether one more request finds room below the limit. Cortex sets the most it can cost
+    aside before it sends one, so there may be none before the limit is reached."""
+
+    @property
+    def is_used_up(self) -> bool:
+        if self.limit is None or self.spent is None:
+            return False
+        return self.fits is False or self.spent >= self.limit
+
+    @property
+    def line(self) -> str:
+        """How much of the limit is gone."""
+
+        if self.limit is None:
+            return "" if self.spent is None else f"{_sum(self.spent)} in the last 24 hours."
+        if self.spent is None:
+            return "In any 24 hours."
+        if self.spent >= self.limit:
+            return (
+                "In any 24 hours. It is reached, so Cortex writes by itself until some of it is a day"
+                " old."
+            )
+        if self.is_used_up:
+            return (
+                f"In any 24 hours. {_sum(self.spent)}, and one more request might cost more than is"
+                " left."
+            )
+        return f"In any 24 hours. {_sum(self.spent)}."
+
+
+def _sum(amount: float) -> str:
+    if amount <= 0:
+        return "Nothing was spent"
+    return "Less than a cent was spent" if amount < 0.01 else f"{dollars(round(amount, 2))} was spent"
+
+
+# -- the first line ---------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Facts:
+    on: bool = False
+    provider: Provider = FIRST
+    there: bool | None = None
+    """A key is in the Keychain. ``None`` as long as nobody has looked."""
+    state: str = ""
+    """``READY`` if it could be asked now, or one of ``LACKS``. Empty as long as nobody knows."""
+    money: Money = Money()
+
+
+OFF: Final = (
+    "Cortex notices what happens, and writes each suggestion on this Mac. With a key of yours"
+    " Claude can write a better one. Nothing of yours goes to it that you have not read and sent"
+    " yourself."
+)
+ON: Final = (
+    "Cortex notices, and decides when to speak. Claude can write a better suggestion about what it"
+    " has noticed. Nothing of yours goes to it that you have not read and sent yourself."
+)
+
+
+def first_line(facts: Facts) -> tuple[str, str]:
+    """What holds, and what it means."""
+
+    if not facts.on:
+        return "Cortex writes by itself.", OFF
+    if facts.state == LOCKED or (facts.state == NO_KEY and facts.there):
+        return "Cortex can’t get at the key.", "Until it can, it writes by itself."
+    if facts.state in LACKS:
+        what = "project at Google" if facts.state == NO_PROJECT else needs(facts.provider)
+        return f"Claude needs a {what}.", "Until there is one, Cortex writes by itself."
+    if facts.money.is_used_up:
+        return "Claude is at its limit.", "Until there is room again, Cortex writes by itself."
+    return ("Claude writes when you ask it." if facts.state == READY else "Claude is switched on."), ON
+
+
+__all__ = [
+    "FIRST", "LACKS", "LOCKED", "NO_KEY", "NO_PROJECT", "OFF", "ON", "PROVIDERS", "READY", "TERMS",
+    "Facts", "Money", "Provider", "about_the_key", "dollars", "first_line", "needs", "not_a_key",
+    "provider_of", "whose",
+]

@@ -1,0 +1,257 @@
+"""One day in words: what somebody was on at this Mac, what Cortex said, and the breaks. No Qt.
+
+The line of the day is the frame. Every part of it is in here once: with what this Mac has
+kept of it, or as time at another Mac, or as time of which nothing else was kept.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
+from typing import Final
+
+from cortex.libs.schemas.session_report import BreakRecord, SessionReport, SuggestionRecord
+from cortex.libs.schemas.views import PastDay
+from cortex.link.shared import goal_key
+from cortex.services.presentation.hours import day_of
+from cortex.services.presentation.words import (
+    MINUTE_MS,
+    Calendar,
+    count,
+    duration,
+    number,
+    sentence,
+)
+
+NO_GOAL: Final = "No goal was named."
+NOTHING_KEPT: Final = "Nothing else was kept."
+UNREADABLE: Final = "Cortex couldn’t read what it kept of this time."
+ONE_OF_BOTH: Final = "This was not kept, or Cortex couldn’t read it."
+_NO_GAP_MS: Final = 5 * MINUTE_MS
+"""A report is written every five minutes. If less is missing beside one, nothing is."""
+
+_BECAME: Final = {
+    "kept": "You kept it.",
+    "undone": "You took it back.",
+    "failed": "It didn’t work.",
+    "turned_down": "You said not now.",
+    "run_out": "You let it pass.",
+}
+"""What somebody decided, or how it went. What is on the screen since then nobody knows."""
+
+
+@dataclass(frozen=True, slots=True)
+class Moment:
+    """Something that happened during a stay."""
+
+    at: str
+    """Empty if nobody has kept when."""
+    text: str
+    spoke: bool = False
+    """Cortex spoke: it has the ring of the timetable."""
+
+
+@dataclass(frozen=True, slots=True)
+class Stay:
+    """From when to when, and what happened meanwhile."""
+
+    start: str
+    end: str
+    moments: tuple[Moment, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Chapter:
+    """Stays that belong together, because they had the same goal or were at the same other Mac."""
+
+    stays: tuple[Stay, ...]
+    goal: str = ""
+    note: str = ""
+    """Said where there is no goal to say."""
+
+    @property
+    def spoken(self) -> str:
+        """All of it, for those who listen."""
+
+        said = []
+        for index, stay in enumerate(self.stays):
+            said.append(f"{stay.start} to {stay.end}")
+            if index == 0:
+                said.append(self.goal or self.note)
+            said += [f"At {one.at}: {one.text}" if one.at else one.text for one in stay.moments]
+        return " ".join(sentence(part) for part in said)
+
+
+@dataclass(frozen=True, slots=True)
+class _Part:
+    """One stay, before those that belong together are joined."""
+
+    start: int
+    about: str
+    """What has the same belongs together."""
+    chapter: Chapter
+
+
+def tell(
+    day: PastDay, reports: Sequence[SessionReport], calendar: Calendar, *, unreadable: int = 0
+) -> tuple[Chapter, ...]:
+    """The day in the order in which it happened. So many reports are there as well and are
+    ``unreadable``; nobody can say of when they are."""
+
+    clock = _Clock(day.date, calendar)
+    parts = [_session(report, clock) for report in reports]
+    parts += [*_elsewhere(day, clock), *_missing(day, reports, unreadable, clock)]
+    return tuple(_joined(sorted(parts, key=lambda part: part.start)))
+
+
+def _joined(parts: Iterable[_Part]) -> list[Chapter]:
+    chapters: list[Chapter] = []
+    about = ""
+    for part in parts:
+        if chapters and part.about == about:
+            chapters[-1] = replace(chapters[-1], stays=chapters[-1].stays + part.chapter.stays)
+        else:
+            chapters.append(part.chapter)
+        about = part.about
+    return chapters
+
+
+# -- at this Mac ------------------------------------------------------------
+
+
+def _session(report: SessionReport, clock: _Clock) -> _Part:
+    start, end = _unix_ms(report.start_time), _unix_ms(report.end_time)
+    goal = " ".join((report.goal_title or "").split())
+    happened = [(_unix_ms(one.at), _suggestion(one), True) for one in report.suggestions]
+    happened += [(_unix_ms(one.started_at), _break(one), False) for one in report.break_records]
+    moments = [Moment(clock(at), text, spoke) for at, text, spoke in sorted(happened)]
+    stay = Stay(*clock.span(start, end), (*moments, *_only_counted(report)))
+    return _Part(start, f"goal {goal_key(goal)}", Chapter((stay,), goal, "" if goal else NO_GOAL))
+
+
+def _suggestion(one: SuggestionRecord) -> str:
+    """Why Cortex spoke, the last words of its card, and what became of it.
+
+    The last words of the card tell the end themselves, as far as anybody knows it. Only that
+    something was kept is decided after them.
+    """
+
+    said, became = sentence(one.said), _BECAME.get(one.became or "", "")
+    if said and one.became != "kept":
+        became = ""
+    return " ".join(part for part in (sentence(one.title), said, became) if part)
+
+
+def _break(record: BreakRecord) -> str:
+    how_long = duration(round(record.duration_seconds * 1000))
+    return sentence(f"{how_long} of breathing{'' if record.completed else ', ended early'}")
+
+
+@dataclass(frozen=True, slots=True)
+class Counted:
+    """What is known by its number alone. Versions up to 0.6 kept no more of a suggestion."""
+
+    suggestions: int
+    taken: int
+    breaks: int
+
+
+def only_counted(report: SessionReport) -> Counted:
+    many = max(0, report.interventions_triggered - len(report.suggestions))
+    return Counted(
+        many, min(many, max(0, report.interventions_accepted)),
+        max(0, report.breaks_taken - len(report.break_records)),
+    )
+
+
+def _only_counted(report: SessionReport) -> list[Moment]:
+    said, counted = [], only_counted(report)
+    if many := counted.suggestions:
+        taken = counted.taken
+        if many == 1:
+            what = "You took it." if taken else "You didn’t take it."
+        else:
+            what = f"You took {'none' if not taken else 'all of them' if taken == many else number(taken)}."
+        said.append(Moment("", f"{sentence(count(many, 'suggestion'))} {what}", spoke=True))
+    if counted.breaks:
+        said.append(Moment("", sentence(count(counted.breaks, "break"))))
+    return said
+
+
+# -- the rest of the line ---------------------------------------------------
+
+
+def _elsewhere(day: PastDay, clock: _Clock) -> list[_Part]:
+    return [
+        _Part(stroke.start, f"mac {stroke.lane}", Chapter(
+            (Stay(*clock.span(stroke.start, stroke.end)),),
+            note=f"Details are on {day.table.lanes[stroke.lane].label or 'your other Mac'}.",
+        ))
+        for stroke in day.table.strokes if not day.table.lanes[stroke.lane].here
+    ]
+
+
+def _missing(
+    day: PastDay, reports: Sequence[SessionReport], unreadable: int, clock: _Clock
+) -> list[_Part]:
+    """Time at this Mac that is in no report: it was erased, or there was none in time, or
+    there is one that cannot be read."""
+
+    known = sorted((_unix_ms(report.start_time), _unix_ms(report.end_time)) for report in reports)
+    gaps = [
+        gap for stroke in day.table.strokes if day.table.lanes[stroke.lane].here
+        for gap in _gaps(stroke.start, stroke.end, known)
+    ]
+    # Of several, nobody knows which was erased and which cannot be read.
+    note = NOTHING_KEPT if not unreadable else UNREADABLE if len(gaps) == 1 else ONE_OF_BOTH
+    return [
+        _Part(start, "nothing", Chapter((Stay(*clock.span(start, end)),), note=note))
+        for start, end in gaps
+    ]
+
+
+def _gaps(start: int, end: int, known: Sequence[tuple[int, int]]) -> list[tuple[int, int]]:
+    """What is left of a stay without the times that are known, the earliest of which comes first."""
+
+    gaps, at = [], start
+    for begin, until in (*known, (end, end)):
+        gaps.append((at, min(begin, end)))
+        at = max(at, until)
+    return [gap for gap in gaps if gap == (start, end) or gap[1] - gap[0] >= _NO_GAP_MS]
+
+
+# -- times ------------------------------------------------------------------
+
+
+class _Clock:
+    """Times in the story of one day. One that lies on another day says so."""
+
+    def __init__(self, day: str, calendar: Calendar) -> None:
+        self._day = day
+        self._calendar = calendar
+
+    def __call__(self, at: int) -> str:
+        day, clock = day_of(at, self._calendar), self._calendar.clock(at)
+        return clock if day.isoformat() == self._day else f"{self._calendar.weekday(day)[:3]} {clock}"
+
+    def span(self, start: int, end: int) -> tuple[str, str]:
+        """"8:32" and "10:15 am": the half of the day is said once, if it is the same."""
+
+        begin, until = self(start), self(end)
+        for half in (" am", " pm"):
+            if begin.endswith(half) and until.endswith(half):
+                begin = begin.removesuffix(half)
+        return begin, until
+
+
+def _unix_ms(moment: datetime) -> int:
+    """Old files have times without a zone. They were written in UTC."""
+
+    return round((moment if moment.tzinfo else moment.replace(tzinfo=UTC)).timestamp() * 1000)
+
+
+__all__ = [
+    "NOTHING_KEPT", "NO_GOAL", "ONE_OF_BOTH", "UNREADABLE", "Chapter", "Moment", "Stay",
+    "only_counted", "tell",
+]

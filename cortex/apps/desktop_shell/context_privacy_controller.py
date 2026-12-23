@@ -154,8 +154,9 @@ class ContextPrivacyController(QObject):
             if not isinstance(decoded, dict):
                 raise ValueError("local privacy response had an invalid shape")
         except urllib.error.HTTPError as exc:
-            message = self._http_error_message(exc)
-            self.request_failed.emit({"operation": operation, "message": message})
+            message, went = self._http_error_message(exc)
+            told: dict[str, Any] = {"operation": operation, "message": message}
+            self.request_failed.emit(told if went is None else {**told, "went": went})
         except (OSError, TimeoutError, ValueError, json.JSONDecodeError) as exc:
             logger.warning("Local privacy %s failed: %s", operation, type(exc).__name__)
             self.request_failed.emit(
@@ -186,23 +187,34 @@ class ContextPrivacyController(QObject):
                 self._busy.discard(operation)
 
     @staticmethod
-    def _http_error_message(exc: urllib.error.HTTPError) -> str:
-        detail = ""
+    def _http_error_message(exc: urllib.error.HTTPError) -> tuple[str, bool | None]:
+        """Why, and whether a request had left this Mac, if Cortex says so."""
+
+        detail: Any = ""
+        went: bool | None = None
         try:
             raw = exc.read(4_097)
             if len(raw) <= 4_096:
                 body = json.loads(raw.decode("utf-8"))
                 if isinstance(body, dict):
-                    detail = str(body.get("detail") or "")[:500]
+                    detail = body.get("detail") or ""
         except (OSError, ValueError, json.JSONDecodeError, UnicodeError):
             detail = ""
+        if isinstance(detail, dict):
+            went = detail["went"] if isinstance(detail.get("went"), bool) else None
+            detail = detail.get("reason") or ""
         if detail:
-            return detail
+            return str(detail)[:500], went
         if exc.code == 401:
-            return "Cortex could not authenticate the local privacy request. Rotate the local token or restart the app."
+            return (
+                "Cortex could not authenticate the local privacy request. Rotate the local token"
+                " or restart the app."
+            ), None
         if exc.code == 409:
-            return "The external planner is off or a live workspace snapshot is not ready yet."
-        return f"The local privacy service returned HTTP {exc.code}."
+            return (
+                "The external planner is off or a live workspace snapshot is not ready yet."
+            ), None
+        return f"The local privacy service returned HTTP {exc.code}.", None
 
     @staticmethod
     def _friendly_error(operation: str, exc: BaseException) -> str:

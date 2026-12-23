@@ -1,0 +1,198 @@
+"""What there is to say about Claude: through whom, with which key, and for how much."""
+
+from __future__ import annotations
+
+from typing import get_args
+
+import pytest
+
+from cortex.apps.desktop_shell.views.claude.model import (
+    FIRST,
+    LACKS,
+    LOCKED,
+    NO_KEY,
+    NO_PROJECT,
+    OFF,
+    ON,
+    PROVIDERS,
+    READY,
+    TERMS,
+    Facts,
+    Money,
+    Provider,
+    about_the_key,
+    dollars,
+    first_line,
+    needs,
+    not_a_key,
+    provider_of,
+    whose,
+)
+from cortex.libs.schemas.privacy import ContextPrivacyStatusResponse
+from cortex.libs.schemas.settings import Chosen
+from cortex.services.llm_engine import client
+from cortex.tests.unit.desktop.drawer import FOR_BEDROCK, FROM_ANTHROPIC
+
+BEDROCK, DIRECT, VERTEX = (provider_of(name) for name in ("bedrock", "direct", "vertex"))
+ALL = pytest.mark.parametrize("provider", PROVIDERS.values(), ids=lambda provider: provider.id)
+WITH_A_KEY = pytest.mark.parametrize("provider", [DIRECT, BEDROCK], ids=lambda provider: provider.id)
+
+
+@ALL
+def test_every_provider_that_cortex_knows_is_known_here(provider: Provider) -> None:
+    assert provider_of(provider.id) is provider
+    assert len(about_the_key(provider, None, "")) > 20, "there is something to say about its key"
+
+
+def test_until_somebody_has_chosen_the_page_shows_what_cortex_would_use() -> None:
+    """A name that nobody knows here may come from a newer Cortex."""
+
+    assert provider_of(Chosen().claude_through) is FIRST is provider_of("a newer one") is DIRECT
+
+
+def test_whoever_switches_it_on_agrees_to_the_terms_that_cortex_asks_for() -> None:
+    assert get_args(ContextPrivacyStatusResponse.model_fields["disclosure_revision"].annotation) == (TERMS,)
+
+
+# -- a key ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("pasted", "provider"), [
+    (FROM_ANTHROPIC, DIRECT), (FOR_BEDROCK, BEDROCK), ("bedrock-api-key-" + "x1Y=" * 60, BEDROCK),
+])
+def test_a_key_that_was_only_pasted_finds_its_provider(pasted: str, provider: Provider) -> None:
+    assert whose(pasted) is provider and not_a_key(provider, pasted) == ""
+    other = BEDROCK if provider is DIRECT else DIRECT
+    assert other.name in not_a_key(other, pasted), "elsewhere it is said where it goes, or whence it is"
+
+
+@pytest.mark.parametrize(("pasted", "why"), [
+    ("sk-ant-admin01-" + "x" * 90, "This key manages an account. Make one for the API."),
+    ("sk-ant-oat01-" + "x" * 90, "This is a sign-in and no key. Make a key for the API."),
+    ("sk-proj-" + "x" * 90, "A key begins with sk-ant-api."),
+    ("AKIA" + "X" * 16, "This is only the name of an access key."),
+    ("AIza" + "x" * 35, "This key is not from Amazon Bedrock."),
+    ("two words", "A key has no spaces in it."),
+    ("sk-ant-api03-" + "x" * 40 + "\n" + "x" * 40, "A key has no spaces in it."),
+    ("ABSK", "That is too short for a key."),
+])
+def test_what_cannot_be_a_key_is_told_apart_also_where_nobody_said_from_whom(pasted: str, why: str) -> None:
+    said = not_a_key(whose(pasted), pasted)
+    assert said.startswith(why) and pasted not in said, "what was pasted is not repeated"
+
+
+@WITH_A_KEY
+@pytest.mark.parametrize(("there", "state", "said"), [
+    (None, "", ""),
+    (None, READY, ""),
+    (False, "", ""),
+    (False, NO_KEY, ""),
+    (False, READY, "Cortex has found one where it was started. If you paste one here, it takes that."),
+    (True, "", "There is one in the Keychain. Whether it is good shows with the first request."),
+    (True, READY, "There is one in the Keychain. Whether it is good shows with the first request."),
+    (True, NO_KEY, "There is one in the Keychain, but Cortex can’t get at it."),
+    (True, LOCKED, "There is one in the Keychain, but Cortex can’t get at it."),
+    (False, LOCKED, "The Keychain does not say whether there is one. Open Keychain Access, unlock"),
+])
+def test_what_is_known_about_a_key_and_no_more(
+    provider: Provider, there: bool | None, state: str, said: str
+) -> None:
+    """Where none is known of, it says whence one comes. Cortex may answer before anybody has
+    looked into the Keychain, and then it is not known either."""
+
+    whence = "From the Claude Console" if provider is DIRECT else "From your Amazon account"
+    assert about_the_key(provider, there, state).startswith(said or whence)
+    assert needs(provider) == "key"
+
+
+@pytest.mark.parametrize(("state", "does"), [
+    ("", ""), (READY, ""), (NO_KEY, "gcloud auth application-default login"),
+    (NO_PROJECT, "gcloud auth application-default set-quota-project"),
+])
+def test_whoever_goes_through_google_hears_what_is_missing_there(state: str, does: str) -> None:
+    """There may be a sign-in, and nobody has said which project pays. Cortex reads both in the
+    file that these two commands write, and nowhere else."""
+
+    whence = about_the_key(VERTEX, None, "")
+    said = about_the_key(VERTEX, None, state)
+    assert needs(VERTEX) == "sign-in" and "Keychain" not in said
+    assert said.startswith(whence) and does in said and (said == whence) is not bool(does)
+
+
+def test_these_are_the_words_in_which_cortex_says_how_it_stands() -> None:
+    """Each of them is one of those that a planner can answer with."""
+
+    known = {getattr(client, name) for name in dir(client) if name.startswith("TRANSPORT_")}
+    assert {READY, *LACKS} == known - {client.TRANSPORT_DISABLED}
+
+
+# -- money ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("amount", "written"), [
+    (None, "None"), (5.0, "$5"), (1.5, "$1.50"), (0.5, "$0.50"), (20, "$20"),
+])
+def test_an_amount_is_written_as_on_a_price_tag(amount: float | None, written: str) -> None:
+    assert dollars(amount) == written
+
+
+@pytest.mark.parametrize(("money", "said", "used_up"), [
+    (Money(None, 1.5), "In any 24 hours.", False),
+    (Money(0.0, 1.5), "In any 24 hours. Nothing was spent.", False),
+    (Money(0.003, 1.5), "In any 24 hours. Less than a cent was spent.", False),
+    (Money(0.42, 1.5), "In any 24 hours. $0.42 was spent.", False),
+    (Money(0.42, 1.5, fits=True), "In any 24 hours. $0.42 was spent.", False),
+    (Money(1.44, 1.5, fits=False), (
+        "In any 24 hours. $1.44 was spent, and one more request might cost more than is left."
+    ), True),
+    (Money(1.5, 1.5), (
+        "In any 24 hours. It is reached, so Cortex writes by itself until some of it is a day old."
+    ), True),
+    (Money(2.0, None), "$2 was spent in the last 24 hours.", False),
+    (Money(2.0, None, fits=False), "$2 was spent in the last 24 hours.", False),
+    (Money(), "", False),
+])
+def test_the_limit_says_how_much_of_it_is_gone(money: Money, said: str, used_up: bool) -> None:
+    """An unknown sum is not said to be nothing, and near the limit it is not said that one more
+    request would go."""
+
+    assert (money.line, money.is_used_up) == (said, used_up)
+
+
+# -- the first line ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(("facts", "line", "meaning"), [
+    (Facts(), "Cortex writes by itself.", OFF),
+    (Facts(state=READY, there=True), "Cortex writes by itself.", OFF),
+    (Facts(on=True), "Claude is switched on.", ON),
+    (Facts(on=True, there=True), "Claude is switched on.", ON),
+    (Facts(on=True, state=NO_KEY), "Claude needs a key.", "Until there is one, Cortex writes by itself."),
+    (Facts(on=True, there=True, state=NO_KEY), "Cortex can’t get at the key.", "Until it can, it writes by itself."),
+    (Facts(on=True, there=False, state=LOCKED), "Cortex can’t get at the key.", "Until it can, it writes by itself."),
+    (Facts(True, VERTEX, state=NO_KEY), "Claude needs a sign-in.", "Until there is one, Cortex writes by itself."),
+    (Facts(True, VERTEX, state=NO_PROJECT), "Claude needs a project at Google.", (
+        "Until there is one, Cortex writes by itself."
+    )),
+    (Facts(on=True, state=READY), "Claude writes when you ask it.", ON),
+    (Facts(on=True, state=READY, money=Money(1.6, 1.5)), "Claude is at its limit.", (
+        "Until there is room again, Cortex writes by itself."
+    )),
+    (Facts(on=True, state=READY, money=Money(1.44, 1.5, fits=False)), "Claude is at its limit.", (
+        "Until there is room again, Cortex writes by itself."
+    )),
+    (Facts(on=True, state=READY, money=Money(1.4, 1.5)), "Claude writes when you ask it.", ON),
+    (Facts(on=True, state=NO_KEY, money=Money(1.6, 1.5)), "Claude needs a key.", (
+        "Until there is one, Cortex writes by itself."
+    )),
+])
+def test_the_first_line_says_who_writes(facts: Facts, line: str, meaning: str) -> None:
+    assert first_line(facts) == (line, meaning)
+
+
+def test_who_notices_and_who_writes_are_never_mixed_up() -> None:
+    """Claude is given what Cortex has noticed. It watches nothing by itself."""
+
+    for text in (OFF, ON):
+        assert text.startswith("Cortex notices")
+        assert "Nothing of yours goes to it that you have not read and sent yourself." in text
