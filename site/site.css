@@ -12,7 +12,7 @@
   --edge: clamp(18px, 4vw, 56px);
   --hours: 58px;
   --gap: 64px;
-  --stroke: 8px;
+  --stroke: 6px;
   --now: 46vh;
   --one: calc(var(--edge) + var(--hours));
   --two: calc(var(--one) + var(--gap));
@@ -74,15 +74,26 @@ h2 { font: 490 clamp(29px, 4.3vw, 50px)/1.06 var(--voice); letter-spacing: -0.01
 
 .at { position: relative; padding: 0 var(--edge) clamp(130px, 24vh, 230px) var(--words); }
 .at::before, .at::after { content: ""; position: absolute; z-index: 1; width: var(--stroke); margin-left: calc(var(--stroke) / -2 + 0.5px); background: var(--ink); }
-.at::before { top: 0; bottom: -1px; }
+/* As heavy as the app draws it: `build_site.py` cuts the shape of each part out of the
+   widest that it can be, and leaves gaps where nobody was there. */
+.at::before {
+  top: 0; bottom: -1px; width: calc(var(--stroke) * 2.5); margin-left: calc(var(--stroke) * -1.25 + 0.5px);
+  clip-path: var(--line, polygon(30% 0, 70% 0, 70% 100%, 30% 100%));
+}
 .at::after { display: none; }
 .at > .bar { margin-top: 28px; }
 
 .one::before { left: var(--one); }
 .two::before { left: var(--two); }
 .none::before { display: none; }
-.first { padding-top: 24vh; }
-.first::before { top: calc(24vh + 0.45em); }
+.first { --start: calc(24vh + 0.45em); padding-top: 24vh; }
+.first::before { top: var(--start); }
+/* What was hard going, underlined, and why. The words run along the line. */
+.hard {
+  position: absolute; z-index: 1; left: calc(var(--one) + var(--stroke) / 2 + 6px); margin: 0; padding-left: 6px;
+  top: calc(var(--start) + (100% - var(--start)) * var(--from)); height: calc((100% - var(--start)) * var(--long));
+  border-left: 1px solid var(--ink); writing-mode: vertical-rl; white-space: nowrap; font: var(--label); color: var(--ink-2);
+}
 .first .say { margin-top: 36px; font-size: 1.12em; line-height: 1.6; max-width: 31em; }
 .first .bar { margin-top: 34px; }
 .last::before { bottom: auto; height: 1.4em; }
@@ -159,7 +170,7 @@ footer { border-top: 1px solid var(--rule); padding-block: 26px 40px; }
 }
 
 @media (max-width: 860px) {
-  :root { --hours: 0px; --gap: 26px; --stroke: 6px; --one: calc(var(--edge) + 4px); --words: calc(var(--two) + 30px); }
+  :root { --hours: 0px; --gap: 26px; --stroke: 4.6px; --one: calc(var(--edge) + 4px); --words: calc(var(--two) + 30px); }
   body { font-size: 16px; line-height: 25px; }
   .after > section, .after > section:nth-child(2), .after > .wide { grid-column: 1 / -1; padding: 0; }
   .planted { columns: 1; }
@@ -167,6 +178,6 @@ footer { border-top: 1px solid var(--rule); padding-block: 26px 40px; }
   #clock { display: none; }
   footer { flex-direction: column; align-items: flex-start; gap: 18px; }
   .marker { width: calc(var(--two) + 18px); }
-  .lanes span { display: none; }
+  .lanes span, .hard > span { display: none; }
   .spoken::before { left: calc(var(--two) - var(--words) + 10px); }
 }

@@ -27,15 +27,16 @@
     <div class="marker"><span id="clock"></span></div>
   </div>
 
-  <section class="at one first" data-time="8:32">
+  <section class="at one first" data-time="8:32"{{ line 8:32 9:40 }}>
+    {{ hard }}
     <h1>Cortex keeps your place.</h1>
     <p class="say">A Mac app that draws your day as one line, across every Mac you work on. When you go round in circles it says so once, offers what it can do about it, and takes it back if you like.</p>
     <p class="bar"><a class="press main" href="{{ repository }}/releases/latest">Get Cortex</a> <span class="aside">macOS 13 or later. Free. Alpha: it works, and it will change.</span></p>
   </section>
 
-  <section class="at one" data-time="9:40">
+  <section class="at one" data-time="9:40"{{ line 9:40 11:18 }}>
     <h2>The line is you.</h2>
-    <p class="say">One ruled line for each Mac, one stroke for wherever you are. Where you stop, it stops. There is no score, no streak and no colour for a bad day.</p>
+    <p class="say">One ruled line for each Mac, one stroke for wherever you are. Where you stop, it stops. Where you were deep in something it is heavier, and what was hard going is underlined, with the reason. There is no score, no streak and no colour for a bad day.</p>
   </section>
 
   <section class="at one-two" data-time="11:18">
@@ -47,7 +48,7 @@
 
   <section class="at two" data-time="11:58">
     <h2>When you go round in circles, it says so once.</h2>
-    <p class="say">This is all there is to it. Press it.</p>
+    <p class="say">An error you have worked beside for eight minutes. A third failed attempt at one problem. Ten minutes of videos, although you had named a goal. Eight pages in four minutes. Those are its four reasons, and each comes with a step it can take for you. It speaks when you save, when a run ends or when your hands rest, never in the middle of a line.</p>
     <div class="spoken">{{ slip }}</div>
     <p class="say">Every change is written down before it is made. That is why it can be taken back for five minutes, even if the browser crashes in between. What you have used since is yours and stays.</p>
   </section>
@@ -56,7 +57,7 @@
     <p class="say">Lunch. The line stops, and nobody asks.</p>
   </section>
 
-  <section class="at two-one" data-time="13:20">
+  <section class="at two-one" data-time="13:20"{{ line 13:58 15:10 }}>
     <h2>Only the Mac you are at may speak.</h2>
     <p class="say">You open the MacBook again. It still has a permission to speak from this morning, and the clock that most programs would ask says it is good: that clock stood still while the lid was closed.</p>
     <figure id="lid">
@@ -72,7 +73,7 @@
     </figure>
   </section>
 
-  <section class="at one" data-time="15:10" id="pause">
+  <section class="at one" data-time="15:10" id="pause"{{ line 15:10 17:40 }}>
     <h2>Pause means pause.</h2>
     <p class="say">Press it on one Mac and all of them are quiet: no suggestions, and no sensing either. It counts when you were on a train and out of touch. It ends when its time is up or when you lift it, never because another Mac did not know of it.</p>
     <p class="bar"><button type="button" class="press main" id="hold">Pause</button> <span class="under" id="held" role="status"></span></p>
@@ -80,7 +81,8 @@
 
   <section class="at one last" data-time="17:40">
     <h2>That was the day.</h2>
-    <p class="say">{{ worked }} on two Macs, and what you were doing. It stays for one season, on your own Macs, and you can delete any of it.</p>
+    <p class="say">{{ worked }} on two Macs. {{ longest }} It stays for one season, on your own Macs, and you can delete any of it.</p>
+    <p class="bar"><span class="press">{{ begin }}</span></p>
   </section>
 </main>
 
@@ -91,7 +93,7 @@
 <div class="after">
   <section>
     <h2>What never leaves this Mac</h2>
-    <p class="say">Pictures from the camera, should you use it at all. Pulse, breathing, how you type, and whatever Cortex makes of that. Code, the text of pages, passwords, paths.</p>
+    <p class="say">How long you stayed with one thing, and what was hard going. What the camera sees, should you ever let it look. Which keys you press, because Cortex never learns that: macOS tells it how many, and it asks for no permission to know more. Code, the text of pages, passwords, paths.</p>
   </section>
   <section>
     <h2>What your Macs tell each other</h2>

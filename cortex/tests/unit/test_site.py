@@ -39,6 +39,12 @@ def test_it_is_small(site: Path) -> None:
     assert sum(file.stat().st_size for file in files) < 120 * 1024
 
 
+def test_the_day_ends_in_the_words_of_the_app(site: Path) -> None:
+    page = (site / "index.html").read_text()
+    assert "The longest piece was one hour fourteen, from 14:20." in page
+    assert "Begin tomorrow at parser.py, line 88" in page
+
+
 def test_the_page_tells_the_day_it_draws() -> None:
     """The hours at the edge of the page are those of the drawing at its end."""
 

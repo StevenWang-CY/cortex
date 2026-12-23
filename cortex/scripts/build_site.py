@@ -23,12 +23,23 @@ from dataclasses import replace
 from html import escape
 from pathlib import Path
 
-from cortex.libs.design.timetable import Frame
-from cortex.libs.schemas.views import PickUp
-from cortex.scripts.generate_view_contracts import BOOK, CALENDAR, ORDINARY, PAST, STUDIO, at, stays
+from cortex.libs.design.timetable import SWELL, Frame
+from cortex.libs.schemas.views import DayView, PickUp, Quieted, Timetable
+from cortex.scripts.generate_view_contracts import (
+    BOOK,
+    CALENDAR,
+    DEPTH,
+    ORDINARY,
+    PAST,
+    STUDIO,
+    at,
+    readings,
+    stays,
+)
 from cortex.scripts.pictures.day import drawing
 from cortex.scripts.pictures.ink import inks
 from cortex.services.presentation.day import compose_day
+from cortex.services.presentation.facts import Begin, Stretch
 from cortex.services.presentation.words import duration, number, sentence
 from cortex.tests.simulation.mistakes import FOUND_BY_A_SCENE, FOUND_BY_LUCK
 
@@ -57,6 +68,9 @@ DAY = replace(
         ),
     ],
     marks=[("studio", at(11, 58))],
+    readings=readings([*DEPTH, (at(16, 0), 0.6), (at(16, 40), 0.7), (at(17, 39), 0.5)]),
+    pieces=(Stretch(at(9, 14), at(10, 8)), Stretch(at(14, 20), at(15, 34))),
+    begin=Begin("file", "parser.py, line 88"),
 )
 """The day the page tells. Its hours stand in ``page.html`` as well."""
 
@@ -112,8 +126,80 @@ def recording(name: str, plate: str, *, away: bool, alt: str) -> str:
     )
 
 
+def _told() -> Timetable:
+    return compose_day(DAY, CALENDAR, rev=1).table
+
+
+def _ended() -> DayView:
+    """The same day, once it was ended."""
+
+    return compose_day(replace(DAY, quieted=Quieted(kind="day", title="")), CALENDAR, rev=1)
+
+
+def begin() -> str:
+    offered = _ended().begin
+    return escape(offered.title) if offered else ""
+
+
+def _when(clock: str) -> int:
+    hour, minute = clock.split(":")
+    return at(int(hour), int(minute))
+
+
+def line(begin: str, end: str) -> str:
+    """One part of the long line down the page, cut out as the app draws it.
+
+    Once around, in hundredths of the widest it can be. Between two stays the outline
+    runs along the middle, where it has no width.
+    """
+
+    start, close = _when(begin), _when(end)
+    outline: list[tuple[float, float]] = []
+    for stroke in _told().strokes:
+        if stroke.lane and outline and stroke.start <= close:
+            # On the way to the other Mac. The page shows the walk itself a little later.
+            outline += [(50 / (1 + SWELL), outline[-1][1]), (50 / (1 + SWELL), 100.0)]
+            break
+        if stroke.lane or stroke.end <= start or stroke.start >= close:
+            continue
+        weights = stroke.weight or (0, 0)
+        apart = (stroke.end - stroke.start) / (len(weights) - 1)
+        noted = [(stroke.start + n * apart, float(weight)) for n, weight in enumerate(weights)]
+        inside = [
+            (moment, _between(noted, moment))
+            for moment in sorted({start, close, *(moment for moment, _ in noted)})
+            if max(start, stroke.start) <= moment <= min(close, stroke.end)
+        ]
+        cut = [
+            (50 * (1 + SWELL * weight / 100) / (1 + SWELL), 100 * (moment - start) / (close - start))
+            for moment, weight in inside
+        ]
+        outline += [(0.0, cut[0][1]), *cut, (0.0, cut[-1][1])]
+    shape = [f"{50 + half:.1f}% {down:.1f}%" for half, down in outline]
+    shape += [f"{50 - half:.1f}% {down:.1f}%" for half, down in reversed(outline)]
+    return f' style="--line:polygon({",".join(shape)})"'
+
+
+def _between(noted: Sequence[tuple[float, float]], moment: float) -> float:
+    before = max((n for n, (when, _) in enumerate(noted) if when <= moment), default=0)
+    (one, weight), (other, then) = noted[before], noted[min(before + 1, len(noted) - 1)]
+    return weight if other == one else weight + (then - weight) * (moment - one) / (other - one)
+
+
+def hard() -> str:
+    """What was hard going in the first part of the page."""
+
+    start, close = _when("8:32"), _when("9:40")
+    (part,) = _told().underlined
+    begins, long = (part.start - start) / (close - start), (part.end - part.start) / (close - start)
+    return (
+        f'<p class="hard" style="--from:{begins:.3f};--long:{long:.3f}">'
+        f"<span>{escape(part.text)}</span></p>"
+    )
+
+
 def day_lying_down() -> str:
-    table = compose_day(DAY, CALENDAR, rev=1).table
+    table = _told()
     frame = Frame(width=1440, top=62, gap=92, left=56, right=56)
     height, parts = drawing(table.model_copy(update={"now": None}), frame)
     return (
@@ -145,6 +231,9 @@ def page() -> str:
         "count": lambda: sentence(number(len(FOUND_BY_LUCK) + len(FOUND_BY_A_SCENE))).rstrip("."),
         "mistakes": mistakes,
         "worked": lambda: sentence(duration(_worked())).rstrip("."),
+        "longest": lambda: escape(_ended().told[0]),
+        "begin": begin,
+        "hard": hard,
         "lid_mistake": lambda: recording(
             "lid-mistake", "mistake", away=False,
             alt="Mac Studio may speak. The MacBook wakes, believes that it still may, and both speak at once.",
@@ -155,6 +244,7 @@ def page() -> str:
         ),
     }
     text = (SITE / "page.html").read_text()
+    text = re.sub(r"\{\{ line (\S+) (\S+) \}\}", lambda found: line(found[1], found[2]), text)
     return re.sub(r"\{\{ (\w+) \}\}", lambda found: fill[found[1]](), text)
 
 
