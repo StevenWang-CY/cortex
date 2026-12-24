@@ -387,6 +387,32 @@ async def test_a_client_that_has_stopped_reading_is_cut_off(
     await until(lambda: not world.server.connected())
 
 
+async def test_whoever_has_stopped_reading_is_gone_for_everybody(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Over a real socket. No goodbye goes out to them any more, and the library would wait for that
+    for ever."""
+
+    import socket as sockets
+
+    import websockets
+
+    monkeypatch.setattr(line_module, "PATIENCE", 0.2)
+    door = sockets.create_server(("127.0.0.1", 0))
+    await world.server.start(door)
+    async with websockets.connect(f"ws://127.0.0.1:{door.getsockname()[1]}") as hangs:
+        await greets(hangs)
+        who = {"client_type": "chrome", "client_instance_id": "browser_profile"}
+        await hangs.send(json.dumps({"type": "IDENTIFY", "payload": who}))
+        await until(world.server.connected)
+        hangs.transport.pause_reading()
+        for _ in range(300):
+            world.server.say("GOAL_SET", {"title": "x" * 100_000}, "chrome")
+        await until(lambda: world.went == ["browser_profile"], within=8)
+        assert not world.server.connected()
+        hangs.transport.abort()
+
+
 async def test_nobody_piles_up_messages_for_ever(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -22,7 +22,7 @@ from cortex.link.connection import CLOCK_WAS_SET, Line, Unreached, dial
 from cortex.link.driver import PauseOver
 from cortex.link.envelope import Identity
 from cortex.link.meeting import Arrival
-from cortex.link.outcome import Changed, FloorMoved
+from cortex.link.outcome import Changed, FloorMoved, Outcome
 from cortex.link.service import Ended, NotLetIn
 from cortex.link.shared import INTERRUPTIONS, MONEY, MacInfo, Pause, Shared
 from cortex.storage.database import StorageError
@@ -527,6 +527,23 @@ async def test_a_mac_that_leaves_is_gone_for_the_other_too(tmp_path: Path, relay
         assert book.link.known().stretches == {(was, start): start + 1}
 
 
+async def test_whoever_leaves_was_not_unlinked_even_if_somebody_was_faster(
+    tmp_path: Path, relay: str
+) -> None:
+    """The others have it off their list before its goodbye is there. That is as good."""
+
+    async with two_linked(tmp_path, relay) as (studio, book):
+        driver, was = studio.link._driver, studio.link.mac
+        assert driver is not None and driver.node is not None
+        driver.node.leave = lambda now: Outcome()  # type: ignore[method-assign]
+        leaving = asyncio.create_task(studio.link.leave())
+        await until(lambda: not studio.link.belongs)
+        await book.link.unlink(was)
+        assert await leaving and studio.pocket.kept == {}
+        await until(lambda: studio.link._driver is None)
+        assert studio.link.status().trouble is None
+
+
 async def test_a_mac_that_was_unlinked_says_so_and_goes_on_by_itself(
     tmp_path: Path, relay: str
 ) -> None:
@@ -657,8 +674,7 @@ async def test_a_press_that_is_cut_off_has_happened_all_the_same(tmp_path: Path,
         with pytest.raises(asyncio.CancelledError):
             await press
         assert said in studio.link.state.marks
-        await until(lambda: said in book.link.state.marks)
-        assert studio.link.status().unsent == 0
+        await until(lambda: said in book.link.state.marks and not studio.link.status().unsent)
 
 
 async def test_whoever_hears_of_something_may_do_something_at_once(tmp_path: Path, relay: str) -> None:
@@ -1002,6 +1018,7 @@ async def test_no_connection_is_left_behind_whenever_the_link_ends(
             await until(lambda: studio.is_up)
 
 
+@pytest.mark.to_the_moment
 async def test_whoever_comes_while_a_link_is_being_left_comes_into_a_new_one(
     tmp_path: Path, relay: str
 ) -> None:

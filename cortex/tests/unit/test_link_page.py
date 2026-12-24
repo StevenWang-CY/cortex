@@ -72,10 +72,15 @@ def code_of(mac: WholeMac) -> str:
     return invitation.code
 
 
-async def reads(mac: WholeMac, title: str) -> MacsView:
-    """Wait until the page says this about a trouble."""
+def says(mac: WholeMac, title: str) -> bool:
+    """Whether the page says this about a trouble."""
 
-    await until(lambda: (trouble := page(mac).trouble) is not None and trouble.title == title)
+    trouble = page(mac).trouble
+    return trouble is not None and trouble.title == title
+
+
+async def reads(mac: WholeMac, title: str) -> MacsView:
+    await until(lambda: says(mac, title))
     return page(mac)
 
 
@@ -379,8 +384,7 @@ async def test_linking_can_be_forbidden(tmp_path: Path, relay: str) -> None:
 async def test_names_unlinking_and_leaving(tmp_path: Path, relay: str) -> None:
     async with two_whole(tmp_path, relay) as (studio, book):
         await pressing(studio).rename("  The   big one ")
-        await until(lambda: page(book).macs[1].label == "The big one")
-        assert page(studio).macs[0].label == "The big one"
+        await until(lambda: page(book).macs[1].label == page(studio).macs[0].label == "The big one")
         with pytest.raises(Refused, match="has this name"):
             await pressing(book).rename("the BIG one")
         with pytest.raises(Refused, match="needs a name"):
@@ -677,13 +681,18 @@ async def test_a_relay_put_back_from_long_ago_means_linking_again_too(
         shutil.rmtree(data)
         shutil.copytree(copy, data)
         await own.start()
-        await reads(studio, "The relay tells a different story.")
+        story = "The relay tells a different story."
+        # Which of them has to notice depends on who was the last to sum up.
+        await until(lambda: any(says(mac, story) for mac in (studio, book)))
+        if not says(studio, story):
+            studio, book = book, studio
         await pressing(studio).show_code(own.address, DOOR_KEY)
         await until(lambda: page(studio).invitation is not None)
         await pressing(book).join(own.address, code_of(studio))
         await until(lambda: page(studio).arrival is not None)
         await pressing(studio).answer(True)
         await until(lambda: all(page(mac).state == "connected" for mac in (studio, book)))
+        studio.clock.passes(1)
         await studio.parts.goals.set("Another one")
         await until(lambda: book.parts.goals.title == "Another one")
         for mac in (studio, book):

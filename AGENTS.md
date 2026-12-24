@@ -155,6 +155,13 @@ Paths begin in `cortex/`. `browser_extension/` and `desktop_shell/` are in `cort
   Macs and for undo, `tests/simulation` does that every time.
   `python -m cortex.tests.simulation.tell` lists the mistakes about linked Macs, and tells
   the story to which each of them leads.
+- **A wait that is in vain once in a while is a fault, and no slow Mac**, until somebody has seen
+  why. Five of them were found on one evening, and each had lost something of a person: a piece of
+  their day, their quiet hours, the word about a link. `until` in `tests/link/driver.py` says how
+  every Mac stands then, and `pytest --busy 25` lets answers come late by chance, which shows such
+  a fault within minutes. (`tests/support/busy.py`)
+- **What is read before an `await` may not be written after it** without another look, unless a
+  lock is held or one task alone writes it. (`_give_the_rest` in `services/sharing.py`)
 - **If a step in CI fails, none after it has run.** Look which ones are missing. Once nothing
   was tested on Intel for six weeks, and nobody knew.
 - **After the third attempt at one fault, stop.** Write down everything that could be the

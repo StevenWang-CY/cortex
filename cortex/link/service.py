@@ -283,7 +283,8 @@ class LinkService:
                 await self._note_their_names()
                 await self._hear(news)
                 if isinstance(news, Trouble) and news.what == "unlinked" and self._driver:
-                    await self._forget(self._driver, "unlinked")
+                    # Whoever is just leaving was not shut out, only the others were faster.
+                    await self._forget(self._driver, "unlinked" if self.belongs else "")
                 elif isinstance(news, Belonging | Opened):
                     await self._if_alone()
             except Exception:
@@ -908,11 +909,12 @@ class LinkService:
         return heard
 
     async def _say_goodbye(self, driver: Driver) -> bool:
-        """Says whether it is with the relay. One that knows this link no longer says so, and that is
-        an answer as well."""
+        """Says whether it is with the relay, or the others have this Mac off their list already. A
+        relay that knows this link no longer says so, and that is an answer as well."""
 
         if driver.barred:
             return False
+        answers = {"relay differs", "unlinked"}
         with contextlib.suppress(Shut, StorageError, TimeoutError):
             async with asyncio.timeout(GOODBYE_WITHIN):
                 await driver.until(lambda node: True)
@@ -920,9 +922,9 @@ class LinkService:
                 driver.troubles.pop("relay differs", None)
                 driver.dial_now()
                 await driver.until(
-                    lambda node: driver.has_left.is_set() or "relay differs" in driver.troubles
+                    lambda node: driver.has_left.is_set() or not answers.isdisjoint(driver.troubles)
                 )
-        return driver.has_left.is_set()
+        return driver.has_left.is_set() or "unlinked" in driver.troubles
 
     async def _forget(self, driver: Driver | None, word: str = "") -> None:
         """This link is over for this Mac. ``word`` is for the person to read."""

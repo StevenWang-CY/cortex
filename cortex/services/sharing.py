@@ -22,7 +22,8 @@ back, but if another Mac has, that counts here too.
 
 What comes from another Mac goes through the owners here, like a press. Nothing of it is sent
 back: of whatever can only be one thing at a time, a goal or a limit, it is written down what was
-last the same here and there. So it can be told who has changed it since. If both have, the others
+last the same here and there. So it can be told who has changed it since. If both have, the later of
+two goals counts, for a goal says when it was named. Of a limit and of the week those of the others
 count, because they have agreed on it already.
 
 A process may end between any two lines. So everything is told or taken in a way that can be done
@@ -141,6 +142,8 @@ class _Register:
     keep: Callable[[], Awaitable[bool]]
     give: Callable[[Any], Awaitable[Stamp | None]]
     goes_out: Callable[[], bool] = lambda: True
+    chosen_at: Callable[[], int] = lambda: 0
+    """When somebody has chosen what stands here, if anybody knows. Unix milliseconds."""
 
 
 class Sharing:
@@ -212,7 +215,7 @@ class Sharing:
         self._registers = {
             "goal": _Register(
                 self._my_goal, lambda s: s.goal, self._take_goal, goals.keep, self._give_goal,
-                self._tells_its_goal,
+                self._tells_its_goal, self._named_at,
             ),
             "week": _Register(
                 self._my_week, lambda s: s.week, self._take_week, self._keep_settings, self._give_week
@@ -443,7 +446,8 @@ class Sharing:
         theirs, mine = register.theirs(self._link.state), register.mine()
         before, was_mine = self._same.get(name, (None, None))
         if theirs is not None and theirs.at != before:
-            await self._take(name, theirs)
+            later = mine != was_mine and register.chosen_at() > theirs.at.wall_ms
+            await (self._give(name) if later and register.goes_out() else self._take(name, theirs))
         elif name in self._same and mine == was_mine:
             return
         elif register.goes_out():
@@ -501,6 +505,10 @@ class Sharing:
     def _my_goal(self) -> Any:
         goal = self._goals.said_last
         return None if goal is None else [goal.title, goal.since, self._is_private(goal.title)]
+
+    def _named_at(self) -> int:
+        goal = self._goals.said_last
+        return goal.since if goal is not None else 0
 
     def _tells_its_goal(self) -> bool:
         goal = self._goals.said_last
@@ -590,8 +598,14 @@ class Sharing:
             mac = self._link.mac
             await self._link.share(lambda _, stamp: Shared(macs={mac: Written(now, stamp())}))
         if self._look_back:
-            self._waiting = self._waiting.merge(await self._not_told_yet())
             self._look_back = False
+            try:
+                found = await self._not_told_yet()
+            except BaseException:
+                self._look_back = True
+                raise
+            # Not in one line with the await: what has happened since would be lost.
+            self._waiting = self._waiting.merge(found)
         waiting, self._waiting = self._waiting, Shared()
         if waiting:
             try:
@@ -625,9 +639,10 @@ class Sharing:
     async def _bring(self) -> None:
         """Tell what was known here before this Mac was linked, and go by what holds there.
 
-        Of two limits the stricter one holds. The week and the goal of the others go before those
-        of this Mac, if they have any. Names come last: its own, and in a new link that of the Mac
-        that waits for it, to know when it has read everything.
+        Of two limits the stricter one holds, and of two goals the one that was said last. The week
+        of the others goes before that of this Mac, if they have any. Names come last, after
+        everything that holds: its own, and in a new link that of the Mac that waits for it, to know
+        when it has read everything.
         """
 
         link, mac, state = self._link, self._link.mac, self._link.state
@@ -635,12 +650,15 @@ class Sharing:
         self._erased = max(state.cleared.values(), default=0)
         await self._record.write()
         await self._agree_on_limits(state)
+        if state.week is None:
+            await self._give("week")
 
         now, goal = self._clock.unix_ms(), self._goals.current
-        if goal is not None and self._tells_its_goal():
-            if state.goal is None or state.goal.at.wall_ms < goal.since:
-                await self._give("goal")
         change = Shared(spent=link.spent_here())
+        if goal is not None and self._tells_its_goal():
+            # With the date on which it was said: what they name elsewhere at this moment is later.
+            said: Written[str | None] = Written(_whole(goal.title), Stamp(goal.since, 0, mac))
+            change = change.merge(Shared(goal=said, goals={goal_key(goal.title): said}))
         if self._shares["goals"]:
             former = {goal_key(goal.title): goal for goal in self._goals.former}
             change = change.merge(

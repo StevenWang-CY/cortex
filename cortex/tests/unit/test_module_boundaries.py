@@ -56,7 +56,7 @@ LINK_SHELLS = {
     "service.py": ("cortex.application", "cortex.libs", "cortex.link", "cortex.storage"),
     "account.py": ("cortex.application", "cortex.libs", "cortex.link", "cortex.storage"),
     "driver.py": ("cortex.application", "cortex.link", "cortex.storage"),
-    "connection.py": ("cortex.link",),
+    "connection.py": ("cortex.libs.utils.hanging_up", "cortex.link"),
     "vault.py": ("cortex.libs", "cortex.link"),
     "server.py": ("cortex.link",),
 }

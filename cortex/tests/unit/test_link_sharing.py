@@ -24,6 +24,7 @@ from cortex.libs.schemas.session_report import SessionReport
 from cortex.libs.schemas.settings import Chosen
 from cortex.link import chain, envelope, node
 from cortex.link.books import SNAPSHOT_EVERY
+from cortex.link.driver import Opened
 from cortex.link.service import SPOKE
 from cortex.link.shared import INTERRUPTIONS, MONEY, Pause, Shared
 from cortex.services.keeping.day import Page
@@ -292,6 +293,59 @@ async def test_whoever_joins_takes_the_week_of_the_others_and_the_stricter_limit
             assert chosen.now.dollars_a_day == 0.5 and mac.link.spent().limit == 500_000
 
 
+async def test_everything_that_holds_is_told_before_the_name_a_newcomer_waits_for(
+    tmp_path: Path, relay: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The name of the newcomer comes last and says that it has read all there is. Here it acts on
+    that before the one that has let it in does anything more."""
+
+    async def chosen(studio: WholeMac, book: WholeMac) -> None:
+        await studio.mac.chooses(quiet_hours={"monday": [[9, 11]]}, suggestions_an_hour=1)
+        await studio.parts.goals.set("Write the thesis")
+        await book.mac.chooses(quiet_hours={"friday": [[0, 24]]}, suggestions_an_hour=3)
+        brought = studio.link.has_brought
+
+        async def once_the_other_has_settled() -> None:
+            await until(lambda: book.link.belongs and book.link.brought)
+            await book.sharing.settle()
+            await until(lambda: studio.link.state == book.link.state)
+            await brought()
+
+        monkeypatch.setattr(studio.link, "has_brought", once_the_other_has_settled)
+
+    async with two_whole(tmp_path, relay, before=chosen) as (studio, book):
+        for mac in (studio, book):
+            await mac.sharing.settle()
+            now = mac.parts.settings.now
+            assert now.quiet_hours == {"monday": ((9, 11),)} and now.suggestions_an_hour == 1
+            assert mac.parts.goals.title == "Write the thesis"
+
+
+async def test_what_is_said_while_somebody_comes_in_goes_before_the_goal_they_bring(
+    tmp_path: Path, relay: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Between the look of a newcomer at what holds there and its own word somebody names a goal."""
+
+    async def chosen(studio: WholeMac, book: WholeMac) -> None:
+        await book.parts.goals.set("Read")
+        for mac in (studio, book):
+            mac.clock.passes(MINUTE)
+        agree = book.sharing._agree_on_limits
+
+        async def meanwhile(state: Shared) -> None:
+            await agree(state)
+            await studio.parts.goals.set("Write the thesis")
+            await until(lambda: book.link.state.goal is not None)
+
+        monkeypatch.setattr(book.sharing, "_agree_on_limits", meanwhile)
+
+    async with two_whole(tmp_path, relay, before=chosen) as (studio, book):
+        for mac in (studio, book):
+            await mac.sharing.settle()
+            assert mac.parts.goals.title == "Write the thesis"
+            assert mac.parts.goals.recent() == ["Write the thesis", "Read"]
+
+
 async def test_a_mac_brings_its_week_if_the_others_have_none(tmp_path: Path, relay: str) -> None:
     async def chosen(_: WholeMac, book: WholeMac) -> None:
         await book.mac.chooses(quiet_hours={"friday": [[0, 24]]})
@@ -335,6 +389,20 @@ async def test_nothing_comes_back_that_was_told(tmp_path: Path, relay: str) -> N
         assert book.link.state == before == studio.link.state
         written = [w.at.mac for w in (before.goal, before.week, *before.limits.values()) if w]
         assert set(written) == {studio.link.mac}
+
+
+async def test_of_two_goals_that_cross_on_the_way_the_later_one_holds(tmp_path: Path, relay: str) -> None:
+    """Somebody names one here, and that moment one from elsewhere arrives that is older."""
+
+    async with two_whole(tmp_path, relay) as (studio, book):
+        async with studio.sharing.holds_still():
+            await book.parts.goals.set("Read")
+            await until(lambda: studio.link.state.goal is not None)
+            for mac in (studio, book):
+                mac.clock.passes(MINUTE)
+            await studio.parts.goals.set("Write the thesis")
+        await until(lambda: book.parts.goals.title == "Write the thesis")
+        assert studio.parts.goals.title == "Write the thesis"
 
 
 async def test_with_nothing_shared_of_goals_only_those_of_the_others_come(
@@ -576,6 +644,34 @@ async def test_the_day_is_one_line_wherever_somebody_was(tmp_path: Path, relay: 
         }]  # fmt: skip
 
 
+async def test_what_happens_while_a_mac_looks_back_is_told_as_well(
+    tmp_path: Path, relay: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whenever it takes part anew, it asks its disk what an earlier process may not have told.
+    Somebody works on meanwhile."""
+
+    async with two_whole(tmp_path, relay) as (studio, book):
+        asks, answer = asyncio.Event(), asyncio.Event()
+        ended_since = book.parts.sessions.ended_since
+
+        async def slowly(moment: int) -> list[SessionReport]:
+            asks.set()
+            await answer.wait()
+            return await ended_since(moment)
+
+        monkeypatch.setattr(book.parts.sessions, "ended_since", slowly)
+        await book.sharing.hear(Opened())
+        await until(asks.is_set)
+        studio.clock.passes(10 * MINUTE)
+        await works(book, 10)
+        answer.set()
+        await until(lambda: studio.link.state.stretches)
+        assert studio.link.state.stretches == {
+            (book.link.mac, start): end
+            for page in book.parts.day.pages().values() for start, end in page.stays
+        }  # fmt: skip
+
+
 async def test_what_another_mac_says_of_its_goals_is_read_with_care(
     tmp_path: Path, relay: str
 ) -> None:
@@ -713,7 +809,8 @@ async def test_a_whole_season_comes_along(tmp_path: Path, relay: str) -> None:
     stays: list[tuple[int, int]] = []
 
     async def lived(_: WholeMac, book: WholeMac) -> None:
-        now = book.clock.unix_ms()
+        # On the hour, so that none of them is cut to a few seconds where a day ends.
+        now = -(-book.clock.unix_ms() // hour) * hour
         for day in range(90, 0, -1):
             began = now - day * 24 * hour
             stays.extend((began + n * hour, began + n * hour + 40 * 60_000) for n in range(12))

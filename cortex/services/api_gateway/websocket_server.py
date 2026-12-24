@@ -31,6 +31,7 @@ from cortex.libs.ports.clients import Kind
 from cortex.libs.schemas.protocol import CURRENT_PROTOCOL_VERSION
 from cortex.libs.schemas.ws_message import Identify, WSMessage
 from cortex.libs.schemas.ws_message_types import MessageType
+from cortex.libs.utils.hanging_up import hang_up
 from cortex.services.api_gateway.door import (
     DEADLINE,
     NO_KEY,
@@ -122,6 +123,8 @@ class WebSocketServer:
             sock=door,
             origins=[None, *(re.compile(f"^{re.escape(ours)}.*$") for ours in OURS)],
             process_request=turn_pages_away,
+            # Nothing leaves this Mac here. To press it together would cost work at both ends.
+            compression=None,
             max_size=BIGGEST,
             ping_interval=ALIVE,
             ping_timeout=ANSWERS_WITHIN,
@@ -166,7 +169,7 @@ class WebSocketServer:
             line = await self._let_in(socket)
         except TimeoutError:
             logger.warning("Somebody connected and did not prove that they have the key")
-            await _hang_up(socket, 1008, "auth timeout")
+            await hang_up(socket, 1008, "auth timeout", within=LETS_GO_WITHIN)
             return
         except Exception as error:
             logger.debug("Somebody was gone before they were let in: %s", error)
@@ -227,7 +230,7 @@ class WebSocketServer:
                 elif isinstance(answer, Refusal):
                     if answer.payload is not None:
                         await _tell(socket, self._clock, MessageType.PROTOCOL_ERROR, answer.payload)
-                    await _hang_up(socket, answer.code, answer.reason)
+                    await hang_up(socket, answer.code, answer.reason, within=LETS_GO_WITHIN)
                     return None
                 else:
                     return self._take_in(socket, answer.protocol)
@@ -238,7 +241,7 @@ class WebSocketServer:
             await socket.send(message.to_json())
 
         async def cut(why: str) -> None:
-            await _hang_up(socket, _CUT, why)
+            await hang_up(socket, _CUT, why, within=LETS_GO_WITHIN)
 
         line = Line(self._clock, send, cut, protocol)
         self._lines.append(line)
@@ -250,7 +253,7 @@ class WebSocketServer:
         socket = self._sockets.get(line)
         self._leave(line)
         if socket is not None:
-            await _hang_up(socket, code, reason)
+            await hang_up(socket, code, reason, within=LETS_GO_WITHIN)
 
     def _leave(self, line: Line) -> None:
         if line not in self._lines:
@@ -356,11 +359,6 @@ async def _tell(socket: Any, clock: Clock, what: MessageType, payload: dict[str,
     )
     with suppress(Exception):
         await socket.send(message.to_json())
-
-
-async def _hang_up(socket: Any, code: int, reason: str) -> None:
-    with suppress(Exception):
-        await socket.close(code=code, reason=reason)
 
 
 __all__ = ["Hear", "Joined", "WebSocketServer"]

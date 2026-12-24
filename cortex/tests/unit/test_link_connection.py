@@ -25,7 +25,7 @@ from websockets.datastructures import Headers
 from websockets.http11 import Request, Response
 
 from cortex.link import connection, wire
-from cortex.link.connection import CLOCK_WAS_SET, CUT, Patience, Unreached, dial, is_here
+from cortex.link.connection import CLOCK_WAS_SET, CUT, Line, Patience, Unreached, dial, is_here
 from cortex.tests.link.driver import free_port, until
 
 SPACE = "/v1/link/" + "a" * 32
@@ -403,14 +403,36 @@ async def test_a_transport_that_has_closed_by_itself_can_be_ended_again() -> Non
         await line.end()
 
 
+async def speaks_into_the_void(line: Line) -> None:
+    """Until nothing more goes out, because nobody reads at the other end."""
+
+    for number in range(400):
+        line.say({"op": "say", "n": number, "much": "x" * 100_000})
+    await until(lambda: line._connection.paused)
+    # What is going out at this moment waits for that.
+    await asyncio.sleep(0.05)
+    assert line._connection.paused
+
+
 async def test_somebody_who_does_not_read_holds_nobody_up() -> None:
     async with relay(waits, max_queue=1, close_timeout=0.1) as there:
         line = await dial(there, SPACE, door=DOOR)
-        for number in range(400):
-            line.say({"op": "say", "n": number, "much": "x" * 100_000})
+        await speaks_into_the_void(line)
         began = asyncio.get_running_loop().time()
         await asyncio.wait_for(line.end(), 5)
         assert asyncio.get_running_loop().time() - began < 3
+
+
+async def test_a_relay_that_has_stopped_reading_is_not_there(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The library asks whether somebody is there, and that question would never go out either."""
+
+    monkeypatch.setattr("cortex.link.connection.ANSWERS_WITHIN", 0.3)
+    async with relay(waits, max_queue=1, close_timeout=0.1) as there:
+        line = await dial(there, SPACE, door=DOOR)
+        await speaks_into_the_void(line)
+        assert await asyncio.wait_for(line.hear(), 5) is None and line.goodbye == CUT
+        await asyncio.wait_for(line.drained(), 5)
+        await line.end()
 
 
 def test_the_longest_wait_doubles_and_every_wait_is_left_to_chance() -> None:

@@ -32,6 +32,7 @@ from websockets.exceptions import (
     WebSocketException,
 )
 
+from cortex.libs.utils.hanging_up import cut, hang_up
 from cortex.link import wire
 
 NAME: Final = "Cortex-Link/1"
@@ -114,21 +115,13 @@ class Line:
 
         self._writing.cancel()
         await asyncio.gather(self._writing, return_exceptions=True)
-        with contextlib.suppress(Exception):
-            await self._connection.close()
+        await hang_up(self._connection, within=LETS_GO_WITHIN)
 
     def cut(self) -> None:
         """The same at once and without a goodbye, because nobody hears it any more."""
 
         self._writing.cancel()
-        self._abort()
-
-    def _abort(self) -> None:
-        """A connection that is just closing has forgotten its loop. asyncio stumbles over that,
-        and there is nothing left to end then."""
-
-        with contextlib.suppress(AttributeError):
-            self._connection.transport.abort()
+        cut(self._connection)
 
     async def drained(self) -> None:
         """Wait until everything has gone out, or cannot any more."""
@@ -142,13 +135,16 @@ class Line:
     async def _write(self) -> None:
         try:
             while (letter := await self._waiting.get()) is not None:
-                await self._connection.send(wire.pack(dict(letter)))
+                # Whoever takes nothing in all that time is not there. The library asks after them,
+                # but where nobody reads that question does not go out either.
+                async with asyncio.timeout(ANSWERS_WITHIN):
+                    await self._connection.send(wire.pack(dict(letter)))
                 self._waiting.task_done()
-            await self._connection.close()
+            await hang_up(self._connection, within=ANSWERS_WITHIN)
         except Exception:
             # The connection is over. The library has more than one way to say so, and some of
             # them are mistakes of its own. Whoever listens hears of it in a moment.
-            self._abort()
+            cut(self._connection)
 
 
 class _Dial(connect):

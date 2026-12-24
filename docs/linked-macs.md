@@ -195,6 +195,12 @@ derive from it where to meet and a key that nobody else has. The person sees the
 newcomer's name on the first Mac and says yes. Only then does it get the keys, sealed
 once more for it alone, so that a code found later on a photograph opens nothing.
 
+**What each of them had before.** The newcomer reads first what holds there. Then it brings what
+is shared of its own: its days and sessions of the last three months, and its goals. The goal that
+was named last holds on both, and of a limit the stricter one. The quiet hours are those of the Macs
+that were there first, or the newcomer's if they have none. If linking has changed something that
+somebody chose, the page *Your Macs* says what, and whose it is now.
+
 A Mac writes its keys into the Keychain once, as it received them. When somebody
 leaves, those who stay get a new one, which stands in the signed roster, sealed for
 each of them, and can be read there again at any time.
