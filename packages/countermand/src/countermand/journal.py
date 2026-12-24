@@ -13,8 +13,9 @@ of it that survives, and its rules are the whole safety argument:
     journal keeps a ``VOID`` entry, and the late original is refused.
 *   No entry goes before its permission has ended. A command that comes twice
     is recognised until then, and answered as it was before.
-*   What stands has its entry for as long as anybody may want it back. After that
-    the entry still says for a while that it was left.
+*   What stands has its entry for as long as anybody may want it back, and so has
+    what was left in its place: whoever asks for that hears that it was left. That
+    there was nothing to take back would not be true.
 *   An entry that goes leaves its **place**: when its coordinator gave the
     command, on a clock of that coordinator's own that only moves forward. All
     that was said up to there is over. No wall clock is asked, so one that was
@@ -122,6 +123,8 @@ class Entry(Permission):
     """The number of the latest report. No two answers to a command share one."""
     heard: bool = False
     """The coordinator has the latest report."""
+    until: int = 0
+    """After this moment nobody asks for it back. Zero for what was never begun."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,6 +135,8 @@ class Change:
     forgotten: int
     put: Entry | None = None
     drop: tuple[str, ...] = ()
+    over: Place | None = None
+    """What this coordinator had said up to that moment is over."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,6 +161,8 @@ class Kept:
 
         entries = {entry.step: entry for entry in self.entries}
         places = [entries.pop(step).place for step in change.drop]
+        if change.over is not None:
+            places.append(change.over)
         if change.put is not None:
             entries[change.put.step] = change.put
         return replace(
@@ -170,7 +177,7 @@ class Kept:
 def _passed(
     over: tuple[Place, ...], dropped: Iterable[Place], speaking: str | None
 ) -> tuple[Place, ...]:
-    """What is over once entries with these places are dropped, the longest ago first."""
+    """What is over once these places are, the longest ago first."""
 
     latest = {place.epoch: place for place in over}
     for place in dropped:
@@ -254,13 +261,21 @@ class Journal:
             return entry if _is_about(entry, asked) else None
         speaks = place.epoch == self.epoch
         ended = asked.ends <= max(now, self._kept.forgotten)
-        over = any(p.epoch == place.epoch and place.at <= p.at for p in self._kept.over)
-        return Go(asked, place) if speaks and not ended and not over else None
+        return Go(asked, place) if speaks and not ended and not self._is_over(place) else None
 
-    def begin(self, go: Go, inverse: Inverse) -> Entry:
-        """Write down that a step is about to be made. Call before making it."""
+    def miss(self, asked: Permission, place: Place, *, now: int) -> None:
+        """``admit`` has turned a command away. If it was because its permission has ended, it
+        is over for good: the clock may be set back, and the command come once more."""
 
-        return self._put(replace(self._new(go, Phase.BEGUN), inverse=_frozen(inverse)))
+        if self.get(asked.step) is None and asked.ends <= now and place.epoch == self.epoch:
+            if not self._is_over(place):
+                self._write(Change(self.epoch, self._kept.forgotten, over=place))
+
+    def begin(self, go: Go, inverse: Inverse, until: int) -> Entry:
+        """Write down that a step is about to be made. Call before making it. Nobody asks for
+        it back after ``until``."""
+
+        return self._put(replace(self._new(go, Phase.BEGUN), inverse=_frozen(inverse), until=until))
 
     def refuse(self, go: Go, word: Word | None) -> Entry:
         """Write down that a step will not be made."""
@@ -268,9 +283,9 @@ class Journal:
         return self._put(_told(self._new(go, Phase.FAILED), word))
 
     def amend(self, step: str, inverse: Inverse, word: Word | None = None) -> Entry:
-        """Refine the inverse of a step that is not finished."""
+        """More is known now about undoing a step that stands, or may stand."""
 
-        entry = replace(self._expect(step, Phase.BEGUN), inverse=_frozen(inverse))
+        entry = replace(self._expect(step, Phase.BEGUN, Phase.DONE), inverse=_frozen(inverse))
         return self._put(_told(entry, word))
 
     def finish(self, step: str, word: Word | None) -> Entry:
@@ -310,25 +325,25 @@ class Journal:
         return self._close(step, Phase.UNDONE, word, Phase.BEGUN, Phase.DONE)
 
     def leave(self, step: str, word: Word | None) -> Entry:
-        """The change now belongs to somebody else. It stays."""
+        """The change now belongs to somebody else. It stays, and how to undo it is forgotten."""
 
-        return self._close(step, Phase.LEFT, word, Phase.BEGUN, Phase.DONE)
+        entry = self._expect(step, Phase.BEGUN, Phase.DONE)
+        return self._put(_told(replace(entry, phase=Phase.LEFT, inverse=_nothing()), word))
 
     def release(self, step: str) -> None:
         """Whatever is there is kept for good, so it can no longer be taken back."""
 
         entry = self.get(step)
         if entry is not None and entry.phase not in CLOSED:
-            self._put(replace(entry, phase=Phase.LEFT, heard=True))
+            self._put(replace(entry, phase=Phase.LEFT, inverse=_nothing(), heard=True))
 
     def let_go(self, step: str, until: int) -> None:
         """Nobody has said that it is kept, and nobody asks for it any more. Forget how to
-        undo it. If somebody asks all the same, they hear until then that it was left: that
-        there was nothing would not be true."""
+        undo it. If somebody asks all the same, they hear until then that it was left."""
 
         entry = self._expect(step, Phase.BEGUN, Phase.DONE)
         self._put(replace(
-            entry, phase=Phase.LEFT, ends=until, inverse=_nothing(), word=None, heard=True,
+            entry, phase=Phase.LEFT, until=until, inverse=_nothing(), word=None, heard=True,
         ))
 
     # -- reporting ---------------------------------------------------------
@@ -354,19 +369,25 @@ class Journal:
         """Forget steps whose story and whose permission are over.
 
         Nobody has to have heard of the end. Where nothing is left, "there is
-        nothing to take back" stays the right answer without the entry. Only what
-        was left in place must be understood first. Reports about the steps in
-        ``spare`` have only just been sent, and get their time to arrive.
+        nothing to take back" stays the right answer without the entry. What was left
+        in place must be understood first, and then it is still known for as long as
+        somebody may ask for it, without the words of its last report. Reports about
+        the steps in ``spare`` have only just been sent, and get their time to arrive.
         """
 
-        gone = tuple(
-            entry.step
+        over = [
+            entry
             for entry in self
             if now >= entry.ends
             and entry.phase in CLOSED
             and (entry.heard or entry.phase is not Phase.LEFT)
             and entry.step not in spare
-        )
+        ]
+        known = [entry for entry in over if entry.phase is Phase.LEFT and now < entry.until]
+        for entry in known:
+            if entry.word is not None:
+                self._put(replace(entry, word=None))
+        gone = tuple(entry.step for entry in over if entry not in known)
         if gone:
             self._write(Change(self.epoch, self._kept.forgotten, drop=gone))
         return gone
@@ -389,6 +410,9 @@ class Journal:
             self._write(Change(epoch, self._kept.forgotten if self.epoch is None else 0))
 
     # -- internals ---------------------------------------------------------
+
+    def _is_over(self, place: Place) -> bool:
+        return any(p.epoch == place.epoch and place.at <= p.at for p in self._kept.over)
 
     def _new(self, go: Go, phase: Phase) -> Entry:
         asked = go.asked

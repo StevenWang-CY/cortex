@@ -155,8 +155,10 @@ clock says.
 
 The sender says when a change is kept for good. If it never does, the participant looks
 after the change for as long as the command to make it said, and then throws the way back
-away. It does not forget that the change was made: whoever asks for it after that hears
-that it was left as it is.
+away. It does not forget that the change was made: whoever asks for it after that hears,
+for as long again, that it was left as it is. The same is true of a change that was left in
+place because somebody uses it. "There was nothing to take back" is only said where there
+was nothing.
 
 The smallest whole participant is in [`tests/room.py`](tests/room.py), in TypeScript in
 [`ts/test/room.ts`](ts/test/room.ts). [Cortex](https://github.com/StevenWang-CY/cortex) has
@@ -227,6 +229,7 @@ not notice, they would prove nothing:
 | The word of a person holds for ten minutes, no longer | the same, long after they had asked for it |
 | Whoever has just asked is heeded | something that stays although they said that it should go |
 | What is not looked after any more is known to have been made | "there was nothing", about something that is there |
+| What was left in place is known after everybody has heard of it, too | the same |
 | What is over is forgotten | a memory that grows for ever |
 
 **Every order.** [`specs/Undo.tla`](../../specs/Undo.tla) is a small model of the rules. A

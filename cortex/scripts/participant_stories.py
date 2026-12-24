@@ -168,6 +168,20 @@ STORIES = (
         [{"wait": PERMISSION_MS}, {"deliver": "do"}, _expect(standing=0, made=0, entries=0)],
     ),
     Story(
+        "a permission that has ended, and then the clock is set back",
+        "By this clock it is good again. But it was seen after its end, and is over for good.",
+        [
+            {"wait": PERMISSION_MS},
+            {"deliver": "do"},
+            _expect(standing=0, made=0, entries=0),
+            {"wait": -PERMISSION_MS},
+            {"deliver": "do"},
+            _expect(standing=0, made=0, entries=0),
+            {"deliver": "do something else"},
+            _expect({**MADE, "action_id": "act:2"}, standing=1, made=1),
+        ],
+    ),
+    Story(
         "the clock is set back after everything was forgotten",
         "By this clock the permission is good again. But its coordinator has said more since.",
         [
@@ -584,8 +598,25 @@ STORIES = (
             {"connect": "A"},
             _expect(AGAIN, standing=1, made=1, entries=1),
             {"confirm": "latest"},
+            {"wait": LET_GO_MS},
             {"connect": "A"},
             _expect(standing=1, made=1, entries=0),
+        ],
+    ),
+    Story(
+        "it was left, everybody knows that, and the same undo comes once more",
+        "That there was nothing to take back would not be true. So what was left is known for as "
+        "long as somebody may ask for it.",
+        [
+            {"deliver": "do"},
+            {"person": "makes it their own"},
+            {"deliver": "undo"},
+            {"confirm": "latest"},
+            {"wait": PERMISSION_MS},
+            {"connect": "A"},
+            _expect(MADE, LEFT, standing=1, made=1, entries=1),
+            {"deliver": "undo"},
+            _expect({**LEFT, "attempt": 3}, standing=1, made=1, journal=_phase("left")),
         ],
     ),
     Story(
@@ -668,6 +699,12 @@ STORIES = (
             {"confirm": "latest"},
             {"wait": PERMISSION_MS},
             {"connect": "A"},
+            _expect(standing=1, made=1, entries=1),
+            {"deliver": "undo, by another command"},
+            _expect({**LEFT, "attempt": 3}, standing=1, made=1),
+            {"confirm": "latest"},
+            {"wait": LET_GO_MS},
+            {"connect": "A"},
             _expect(standing=1, made=1, entries=0),
         ],
     ),
@@ -683,7 +720,8 @@ STORIES = (
             _expect(UNSURE, standing=1, made=1, journal=_phase("left")),
             {"wait": PERMISSION_MS},
             {"connect": "A"},
-            _expect(standing=1, made=1, entries=0),
+            {"deliver": "undo"},
+            _expect(LEFT, standing=1, made=1, entries=1),
         ],
     ),
     # -- letting go
@@ -767,10 +805,13 @@ SEARCHES = (
     "é" * 201,
     "\U0001f600" * 201,
     "",
+    " \t\x1f\u3000",
+    "\ufeff",
     *(f"one{end}two" for end in "\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"),
 )
-"""What can be searched for, and what cannot: one line of at most 200 letters. A line can end in
-more ways than one, and two languages have to know all of them."""
+"""What can be searched for, and what cannot: one line of at most 200 letters, and not of spaces
+alone. A line can end in more ways than one, and there is more than one space. Two languages have
+to know all of them."""
 
 TEXTS = {
     "It did not close": "It did not close",

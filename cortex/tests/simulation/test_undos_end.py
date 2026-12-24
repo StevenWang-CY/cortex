@@ -212,9 +212,9 @@ def test_a_desk_that_is_careless_is_found_out(mistake: str) -> None:
 
 
 def _a_power_cut_after_it_is_kept(put_away: bool) -> tuple[str, list[int]]:
-    """The surfaces were told, and have forgotten how to undo it. Then the power
-    fails, and the clock is an hour behind afterwards, so that by the clock there
-    would still be time. The person presses Undo, if there is still a button."""
+    """The surfaces were told, and have forgotten how to undo it. All they know is that it
+    was left. Then the power fails, and the clock is an hour behind afterwards, so that by
+    the clock there would still be time. The person presses Undo, if there is still a button."""
 
     story = Troubled(Tape(), Weather())
     story.world.calm = True
@@ -226,7 +226,8 @@ def _a_power_cut_after_it_is_kept(put_away: bool) -> tuple[str, list[int]]:
         story._advance(45_000)
         _deliver_everything(story)
     assert story.state() == "kept"
-    assert not any(surface.kept.entries for surface in story.surfaces.values())
+    known = [entry for surface in story.surfaces.values() for entry in surface.kept.entries]
+    assert [(entry.phase, dict(entry.inverse)) for entry in known] == [(Phase.LEFT, {})] * 2
     story.clock.jump_wall(-3_600_000)
     story._power_cut()
     story._reconnect()

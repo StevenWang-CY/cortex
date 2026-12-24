@@ -1130,6 +1130,14 @@
    "good": false
   },
   {
+   "words": " \t\u001f　",
+   "good": false
+  },
+  {
+   "words": "﻿",
+   "good": true
+  },
+  {
    "words": "one\ntwo",
    "good": false
   },
@@ -1576,6 +1584,58 @@
       "standing": 0,
       "made": 0,
       "entries": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "a permission that has ended, and then the clock is set back",
+   "why": "By this clock it is good again. But it was seen after its end, and is over for good.",
+   "moves": [
+    {
+     "wait": 30000
+    },
+    {
+     "deliver": "do"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 0,
+      "made": 0,
+      "entries": 0
+     }
+    },
+    {
+     "wait": -30000
+    },
+    {
+     "deliver": "do"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 0,
+      "made": 0,
+      "entries": 0
+     }
+    },
+    {
+     "deliver": "do something else"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null,
+        "action_id": "act:2"
+       }
+      ],
+      "standing": 1,
+      "made": 1
      }
     }
    ]
@@ -3080,6 +3140,9 @@
      "confirm": "latest"
     },
     {
+     "wait": 2678400000
+    },
+    {
      "connect": "A"
     },
     {
@@ -3088,6 +3151,70 @@
       "standing": 1,
       "made": 1,
       "entries": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "it was left, everybody knows that, and the same undo comes once more",
+   "why": "That there was nothing to take back would not be true. So what was left is known for as long as somebody may ask for it.",
+   "moves": [
+    {
+     "deliver": "do"
+    },
+    {
+     "person": "makes it their own"
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "wait": 30000
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "apply",
+        "status": "succeeded",
+        "inverse": {},
+        "disposition": null
+       },
+       {
+        "phase": "restore",
+        "status": "already_complete",
+        "disposition": "left"
+       }
+      ],
+      "standing": 1,
+      "made": 1,
+      "entries": 1
+     }
+    },
+    {
+     "deliver": "undo"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "restore",
+        "status": "already_complete",
+        "disposition": "left",
+        "attempt": 3
+       }
+      ],
+      "standing": 1,
+      "made": 1,
+      "journal": {
+       "iv-1:act-1": "left"
+      }
      }
     }
    ]
@@ -3383,6 +3510,40 @@
       "says": [],
       "standing": 1,
       "made": 1,
+      "entries": 1
+     }
+    },
+    {
+     "deliver": "undo, by another command"
+    },
+    {
+     "expect": {
+      "says": [
+       {
+        "phase": "restore",
+        "status": "already_complete",
+        "disposition": "left",
+        "attempt": 3
+       }
+      ],
+      "standing": 1,
+      "made": 1
+     }
+    },
+    {
+     "confirm": "latest"
+    },
+    {
+     "wait": 2678400000
+    },
+    {
+     "connect": "A"
+    },
+    {
+     "expect": {
+      "says": [],
+      "standing": 1,
+      "made": 1,
       "entries": 0
      }
     }
@@ -3434,11 +3595,20 @@
      "connect": "A"
     },
     {
+     "deliver": "undo"
+    },
+    {
      "expect": {
-      "says": [],
+      "says": [
+       {
+        "phase": "restore",
+        "status": "already_complete",
+        "disposition": "left"
+       }
+      ],
       "standing": 1,
       "made": 1,
-      "entries": 0
+      "entries": 1
      }
     }
    ]

@@ -23,6 +23,8 @@ from countermand.journal import (
 )
 
 ASKED = Permission("s", "grant-1", "digest-1", ends=1_000)
+UNTIL = 5_000
+"""Nobody asks for it back any more after that."""
 GRANTED, WANTED_BACK = Place("A", 5), Place("A", 9)
 MADE, UNDONE = Word("grant-1", 1, "made", {"n": 1}), Word("undo-1", 2, "undone", {"n": 2})
 
@@ -53,7 +55,7 @@ def admitted(journal: Journal, asked: Permission = ASKED, now: int = 0) -> Go:
 
 def begun(disk: Disk | None = None) -> Journal:
     journal = (disk or Disk()).open()
-    journal.begin(admitted(journal), {"tab": 9})
+    journal.begin(admitted(journal), {"tab": 9}, UNTIL)
     return journal
 
 
@@ -89,10 +91,11 @@ def test_a_step_is_written_down_before_it_is_made() -> None:
     journal = disk.open()
     go = admitted(journal)
     assert disk.changes == []
-    journal.begin(go, {"tab": 9})
+    journal.begin(go, {"tab": 9}, UNTIL)
     (change,) = disk.changes
     assert change.put is not None and change.put.phase is Phase.BEGUN
     assert change.put.inverse == {"tab": 9} and change.put.place == GRANTED
+    assert change.put.until == UNTIL
 
 
 def test_what_came_of_it_and_the_report_are_one_write() -> None:
@@ -111,7 +114,7 @@ def test_a_write_that_fails_changes_nothing() -> None:
     disk.full = True
     journal = disk.open()
     with pytest.raises(OSError, match="full"):
-        journal.begin(Go(ASKED, GRANTED), {})
+        journal.begin(Go(ASKED, GRANTED), {}, UNTIL)
     with pytest.raises(OSError, match="full"):
         void(journal)
     with pytest.raises(OSError, match="full"):
@@ -155,6 +158,16 @@ def test_what_was_left_alone_stays_so_for_good() -> None:
         journal.undone("s", UNDONE)
 
 
+def test_more_can_become_known_about_what_stands() -> None:
+    journal = done()
+    journal.hear("s", MADE.number)
+    journal.amend("s", {"tab": 9, "rests": "elsewhere"})
+    entry = journal.get("s")
+    # Nothing has to be said about that.
+    assert entry is not None and entry.inverse["rests"] == "elsewhere"
+    assert (entry.phase, entry.word, entry.heard) == (Phase.DONE, MADE, True)
+
+
 @pytest.mark.parametrize("open_step", [begun, done])
 def test_what_is_kept_for_good_is_let_go(open_step: Callable[[], Journal]) -> None:
     """Whether it was made for certain, or nobody can tell."""
@@ -162,8 +175,28 @@ def test_what_is_kept_for_good_is_let_go(open_step: Callable[[], Journal]) -> No
     journal = open_step()
     journal.release("s")
     entry = journal.recall(ASKED, WANTED_BACK)
-    assert isinstance(entry, Entry) and entry.phase is Phase.LEFT
-    assert journal.unheard() == () and journal.sweep(1_000) == ("s",)
+    assert isinstance(entry, Entry) and (entry.phase, dict(entry.inverse)) == (Phase.LEFT, {})
+    assert journal.unheard() == ()
+
+
+@pytest.mark.parametrize("how", ["left", "kept"])
+def test_what_was_left_is_known_as_long_as_somebody_may_ask_for_it(how: str) -> None:
+    """That there was nothing to take back would not be true."""
+
+    disk = Disk()
+    journal = closed(Phase.LEFT, disk) if how == "left" else done(disk)
+    if how == "kept":
+        journal.release("s")
+    said = 2 if how == "left" else 1
+    journal.hear("s", said)
+    assert journal.sweep(999) == () and journal.unheard() == ()
+    assert journal.sweep(1_000) == journal.sweep(UNTIL - 1) == ()
+    for opened in (journal, disk.open()):
+        entry = opened.recall(ASKED, WANTED_BACK)
+        assert isinstance(entry, Entry) and entry.phase is Phase.LEFT
+        # Its name is enough. How to undo it, and what was said about it, are gone.
+        assert (dict(entry.inverse), entry.word, entry.said) == ({}, None, said)
+    assert journal.sweep(UNTIL) == ("s",) and disk.open().get("s") is None
 
 
 def test_what_is_closed_has_nothing_to_let_go() -> None:
@@ -216,15 +249,16 @@ def test_everything_can_be_forgotten_and_is_over_then(phase: Phase | None) -> No
 def test_steps_proceed_in_order() -> None:
     journal = begun()
     with pytest.raises(JournalError, match="'s' is already known"):
-        journal.begin(Go(ASKED, GRANTED), {})
+        journal.begin(Go(ASKED, GRANTED), {}, UNTIL)
     journal.finish("s", MADE)
     for too_late in (journal.finish, journal.fail):
         with pytest.raises(JournalError, match="'s' is done, expected begun"):
             too_late("s", MADE)
-    with pytest.raises(JournalError, match="'s' is done, expected begun"):
-        journal.amend("s", {})
     with pytest.raises(JournalError, match="'t' is missing"):
         journal.say("t", MADE)
+    journal.undone("s", UNDONE)
+    with pytest.raises(JournalError, match="'s' is undone, expected begun or done"):
+        journal.amend("s", {})
 
 
 # -- reports ------------------------------------------------------------------
@@ -272,7 +306,7 @@ def test_what_still_stands_is_not_forgotten_before_that_is_understood() -> None:
     assert begun().sweep(9_999) == ()
     assert done().sweep(9_999) == ()
     left = closed(Phase.LEFT)
-    assert left.sweep(9_999) == ()
+    assert left.sweep(9_999) == () and [entry.word for entry in left.unheard()] == [UNDONE]
     left.hear("s", 2)
     assert left.sweep(9_999) == ("s",)
 
@@ -290,6 +324,29 @@ def test_setting_the_clock_back_revives_nothing(phase: Phase) -> None:
     journal.sweep(1_005)
     for opened in (journal, disk.open()):
         assert opened.admit(ASKED, GRANTED, now=0) is None
+
+
+def test_a_permission_that_came_after_its_end_is_over_for_good() -> None:
+    disk = Disk()
+    journal = disk.open()
+    assert journal.admit(ASKED, GRANTED, now=1_000) is None
+    journal.miss(ASKED, GRANTED, now=1_000)
+    for opened in (journal, disk.open()):
+        assert opened.admit(ASKED, GRANTED, now=0) is None and list(opened) == []
+        assert isinstance(opened.admit(ASKED, Place("A", 6), now=0), Go)
+    written = len(disk.changes)
+    journal.miss(ASKED, GRANTED, now=1_000)
+    assert len(disk.changes) == written
+
+
+def test_only_a_permission_that_has_ended_is_over() -> None:
+    disk = Disk()
+    journal = done(disk)
+    written = len(disk.changes)
+    journal.miss(replace(ASKED, step="t"), GRANTED, now=999)
+    journal.miss(replace(ASKED, step="t"), Place("B", 5), now=1_000)
+    journal.miss(ASKED, GRANTED, now=1_000)
+    assert len(disk.changes) == written and disk.kept.over == ()
 
 
 def test_a_clock_that_ran_ahead_shuts_nobody_out() -> None:

@@ -354,6 +354,21 @@ class Participant:
 
         self._in_turn(work)
 
+    def learn(self, better: Callable[[Inverse], Inverse | None]) -> None:
+        """More has become known about undoing what stands, for example where it is by now.
+
+        ``better`` gets what is remembered of one change after the other, and gives back what
+        is to be remembered instead, or ``None`` if that is the same as before.
+        """
+
+        def work() -> None:
+            for entry in self._journal:
+                inverse = None if entry.phase in CLOSED else better(entry.inverse)
+                if inverse is not None and _fits(inverse):
+                    self._journal.amend(entry.step, inverse)
+
+        self._in_turn(work)
+
     def forget(self) -> None:
         """Remember nothing of any step. Whatever stands stays, and what was asked for until
         now is not done if it comes once more."""
@@ -372,6 +387,7 @@ class Participant:
 
         admitted = self._journal.admit(step, command.place, now=since.wall)
         if admitted is None:
+            self._journal.miss(step, command.place, now=since.wall)
             return None
         if isinstance(admitted, Entry):
             return self._settle(admitted) if _is_unsettled(admitted) else admitted
@@ -379,9 +395,11 @@ class Participant:
         if not isinstance(ready, Ready):
             return self._journal.refuse(admitted, report(ready))
         # Looking may have taken a while. The permission has to last until now.
-        if self._journal.admit(step, command.place, now=self._host.clock().wall) is None:
+        by_now = self._host.clock().wall
+        if self._journal.admit(step, command.place, now=by_now) is None:
+            self._journal.miss(step, command.place, now=by_now)
             return None
-        self._journal.begin(admitted, ready.inverse)
+        self._journal.begin(admitted, ready.inverse, step.ends + command.let_go_after)
         made = self._make(step, ready.inverse)
         if isinstance(made, Made):
             return self._journal.finish(step.step, report(made))

@@ -13,8 +13,9 @@
  *     journal keeps a `void` entry, and the late original is refused.
  *   - No entry goes before its permission has ended. A command that comes twice
  *     is recognised until then, and answered as it was before.
- *   - What stands has its entry for as long as anybody may want it back. After that
- *     the entry still says for a while that it was left.
+ *   - What stands has its entry for as long as anybody may want it back, and so has
+ *     what was left in its place: whoever asks for that hears that it was left. That
+ *     there was nothing to take back would not be true.
  *   - An entry that goes leaves its place: when its coordinator gave the command,
  *     on a clock of that coordinator's own that only moves forward. All that was
  *     said up to there is over. No wall clock is asked, so one that was wrong, or
@@ -102,6 +103,8 @@ export interface Entry extends Permission {
     readonly heard: boolean;
     /** Where the command stands that began this entry, unless whoever wrote the entry did not know. */
     readonly place?: Place;
+    /** After this moment nobody asks for it back. It is missing in what was never begun. */
+    readonly until?: number;
 }
 
 /** One durable write. Apply all of it or none of it. */
@@ -110,6 +113,8 @@ export interface Change {
     readonly forgotten: number;
     readonly put: Entry | null;
     readonly drop: readonly string[];
+    /** What this coordinator had said up to that moment is over. */
+    readonly over?: Place;
 }
 
 /** Everything that survives, and all a participant starts from. */
@@ -137,7 +142,7 @@ export const NOTHING_KEPT: Kept = { entries: [], forgotten: 0, epoch: null, dama
 /** What is kept once `change` is written. A store writes this in one piece, and then remembers it. */
 export function after(kept: Kept, change: Change): Kept {
     const entries = new Map(kept.entries.map((entry) => [entry.step, entry]));
-    const places = change.drop.map((step) => entries.get(step)?.place);
+    const places = [...change.drop.map((step) => entries.get(step)?.place), change.over];
     for (const step of change.drop) entries.delete(step);
     if (change.put) entries.set(change.put.step, change.put);
     return {
@@ -149,7 +154,7 @@ export function after(kept: Kept, change: Change): Kept {
     };
 }
 
-/** What is over once entries with these places are dropped, the longest ago first. */
+/** What is over once these places are, the longest ago first. */
 function passed(over: readonly Place[], dropped: readonly (Place | undefined)[], speaking: string | null): readonly Place[] {
     const latest = new Map(over.map((place) => [place.epoch, place]));
     const putLast = (place: Place): void => {
@@ -221,13 +226,21 @@ export class Journal {
         if (entry) return isAbout(entry, asked) ? entry : null;
         const speaks = place.epoch === this.epoch;
         const ended = asked.ends <= Math.max(now, this.kept.forgotten);
-        const over = this.kept.over.some(({ epoch, at }) => epoch === place.epoch && place.at <= at);
-        return speaks && !ended && !over ? { asked, place } : null;
+        return speaks && !ended && !this.isOver(place) ? { asked, place } : null;
     }
 
-    /** Write down that a step is about to be made. Call before making it. */
-    async begin(go: Go, inverse: Inverse): Promise<Entry> {
-        return this.put({ ...this.fresh(go, "begun"), inverse });
+    /**
+     * `admit` has turned a command away. If it was because its permission has ended, it is
+     * over for good: the clock may be set back, and the command come once more.
+     */
+    async miss(asked: Permission, place: Place, now: number): Promise<void> {
+        if (this.get(asked.step) || asked.ends > now || place.epoch !== this.epoch || this.isOver(place)) return;
+        await this.write({ epoch: this.epoch, forgotten: this.kept.forgotten, put: null, drop: [], over: place });
+    }
+
+    /** Write down that a step is about to be made. Call before making it. Nobody asks for it back after `until`. */
+    async begin(go: Go, inverse: Inverse, until: number): Promise<Entry> {
+        return this.put({ ...this.fresh(go, "begun"), inverse, until });
     }
 
     /** Write down that a step will not be made. */
@@ -235,9 +248,9 @@ export class Journal {
         return this.put(told(this.fresh(go, "failed"), news));
     }
 
-    /** Refine the inverse of a step that is not finished. */
+    /** More is known now about undoing a step that stands, or may stand. */
     async amend(step: string, inverse: Inverse, news: News | null = null): Promise<Entry> {
-        return this.put(told({ ...this.expect(step, "begun"), inverse }, news));
+        return this.put(told({ ...this.expect(step, "begun", "done"), inverse }, news));
     }
 
     /** The change was made. Whoever looked at it says so in `news`. */
@@ -275,24 +288,23 @@ export class Journal {
         return this.close(step, "undone", news, "begun", "done");
     }
 
-    /** The change now belongs to somebody else. It stays. */
+    /** The change now belongs to somebody else. It stays, and how to undo it is forgotten. */
     async leave(step: string, news: News | null): Promise<Entry> {
-        return this.close(step, "left", news, "begun", "done");
+        return this.put(told({ ...this.expect(step, "begun", "done"), phase: "left", inverse: {} }, news));
     }
 
     /** Whatever is there is kept for good, so it can no longer be taken back. */
     async release(step: string): Promise<void> {
         const entry = this.get(step);
-        if (entry && !CLOSED.has(entry.phase)) await this.put({ ...entry, phase: "left", heard: true });
+        if (entry && !CLOSED.has(entry.phase)) await this.put({ ...entry, phase: "left", inverse: {}, heard: true });
     }
 
     /**
      * Nobody has said that it is kept, and nobody asks for it any more. Forget how to
-     * undo it. If somebody asks all the same, they hear until then that it was left: that
-     * there was nothing would not be true.
+     * undo it. If somebody asks all the same, they hear until then that it was left.
      */
     async letGo(step: string, until: number): Promise<void> {
-        await this.put({ ...this.expect(step, "begun", "done"), phase: "left", ends: until, inverse: {}, word: null, heard: true });
+        await this.put({ ...this.expect(step, "begun", "done"), phase: "left", until, inverse: {}, word: null, heard: true });
     }
 
     // -- reporting -------------------------------------------------------------
@@ -317,16 +329,18 @@ export class Journal {
      * Forget steps whose story and whose permission are over.
      *
      * Nobody has to have heard of the end. Where nothing is left, "there is nothing
-     * to take back" stays the right answer without the entry. Only what was left in
-     * place must be understood first. Reports about the steps in `spare` have only
-     * just been sent, and get their time to arrive.
+     * to take back" stays the right answer without the entry. What was left in place
+     * must be understood first, and then it is still known for as long as somebody may
+     * ask for it, without the words of its last report. Reports about the steps in
+     * `spare` have only just been sent, and get their time to arrive.
      */
     async sweep(now: number, spare: Iterable<string> = []): Promise<string[]> {
         const spared = new Set(spare);
-        const gone = this.all()
-            .filter((entry) => now >= entry.ends && CLOSED.has(entry.phase)
-                && (entry.heard || entry.phase !== "left") && !spared.has(entry.step))
-            .map((entry) => entry.step);
+        const over = this.all().filter((entry) => now >= entry.ends && CLOSED.has(entry.phase)
+            && (entry.heard || entry.phase !== "left") && !spared.has(entry.step));
+        const isKnown = ({ phase, until = 0 }: Entry): boolean => phase === "left" && now < until;
+        for (const entry of over) if (isKnown(entry) && entry.word !== null) await this.put({ ...entry, word: null });
+        const gone = over.filter((entry) => !isKnown(entry)).map((entry) => entry.step);
         if (gone.length > 0) await this.write({ epoch: this.epoch, forgotten: this.kept.forgotten, put: null, drop: gone });
         return gone;
     }
@@ -349,6 +363,10 @@ export class Journal {
     }
 
     // -- internals ---------------------------------------------------------------
+
+    private isOver(place: Place): boolean {
+        return this.kept.over.some(({ epoch, at }) => epoch === place.epoch && place.at <= at);
+    }
 
     private fresh({ asked: { step, grant, digest, ends }, place }: Go, phase: Phase): Entry {
         if (this.get(step)) throw new JournalError(`step ${step} is already known`);
@@ -428,7 +446,8 @@ function isEntry(value: unknown): value is Entry {
         && typeof value.heard === "boolean"
         && isFields(value.inverse)
         && (value.word === null || isWord(value.word))
-        && (value.place === undefined || isPlace(value.place));
+        && (value.place === undefined || isPlace(value.place))
+        && (value.until === undefined || Number.isSafeInteger(value.until));
 }
 
 function isWord(value: unknown): value is Word {

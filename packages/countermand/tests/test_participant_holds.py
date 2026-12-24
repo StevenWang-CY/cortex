@@ -49,8 +49,11 @@ WEATHER = Weather(ordered=False, duplicate=0.2, lose=0.1, crash=0.03)
 BREAKS = 3
 """So often nobody is there for ten minutes."""
 LETS_GO = WORD_HOLDS_MS * BREAKS // 2
-"""After two breaks nobody looks after a change any more. That it was left is known until
+"""After two breaks nobody looks after a change any more. That it was let go of is known until
 after the third, and no desk asks later than that."""
+KNOWN = LETS_GO - 60 * END
+"""So long after a desk has wanted something, whoever asks for it hears that it was left, if it
+was. The rest is for a clock that somebody sets."""
 LONG = 4 * LETS_GO
 """By then everything is over, whatever somebody did to the clock."""
 
@@ -138,6 +141,9 @@ class Errands:
         """The latest word about each step, by command."""
         self.theirs: set[str] = set()
         """Things of which a desk has heard that they stay."""
+        self.wanted_at: dict[str, int] = {}
+        self.asked_too_late: set[str] = set()
+        """Things that stay, and that somebody has asked for when nobody had to know that."""
         self.refused: dict[str, int] = {}
         """How often each thing had been made when a desk heard that it would not be."""
 
@@ -204,6 +210,7 @@ class Errands:
             for n in range(self.world.tape.pick([1, 2]))
         ]
         self.granted.update({one.step: (one, self.desk) for one in steps})
+        self.wanted_at.update({one.step: self.world.now for one in steps})
         command = do(*steps, by=self.desk, at=self._next_moment(), let_go_after=LETS_GO)
         self.world.send("desk", "room", (self.desk, "do", command), "make it")
 
@@ -256,6 +263,10 @@ class Errands:
             if kind == "undo":
                 ago = self.room.wall - command.since
                 self.room.asked = command.asked and 0 <= ago < WORD_HOLDS_MS
+                self.asked_too_late |= {
+                    one.step for one in command.steps
+                    if one.step in self.theirs and self.world.now - self.wanted_at[one.step] > KNOWN
+                }
             self._in_the_room(lambda: getattr(self.room.participant, kind)(command))
 
         return act
@@ -302,7 +313,7 @@ class Errands:
         if self.room.kept_back:
             raise Broken(HEEDED, f"{self.room.kept_back} stayed, although somebody asked")
         there = {mark.split(" ")[0] for mark in self.room.things}
-        if lies := there & self._said_to_be_gone() - self.theirs:
+        if lies := there & self._said_to_be_gone() - self.asked_too_late:
             raise Broken(GONE, f"{sorted(lies)} still there")
 
     def finish(self) -> None:
@@ -414,6 +425,20 @@ def _a_word_is_worth_nothing() -> Any:
     return patch.object(participant, "word_holds", lambda since, now: False)
 
 
+def _what_was_left_is_forgotten_once_that_is_heard() -> Any:
+    """Everybody knows how it ended, so nothing has to be known of it."""
+
+    real = Journal.sweep
+
+    def sweep(self: Journal, now: int, spare: Any = ()) -> Any:
+        left = [e.step for e in self if e.phase is Phase.LEFT and e.heard and now >= e.ends]
+        if left:
+            self._write(Change(self.epoch, self._kept.forgotten, drop=tuple(left)))
+        return real(self, now, spare)
+
+    return patch.object(Journal, "sweep", sweep)
+
+
 def _what_is_let_go_of_is_forgotten() -> Any:
     """It is over, so nothing has to be known of it."""
 
@@ -434,6 +459,7 @@ MISTAKES: dict[Callable[[], Any], set[str]] = {
     _a_word_holds_for_ever: {THEIRS},
     _a_word_is_worth_nothing: {HEEDED},
     _what_is_let_go_of_is_forgotten: {GONE},
+    _what_was_left_is_forgotten_once_that_is_heard: {GONE},
 }
 
 

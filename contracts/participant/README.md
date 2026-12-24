@@ -23,7 +23,8 @@ the daemon's own schema and the stories in `cortex/scripts/participant_stories.p
   is in use stays.
 - `let_go_after_ms`: so long after its permission has ended a participant knows how to undo
   a change, unless it hears that the change is kept. Asked later, it says that it has left
-  the change as it is.
+  the change as it is, and it goes on saying so for as long again. After that it knows
+  nothing of the change any more.
 
 ## A file
 
@@ -36,7 +37,7 @@ the daemon's own schema and the stories in `cortex/scripts/participant_stories.p
 | `frames` | The messages, by name. |
 | `everything` | A manifest with one step of every kind the daemon can ask for. A participant checks the whole list before it does its own part, so it has to know them all. |
 | `texts` | What an effect may say about its trouble (`said`), and what of it stands in the receipt (`written`). The daemon takes 500 characters and none that is cut in half, and a receipt that it cannot read is never confirmed. If the effect says nothing, the code of the trouble stands there. In all of these it is `busy`. |
-| `searches` | Words, and whether they can be searched for (`good`). A search leaves this Mac. So it is one line of at most 200 letters, and it is checked where it is made and again where it is carried out. |
+| `searches` | Words, and whether they can be searched for (`good`). A search leaves this Mac. So it is one line of at most 200 letters, with more in it than spaces of any kind, and it is checked where it is made and again where it is carried out. |
 | `stories` | Each with a `name`, a reason why it matters (`why`) and its `moves`. |
 
 A story begins with a participant that remembers nothing and has just met `A`.

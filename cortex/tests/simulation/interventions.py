@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
+from countermand.coordinator import LET_GO_AFTER_MS
 from countermand.journal import Change, Inverse, Journal, Kept, Phase
 from countermand.lab import Broken, Crash, Flight, Move, Tape, Weather, World, drive
 from countermand.participant import (
@@ -156,6 +157,12 @@ class Surface:
         self.world.may_crash(self.end, f"before writing {what}")
         self.kept = self.kept.after(change)
         self.world.may_crash(self.end, f"after writing {what}")
+
+    @property
+    def is_done(self) -> bool:
+        """Nothing is left to do or to say. Of what stays in its place it still has the name."""
+
+        return all(entry.phase is Phase.LEFT and entry.word is None for entry in self.kept.entries)
 
     # -- what arrives
 
@@ -608,7 +615,7 @@ class InterventionStory:
             if surface.troubles:
                 raise Broken(ENDS, f"{surface.end} could not finish: {surface.troubles}")
             for entry in surface.kept.entries:
-                if entry.phase is not Phase.BEGUN and entry.word is None:
+                if entry.phase is not Phase.BEGUN and entry.word is None and not entry.heard:
                     raise Broken(HEARD, f"{entry.step} is {entry.phase}, and no report says so")
                 if entry.word and entry.heard and statement(entry.word.body) not in self.store.told:
                     raise Broken(HEARD, f"the desk never got report {entry.said} on {entry.step}")
@@ -617,7 +624,7 @@ class InterventionStory:
         self.world.heal()
         for _ in range(12):
             self._deliver_everything()
-            if self.state() in CLOSED and not any(s.kept.entries for s in self.surfaces.values()):
+            if self.state() in CLOSED and all(s.is_done for s in self.surfaces.values()):
                 break
             if self.state() == "restore_failed":
                 self._try_again()
@@ -645,8 +652,12 @@ class InterventionStory:
         for surface in self.surfaces.values():
             if unheard := surface.journal.unheard():
                 raise Broken(HEARD, f"{[e.step for e in unheard]} still waiting for an answer")
-            if surface.kept.entries:
+            if not surface.is_done:
                 raise Broken(FORGOTTEN, f"{surface.end} still keeps {surface.kept.entries}")
+            in_a_month = Journal(surface.kept)
+            in_a_month.sweep(self.clock.unix_ms() + LET_GO_AFTER_MS)
+            if len(in_a_month):
+                raise Broken(FORGOTTEN, f"{surface.end} knows {list(in_a_month)} for ever")
 
 
 def _names(things: Iterable[Thing]) -> str:
@@ -678,5 +689,4 @@ def _plan(intervention_id: str = "int_simulated") -> InterventionPlan:
                 reason="Return to the line", reversible=True,
             ),
         ],
-        consent_level="preview",
     )

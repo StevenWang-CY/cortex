@@ -264,6 +264,21 @@ export class Participant<Act> {
     }
 
     /**
+     * More has become known about undoing what stands, for example where it is by now.
+     *
+     * `better` gets what is remembered of one change after the other, and gives back what
+     * is to be remembered instead, or null if that is the same as before.
+     */
+    learn(better: (inverse: Inverse) => Inverse | null | Promise<Inverse | null>): Promise<void> {
+        return this.inTurn(async () => {
+            for (const { step, phase, inverse: known } of this.journal.all()) {
+                const inverse = CLOSED.has(phase) ? null : await better(known);
+                if (inverse !== null && fits(inverse)) await this.journal.amend(step, inverse);
+            }
+        });
+    }
+
+    /**
      * Remember nothing of any step. Whatever stands stays, and what was asked for until
      * now is not done if it comes once more. It throws if that could not be written down.
      */
@@ -282,13 +297,20 @@ export class Participant<Act> {
             this.word({ to: step.grant, why: null, step, outcome, number: FIRST_NUMBER, since });
 
         const admitted = this.journal.admit(step, command.place, since.wall);
-        if (admitted === null) return null;
+        if (admitted === null) {
+            await this.journal.miss(step, command.place, since.wall);
+            return null;
+        }
         if ("phase" in admitted) return isUnsettled(admitted) ? this.settle(admitted) : admitted;
         const ready = this.host.gate(command) ?? await this.prepare(step.act);
         if (ready.kind !== "ready") return this.journal.refuse(admitted, await report(ready));
         // Looking may have taken a while. The permission has to last until now.
-        if (this.journal.admit(step, command.place, this.host.clock().wall) === null) return null;
-        await this.journal.begin(admitted, ready.inverse);
+        const byNow = this.host.clock().wall;
+        if (this.journal.admit(step, command.place, byNow) === null) {
+            await this.journal.miss(step, command.place, byNow);
+            return null;
+        }
+        await this.journal.begin(admitted, ready.inverse, step.ends + command.letGoAfter);
         const made = await this.make(step, ready.inverse);
         const news = await report(made);
         if (made.kind === "made") return this.journal.finish(step.step, news);

@@ -41,7 +41,7 @@ async function rewritten(change: (body: { intervention_id: string; schema_versio
 
 describe("a command to do something", () => {
     it("is read as what was approved", async () => {
-        const { place, revision, letGoAfter, steps } = await readDo(doCommand(), SELF, NOW);
+        const { place, revision, letGoAfter, steps } = await readDo(doCommand(), SELF);
         expect([place, revision]).toEqual([{ epoch: stories.coordinators.A, at: 15_000_000_000 }, 5]);
         expect(letGoAfter).toBe(times.let_go_after_ms);
         expect(steps).toMatchObject([{ step: "iv-1:act-1", grant: "grant-1", ends: NOW + 30_000 }]);
@@ -59,14 +59,14 @@ describe("a command to do something", () => {
         ["is about a suggestion without a name", ({ manifest }) => { manifest.intervention_id = 1; }, "identity"],
         ["is offered by nobody", ({ manifest }) => { manifest.boot_id = "the daemon"; }, "identity"],
         ["counts wrong", ({ manifest }) => { manifest.action_count = 2; }, "count"],
-        ["is too old", ({ manifest }) => { lasting(manifest, 300_000, 300_000); }, "manifest expired"],
-        ["lasts longer than allowed", ({ manifest }) => { lasting(manifest, 3_600_001); }, "manifest expired"],
-        ["was offered at half a moment", ({ manifest }) => { lasting(manifest, 300_000, 0.5); }, "manifest expired"],
-        ["lasts longer than it says", ({ authorization }) => { authorization.ttl_ms = 29_999; }, "authorization expired"],
-        ["lasts no time at all", ({ authorization }) => { lasting(authorization, 0); }, "authorization expired"],
-        ["was granted for too long", ({ manifest, authorization }) => { lasting(manifest, 600_000); lasting(authorization, 300_001); }, "authorization expired"],
-        ["outlives its manifest", ({ authorization }) => { lasting(authorization, 299_500); }, "authorization expired"],
-        ["was granted before it was offered", ({ authorization }) => { authorization.issued_at_mono_ns = 0; }, "authorization expired"],
+        ["ends before its permission does", ({ manifest }) => { lasting(manifest, 300_000, 300_000); }, "authorization has an invalid lifetime"],
+        ["lasts longer than allowed", ({ manifest }) => { lasting(manifest, 3_600_001); }, "manifest has an invalid lifetime"],
+        ["was offered at half a moment", ({ manifest }) => { lasting(manifest, 300_000, 0.5); }, "manifest has an invalid lifetime"],
+        ["lasts longer than it says", ({ authorization }) => { authorization.ttl_ms = 29_999; }, "authorization has an invalid lifetime"],
+        ["lasts no time at all", ({ authorization }) => { lasting(authorization, 0); }, "authorization has an invalid lifetime"],
+        ["was granted for too long", ({ manifest, authorization }) => { lasting(manifest, 600_000); lasting(authorization, 300_001); }, "authorization has an invalid lifetime"],
+        ["outlives its manifest", ({ authorization }) => { lasting(authorization, 299_500); }, "authorization has an invalid lifetime"],
+        ["was granted before it was offered", ({ authorization }) => { authorization.issued_at_mono_ns = 0; }, "authorization has an invalid lifetime"],
         ["is granted for another manifest", ({ authorization }) => { authorization.manifest_sha256 = "0".repeat(64); }, "does not match"],
         ["is granted for another suggestion", ({ authorization }) => { authorization.intervention_id = "iv-9"; }, "does not match"],
         ["is granted by another process", ({ authorization }) => { authorization.boot_id = SELF.boot; }, "does not match"],
@@ -89,7 +89,7 @@ describe("a command to do something", () => {
     ])("is refused if it %s", async (_, spoil, why) => {
         const command = doCommand();
         spoil(command);
-        await expect(verifyApplyCommand(command, SELF, NOW)).rejects.toThrow(why);
+        await expect(verifyApplyCommand(command, SELF)).rejects.toThrow(why);
     });
 
     it.each<[string, Fields, string]>([
@@ -109,7 +109,7 @@ describe("a command to do something", () => {
         ["has too many parameters", { parameters_json: `{"a":"${"x".repeat(32_761)}"}` }, "missing or too long"],
     ])("is refused if its digest is right, but it holds a step that %s", async (_, change, why) => {
         const command = await rewritten(({ actions }) => { Object.assign(firstOf(actions), change); });
-        await expect(verifyApplyCommand(command, SELF, NOW)).rejects.toThrow(why);
+        await expect(verifyApplyCommand(command, SELF)).rejects.toThrow(why);
     });
 
     /** So many steps, each with a name and a place of its own. */
@@ -125,7 +125,7 @@ describe("a command to do something", () => {
         ["has two steps of one name", steps(2, { action_id: "act-1" }), "duplicate"],
         ["has too many steps", steps(33), "count"],
     ])("is refused if its digest is right, but what it stands for %s", async (_, change, why) => {
-        await expect(verifyApplyCommand(await rewritten(change), SELF, NOW)).rejects.toThrow(why);
+        await expect(verifyApplyCommand(await rewritten(change), SELF)).rejects.toThrow(why);
     });
 
     it("may go to every limit at once", async () => {
@@ -139,10 +139,9 @@ describe("a command to do something", () => {
             nonce: "n".repeat(64), authorization_request_id: "r", consent_revision: 0,
             authorized_action_ids: actions.map((action) => String(action.action_id)).sort(),
         });
-        expect((await verifyApplyCommand(command, SELF, NOW)).ownActions).toHaveLength(32);
         // The manifest and the permission end in the same moment.
-        await expect(verifyActionManifest(manifest, NOW + 299_999)).resolves.toBeDefined();
-        await expect(verifyActionManifest(manifest, NOW + 300_000)).rejects.toThrow("manifest expired");
+        expect((await verifyApplyCommand(command, SELF)).ownActions).toHaveLength(32);
+        await expect(verifyActionManifest(manifest)).resolves.toBeDefined();
     });
 
     it("counts however long the Mac has been on", async () => {
@@ -151,36 +150,31 @@ describe("a command to do something", () => {
         const at = 15_768_000_000_000_001;
         command.manifest.created_at_mono_ns = command.authorization.issued_at_mono_ns = at;
         expect(Number.isSafeInteger(at)).toBe(false);
-        expect((await readDo(command, SELF, NOW)).place.at).toBe(at);
+        expect((await readDo(command, SELF)).place.at).toBe(at);
         for (const reading of [-1, Number.NaN, Number.POSITIVE_INFINITY, String(at), null]) {
             command.authorization.issued_at_mono_ns = reading;
-            await expect(readDo(command, SELF, NOW), String(reading)).rejects.toThrow("authorization expired");
+            await expect(readDo(command, SELF), String(reading)).rejects.toThrow("authorization has an invalid lifetime");
         }
-    });
-
-    it("ends at the exact moment it says", async () => {
-        await expect(verifyApplyCommand(doCommand(), SELF, NOW + 29_999)).resolves.toBeDefined();
-        await expect(verifyApplyCommand(doCommand(), SELF, NOW + 30_000)).rejects.toThrow("authorization expired");
     });
 
     it.each(["browser", "vscode", "desktop", "http"])("counts for the suggestion, whoever pressed the button (%s)", async (surface) => {
         const command = doCommand();
         Object.assign(command.authorization, { source_surface: surface, source_client_id: "somebody_else_0001" });
-        await expect(verifyApplyCommand(command, SELF, NOW)).resolves.toBeDefined();
+        await expect(verifyApplyCommand(command, SELF)).resolves.toBeDefined();
     });
 
     it("is for the kind of client that can do it", async () => {
-        await expect(verifyApplyCommand(doCommand(), { ...SELF, executor: "editor" }, NOW)).rejects.toThrow("no editor capability");
+        await expect(verifyApplyCommand(doCommand(), { ...SELF, executor: "editor" })).rejects.toThrow("no editor capability");
     });
 
     it("may hold numbers that the two languages write differently", async () => {
         const command = await rewritten(({ actions }) => { firstOf(actions).parameters_json = '{"threshold":1e-07}'; });
-        const { ownActions } = await verifyApplyCommand(command, SELF, NOW);
+        const { ownActions } = await verifyApplyCommand(command, SELF);
         expect(() => suggestionOf(firstOf(ownActions))).toThrow("suggested action");
     });
 
     it("stands for the suggestion it names, or for none", async () => {
-        const { ownActions } = await verifyApplyCommand(doCommand(), SELF, NOW);
+        const { ownActions } = await verifyApplyCommand(doCommand(), SELF);
         for (const other of [{ action_id: "act-9" }, { capability: "search_error" }] as const) {
             expect(() => suggestionOf({ ...firstOf(ownActions), ...other })).toThrow("not the one that was suggested");
         }
@@ -192,7 +186,7 @@ describe("a command to do something", () => {
                 const suggested = { action_id: "act-1", action_type: "search_error", target };
                 Object.assign(firstOf(actions), { capability: "search_error", parameters_json: canonicalJson({ suggested_action: suggested }) });
             });
-            return suggestionOf(firstOf((await verifyApplyCommand(command, SELF, NOW)).ownActions));
+            return suggestionOf(firstOf((await verifyApplyCommand(command, SELF)).ownActions));
         };
 
         it.each(stories.searches.filter(({ good }) => good))("looks for $words", async ({ words }) => {

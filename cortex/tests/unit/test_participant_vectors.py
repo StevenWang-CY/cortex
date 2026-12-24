@@ -338,6 +338,26 @@ def _what_is_let_go_of_is_forgotten() -> Any:
     return patch.object(Participant, "_let_go", let_go)
 
 
+def _what_was_left_is_forgotten_once_that_is_heard() -> Any:
+    """Everybody knows how it ended, so nothing has to be known of it."""
+
+    real = journal.Journal.sweep
+
+    def sweep(self: journal.Journal, now: int, spare: Any = ()) -> Any:
+        left = [e.step for e in self if e.phase is Phase.LEFT and e.heard and now >= e.ends]
+        if left:
+            self._write(Change(self.epoch, 0, drop=tuple(left)))
+        return real(self, now, spare)
+
+    return patch.object(journal.Journal, "sweep", sweep)
+
+
+def _what_came_too_late_may_come_again() -> Any:
+    """Nothing was done, so nothing has to be remembered."""
+
+    return patch.object(journal.Journal, "miss", lambda self, asked, place, *, now: None)
+
+
 def _forgetting_begins_from_nothing() -> Any:
     """Everything was to be forgotten, so everything is."""
 
@@ -399,6 +419,8 @@ MISTAKES = {
     "nothing is let go of": _nothing_is_let_go_of,
     "let go of after a week": _let_go_of_after_a_week,
     "what is let go of is forgotten": _what_is_let_go_of_is_forgotten,
+    "what was left is forgotten once that is heard": _what_was_left_is_forgotten_once_that_is_heard,
+    "what came too late may come again": _what_came_too_late_may_come_again,
     "forgetting begins from nothing": _forgetting_begins_from_nothing,
     # What a surface has to look at before anything reaches the participant.
     "an approval counts for its window": _an_approval_counts_for_its_window,

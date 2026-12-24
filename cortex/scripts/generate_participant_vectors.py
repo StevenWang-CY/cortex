@@ -339,13 +339,13 @@ def _everything() -> Json:
 
 
 def _can_be_searched_for(words: str) -> bool:
-    """What the daemon's own schema says about it."""
+    """What the daemon's own schema says about it, and whether it leaves anything of them."""
 
     try:
-        SuggestedAction(action_type="search_error", target=words, label="Search")
+        search = SuggestedAction(action_type="search_error", target=words, label="Search")
     except ValidationError:
         return False
-    return words != ""
+    return bool(search.target)
 
 
 def render(surface: Surface) -> str:

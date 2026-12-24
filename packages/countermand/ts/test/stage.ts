@@ -60,7 +60,7 @@ export class Stage implements Subject {
     async deliver({ type, payload }: Frame): Promise<void> {
         const { memory, participant } = this;
         if (type === "INTERVENTION_APPLY") {
-            const command = await readDo(payload, this.self, this.wall).catch(() => null);
+            const command = await readDo(payload, this.self).catch(() => null);
             if (command) await this.survive(participant.do(command));
         } else if (type === "INTERVENTION_RESTORE") {
             const command = attempt(() => readUndo(payload, this.self));

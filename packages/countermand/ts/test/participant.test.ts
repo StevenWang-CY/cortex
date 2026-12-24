@@ -304,10 +304,31 @@ describe("what somebody uses", () => {
         await room.participant.release(["lamp", "something else"]);
         await room.participant.undo(undoing());
         expect([room.says(), room.things.size]).toEqual([["made", "left"], 1]);
-        await room.participant.heard([{ step: "lamp", said: 2 }]);
-        room.wall = END;
-        await room.participant.heard([]);
-        expect(room.journal.all()).toEqual([]);
+    });
+
+    it.each(["changed by somebody else", "kept for good"])("never says that it was nothing, once it is %s", async (how) => {
+        const room = new Room();
+        await room.participant.do(doing());
+        if (how === "kept for good") {
+            await room.participant.release(["lamp"]);
+        } else {
+            room.things.set("lamp 0", "changed");
+            await room.participant.undo(undoing());
+            await room.participant.heard([{ step: "lamp", said: 2 }]);
+        }
+        room.says();
+        // Its permission is over, and everybody has heard how it ended.
+        for (const [wall, id] of [[END, "undo-1"], [END, "undo-2"], [END + LETS_GO - 1, "undo-3"]] as const) {
+            room.wall = wall;
+            await room.participant.connected("A");
+            await room.participant.undo(undoing([step()], { id, at: 4 }));
+            const [{ number = 0 } = {}] = room.sent;
+            expect(room.says()).toEqual(["left"]);
+            await room.participant.heard([{ step: "lamp", said: number }]);
+        }
+        room.wall = END + LETS_GO;
+        await room.participant.connected("A");
+        expect([room.journal.all(), [...room.things.keys()]]).toEqual([[], ["lamp 0"]]);
     });
 
     it("was a moment ago, or was not", () => {
@@ -468,6 +489,9 @@ describe("what is over", () => {
         await room.participant.heard([{ step: "lamp", said: 1 }]);
         room.wall = END;
         await room.participant.release(["lamp"]);
+        expect(room.phase()).toBe("left");
+        room.wall = END + LETS_GO;
+        await room.participant.connected("A");
         expect(room.journal.all()).toEqual([]);
     });
 
@@ -564,12 +588,41 @@ describe("a command", () => {
         expect([room.made, room.says(), room.journal.all()]).toEqual([0, [], []]);
     });
 
+    it.each(["before it came", "while looking"])("whose permission has ended %s is not good again if the clock is set back", async (when) => {
+        const room = new Room();
+        if (when === "before it came") room.wall = END;
+        else room.during.set("prepare", () => { room.wall = END; });
+        await room.participant.do(doing());
+        room.wall = 0;
+        await room.participant.do(doing());
+        expect([room.made, room.says()]).toEqual([0, []]);
+        await room.participant.do(doing([step("chair")], { at: 2 }));
+        expect(room.says()).toEqual(["made"]);
+    });
+
     it.each(["prepare", "made", "written", "send"])("that arrives in the middle of another waits its turn (%s)", async (where) => {
         const room = new Room();
         room.during.set(where, () => { void room.participant.undo(undoing()); });
         await room.participant.do(doing());
         await room.participant.heard([]);
         expect([room.says(), room.things.size, room.troubles]).toEqual([["made", "undone"], 0, []]);
+    });
+});
+
+describe("what stands", () => {
+    it("can be known better by and by", async () => {
+        const room = new Room(), seen: unknown[] = [];
+        await room.participant.do(doing([step("lamp"), step("chair")]));
+        await room.participant.undo(undoing([step("chair")]));
+        await room.participant.learn((inverse) => {
+            seen.push(inverse.mark);
+            return { ...inverse, corner: "left" };
+        });
+        expect([seen, room.journal.get("lamp")?.inverse]).toEqual([["lamp 0"], { mark: "lamp 0", seen: true, corner: "left" }]);
+        const { kept } = room;
+        await room.participant.learn(async () => null);
+        await room.participant.learn((inverse) => ({ ...inverse, corner: "x".repeat(20_000) }));
+        expect([room.kept, room.phase(), room.troubles]).toEqual([kept, "done", []]);
     });
 });
 

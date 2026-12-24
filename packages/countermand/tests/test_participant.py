@@ -14,9 +14,10 @@ import pytest
 from room import END, Room, do, step, undo
 
 from countermand.coordinator import LET_GO_AFTER_MS
-from countermand.journal import Entry, Kept, Phase, Place
+from countermand.journal import Entry, Inverse, Kept, Phase, Place
 from countermand.lab import Crash
 from countermand.participant import (
+    INVERSE_LIMIT,
     LAST_NUMBER,
     WORD_HOLDS_MS,
     Already,
@@ -369,10 +370,30 @@ def test_what_is_kept_for_good_can_no_longer_be_undone() -> None:
     room.participant.release(["lamp", "something else"])
     room.participant.undo(undo())
     assert room.says() == ["Made", "Left"] and len(room.things) == 1
-    room.participant.heard([("lamp", 2)])
-    room.wall = END
-    room.participant.heard([])
-    assert len(room.journal) == 0
+
+
+@pytest.mark.parametrize("how", ["somebody else has changed it", "it is kept"])
+def test_what_was_left_is_never_said_to_be_nothing(how: str) -> None:
+    room = Room()
+    room.participant.do(do())
+    if how == "it is kept":
+        room.participant.release(["lamp"])
+    else:
+        room.things["lamp 0"] = "changed"
+        room.participant.undo(undo())
+        room.participant.heard([("lamp", 2)])
+    room.says()
+    # Its permission is over, and everybody has heard how it ended.
+    for wall, name in ((END, "undo-1"), (END, "undo-2"), (LONG_AGO - 1, "undo-3")):
+        room.wall = wall
+        room.participant.connected("A")
+        room.participant.undo(undo(name=name, at=4))
+        assert [body["says"] for body in room.sent] == ["Left"]
+        room.participant.heard([("lamp", room.sent[-1]["number"])])
+        room.says()
+    room.wall = LONG_AGO
+    room.participant.connected("A")
+    assert len(room.journal) == 0 and list(room.things) == ["lamp 0"]
 
 
 def test_a_moment_is_short_and_does_not_reach_back() -> None:
@@ -424,7 +445,47 @@ def test_what_nobody_can_tell_is_let_go_like_what_was_made() -> None:
     room.participant.heard([("lamp", 1)])
     room.wall = END
     room.participant.release(["lamp"])
+    assert room.phase() == "left"
+    room.wall = LONG_AGO
+    room.participant.connected("A")
     assert len(room.journal) == 0
+
+
+def test_a_permission_that_came_after_its_end_is_not_good_again_if_the_clock_is_set_back() -> None:
+    room = Room()
+    room.wall = END
+    room.participant.do(do())
+    room.wall = 0
+    room.participant.do(do())
+    assert room.says() == [] and room.made == 0
+    # Looking can take so long that it ends meanwhile.
+    room.during["prepare"] = lambda: setattr(room, "wall", END)
+    room.participant.do(do(step("chair"), at=3))
+    room.wall = 0
+    room.participant.do(do(step("chair"), at=3))
+    assert room.says() == [] and room.made == 0
+    room.participant.do(do(step("table"), at=4))
+    assert room.says() == ["Made"]
+
+
+def test_more_can_become_known_about_what_stands() -> None:
+    room = Room()
+    room.participant.do(do(step("lamp"), step("chair")))
+    room.participant.undo(undo(step("chair")))
+    seen = []
+
+    def better(inverse: Inverse) -> Inverse | None:
+        seen.append(inverse["mark"])
+        return {**inverse, "corner": "left"}
+
+    room.participant.learn(better)
+    entry = room.journal.get("lamp")
+    assert seen == ["lamp 0"] and entry is not None and entry.inverse["corner"] == "left"
+    written = room.visited.count("write")
+    room.participant.learn(lambda inverse: None)
+    room.participant.learn(lambda inverse: {**inverse, "corner": "x" * INVERSE_LIMIT})
+    assert room.visited.count("write") == written and room.phase() == "done"
+    assert not room.troubles
 
 
 def test_the_clock_may_have_been_wrong() -> None:

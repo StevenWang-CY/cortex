@@ -11,7 +11,7 @@ describe.each([browser, editor] as unknown as Stories[])("the $surface stories",
     });
 
     it("ask for nothing that is not known here", async () => {
-        const { actions } = await verifyActionManifest(stories.everything, stories.wall);
+        const { actions } = await verifyActionManifest(stories.everything);
         expect([...actions.values()].map((action) => suggestionOf(action).action_type)).toEqual([...actions.keys()]);
     });
 

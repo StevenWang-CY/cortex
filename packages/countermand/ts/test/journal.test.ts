@@ -6,6 +6,8 @@ import {
 } from "@countermand/journal";
 
 const ASKED: Permission = { step: "s", grant: "grant-1", digest: "digest-1", ends: 1_000 };
+/** Nobody asks for it back any more after that. */
+const UNTIL = 5_000;
 const GRANTED: Place = { epoch: "A", at: 5 }, WANTED_BACK: Place = { epoch: "A", at: 9 };
 const MADE: News = { to: "grant-1", number: 1, says: "made", body: { n: 1 } };
 const UNDONE: News = { to: "undo-1", number: 2, says: "undone", body: { n: 2 } };
@@ -40,7 +42,7 @@ function admitted(journal: Journal, asked = ASKED, now = 0): Go {
 
 async function begun(disk = new Disk()): Promise<Journal> {
     const journal = disk.open();
-    await journal.begin(admitted(journal), { tab: 9 });
+    await journal.begin(admitted(journal), { tab: 9 }, UNTIL);
     return journal;
 }
 
@@ -78,7 +80,7 @@ describe("a journal", () => {
         const journal = await done(disk);
         await journal.undone("s", UNDONE);
         const [begun, finished, undone] = disk.changes.map((change) => change.put);
-        expect(begun).toMatchObject({ phase: "begun", inverse: { tab: 9 }, word: null, place: GRANTED });
+        expect(begun).toMatchObject({ phase: "begun", inverse: { tab: 9 }, word: null, place: GRANTED, until: UNTIL });
         expect(finished).toMatchObject({ phase: "done", word: wordOf(MADE), said: 1, heard: false });
         expect(undone).toMatchObject({ phase: "undone", word: wordOf(UNDONE), said: 2, heard: false });
     });
@@ -87,7 +89,7 @@ describe("a journal", () => {
         const disk = new Disk(NOTHING_KEPT);
         disk.full = true;
         const journal = disk.open();
-        await expect(journal.begin({ asked: ASKED, place: GRANTED }, {})).rejects.toThrow("full");
+        await expect(journal.begin({ asked: ASKED, place: GRANTED }, {}, UNTIL)).rejects.toThrow("full");
         await expect(voided(journal)).rejects.toThrow("full");
         await expect(journal.turn("A")).rejects.toThrow("full");
         expect([journal.all(), journal.epoch]).toEqual([[], null]);
@@ -123,13 +125,13 @@ describe("a journal", () => {
 
     it("lets a step proceed in one order only", async () => {
         const journal = await begun();
-        await expect(journal.begin({ asked: ASKED, place: GRANTED }, {})).rejects.toThrow(JournalError);
+        await expect(journal.begin({ asked: ASKED, place: GRANTED }, {}, UNTIL)).rejects.toThrow(JournalError);
         await journal.finish("s", MADE);
         await expect(journal.finish("s", MADE)).rejects.toThrow(JournalError);
         await expect(journal.fail("s", MADE)).rejects.toThrow(JournalError);
-        await expect(journal.amend("s", {})).rejects.toThrow("step s is done, expected begun");
         await expect(journal.say("t", MADE)).rejects.toThrow("step t is missing");
         await journal.leave("s", UNDONE);
+        await expect(journal.amend("s", {})).rejects.toThrow("step s is left, expected begun or done");
         await expect(journal.undone("s", UNDONE)).rejects.toThrow(JournalError);
     });
 
@@ -142,6 +144,13 @@ describe("a journal", () => {
         expect(journal.unheard()).toEqual([]);
         await journal.undone("s", { to: "undo-1", number: 8, says: "undone", body: {} });
         expect(journal.unheard().map((entry) => entry.said)).toEqual([8]);
+    });
+
+    it("can learn more about what stands, and has nothing to say about that", async () => {
+        const journal = await done();
+        await journal.hear("s", 1);
+        await journal.amend("s", { tab: 9, rests: "elsewhere" });
+        expect(journal.get("s")).toMatchObject({ phase: "done", inverse: { rests: "elsewhere" }, word: wordOf(MADE), heard: true });
     });
 
     it("has nothing to report before anything was said", async () => {
@@ -168,8 +177,19 @@ describe("a journal", () => {
     it.each([["begun", begun], ["done", done]] as const)("lets go of a %s step that is kept for good", async (_, open) => {
         const journal = await open();
         await journal.release("s");
-        expect(journal.recall(ASKED, WANTED_BACK)).toMatchObject({ phase: "left" });
-        expect([journal.unheard(), await journal.sweep(1_000)]).toEqual([[], ["s"]]);
+        expect(journal.recall(ASKED, WANTED_BACK)).toMatchObject({ phase: "left", inverse: {} });
+        expect(journal.unheard()).toEqual([]);
+    });
+
+    it.each([["left", 2], ["kept", 1]] as const)("knows what was %s for as long as somebody may ask for it: that there was nothing would not be true", async (how, said) => {
+        const disk = new Disk();
+        const journal = how === "left" ? await closed("left", disk) : await done(disk);
+        if (how === "kept") await journal.release("s");
+        await journal.hear("s", said);
+        expect([await journal.sweep(999), await journal.sweep(1_000), await journal.sweep(UNTIL - 1), journal.unheard()]).toEqual([[], [], [], []]);
+        // Its name is enough. How to undo it, and what was said about it, are gone.
+        for (const opened of [journal, disk.open()]) expect(opened.recall(ASKED, WANTED_BACK)).toMatchObject({ phase: "left", inverse: {}, word: null, said });
+        expect([await journal.sweep(UNTIL), disk.open().get("s")]).toEqual([["s"], undefined]);
     });
 
     it("has nothing to let go of when a step is closed", async () => {
@@ -228,7 +248,7 @@ describe("forgetting", () => {
         await heard.hear("s", 1);
         expect(await heard.sweep(9_999)).toEqual([]);
         const left = await closed("left");
-        expect(await left.sweep(9_999)).toEqual([]);
+        expect([await left.sweep(9_999), left.unheard().map(({ word }) => word)]).toEqual([[], [wordOf(UNDONE)]]);
         await left.hear("s", 2);
         expect(await left.sweep(9_999)).toEqual(["s"]);
     });
@@ -245,6 +265,29 @@ describe("forgetting", () => {
         await journal.sweep(1_005);
         await journal.turn("A");
         for (const opened of [journal, disk.open()]) expect(opened.admit(ASKED, GRANTED, 0)).toBeNull();
+    });
+
+    it("begins before anything was done, if a permission comes after its end", async () => {
+        const disk = new Disk();
+        const journal = disk.open();
+        expect(journal.admit(ASKED, GRANTED, 1_000)).toBeNull();
+        await journal.miss(ASKED, GRANTED, 1_000);
+        for (const opened of [journal, disk.open()]) {
+            expect([opened.admit(ASKED, GRANTED, 0), opened.all()]).toEqual([null, []]);
+            expect(isGo(opened.admit(ASKED, { epoch: "A", at: 6 }, 0))).toBe(true);
+        }
+        await journal.miss(ASKED, GRANTED, 1_000);
+        expect(disk.changes).toHaveLength(1);
+    });
+
+    it("leaves alone what was turned away for another reason", async () => {
+        const disk = new Disk();
+        const journal = await done(disk);
+        const written = disk.changes.length;
+        await journal.miss({ ...ASKED, step: "t" }, GRANTED, 999);
+        await journal.miss({ ...ASKED, step: "t" }, { epoch: "B", at: 5 }, 1_000);
+        await journal.miss(ASKED, GRANTED, 1_000);
+        expect([disk.changes.length - written, disk.kept.over]).toEqual([0, []]);
     });
 
     it("shuts nobody out for a clock that ran ahead", async () => {
@@ -379,7 +422,7 @@ describe("reading what survived", () => {
 
     it("takes a journal that does not say where its entries began", async () => {
         const { over: _, entries, ...kept } = await stored();
-        const old = entries.map((entry) => ({ ...(entry as Entry), place: undefined, word: null, said: 3 }));
+        const old = entries.map((entry) => ({ ...(entry as Entry), place: undefined, until: undefined, word: null, said: 3 }));
         const read = readKept({ ...kept, entries: old }, 5, LONGEST);
         expect([read.damaged, read.entries.length, read.over]).toEqual([false, 2, []]);
         const disk = new Disk(read);
@@ -414,6 +457,7 @@ describe("reading what survived", () => {
         ["has an entry in nobody's place", (kept) => first(kept, { place: { epoch: 1, at: 1 } })],
         ["has an entry whose place is one word", (kept) => first(kept, { place: "here" })],
         ["has an entry whose place is empty", (kept) => first(kept, { place: null })],
+        ["has an entry that somebody may ask for until some time", (kept) => first(kept, { until: "some time" })],
     ])("counts it as damage when it %s", async (_, spoil) => {
         const read = readKept(spoil(await stored()), 5, LONGEST);
         expect([read.damaged, read.forgotten]).toEqual([true, 5 + LONGEST]);
