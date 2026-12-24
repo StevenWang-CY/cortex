@@ -142,7 +142,7 @@ def _settings() -> QWidget:
             Row("Goals", "", Switch(True)),
             Row("Open tabs and file, so you can carry on elsewhere", "Kept for one day.", Switch(False)),
             Row("Not on this Mac", "The other one has no browser connected.", off),
-            Row("At most", LONG, Ask("4 an hour", "How many in an hour", [("2", 2), ("4", 4)], "Keep it")),
+            Row("At most", LONG, Ask("4 an hour", "How many in an hour", [("2", 2), ("4", 4)])),
         ),
         gap=6,
     )

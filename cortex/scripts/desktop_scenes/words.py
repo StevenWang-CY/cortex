@@ -35,19 +35,17 @@ class Words:
     label: str
     """Of a field."""
     answers: tuple[str, ...]
-    keeps: str
-    """The answer that changes nothing."""
 
 
 ENGLISH = Words(
     LONG, "Save all three and open the documentation beside them", "The MacBook Pro I carry around with me",
     "documentation.of-every-library.example.org", "Relay",
-    ("1 an hour", "2 an hour", "4 an hour", "As many as it takes"), "Keep it",
+    ("1 an hour", "2 an hour", "4 an hour", "As many as it takes"),
 )
 HAN = Words(
     f"{CHINESE}，让从没见过防护令牌的读者也能明白为什么需要它，还要补上三张图和一个完整的例子",
     "保存这三个文件，然后在旁边打开它们的说明文档", "办公室里靠窗那台工作站电脑", "实验室的 Mac Studio 上的浏览器",
-    "中继", ("每小时一次", "每小时两次", "每小时四次", "需要多少就多少"), "不改了",
+    "中继", ("每小时一次", "每小时两次", "每小时四次", "需要多少就多少"),
 )
 
 
@@ -97,7 +95,7 @@ def _question(words: Words) -> QWidget:
 
     window = AppWindow("Gallery", (400, 100))
     column = Column(window, side=24, top=20, bottom=20)
-    often = Ask(words.answers[2], words.name, [(text, text) for text in words.answers], words.keeps)
+    often = Ask(words.answers[2], words.name, [(text, text) for text in words.answers])
     column.put(Row(words.name, words.sentence, Switch(True)))
     column.put(Row(words.name, "", often))
     column.put(Row(words.name, words.sentence, Switch(False)))
