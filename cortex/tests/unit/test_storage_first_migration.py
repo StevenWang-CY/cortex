@@ -34,7 +34,7 @@ async def test_the_first_schema_is_brought_up_to_date_and_backed_up(tmp_path: Pa
 
     database = SQLiteDatabase(path, clock=clock)
     await database.start()
-    health = await database.health(full_integrity_check=True)
+    health = await database.health()
     assert (health["healthy"], health["schema_version"]) == (True, CURRENT_SCHEMA_VERSION)
     tables = await database.read(
         lambda conn: {
@@ -43,6 +43,7 @@ async def test_the_first_schema_is_brought_up_to_date_and_backed_up(tmp_path: Pa
     )
     assert {"policy_outcome_windows", "policy_observations", "research_exports"} <= tables
     [copy] = database.backup_dir.glob("cortex.pre-schema-1.*.sqlite3")
+    assert copy.stat().st_mode & 0o777 == 0o600
     with sqlite3.connect(copy) as backup:
         assert backup.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         assert backup.execute("PRAGMA user_version").fetchone()[0] == 1

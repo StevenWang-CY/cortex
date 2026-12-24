@@ -19,6 +19,8 @@ logger = logging.getLogger(__name__)
 class TaskGroupName(StrEnum):
     PARTS = "parts"
     """What goes on for as long as Cortex runs."""
+    LINK = "link"
+    """What holds the connection to the other Macs of this person. They are told last."""
     TRANSPORT = "transport"
     BACKGROUND = "background"
     """What was begun once, and is over at some time."""

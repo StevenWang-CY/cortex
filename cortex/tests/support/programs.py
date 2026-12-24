@@ -163,6 +163,8 @@ class Program(Surface):
         self.asked = 0
         """How often somebody wanted to know what it has in front of it."""
         self.answers_questions = True
+        self.is_in_front = False
+        """It has said so, and says what else it shows from then on."""
         self.undone: list[str] = []
         """The undos it was asked for, by their names."""
         self.kept = Kept()
@@ -286,21 +288,34 @@ class Browser(Program):
 
         self.front = next(tab for tab in self.tabs if tab.title == title)
 
+    def comes_to_the_front(self, title: str = "") -> None:
+        """The same, and the browser says so by itself. Without a name it says that somebody has
+        gone to another program."""
+
+        self.is_in_front = bool(title)
+        if title:
+            self.shows(title)
+        self._says_what_it_shows()
+
+    def _says_what_it_shows(self) -> None:
+        there = self.is_in_front and self.front is not None
+        self.say("IN_FRONT", **({"tab": self._describe(self.front)} if there else {}))
+
+    def _describe(self, tab: Tab) -> dict[str, Any]:
+        return {
+            "tab_id": tab.id, "page": tab.page, "title": tab.title, "url": tab.site,
+            "tab_type": tab.kind, "is_active": tab is self.front,
+        }  # fmt: skip
+
     def context(self) -> dict[str, Any]:
         front = self.front
         return {
             "browser_context": {
                 "active_tab_title": front.title if front else "",
                 "active_tab_url": front.site if front else "",
-                "all_tabs": [
-                    {
-                        "tab_id": tab.id, "page": tab.page, "title": tab.title, "url": tab.site,
-                        "tab_type": tab.kind, "is_active": tab is front,
-                    }
-                    for tab in self.tabs
-                ],
+                "all_tabs": [self._describe(tab) for tab in self.tabs],
             }
-        }  # fmt: skip
+        }
 
     def prepare(self, act: Any) -> Ready | Refused:
         meant = act.parameters["suggested_action"]
@@ -319,6 +334,8 @@ class Browser(Program):
         meant = act.parameters["suggested_action"]
         if act.capability == "highlight_tab":
             self.front = self._tab(inverse["tab"])
+            if self.is_in_front:
+                self._says_what_it_shows()
             return Made("It is in front", {"tab": inverse["tab"]})
         address = meant["target"]
         if act.capability == "search_error":
@@ -327,6 +344,8 @@ class Browser(Program):
         opened = Tab(self._last, meant["label"], address)
         self.tabs.append(opened)
         self.front = opened
+        if self.is_in_front:
+            self._says_what_it_shows()
         amend({**inverse, "tab": opened.id, "mine": True})
         return Made("Opened", {"tab": opened.id})
 
@@ -355,17 +374,19 @@ class Open:
 
 
 class Editor(Program):
-    """VS Code with the extension. It shows a line of a file."""
+    """VS Code with the extension. It shows a line of a file. ``repository`` lies in ``folder``, or
+    where the first file is."""
 
     executor = "editor"
 
     def __init__(
         self, clock: Clock, path: str, first: int = 70, last: int = 110,
-        name: str = "editor_window_1", repository: str = "",
+        name: str = "editor_window_1", repository: str = "", folder: str = "",
     ) -> None:  # fmt: skip
         super().__init__(clock, "vscode", name)
         self.file = Open(path, first, last)
         self.repository = repository
+        self.folder = f"{folder or path.rpartition('/')[0]}/"
         self.used = 0
         """When somebody was in this window last. Unix milliseconds."""
 
@@ -389,6 +410,23 @@ class Editor(Program):
     def workspace(self) -> dict[str, Any]:
         return {"repositories": [self.repository]} if self.repository else {}
 
+    def comes_to_the_front(self, *, gone: bool = False) -> None:
+        """Somebody works in this window, and it says so by itself. Or they are ``gone``."""
+
+        self.is_in_front = not gone
+        if gone:
+            self.say("IN_FRONT")
+            return
+        self.used, path = self._clock.unix_ms(), self.file.path
+        if self.repository:
+            path = path.removeprefix(self.folder)
+        self.say("IN_FRONT", file={"repository": self.repository, "path": path})
+
+    def says_step(self, what: str = "saved") -> None:
+        """Somebody has saved, or something they had started has ended."""
+
+        self.say("STEP", what=what)
+
     def prepare(self, act: Any) -> Ready | Refused:
         return Ready({"path": self.file.path, "first": self.file.first, "last": self.file.last})
 
@@ -401,6 +439,8 @@ class Editor(Program):
         else:
             path, _, line = meant["target"].rpartition(":")
         self.file = Open(path, int(line), int(line) + 40)
+        if self.is_in_front:
+            self.comes_to_the_front()
         amend({**inverse, "shown": path})
         return Made("Shown", {"path": path})
 

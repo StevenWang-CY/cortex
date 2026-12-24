@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import deque
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
@@ -20,7 +20,6 @@ from uuid import uuid4
 from cortex.application.clock import Clock
 from cortex.libs.schemas.session_report import BreakRecord, SessionReport, SuggestionRecord
 from cortex.link.shared import DAY_MS, goal_key
-from cortex.link.strokes import BREAK_MS
 from cortex.services.eval.helpfulness import Outcome
 from cortex.services.keeping.session_files import Found
 from cortex.services.presentation.hours import NIGHT_ENDS, day_of
@@ -47,6 +46,12 @@ class Archive(Protocol):
 
     async def between(self, start: int, end: int) -> Found:
         """The sessions that began in this time."""
+
+    async def erase_before(self, moment: int) -> None:
+        """Those that were over by then."""
+
+    def again(self, write: Callable[[], Awaitable[object]], why: Exception) -> None:
+        """This could not be written. Have it tried once more when there may be room."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,7 +121,8 @@ class _Session:
 class Sessions:
     """Follows the stay and the goal, and notes what happens meanwhile.
 
-    ``stay`` says since when somebody is here and until when so far.
+    ``stay`` says since when somebody is here and until when so far. ``over`` hears of a
+    session when it has ended.
     """
 
     def __init__(
@@ -127,12 +133,14 @@ class Sessions:
         *,
         stay: Callable[[], tuple[int, int] | None],
         goal: Callable[[], str],
+        over: Callable[[SessionReport], None] = lambda report: None,
     ) -> None:
         self._archive = archive
         self._clock = clock
         self._calendar = calendar
         self._stay = stay
         self._goal = goal
+        self._is_over = over
         self._now: _Session | None = None
         self._over: deque[_Session] = deque(maxlen=_STILL_KNOWN)
         self._late: dict[str, Ending] = {}
@@ -223,18 +231,26 @@ class Sessions:
             unreadable=sum(start <= began < end for began in found.damaged),
         )
 
+    async def ended_since(self, moment: int) -> list[SessionReport]:
+        """All that began since then and are over."""
+
+        await self.keep()
+        found = await self._archive.between(moment, self._clock.unix_ms() + 1)
+        return [report for report in found.reports if report.session_id != self.name]
+
     # -- on the disk -------------------------------------------------------
 
     async def load(self) -> None:
-        """Go on with the session that was interrupted by a restart just now."""
+        """Go on with the last session of the stay that goes on. Whether it does is not decided
+        here, however long ago this session was written down."""
 
-        now, stay = self._clock.unix_ms(), self._stay()
+        stay = self._stay()
         if stay is None:
             return
-        found = await self._archive.between(stay[0], now + 1)
-        last = [report for report in found.reports if report.schema_version > 1]
-        if last and now - _unix_ms(last[-1].end_time) < BREAK_MS:
-            self._now = _Session.of(last[-1], stay[0])
+        found = await self._archive.between(stay[0], self._clock.unix_ms() + 1)
+        of_this = [r for r in found.reports if r.stay_since and _unix_ms(r.stay_since) == stay[0]]
+        if of_this:
+            self._now = _Session.of(of_this[-1], stay[0])
 
     def changed(self) -> None:
         """Look, and write down what is new, as soon as there is time."""
@@ -261,15 +277,15 @@ class Sessions:
                 try:
                     await self._archive.keep(report)
                     session.written = report
-                except Exception:
-                    logger.exception("A session could not be written down")
+                except Exception as error:
+                    self._archive.again(self.keep, error)
             for suggestion, ending in [*self._late.items()]:
                 try:
                     await self._end_late(suggestion, ending)
                     if self._late.get(suggestion) is ending:
                         del self._late[suggestion]
-                except Exception:
-                    logger.exception("The end of a suggestion could not be written down")
+                except Exception as error:
+                    self._archive.again(self.keep, error)
 
     async def _end_late(self, suggestion: str, ending: Ending) -> None:
         """Find the session in which it was suggested, and write it down once more."""
@@ -300,11 +316,28 @@ class Sessions:
             self._not_before = self._clock.unix_ms()
         self.changed()
 
+    async def forget_before(self, moment: int) -> None:
+        """Erase what was over by then, on the disk too. Of what goes on the part before it goes."""
+
+        async with self._turn:
+            await self._archive.erase_before(moment)
+            later = [session for session in self._over if session.end >= moment]
+            self._over = deque(later, maxlen=_STILL_KNOWN)
+            if self._now is not None and self._now.end < moment:
+                self._now = None
+            for session in filter(None, (*self._over, self._now)):
+                session.start = max(session.start, moment)
+                session.suggestions = [s for s in session.suggestions if _unix_ms(s.at) >= moment]
+                session.breaks = [b for b in session.breaks if _unix_ms(b.started_at) >= moment]
+            self._not_before = max(self._not_before, moment)
+        self.changed()
+
     # -- inside ------------------------------------------------------------
 
     def _end(self) -> None:
         if self._now is not None and self._counts(self._now):
             self._over.append(self._now)
+            self._is_over(self._now.report())
         self._now = None
         self._kept_at = 0
 

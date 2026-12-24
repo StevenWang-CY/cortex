@@ -8,6 +8,10 @@ because work is over.
 Whatever has an end is over as soon as one of two clocks says so: the one on the wall,
 which can be set, or the one that nobody sets and that goes on while the Mac sleeps. Both
 the request and its end outlive a restart of Cortex and of the Mac.
+
+Of a person with several Macs a request holds on all of them. They agree on what that is, and
+also on when it is over. What this Mac has written down for itself then only counts until it
+knows what they have agreed on.
 """
 
 from __future__ import annotations
@@ -16,9 +20,10 @@ import asyncio
 import json
 import logging
 from collections.abc import Callable, Mapping
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import Any, Literal, NoReturn, Protocol
 
 from cortex.application.clock import Clock
 from cortex.application.pace import next_look, wait_until
@@ -36,6 +41,42 @@ NOT_NOW = 15
 """Minutes. Whoever turns one suggestion down does not want the next one either."""
 LOOK = 30.0
 """Seconds. A timer stands still while the Mac sleeps, so nobody waits for one for long."""
+
+
+class AllMacs(Protocol):
+    """The Macs of this person, if there are several."""
+
+    @property
+    def belongs(self) -> bool:
+        """This Mac is one of them."""
+
+    @property
+    def is_open(self) -> bool:
+        """It knows what they have agreed on."""
+
+    def held(self) -> Pause | None:
+        """What holds on all of them. ``by`` is what the person calls the Mac it was made on, if
+        that is another."""
+
+    async def pause(self, pause: Pause) -> bool:
+        """Have it hold there too. Says whether they will hear of it."""
+
+    async def resume(self) -> bool: ...
+
+
+class NoOther:
+    """There is only this Mac."""
+
+    belongs = is_open = False
+
+    def held(self) -> Pause | None:
+        return None
+
+    async def pause(self, pause: Pause) -> bool:
+        return False
+
+    async def resume(self) -> bool:
+        return False
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,14 +102,19 @@ class Quiet:
         calendar: Callable[[], Calendar],
         changed: Callable[[], None],
         *,
+        all_macs: AllMacs | None = None,
         older: Path | None = None,
     ) -> None:
         self._clock = clock
         self._calendar = calendar
         self._changed = changed
+        self._all = all_macs or NoOther()
         self._older = older
         self._record = Record(store, "quiet", self._to_json)
         self._asked: _Asked | None = None
+        self._untold: Literal["", "pause", "resume"] = ""
+        """The last press here, if the other Macs have not heard of it."""
+        self._telling = asyncio.Lock()
         self._week: Week = {}
         self._said: Pause | None = None
         """What everybody was told last."""
@@ -101,6 +147,12 @@ class Quiet:
         asked = self._in_force()
         return asked is not None and asked.kind != "quiet"
 
+    @property
+    def written(self) -> bool:
+        """Whether what holds now does so after a restart as well."""
+
+        return self._record.written or self.now != self._in_force()
+
     # -- requests ----------------------------------------------------------
 
     async def press(self, act: PauseAct) -> None:
@@ -126,18 +178,36 @@ class Quiet:
             await self.hold("quiet", NOT_NOW)
 
     async def take(self, pause: Pause) -> None:
-        """From now on this holds, whoever made it, instead of what held before."""
+        """From now on this holds, instead of what held before."""
 
-        self._asked = self._begin(pause)
+        self._asked, self._untold = self._begin(pause), "pause"
         self._tell()
         await self._record.write()
+        await self._tell_the_others()
 
     async def resume(self) -> None:
         """Whatever was asked for is over. The quiet hours of the week are not."""
 
-        self._asked = None
+        # A Mac by itself has nothing to take back elsewhere, also if it is linked later.
+        self._asked, self._untold = None, "resume" if self._all.belongs else ""
         self._tell()
         await self._record.write()
+        await self._tell_the_others()
+
+    async def _tell_the_others(self) -> None:
+        """What was pressed here holds at once, and there as soon as they can be told."""
+
+        async with self._telling:
+            asked = self._asked
+            if not self._untold or not self._all.is_open:
+                return
+            if self._untold == "resume":
+                told = await self._all.resume()
+            else:
+                told = self._in_force() is None or not asked or await self._all.pause(asked.pause)
+            if told and self._asked is asked:
+                self._untold = ""
+                await self._record.write()
 
     def set_week(self, week: Week) -> None:
         self._week = week
@@ -150,21 +220,26 @@ class Quiet:
 
         kept = await self._record.read()
         if kept:
-            self._asked = self._from_json(kept)
+            self._asked, self._untold = self._from_json(kept), kept.get("untold", "")
         elif self._older is not None and _was_paused(self._older):
             self._asked = self._begin(Pause("pause", self._clock.unix_ms()))
             if await self._record.write():
-                self._older.unlink(missing_ok=True)
+                # Nobody reads it any more. If somebody has locked it, it stays.
+                with suppress(OSError):
+                    self._older.unlink()
         self._tell()
 
     async def look(self) -> None:
-        """Notice what has ended, or begun, by itself."""
+        """Notice what has ended, or begun, by itself or on another Mac."""
 
-        ended = self._asked is not None and self._in_force() is None
-        if ended:
+        await self._tell_the_others()
+        before, now = self._asked, self._in_force()
+        if now is None:
             self._asked = None
+        elif before is None or now != before.pause:
+            self._asked = self._begin(now)
         self._tell()
-        if ended:
+        if self._asked is not before:
             await self._record.write()
 
     async def run(self) -> NoReturn:
@@ -178,8 +253,9 @@ class Quiet:
                 await self._news.wait()
                 continue
             at = next_look(LOOK, clock())
-            if held is not None and held.until is not None:
-                at = min(at, clock() + max(0, held.until - self._clock.unix_ms()) / 1000 + 0.01)
+            left = 0 if held is None or held.until is None else held.until - self._clock.unix_ms()
+            if left > 0:
+                at = min(at, clock() + left / 1000 + 0.01)
             await wait_until(at, self._news)
 
     def _hours(self) -> Pause | None:
@@ -188,6 +264,8 @@ class Quiet:
         return quiet_time(self._week, self._clock.unix_ms(), self._calendar())
 
     def _in_force(self) -> Pause | None:
+        if self._all.is_open and not self._untold:
+            return self._all.held()
         if self._asked is None:
             return None
         pause, ends = self._asked.pause, self._asked.ends
@@ -214,12 +292,12 @@ class Quiet:
 
     def _to_json(self) -> dict[str, Any]:
         if self._asked is None:
-            return {"kind": None}
+            return {"kind": None, "untold": self._untold}
         pause, ends = self._asked.pause, self._asked.ends
         left = None if ends is None else ends - self._steady()
         return {
             "kind": pause.kind, "since": pause.since, "until": pause.until, "by": pause.by,
-            "boot": self._clock.machine_boot, "ends": ends, "left": left,
+            "boot": self._clock.machine_boot, "ends": ends, "left": left, "untold": self._untold,
         }  # fmt: skip
 
     def _from_json(self, kept: Mapping[str, Any]) -> _Asked | None:
@@ -248,4 +326,4 @@ def _was_paused(path: Path) -> bool:
     return isinstance(kept, dict) and kept.get("quiet_mode_indefinite") is True
 
 
-__all__ = ["LOOK", "NOT_NOW", "Quiet"]
+__all__ = ["LOOK", "NOT_NOW", "AllMacs", "NoOther", "Quiet"]

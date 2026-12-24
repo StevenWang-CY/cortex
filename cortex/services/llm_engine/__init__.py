@@ -15,7 +15,7 @@
 ==========================  ====================================================
 
 Who Claude can be asked through, and what it costs there, is in ``cortex.libs.llm``. What it has
-cost is kept with the other limits, in ``cortex.services.keeping.spending``.
+cost is kept with the other limit, in ``cortex.link.service``, because both hold on all Macs.
 """
 
 from cortex.application.clock import Clock

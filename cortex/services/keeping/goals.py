@@ -2,30 +2,27 @@
 
 A goal is a line in their own words. It holds until they change it, and at the latest
 until the day is over: nobody is told in the morning what they wanted yesterday. Their
-former goals are offered again, the latest first.
+former goals are offered again, the latest first. Of a person with several Macs it does not
+matter at which of them they said it.
 """
 
 from __future__ import annotations
 
-import json
-import logging
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Iterable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 
 from cortex.application.clock import Clock
-from cortex.libs.utils.atomic_write import atomic_write_json
+from cortex.libs.ports.store import Store
 from cortex.link.shared import goal_key
+from cortex.services.keeping.record import Record
 from cortex.services.presentation.hours import day_of
 from cortex.services.presentation.words import Calendar
+from cortex.storage.database import StorageError
+from cortex.storage.key_value_store import GOALS
 
-logger = logging.getLogger(__name__)
-
-FILE = "goals.json"
-"""In the folder for settings, where every version has kept them."""
 MOST = 50
 LONGEST = 200
 """Characters. A goal is a line, not a page."""
@@ -39,22 +36,27 @@ class Goal:
 
 
 class Goals:
-    """Keeps them in one file. ``changed`` is called when there is another goal."""
+    """``changed`` is called when there is another goal."""
 
     def __init__(
         self,
-        path: Path,
+        store: Store,
         clock: Clock,
         calendar: Callable[[], Calendar],
         changed: Callable[[], None],
     ) -> None:
-        self._path = path
+        self._record = Record(store, GOALS, self._to_json)
         self._clock = clock
         self._calendar = calendar
         self._changed = changed
-        kept = _read(path)
-        self._former = _former(kept)
-        self._current = _current(kept)
+        self._former: list[Goal] = []
+        self._current: Goal | None = None
+
+    async def load(self) -> None:
+        """Take up what was written down, by this version or an earlier one."""
+
+        kept = await self._record.read()
+        self._former, self._current = _former(kept), _goal(kept.get("current"), "since")
 
     @property
     def current(self) -> Goal | None:
@@ -73,12 +75,30 @@ class Goals:
         goal = self.current
         return goal.title if goal else ""
 
+    @property
+    def written(self) -> bool:
+        """Whether it still holds after a restart."""
+
+        return self._record.written
+
+    @property
+    def said_last(self) -> Goal | None:
+        """The same, whatever day that was. Nothing if they have said that they have none."""
+
+        return self._current
+
+    @property
+    def former(self) -> tuple[Goal, ...]:
+        """The latest first, with the one that holds now."""
+
+        return tuple(self._former)
+
     def recent(self) -> list[str]:
         """Titles, the latest first."""
 
         return [goal.title for goal in self._former]
 
-    def set(self, title: str) -> None:
+    async def set(self, title: str) -> None:
         """Take this as the goal. An empty one means that there is none any more."""
 
         title = " ".join(title.split())[:LONGEST].rstrip()
@@ -91,46 +111,67 @@ class Goals:
         else:
             self._current = Goal(title, now)
         if title:
-            others = [goal for goal in self._former if goal_key(goal.title) != goal_key(title)]
-            self._former = [Goal(title, now), *others][:MOST]
-        self._keep()
+            self._offer([Goal(title, now)])
+        if self._current != before:
+            self._changed()
+        await self.keep()
+
+    def take(self, goal: Goal | None) -> None:
+        """What they have said at another Mac, and when. ``None``: that they have none. Whoever
+        calls this has it written down."""
+
+        before, self._current = self._current, goal
+        self._offer([goal] if goal else [])
         if self._current != before:
             self._changed()
 
+    async def learn(self, goals: Iterable[Goal]) -> None:
+        """What they have worked on before, at another Mac."""
+
+        before = self._former
+        self._offer(goals)
+        if self._former != before:
+            self._changed()
+            await self.keep()
+
+    async def keep(self) -> bool:
+        """Write them down. Says whether that worked."""
+
+        return await self._record.write()
+
     @asynccontextmanager
     async def forget(self) -> AsyncIterator[None]:
-        """Once everything else is erased, erase these too."""
+        """Hold still while everything is erased, and then know nothing of them."""
 
-        yield
-        self._current, self._former = None, []
-        self._path.unlink(missing_ok=True)
+        async with self._record.held():
+            yield
+            self._current, self._former = None, []
         self._changed()
 
-    def _keep(self) -> None:
-        kept: dict[str, Any] = {
-            "version": 1,
+    async def forget_before(self, moment: int) -> None:
+        """Erase those that were said last before a moment. Raises if the disk cannot be written."""
+
+        self._former = [goal for goal in self._former if goal.since >= moment]
+        if self._current is not None and self._current.since < moment:
+            self._current = None
+        self._changed()
+        if not await self.keep():
+            raise StorageError("the goals are still on the disk")
+
+    def _offer(self, goals: Iterable[Goal]) -> None:
+        """Have these among the former ones, each of them once, as it was said last."""
+
+        latest: dict[str, Goal] = {}
+        for goal in sorted([*goals, *self._former], key=lambda goal: goal.since, reverse=True):
+            latest.setdefault(goal_key(goal.title), goal)
+        self._former = [*latest.values()][:MOST]
+
+    def _to_json(self) -> dict[str, Any]:
+        now = self._current
+        return {
             "goals": [{"title": g.title, "last_used_at": _written(g.since)} for g in self._former],
-            "current": None,
+            "current": None if now is None else {"title": now.title, "since": _written(now.since)},
         }
-        if self._current is not None:
-            kept["current"] = {
-                "title": self._current.title, "since": _written(self._current.since)
-            }  # fmt: skip
-        try:
-            atomic_write_json(self._path, kept)
-        except OSError as error:
-            logger.warning("The goals could not be written down: %s", error)
-
-
-def _read(path: Path) -> Mapping[str, Any]:
-    try:
-        kept = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError) as error:
-        logger.warning("The goals cannot be read: %s", error)
-        return {}
-    return kept if isinstance(kept, dict) else {}
 
 
 def _former(kept: Mapping[str, Any]) -> list[Goal]:
@@ -140,13 +181,9 @@ def _former(kept: Mapping[str, Any]) -> list[Goal]:
     return goals[:MOST]
 
 
-def _current(kept: Mapping[str, Any]) -> Goal | None:
-    return _goal(kept.get("current"), "since")
-
-
 def _goal(entry: object, when: str) -> Goal | None:
-    """One goal, or nothing if this is none. Nobody but Cortex writes this file, but
-    several versions of it have."""
+    """One goal, or nothing if this is none. Nobody but Cortex writes them down, but several
+    versions of it have."""
 
     if not isinstance(entry, dict):
         return None
@@ -164,4 +201,4 @@ def _written(unix_ms: int) -> str:
     return datetime.fromtimestamp(unix_ms / 1000, UTC).isoformat()
 
 
-__all__ = ["FILE", "Goal", "Goals"]
+__all__ = ["Goal", "Goals"]

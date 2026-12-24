@@ -269,11 +269,11 @@ async def test_if_nobody_keeps_account_nothing_goes(sit: Sit) -> None:
 async def test_on_a_disk_that_is_full_nothing_goes_and_nothing_is_used_up(sit: Sit) -> None:
     desk = await sit(Reply())
     desk.allow(most(desk) / MICROS)
-    desk.shelf.broken = True
+    desk.money.broken = True
     for _ in range(3):
         error = await desk.fails()
         assert (error.reason, error.went, desk.spent) == ("budget_unaccountable", False, 0)
-    desk.shelf.broken = False
+    desk.money.broken = False
     assert (await desk.asks()).headline == ANSWER["headline"]
 
 

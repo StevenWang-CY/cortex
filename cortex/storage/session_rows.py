@@ -43,7 +43,7 @@ def write_session(connection: sqlite3.Connection, report: SessionReport) -> None
 def _unix_ms(moment: datetime) -> int:
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=UTC)
-    return max(0, int(moment.timestamp() * 1000))
+    return max(0, round(moment.timestamp() * 1000))
 
 
 __all__ = ["write_session"]

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -76,9 +77,12 @@ async def test_whoever_comes_hears_first_what_may_be_done_and_then_the_day(
 async def test_everybody_hears_of_a_change_that_concerns_them(mac: Mac, browser: Browser) -> None:
     await mac.chooses(new_tab_page=True)
     await until(lambda: browser.told("SETTINGS_SYNC")[-1]["new_tab_page"] is True)
-    mac.window.say("SETTINGS_SYNC", kinds={"highlight_tab": False})
+    await mac.chooses(execution_mode="suggest_only")
+    await until(lambda: browser.told("SETTINGS_SYNC")[-1]["execution_mode"] == "suggest_only")
+    # What was agreed to under an older revision is good for nothing any more.
+    await mac.daemon.desk.consent.withdraw("open_url")
+    await mac.parts.reception.tell_settings()
     await until(lambda: browser.told("SETTINGS_SYNC")[-1]["minimum_consent_revision"] == 1)
-    assert mac.settings["kinds"]["highlight_tab"] is False
 
 
 async def test_whoever_comes_back_is_asked_again_at_once_for_what_it_has_missed(
@@ -161,6 +165,38 @@ async def test_during_a_pause_nobody_takes_note_of_what_is_in_front(
 # -- settings ---------------------------------------------------------------
 
 
+async def test_a_step_is_over_once_something_is_saved_has_run_or_was_judged(
+    mac: Mac, browser: Browser
+) -> None:
+    """Then it is time for what is about the task. In a pause nobody takes note of it."""
+
+    editor = Editor(mac.clock, "/a.py")
+    await mac.comes(editor)
+
+    async def is_over(program: Browser | Editor, about: str, **said: object) -> bool:
+        """After this word."""
+
+        mac.played.wait(MINUTE)
+        at = mac.clock.continuous_ns() / 1e9
+        program.say(about, **said)
+        program.say("GOAL_SET", title=f"what comes after {at}")
+        await until(lambda: mac.parts.goals.title == f"what comes after {at}")
+        return mac.parts.moment.good(at, "the task", waits_since=at, hands=3.0) is not None
+
+    async def is_judged(wrong: int) -> bool:
+        said = {"problem_id": "two-sum", "wrong_answer_count": wrong}
+        return await is_over(browser, "LEETCODE_CONTEXT_UPDATE", **said)
+
+    assert await is_over(editor, "STEP", what="saved")
+    assert [await is_judged(wrong) for wrong in (1, 1, 2)] == [False, False, True]
+    assert mac.parts.following.going().failed is None
+    assert await is_over(editor, "STEP", what="failed")
+    assert mac.parts.following.going().failed == mac.clock.continuous_ns() / 1e9
+    await mac.pauses()
+    assert not await is_over(editor, "STEP", what="failed")
+    assert not await is_judged(3)
+
+
 async def test_only_the_window_can_change_settings(mac: Mac, browser: Browser) -> None:
     browser.say("SETTINGS_SYNC", change={"suggestions": False})
     browser.say("GOAL_SET", title="after that")
@@ -169,23 +205,23 @@ async def test_only_the_window_can_change_settings(mac: Mac, browser: Browser) -
 
 
 async def test_what_cannot_hold_is_refused_by_name(mac: Mac) -> None:
-    mac.window.say("SETTINGS_SYNC", change={"cooldown_seconds": -1, "suggestions_an_hour": 3})
+    mac.window.say("SETTINGS_SYNC", change={"break_after_minutes": -1, "suggestions_an_hour": 3})
     await until(lambda: any(said["refused"] for said in mac.window.told("SETTINGS_SYNC")))
     [answer] = [said for said in mac.window.told("SETTINGS_SYNC") if said["refused"]]
-    assert set(answer["refused"]) == {"cooldown_seconds"}
+    assert set(answer["refused"]) == {"break_after_minutes"}
     assert answer["settings"]["suggestions_an_hour"] == 3
 
 
 async def test_what_an_older_window_has_kept_is_taken_over_once(mac: Mac) -> None:
     assert mac.settings["nothing_chosen"] is True
-    mac.window.say("SETTINGS_SYNC", older={"cooldown_seconds": 300, "webcam_enabled": True})
-    await until(lambda: mac.settings["settings"]["cooldown_seconds"] == 300)
+    mac.window.say("SETTINGS_SYNC", older={"daily_llm_budget_usd": 3.0, "webcam_enabled": True})
+    await until(lambda: mac.settings["settings"]["dollars_a_day"] == 3.0)
     assert mac.settings["nothing_chosen"] is False
     mac.window.say(
-        "SETTINGS_SYNC", older={"cooldown_seconds": 900}, change={"suggestions_an_hour": 3}
+        "SETTINGS_SYNC", older={"daily_llm_budget_usd": 9.0}, change={"suggestions_an_hour": 3}
     )
     await until(lambda: mac.settings["settings"]["suggestions_an_hour"] == 3)
-    assert mac.settings["settings"]["cooldown_seconds"] == 300
+    assert mac.settings["settings"]["dollars_a_day"] == 3.0
 
 
 async def test_a_new_key_is_used_at_once(mac: Mac, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -302,6 +338,25 @@ async def test_what_is_damaged_is_counted_and_costs_no_other(mac: Mac) -> None:
     kept = await asks(mac.window, "REQUEST_SESSIONS", "SESSIONS", day=mac.window.day.day)
     # What goes on now is known from memory. The damaged one is of the same day.
     assert (kept["unreadable"], kept["error"]) == (1, None)
+
+
+@pytest.mark.parametrize(
+    ("what", "does"),
+    [("falls asleep", "falls_asleep"), ("is awake", "is_awake"), ("clock was set", "look_now")],
+)
+async def test_what_happens_to_this_mac_is_seen_to_before_it_is_answered(
+    mac: Mac, monkeypatch: pytest.MonkeyPatch, what: str, does: str
+) -> None:
+    did: list[str] = []
+
+    async def falls_asleep() -> None:
+        did.append("falls_asleep")
+
+    monkeypatch.setattr(mac.parts.link, "falls_asleep", falls_asleep)
+    for name in ("is_awake", "look_now"):
+        monkeypatch.setattr(mac.parts.link, name, partial(did.append, name))
+    assert await asks(mac.window, "MAC_NEWS", "MAC_NEWS", what=what) == {"what": what}
+    assert did == [does]
 
 
 async def test_a_question_that_makes_no_sense_is_answered_too(mac: Mac) -> None:
@@ -436,7 +491,7 @@ async def test_during_a_pause_nobody_takes_note_of_pages(mac: Mac, browser: Brow
     browser.say("ACTIVITY_SYNC", activities=[page()])
     browser.say("GOAL_SET", title="after that")
     await until(lambda: mac.parts.goals.title == "after that")
-    assert mac.parts.rows.shown(mac.clock.unix_ms()) == ()
+    assert mac.parts.rows.latest(mac.clock.unix_ms()) == []
 
 
 # -- what is asked of the clients -------------------------------------------

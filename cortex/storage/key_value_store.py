@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from cortex.application.clock import SYSTEM_CLOCK, Clock
@@ -16,8 +17,18 @@ from cortex.storage.database import SQLiteDatabase, StorageCorruptionError
 
 LEARNED = "cortex"
 """The namespace for what Cortex has learned of somebody. It goes when they erase that."""
+LASTING = "lasting"
+"""The namespace for what outlives that: settings, a pause, what was used of the limits, and what
+is still to be erased, here and in the programs."""
 CONSENT = "consent_ladder_state"
-"""The name in it under which stands what is switched off."""
+"""The name among what was learned under which stands what is switched off."""
+GOALS = "goals"
+"""The one under which stand the goals."""
+DAYS = "day:"
+"""How the names begin under which each day stands."""
+DIGESTS = "digests"
+"""The one under which lies the key for the digests of what somebody was with. Whoever gets
+a copy of everything does not get this."""
 OLD_STORE = "store.json"
 """The file in which versions up to 0.6 kept such records, in the folder for settings."""
 
@@ -48,6 +59,9 @@ class SQLiteKeyValueStore:
         await self._database.transaction(
             lambda connection: write_json(connection, self._namespace, key, value, now), firm=firm
         )
+
+    def again(self, write: Callable[[], Awaitable[object]], why: Exception) -> None:
+        self._database.unwritten.add(write, why)
 
     async def keys(self, prefix: str = "") -> list[str]:
         """The names in this namespace that begin like this, in order."""
@@ -86,6 +100,9 @@ class Firmly:
 
     async def set_json(self, key: str, value: dict[str, Any]) -> None:
         await self._store.set_json(key, value, firm=True)
+
+    def again(self, write: Callable[[], Awaitable[object]], why: Exception) -> None:
+        self._store.again(write, why)
 
 
 def read_json(connection: sqlite3.Connection, namespace: str, key: str) -> dict[str, Any] | None:
@@ -126,5 +143,6 @@ def _sha256(text: str) -> str:
 
 
 __all__ = [
-    "CONSENT", "LEARNED", "OLD_STORE", "Firmly", "SQLiteKeyValueStore", "read_json", "write_json"
+    "CONSENT", "DAYS", "DIGESTS", "GOALS", "LASTING", "LEARNED", "OLD_STORE", "Firmly",
+    "SQLiteKeyValueStore", "read_json", "write_json",
 ]  # fmt: skip

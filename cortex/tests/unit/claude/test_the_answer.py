@@ -100,11 +100,10 @@ def test_only_keywords_that_a_provider_takes_are_used() -> None:
 def test_nothing_that_belongs_to_cortex_can_be_answered() -> None:
     fields = set(json.dumps(structured_output_schema()).replace('"', " ").split())
     assert not fields & {
-        "intervention_id", "consent_level", "metadata", "causal_explanation", "ui_plan", "level",
-        "label",
+        "intervention_id", "metadata", "causal_explanation", "ui_plan", "level", "label",
     }  # fmt: skip
     with pytest.raises(ValidationError):
-        PlanDraft.model_validate({**draft().model_dump(), "consent_level": "autonomous_act"})
+        PlanDraft.model_validate({**draft().model_dump(), "level": "simplified_workspace"})
 
 
 def test_whoever_gets_the_schema_cannot_change_it_for_others() -> None:
@@ -121,7 +120,7 @@ def test_the_plan_has_the_words_and_what_every_card_needs() -> None:
     assert plan.situation_summary == "Line 80 gives a variable the name str."
     assert plan.primary_focus == "str.split"
     assert [step.text for step in plan.micro_steps] == ["str.split"]
-    assert (plan.level, plan.consent_level) == ("overlay_only", "suggest")
+    assert plan.level == "overlay_only"
     assert InterventionPlan.model_validate(plan.model_dump(mode="json")) == plan
     checked, _ = prepare_plan(plan, tabs=[])
     assert checked.is_valid

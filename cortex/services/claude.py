@@ -24,24 +24,31 @@ logger = logging.getLogger(__name__)
 
 
 class Claude:
-    """``config`` is read each time somebody chooses another way."""
+    """``chosen`` says how Claude is to be asked. It is read each time somebody chooses another
+    way."""
 
     def __init__(
         self,
-        config: LLMConfig,
+        chosen: Callable[[], LLMConfig],
         clock: Clock,
         spending: Spending,
         spawn: Callable[[Coroutine[Any, Any, object], str], asyncio.Task[object]],
         *,
         build: Callable[..., LLMClient] = create_llm_client,
     ) -> None:
-        self._config = config
+        self._chosen = chosen
         self._clock = clock
         self._spending = spending
         self._spawn = spawn
         self._build = build
         self._client: LLMClient = NoPlanner()
         self._building: asyncio.Task[object] | None = None
+
+    @property
+    def config(self) -> LLMConfig:
+        """How it is to be asked, whether or not whoever asks is there already."""
+
+        return self._chosen()
 
     @property
     def client(self) -> LLMClient:
@@ -72,9 +79,9 @@ class Claude:
         if isinstance(self._client, PrivacyAwarePlanner):
             self._spawn(self._client.close(), "cortex-claude-ends")
         self._client, self._building = NoPlanner(), None
-        if self._config.privacy.planner_mode == "external_redacted":
-            # What is chosen while it is being built holds for the next one.
-            config = self._config.model_copy(deep=True)
+        # What is chosen while it is being built holds for the next one.
+        config = self._chosen()
+        if config.privacy.planner_mode == "external_redacted":
             self._building = self._spawn(self._make(config), "cortex-claude")
 
     async def use_new_key(self) -> KeyAnswer:

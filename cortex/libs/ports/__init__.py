@@ -2,7 +2,6 @@
 
 ======================================  ==================================================
 :mod:`~.clients`                        The programs that are connected.
-:mod:`~.estimate`                       How deep somebody is in something, and how strained.
 :mod:`~.intervention_transaction_port`  Where suggestions and what became of them are kept.
 :mod:`~.mac`                            Whether somebody is there, and what is in front.
 :mod:`~.spending`                       What may still be said and paid for.

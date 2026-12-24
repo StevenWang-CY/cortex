@@ -110,6 +110,17 @@ async def test_whoever_was_not_open_is_asked_as_soon_as_it_is_and_only_once(desk
     assert line.asked == [FORGET]
 
 
+async def test_what_the_programs_tell_from_after_a_moment_still_counts(desk: Desk) -> None:
+    """Everything was erased then, on another Mac. What somebody has done here since is theirs."""
+
+    line = await desk.comes(edge())
+    moment = desk.clock.unix_ms() - 60_000
+    assert await desk.forgetting.everything(before=moment) == ()
+    assert line.asked == [FORGET] and desk.forgetting.since == moment
+    await desk.starts_again()
+    assert desk.forgetting.since == moment
+
+
 async def test_a_new_start_of_cortex_changes_nothing_about_that(desk: Desk) -> None:
     await desk.comes(browser())
     await desk.goes(await desk.comes(edge()))
@@ -223,8 +234,10 @@ async def test_nobody_is_asked_for_what_is_long_gone(desk: Desk) -> None:
     await desk.goes(await desk.comes(edge()), await desk.comes(browser()))
     await desk.forgetting.everything()
     desk.clock.passes(KEEPS_MS / 60_000)
+    await desk.forgetting.tidy()
     assert (await desk.comes(edge())).asked == [FORGET]
     desk.clock.passes(1)
+    await desk.forgetting.tidy()
     assert (await desk.comes(browser())).asked == []
     assert desk.forgetting.since == 0
 
@@ -234,6 +247,7 @@ async def test_whoever_has_not_been_here_for_long_is_not_named(desk: Desk) -> No
     desk.clock.passes(DAYS)
     await desk.goes(await desk.comes(browser()))
     desk.clock.passes(KEEPS_MS / 60_000)
+    await desk.forgetting.tidy()
     assert await desk.forgetting.everything() == (
         "Chrome was not open.", "It forgets as soon as it is."
     )

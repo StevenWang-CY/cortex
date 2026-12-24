@@ -13,12 +13,13 @@ import os
 import signal
 import socket
 import threading
-from collections.abc import Awaitable, Callable, Coroutine
+from collections.abc import Awaitable, Callable, Coroutine, Iterator
 from pathlib import Path
 from typing import Any
 
 from cortex.application.clock import SYSTEM_CLOCK, Clock
 from cortex.application.task_supervisor import TaskGroupName, TaskSupervisor
+from cortex.application.threads import OwnThreads
 from cortex.application.urgency import unhurried
 from cortex.libs.auth import load_or_create_token
 from cortex.libs.config.settings import CortexConfig, get_config
@@ -27,6 +28,7 @@ from cortex.libs.ports.mac import Mac
 from cortex.libs.utils.daemon_process import DaemonProcess, PortTaken
 from cortex.libs.utils.platform import get_config_dir
 from cortex.libs.utils.this_mac import ThisMac
+from cortex.link.vault import Secrets
 from cortex.services.api_gateway.app import create_app
 from cortex.services.api_gateway.http_server import HttpServer
 from cortex.services.api_gateway.reach import Reach
@@ -41,12 +43,15 @@ from cortex.services.intervention_engine.transaction_store import (
     SQLiteInterventionTransactionStore,
 )
 from cortex.services.janitor import Janitor
+from cortex.services.keeping.local_time import this_mac
+from cortex.services.keeping.right_time import RightTime
 from cortex.services.llm_engine import LLMClient, create_llm_client
 from cortex.services.looking import MakeEyes
-from cortex.services.parts import Desk, Home, Parts, Senses
+from cortex.services.parts import Agreements, Home, Parts, Senses
+from cortex.services.presentation.words import Calendar
 from cortex.services.this_camera import ThisCamera
 from cortex.storage import SQLiteDatabase
-from cortex.storage.key_value_store import Firmly, SQLiteKeyValueStore
+from cortex.storage.key_value_store import LASTING, Firmly, SQLiteKeyValueStore
 from cortex.storage.legacy_migrator import LegacyDataMigrator
 from cortex.storage.maintenance import StorageMaintenance
 from cortex.storage.whole_copy import WholeCopy
@@ -68,10 +73,11 @@ Step = tuple[str, Callable[[], Awaitable[object]], float]
 class CortexDaemon:
     """Everything that runs, as one thing that can be started and stopped.
 
-    ``mac`` is asked for what macOS knows of the moment, ``camera`` makes the camera, once, and
-    ``planner`` whoever asks Claude. A test brings its own of each, and of the clock. A desktop
-    app that runs in this process needs :meth:`run`, :meth:`stop`, :attr:`begun` and
-    :meth:`join`, and nothing else.
+    ``mac`` is asked for what macOS knows of the moment, ``calendar`` how it writes hours and
+    where it is, ``camera`` makes the camera, once, ``planner`` whoever asks Claude, and in
+    ``secrets`` are the keys of a linked Mac, which is the Keychain. A test brings its own of
+    each, and of the clock. A desktop app that runs in this process needs :meth:`run`,
+    :meth:`stop`, :attr:`begun` and :meth:`join`, and nothing else.
     """
 
     def __init__(
@@ -82,14 +88,16 @@ class CortexDaemon:
         mac: Mac | None = None,
         camera: MakeEyes = ThisCamera,
         planner: Callable[..., LLMClient] = create_llm_client,
+        secrets: Secrets | None = None,
+        calendar: Callable[[], Calendar] = this_mac,
     ) -> None:
         self.config = config = config or get_config()
         self._clock = clock
         self._tasks = TaskSupervisor(self._has_failed)
-        self._over = asyncio.Event()
-        self._ready = False
         self.begun = asyncio.Event()
         """Set once clients can connect."""
+        self._over = asyncio.Event()
+        """Somebody wants the end, or there has to be one. From then on nothing begins any more."""
         self._ending: asyncio.Task[object] | None = None
         self._is_the_daemon = False
         self._doors: list[socket.socket] = []
@@ -119,7 +127,10 @@ class CortexDaemon:
             database, storage_root=folder, settings_root=settings, clock=clock
         )
         self.home = Home(database, maintenance, copy, folder, settings)
-        self._janitor = Janitor(config.storage, folder, maintenance, copy, clock)
+        right_time = RightTime(SQLiteKeyValueStore(database, key_prefix=LASTING, clock=clock), clock)
+        self._janitor = Janitor(
+            config.storage, folder, maintenance, copy, clock, right_time.is_believed
+        )
 
         # -- the network, which here is this Mac alone
         self.server = WebSocketServer(clock)
@@ -135,14 +146,14 @@ class CortexDaemon:
             execution_mode=config.intervention.execution_mode,
             undo_minutes=config.intervention.undo_minutes,
         )
-        self.desk = Desk(coordinator, consent, policy, Helpfulness(store))
+        self.desk = Agreements(coordinator, consent, policy, Helpfulness(store, clock))
         self._decisions = PolicyRepository(database, clock=clock)
 
         self.parts = Parts(
             config, clock,
             home=self.home, desk=self.desk, server=self.server,
-            senses=Senses(mac or ThisMac(), camera), planner=planner,
-            quit=self._quit_soon, spawn=self._spawn,
+            senses=Senses(mac or ThisMac(), camera), planner=planner, calendar=calendar,
+            quit=self._quit_soon, spawn=self._spawn, secrets=secrets,
             study=lambda context, session: build_study(
                 config.eval, self._decisions, clock=clock, journal=coordinator.get_transaction,
                 context=context, session=session,
@@ -153,9 +164,9 @@ class CortexDaemon:
 
     @property
     def is_ready(self) -> bool:
-        """Everything has begun, and clients can connect."""
+        """Clients can connect, and nobody has asked for the end."""
 
-        return self._ready
+        return self.begun.is_set() and not self._over.is_set()
 
     async def join(self, name: str, hear: Hear) -> Joined:
         """For a desktop in this process. It is a client like any other, without a socket."""
@@ -165,13 +176,17 @@ class CortexDaemon:
     # -- the beginning -------------------------------------------------------
 
     async def run(self) -> None:
+        """From the beginning to the end, whoever wants that. Raises what has kept it from
+        beginning."""
+
         try:
-            await self.start()
+            await self._start()
+            await self._over.wait()
         finally:
             await self.stop()
 
-    async def start(self) -> None:
-        """Begin, and come back when it is over.
+    async def _start(self) -> None:
+        """Begin, unless somebody wants the end meanwhile.
 
         The ports come first. If somebody else has them, Cortex runs already, and this one must
         not touch what belongs to that one. Then comes what was written down. A database that
@@ -179,6 +194,9 @@ class CortexDaemon:
         to be taken back. Nothing here waits for the network, the keychain or the camera.
         """
 
+        if self._over.is_set():
+            return
+        asyncio.get_running_loop().set_default_executor(OwnThreads())
         config = self.config
         configure_logging(config.logging.level, config.logging.format == "json")
         if threading.current_thread() is not threading.main_thread():
@@ -195,24 +213,33 @@ class CortexDaemon:
         except (OSError, RuntimeError) as error:
             logger.warning("Nobody will be able to connect, because there is no key: %s", error)
         self._hear_signals()
-        await self.take_up()
-
+        # It ends together with the parts, wherever it is by then. What it writes it writes in
+        # whole pieces, so the next start goes on from there as after a power cut.
+        taking_up = self._begin("taking-up", self.take_up(), TaskGroupName.PARTS)
+        over = asyncio.create_task(self._over.wait())
+        await asyncio.wait({taking_up, over}, return_when=asyncio.FIRST_COMPLETED)
+        over.cancel()
+        if self._over.is_set():
+            return
+        taking_up.result()
         http, programs = self._doors
         await self.server.start(programs)
+        if self._over.is_set():
+            return
         self.http = HttpServer(create_app(self.reach()))
         # Without it nobody could end this process in order, so it ends if that fails.
         self._begin("http", self.http.answer(http), TaskGroupName.TRANSPORT, critical=True)
         for name, loop in {**self.parts.loops(), "janitor": self._janitor.run}.items():
             self._begin(name, loop(), TaskGroupName.PARTS)
-        self._ready = True
+        self._begin("link", self.parts.link.run(), TaskGroupName.LINK)
         self.begun.set()
         logger.info("Cortex daemon started")
-        await self._over.wait()
 
     async def take_up(self) -> None:
         """Go on with what was written down, by this version or an earlier one."""
 
         await self.home.database.start()
+        await self.home.maintenance.finish_erasing()
         await self._older.migrate_all()
         await self.parts.load()
 
@@ -220,10 +247,10 @@ class CortexDaemon:
         """Whom somebody can ask over HTTP."""
 
         return Reach(
-            config=self.config, clock=self._clock, is_ready=lambda: self._ready,
+            config=self.config, clock=self._clock, is_ready=lambda: self.is_ready,
             quit=self._quit_soon, server=self.server, database=self.home.database,
             maintenance=self.home.maintenance, copy=self.home.copy, claude=self.parts.claude,
-            forget_everything=self.parts.forgetting.everything,
+            macs=self.parts.macs, erase_everything=self.parts.erase_everything,
             context=self.parts.in_front_of_them, noticed=self.parts.what_was_noticed,
             decisions=self._decisions,
         )  # fmt: skip
@@ -269,8 +296,10 @@ class CortexDaemon:
         asyncio.get_running_loop().call_later(0.3, os.kill, os.getpid(), signal.SIGTERM)
 
     async def stop(self) -> None:
-        """End everything. Whoever calls it while it is being done waits for the same."""
+        """End everything, also a start that still goes on. Whoever calls it while it is being
+        done waits for the same."""
 
+        self._over.set()
         if self._ending is None:
             self._ending = self._begin("end", self._end(), TaskGroupName.LIFECYCLE)
         await asyncio.shield(self._ending)
@@ -281,11 +310,10 @@ class CortexDaemon:
         First nothing new can begin, and the light of the camera goes out. Then what was agreed
         to is taken back, while the programs that have to do it are still connected. The
         database is last, and is closed in any case. Whoever has never had the ports has opened
-        nothing: the database, and what is open in it, belong to the Cortex that has them.
+        nothing: the database, and what is open in it, belong to the Cortex that has them. The
+        number of this process goes when nothing here works any more.
         """
 
-        self._ready = False
-        self._over.set()
         if not self._is_the_daemon:
             for door in self._doors:
                 door.close()
@@ -293,22 +321,34 @@ class CortexDaemon:
         self.parts.wind_down()
         clock = asyncio.get_running_loop().time
         until = clock() + ENDS_WITHIN - FOR_THE_DATABASE
-        steps: tuple[Step, ...] = (
-            ("the camera", self.parts.looking.close, 1.0),
-            ("the loops", lambda: self._tasks.cancel(TaskGroupName.PARTS, timeout=2.0), 2.5),
-            ("what was agreed to", lambda: self.parts.undo_what_is_open(_UNDONE_WITHIN), 5.0),
-            ("what was begun", lambda: self._tasks.cancel(TaskGroupName.BACKGROUND, timeout=1.0), 1.5),
-            ("what is not on the disk yet", self.parts.write_down, 3.0),
-            ("the HTTP server", self._end_http, 3.0),
-            ("the connections", self.server.stop, 3.0),
-        )
-        for what, end, most in steps:
+        ended = [
             await _within(what, end, min(most, max(0.0, until - clock())))
-        await _within("the database", self.home.database.close, until + FOR_THE_DATABASE - clock())
+            for what, end, most in self._steps()
+        ]
+        left = until + FOR_THE_DATABASE - clock()
+        ended.append(await _within("the database", self.home.database.close, left))
         for door in self._doors:
             door.close()
-        DaemonProcess.remove()
+        if all(ended):
+            DaemonProcess.remove()
         logger.info("Cortex daemon stopped")
+
+    def _steps(self) -> Iterator[Step]:
+        """What was not taken up as a whole is neither taken back nor written down, for only a
+        part of it is known here."""
+
+        begun = self.begun.is_set()
+        yield "the camera", self.parts.looking.close, 1.0
+        yield "the loops", lambda: self._tasks.cancel(TaskGroupName.PARTS, timeout=2.0), 2.5
+        if begun:
+            yield "what was agreed to", lambda: self.parts.undo_what_is_open(_UNDONE_WITHIN), 5.0
+        yield "what was begun", lambda: self._tasks.cancel(TaskGroupName.BACKGROUND, timeout=1.0), 1.5
+        if begun:
+            yield "what is not on the disk yet", self.parts.write_down, 3.0
+            yield "what the other Macs are to know", self.parts.say_goodbye, 1.5
+            yield "the link", lambda: self._tasks.cancel(TaskGroupName.LINK, timeout=2.5), 3.0
+        yield "the HTTP server", self._end_http, 3.0
+        yield "the connections", self.server.stop, 3.0
 
     async def _end_http(self) -> None:
         if self.http is None:
@@ -324,13 +364,14 @@ def _open(host: str, port: int) -> socket.socket:
     try:
         door = socket.create_server((host, port), backlog=100)
     except OSError as error:
-        raise PortTaken(port) from error
+        raise PortTaken(port, DaemonProcess().at(port)) from error
     door.setblocking(False)
     return door
 
 
-async def _within(what: str, end: Callable[[], Awaitable[object]], seconds: float) -> None:
-    """Wait for it, but not for longer. What does not end then is left to itself."""
+async def _within(what: str, end: Callable[[], Awaitable[object]], seconds: float) -> bool:
+    """Wait for it, but not for longer. What does not end then is left to itself. Says whether it
+    has ended."""
 
     async def ended() -> None:
         await end()
@@ -341,8 +382,11 @@ async def _within(what: str, end: Callable[[], Awaitable[object]], seconds: floa
         logger.error("Nobody waits any longer for %s to end", what)
         ending.cancel()
         ending.add_done_callback(lambda task: task.cancelled() or task.exception())
+    elif ending.cancelled():
+        logger.error("Could not end %s: something in it was broken off", what)
     elif (error := ending.exception()) is not None:
         logger.error("Could not end %s", what, exc_info=error)
+    return bool(done)
 
 
 __all__ = ["ENDS_WITHIN", "CortexDaemon"]

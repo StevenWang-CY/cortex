@@ -3,7 +3,8 @@
 The file stays where it is. Before anything of it goes into the database it is copied as it is to
 ``migration-backups/legacy``. What was read of it and the note that it was read are written in one
 transaction, so however often Cortex starts and wherever that ends, it is taken over once. A file
-that nobody can read is noted too, and keeps nobody from starting.
+that nobody can read is noted too, and keeps nobody from starting. One that was erased and is still
+there counts as gone.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import json
 import logging
 import sqlite3
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -24,7 +26,15 @@ from cortex.application.clock import SYSTEM_CLOCK, Clock
 from cortex.libs.schemas.session_report import SessionReport
 from cortex.libs.utils.atomic_write import atomic_copy
 from cortex.storage.database import SQLiteDatabase, StorageCorruptionError
-from cortex.storage.key_value_store import CONSENT, LEARNED, OLD_STORE, read_json, write_json
+from cortex.storage.key_value_store import (
+    CONSENT,
+    GOALS,
+    LEARNED,
+    OLD_STORE,
+    read_json,
+    write_json,
+)
+from cortex.storage.leftovers import Leftovers
 from cortex.storage.session_rows import write_session
 
 logger = logging.getLogger(__name__)
@@ -57,11 +67,17 @@ class LegacyDataMigrator:
         self._storage = storage_root.expanduser().resolve()
         self._settings = settings_root
         self._clock = clock
+        self._leftovers = Leftovers(
+            database, storage_root=self._storage, settings_root=settings_root, clock=clock
+        )
+        self._gone: frozenset[Path] = frozenset()
 
     async def migrate_all(self) -> None:
         await self._database.start()
+        self._gone = await self._leftovers.there()
         if self._settings is not None:
             await self._take_over("key_value_json", self._settings / OLD_STORE, self._consent)
+            await self._take_over("goals_json", self._settings / "goals.json", self._goals)
         await self._take_over(
             "consent_overrides_json", self._storage / "consent_overrides.json", self._levels
         )
@@ -72,7 +88,7 @@ class LegacyDataMigrator:
     async def _take_over(self, kind: str, path: Path, read: Callable[[bytes], _Found]) -> None:
         """``read`` raises ``ValueError`` if nobody can make anything of the file."""
 
-        if not path.is_file():
+        if not path.is_file() or path in self._gone:
             return
         try:
             raw = await asyncio.to_thread(path.read_bytes)
@@ -153,6 +169,22 @@ class LegacyDataMigrator:
         now = self._clock.unix_ms()
         write_json(connection, LEARNED, CONSENT, {**(state or older), **rest}, now)
 
+    # -- goals ---------------------------------------------------------------
+
+    def _goals(self, raw: bytes) -> _Found:
+        """As they are: whoever keeps them now knows what every version has written. Half a
+        character, left over where a title was cut, turns into a question mark."""
+
+        text = json.dumps(_object(json.loads(raw)), ensure_ascii=False, allow_nan=False)
+        kept = json.loads(text.encode("utf-8", "replace"))
+
+        def write(connection: sqlite3.Connection) -> None:
+            with suppress(StorageCorruptionError):  # A damaged one stays, too.
+                if read_json(connection, LEARNED, GOALS) is None:
+                    write_json(connection, LEARNED, GOALS, kept, self._clock.unix_ms())
+
+        return _Found(write, 1)
+
     # -- sessions ------------------------------------------------------------
 
     async def _sessions(self) -> None:
@@ -172,7 +204,7 @@ class LegacyDataMigrator:
             }
         )
         for path in sorted((self._storage / "sessions").glob("session_*.json")):
-            if path.name in known or not path.is_file():
+            if path.name in known or path in self._gone or not path.is_file():
                 continue
             report = _session(await asyncio.to_thread(path.read_bytes))
             if report is None or report.schema_version == 1:

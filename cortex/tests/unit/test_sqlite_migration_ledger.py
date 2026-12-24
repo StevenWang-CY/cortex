@@ -1,28 +1,19 @@
-"""D5 / D9 / D13 — SQLite migration ledger, loop-thread guard, research retention.
+"""What was applied to the database is written down in it, and compared at each start.
 
-D5: a packaged migration whose sha256 differs from the applied ledger row
-used to raise ``StorageCorruptionError`` at startup, so any whitespace
-edit to a shipped ``.sql`` bricked every existing install. It is now a
-logged compatibility warning; the packaged files are pinned here so an
-accidental edit is caught in CI instead. An upgrade fixture walks a real
-``user_version=1`` database through ``0002.sql`` (backup, prune, ledger).
-
-D9: ``call_sync``/``transaction_sync`` refuse to run on a thread that is
-running an asyncio loop; ``close()`` joins the worker off-loop.
-
-D13: ``policy_mode='research_randomized'`` decisions survive the
-operational policy retention sweep.
+Also in here: what a study has drawn outlives the time after which other decisions go, and whoever
+closes the file closes one that was only just being opened.
 """
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
 import os
 import sqlite3
-import threading
 from collections.abc import Callable
+from datetime import datetime, timedelta
 from importlib import resources
 from pathlib import Path
 from uuid import UUID
@@ -35,7 +26,9 @@ from cortex.storage import (
     CURRENT_SCHEMA_VERSION,
     SQLiteDatabase,
     StorageCorruptionError,
+    StorageError,
 )
+from cortex.storage.key_value_store import SQLiteKeyValueStore
 from cortex.storage.maintenance import RESEARCH_POLICY_MODE, StorageMaintenance
 
 # Pinned sha256 of the packaged migrations. If a test here fails because
@@ -48,6 +41,7 @@ PINNED_MIGRATION_SHA256 = {
     2: "2394acb17f10b7c55953837cdc925af709bb9a0b8c7fee9c94be4a479161d6e1",
     3: "d048ebf2f2e45edd9b4a2dc0967525425e503f773de5c097eb05344add175056",
     4: "ac19b8e18cb91674d32e30198d8890de66ea1075a3c22f11ce6eebb0c06ae79d",
+    5: "9eee6b65a8051e7c8fc0459a3b6f0ab8f58abc083b9e957882d730747cca358e",
 }
 
 _BOOT_ID = UUID("00000000-0000-0000-0000-000000000909")
@@ -73,9 +67,7 @@ def _decision_row(decision_id: str, *, occurred_at_unix_ms: int, policy_mode: st
     return f"INSERT INTO policy_decisions({columns}) VALUES ({values})"
 
 
-# ---------------------------------------------------------------------------
-# D5
-# ---------------------------------------------------------------------------
+# -- what was applied -------------------------------------------------------
 
 
 def test_packaged_migration_checksums_are_pinned(tmp_path: Path) -> None:
@@ -108,7 +100,7 @@ async def test_checksum_mismatch_on_applied_version_is_a_warning(
     try:
         notices = [r for r in caplog.records if "compatibility" in r.getMessage()]
         assert notices, "expected a compatibility warning for the edited migration"
-        assert (await reopened.health(full_integrity_check=True))["healthy"] is True
+        assert (await reopened.health())["healthy"] is True
     finally:
         await reopened.close()
 
@@ -179,12 +171,13 @@ async def test_upgrade_from_schema_v1_backs_up_prunes_and_ledgers(tmp_path: Path
                 ],
             )
         )
-        assert version == CURRENT_SCHEMA_VERSION == 4
+        assert version == CURRENT_SCHEMA_VERSION == 5
         assert ledger == [
             (1, "0001_initial.sql", PINNED_MIGRATION_SHA256[1]),
             (2, "0002.sql", PINNED_MIGRATION_SHA256[2]),
             (3, "0003.sql", PINNED_MIGRATION_SHA256[3]),
             (4, "0004.sql", PINNED_MIGRATION_SHA256[4]),
+            (5, "0005.sql", PINNED_MIGRATION_SHA256[5]),
         ]
         mode, reward = await database.read(
             lambda connection: (
@@ -323,9 +316,39 @@ async def test_an_update_keeps_every_suggestion_and_what_was_switched_off_and_no
     ]  # fmt: skip
 
 
-# ---------------------------------------------------------------------------
-# D13
-# ---------------------------------------------------------------------------
+# -- what a study has drawn -------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_day_goes_when_the_time_of_its_sessions_is_over(tmp_path: Path) -> None:
+    now = 1_797_944_400_000
+    clock = _clock(wall_unix_ms=now)
+    database = SQLiteDatabase(tmp_path / "cortex.sqlite3", clock=clock)
+    learned = SQLiteKeyValueStore(database, clock=clock)
+    today = datetime.fromtimestamp(now / 1000).date()
+    for ago in (0, 7, 91, 92, 93, 200):
+        await learned.set_json(f"day:{(today - timedelta(days=ago)).isoformat()}", {"ago": ago})
+    await learned.set_json("goals", {"goals": []})
+    maintenance = StorageMaintenance(
+        database, storage_root=tmp_path, clock=clock, retention_days={"sessions": 92}
+    )
+    done: list[str] = []
+
+    async def stumbles() -> None:
+        done.append("the first")
+        raise OSError("it is locked")
+
+    async def tidies() -> None:
+        done.append("the second")
+
+    maintenance.when_old(stumbles)
+    maintenance.when_old(tidies)
+    assert (await maintenance.enforce_retention())["days"] == 2
+    left = [await learned.get_json(name) for name in await learned.keys("day:")]
+    assert sorted(day["ago"] for day in left if day) == [0, 7, 91, 92]
+    assert await learned.get_json("goals") is not None
+    assert done == ["the first", "the second"], "nobody keeps the others from it"
+    await database.close()
 
 
 @pytest.mark.asyncio
@@ -369,26 +392,18 @@ async def test_research_randomized_decisions_survive_policy_retention(tmp_path: 
     await database.close()
 
 
-# ---------------------------------------------------------------------------
-# D9
-# ---------------------------------------------------------------------------
+# -- the end ----------------------------------------------------------------
 
 
-@pytest.mark.asyncio
-async def test_close_joins_worker_off_the_event_loop(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_an_opening_that_nobody_waits_for_any_more_is_closed_too(tmp_path: Path) -> None:
+    """Somebody quits while the file is being opened, which can take a while after an update."""
+
     database = SQLiteDatabase(tmp_path / "cortex.sqlite3", clock=_clock())
-    await database.start()
-    original = database._executor.shutdown
-    joined_on: list[int] = []
-
-    def spy(wait: bool = True, *, cancel_futures: bool = False) -> None:
-        joined_on.append(threading.get_ident())
-        original(wait=wait, cancel_futures=cancel_futures)
-
-    monkeypatch.setattr(database._executor, "shutdown", spy)
+    opening = asyncio.create_task(database.start())
+    await asyncio.sleep(0)
+    opening.cancel()
+    await asyncio.gather(opening, return_exceptions=True)
     await database.close()
-    assert joined_on, "close() must still join the worker"
-    assert joined_on[0] != threading.get_ident(), "the join must not run on the loop thread"
-    assert database.closed is True
+    assert database.closed and database._connection is None
+    with pytest.raises(StorageError, match="closed"):
+        await database.read(lambda connection: None)

@@ -10,39 +10,48 @@ from pathlib import Path
 from typing import Any
 
 from cortex.application.clock import FakeClock
+from cortex.application.task_supervisor import TaskGroupName
 from cortex.libs.config.settings import CortexConfig, StorageConfig
+from cortex.link.vault import Secrets
+from cortex.services.keeping.local_time import this_mac
 from cortex.services.llm_engine import LLMClient, NoPlanner
+from cortex.services.presentation.words import Calendar
 from cortex.services.runtime_daemon import CortexDaemon
 from cortex.services.suggesting.suggestions import LOOK
 from cortex.tests.support.eyes import PlayedEyes
-from cortex.tests.support.played import PlayedMac
+from cortex.tests.support.played import PlayedMac, the_computer
 from cortex.tests.support.programs import Surface, Window, until
+from cortex.tests.support.socket import settled
 
 
 class Mac:
     """``config`` names parts of the configuration that are to be other than usual. With the
     ``clock`` of another one this is the same Mac, on which Cortex was started again. ``claude``
-    is asked once somebody has switched that on."""
+    is asked once somebody has switched that on, and ``secrets`` are needed by one that is linked.
+    It writes hours as the ``calendar`` says, or as the Mac does on which the test runs."""
 
     def __init__(
         self, folder: Path, *, clock: FakeClock | None = None, claude: LLMClient | None = None,
-        **config: Any,
+        calendar: Calendar | None = None, secrets: Secrets | None = None, **config: Any,
     ) -> None:  # fmt: skip
         self.clock = clock or FakeClock(wall_unix_ms=1_900_000_000_000, mono_ns=10**12)
         if clock is not None:
             clock.restart()
         self.played = PlayedMac(self.clock)
         self.eyes = PlayedEyes()
-        self.touched: float | None = 5.0
+        self.touched: float | None = 12.0
         """So many seconds ago somebody has touched it, whenever Cortex looks. ``None`` if
-        nobody does any more."""
+        nobody does any more. They have looked at what they wrote for a moment, so nothing that
+        is about their task has to wait."""
         self.window = Window()
         self.daemon = CortexDaemon(
             CortexConfig(storage=StorageConfig(path=str(folder)), **config),
             clock=self.clock, mac=self.played, camera=lambda *_: self.eyes,
-            planner=lambda *_, **__: claude or NoPlanner(),
+            planner=lambda *_, **__: claude or NoPlanner(), calendar=lambda: calendar or this_mac(),
+            secrets=secrets,
         )  # fmt: skip
         self.parts = self.daemon.parts
+        self.parts.link._computer = the_computer
         self._there: list[Surface] = []
 
     async def begins(self, *surfaces: Surface) -> None:
@@ -62,13 +71,16 @@ class Mac:
         for surface in self._there:
             await surface.goes()
         self._there = []
+        await self.daemon._tasks.cancel(TaskGroupName.BACKGROUND, timeout=1)
         await self.daemon.home.database.close()
 
     # -- the story -------------------------------------------------------
 
     async def passes(self, seconds: float) -> None:
-        """Let time pass, with a look every ten seconds."""
+        """Let time pass, with a look every ten seconds. Whatever somebody has said before is heard
+        first."""
 
+        await settled()
         for _ in range(max(1, round(seconds / LOOK))):
             self.played.wait(LOOK)
             if self.touched is not None:

@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from cortex.application.clock import FakeClock
+from cortex.services.following.names import Names
 from cortex.storage.database import SQLiteDatabase
 from cortex.storage.key_value_store import SQLiteKeyValueStore
 from cortex.storage.maintenance import StorageMaintenance
@@ -59,6 +60,16 @@ def copy(tmp_path: Path, database: SQLiteDatabase, clock: FakeClock) -> WholeCop
 
 def read(path: Path) -> Any:
     return json.loads(path.read_text("utf-8"))
+
+
+async def test_the_key_of_the_digests_does_not_leave(
+    database: SQLiteDatabase, copy: WholeCopy, clock: FakeClock
+) -> None:
+    names = Names(SQLiteKeyValueStore(database, clock=clock))
+    await names.load()
+    path = await copy.make()
+    assert read(path)["database"]["key_values"]["rows"] == []
+    assert names._to_json()["key"] not in path.read_text("utf-8")
 
 
 async def test_every_table_is_in_the_copy_or_there_is_a_reason(
@@ -146,25 +157,31 @@ async def test_what_is_damaged_is_taken_along_as_it_is(
     assert kept["files"]["sessions/session_nan.json"] == {"mean": "NaN"}
 
 
+@pytest.mark.parametrize("damaged", ["estimate_fives", "key_values"])
 async def test_a_table_that_cannot_be_read_costs_no_other(
-    database: SQLiteDatabase, copy: WholeCopy, monkeypatch: pytest.MonkeyPatch
-) -> None:
+    database: SQLiteDatabase, copy: WholeCopy, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    damaged: str,
+) -> None:  # fmt: skip
     await SQLiteKeyValueStore(database).set_json("kept", {})
+    (tmp_path / "storage/sessions").mkdir()
+    (tmp_path / "storage/sessions/session_one.json").write_text("{}")
     real = database.read
 
     class Damaged:
         def __init__(self, connection: sqlite3.Connection) -> None:
             self._connection = connection
 
-        def execute(self, statement: str) -> sqlite3.Cursor:
-            if statement.endswith("estimate_fives"):
+        def execute(self, statement: str, *what: Any) -> sqlite3.Cursor:
+            if f"FROM {damaged}" in statement:
                 raise sqlite3.DatabaseError("database disk image is malformed")
-            return self._connection.execute(statement)
+            return self._connection.execute(statement, *what)
 
     monkeypatch.setattr(database, "read", lambda ask: real(lambda found: ask(Damaged(found))))
-    kept = read(await copy.make())["database"]
-    assert kept["estimate_fives"] == {"what": WHAT["estimate_fives"], "damaged": True}
-    assert len(kept["key_values"]["rows"]) == 1
+    kept = read(await copy.make())
+    tables = kept["database"]
+    assert tables[damaged] == {"what": WHAT[damaged], "damaged": True}
+    assert [name for name, table in tables.items() if "rows" not in table] == [damaged]
+    assert kept["files"] == {"sessions/session_one.json": {}}
 
 
 async def test_half_a_character_does_no_harm(tmp_path: Path, copy: WholeCopy) -> None:

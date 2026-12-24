@@ -61,6 +61,17 @@ class MessageType(str, Enum):  # noqa: UP042 — StrEnum is written differently 
     SESSIONS = "SESSIONS"
     """The answer: ``SessionsReply``."""
 
+    PAGE_WATCH = "PAGE_WATCH"
+    """Somebody looks at a page now, or does not any more: ``PageWatch``. While the day is seen,
+    Cortex looks more often whether others can see it too. The two pages below are only told while
+    they are seen."""
+
+    FOCUS_VIEW = "FOCUS_VIEW"
+    """The page "Focus and strain": ``FocusView``."""
+
+    SPOKEN_VIEW = "SPOKEN_VIEW"
+    """What the page "Interruptions" has besides the settings: ``SpokenView``."""
+
     MACS_VIEW = "MACS_VIEW"
     """The page "Your Macs": ``MacsView``. To the desktop alone, since the names of a
     person's Macs are nobody else's business."""
@@ -76,6 +87,16 @@ class MessageType(str, Enum):  # noqa: UP042 — StrEnum is written differently 
 
     PAUSE_ACT = "PAUSE_ACT"
     """Quiet, or its end: ``PauseAct``."""
+
+    SAID_ACT = "SAID_ACT"
+    """How a stretch of the day was, in the person's word: ``SaidAct``. From the desktop."""
+
+    FINDING_ACT = "FINDING_ACT"
+    """What is to follow from something the last weeks have in common: ``FindingAct``. From the
+    desktop, and the settings come after it, because quiet hours are among them."""
+
+    SPEAK_ACT = "SPEAK_ACT"
+    """Cortex may speak about something again: ``SpeakAct``. From the desktop."""
 
     GOAL_SET = "GOAL_SET"
     """What the person works on: ``GoalSet``."""
@@ -120,6 +141,11 @@ class MessageType(str, Enum):  # noqa: UP042 — StrEnum is written differently 
     """The person wants everything erased. A browser and an editor erase what they keep of
     it, and then answer by the same name: ``Forgotten``."""
 
+    FORGET_FOCUS = "FORGET_FOCUS"
+    """The desktop wants everything forgotten that is known of focus and strain on this Mac: what
+    was estimated, found and said, and what Cortex is silent about. The days stay. The answer comes
+    by the same name: ``Forgotten``."""
+
     BREATHING_SCREEN = "BREATHING_SCREEN"
     """Open the breathing screen: ``BreathingScreen``, to the desktop. Its answer comes by
     the same name when the screen is closed: ``BreathingDone``."""
@@ -151,9 +177,12 @@ class MessageType(str, Enum):  # noqa: UP042 — StrEnum is written differently 
     """Which programs are connected: ``Connected``. After IDENTIFY, and whenever one comes or
     goes."""
 
+    MAC_NEWS = "MAC_NEWS"
+    """What macOS tells only an app: ``MacNews``. The desktop says that this Mac is about to fall
+    asleep, and waits for the answer by the same name before it lets it."""
+
     CAMERA_ACT = "CAMERA_ACT"
-    """Somebody wants something of the camera, or has had enough of it: ``CameraAct``. Nothing
-    else in the product opens it."""
+    """Somebody wants something of the camera, or has had enough of it: ``CameraAct``."""
 
     LOOK_VIEW = "LOOK_VIEW"
     """How it stands with a look that was asked for: ``LookView``. When the camera has opened,

@@ -1,7 +1,7 @@
 """When the person was at this Mac, and when Cortex spoke.
 
 The day is drawn from this. A stay is written down while it lasts, so that a power cut
-costs a few minutes of it. A day is kept as long as what is known of its sessions.
+costs a few minutes of it. A day goes at the same time as what is known of its sessions.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from cortex.link.strokes import BREAK_MS, Strokes
 from cortex.services.presentation.hours import day_of, next_morning
 from cortex.services.presentation.words import MINUTE_MS, Calendar
 from cortex.storage.database import StorageCorruptionError, StorageError
+from cortex.storage.key_value_store import DAYS
 
 logger = logging.getLogger(__name__)
 
@@ -31,8 +32,6 @@ KEEP_EVERY_MS = 5 * MINUTE_MS
 AT_HAND = 8
 """Days that are drawn all the time: today and the week before."""
 
-_NAME = "day:"
-
 
 @dataclass(slots=True)
 class Page:
@@ -40,6 +39,14 @@ class Page:
 
     stays: list[tuple[int, int]] = field(default_factory=list)
     marks: list[int] = field(default_factory=list)
+
+    def since(self, moment: int) -> Page:
+        """The same without what was over before a moment."""
+
+        return Page(
+            [stay for stay in self.stays if stay[1] >= moment],
+            [at for at in self.marks if at >= moment],
+        )
 
     def to_json(self) -> dict[str, Any]:
         return {"stays": self.stays, "marks": self.marks}
@@ -54,8 +61,8 @@ class Day:
 
     ``idle`` says for how many seconds nobody has touched this Mac, or ``None`` if nobody
     can be there. While ``paused`` says so, nobody is looked after. ``changed`` is called
-    when the drawing is another one, and once a minute while somebody works. After
-    ``keep_days`` a day is erased.
+    when the drawing is another one, and once a minute while somebody works. ``stayed`` hears
+    of a stay when it is over, and every quarter of an hour in between.
     """
 
     def __init__(
@@ -67,15 +74,15 @@ class Day:
         idle: Callable[[], float | None],
         paused: Callable[[], bool],
         changed: Callable[[], None],
-        keep_days: int,
+        stayed: Callable[[int, int], None] = lambda start, end: None,
     ) -> None:
-        self._keep_for = timedelta(days=keep_days)
         self._shelf = shelf
         self._clock = clock
         self._calendar = calendar
         self._idle = idle
         self._paused = paused
         self._changed = changed
+        self._stayed = stayed
         self._pages: dict[date, Page] = {}
         self._strokes = Strokes()
         self._told: tuple[int, int] | None = None
@@ -120,8 +127,16 @@ class Day:
         for start, end in self._strokes.touched(now, round(idle * 1000)):
             if self.stay is None or self.stay[0] != start:
                 self._add(start, end)
+            self._stayed(start, end)
         self._tell(idle)
         return IN_USE if idle < 60.0 else AWAY
+
+    def tell_so_far(self) -> None:
+        """Say how long the stay that goes on is by now, to whoever cannot wait for its end."""
+
+        self.look()
+        if self.stay is not None:
+            self._stayed(*self.stay)
 
     def spoke(self) -> None:
         """Cortex said something at this moment."""
@@ -139,7 +154,6 @@ class Day:
         today = self._current_day()
         async for day, page in self._written(since=today - timedelta(days=AT_HAND - 1)):
             self._pages[day] = page
-        await self._leave_out(before=today - self._keep_for)
         now = self._clock.unix_ms()
         for page in self._pages.values():
             if page.stays and 0 <= now - page.stays[-1][1] < BREAK_MS and self.stay is None:
@@ -156,7 +170,7 @@ class Day:
         older: dict[date, list[tuple[int, int]]] = {}
         for start, end in stays:
             day, end = day_of(start, calendar), min(end, next_morning(start, calendar))
-            if end - start >= MINUTE_MS and day >= today - self._keep_for:
+            if end - start >= MINUTE_MS:
                 older.setdefault(day, []).append((start, end))
         async with self._turn:
             kept = {day: page async for day, page in self._written()}
@@ -167,7 +181,7 @@ class Day:
                 if at_hand:
                     self._pages[day] = page
                     page = self._page_with_stay(day)
-                await self._shelf.set_json(f"{_NAME}{day.isoformat()}", page.to_json())
+                await self._shelf.set_json(f"{DAYS}{day.isoformat()}", page.to_json())
         if older:
             self._changed()
 
@@ -189,13 +203,16 @@ class Day:
                 if not (page.stays or page.marks):
                     continue
                 try:
-                    await self._shelf.set_json(f"{_NAME}{day.isoformat()}", page.to_json())
+                    await self._shelf.set_json(f"{DAYS}{day.isoformat()}", page.to_json())
                 except StorageError as error:
                     self._unwritten.add(day)
-                    logger.warning("The day could not be written down: %s", error)
+                    self._shelf.again(self._keep_now, error)
         first = self._current_day() - timedelta(days=AT_HAND - 1)
         for day in [day for day in self._pages if day < first and day not in self._unwritten]:
             del self._pages[day]
+
+    async def _keep_now(self) -> None:
+        await self.keep(now=True)
 
     async def close(self) -> None:
         self._stop()
@@ -212,6 +229,33 @@ class Day:
             self._strokes = Strokes()
         self._changed()
 
+    async def forget_before(self, moment: int) -> None:
+        """Erase what was over before a moment, on the disk too. A stay that goes beyond it was
+        not. Raises if the disk cannot be written: then some of it still stands there, and is known
+        here, until this is asked for again."""
+
+        async with self._turn:
+            stay, its_day = self.stay, self._day_of_stay()
+            over = stay is not None and stay[1] < moment
+            kept = {**{day: page async for day, page in self._written()}, **self._pages}
+            for day, page in kept.items():
+                left = page.since(moment)
+                if left == page and not (over and day in its_day):
+                    continue
+                if stay is not None and not over and day in its_day:
+                    left.stays.append(stay)
+                name = f"{DAYS}{day.isoformat()}"
+                if left.stays or left.marks:
+                    await self._shelf.set_json(name, left.to_json())
+                else:
+                    await self._shelf.delete(name)
+                # Something may have been added to it while that was written.
+                left = page.since(moment)
+                page.stays, page.marks = left.stays, left.marks
+            if over and self.stay == stay:
+                self._strokes = Strokes()
+        self._changed()
+
     # -- inside ------------------------------------------------------------
 
     def _stop(self) -> None:
@@ -219,6 +263,7 @@ class Day:
 
         for start, end in self._strokes.stop():
             self._add(start, end)
+            self._stayed(start, end)
         self._tell(None)
 
     def _add(self, start: int, end: int) -> None:
@@ -259,7 +304,7 @@ class Day:
         """The days on the disk. One that is damaged is left out."""
 
         try:
-            for name in await self._shelf.keys(_NAME):
+            for name in await self._shelf.keys(DAYS):
                 if _day(name) < since:
                     continue
                 try:
@@ -271,14 +316,6 @@ class Day:
                     yield _day(name), Page.from_json(kept)
         except StorageError as error:
             logger.warning("The days before cannot be read: %s", error)
-
-    async def _leave_out(self, before: date) -> None:
-        try:
-            for name in await self._shelf.keys(_NAME):
-                if _day(name) < before:
-                    await self._shelf.delete(name)
-        except StorageError as error:
-            logger.warning("Days from long ago are still there: %s", error)
 
 
 def _joined(stays: Iterable[tuple[int, int]]) -> list[tuple[int, int]]:
@@ -294,7 +331,7 @@ def _joined(stays: Iterable[tuple[int, int]]) -> list[tuple[int, int]]:
 
 
 def _day(name: str) -> date:
-    return date.fromisoformat(name.removeprefix(_NAME))
+    return date.fromisoformat(name.removeprefix(DAYS))
 
 
 __all__ = ["AWAY", "IN_USE", "Day", "Page"]

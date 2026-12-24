@@ -179,10 +179,10 @@ async def test_a_copy_of_everything_has_what_was_just_done(
     kept = json.loads(path.read_text("utf-8"))
     [session] = [file for name, file in kept["files"].items() if name.startswith("sessions/")]
     assert session["goal_title"] == "A thesis on owls"
-    assert kept["files"]["goals.json"]["current"]["title"] == "A thesis on owls"
     tables = {name: table["rows"] for name, table in kept["database"].items()}
     assert [row["intervention_id"] for row in tables["intervention_transactions"]] == [done.id]
     names = {row["key"]: row["value_json"] for row in tables["key_values"]}
+    assert names["goals"]["current"]["title"] == "A thesis on owls"
     [day] = [names[name] for name in names if name.startswith("day:")]
     assert day["stays"][-1][1] - day["stays"][-1][0] >= 5 * MINUTE * 1000
 
@@ -271,8 +271,7 @@ async def test_consent_withdrawn_a_moment_before_it_is_erased_is_not_forgotten(
     mac.window.say("PICK_UP_ACT", ids=[mac.window.day.pick_up[0].id], request_id="press")
     opened = await mac.window.sees("done")
     assert len(browser.tabs) == 2
-    mac.window.say("SETTINGS_SYNC", kinds={"open_url": False})
-    await until(lambda: mac.settings["kinds"]["open_url"] is False)
+    await mac.daemon.desk.consent.withdraw("open_url")
     erased = await http.post("/storage/delete", json={"scopes": ["consent"], **ERASE})
     assert erased.status_code == 200
     known = await mac.daemon.desk.coordinator.get_transaction(opened.id)
@@ -332,6 +331,7 @@ class Transport:
     def __init__(self) -> None:
         self.sent: list[Outbound] = []
         self.fails: Exception | None = None
+        self.closed = False
 
     async def write_plan(self, outbound: Outbound, *, within: float) -> InterventionPlan:
         self.sent.append(outbound)
@@ -347,6 +347,9 @@ class Transport:
 
     def reload_credentials(self) -> bool:
         return True
+
+    async def close(self) -> None:
+        self.closed = True
 
 
 class Asked:
@@ -431,6 +434,16 @@ async def test_what_was_shown_can_be_thrown_away(asked: Asked) -> None:
     assert asked.transport.sent == []
 
 
+async def test_what_was_shown_before_everything_was_erased_is_never_sent(asked: Asked) -> None:
+    """It holds what somebody had in front of them then."""
+
+    name = (await asked.previews()).json()["preview_id"]
+    erased = await asked.http.post("/storage/delete", json={"scopes": ["all"], **ERASE})
+    assert erased.status_code == 200
+    assert (await asked.confirms(name)).status_code == 409
+    assert asked.transport.sent == []
+
+
 @pytest.mark.parametrize(
     ("error", "why"),
     [
@@ -448,6 +461,13 @@ async def test_a_failure_says_why_and_whether_it_went_and_no_more(
     asked.transport.fails = error
     answer = await asked.confirms((await asked.previews()).json()["preview_id"])
     assert (answer.status_code, answer.json()["detail"]) == (503, why)
+
+
+async def test_at_the_end_nothing_is_on_its_way_to_claude_any_more(asked: Asked) -> None:
+    """Whoever sends it breaks it off, and writes down what it can have cost."""
+
+    await asked.mac.parts.write_down()
+    assert asked.transport.closed
 
 
 def _page() -> dict[str, Any]:

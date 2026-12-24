@@ -14,9 +14,13 @@ REQUIRED_MEMBERS = frozenset(
         "cortex/application/clock.py",
         "cortex/apps/desktop_shell/main.py",
         "cortex/libs/config/defaults.yaml",
+        "cortex/link/connection.py",
+        "cortex/link/driver.py",
         "cortex/link/node.py",
         "cortex/link/relay.py",
         "cortex/link/server.py",
+        "cortex/link/service.py",
+        "cortex/link/vault.py",
         "cortex/scripts/run_dev.py",
         "cortex/services/runtime_daemon.py",
         "cortex/storage/database.py",
@@ -24,6 +28,7 @@ REQUIRED_MEMBERS = frozenset(
         "cortex/storage/migrations/0002.sql",
         "cortex/storage/migrations/0003.sql",
         "cortex/storage/migrations/0004.sql",
+        "cortex/storage/migrations/0005.sql",
     }
 )
 FORBIDDEN_PREFIXES = (

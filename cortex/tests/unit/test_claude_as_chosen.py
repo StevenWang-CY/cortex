@@ -46,7 +46,7 @@ class World:
         self.built: list[Built] = []
         self.fails = False
         self.tasks: list[asyncio.Task[object]] = []
-        self.claude = Claude(self.config, FakeClock(), None, self.spawn, build=self.build)  # type: ignore[arg-type]
+        self.claude = Claude(lambda: self.config.model_copy(deep=True), FakeClock(), None, self.spawn, build=self.build)  # type: ignore[arg-type]
 
     def spawn(self, work: Coroutine[Any, Any, object], name: str) -> asyncio.Task[object]:
         self.tasks.append(asyncio.create_task(work, name=name))

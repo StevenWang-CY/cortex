@@ -22,7 +22,7 @@ from cortex.services.api_gateway.websocket_server import WebSocketServer
 from cortex.services.looking import Eyes
 from cortex.services.runtime_daemon import CortexDaemon
 from cortex.tests.support.eyes import PlayedEyes
-from cortex.tests.support.played import PlayedMac
+from cortex.tests.support.played import PlayedMac, the_computer
 from cortex.tests.support.socket import Peer, Socket, until
 
 
@@ -81,13 +81,15 @@ def played(
         nobody.locked = True
         mac = nobody
     seeing = eyes or PlayedEyes()
-    return CortexDaemon(
+    daemon = CortexDaemon(
         CortexConfig(
             storage=StorageConfig(path=str(folder)),
             api=APIConfig(port=a_free_port(), ws_port=a_free_port()),
         ),
         clock=clock, mac=mac, camera=lambda *_: seeing,
     )  # fmt: skip
+    daemon.parts.link._computer = the_computer
+    return daemon
 
 
 @asynccontextmanager

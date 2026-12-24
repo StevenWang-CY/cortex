@@ -1,12 +1,16 @@
 """The daemon, seen by whoever is not the daemon: finding it, asking it something, stopping it.
 
 The native host of the browser and ``run_dev`` do so. To stop somebody else's process is the
-most dangerous thing they do, so nobody is touched who is not surely the daemon. It is found
-in three ways: it writes its number into ``daemon.pid``, it listens on two ports of this Mac,
-and it is started with one of a few command lines. Whoever is *connected* to those ports is a
-client, a browser for instance, and nobody asks for them. Whatever is found has to have the
-command line of a daemon as well, because a number may have been given to somebody else since,
-and a port may have been taken by another program.
+most dangerous thing they do, so nobody is touched who is not surely the daemon. It is looked for
+in three places: it writes its number into ``daemon.pid``, it listens on two ports of this Mac,
+and its command line has certain words in it. Whoever is *connected* to those ports is a client, a
+browser for instance, and nobody asks for them.
+
+None of this says what a process is. A number may have been given to somebody else since, a port
+may have been taken by another program, and the words also stand in the command line of a shell
+that starts the daemon later, or of somebody who searches for it. So each one that is found has
+to be the program itself: macOS is asked for its name, and what comes right after that has to be
+what makes a daemon of it.
 
 It needs nothing but Python itself, because a browser starts the native host anew for every
 question.
@@ -42,20 +46,21 @@ IS_GONE_WITHIN = 2.0
 _LOOK = 0.5
 _ANSWERS_WITHIN = 2.0
 
-_LINES = re.compile(
-    r"Cortex\.app/Contents/MacOS/Cortex( |$)"
-    r"|-m cortex\.scripts\.run_dev( |$)"
-    r"|-m cortex\.apps\.desktop_shell\.main( |$)"
-    r"|/cortex-dev( |$)"
+_APP = re.compile(r"(^|/)Cortex\.app/Contents/MacOS/Cortex$")
+"""The app, which has the daemon in it. macOS may run it from another place than the one it is in.
+``CortexNativeHost`` lies beside it and is another program."""
+_PYTHON = re.compile(r"(^|/)[Pp]ython[0-9.]*$")
+_RUNS_IT = re.compile(
+    r"( -[bBdEhiIOPqsSuvVx]+)* -m cortex\.(scripts\.run_dev|apps\.desktop_shell\.main)( |$)"
+    r"| \S*/cortex-dev( |$)"
 )
-"""How the command line of a daemon looks. macOS may run the app from another place than the
-one it is in. ``CortexNativeHost`` lies beside it and is none, and neither is an editor that has
-one of these files open."""
+"""What comes after the name of a Python that runs the daemon by itself, or the app of a checkout."""
 _LOOKED_FOR = (
     rf"^{re.escape(APP)}/Contents/MacOS/Cortex( |$)",
-    r"(^|/)python[0-9.]* -m cortex\.(scripts\.run_dev|apps\.desktop_shell\.main)( |$)",
+    r"[Pp]ython.* -m cortex\.(scripts\.run_dev|apps\.desktop_shell\.main)( |$)",
+    r"/cortex-dev( |$)",
 )
-"""The app, which has the daemon in it, and the daemon by itself."""
+"""Words in the command lines of those that may be it."""
 
 _DIRECTLY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 """A proxy, set in the environment or for the whole Mac, knows no way to this Mac's own ports."""
@@ -116,16 +121,29 @@ class DaemonProcess:
         found = {self.written()} - {None}
         for port in (WEBSOCKET_PORT, HTTP_API_PORT):
             found |= self._numbers("lsof", "-ti", f"tcp:{port}", "-sTCP:LISTEN")
-        for line in _LOOKED_FOR:
-            found |= self._numbers("pgrep", "-f", line)
+        for words in _LOOKED_FOR:
+            found |= self._numbers("pgrep", "-f", words)
+        return {number for number in found if number and self._is_it(number)}
+
+    def at(self, port: int) -> int | None:
+        """The daemon that has this port, if it is one that has it."""
+
+        there = self._numbers("lsof", "-ti", f"tcp:{port}", "-sTCP:LISTEN")
+        # Of another account macOS names nobody. A Cortex that runs there has the port.
+        return min(filter(self._is_it, there) if there else self.find(), default=None)
+
+    def _is_it(self, number: int) -> bool:
+        """By the program that runs, and by what it was told first."""
+
         # Whoever asks is none, and neither is whoever has started them: the browser.
-        found -= {os.getpid(), os.getppid()}
-        return {number for number in found if number and _LINES.search(self._line(number))}
-
-    def is_there(self) -> bool:
-        """Somebody listens where programs connect to it."""
-
-        return bool(self._numbers("lsof", "-ti", f"tcp:{WEBSOCKET_PORT}", "-sTCP:LISTEN"))
+        if number in (os.getpid(), os.getppid()):
+            return False
+        program = self._said_of(number, "comm=")
+        if _APP.search(program):
+            return True
+        line = self._said_of(number, "command=")
+        told = line[len(program):] if line.startswith(program) else ""
+        return bool(_PYTHON.search(program) and _RUNS_IT.match(told))
 
     # -- stopping it ---------------------------------------------------------
 
@@ -202,8 +220,10 @@ class DaemonProcess:
     def _numbers(self, *command: str) -> set[int]:
         return {int(line) for line in self._run(*command).split() if line.isdecimal()}
 
-    def _line(self, number: int) -> str:
-        return self._run("ps", "-p", str(number), "-o", "command=").strip()
+    def _said_of(self, number: int, what: str) -> str:
+        """``comm=`` is the program as it was called, and ``command=`` that with all it was told."""
+
+        return self._run("ps", "-p", str(number), "-o", what).strip()
 
     def _run(self, *command: str) -> str:
         """What it has written, or nothing if it failed: nobody is found then, and nobody is
@@ -228,10 +248,9 @@ class PortTaken(RuntimeError):
     """Somebody is where the daemon wants to be. ``cortex`` is their number if it is a daemon
     itself, so that Cortex runs already."""
 
-    def __init__(self, port: int) -> None:
-        self.port = port
-        self.cortex = min(DaemonProcess().find(), default=None)
-        who = f"Cortex runs already, as {self.cortex}" if self.cortex else "another program has it"
+    def __init__(self, port: int, cortex: int | None) -> None:
+        self.port, self.cortex = port, cortex
+        who = f"Cortex runs already, as {cortex}" if cortex else "another program has it"
         super().__init__(f"Port {port} cannot be had: {who}")
 
 

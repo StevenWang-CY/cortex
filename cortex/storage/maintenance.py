@@ -6,7 +6,15 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping, Sequence
+from collections.abc import (
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Collection,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from contextlib import (
     AbstractAsyncContextManager,
     AsyncExitStack,
@@ -14,6 +22,8 @@ from contextlib import (
     suppress,
 )
 from dataclasses import dataclass
+from datetime import datetime, timedelta
+from functools import partial
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -24,7 +34,8 @@ from cortex.libs.utils.atomic_write import atomic_write_json
 from cortex.storage.database import DEFAULT_SESSION_RETENTION_DAYS, SQLiteDatabase
 from cortex.storage.estimate_store import TABLES as ESTIMATE_TABLES
 from cortex.storage.kept_files import kept_files
-from cortex.storage.key_value_store import CONSENT, LEARNED, OLD_STORE
+from cortex.storage.key_value_store import CONSENT, DAYS, DIGESTS, GOALS, LEARNED, OLD_STORE
+from cortex.storage.leftovers import Leftovers
 from cortex.storage.whole_copy import FOLDER as COPIES
 
 logger = logging.getLogger(__name__)
@@ -44,13 +55,17 @@ _DELETE_SCOPES = (
 still. The coordinator asks the consent ladder while it holds its own lock, so it
 has to come first."""
 
+_IN_OLD_STORE = frozenset({"consent", "derived"})
 _IMPORTED_AS: Mapping[str, frozenset[str]] = MappingProxyType(
     {
         "consent": frozenset({"key_value_json", "consent_overrides_json"}),
         "policy": frozenset({"legacy_amip_jsonl"}),
         "sessions": frozenset({"session_report_json"}),
         "derived": frozenset(
-            {"key_value_json", "calibration_profile_json", "active_calibration_json"}
+            {
+                "key_value_json", "goals_json", "calibration_profile_json",
+                "active_calibration_json",
+            }
         ),
     }
 )
@@ -65,6 +80,9 @@ Forget = Callable[[], AbstractAsyncContextManager[Sequence[str] | None]]
 """Entered before the rows go and left when they are gone. In between its owner must not
 write, and afterwards it must know nothing of what was erased. It may yield sentences for
 the person about what stays behind although it is erased."""
+ForgetBefore = Callable[[int], Awaitable[object]]
+"""For an owner who can tell what is older than a moment. It erases that by itself, on the disk
+too, and raises if it cannot."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,27 +94,6 @@ class Erased:
     """Whether the file of the database was written anew, so that nothing is left in it."""
     may_stay: tuple[str, ...] = ()
     """What may be left outside, in sentences: "One tab in Chrome may stay open."."""
-
-
-class _Files:
-    """Removes files, one after the other, whatever becomes of each."""
-
-    def __init__(self) -> None:
-        self.removed = 0
-        self.stay = 0
-        """Files that are still there, although they were to go."""
-
-    def remove(self, path: Path) -> None:
-        """If it is there. Of a link only the link goes, and never what it leads to."""
-
-        if not (path.is_symlink() or path.is_file()):
-            return
-        try:
-            path.unlink()
-            self.removed += 1
-        except OSError as exc:
-            self.stay += 1
-            logger.warning("delete: could not remove %s (%s)", path.name, exc)
 
 
 class StorageMaintenance:
@@ -117,34 +114,59 @@ class StorageMaintenance:
         self._settings = settings_root
         self._clock = clock or SYSTEM_CLOCK
         self.retention_days = dict(retention_days or {})
+        self._leftovers = Leftovers(
+            database, storage_root=self._storage, settings_root=settings_root, clock=self._clock
+        )
         self._last_health_report: StorageHealthReport | None = None
-        self._owners: dict[str, list[Forget]] = {}
+        self._owners: dict[str, list[tuple[Forget, ForgetBefore | None]]] = {}
         self._before: dict[str, list[Callable[[], Awaitable[object]]]] = {}
+        self._old: list[Callable[[], Awaitable[object]]] = []
 
-    def when_erased(self, scope: StorageDeleteScope, forget: Forget) -> None:
+    def when_erased(
+        self, scope: StorageDeleteScope, forget: Forget, *, before: ForgetBefore | None = None
+    ) -> None:
         """Let whoever remembers rows of this kind forget them together with the disk.
 
-        Otherwise the next write would bring them back.
+        Otherwise the next write would bring them back. ``before`` is for the case that only what
+        is older than some moment is to go. Whoever has none forgets everything then.
         """
 
-        self._owners.setdefault(scope, []).append(forget)
+        self._owners.setdefault(scope, []).append((forget, before))
 
     def before_erasing(self, scope: StorageDeleteScope, act: Callable[[], Awaitable[object]]) -> None:
         """Do this while everything is still known."""
 
         self._before.setdefault(scope, []).append(act)
 
+    def when_old(self, act: Callable[[], Awaitable[object]]) -> None:
+        """Do this once a day. It is for whoever keeps something for a time only and has to see to
+        that themselves. When it is called, the clock on the wall can be believed, and nobody
+        erases anything because of its age at any other moment."""
+
+        self._old.append(act)
+
     @asynccontextmanager
-    async def _held(self, scopes: Collection[str]) -> AsyncIterator[tuple[str, ...]]:
-        """Everybody who remembers any of this holds still. Yields what they had to say."""
+    async def _held(
+        self, scopes: Collection[str], *, unless_they_can_tell: bool = False
+    ) -> AsyncIterator[tuple[str, ...]]:
+        """Everybody who remembers any of this holds still. Yields what they had to say. In the end
+        each forgets on its own: one that cannot keeps nobody else from it."""
 
         said: list[str] = []
         async with AsyncExitStack() as held:
-            for scope in (name for name in _DELETE_SCOPES if name in scopes):
-                for forget in self._owners.get(scope, ()):
-                    words: Sequence[str] | None = await held.enter_async_context(forget())
-                    said.extend(words or ())
+            for forget, before in self._who_remembers(scopes):
+                if before is None or not unless_they_can_tell:
+                    owner = forget()
+                    said.extend(await owner.__aenter__() or ())
+                    held.push_async_exit(partial(_on_its_own, owner))
             yield tuple(said)
+
+    def _who_remembers(self, scopes: Collection[str]) -> list[tuple[Forget, ForgetBefore | None]]:
+        """In the order in which they are asked."""
+
+        return [
+            owner for scope in _DELETE_SCOPES if scope in scopes for owner in self._owners.get(scope, ())
+        ]
 
     @property
     def last_health_report(self) -> StorageHealthReport | None:
@@ -156,8 +178,8 @@ class StorageMaintenance:
 
         return self._last_health_report
 
-    async def health(self, *, full_integrity_check: bool = False) -> StorageHealthReport:
-        raw = await self._database.health(full_integrity_check=full_integrity_check)
+    async def health(self) -> StorageHealthReport:
+        raw = await self._database.health()
         last_error = raw.pop("last_error", None)
         raw["error_code"] = "storage_unavailable" if last_error else None
         # ``health`` itself is the currently pending read operation; expose
@@ -183,20 +205,61 @@ class StorageMaintenance:
         for act in [act for scope in selected for act in self._before.get(scope, ())]:
             await act()
         async with self._held(selected) as may_stay:
-            counts, backup_names = await self._erase_rows(selected)
-        vacuumed = await self._clear_up(selected, backup_names, counts)
-        return Erased(counts, vacuumed, may_stay)
+            counts = await self._erase_rows(selected)
+        await self._clear_up(selected, counts)
+        return Erased(counts, await self.write_anew(), may_stay)
 
-    async def _erase_rows(self, selected: set[str]) -> tuple[dict[str, int], tuple[str, ...]]:
-        """Returns how many went from where, and the names of the copies made of older files."""
+    async def erase_before(self, moment: int) -> None:
+        """Erase what was before a moment. Somebody had everything erased then, on another of their
+        Macs, and what they did here since is theirs to keep.
+
+        What may not be offered on this Mac stays as it is: nobody allows anything here from
+        elsewhere. Raises as :meth:`erase` does. Then all of it is to be asked for again.
+        """
+
+        selected = {scope for scope in _DELETE_SCOPES if scope != "consent"}
+        for act in [act for scope in selected for act in self._before.get(scope, ())]:
+            await act()
+        for _, before in self._who_remembers(selected):
+            if before is not None:
+                await before(moment)
+        now = self._clock.unix_ms()
+
+        def erase(connection: Any) -> None:
+            if _something_is_being_made(connection, now):
+                raise ActiveInterventionDataError("a change is just being made; try again in a moment")
+            connection.execute(
+                "DELETE FROM intervention_transactions WHERE created_at_unix_ms < ?", (moment,)
+            )
+            connection.execute("DELETE FROM policy_decisions WHERE occurred_at_unix_ms < ?", (moment,))
+            for table in ("policy_states", "research_exports"):
+                connection.execute(f"DELETE FROM {table}")
+            # Days and goals are not among these: their owners have seen to them. And without the
+            # key to the digests nobody would know what the rows of the estimate that stay are about.
+            connection.execute(
+                "DELETE FROM key_values WHERE namespace=? AND key NOT IN (?, ?, ?) "
+                "AND substr(key, 1, ?) <> ?",
+                (LEARNED, CONSENT, GOALS, DIGESTS, len(DAYS), DAYS),
+            )
+
+            self._leftovers.note(connection, self._older_files(selected, moment))
+
+        async with self._held(selected, unless_they_can_tell=True):
+            await self._database.transaction(erase, firm=True)
+        await self._clear_up(selected, {})
+        await self.write_anew()
+
+    async def _erase_rows(self, selected: set[str]) -> dict[str, int]:
+        """Returns how many went from where. With the rows goes the note that older files were taken
+        over, and it is written down which files are to go."""
 
         imported_as = _imported_as(selected)
         now = self._clock.unix_ms()
 
-        def erase(connection: Any) -> tuple[dict[str, int], tuple[str, ...]]:
+        def erase(connection: Any) -> dict[str, int]:
             if "interventions" in selected and _something_is_being_made(connection, now):
                 raise ActiveInterventionDataError(
-                    "a change is just being made; try again in a moment"
+                    "Something is just being changed. Try again in a moment."
                 )
             deleted: dict[str, int] = {}
 
@@ -228,85 +291,77 @@ class StorageMaintenance:
                 # The days are among these, and what was estimated of them goes with them.
                 for table in ESTIMATE_TABLES:
                     execute("estimate", f"DELETE FROM {table}")
-            places = ",".join("?" for _ in imported_as)
-            backup_names = connection.execute(
-                f"SELECT backup_name FROM legacy_migrations WHERE source_kind IN ({places})",
-                imported_as,
-            )
-            return deleted, tuple(str(row[0]) for row in backup_names)
+            taken_over = f"legacy_migrations WHERE source_kind IN ({','.join('?' for _ in imported_as)})"
+            names = connection.execute(f"SELECT backup_name FROM {taken_over}", imported_as)
+            copies = [str(name) for (name,) in names]
+            strange = [name for name in copies if Path(name).name != name]
+            if strange:
+                logger.warning("delete: a copy has a name that leads somewhere else")
+                deleted["files_not_removed"] = len(strange)
+            self._leftovers.note(connection, self._files(selected, set(copies).difference(strange)))
+            execute("migration_ledger", f"DELETE FROM {taken_over}", imported_as)
+            return {
+                what: many for what, many in deleted.items() if many or what != "migration_ledger"
+            }
 
         # The person is told that it is gone, so it must not come back with the power.
         return await self._database.transaction(erase, firm=True)
 
-    async def _clear_up(
-        self, selected: set[str], backup_names: tuple[str, ...], counts: dict[str, int]
-    ) -> bool:
-        """Remove what is left of it in files. Returns whether the database file is clean.
+    def _files(self, selected: set[str], copies: Collection[str]) -> Iterator[Path]:
+        """Everything outside the database in which some of it stands: the files from before it, and
+        the copies that were made of them."""
 
-        The person has to hear that the rows are gone, and what may stay outside, whatever
-        goes wrong in here. So this counts it, and raises nothing.
-        """
-
-        files = await asyncio.to_thread(self._remove_files, selected, backup_names)
-        if files.removed:
-            counts["projection_files"] = files.removed
-        if files.stay:
-            counts["files_not_removed"] = files.stay
-        try:
-            imported_as = _imported_as(selected)
-            if imported_as and not files.stay:
-                # As long as one of the files is there, the ledger has to say that it was
-                # imported. Otherwise the next start would bring back what is in it.
-                places = ",".join("?" for _ in imported_as)
-                statement = f"DELETE FROM legacy_migrations WHERE source_kind IN ({places})"
-                forgotten = await self._database.transaction(
-                    lambda connection: int(connection.execute(statement, imported_as).rowcount)
-                )
-                if forgotten > 0:
-                    counts["migration_ledger"] = forgotten
-            await self._database.maintenance(lambda connection: connection.execute("VACUUM"))
-        except Exception:
-            logger.exception("The rows are erased, but the file was not written anew")
-            return False
-        return True
-
-    def _remove_files(self, selected: set[str], backup_names: tuple[str, ...]) -> _Files:
-        """The files from before the database, and the copies that were made of them."""
-
-        files = _Files()
-        for path in kept_files(
+        yield from kept_files(
             selected, storage_root=self._storage, settings_root=self._settings
-        ).values():
-            files.remove(path)
-        for name in backup_names:
-            if Path(name).name != name:
-                logger.warning("delete: a copy has a name that leads somewhere else")
-                files.stay += 1
-                continue
-            files.remove(self._database.backup_dir / "legacy" / name)
-
-        if self._settings is not None and selected.intersection({"consent", "derived"}):
-            self._erase_in_old_store(self._settings / OLD_STORE, selected, files)
-
+        ).values()
+        for name in copies:
+            yield self._database.backup_dir / "legacy" / name
+        if self._settings is not None and selected.intersection(_IN_OLD_STORE):
+            yield self._settings / OLD_STORE
         if selected.issuperset(_DELETE_SCOPES):
-            # Whoever wants everything gone means the copies that were made of it too: for
-            # themselves, and before each migration.
-            for path in sorted((self._storage / COPIES).glob("cortex-*.json*"), key=str):
-                files.remove(path)
-            for path in sorted(self._database.backup_dir.rglob("*"), key=str, reverse=True):
-                files.remove(path)
-                if path.is_dir():
-                    with suppress(OSError):
-                        path.rmdir()
-        return files
+            # Whoever wants everything gone means the copies that were made of it too.
+            yield from self._copies()
 
-    def _erase_in_old_store(self, path: Path, selected: set[str], files: _Files) -> None:
-        """Versions up to 0.6 had consent and what they learned in one file. If only one of them is
-        to go, the other stays, unless nobody can tell what is in it."""
+    def _older_files(self, selected: set[str], moment: int) -> Iterator[Path]:
+        """Those that nobody has written since, and every copy: it has something older in it."""
 
-        if not path.is_file() or path.is_symlink() or selected.issuperset({"consent", "derived"}):
-            files.remove(path)
+        for path in self._files(selected, ()):
+            with suppress(OSError):
+                if path.lstat().st_mtime * 1000 < moment:
+                    yield path
+        yield from self._copies()
+
+    def _copies(self) -> Iterator[Path]:
+        """Those that were made of everything: for the person, and before each migration."""
+
+        yield from (self._storage / COPIES).glob("cortex-*.json*")
+        yield from self._database.backup_dir.rglob("*")
+
+    async def _clear_up(self, selected: set[str], counts: dict[str, int]) -> None:
+        """Remove the files. The person has to hear that the rows are gone, whatever goes wrong in
+        here. So this counts what stays, and raises nothing."""
+
+        try:
+            anew = await asyncio.to_thread(self._keep_the_other_part, selected)
+            removed, stay = await self._leftovers.remove()
+        except Exception:
+            logger.exception("The rows are erased. The files are tried again at the next start")
             return
+        if removed + anew:
+            counts["projection_files"] = removed + anew
+        if stay:
+            counts["files_not_removed"] = counts.get("files_not_removed", 0) + stay
+
+    def _keep_the_other_part(self, selected: set[str]) -> int:
+        """Versions up to 0.6 had consent and what they learned in one file. If only one of them is
+        to go, it is written anew with the other. If nobody can do that, all of it goes. Returns
+        how many files were written."""
+
+        if self._settings is None or len(selected.intersection(_IN_OLD_STORE)) != 1:
+            return 0
+        path = self._settings / OLD_STORE
+        if not path.is_file() or path.is_symlink():
+            return 0
         try:
             document = json.loads(path.read_text(encoding="utf-8"))
             for part in ("data", "expiry"):
@@ -315,18 +370,32 @@ class StorageMaintenance:
                     for name, value in document[part].items()
                     if (name == f"{LEARNED}:{CONSENT}") is ("derived" in selected)
                 }
-        except (OSError, ValueError, LookupError, TypeError, AttributeError):
-            files.remove(path)
-            return
-        try:
             atomic_write_json(path, document)
-            files.removed += 1
-        except OSError as exc:
-            logger.warning("delete: could not write %s anew (%s)", path.name, exc)
-            files.stay += 1
+        except (OSError, ValueError, LookupError, TypeError, AttributeError) as error:
+            logger.warning("%s goes as a whole (%s)", path.name, type(error).__name__)
+            return 0
+        return 1
+
+    async def write_anew(self) -> bool:
+        """The file of the database. Until then there are traces in it of what was erased. Says
+        whether that worked: on a full disk it does not."""
+
+        try:
+            await self._database.maintenance(lambda connection: connection.execute("VACUUM"))
+        except Exception:
+            logger.exception("The rows are erased, but the file was not written anew")
+            return False
+        return True
+
+    async def finish_erasing(self) -> None:
+        """Remove what could not be removed when it was erased. This is for the start, before
+        anybody reads what is there."""
+
+        await self._leftovers.remove()
 
     async def enforce_retention(self) -> dict[str, int]:
-        """Delete what is older than its time, except what is still open."""
+        """Delete what is older than its time, except what is still open. This goes by the clock on
+        the wall, so ask first whether that can be believed."""
 
         now = self._clock.unix_ms()
         session_days = max(
@@ -339,12 +408,18 @@ class StorageMaintenance:
             int(self.retention_days.get("interventions", 90)),
         )
 
+        first_day = datetime.fromtimestamp(now / 1000).date() - timedelta(days=session_days)
+
         def sweep(connection: Any) -> dict[str, int]:
             deleted: dict[str, int] = {}
-            commands = {
+            commands: dict[str, tuple[str, tuple[object, ...]]] = {
                 "sessions": (
                     "DELETE FROM session_aggregates WHERE ended_at_unix_ms <= ?",
                     (now - session_days * 86_400_000,),
+                ),
+                "days": (
+                    "DELETE FROM key_values WHERE namespace = ? AND key >= ? AND key < ?",
+                    (LEARNED, DAYS, f"{DAYS}{first_day.isoformat()}"),
                 ),
                 "policy": (
                     "DELETE FROM policy_decisions WHERE occurred_at_unix_ms <= ? "
@@ -365,7 +440,23 @@ class StorageMaintenance:
             return deleted
 
         async with self._held({"interventions"}):
-            return await self._database.transaction(sweep)
+            deleted = await self._database.transaction(sweep)
+        for act in self._old:
+            try:
+                await act()
+            except Exception:
+                logger.exception("Something whose time is over is still there")
+        return deleted
+
+
+async def _on_its_own(owner: AbstractAsyncContextManager[object], *error: Any) -> bool:
+    """Leave this one, also if it stumbles."""
+
+    try:
+        return bool(await owner.__aexit__(*error))
+    except Exception:
+        logger.exception("Somebody could not forget all of what was erased")
+        return False
 
 
 def _imported_as(scopes: Collection[str]) -> tuple[str, ...]:

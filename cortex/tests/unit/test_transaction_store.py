@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -27,7 +28,7 @@ from cortex.storage.intervention_store import (
     _canonical_json,
     _sha256,
 )
-from cortex.storage.key_value_store import SQLiteKeyValueStore
+from cortex.storage.key_value_store import CONSENT, DIGESTS, GOALS, SQLiteKeyValueStore
 from cortex.storage.maintenance import ActiveInterventionDataError, StorageMaintenance
 from cortex.storage.whole_copy import WholeCopy
 from cortex.tests.unit.transaction_desk import BROWSER, MINUTE_MS, Desk
@@ -460,6 +461,15 @@ async def _whole_house(database: SQLiteDatabase, tmp_path: Path) -> tuple[Desk, 
     return desk, maintenance
 
 
+def _session_file(folder: Path) -> Path:
+    """One of those that go with everything else."""
+
+    session = folder / "sessions" / "session_one.json"
+    session.parent.mkdir(parents=True, exist_ok=True)
+    session.write_text("{}")
+    return session
+
+
 async def test_what_is_erased_does_not_come_back(database: SQLiteDatabase, tmp_path: Path) -> None:
     desk, maintenance = await _whole_house(database, tmp_path)
     await desk.say(await desk.agree(), docs="made")
@@ -579,6 +589,42 @@ async def test_an_accepted_change_is_no_reason_not_to_erase(
     assert await count(database, "intervention_transactions") == 0
 
 
+async def test_what_came_after_a_moment_stays_and_can_be_undone_when_what_was_before_is_erased(
+    database: SQLiteDatabase, tmp_path: Path
+) -> None:
+    """Somebody had everything erased on another of their Macs, and this one hears of it late."""
+
+    desk, maintenance = await _whole_house(database, tmp_path)
+    await desk.ladder.switch("search_error", on=False)
+    await desk.say(await desk.agree(), docs="made")
+    for name in ("day:2026-12-01", GOALS, DIGESTS, "what_was_said"):
+        await desk.shelf.set_json(name, {})
+    desk.wait(60 * MINUTE_MS)
+    moment = desk.clock.unix_ms()
+    desk.wait(MINUTE_MS)
+    desk.name, desk.manifest = "int_2", desk.propose("int_2", "docs")
+    await desk.show(desk.manifest)
+    await desk.say(await desk.agree(), docs="made")
+
+    files = {name: tmp_path / "data" / name for name in (
+        "sessions/session_older.json", "sessions/session_later.json", "exports/cortex-copy-later.json",
+    )}
+    for name, file in files.items():
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("{}")
+        written = moment + (-1_000 if "older" in name else 1_000)
+        os.utime(file, times=(written / 1_000, written / 1_000))
+
+    await maintenance.erase_before(moment)
+    assert set((await desk.store.load()).transactions) == {"int_2"}
+    left = await desk.shelf.keys()  # type: ignore[attr-defined]
+    assert left == [CONSENT, "day:2026-12-01", DIGESTS, GOALS], "three of them have an owner who sees to it"
+    assert not (await desk.ladder.kinds())["search_error"], "nobody allows it from elsewhere"
+    there = {name for name, file in files.items() if file.exists()}
+    assert there == {"sessions/session_later.json"}, "in every copy there is something older"
+    assert await desk.undo() is not None
+
+
 async def test_nothing_is_erased_in_the_seconds_in_which_something_is_being_made(
     database: SQLiteDatabase, tmp_path: Path
 ) -> None:
@@ -587,6 +633,8 @@ async def test_nothing_is_erased_in_the_seconds_in_which_something_is_being_made
     command = await desk.agree()
     with pytest.raises(ActiveInterventionDataError):
         await maintenance.erase(("all",))
+    with pytest.raises(ActiveInterventionDataError):
+        await maintenance.erase_before(desk.clock.unix_ms() + 1)
     # A refusal takes nothing from anybody.
     assert await desk.state() == "applying"
     assert (await desk.ladder.kinds())["search_error"] is False
@@ -666,9 +714,11 @@ async def test_what_was_erased_does_not_come_back_with_the_power(
 async def test_what_goes_wrong_after_the_rows_are_gone_is_told_and_brings_nothing_back(
     database: SQLiteDatabase, tmp_path: Path, step: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The person has to hear what may stay outside, whatever became of the file."""
+    """The person has to hear what may stay outside, whatever became of the file of the database
+    or of the note which other files are to go."""
 
     desk, maintenance = await _whole_house(database, tmp_path)
+    session = _session_file(tmp_path / "data")
     await desk.ladder.switch("search_error", on=False)
     await desk.ladder.apply_remote_revocation("highlight_tab", "a name")
     await desk.say(await desk.agree(), docs="made")
@@ -687,9 +737,13 @@ async def test_what_goes_wrong_after_the_rows_are_gone_is_told_and_brings_nothin
     monkeypatch.setattr(database, step, refuses if step == "maintenance" else only_the_first)
     erased = await maintenance.erase(("all",))
     monkeypatch.undo()
-    assert (erased.vacuumed, erased.may_stay) == (False, ("One tab in Chrome may stay open.",))
+    assert (erased.vacuumed, erased.may_stay) == (
+        step == "transaction", ("One tab in Chrome may stay open.",)
+    )  # fmt: skip
     [kinds] = answered
     assert set(kinds.values()) == {True}
+    assert not session.exists()
+    await maintenance.finish_erasing()
 
     assert await desk.coordinator.get_transaction("int_1") is None
     await desk.ladder.switch("open_url", on=False)
@@ -707,6 +761,7 @@ async def test_whoever_stops_waiting_for_the_erase_brings_nothing_back(
     through, so they are gone, but nobody hears of it."""
 
     desk, maintenance = await _whole_house(database, tmp_path)
+    session = _session_file(tmp_path / "data")
     await desk.ladder.switch("search_error", on=False)
     real, calls = getattr(database, step), []
 
@@ -721,7 +776,9 @@ async def test_whoever_stops_waiting_for_the_erase_brings_nothing_back(
     with pytest.raises(asyncio.CancelledError):
         await erase
     monkeypatch.undo()
+    await maintenance.finish_erasing()  # As the next start does.
     assert await count(database, "key_values") == 0
+    assert not session.exists()
     assert await desk.coordinator.get_transaction("int_1") is None
     await desk.ladder.switch("highlight_tab", on=False)
     after = await desk.next_ladder().kinds()

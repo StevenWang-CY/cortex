@@ -15,18 +15,19 @@ from cortex.libs.schemas.session_report import BreakRecord, SessionReport
 from cortex.services.keeping.session_files import Found, SessionFiles
 from cortex.services.keeping.sessions import Ending, Sessions
 from cortex.storage.database import SQLiteDatabase
+from cortex.tests.support.shelf import Room
 from cortex.tests.unit.keeping.conftest import HERE, Time, at
 
 TODAY = date(2026, 12, 22)
 
 
-class Drawer:
+class Drawer(Room):
     """Keeps sessions as the disk does: by name, the latest version of each."""
 
     def __init__(self) -> None:
+        super().__init__()
         self.kept: dict[str, str] = {}
         self.writes = 0
-        self.broken = False
         self.damaged: tuple[int, ...] = ()
 
     async def keep(self, report: SessionReport) -> None:
@@ -34,6 +35,12 @@ class Drawer:
             raise OSError("the disk is full")
         self.writes += 1
         self.kept[report.session_id] = report.model_dump_json()
+
+    async def erase_before(self, moment: int) -> None:
+        reports = {name: SessionReport.model_validate_json(kept) for name, kept in self.kept.items()}
+        self.kept = {
+            name: self.kept[name] for name, report in reports.items() if _ms(report.end_time) >= moment
+        }
 
     async def between(self, start: int, end: int) -> Found:
         reports = [SessionReport.model_validate_json(kept) for kept in self.kept.values()]
@@ -192,6 +199,7 @@ async def test_an_end_that_comes_days_later_in_another_process_is_written_down_t
     )
     await life.sessions.close()
     life.clock.passes(3 * 24 * 60)
+    life.stay = None
     life.sessions = life.begin()
     await life.sessions.load()
     writes = life.drawer.writes
@@ -276,7 +284,9 @@ async def test_a_session_of_an_older_version_is_not_gone_on_with(life: Life) -> 
     await life.works(10)
     await life.sessions.close()
     [name] = life.drawer.kept
-    life.drawer.kept[name] = life.drawer.kept[name].replace('"schema_version":2', '"schema_version":1')
+    older = {**json.loads(life.drawer.kept[name]), "schema_version": 1}
+    del older["stay_since"]  # They knew no stays.
+    life.drawer.kept[name] = json.dumps(older)
     life.sessions = life.begin()
     await life.sessions.load()
     await life.works(1)
@@ -306,7 +316,9 @@ async def test_a_full_disk_loses_nothing(life: Life, drawer: Drawer) -> None:
     drawer.broken = True
     life.comes()
     await life.works(5)
-    drawer.broken = False
+    assert (drawer.kept, len(drawer.waiting)) == ({}, 1)
+    await drawer.works_again()
+    assert len(drawer.kept) == 1, "nobody has to do anything for that"
     await life.sessions.close()
     assert len(drawer.kept) == 1
 
@@ -320,6 +332,26 @@ async def test_what_was_erased_does_not_come_back(life: Life, drawer: Drawer) ->
     assert drawer.kept == {}
     await life.works(10)
     assert await life.told() == [(at(14, 30), at(14, 40), None)]
+
+
+async def test_what_was_over_before_a_moment_can_be_erased_alone(life: Life, drawer: Drawer) -> None:
+    """Of the session that went on then only what came later stays."""
+
+    life.goal = "Thesis"
+    life.comes()
+    await life.works(20)
+    life.wants("Taxes")
+    await life.works(10)
+    life.sessions.suggested("early", "One")
+    life.sessions.break_taken(BreakRecord(started_at=datetime.fromtimestamp(at(14, 30) / 1000, UTC), duration_seconds=60))
+    await life.works(30)
+    life.sessions.suggested("late", "Two")
+    await life.sessions.forget_before(at(14, 40))
+    assert await life.told() == [(at(14, 40), at(15), "Taxes")]
+    await life.works(5)
+    assert await life.told() == [(at(14, 40), at(15, 5), "Taxes")] and len(drawer.kept) == 1
+    [report] = (await life.sessions.of(TODAY)).reports
+    assert ([one.id for one in report.suggestions], report.break_records) == (["late"], [])
 
 
 # -- files ------------------------------------------------------------------

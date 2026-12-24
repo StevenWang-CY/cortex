@@ -53,6 +53,11 @@ class StorageDeleteRequest(BaseModel):
 
     scopes: tuple[StorageDeleteScope, ...]
     confirmation: Literal["DELETE CORTEX DATA"]
+    everywhere: bool = Field(
+        False,
+        description="On every linked Mac. Only for everything. Without it a linked Mac erases what"
+        " it has and is linked no longer, for the others keep what it had told them",
+    )
 
     @field_validator("scopes")
     @classmethod

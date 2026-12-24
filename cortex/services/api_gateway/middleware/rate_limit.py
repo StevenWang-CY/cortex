@@ -31,6 +31,19 @@ logger = logging.getLogger(__name__)
 DEFAULT_LIMITS: dict[str, int] = {
     "/privacy/context/confirm": 30,  # costs money
     "/shutdown": 5,
+    # Each of these goes to the relay, which has limits of its own for whoever knocks.
+    "/link/code": 6,
+    "/link/code/hide": 12,
+    "/link/answer": 6,
+    "/link/join": 6,
+    "/link/join/stop": 12,
+    "/link/name": 12,
+    "/link/unlink": 12,
+    "/link/leave": 6,
+    "/link/share": 30,
+    "/link/apart": 30,
+    "/link/door": 6,
+    "/link/retry": 12,
 }
 
 WINDOW_SECONDS: float = 60.0

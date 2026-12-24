@@ -25,11 +25,21 @@ class SessionsRequest(BaseModel):
     day: str = Field(..., pattern=_DATE)
 
 
+class GoalElsewhere(BaseModel):
+    """Some time at another linked Mac, and what it was for. That Mac has told no more of it."""
+
+    mac: str = Field(description="What the person calls it, as beside its line of the day")
+    start: int = Field(description="Unix milliseconds")
+    end: int = Field(description="Unix milliseconds")
+    goal: str
+
+
 class SessionsReply(BaseModel):
     """``SESSIONS``: the stays of that day at this Mac, the first one first."""
 
     day: str
     sessions: list[SessionReport] = Field(default_factory=list)
+    elsewhere: list[GoalElsewhere] = Field(default_factory=list)
     unreadable: int = Field(
         0, ge=0, description="So many more were kept of this day, and their files are damaged"
     )
@@ -37,6 +47,12 @@ class SessionsReply(BaseModel):
     withheld: bool = Field(
         False, description="Others can see the screen, so nobody is told what somebody was on"
     )
+
+
+class MacNews(BaseModel):
+    """``MAC_NEWS``: something has happened to this Mac, or is about to."""
+
+    what: Literal["falls asleep", "is awake", "clock was set"]
 
 
 # -- the breathing screen ---------------------------------------------------
@@ -163,6 +179,21 @@ class Breath(BaseModel):
 class StateWatch(BaseModel):
     """``STATE_WATCH``: somebody looks at Diagnostics now, or does not any more."""
 
+    on: bool
+
+
+PageName = Literal["today", "days", "focus", "interruptions"]
+
+
+class PageWatch(BaseModel):
+    """``PAGE_WATCH``: somebody looks at this page now, or does not any more.
+
+    ``today`` is whatever shows the day, in a browser or an editor as well. The day goes to
+    everybody, seen or not. As long as it is seen, Cortex looks every five seconds whether others
+    can see it too. The other two are only told to the desktop, and only while they are seen.
+    """
+
+    page: PageName
     on: bool
 
 

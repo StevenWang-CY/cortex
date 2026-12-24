@@ -38,12 +38,11 @@ from cortex.libs.schemas.context import (
 from cortex.libs.schemas.intervention import InterventionPlan
 from cortex.libs.schemas.privacy import ContextSourceSelection
 from cortex.libs.utils import secrets
-from cortex.services.keeping.spending import OneMac
 from cortex.services.llm_engine.anthropic_planner import AnthropicPlanner
 from cortex.services.llm_engine.cleaning import clean
 from cortex.services.llm_engine.client import PlannerError
 from cortex.services.llm_engine.facts import Facts, Outbound
-from cortex.tests.support.shelf import Shelf
+from cortex.tests.support.limits import Limits
 
 KEY = "sk-ant-api03-" + "Ab3dEf6h" * 11
 """It looks like one, and opens nothing."""
@@ -333,8 +332,7 @@ class Desk:
         self.server = server
         self.keychain = NoKeychain(patch)
         self.clock = FakeClock(wall_unix_ms=1_900_000_000_000, mono_ns=10**12)
-        self.shelf = Shelf()
-        self.money = OneMac(self.shelf, self.clock)
+        self.money = Limits(self.clock)
         self.allow(dollars)
         self.config = LLMConfig(**{"privacy": AGREED, **config})
         if self.config.provider != "vertex":

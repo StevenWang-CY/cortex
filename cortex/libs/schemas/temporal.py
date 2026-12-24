@@ -9,7 +9,6 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from cortex.application.clock import SYSTEM_CLOCK, Clock
 
-WIRE_SCHEMA_VERSION = "2.0"
 LEGACY_BOOT_ID = UUID(int=0)
 
 

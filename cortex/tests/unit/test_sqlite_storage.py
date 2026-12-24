@@ -52,7 +52,7 @@ async def test_database_enforces_rollback_journal_integrity_and_permissions(
 ) -> None:
     database = _database(tmp_path)
     await database.start()
-    health = await database.health(full_integrity_check=True)
+    health = await database.health()
     assert health["healthy"] is True
     assert health["journal_mode"] == "delete"
     assert health["synchronous"] == "full"
@@ -65,10 +65,6 @@ async def test_database_enforces_rollback_journal_integrity_and_permissions(
     )
     assert application_id == CORTEX_APPLICATION_ID
 
-    backup = await database.backup(tmp_path / "manual-backup.sqlite3")
-    assert backup.stat().st_mode & 0o777 == 0o600
-    with sqlite3.connect(backup) as connection:
-        assert connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     await database.close()
 
 
@@ -231,7 +227,7 @@ time.sleep(60)
         )
         == 0
     )
-    assert (await recovered.health(full_integrity_check=True))["healthy"] is True
+    assert (await recovered.health())["healthy"] is True
     await recovered.close()
 
 
@@ -368,8 +364,8 @@ async def test_the_ledger_cannot_name_a_file_that_is_none_of_its_own(tmp_path: P
 
 @pytest.mark.asyncio
 async def test_a_file_that_cannot_be_removed_is_not_imported_again(tmp_path: Path) -> None:
-    """The person has erased what is in it. If the ledger went all the same, the next start
-    would take the file for one that nobody has imported yet."""
+    """The person has erased what is in it. The note that it was taken over goes with the rows, and
+    what keeps it out from then on is that it was erased."""
 
     clock = _clock()
     path = tmp_path / "store.json"
@@ -396,12 +392,16 @@ async def test_a_file_that_cannot_be_removed_is_not_imported_again(tmp_path: Pat
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(Path, "unlink", refuse_one)
         erased = await maintenance.erase(("all",))
-    assert (erased.counts["files_not_removed"], erased.vacuumed) == (1, True)
-    assert await after_a_start() is None
+        assert (erased.counts["files_not_removed"], erased.vacuumed) == (1, True)
+        await maintenance.finish_erasing()
+        assert path.exists()
+        assert await after_a_start() is None
 
     # As soon as it can be removed, nothing has to be remembered about it any more.
-    assert (await maintenance.erase(("all",))).counts["migration_ledger"] == 1
+    await maintenance.finish_erasing()
     assert not path.exists()
+    path.write_text(json.dumps({"data": {"cortex:consent_ladder_state": {"revision": 5}}}))
+    assert await after_a_start() == {"revision": 5}, "that is another one"
     await database.close()
 
 

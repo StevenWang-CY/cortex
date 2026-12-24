@@ -34,11 +34,14 @@ def has_locked_it(mac: PlayedMac) -> None:
 
 
 @pytest.mark.parametrize(
-    ("somebody", "a_minute"), [(writes, 10), (has_left, 5), (has_locked_it, 5)]
+    ("somebody", "seen", "a_minute"),
+    [(writes, False, 10), (writes, True, 15), (has_left, False, 5), (has_locked_it, False, 5)],
 )
 def test_so_often_the_mac_wakes_up_for_cortex(
-    tmp_path: Path, somebody: Callable[[PlayedMac], None], a_minute: int
+    tmp_path: Path, somebody: Callable[[PlayedMac], None], seen: bool, a_minute: int
 ) -> None:
+    """``seen``: the day stands open beside the work, and others may begin to see it too."""
+
     async def story(time: PlayedTime) -> None:
         mac = PlayedMac(time.clock)
         async with running(tmp_path, clock=time.clock, mac=mac, eyes=PlayedEyes()) as daemon:
@@ -48,6 +51,8 @@ def test_so_often_the_mac_wakes_up_for_cortex(
                 for surface in (Window(), Browser(time.clock, DOCS), Editor(time.clock, "/a.py"))
             ]
             somebody(mac)
+            if seen:
+                surfaces[0].say("PAGE_WATCH", page="today", on=True)
             await time.passes(2 * MINUTE)
             woke = await time.passes(10 * MINUTE)
             assert len(woke) <= 10 * a_minute, [round(at % MINUTE, 3) for at in woke[:40]]

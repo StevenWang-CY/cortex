@@ -8,6 +8,7 @@ from datetime import date, timedelta
 import pytest
 
 from cortex.services.keeping.day import AWAY, IN_USE, Day
+from cortex.storage.database import StorageError
 from cortex.tests.support.shelf import Shelf
 from cortex.tests.unit.keeping.conftest import HERE, Time, Told, at
 
@@ -40,7 +41,7 @@ def person(clock: Time) -> Person:
 async def begin(shelf: Shelf, clock: Time, person: Person, told: Told | None = None) -> Day:
     day = Day(
         shelf, clock, lambda: HERE,
-        idle=person.idle, paused=lambda: person.paused, changed=told or Told(), keep_days=92,
+        idle=person.idle, paused=lambda: person.paused, changed=told or Told(),
     )  # fmt: skip
     await day.load()
     return day
@@ -216,7 +217,7 @@ async def test_work_after_midnight_belongs_to_the_day_before(
     assert await shelf.keys("day:") == ["day:2026-12-22"]
 
 
-async def test_days_are_kept_for_as_long_as_somebody_says_and_a_week_is_at_hand(
+async def test_a_week_is_at_hand_and_the_other_days_stay_where_they_are(
     shelf: Shelf, clock: Time, person: Person
 ) -> None:
     def written(days: Iterable[int]) -> None:
@@ -230,7 +231,7 @@ async def test_days_are_kept_for_as_long_as_somebody_says_and_a_week_is_at_hand(
     written([0, 7, 8, 91, 92, 93, 200])
     day = await begin(shelf, clock, person)
     assert [TODAY - then for then in day.pages()] == [timedelta(days=7), timedelta(0)]
-    assert sorted((TODAY - then).days for then in await day.all()) == [0, 7, 8, 91, 92]
+    assert sorted((TODAY - then).days for then in await day.all()) == [0, 7, 8, 91, 92, 93, 200]
 
 
 async def test_a_page_that_is_damaged_costs_no_other(
@@ -269,6 +270,7 @@ async def test_days_from_before_the_line_are_drawn_too(
         ]
     )  # fmt: skip
     drawn = {
+        date(2026, 6, 2): [(at(8, day=2, month=6), at(9, day=2, month=6))],
         date(2026, 12, 1): [(at(8, day=1), at(9, day=1))],
         date(2026, 12, 18): [(at(17, day=18), at(4, day=19))],
         date(2026, 12, 21): [(at(9, day=21), at(13, day=21))],
@@ -280,6 +282,59 @@ async def test_days_from_before_the_line_are_drawn_too(
     again = await begin(shelf, clock, person)
     assert {name: page.stays for name, page in (await again.all()).items()} == drawn
     assert date(2026, 12, 21) in again.pages(), "it is one of the days at hand"
+
+
+async def test_what_was_over_before_a_moment_can_be_erased_alone(
+    shelf: Shelf, clock: Time, person: Person
+) -> None:
+    """A stay that went on beyond it was not over."""
+
+    await shelf.set_json("day:2026-11-03", {"stays": [[at(9, 0, 3, 11), at(10, 0, 3, 11)]], "marks": []})
+    day = await begin(shelf, clock, person)
+    day.look()
+    for minutes in (10, 20, 10):
+        await works(day, clock, person, minutes)
+        day.spoke()
+        clock.passes(20)
+    later = [(at(14, 30) + 10_000, at(14, 50)), (at(15, 10) + 10_000, at(15, 20))]
+    await day.forget_before(at(14, 40))
+    assert stays(day) == later and [page.marks for page in day.pages().values()] == [[at(14, 50), at(15, 20)]]
+    assert [*shelf.written] == ["day:2026-12-22"] and stays(await begin(shelf, clock, person)) == later
+    shelf.broken = True
+    with pytest.raises(StorageError):
+        await day.forget_before(at(16))
+    shelf.broken = False
+    await day.forget_before(at(16))
+    assert (day.stay, stays(day), shelf.written) == (None, [], {})
+    # The next stay is all there is of this day.
+    await works(day, clock, person, 5)
+    assert stays(await begin(shelf, clock, person)) != []
+    await day.forget_before(at(18))
+    assert (stays(day), shelf.written) == ([], {})
+
+
+async def test_whoever_comes_back_while_it_is_erased_was_not_gone(
+    shelf: Shelf, clock: Time, person: Person, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    day = await begin(shelf, clock, person)
+    day.look()
+    await works(day, clock, person, 10)
+    clock.passes(2)
+    delete = shelf.delete
+
+    async def takes_a_moment(name: str) -> None:
+        person.touches()
+        day.look()
+        day.spoke()
+        await delete(name)
+
+    monkeypatch.setattr(shelf, "delete", takes_a_moment)
+    await day.forget_before(at(14, 11))
+    assert day.stay == (at(14), at(14, 12))
+    await day.keep(now=True)
+    again = await begin(shelf, clock, person)
+    assert stays(again) == [(at(14), at(14, 12))]
+    assert [page.marks for page in again.pages().values()] == [[at(14, 12)]]
 
 
 async def test_what_was_erased_does_not_come_back(

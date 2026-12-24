@@ -118,11 +118,8 @@ def pytest_unconfigure(config: pytest.Config) -> None:
 
 @pytest.fixture(autouse=True)
 def _what_is_kept_ends_with_its_test() -> Iterator[None]:
-    """Settings, a pause, a goal and what was spent outlive the daemon that wrote them down.
-
-    They must not outlive the test. Neither must the configuration, because the settings
-    of a person are written into it.
-    """
+    """What is on the disk outlives the daemon that wrote it down. It must not outlive the test.
+    Neither must a configuration that was read from what a test had set."""
 
     yield
     if _SANDBOX_HOME is None:
@@ -132,5 +129,5 @@ def _what_is_kept_ends_with_its_test() -> Iterator[None]:
 
     reset_config()
     shutil.rmtree(_SANDBOX_HOME / "storage", ignore_errors=True)
-    for name in ("goals", "quiet_mode_history", "cost_ledger", "store"):
+    for name in ("goals", "quiet_mode_history", "cost_ledger", "store"):  # Of older versions.
         (get_config_dir() / f"{name}.json").unlink(missing_ok=True)

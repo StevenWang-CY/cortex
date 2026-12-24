@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -17,7 +18,36 @@ from cortex.tests.support.shelf import Shelf
 from cortex.tests.unit.keeping.conftest import HERE, Time, Told, at
 
 
-async def begin(shelf: Shelf, clock: Time, told: Told | None = None, **more: Path) -> Quiet:
+class Others:
+    """The other Macs of this person, as far as a pause goes."""
+
+    def __init__(self) -> None:
+        self.belongs = self.is_open = False
+        self.holds: Pause | None = None
+        self.told: list[Pause | None] = []
+        self.can_be_told = asyncio.Event()
+        self.can_be_told.set()
+
+    def are_linked(self) -> None:
+        self.belongs = self.is_open = True
+
+    def held(self) -> Pause | None:
+        return self.holds
+
+    async def pause(self, pause: Pause) -> bool:
+        return await self._hear(pause)
+
+    async def resume(self) -> bool:
+        return await self._hear(None)
+
+    async def _hear(self, pause: Pause | None) -> bool:
+        await self.can_be_told.wait()
+        self.told.append(pause)
+        self.holds = pause
+        return True
+
+
+async def begin(shelf: Shelf, clock: Time, told: Told | None = None, **more: Any) -> Quiet:
     quiet = Quiet(shelf, clock, lambda: HERE, told or Told(), **more)
     await quiet.load()
     return quiet
@@ -279,6 +309,53 @@ async def test_a_pause_in_quiet_hours_says_when_measuring_begins_again(
     quiet.set_week(TUESDAY)
     await quiet.hold("pause", 15)
     assert quiet.now == Pause("pause", at(14), at(14, 15))
+
+
+# -- with other Macs ---------------------------------------------------------
+
+
+async def test_what_was_over_before_this_mac_was_linked_is_nobodys_business(
+    shelf: Shelf, clock: Time
+) -> None:
+    others = Others()
+    quiet = await begin(shelf, clock, all_macs=others)
+    await quiet.hold("pause", 60)
+    await quiet.resume()
+    others.are_linked()
+    others.holds = Pause("pause", at(14), at(15), "Mac Studio")
+    await quiet.look()
+    assert others.told == [] and quiet.now == others.holds
+
+
+async def test_a_press_while_another_is_being_told_is_told_as_well(shelf: Shelf, clock: Time) -> None:
+    others = Others()
+    others.are_linked()
+    quiet = await begin(shelf, clock, all_macs=others)
+    others.can_be_told.clear()
+    first = asyncio.create_task(quiet.hold("pause", 60))
+    await asyncio.sleep(0)
+    second = asyncio.create_task(quiet.hold("quiet", 30))
+    await asyncio.sleep(0)
+    assert quiet.on and not quiet.paused, "here the last one holds at once"
+    others.can_be_told.set()
+    await asyncio.gather(first, second)
+    assert others.told[-1] == Pause("quiet", at(14), at(14, 30)) == quiet.now
+
+
+async def test_what_was_pressed_before_they_could_be_told_goes_before_what_they_say(
+    shelf: Shelf, clock: Time, told: Told
+) -> None:
+    others = Others()
+    others.belongs = True
+    quiet = await begin(shelf, clock, told, all_macs=others)
+    await quiet.hold("pause", 60)
+    others.is_open, others.holds = True, Pause("quiet", at(13), at(18), "Mac Studio")
+    assert quiet.paused, "they have not heard of it yet"
+    await quiet.look()
+    assert others.told == [Pause("pause", at(14), at(15))] and quiet.paused
+    others.holds = None  # Somebody has pressed Resume there.
+    await quiet.look()
+    assert quiet.now is None and others.told[1:] == []
 
 
 def test_nobody_wakes_up_for_what_does_not_change_by_itself(shelf: Shelf) -> None:

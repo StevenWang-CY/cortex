@@ -4,14 +4,21 @@ from __future__ import annotations
 
 import random
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 
 from cortex.application.clock import FakeClock
 from cortex.libs.ports.mac import Mac
+from cortex.libs.utils.hardware import Computer
 
 SECOND = 1_000_000_000
 CODE, CHROME, EDGE = "com.microsoft.VSCode", "com.google.Chrome", "com.microsoft.edgemac"
 KEYNOTE, TERMINAL = "com.apple.iWork.Keynote", "com.apple.Terminal"
+
+
+def the_computer() -> Computer:
+    """What macOS says that it is. To ask the real one takes a program and a fifth of a second."""
+
+    return Computer("Mac Studio", "Apple M2 Max")
 
 
 class PlayedMac(Mac):
@@ -23,6 +30,7 @@ class PlayedMac(Mac):
         self.locked = False
         self.on_a_call = False
         self.mirrored = False
+        self.plays = False
         self.covered = False
         self.tells = True
         """Whether it can say when it was touched."""
@@ -53,9 +61,14 @@ class PlayedMac(Mac):
     def is_written_on(self, words_a_minute: float, seed: int = 1) -> None:
         """From now on somebody writes at this pace, and nobody has to wake up for it."""
 
+        self.is_used_at(keys(words_a_minute, seed))
+
+    def is_used_at(self, seconds: Iterable[float]) -> None:
+        """The same, with a key at each of these seconds from now on."""
+
         begun = self.clock.monotonic_ns()
-        self._to_come = (begun + round(at * SECOND) for at in keys(words_a_minute, seed))
-        self._next = next(self._to_come)
+        self._to_come = (begun + round(at * SECOND) for at in seconds)
+        self._next = next(self._to_come, None)
 
     def wait(self, seconds: float) -> None:
         self.clock.advance(wall_ms=round(seconds * 1000), monotonic_ns=round(seconds * SECOND))
@@ -82,6 +95,10 @@ class PlayedMac(Mac):
         self.asked["microphone_in_use"] += 1
         return self.on_a_call
 
+    def something_plays(self) -> bool:
+        self.asked["something_plays"] += 1
+        return self.plays
+
     def others_see_it(self) -> bool:
         self.asked["others_see_it"] += 1
         return self.mirrored
@@ -92,7 +109,7 @@ class PlayedMac(Mac):
 
     def _last_key(self) -> int:
         while self._next is not None and self._next <= self.clock.monotonic_ns():
-            self._hands, self._next = self._next, next(self._to_come)
+            self._hands, self._next = self._next, next(self._to_come, None)
         return self._hands
 
     def _since(self, then: int) -> float | None:
@@ -115,4 +132,6 @@ def keys(words_a_minute: float, seed: int = 1) -> Iterator[float]:
         yield at
 
 
-__all__ = ["CHROME", "CODE", "EDGE", "KEYNOTE", "TERMINAL", "PlayedMac", "keys"]
+__all__ = [
+    "CHROME", "CODE", "EDGE", "KEYNOTE", "TERMINAL", "PlayedMac", "keys", "the_computer",
+]  # fmt: skip

@@ -79,13 +79,11 @@ class Forgetting:
         kept = await self._record.read()
         self._erased = kept.get("erased")
         self._programs = {name: _Known(**known) for name, known in kept.get("programs", {}).items()}
-        self._tidy()
 
     async def came(self, client: Client) -> None:
         """It has said who it is, for the first time or again. If something is still to be
         forgotten there, it is asked, and not twice while it stays."""
 
-        self._tidy()
         news = self._meet(client)
         if (
             self._erased is not None
@@ -96,12 +94,12 @@ class Forgetting:
         if news:
             await self._record.write()
 
-    async def everything(self) -> tuple[str, ...]:
-        """Everything has just been erased here. Have the programs do the same, and say in
-        sentences which of them have not done it yet."""
+    async def everything(self, *, before: int | None = None) -> tuple[str, ...]:
+        """Everything has just been erased here, or everything from ``before`` a moment. Have the
+        programs do the same, and say in sentences which of them have not done it yet. They keep
+        too little to tell what of it is older, so all of it goes there."""
 
-        self._tidy()
-        self._erased = self._clock.unix_ms()
+        self._erased = self._clock.unix_ms() if before is None else before
         there = self._clients.connected(*BROWSERS, *EDITORS)
         for client in there:
             self._meet(client)
@@ -141,13 +139,15 @@ class Forgetting:
         self._programs[client.id] = _Known(client.kind, client.program, now, done)
         return True
 
-    def _tidy(self) -> None:
+    async def tidy(self) -> None:
         """Let go of whatever is too long ago to matter."""
 
-        since = self._clock.unix_ms() - KEEPS_MS
+        since, before = self._clock.unix_ms() - KEEPS_MS, self._to_json()
         if self._erased is not None and self._erased < since:
             self._erased = None
         self._programs = {name: known for name, known in self._programs.items() if known.seen >= since}
+        if self._to_json() != before:
+            await self._record.write()
 
     def _to_json(self) -> dict[str, Any]:
         return {

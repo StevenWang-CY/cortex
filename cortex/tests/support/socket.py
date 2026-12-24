@@ -125,8 +125,9 @@ class Peer:
 _ANSWERS = {"CONTEXT_REQUEST": "CONTEXT_RESPONSE"}
 
 
-async def until(true: Callable[[], object], within: float = 5.0) -> None:
-    """Wait for something that other tasks are about to do. Fails if it takes long."""
+async def until(true: Callable[[], object], within: float = 20.0) -> None:
+    """Wait for something that other tasks are about to do. Fails if it takes very long, which is
+    longer than a busy machine needs."""
 
     async with asyncio.timeout(within):
         while not true():

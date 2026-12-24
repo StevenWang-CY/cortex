@@ -139,19 +139,21 @@ def _is_full(error: Exception) -> bool:
 async def storage_delete(body: StorageDeleteRequest, reach: Asked) -> StorageDeleteResponse:
     """Erase what was asked for, and say what may be left outside.
 
-    Whoever wants everything gone means the browser and the editor too. They are asked last,
-    because what they keep is needed as long as something can still be taken back.
+    Whoever wants everything gone means the browser and the editor too, and perhaps the other
+    Macs. They are asked last, because what they keep is needed as long as something can still
+    be taken back.
     """
 
     try:
-        erased = await reach.maintenance.erase(body.scopes)
+        if "all" in body.scopes:
+            erased = await reach.erase_everything(body.everywhere)
+        else:
+            erased = await reach.maintenance.erase(body.scopes)
     except ActiveInterventionDataError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
-    may_stay = [*erased.may_stay, *_not_quite_gone(erased)]
-    if "all" in body.scopes:
-        may_stay += await reach.forget_everything()
+    may_stay = (*erased.may_stay, *_not_quite_gone(erased))
     return StorageDeleteResponse.from_clock(
-        reach.clock, deleted_counts=erased.counts, vacuumed=erased.vacuumed, may_stay=tuple(may_stay)
+        reach.clock, deleted_counts=erased.counts, vacuumed=erased.vacuumed, may_stay=may_stay
     )
 
 

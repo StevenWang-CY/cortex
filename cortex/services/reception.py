@@ -21,7 +21,7 @@ from cortex.libs.auth import verify_token
 from cortex.libs.llm.wire import KeyAnswer
 from cortex.libs.ports.clients import BROWSERS, EDITORS, Client, Kind, called
 from cortex.libs.ports.spending import MICROS, Spending
-from cortex.libs.schemas.context import InFront
+from cortex.libs.schemas.context import InFront, StepOver
 from cortex.libs.schemas.realtime import (
     BreathingDone,
     BreathingScreen,
@@ -29,6 +29,8 @@ from cortex.libs.schemas.realtime import (
     Connected,
     CostResponse,
     DaysRequest,
+    MacNews,
+    PageWatch,
     Program,
     SessionsReply,
     SessionsRequest,
@@ -37,14 +39,24 @@ from cortex.libs.schemas.realtime import (
     TestProviderResult,
 )
 from cortex.libs.schemas.settings import SettingsAct, SettingsReport
-from cortex.libs.schemas.views import DaysView, DayView, PauseAct, PickUpAct, SuggestionAct
+from cortex.libs.schemas.views import (
+    DaysView,
+    DayView,
+    MacsView,
+    PauseAct,
+    PickUpAct,
+    SuggestionAct,
+)
 from cortex.libs.schemas.ws_message import GoalSet, SettingsSync
 from cortex.libs.schemas.ws_message_types import MessageType
+from cortex.link.service import LinkService
 from cortex.services.api_gateway.letters import Anything, Letter, Table
 from cortex.services.api_gateway.websocket_server import WebSocketServer
 from cortex.services.consent.ladder import ConsentLadder
 from cortex.services.context_engine import Attempts, Programs
 from cortex.services.diagnostics import Diagnostics
+from cortex.services.following import AboutFocus, Following, Onward
+from cortex.services.handoff import Handoff
 from cortex.services.keeping.forgetting import Forgetting
 from cortex.services.keeping.goals import Goals
 from cortex.services.keeping.quiet import Quiet
@@ -53,6 +65,7 @@ from cortex.services.keeping.sessions import Sessions
 from cortex.services.keeping.settings import Settings
 from cortex.services.keeping.today import Today
 from cortex.services.looking import Looking
+from cortex.services.macs import Macs
 from cortex.services.suggesting.card import Card
 from cortex.services.suggesting.messenger import Messenger
 
@@ -60,7 +73,7 @@ logger = logging.getLogger(__name__)
 
 _OVER = 30.0
 """Seconds after its time in which the breathing screen is surely closed."""
-_NOT_KEPT = "What you choose now holds until Cortex is started again: it cannot be written down"
+_NOT_KEPT = "What you choose now holds only until Cortex is started again: it cannot be written down"
 
 
 class ShutdownRequest(BaseModel):
@@ -78,14 +91,20 @@ class Owners:
     spending: Spending
     today: Today
     rows: Rows
+    onward: Onward
     sessions: Sessions
     attempts: Attempts
     programs: Programs
+    following: Following
+    about_focus: AboutFocus
     forgetting: Forgetting
     card: Card
     messenger: Messenger
     looking: Looking
     diagnostics: Diagnostics
+    link: LinkService
+    macs: Macs
+    handoff: Handoff
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,6 +156,7 @@ class Reception:
             MessageType.ACTIVITY_SYNC: Letter(Anything, self._pages, BROWSERS),
             MessageType.LEETCODE_CONTEXT_UPDATE: Letter(Anything, self._attempt, BROWSERS),
             MessageType.IN_FRONT: Letter(InFront, self._in_front, BROWSERS + EDITORS),
+            MessageType.STEP: Letter(StepOver, self._step, EDITORS),
             MessageType.SETTINGS_SYNC: Letter(SettingsAct, self._settings, desktop),
             MessageType.REQUEST_DAYS: Letter(
                 DaysRequest, self._days, desktop, MessageType.DAYS_VIEW
@@ -152,6 +172,13 @@ class Reception:
             ),
             MessageType.CAMERA_ACT: Letter(CameraAct, self._camera, desktop),
             MessageType.STATE_WATCH: Letter(StateWatch, self._watch, desktop),
+            MessageType.MAC_NEWS: Letter(
+                MacNews, self._mac_news, desktop, MessageType.MAC_NEWS
+            ),
+            MessageType.PAGE_WATCH: Letter(
+                PageWatch, self._page, (*desktop, *BROWSERS, *EDITORS)
+            ),
+            **self._has.about_focus.table(),
         }
 
     # -- coming and going --------------------------------------------------
@@ -171,6 +198,7 @@ class Reception:
         await self._has.card.greet(client)
         if client.kind == "desktop":
             self._tell_company_to(client)
+            self._tell_macs(client, self._has.macs.greet())
         self._changed_company()
         if client.kind != "desktop":
             await self._has.forgetting.came(client)
@@ -181,6 +209,8 @@ class Reception:
         self._has.programs.gone(client)
         self._has.looking.gone(client)
         self._has.diagnostics.gone(client)
+        self._has.about_focus.gone(client)
+        self._has.today.gone(client)
         self._changed_company()
 
     def _changed_company(self) -> None:
@@ -194,6 +224,7 @@ class Reception:
         }
         if before == self._there:
             return
+        self._has.handoff.look_soon()
         for client in before.keys() - self._there.keys():
             self._has.diagnostics.note(f"{called(client.kind, client.program)} has left.")
         for client in self._there.keys() - before.keys():
@@ -212,6 +243,14 @@ class Reception:
     def _tell_day_to(self, client: Client) -> None:
         client.say(MessageType.DAY_VIEW.value, self._has.today.view().model_dump(mode="json"))
 
+    def tell_macs(self, macs: MacsView) -> None:
+        for window in self._server.connected("desktop"):
+            self._tell_macs(window, macs)
+
+    @staticmethod
+    def _tell_macs(window: Client, macs: MacsView) -> None:
+        window.say(MessageType.MACS_VIEW.value, macs.model_dump(mode="json"))
+
     # -- presses -----------------------------------------------------------
 
     async def _suggestion(self, client: Client, act: SuggestionAct) -> None:
@@ -221,17 +260,21 @@ class Reception:
         await self._has.quiet.press(act)
 
     async def _pick_up(self, client: Client, act: PickUpAct) -> None:
-        # What is for tomorrow is not opened now. No document offers that so far.
-        pages = () if act.tomorrow else self._has.rows.named(act.ids, self._clock.unix_ms())
-        if pages:
-            await self._has.card.pick_up(pages, act.request_id, client)
+        if act.tomorrow:
+            # Nothing is opened now. The button that was pressed waits for a day that says so.
+            await self._has.onward.tomorrow(act.ids)
+            self._has.today.changed()
+            self._tell_day_to(client)
+        elif steps := await self._has.handoff.take(act.ids):
+            await self._has.card.pick_up(steps, act.request_id, client)
+            self._has.today.changed()
         else:
             # It is another row by now, and nobody has agreed to that one. The button that
             # was pressed still waits for something.
             self._tell_day_to(client)
 
     async def _goal(self, client: Client, goal: GoalSet) -> None:
-        self._has.goals.set(goal.title)
+        await self._has.goals.set(goal.title)
 
     async def _quit(self, client: Client, request: ShutdownRequest) -> None:
         if verify_token(request.auth_token):
@@ -249,12 +292,18 @@ class Reception:
             self._has.today.changed()
 
     async def _attempt(self, client: Client, said: Anything) -> None:
-        if not self._has.quiet.paused:
-            self._has.attempts.hear(said.said)
+        if not self._has.quiet.paused and self._has.attempts.hear(said.said):
+            self._has.following.step()
 
     async def _in_front(self, client: Client, front: InFront) -> None:
+        self._has.today.look_now()
         if not self._has.quiet.paused and client.open:
             self._has.programs.hear(client, front)
+            self._has.following.front()
+
+    async def _step(self, client: Client, step: StepOver) -> None:
+        if not self._has.quiet.paused:
+            self._has.following.step(failed=step.what == "failed")
 
     # -- settings ----------------------------------------------------------
 
@@ -262,15 +311,6 @@ class Reception:
         if act.older is not None:
             await self._has.settings.take_over(act.older)
         refused = await self._has.settings.change(act.change) if act.change else {}
-        for kind, on in act.kinds.items():
-            try:
-                await self._has.consent.switch(kind, on=on)
-            except Exception:
-                logger.exception("%s could not be switched", kind)
-                refused[kind] = "It could not be written down"
-        if act.kinds:
-            # What may not be done any more is not offered either, from this moment on.
-            self._has.card.nudge()
         await self.tell_settings(refused)
         if act.new_key:
             if self._about_a_key is not None:
@@ -310,7 +350,6 @@ class Reception:
         return SettingsReport(
             **concerns_all.model_dump(),
             settings=now,
-            kinds=await consent.kinds(),
             nothing_chosen=self._has.settings.nothing_chosen,
             refused=dict(refused or {}),
             troubles=troubles,
@@ -326,13 +365,15 @@ class Reception:
             # What somebody worked on is not for others. The window asks again when they are gone.
             return SessionsReply(day=request.day, withheld=True)
         try:
-            found = await self._has.sessions.of(date.fromisoformat(request.day))
+            day = date.fromisoformat(request.day)
+            found = await self._has.sessions.of(day)
         except Exception as error:
             logger.exception("The sessions of a day could not be read")
             return SessionsReply(day=request.day, error=type(error).__name__)
         return SessionsReply(
-            day=request.day, sessions=list(found.reports), unreadable=found.unreadable
-        )
+            day=request.day, sessions=list(found.reports), unreadable=found.unreadable,
+            elsewhere=self._has.macs.goals_of(day),
+        )  # fmt: skip
 
     async def _cost(self, client: Client, said: Anything) -> CostResponse:
         spent = self._has.spending.spent()
@@ -363,8 +404,27 @@ class Reception:
     async def _camera(self, client: Client, act: CameraAct) -> None:
         await self._has.looking.press(client, act)
 
+    async def _page(self, client: Client, watch: PageWatch) -> None:
+        if watch.page in ("today", "days"):
+            self._has.today.watch(client, watch.page, on=watch.on)
+        elif client.kind == "desktop":
+            self._has.about_focus.watch(client, watch)
+
     async def _watch(self, client: Client, watch: StateWatch) -> None:
         self._has.diagnostics.watch(client, on=watch.on)
+
+    async def _mac_news(self, client: Client, news: MacNews) -> MacNews:
+        """The answer goes out once what had to be done for it is done."""
+
+        match news.what:
+            case "falls asleep":
+                await self._has.handoff.tell_before_sleep()
+                await self._has.link.falls_asleep()
+            case "is awake":
+                self._has.link.is_awake()
+            case "clock was set":
+                self._has.link.look_now()
+        return news
 
     # -- what is asked of the clients --------------------------------------
 

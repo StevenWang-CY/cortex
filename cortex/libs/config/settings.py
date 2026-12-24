@@ -104,11 +104,22 @@ class LLMPrivacyConfig(BaseModel):
     Agreeing holds for ``consent_revision``, and counts as long as that is ``TERMS``.
     """
 
-    planner_mode: Literal["no_llm", "external_redacted"] = "no_llm"
-    external_context_enabled: bool = False
-    consent_revision: str = Field(default="", max_length=64)
+    planner_mode: Literal["no_llm", "external_redacted"] = Field(
+        "no_llm",
+        description="With `external_redacted` Claude is asked for better words, if the next one is on"
+        " as well",
+    )
+    external_context_enabled: bool = Field(
+        False,
+        description="Something may leave this Mac for that. In the window one switch sets both",
+    )
+    consent_revision: str = Field(
+        "",
+        max_length=64,
+        description=f"Which list of what may go somebody has agreed to. Today that is `{TERMS}`",
+    )
     preview_ttl_seconds: int = Field(
-        600, ge=15, le=600, description="So long a request that was shown can be sent"
+        600, ge=15, le=600, description="So many seconds a request that was shown can be sent"
     )
     provider_retention_mode: Literal[
         "unverified",
@@ -163,7 +174,7 @@ class LLMConfig(BaseModel):
 
     provider: ProviderId = Field(
         "direct",
-        description="Through whom Claude is asked: Anthropic itself (direct), Amazon Bedrock or"
+        description="Through whom Claude is asked: Anthropic itself (`direct`), Amazon Bedrock or"
         " Google Vertex AI",
     )
     bedrock: BedrockConfig = Field(default_factory=BedrockConfig)
@@ -187,9 +198,9 @@ class LLMConfig(BaseModel):
 
     model_default: LogicalModelId = Field(
         "claude-sonnet-5-6",
-        description="The model that writes suggestions. claude-opus-5-6 can be asked only where"
+        description="The model that writes suggestions. `claude-opus-5-6` can be asked only where"
         " whatever is sent may be kept for 30 days: Anthropic refuses it to an organization that"
-        " has agreed otherwise, and Amazon until the account allows aws_review",
+        " has agreed otherwise, and Amazon until the account allows `aws_review`",
     )
 
     @field_validator("provider", mode="before")
@@ -215,8 +226,8 @@ class LLMConfig(BaseModel):
     daily_cost_budget_usd: float | None = Field(
         1.5,
         gt=0,
-        description="In any 24 hours. At this limit the rules write for themselves. "
-        "Null, or 0, is no limit",
+        description="What Claude may cost in any 24 hours. At this limit the rules write for"
+        " themselves. 0 is no limit",
     )
 
     @field_validator("daily_cost_budget_usd", mode="before")
@@ -231,15 +242,12 @@ class InterventionConfig(BaseModel):
     execution_mode: Literal["suggest_only", "authorized"] = Field(
         "authorized",
         description=(
-            "suggest_only only shows what could be done; authorized does exactly what "
-            "somebody has pressed"
+            "With `authorized` a press does exactly what stands on the button. With `suggest_only`"
+            " it does nothing"
         ),
     )
     undo_minutes: int = Field(
-        5, ge=1, le=60, description="So long somebody can take back what they agreed to"
-    )
-    cooldown_seconds: int = Field(
-        600, ge=0, description="So long nothing more is suggested after something was said"
+        5, ge=1, le=60, description="So many minutes somebody can take back what they agreed to"
     )
     max_interventions_per_hour: int | None = Field(
         2, ge=1, description="So many suggestions at most in any hour. More than six count as six"
@@ -257,23 +265,31 @@ class InterventionConfig(BaseModel):
     def _nothing_is_no_limit(cls, value: object) -> object:
         return _no_limit(value)
 
-    enable_focus_break_reminders: bool = Field(
-        False, description="Offer a break after so many minutes of work"
+    offer_breaks: Literal["now and then", "every", "never"] = Field(
+        "now and then",
+        description="`now and then` is once a day, after long work and at a good moment. `every` is"
+        " after as many minutes of work as the next one says",
     )
-    focus_break_interval_minutes: int = Field(
-        50, ge=15, le=180, description="After how many minutes of work"
+    break_after_minutes: int = Field(
+        50, ge=15, le=180, description="After how many minutes of work, if it is `every`"
     )
 
 
 class APIConfig(BaseModel):
     """Where the programs of this Mac reach the daemon."""
 
-    host: str = Field("127.0.0.1", description="Nobody outside this Mac is to reach it")
-    port: int = Field(HTTP_API_PORT, description="Of the HTTP server")
-    ws_port: int = Field(WEBSOCKET_PORT, description="Of the WebSocket server")
+    host: str = Field(
+        "127.0.0.1", description="Where both listen. Nobody outside this Mac is to reach them"
+    )
+    port: int = Field(HTTP_API_PORT, description="For HTTP")
+    ws_port: int = Field(
+        WEBSOCKET_PORT,
+        description="For the WebSocket. The extension of the browser knows these two numbers and no"
+        " others. That of the editor has a setting for another",
+    )
     expose_api_docs: bool = Field(
         False,
-        description="Serve /docs, /redoc and /openapi.json. They ask for no key, so any program"
+        description="Serve `/docs`, `/redoc` and `/openapi.json`. They ask for no key, so any program"
         " of this Mac can then read what can be asked of Cortex",
     )
 
@@ -282,7 +298,7 @@ class PolicyOutcomeConfig(BaseModel):
     """When a study looks at what came of a decision."""
 
     reward_window_seconds: int = Field(
-        300, ge=30, le=86_400, description="So long after the decision"
+        300, ge=30, le=86_400, description="So many seconds after a decision is looked at what came of it"
     )
 
 
@@ -293,37 +309,59 @@ class ResearchPolicyConfig(BaseModel):
     again. The arms are silence and a suggestion, each as likely as the other.
     """
 
-    enabled: bool = False
-    study_id: str = Field("", pattern=r"^$|^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
-    study_epoch: str = Field("", pattern=r"^$|^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
-    consent_version: str = Field("", pattern=r"^$|^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-    seed_hex: str = ""
-    bootstrap_samples: int = Field(1_000, ge=200, le=100_000)
-    analysis_seed: int = Field(0, ge=0, le=2**63 - 1)
+    enabled: bool = Field(False, description="The study runs. It needs the next four as well")
+    study_id: str = Field(
+        "", pattern=r"^$|^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$", description="What it is called"
+    )
+    study_epoch: str = Field(
+        "",
+        pattern=r"^$|^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$",
+        description="Which run of it this is. Whatever is set here holds for all of that run",
+    )
+    consent_version: str = Field(
+        "",
+        pattern=r"^$|^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+        description="Which text those who take part have agreed to",
+    )
+    seed_hex: str = Field(
+        "",
+        description="64 small hexadecimal digits. Whoever has them can draw every decision again",
+    )
+    bootstrap_samples: int = Field(
+        1_000, ge=200, le=100_000, description="How often the report draws to find an interval"
+    )
+    analysis_seed: int = Field(
+        0, ge=0, le=2**63 - 1, description="With the same number the report comes out the same"
+    )
     eligibility_rule: str = Field(
         "Eligible when a rule has noticed something that has a step and was not shown "
         "within the last four hours.",
         min_length=1,
         max_length=500,
+        description="When there is something to decide. It is written beside every decision",
     )
     availability_rule: str = Field(
-        "Available when suggestions are switched on, somebody is present, nothing else is "
-        "offered, and nothing speaks against it: no pause, quiet hours, steady work, "
-        "hands at work, call or slides, and neither limit is reached.",
+        "Available when suggestions are switched on, somebody is present, the reason is neither "
+        "switched off nor silent, nothing else is offered, the moment is a good one, and nothing "
+        "speaks against it: no pause, quiet hours, hands at work, call or slides, ten minutes "
+        "since the last one, and the limit of the hour is not reached.",
         min_length=1,
         max_length=500,
+        description="When it can be decided",
     )
     missing_outcome_rule: str = Field(
         "Retain the decision point, mark the proximal outcome censored, and exclude it "
         "from the complete-case primary analysis.",
         min_length=1,
         max_length=500,
+        description="What becomes of a decision if nobody knows what came of it",
     )
     contamination_rule: str = Field(
         "Retain the decision point, record every overlapping delivery, and exclude a "
         "contaminated proximal window from the primary analysis.",
         min_length=1,
         max_length=500,
+        description="What becomes of one if another falls into its time",
     )
 
     @model_validator(mode="after")
@@ -378,7 +416,7 @@ class EvalConfig(BaseModel):
     """Whether Cortex speaks whenever it has noticed something, or draws first."""
 
     policy: Literal["deterministic", "research_randomized"] = Field(
-        "deterministic", description="research_randomized is the study"
+        "deterministic", description="`research_randomized` is the study"
     )
     outcome: PolicyOutcomeConfig = Field(default_factory=PolicyOutcomeConfig)
     research: ResearchPolicyConfig = Field(default_factory=ResearchPolicyConfig)
@@ -402,28 +440,41 @@ class StorageConfig(BaseModel):
 
     path: str = Field(
         default_factory=_data_folder,
-        description="The folder of all of it. The app keeps it with the person, in"
-        " Application Support",
+        description="The folder of all of it. The app has it in"
+        " `~/Library/Application Support/Cortex/Data`",
     )
     sqlite_filename: str = Field(
         "cortex.sqlite3",
         pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*\.sqlite3$",
-        description="The name alone. The database is always in the folder of storage.path",
+        description="What the database is called. It is always in that folder",
     )
     sqlite_busy_timeout_ms: int = Field(
-        5_000, ge=1, le=60_000, description="So long somebody waits who finds the database locked"
+        5_000,
+        ge=1,
+        le=60_000,
+        description="So many milliseconds somebody waits who finds the database locked",
     )
     backup_retention_count: int = Field(
         3, ge=1, le=20, description="Copies of the database, one from before each change of its form"
     )
     session_retention_days: int = Field(
-        180, ge=1, le=3_650, description="At least one: with none, a slip of the pen erases all"
+        180, ge=1, le=3_650, description="For how many days your days and sessions are kept"
     )
     error_retention_days: int = Field(
-        90, ge=1, le=3_650, description="Of suggestions, logs and reports"
+        90, ge=1, le=3_650, description="The same for suggestions, and for what a study writes"
     )
     max_total_size_mb: int = Field(
-        500, description="Of all sessions together. If a new one does not fit, the oldest go"
+        500, description="So much all sessions may take. If a new one does not fit, the oldest go"
+    )
+
+
+class LinkConfig(BaseModel):
+    """Several Macs of one person."""
+
+    enabled: bool = Field(
+        True,
+        description="Whether this Mac may be linked to others at all. If not, it opens no"
+        " connection for it, and goes by its own limits",
     )
 
 
@@ -454,6 +505,7 @@ class CortexConfig(BaseSettings):
     intervention: InterventionConfig = Field(default_factory=InterventionConfig)
     api: APIConfig = Field(default_factory=APIConfig)
     storage: StorageConfig = Field(default_factory=StorageConfig)
+    link: LinkConfig = Field(default_factory=LinkConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
     eval: EvalConfig = Field(default_factory=EvalConfig)
 

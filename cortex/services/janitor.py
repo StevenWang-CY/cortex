@@ -1,17 +1,17 @@
 """Erases once a day what has been kept for as long as it may be, and every hour the copies of
-everything that nobody has fetched."""
+everything that nobody has fetched. As long as nobody can say which day it is, nothing goes."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import NoReturn, Protocol
 
 from cortex.application.clock import Clock
 from cortex.application.pace import look_again
-from cortex.application.urgency import aside
 from cortex.libs.config.settings import StorageConfig
 
 logger = logging.getLogger(__name__)
@@ -28,7 +28,7 @@ LEFT_OVER = 7
 
 class Database(Protocol):
     async def enforce_retention(self) -> object:
-        """Erase the rows whose time is over."""
+        """Erase whatever else is kept for a time, once that is over."""
 
 
 class Copies(Protocol):
@@ -72,6 +72,8 @@ def sweep(root: Path, days: Mapping[str, int], now: float) -> int:
 
 
 class Janitor:
+    """``is_believed`` says whether the clock on the wall can be."""
+
     def __init__(
         self,
         storage: StorageConfig,
@@ -79,6 +81,7 @@ class Janitor:
         database: Database,
         copies: Copies,
         clock: Clock,
+        is_believed: Callable[[], Awaitable[bool]],
         *,
         now: Callable[[], float] = time.time,
     ) -> None:
@@ -87,6 +90,7 @@ class Janitor:
         self._database = database
         self._copies = copies
         self._clock = clock
+        self._is_believed = is_believed
         self._now = now
         self._swept: int | None = None
 
@@ -95,6 +99,8 @@ class Janitor:
         while True:
             await look_again(every)
             every = LOOK
+            if not await self._is_believed():
+                continue
             self._copies.tidy(self._now())
             at = self._clock.continuous_ns() // 1_000_000_000
             if self._swept is None or at - self._swept >= DAY:
@@ -103,9 +109,7 @@ class Janitor:
 
     async def sweep(self) -> None:
         try:
-            gone = await aside(
-                lambda: sweep(self._root, self._days, self._now()), "cortex-janitor"
-            )
+            gone = await asyncio.to_thread(sweep, self._root, self._days, self._now())
             if gone:
                 logger.info("%d files are gone whose time was over", gone)
             await self._database.enforce_retention()

@@ -65,7 +65,7 @@ def test_a_morning_with_cortex(tmp_path: Path) -> None:
             ]  # fmt: skip
 
             # Settings, a goal and a day.
-            window.say("SETTINGS_SYNC", change={"suggestions_an_hour": 3, "cooldown_seconds": 60})
+            window.say("SETTINGS_SYNC", change={"suggestions_an_hour": 3, "reasons_off": ["adrift"]})
             chosen = await window.hears("SETTINGS_SYNC", 2)
             assert (chosen["settings"]["suggestions_an_hour"], chosen["refused"]) == (3, {})
             window.say("GOAL_SET", title="finish the parser")
@@ -76,9 +76,10 @@ def test_a_morning_with_cortex(tmp_path: Path) -> None:
             # Something is wrong in the file, and stays wrong.
             mac.front = CODE
             editor.finds("'str' object is not callable", 88, source="Pyright", code="reportCallIssue")
-            await time.passes(7 * MINUTE)
-            assert window.cards == []
-            await time.passes(2 * MINUTE)
+            await time.passes(8.5 * MINUTE)
+            assert window.cards == [], "they are in the middle of a line"
+            editor.says_step("saved")
+            await time.passes(7)
             [card] = window.cards
             assert card.title == "The same error for eight minutes."
             assert editor.asked > 0 and browser.asked == 0, "only the program in front is asked"

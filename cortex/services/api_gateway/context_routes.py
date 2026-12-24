@@ -43,13 +43,14 @@ async def status(reach: Asked) -> ContextPrivacyStatusResponse:
     client = await reach.claude.ready()
     if isinstance(client, PrivacyAwarePlanner):
         return client.privacy_status()
+    config = reach.claude.config
     return ContextPrivacyStatusResponse.from_clock(
         reach.clock,
-        planner_mode=reach.config.llm.privacy.planner_mode,
+        planner_mode=config.privacy.planner_mode,
         network_allowed_by_configuration=False,
         pending_previews=0,
-        provider=reach.config.llm.provider,
-        retention=provider_retention_disclosure(reach.config.llm),
+        provider=config.provider,
+        retention=provider_retention_disclosure(config),
     )
 
 

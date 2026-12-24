@@ -66,18 +66,25 @@ async def test_the_days_are_there_and_what_they_were_about(mac: Mac) -> None:
 
 
 async def test_whoever_comes_back_after_months_finds_their_days_too(tmp_path: Path) -> None:
-    """A day is there for as long as its sessions are."""
+    """A day is there for as long as its sessions are, and goes with them in the daily round."""
+
+    async def is_there(mac: Mac) -> tuple[int, int]:
+        read = mac.daemon.home.database.read
+        [rows] = await read(lambda c: c.execute("SELECT count(*) FROM session_aggregates").fetchone())
+        return len((await _days(mac)).days), rows
 
     mac = Mac(tmp_path)
     now = datetime.fromtimestamp(mac.clock.unix_ms() / 1000, UTC)
     for days in (100, 179, 181):
         _was_kept(tmp_path, f"{days:08}", now - timedelta(days=days), 2)
     await mac.begins()
-    assert len((await _days(mac)).days) == 2
+    assert await is_there(mac) == (3, 3)
+    await mac.daemon.home.maintenance.enforce_retention()
+    assert await is_there(mac) == (2, 2)
     await mac.ends()
     again = Mac(tmp_path, clock=mac.clock)
     await again.begins()
-    assert len((await _days(again)).days) == 2
+    assert await is_there(again) == (2, 2)
     await again.ends()
 
 

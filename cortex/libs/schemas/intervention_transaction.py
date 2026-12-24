@@ -759,34 +759,6 @@ class InterventionTransactionJournal(BaseModel):
         return self
 
 
-def manifest_suggestion_matches(
-    manifest: ActionManifest,
-    candidate: object,
-) -> bool:
-    """Whether what was on the screen is what the manifest would do.
-
-    A press means something only if label, target and reason were the ones in the
-    manifest. The id alone could belong to a stale or altered copy.
-    """
-
-    from cortex.libs.schemas.intervention import SuggestedAction
-
-    try:
-        displayed = SuggestedAction.model_validate(candidate)
-        action = next(
-            item
-            for item in manifest.body.actions
-            if item.action_id == displayed.action_id
-            and item.source == "suggested_action"
-        )
-        embedded = SuggestedAction.model_validate(
-            action.parameters.get("suggested_action")
-        )
-    except (StopIteration, TypeError, ValueError):
-        return False
-    return embedded == displayed
-
-
 __all__ = [
     "ActionAuthorization",
     "ActionManifest",
@@ -807,7 +779,6 @@ __all__ = [
     "InterventionTransactionJournal",
     "LifecycleTransition",
     "ManifestAction",
-    "manifest_suggestion_matches",
     "ReceiptPhase",
     "ReceiptStatus",
     "RestoreAction",

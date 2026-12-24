@@ -1,4 +1,4 @@
-"""A handful of pages to go on with, each of them once, and each under its own name."""
+"""A handful of pages to go on with, each of them once."""
 
 from __future__ import annotations
 
@@ -23,16 +23,17 @@ def visit(name: str, ago: int = 0, **changed: Any) -> dict[str, Any]:
 
 
 def titles(rows: Rows, now: int = at(14)) -> list[str]:
-    return [row.title for row in rows.shown(now)]
+    return [page.title for page in rows.latest(now)]
 
 
 def test_the_latest_pages_come_first() -> None:
     rows = Rows()
     assert rows.hear([visit("talk", 3), visit("paper", 1)])
-    [paper, talk] = rows.shown(at(14))
-    assert (paper.title, paper.detail, paper.href, paper.note) == (
-        "The paper", "29 min left", "https://example.com/paper", None,
+    [paper, talk] = rows.latest(at(14))
+    assert (paper.title, paper.detail, paper.url) == (
+        "The paper", "29 min left", "https://example.com/paper",
     )  # fmt: skip
+    assert (paper.step.action_type, paper.step.target) == ("open_url", paper.url)
     assert talk.title == "The talk"
 
 
@@ -53,7 +54,7 @@ def test_the_same_page_in_two_browsers_is_one_and_the_later_visit_counts() -> No
     rows = Rows()
     rows.hear([visit("talk", 1, position_description="20 min left")])
     rows.hear([visit("talk", 5, position_description="40 min left"), visit("paper", 2)])
-    assert [(row.title, row.detail) for row in rows.shown(at(14))] == [
+    assert [(page.title, page.detail) for page in rows.latest(at(14))] == [
         ("The talk", "20 min left"), ("The paper", "29 min left"),
     ]  # fmt: skip
 
@@ -70,24 +71,6 @@ def test_the_same_again_is_no_news() -> None:
     assert rows.hear([visit("talk")])
     assert not rows.hear([visit("talk")])
     assert not rows.hear([])
-
-
-def test_a_name_means_exactly_what_was_shown() -> None:
-    rows = Rows()
-    rows.hear([visit("talk", 1), visit("paper", 2)])
-    [talk, paper] = rows.shown(at(14))
-    assert [page.url for page in rows.named([paper.id, talk.id, paper.id], at(14))] == [
-        "https://example.com/paper", "https://example.com/talk",
-    ]  # fmt: skip
-    rows.hear([visit("talk", 0, position_description="12 min left")])
-    assert rows.named([talk.id, "never shown"], at(14)) == []
-
-
-def test_a_row_that_cannot_be_opened_says_why() -> None:
-    rows = Rows()
-    rows.hear([visit("talk")])
-    [row] = rows.shown(at(14), why_not="No browser is connected")
-    assert row.note == "No browser is connected"
 
 
 @pytest.mark.parametrize(

@@ -52,6 +52,7 @@ def inspect_release_resources(root: Path, *, frozen: bool) -> ReleaseSmokeReport
             "migration_0002": root / "cortex/storage/migrations/0002.sql",
             "migration_0003": root / "cortex/storage/migrations/0003.sql",
             "migration_0004": root / "cortex/storage/migrations/0004.sql",
+            "migration_0005": root / "cortex/storage/migrations/0005.sql",
             "font_voice": root / "cortex/assets/fonts/YsabeauOffice[wght].ttf",
             "font_license": root / "cortex/assets/fonts/OFL.txt",
             "menu_icon": root / "cortex/assets/icons/menuTemplate.png",
@@ -70,6 +71,7 @@ def inspect_release_resources(root: Path, *, frozen: bool) -> ReleaseSmokeReport
             "migration_0002": project / "storage/migrations/0002.sql",
             "migration_0003": project / "storage/migrations/0003.sql",
             "migration_0004": project / "storage/migrations/0004.sql",
+            "migration_0005": project / "storage/migrations/0005.sql",
             "native_host": project / "scripts/native_host.py",
             "native_host_installer": project / "scripts/install_native_host.py",
             "font_voice": project / "assets/fonts/YsabeauOffice[wght].ttf",
@@ -108,6 +110,18 @@ def inspect_release_resources(root: Path, *, frozen: bool) -> ReleaseSmokeReport
 
     CortexDaemon(CortexConfig())
     checks["daemon"] = "constructed"
+
+    # It leaves out what is loaded only once this Mac is linked. Whatever of that was not packed
+    # would be missed when somebody has just shown a code.
+    from ssl import PROTOCOL_TLS_CLIENT
+
+    from truststore import SSLContext
+
+    from cortex.link.envelope import Identity
+
+    SSLContext(PROTOCOL_TLS_CLIENT)
+    Identity.create()
+    checks["link"] = "loaded"
     return ReleaseSmokeReport(
         schema_version="1.0",
         cortex_version=__version__,

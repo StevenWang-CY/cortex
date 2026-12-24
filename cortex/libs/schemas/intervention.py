@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from dataclasses import field as dc_field
-from datetime import datetime
 from typing import Any, Literal
 from urllib.parse import urlparse
 from uuid import uuid4
@@ -222,136 +221,10 @@ def _check_workspace_file(target: str, metadata: dict[str, Any]) -> None:
         raise ValueError("open_workspace_file target must be its path")
 
 
-class ErrorAnalysis(BaseModel):
-    """LLM analysis of the current error."""
-
-    error_type: str = Field(
-        ..., description="Classified error type (syntax, import, type, runtime, etc.)"
-    )
-    root_cause: str = Field(
-        ..., max_length=500, description="Identified root cause"
-    )
-    suggested_fix: str = Field(
-        "", max_length=1000, description="Suggested code fix or approach"
-    )
-    search_query: str = Field(
-        "", max_length=200, description="Pre-crafted search query for this error"
-    )
-    relevant_doc_url: str = Field(
-        "", description="URL to relevant documentation, if identifiable"
-    )
-    failing_abstraction: str = Field(
-        "", max_length=200, description="The specific abstraction or function that is failing"
-    )
-    symbol_location: str = Field(
-        "", max_length=200, description="File:line location of the failing symbol"
-    )
-    root_cause_category: Literal[
-        "type_mismatch", "null_reference", "missing_import", "logic_error",
-        "api_misuse", "concurrency", "config", "other"
-    ] = Field(
-        "other", description="Classified root cause category"
-    )
-    minimal_edit: str = Field(
-        "", max_length=1000, description="Smallest code change that fixes the issue"
-    )
-
-
-class CausalSignal(BaseModel):
-    """P0 §3.9: one ranked driver behind the current state transition.
-
-    The daemon emits a list of these (top 2-3) alongside each
-    :class:`InterventionPlan` so the UI can render a structured "Why?"
-    drilldown — name, current value, baseline, percent change, and a
-    60-sample 1-Hz sparkline buffer. Unlike the legacy free-text
-    ``causal_explanation`` string this payload is engine-computed, not
-    LLM-composed, and is therefore safe to compare against observable
-    values in the F09 verifier.
-
-    Privacy: ``samples_60s`` is the most recent 60 seconds of 1-Hz
-    aggregates only; raw frame data never enters this buffer.
-    """
-
-    name: str = Field(
-        ..., max_length=40, description="Signal label (e.g. 'HRV', 'Tab switches')"
-    )
-    current_value: float = Field(
-        ...,
-        description="Latest 1-Hz aggregate observed by the daemon",
-    )
-    baseline_value: float | None = Field(
-        None,
-        description="User's personal baseline for this signal (None if unknown)",
-    )
-    unit: str = Field(
-        ..., max_length=10, description="Display unit (ms, bpm, /min, °, …)"
-    )
-    delta_pct: float | None = Field(
-        None, description="Percent change vs baseline; sign carries direction"
-    )
-    samples_60s: list[float] = Field(
-        default_factory=list,
-        max_length=60,
-        description="Last 60 1-Hz samples for sparkline rendering",
-    )
-    severity: Literal["primary", "secondary", "tertiary"] = Field(
-        "secondary",
-        description="Rank of this signal within the explanation (primary first)",
-    )
-
-
 class MicroStep(BaseModel):
-    """P0 §3.6: a single micro-step with toggleable completion status.
+    """What to do next, in a few words."""
 
-    Tracks the lifecycle of an intervention's individual next-actions so
-    the daemon can persist progress across reconnects and the surfaces
-    can render check/strike-through state idempotently.
-    """
-
-    text: str = Field(
-        ...,
-        min_length=1,
-        max_length=200,
-        description="Human-readable step text shown to the user",
-    )
-    status: Literal["pending", "done", "skipped"] = Field(
-        "pending",
-        description="Current completion status",
-    )
-    started_at: datetime | None = Field(
-        None,
-        description="When the user first acted on this step (toggled non-pending)",
-    )
-    completed_at: datetime | None = Field(
-        None,
-        description="When the user marked this step done or skipped",
-    )
-
-
-class TabRecommendation(BaseModel):
-    """LLM recommendation for a single tab."""
-
-    tab_index: int = Field(..., description="Integer index into the context tab list")
-    tab_title: str = Field("", description="Tab title for display")
-    action: Literal["keep", "close", "group", "bookmark_and_close"] = Field(
-        ..., description="Recommended action for this tab"
-    )
-    reason: str = Field("", max_length=200, description="Why this recommendation")
-    relevance_score: float = Field(
-        0.5, ge=0.0, le=1.0, description="Relevance to current task"
-    )
-    group_name: str | None = Field(
-        None, description="Group name if action is 'group'"
-    )
-
-
-class TabRecommendations(BaseModel):
-    """Complete tab triage from LLM."""
-
-    tabs: list[TabRecommendation] = Field(default_factory=list)
-    summary: str = Field(
-        "", max_length=300, description="Summary of tab triage reasoning"
-    )
+    text: str = Field(..., min_length=1, max_length=200)
 
 
 class UIPlan(BaseModel):
@@ -378,11 +251,10 @@ class UIPlan(BaseModel):
 
 
 class InterventionPlan(BaseModel):
-    """
-    Complete intervention plan from LLM engine.
+    """What a rule or a model proposes, in words and as steps.
 
-    This is the structured output the LLM produces, which is then
-    validated and executed by the intervention engine.
+    It is shown and carried out by nobody: a person agrees to the ``ActionManifest`` that is made
+    of its steps.
     """
 
     intervention_id: str = Field(
@@ -404,99 +276,30 @@ class InterventionPlan(BaseModel):
     micro_steps: list[MicroStep] = Field(
         ..., min_length=1, max_length=3, description="1-3 concrete next steps"
     )
-    hide_targets: list[str] = Field(
-        default_factory=list, description="Elements to hide/fold"
-    )
     ui_plan: UIPlan = Field(..., description="UI manipulation instructions")
-    tone: Literal["direct", "supportive", "minimal"] = Field(
-        "direct", description="Tone of intervention text"
-    )
     suggested_actions: list[SuggestedAction] = Field(
         default_factory=list, description="Executable actions the user can approve"
     )
-    error_analysis: ErrorAnalysis | None = Field(
-        None, description="Detailed error analysis with suggested fixes"
-    )
-    tab_recommendations: TabRecommendations | None = Field(
-        None, description="Per-tab keep/close/group recommendations"
-    )
     causal_explanation: str = Field(
-        "", max_length=500, description="Why Cortex triggered this intervention, referencing specific signals"
-    )
-    # C3 (audit): the URL/context of the active tab at trigger time. The
-    # daemon stamps this from the active-tab context when building the
-    # INTERVENTION_TRIGGER; the browser extension's state-guards read
-    # ``plan.trigger_url`` to scope an intervention to the page that
-    # provoked it (e.g. suppress a stale overlay after the user has
-    # navigated away). ``None`` when the daemon had no active-tab URL to
-    # attribute (no browser client connected, or a non-browser trigger).
-    trigger_url: str | None = Field(
-        None,
-        max_length=2048,
-        description=(
-            "URL of the active tab at trigger time, stamped by the daemon "
-            "so surfaces can scope the intervention to its originating "
-            "page. None when no active-tab URL was available."
-        ),
-    )
-    # P0 §3.9: structured rationale companion to ``causal_explanation``.
-    # Maximum three entries (primary + secondary + tertiary), ranked by
-    # |z-score| against the user's baselines. Surfaces in the "Why?"
-    # drilldown on every surface. Empty when the daemon could not
-    # attribute the trigger (cold-start baselines, missing features).
-    causal_signals: list[CausalSignal] = Field(
-        default_factory=list,
-        max_length=3,
-        description="2-3 dominant signals behind the trigger; first is primary",
-    )
-    consent_level: Literal[
-        "observe", "suggest", "preview", "reversible_act", "autonomous_act"
-    ] = Field(
-        "suggest", description="Consent ladder level for this intervention"
+        "", max_length=500, description="Why it is proposed: the facts that the rule went by"
     )
     plan_warnings: list[str] = Field(
-        default_factory=list,
-        description="Non-fatal validation or grounding warnings to surface in debug UI",
+        default_factory=list, description="Which of the steps are not offered, and why"
     )
-    # F20 / F27 / F29 (audit): non-payload metadata stamped by the
-    # daemon. Free-form on purpose so future findings can stash
-    # additional non-LLM-controlled hints without bumping the wire
-    # schema each time. Known keys:
-    #   - ``source`` ∈ {``llm``, ``fallback``} — F27, distinguishes
-    #     real-LLM plans from rule-based fallbacks.
-    #   - ``fallback_reason`` ∈ {``circuit_open``, ``retries_exhausted``,
-    #     ``budget_killed``, ``rule_based``} — F27/F20.
-    #   - ``budget_killed`` (bool) — F20, daily-cost kill-switch fired.
-    #   - ``context_truncated_sections`` (list[str]) — F29, names of
-    #     prompt sections the budget enforcer trimmed.
-    # The dismissal-model training pipeline reads ``source`` and skips
-    # outcomes from fallback origins so cold-start dismissals don't
-    # poison personalisation. Never trust this field for executor
-    # decisions — it is purely an observability hint.
     metadata: dict[str, Any] = Field(
         default_factory=dict,
-        description=(
-            "Daemon-stamped plan metadata (e.g. {'source': 'fallback'}) "
-            "and prompt-budget telemetry (e.g. "
-            "{'context_truncated_sections': ['terminal_errors']}). "
-            "Never trust this field for executor decisions — it is "
-            "purely an observability hint."
-        ),
+        description="Who has written it: {'source': 'rules', 'rule': 'adrift'}. It is for"
+        " whoever looks for a mistake, and decides nothing",
     )
 
     @field_validator("micro_steps", mode="before")
     @classmethod
-    def _coerce_micro_step_strings(cls, v: Any) -> Any:
-        """P0 §3.6: accept legacy list[str] payloads for backward compat.
+    def _may_come_as_mere_text(cls, steps: Any) -> Any:
+        """A step is what it says, so whoever writes a plan may give just that."""
 
-        Older callers (rule-based fallback planner, LLM JSON responses,
-        cached SESSION_RECAP envelopes) emit plain strings. Coerce them
-        into MicroStep objects with status='pending' so the same shape
-        works for both wire-level and storage-level deserialisation.
-        """
-        if isinstance(v, list) and v and all(isinstance(item, str) for item in v):
-            return [{"text": item, "status": "pending"} for item in v]
-        return v
+        if isinstance(steps, list) and all(isinstance(step, str) for step in steps):
+            return [{"text": step} for step in steps]
+        return steps
 
     @property
     def is_valid(self) -> bool:

@@ -1,15 +1,12 @@
-"""Explicit dual-clock port and deadline arithmetic.
+"""Three clocks, and what each of them is good for.
 
-Wall time is for persistence/display. Monotonic time is for elapsed-time
-decisions, and may only be compared inside one :attr:`Clock.boot_id` domain.
-Keeping those rules here prevents individual services from inventing unsafe
-fallbacks when the wall clock moves or the process restarts.
-
-Continuous time is monotonic time that also counts sleep. The difference
-matters on a laptop: ``time.monotonic()`` is ``mach_absolute_time()`` on
-macOS and stands still while the lid is closed. A lease measured with it still
-looks fresh after a night in a bag, so anything another machine relies on must
-use :meth:`Clock.continuous_ns`.
+*   **The clock on the wall** says when something was, for people and on the disk. Anybody can set
+    it, and so it never says how long something has taken.
+*   **The monotonic clock** counts how long something takes. It stands still while the Mac sleeps,
+    and its numbers mean something only within one process, which :attr:`Clock.boot_id` names.
+*   **The continuous clock** counts on during sleep. With the lid closed for a night, a promise of
+    ten minutes looks fresh in the morning by the monotonic clock and is over by this one. So
+    whatever a person or another Mac relies on goes by :meth:`Clock.continuous_ns`.
 """
 
 from __future__ import annotations
@@ -36,7 +33,7 @@ _CONTINUOUS_CLOCK_ID: Final[int | None] = getattr(
 
 @runtime_checkable
 class Clock(Protocol):
-    """Clock capabilities permitted in migrated domain services."""
+    """Whoever needs to know the time is handed one of these, so that a test can play it."""
 
     def unix_ms(self) -> int:
         """Return UTC Unix epoch milliseconds for wire and persistence."""
@@ -175,12 +172,6 @@ def _machine_boot() -> str:
 SYSTEM_CLOCK: Final[Clock] = SystemClock()
 """For whoever is built where nobody can hand them a clock, a model with a default for
 instance. Everybody else is given theirs."""
-
-
-def monotonic_seconds(clock: Clock) -> float:
-    """The clock that nobody sets in seconds, for whoever counts in them."""
-
-    return clock.monotonic_ns() / 1_000_000_000.0
 
 
 def utc_datetime(clock: Clock) -> datetime:

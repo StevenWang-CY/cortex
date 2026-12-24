@@ -1,6 +1,6 @@
 # What holds if nobody has set anything else: the environment, an .env file and what
 # somebody has chosen in a window go before it. What each of these means is told in
-# cortex/docs/configuration-reference.md, and every value here is the same as there.
+# docs/settings.md, and every value here is the same as there.
 
 llm:
   # Through whom Claude is asked: direct is Anthropic itself, the others are bedrock and vertex.
@@ -27,13 +27,12 @@ intervention:
   # So long somebody can take it back.
   undo_minutes: 5
 
-  # How often Cortex may suggest something, and how far apart.
-  cooldown_seconds: 600
+  # How often Cortex may suggest something. Between two suggestions are always ten minutes.
   max_interventions_per_hour: 2
 
-  # A break after so many minutes of work, for those who want to be told. It waits for neither.
-  enable_focus_break_reminders: false
-  focus_break_interval_minutes: 50
+  # When it offers a break: now and then, every so many minutes of work, or never.
+  offer_breaks: now and then
+  break_after_minutes: 50
 
 api:
   host: "127.0.0.1"
@@ -48,6 +47,10 @@ storage:
   session_retention_days: 180
   error_retention_days: 90
   max_total_size_mb: 500
+
+link:
+  # Whether this Mac may be linked to others of the same person.
+  enabled: true
 
 logging:
   level: INFO
@@ -69,9 +72,10 @@ eval:
       Eligible when a rule has noticed something that has a step and was not shown
       within the last four hours.
     availability_rule: >-
-      Available when suggestions are switched on, somebody is present, nothing else is
-      offered, and nothing speaks against it: no pause, quiet hours, steady work,
-      hands at work, call or slides, and neither limit is reached.
+      Available when suggestions are switched on, somebody is present, the reason is neither
+      switched off nor silent, nothing else is offered, the moment is a good one, and nothing
+      speaks against it: no pause, quiet hours, hands at work, call or slides, ten minutes
+      since the last one, and the limit of the hour is not reached.
     missing_outcome_rule: >-
       Retain the decision point, mark the proximal outcome censored, and exclude it
       from the complete-case primary analysis.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
 
@@ -11,6 +12,9 @@ class Store(Protocol):
     async def get_json(self, key: str) -> dict[str, Any] | None: ...
 
     async def set_json(self, key: str, value: dict[str, Any]) -> None: ...
+
+    def again(self, write: Callable[[], Awaitable[object]], why: Exception) -> None:
+        """This could not be written. Have it tried once more when there may be room."""
 
 
 class Shelf(Store, Protocol):

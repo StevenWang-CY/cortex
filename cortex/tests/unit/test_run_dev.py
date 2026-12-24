@@ -37,9 +37,9 @@ def started(monkeypatch: pytest.MonkeyPatch) -> Started:
 
 
 def test_it_runs_until_somebody_ends_it(started: Started) -> None:
-    assert run_dev.main([]) == 0
+    assert run_dev.run([]) == 0
     started.fails = KeyboardInterrupt()
-    assert run_dev.main([]) == 0
+    assert run_dev.run([]) == 0
     assert started.times == 2
 
 
@@ -47,7 +47,7 @@ def test_whoever_starts_it_learns_that_it_has_not_begun(
     started: Started, caplog: pytest.LogCaptureFixture
 ) -> None:
     started.fails = RuntimeError("Port 9472 cannot be had")
-    assert run_dev.main([]) == 1
+    assert run_dev.run([]) == 1
     assert "Port 9472 cannot be had" in caplog.text
 
 
@@ -62,9 +62,9 @@ def test_one_that_runs_already_is_left_alone_unless_somebody_says_otherwise(
 
     monkeypatch.setattr(DaemonProcess, "find", lambda self: {4711})
     monkeypatch.setattr(DaemonProcess, "stop", stop)
-    assert run_dev.main([]) == 1
+    assert run_dev.run([]) == 1
     assert (stops, started.times) == ([], 0)
-    assert run_dev.main(["--instead"]) == 0
+    assert run_dev.run(["--instead"]) == 0
     assert (len(stops), started.times) == (1, 1)
 
 
@@ -73,5 +73,5 @@ def test_nothing_begins_beside_one_that_does_not_end(
 ) -> None:
     monkeypatch.setattr(DaemonProcess, "find", lambda self: {4711})
     monkeypatch.setattr(DaemonProcess, "stop", lambda *_: Stopped("failed", why="It is still there."))
-    assert run_dev.main(["--instead"]) == 1
+    assert run_dev.run(["--instead"]) == 1
     assert started.times == 0

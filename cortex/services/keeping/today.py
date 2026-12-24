@@ -8,39 +8,87 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable, Mapping
-from datetime import date
-from typing import NoReturn, Protocol
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date, timedelta
+from typing import NamedTuple, NoReturn, Protocol
 
 from cortex.application.clock import Clock
 from cortex.application.pace import look_again
-from cortex.libs.schemas.views import DaysView, DayView, PickUp
-from cortex.services.keeping.day import AWAY, Day, Page
+from cortex.libs.ports.clients import Client
+from cortex.libs.schemas.realtime import PageName
+from cortex.libs.schemas.views import DaysView, DayView, Finding, PickUp, Quieted
+from cortex.link.shared import DAY_MS
+from cortex.services.keeping.day import AT_HAND, AWAY, Day, Page
 from cortex.services.keeping.goals import Goals
 from cortex.services.keeping.quiet import Quiet
 from cortex.services.presentation.day import compose_day, compose_days
-from cortex.services.presentation.facts import Facts, MacLane, Stay
-from cortex.services.presentation.hours import day_of
+from cortex.services.presentation.facts import Begin, Facts, MacLane, Reading, Stay, Stretch
+from cortex.services.presentation.hours import NIGHT_ENDS, at_hour, day_of
+from cortex.services.presentation.line import tidy, total
 from cortex.services.presentation.quieted import tell_quiet
 from cortex.services.presentation.words import MINUTE_MS, Calendar
 
 logger = logging.getLogger(__name__)
 
 HERE = MacLane(id="here", label="This Mac", here=True)
+A_PAGE = 14
+"""So many past days are told at once."""
+_A_WEEK = timedelta(days=7)
+IN_SIGHT = 5.0
+"""Seconds between two looks while somebody has the day in front of them. The card, which is
+looked after as often, needs none of its own then."""
 
 
-class Pages(Protocol):
-    """Who knows which rows can be picked up here."""
+@dataclass(frozen=True, slots=True)
+class Elsewhere:
+    """What the other Macs of this person have to do with the day."""
 
-    def __call__(self, now: int) -> tuple[PickUp, ...]: ...
+    here: MacLane = HERE
+    lanes: Sequence[MacLane] = ()
+    """The others."""
+    stays: Sequence[Stay] = ()
+    marks: Sequence[tuple[str, int]] = ()
+    quieted: Quieted | None = None
+    """Nothing is suggested here, because nobody knows what the others do."""
+
+
+class Measured(NamedTuple):
+    """What the estimate can tell of some time at this Mac."""
+
+    readings: Sequence[Reading] = ()
+    pieces: Sequence[Stretch] = ()
+    hard: Sequence[Stretch] = ()
+
+
+class Onward(Protocol):
+    """Who knows what somebody can go on with, and where they could begin tomorrow."""
+
+    def rows(self, now: int) -> tuple[tuple[PickUp, ...], str | None]:
+        """And the Mac they are from, if that is another one and all can be opened at once."""
+
+    def begin(self) -> Begin | None: ...
+
+
+class Found(Protocol):
+    """Who knows what the last weeks have in common."""
+
+    def told(self) -> Finding | None: ...
+
+    @property
+    def quiet(self) -> tuple[int, int] | None:
+        """The hours that are kept quiet because of it."""
 
 
 class Today:
     """Tells everybody how the day looks. ``say`` hands the document to every surface.
 
-    ``watched`` says whether others can see this screen. Then the words are left out. That
-    is asked for every document, and at every look, also while Cortex is paused: it is about
-    the Mac, not about the person. ``onlookers`` is called when some have come or gone.
+    ``measured`` tells what the estimate knows of the time between two moments, and ``before``
+    when somebody was last on this goal on an earlier day. ``elsewhere`` tells from a moment on
+    what happened at other Macs. ``watched`` says whether others can see this screen. Then the
+    words are left out. That is asked for every document, and at every look, also while Cortex is
+    paused: it is about the Mac, not about the person. ``onlookers`` is called when some have come
+    or gone.
     """
 
     def __init__(
@@ -51,20 +99,28 @@ class Today:
         day: Day,
         goals: Goals,
         quiet: Quiet,
-        rows: Pages,
+        measured: Callable[[int, int], Measured],
+        before: Callable[[str], Stretch | None],
+        onward: Onward,
+        found: Found,
         watched: Callable[[], bool],
         onlookers: Callable[[], None],
         say: Callable[[DayView], None],
+        elsewhere: Callable[[int], Elsewhere] = lambda since: Elsewhere(),
     ) -> None:
         self._clock = clock
         self._calendar = calendar
         self._day = day
         self._goals = goals
         self._quiet = quiet
-        self._rows = rows
+        self._measured = measured
+        self._before = before
+        self._onward = onward
+        self._found = found
         self.watched = watched
         self._onlookers = onlookers
         self._say = say
+        self._elsewhere = elsewhere
         self._rev = 0
         self._last: DayView | None = None
         """What everybody knows who is there."""
@@ -76,6 +132,8 @@ class Today:
         """The day on which the last document was made."""
         self._due = False
         self._news = asyncio.Event()
+        self._seen: set[tuple[Client, PageName]] = set()
+        """Where somebody has the day in front of them."""
 
     # -- documents ---------------------------------------------------------
 
@@ -92,31 +150,105 @@ class Today:
     async def past(self, before: str | None) -> DaysView:
         """Fourteen days, those before a date if one is given."""
 
-        facts = self._facts(await self._day.all())
-        return await asyncio.to_thread(compose_days, facts, self._calendar(), before=before)
+        pages, others, calendar = await self._day.all(), self._elsewhere(0), self._calendar()
+        there = {day_of(stay.start, calendar) for stay in tidy([*_stays(pages), *others.stays])}
+        page = sorted((d for d in there if before is None or d.isoformat() < before), reverse=True)
+        facts = self._facts(pages, others, page[:A_PAGE])
+        return await asyncio.to_thread(
+            compose_days, facts, calendar, before=before, limit=A_PAGE,
+            finding=self._found.told(), quiet=self._found.quiet,
+        )  # fmt: skip
+
+    async def days_with(self, at: int | None) -> DaysView:
+        """The fourteen days that end with the one of this moment, or the latest if it is among
+        them, or if none is given."""
+
+        calendar = self._calendar()
+        if at is None or day_of(self._clock.unix_ms(), calendar) - day_of(at, calendar) < _A_WEEK:
+            return await self.past(None)
+        return await self.past((day_of(at, calendar) + timedelta(days=1)).isoformat())
 
     def _compose(self) -> DayView:
         # A surface ignores what is older than what it has, also after a restart of Cortex.
         self._rev = max(self._rev + 1, self._clock.unix_ms())
-        return compose_day(self._facts(self._day.pages()), self._calendar(), rev=self._rev)
+        pages = self._day.pages()
+        facts = self._facts(pages, self._elsewhere(self._since), list(pages))
+        return compose_day(facts, self._calendar(), rev=self._rev)
 
-    def _facts(self, pages: Mapping[date, Page]) -> Facts:
-        now, goal = self._clock.unix_ms(), self._goals.current
+    def _facts(
+        self, pages: Mapping[date, Page], others: Elsewhere, drawn: Sequence[date]
+    ) -> Facts:
+        """``drawn`` are the days of which more is to be told than when somebody was there."""
+
+        now, goal, calendar = self._clock.unix_ms(), self._goals.current, self._calendar()
         held, self._hidden = self._quiet.now, self.watched()
-        self._as_of = day_of(now, self._calendar())
-        days = list(pages.values())
+        self._as_of = day_of(now, calendar)
+        measured = Measured()
+        if drawn:
+            end = at_hour(max(drawn) + timedelta(days=1), NIGHT_ENDS, calendar)
+            measured = self._measured(at_hour(min(drawn), NIGHT_ENDS, calendar), end)
+        rows, continue_from = self._onward.rows(now)
         return Facts(
             now=now,
-            macs=(HERE,),
-            stays=[Stay(HERE.id, start, end) for page in days for start, end in page.stays],
-            marks=[(HERE.id, at) for page in days for at in page.marks],
+            macs=(others.here, *others.lanes),
+            stays=[*_stays(pages), *others.stays],
+            marks=[*((HERE.id, at) for at in _marks(pages)), *others.marks],
             goal=goal.title if goal else "",
             goal_since=goal.since if goal else 0,
-            quieted=tell_quiet(held, now, self._calendar()) if held else None,
-            pick_up=self._rows(now),
+            goal_before=self._before(goal.title) if goal else None,
+            goal_written=self._goals.written,
+            quieted=(
+                tell_quiet(held, now, calendar, written=self._quiet.written) if held
+                else others.quieted
+            ),
+            pick_up=rows,
+            continue_from=continue_from,
+            begin=self._onward.begin() if held is not None and held.kind == "day" else None,
             hide_words=self._hidden,
             recent_goals=self._goals.recent(),
+            readings=measured.readings,
+            pieces=measured.pieces,
+            hard=measured.hard,
         )
+
+    # -- the line ----------------------------------------------------------
+
+    def stays(self) -> list[Stay]:
+        """The line of today and the week before it, on all Macs of this person."""
+
+        return [*_stays(self._day.pages()), *self._elsewhere(self._since).stays]
+
+    async def every_stay(self) -> list[Stay]:
+        """The line of every day that is kept, on all of them."""
+
+        return [*_stays(await self._day.all()), *self._elsewhere(0).stays]
+
+    def worked(self) -> int:
+        """Milliseconds of work today."""
+
+        calendar = self._calendar()
+        today = day_of(self._clock.unix_ms(), calendar)
+        return total(stay for stay in tidy(self.stays()) if day_of(stay.start, calendar) == today)
+
+    def since_spoke(self) -> float | None:
+        """Seconds since Cortex has said something last on any of their Macs, or ``None`` if nobody
+        knows of anything. A mark that lies ahead is from before somebody set the clock back."""
+
+        now, others = self._clock.unix_ms(), self._elsewhere(self._since).marks
+        marks = [at for at in (*_marks(self._day.pages()), *(at for _, at in others)) if at <= now]
+        return (now - max(marks)) / 1000 if marks else None
+
+    def spoke_elsewhere(self) -> list[int]:
+        """When Cortex has spoken at their other Macs, today and in the week before. What it said
+        there, nobody tells."""
+
+        return [at for _, at in self._elsewhere(self._since).marks]
+
+    @property
+    def _since(self) -> int:
+        """From this moment on the days are at hand."""
+
+        return self._clock.unix_ms() - AT_HAND * DAY_MS
 
     # -- telling -----------------------------------------------------------
 
@@ -135,6 +267,24 @@ class Today:
             self._say(view)
 
     # -- looking -----------------------------------------------------------
+
+    def watch(self, client: Client, page: PageName, *, on: bool) -> None:
+        """Somebody sees the day on this page, or does not any more. While they do, whatever is
+        private on it is gone within ``IN_SIGHT`` once others see it too."""
+
+        if on and client.open:
+            self._seen.add((client, page))
+            self.look_now()
+        else:
+            self._seen.discard((client, page))
+
+    def gone(self, client: Client) -> None:
+        self._seen = {(other, page) for other, page in self._seen if other is not client}
+
+    def look_now(self) -> None:
+        """Something else is on the screen now, and others may see it."""
+
+        self._news.set()
 
     async def run(self) -> NoReturn:
         """Look for as long as Cortex runs."""
@@ -160,7 +310,16 @@ class Today:
         if day_of(self._clock.unix_ms(), self._calendar()) != self._as_of:
             # Nobody is to come back in the morning and find yesterday.
             self.changed()
-        return self._day.look()
+        pause = self._day.look()
+        return min(pause, IN_SIGHT) if self._seen else pause
+
+
+def _stays(pages: Mapping[date, Page]) -> list[Stay]:
+    return [Stay(HERE.id, start, end) for page in pages.values() for start, end in page.stays]
+
+
+def _marks(pages: Mapping[date, Page]) -> list[int]:
+    return [at for page in pages.values() for at in page.marks]
 
 
 def _same(one: DayView, other: DayView) -> bool:
@@ -173,4 +332,4 @@ def _same(one: DayView, other: DayView) -> bool:
     return one.model_copy(update={"rev": other.rev, "table": table}) == other
 
 
-__all__ = ["HERE", "Pages", "Today"]
+__all__ = ["HERE", "IN_SIGHT", "Elsewhere", "Measured", "Today"]

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from typing import Any
 
 from cortex.libs.ports.store import Store
@@ -26,6 +27,8 @@ class Record:
         self._key = key
         self._content = content
         self._turn = asyncio.Lock()
+        self.written = True
+        """Whether the disk has it as it is now. If not, it holds until Cortex is started again."""
 
     async def read(self) -> dict[str, Any]:
         """What was written last. Nothing if there is nothing, or if it is damaged."""
@@ -37,15 +40,26 @@ class Record:
             return {}
 
     async def write(self) -> bool:
-        """Write down how it is now. Says whether that worked."""
+        """Write down how it is now. Says whether that worked. If not, it is tried again by itself
+        until it does."""
 
         async with self._turn:
             try:
                 await self._store.set_json(self._key, self._content())
             except StorageError as error:
-                logger.warning("%r could not be written down: %s", self._key, error)
-                return False
-        return True
+                self.written = False
+                self._store.again(self.write, error)
+            else:
+                self.written = True
+            return self.written
+
+    @asynccontextmanager
+    async def held(self) -> AsyncIterator[None]:
+        """Write nothing while somebody erases it. The owner forgets in here what was in it, or the
+        next write would bring it back."""
+
+        async with self._turn:
+            yield
 
 
 __all__ = ["Record"]

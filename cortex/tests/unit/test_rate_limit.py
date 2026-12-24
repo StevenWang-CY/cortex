@@ -13,7 +13,7 @@ from starlette.routing import Route
 
 from cortex.libs.auth import load_or_create_token
 from cortex.libs.logging.structured import EventType
-from cortex.services.api_gateway import context_routes, routes
+from cortex.services.api_gateway import context_routes, link_routes, routes
 from cortex.services.api_gateway.app import create_app
 from cortex.services.api_gateway.middleware.rate_limit import (
     DEFAULT_LIMITS,
@@ -132,6 +132,8 @@ def test_in_the_real_application_a_refusal_can_be_found_in_the_log(
 
 
 def test_what_costs_something_is_limited_and_every_limit_is_for_a_route_that_exists() -> None:
-    assert DEFAULT_LIMITS == {CONFIRM: 30, "/shutdown": 5}
-    there = [*routes.router.routes, *context_routes.router.routes]
+    # What goes to the relay is limited too. test_link_routes.py says that none of it is missing.
+    others = {path: most for path, most in DEFAULT_LIMITS.items() if not path.startswith("/link/")}
+    assert others == {CONFIRM: 30, "/shutdown": 5}
+    there = [*routes.router.routes, *context_routes.router.routes, *link_routes.router.routes]
     assert set(DEFAULT_LIMITS) <= {route.path for route in there if isinstance(route, Route)}

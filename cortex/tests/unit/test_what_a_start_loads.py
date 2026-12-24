@@ -8,10 +8,11 @@ import sys
 from pathlib import Path
 
 LATER = (
-    "AVFoundation", "AppKit", "PySide6", "Quartz", "Vision", "anthropic", "boto3", "keyring",
-    "matplotlib", "numpy", "objc", "prometheus_client",
+    "AVFoundation", "AppKit", "PySide6", "Quartz", "Vision", "anthropic", "boto3", "cryptography",
+    "keyring", "matplotlib", "numpy", "objc", "prometheus_client", "truststore",
 )  # fmt: skip
-"""Of macOS what is asked comes with the first question, and the rest with whoever wants it."""
+"""Of macOS what is asked comes with the first question, and the rest with whoever wants it: what
+seals and opens letters with the first other Mac."""
 
 
 def test_to_build_the_daemon_takes_nothing_large(tmp_path: Path) -> None:

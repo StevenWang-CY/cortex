@@ -53,8 +53,10 @@ dependencies = [
     "pydantic-settings>=2.14.2",
     "pyyaml>=6.0.3",
 
-    # Linked Macs
+    # Linked Macs. The certificate of the relay is judged by macOS, which also knows the
+    # certificates that a company has put into the Keychain of its Macs.
     "cryptography>=50.0.0",
+    "truststore>=0.10.4",
 
     # Claude. Bedrock is asked over the same connection and needs nothing more; Vertex signs in
     # with Google's library. The next major version of the SDK is a step of its own.
@@ -176,6 +178,9 @@ addopts = [
     "--tb=short",
     "--strict-markers",
 ]
+# A test that waits for ever says where it stands, and ends the run.
+faulthandler_timeout = 300
+faulthandler_exit_on_timeout = true
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
     "integration: marks tests as integration tests",

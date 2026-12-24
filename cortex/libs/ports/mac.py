@@ -30,6 +30,9 @@ class Mac(Protocol):
         """Some program listens, and it is not one for dictation. That is a call, nearly
         always."""
 
+    def something_plays(self) -> bool:
+        """A program keeps the display awake: a film, slides or a call."""
+
     def others_see_it(self) -> bool:
         """A display is mirrored to another one, or taken over by a program."""
 

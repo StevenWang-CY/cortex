@@ -192,7 +192,7 @@ class Identify(BaseModel):
 
 
 class Forgotten(BaseModel):
-    """The answer to ``FORGET_EVERYTHING``."""
+    """The answer to ``FORGET_EVERYTHING``, and to ``FORGET_FOCUS``."""
 
     forgotten: bool = Field(..., description="Nothing of it is kept here any more")
 

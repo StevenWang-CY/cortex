@@ -31,6 +31,10 @@ GONE = {
     "CORTEX_INTERVENTION__RECEPTIVITY_BLOCK_FULLSCREEN": "true",
     "CORTEX_INTERVENTION__RECEPTIVITY_WORK_HOURS_START": "7",
     "CORTEX_INTERVENTION__QUIET_MODE_MINUTES": "30",
+    # Ten minutes are between two suggestions, and a break has one of three answers.
+    "CORTEX_INTERVENTION__COOLDOWN_SECONDS": "600",
+    "CORTEX_INTERVENTION__ENABLE_FOCUS_BREAK_REMINDERS": "true",
+    "CORTEX_INTERVENTION__FOCUS_BREAK_INTERVAL_MINUTES": "50",
     # Another place to keep things in, and how often a session was written there.
     "CORTEX_REDIS__ENABLED": "true",
     "CORTEX_REDIS__HOST": "localhost",
@@ -150,9 +154,10 @@ async def test_a_desktop_from_before_may_still_send_them(tmp_path: Path) -> None
             "enable_os_notifications": True,
             "llm_planner_mode": "no_content",
             "cooldown_seconds": 90,
+            "daily_llm_budget_usd": 3.0,
         }
     )
-    assert daemon.config.intervention.cooldown_seconds == 90
+    assert daemon.parts.settings.now.dollars_a_day == 3.0
     assert daemon.config.llm.privacy.planner_mode == "no_llm"
     assert not hasattr(daemon.config.intervention, "enable_auto_distraction_block")
     assert isinstance(daemon.parts.claude.client, NoPlanner)

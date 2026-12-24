@@ -58,15 +58,19 @@ async def test_whoever_asks_for_the_end_while_it_comes_waits_for_the_same_end(
         assert calls == [1]
 
 
+@pytest.mark.parametrize("trouble", [RuntimeError, asyncio.CancelledError])
 async def test_the_database_is_closed_also_if_nothing_else_can_be_ended(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    trouble: type[BaseException],
+) -> None:  # fmt: skip
+    """Whoever waits for something that was broken off is broken off as well."""
+
     called: list[str] = []
 
     def stuck(name: str) -> Step:
         def fail(*_: object) -> NoReturn:
             called.append(name)
-            raise RuntimeError(f"{name} is stuck")
+            raise trouble(f"{name} is stuck")
 
         return fail
 
@@ -76,8 +80,10 @@ async def test_the_database_is_closed_also_if_nothing_else_can_be_ended(
         await daemon.stop()
     assert called == [name for _, name in _steps(daemon)]
     assert daemon.home.database.closed
-    for name in called:
-        assert f"{name} is stuck" in caplog.text
+    assert caplog.text.count("Could not end") == len(called)
+    if trouble is RuntimeError:
+        for name in called:
+            assert f"{name} is stuck" in caplog.text
 
 
 def test_whatever_hangs_the_whole_end_stays_within_its_time(

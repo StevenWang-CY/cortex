@@ -145,10 +145,16 @@ app = BUNDLE(
         "CFBundleIdentifier": "com.cortex.daemon",
         "CFBundleVersion": CORTEX_VERSION,
         "CFBundleShortVersionString": CORTEX_VERSION,
-        # The one permission Cortex ever asks for, and only when a look is wanted.
+        # macOS asks for two things, and says these words then. For the camera, when a look is
+        # wanted.
         "NSCameraUsageDescription": (
             "To show you your breath and pulse while you breathe along, and, if you switch "
             "that on, to see whether you are still there. No picture is kept or sent."
+        ),
+        # For the network at home, when Macs are linked through a relay that stands there.
+        "NSLocalNetworkUsageDescription": (
+            "To reach your own relay, through which your Macs share a day. Nothing else is "
+            "looked for."
         ),
         # A phone says that it is one. Cortex never opens the camera of a phone, and without
         # this macOS would list it like one that hangs on the Mac.

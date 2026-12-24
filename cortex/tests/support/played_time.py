@@ -2,7 +2,8 @@
 
 Whenever nobody has anything to do, the clock jumps to the next timer. Every such jump is a
 moment at which a Mac would have had to wake up, so they are written down. Threads and
-connections are real: as long as somebody works in a thread, no time passes.
+connections are real: as long as somebody works in a thread, or something is on its way from
+one end of a connection to the other, no time passes.
 """
 
 from __future__ import annotations
@@ -17,8 +18,11 @@ from cortex.application.clock import FakeClock
 
 T = TypeVar("T")
 
-_ON_ITS_WAY = 0.001
-"""Real seconds. What was just sent over a connection of this Mac is there by then."""
+_A_MOMENT = 0.001
+"""Real seconds for whatever nobody can know of here, a new connection for instance."""
+_ON_ITS_WAY = 0.2
+"""The same for what was written and not read yet. It is there long before, also on a Mac that has
+much to do. Only what goes to somebody outside of this loop is never read here."""
 
 
 class PlayedTime:
@@ -52,6 +56,8 @@ class _Loop(asyncio.SelectorEventLoop):
         self.played = time
         self.at_work = 0
         """So many are at work in a thread."""
+        self.on_its_way = 0
+        """Bytes that were written to a connection here and that nobody here has read yet."""
 
     def time(self) -> float:
         return self.played()
@@ -61,6 +67,23 @@ class _Loop(asyncio.SelectorEventLoop):
         future = super().run_in_executor(executor, func, *args)
         future.add_done_callback(lambda _: setattr(self, "at_work", self.at_work - 1))
         return future
+
+    def _make_socket_transport(self, sock: Any, protocol: Any, *args: Any, **named: Any) -> Any:
+        """Count what goes in at one end of a connection and comes out at the other."""
+
+        transport = super()._make_socket_transport(sock, protocol, *args, **named)  # type: ignore[misc]
+        write, hear = transport.write, protocol.data_received
+
+        def writes(data: Any) -> None:
+            self.on_its_way += len(data)
+            write(data)
+
+        def hears(data: bytes) -> None:
+            self.on_its_way -= len(data)
+            hear(data)
+
+        transport.write, protocol.data_received = writes, hears
+        return transport
 
 
 class _Selector(selectors.DefaultSelector):
@@ -73,8 +96,9 @@ class _Selector(selectors.DefaultSelector):
             return super().select(0)
         if self._loop.at_work or timeout is None:
             return super().select(0.05)
-        ready = super().select(_ON_ITS_WAY)
+        ready = super().select(_ON_ITS_WAY if self._loop.on_its_way > 0 else _A_MOMENT)
         if not ready:
+            self._loop.on_its_way = 0
             self._loop.played.jump(timeout)
         return ready
 

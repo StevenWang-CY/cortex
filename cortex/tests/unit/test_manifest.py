@@ -9,11 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from cortex.libs.schemas.intervention import _EXACTLY_REVERSIBLE_ACTION_TYPES, SuggestedAction
-from cortex.libs.schemas.intervention_transaction import (
-    ActionManifest,
-    ManifestAction,
-    manifest_suggestion_matches,
-)
+from cortex.libs.schemas.intervention_transaction import ActionManifest, ManifestAction
 from cortex.services.consent.policy import KINDS, ConsentPolicy
 from cortex.services.intervention_engine.manifest import (
     CAPABILITIES,
@@ -65,10 +61,8 @@ def test_every_step_carries_the_suggestion_as_it_is_shown() -> None:
         ("highlight_tab", "browser", "restore_active_tab"),
         ("open_workspace_file", "editor", "restore_active_file"),
     ]
-    for suggestion in shown:
-        assert manifest_suggestion_matches(manifest, suggestion.model_dump(mode="json"))
-        reworded = suggestion.model_copy(update={"label": "Something else"})
-        assert not manifest_suggestion_matches(manifest, reworded.model_dump(mode="json"))
+    carried = [step.parameters["suggested_action"] for step in manifest.body.actions]
+    assert carried == [suggestion.model_dump(mode="json") for suggestion in shown]
     check_manifest(manifest)
 
 
@@ -106,11 +100,10 @@ def test_what_is_switched_off_here_is_not_offered() -> None:
     assert shown.plan_warnings == ["switched off here: open_url"]
 
 
-@pytest.mark.parametrize("level", ["observe", "suggest", "preview", "reversible_act", "autonomous_act"])
-async def test_no_level_that_a_plan_carries_stands_between_a_press_and_its_step(level: str) -> None:
+async def test_nothing_stands_between_a_press_and_the_steps_that_were_shown() -> None:
     desk = Desk()
     desk.manifest = build_action_manifest(
-        plan("docs", "search", tab(**TAB), "file", workspace_file(action_id="other"), consent_level=level),
+        plan("docs", "search", tab(**TAB), "file", workspace_file(action_id="other")),
         consent_policy=desk.policy, clock=desk.clock,
     )
     await desk.show(desk.manifest)

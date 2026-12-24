@@ -5,12 +5,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import threading
 from pathlib import Path
 
 import pytest
 
-from cortex.application.urgency import aside
 from cortex.libs.config.settings import StorageConfig
 from cortex.services.janitor import DAY, LOOK, Janitor, how_long, sweep
 from cortex.tests.support.played_time import PlayedTime, in_played_time
@@ -105,10 +103,14 @@ class Copies:
         self.asked.append(now)
 
 
+async def _yes() -> bool:
+    return True
+
+
 def test_it_is_done_soon_after_the_start_and_then_once_a_day(tmp_path: Path) -> None:
     async def life(time: PlayedTime) -> None:
         rows = Rows()
-        janitor = Janitor(StorageConfig(), tmp_path, rows, Copies(), time.clock)
+        janitor = Janitor(StorageConfig(), tmp_path, rows, Copies(), time.clock, _yes)
         running = asyncio.create_task(janitor.run())
         await time.passes(5)
         assert rows.swept == 0, "a start has other things to do"
@@ -125,7 +127,7 @@ def test_it_is_done_soon_after_the_start_and_then_once_a_day(tmp_path: Path) -> 
 def test_a_mac_that_slept_through_the_day_does_it_when_it_is_awake_again(tmp_path: Path) -> None:
     async def life(time: PlayedTime) -> None:
         rows = Rows()
-        janitor = Janitor(StorageConfig(), tmp_path, rows, Copies(), time.clock)
+        janitor = Janitor(StorageConfig(), tmp_path, rows, Copies(), time.clock, _yes)
         running = asyncio.create_task(janitor.run())
         await time.passes(30 * 60)
         time.clock.sleep(20 * 60 * 60 * 1_000)
@@ -136,10 +138,30 @@ def test_a_mac_that_slept_through_the_day_does_it_when_it_is_awake_again(tmp_pat
     in_played_time(life)
 
 
+def test_nothing_goes_while_nobody_knows_which_day_it_is(tmp_path: Path) -> None:
+    async def life(time: PlayedTime) -> None:
+        rows, copies, since = Rows(), Copies(), time()
+
+        async def after_a_day() -> bool:
+            return time() - since >= DAY
+
+        janitor = Janitor(StorageConfig(), tmp_path, rows, copies, time.clock, after_a_day)
+        running = asyncio.create_task(janitor.run())
+        await time.passes(DAY - 1)
+        assert (rows.swept, copies.asked) == (0, [])
+        await time.passes(LOOK)
+        assert rows.swept == 1, "then at once, and not after another day"
+        running.cancel()
+
+    in_played_time(life)
+
+
 def test_copies_that_nobody_has_fetched_are_looked_for_every_hour(tmp_path: Path) -> None:
     async def life(time: PlayedTime) -> None:
         copies = Copies()
-        janitor = Janitor(StorageConfig(), tmp_path, Rows(), copies, time.clock, now=lambda: 7.0)
+        janitor = Janitor(
+            StorageConfig(), tmp_path, Rows(), copies, time.clock, _yes, now=lambda: 7.0
+        )
         running = asyncio.create_task(janitor.run())
         await time.passes(6 * 60 * 60)
         assert 5 <= len(copies.asked) <= 7 and set(copies.asked) == {7.0}
@@ -156,35 +178,5 @@ async def test_nothing_ends_if_it_fails(tmp_path: Path, caplog: pytest.LogCaptur
     from cortex.application.clock import FakeClock
 
     with caplog.at_level(logging.ERROR):
-        await Janitor(StorageConfig(), tmp_path, Broken(), Copies(), FakeClock()).sweep()
+        await Janitor(StorageConfig(), tmp_path, Broken(), Copies(), FakeClock(), _yes).sweep()
     assert "could not be erased" in caplog.text
-
-
-# -- the thread it is done in ----------------------------------------------------
-
-
-async def test_work_that_is_done_aside_has_a_thread_of_its_own_that_keeps_nothing_alive() -> None:
-    thread = await aside(threading.current_thread, "one")
-    assert thread is not threading.current_thread()
-    assert (thread.name, thread.daemon) == ("one", True)
-
-
-async def test_what_goes_wrong_there_goes_wrong_here() -> None:
-    def fail() -> None:
-        raise LookupError("nobody there")
-
-    with pytest.raises(LookupError, match="nobody there"):
-        await aside(fail, "two")
-
-
-async def test_whoever_stops_waiting_is_not_held_up() -> None:
-    enough = threading.Event()
-    waiting = asyncio.create_task(aside(lambda: enough.wait(5), "three"))
-    await asyncio.sleep(0.01)
-    waiting.cancel()
-    before = asyncio.get_running_loop().time()
-    with pytest.raises(asyncio.CancelledError):
-        await waiting
-    assert asyncio.get_running_loop().time() - before < 0.5
-    enough.set()
-    await asyncio.sleep(0.05)

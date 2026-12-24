@@ -16,7 +16,7 @@ import asyncio
 import json
 import logging
 import sqlite3
-from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping
+from collections.abc import Awaitable, Callable, Collection, Iterable, Iterator, Mapping
 from datetime import datetime
 from pathlib import Path
 from types import MappingProxyType
@@ -24,8 +24,10 @@ from uuid import uuid4
 
 from cortex.application.clock import Clock
 from cortex.libs.utils.atomic_write import atomic_write_pieces
-from cortex.storage.database import SQLiteDatabase
+from cortex.storage.database import SQLiteDatabase, StorageError
 from cortex.storage.kept_files import kept_files
+from cortex.storage.key_value_store import DIGESTS
+from cortex.storage.leftovers import Leftovers
 
 logger = logging.getLogger(__name__)
 
@@ -37,8 +39,11 @@ UNCLAIMED = 60 * 60
 WHAT: Mapping[str, str] = MappingProxyType(
     {
         "key_values": "What you have set, your pauses, what was used of your limits, the line of"
-        " each day, what you have allowed, which reasons to speak up have helped, which browsers"
-        " and editors have been here, and when you had everything erased last",
+        " each day, what you have allowed, what Cortex has said in four weeks and what became of"
+        " it, which breaks it has offered, where you were last with each goal and where you wanted"
+        " to begin, what your weeks have in common, which browsers and editors have been here,"
+        " when you had everything erased last, which files of that could not be removed yet, and"
+        " when the clock of this Mac was believed last",
         "session_aggregates": "When each session began and ended. The rest of it is among the files",
         "intervention_transactions": "Every suggestion: what it wanted to do, when you agreed, what"
         " was done and what was taken back",
@@ -61,7 +66,11 @@ WHAT: Mapping[str, str] = MappingProxyType(
 """Every table that is copied, and what is in it, in words for the person."""
 
 LEFT_OUT: Mapping[str, str] = MappingProxyType(
-    {"schema_migrations": "How the database was built. There is nothing about anybody in it"}
+    {
+        "schema_migrations": "How the database was built. There is nothing about anybody in it",
+        "link_kept": "What your Macs have told each other, most of it sealed for them. What it says"
+        " is under linked_macs",
+    }
 )
 """Every other table, and why. Whoever adds one decides here where it belongs."""
 
@@ -85,7 +94,17 @@ class WholeCopy:
         self._storage = storage_root
         self._settings = settings_root
         self._clock = clock
+        self._leftovers = Leftovers(
+            database, storage_root=storage_root, settings_root=settings_root, clock=clock
+        )
         self._first: list[Callable[[], Awaitable[object]]] = []
+        self._also: dict[str, Callable[[], object]] = {}
+
+    def also(self, name: str, tell: Callable[[], object]) -> None:
+        """Have something in it as a document that the database has only in a form nobody can
+        read. ``None`` if there is nothing to tell."""
+
+        self._also[name] = tell
 
     def first(self, write: Callable[[], Awaitable[object]]) -> None:
         """Have somebody write down before each copy what would wait for a few minutes more."""
@@ -99,10 +118,16 @@ class WholeCopy:
         for write in self._first:
             await write()
         tables = await self._database.read(_all_tables)
+        more = {name: said for name, tell in self._also.items() if (said := tell()) is not None}
+        try:
+            gone = await self._leftovers.there()
+        except StorageError:
+            # The table in which that stands is damaged, and the copy says so.
+            gone = frozenset()
         now = self._clock.unix_ms()
         day = datetime.fromtimestamp(now / 1000).date().isoformat()
         path = self._storage / FOLDER / f"cortex-copy-{day}-{uuid4().hex[:8]}.json"
-        await asyncio.to_thread(atomic_write_pieces, path, self._document(tables, now))
+        await asyncio.to_thread(atomic_write_pieces, path, self._document(tables, more, gone, now))
         return path
 
     def tidy(self, now: float) -> None:
@@ -115,19 +140,25 @@ class WholeCopy:
             except OSError as error:
                 logger.warning("A copy nobody has fetched is still there: %s", type(error).__name__)
 
-    def _document(self, tables: Mapping[str, _Rows | None], now: int) -> Iterator[str]:
+    def _document(
+        self, tables: Mapping[str, _Rows | None], more: Mapping[str, object],
+        gone: Collection[Path], now: int,
+    ) -> Iterator[str]:
         """The file, one piece after the other. The files that go into it can be large, so they
-        are read when it is their turn."""
+        are read when it is their turn. Those that were erased and are still there count as
+        ``gone``."""
 
-        files = kept_files(
+        there = kept_files(
             ("sessions", "derived", "policy", "consent"),
             storage_root=self._storage, settings_root=self._settings,
         )  # fmt: skip
+        files = {name: path for name, path in there.items() if path not in gone}
         yield from _object(
             (
                 ("about", [_text(_ABOUT)]),
                 ("made_at_unix_ms", [_text(now)]),
                 ("database", _object((name, _table(name, rows)) for name, rows in tables.items())),
+                *((name, [_text(said)]) for name, said in more.items()),
                 ("files", _object((name, [_text(_file(path))]) for name, path in files.items())),
             )
         )
@@ -147,7 +178,8 @@ def _all_tables(connection: sqlite3.Connection) -> dict[str, _Rows | None]:
 def _rows(connection: sqlite3.Connection, table: str) -> _Rows | None:
     try:
         found = connection.execute(f"SELECT * FROM {table}")  # noqa: S608 - one of WHAT
-        return [dict(row) for row in found]
+        # There are no keys in the copy, and one lies among the records.
+        return [row for row in map(dict, found) if table != "key_values" or row["key"] != DIGESTS]
     except sqlite3.DatabaseError as error:
         logger.error("%s is damaged and is not in the copy: %s", table, error)
         return None

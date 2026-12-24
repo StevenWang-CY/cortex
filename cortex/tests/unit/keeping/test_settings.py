@@ -14,9 +14,9 @@ from cortex.services.keeping.settings import (
     NO_SUCH,
     OTHER_TERMS,
     Settings,
+    claude_as_chosen,
     from_config,
     from_older,
-    into_config,
 )
 from cortex.tests.support.shelf import Shelf
 
@@ -44,28 +44,50 @@ async def test_at_first_the_configuration_holds(shelf: Shelf) -> None:
 
 async def test_a_change_holds_at_once_and_after_a_restart(shelf: Shelf) -> None:
     world = await begin(shelf)
-    assert await world.settings.change({"breaks": True, "break_after_minutes": 90}) == {}
-    assert (world.settings.now.breaks, world.settings.now.break_after_minutes) == (True, 90)
-    assert world.heard == [{"breaks", "break_after_minutes"}]
+    assert await world.settings.change({"verbose": True, "break_after_minutes": 90}) == {}
+    assert (world.settings.now.verbose, world.settings.now.break_after_minutes) == (True, 90)
+    assert world.heard == [{"verbose", "break_after_minutes"}]
     again = await begin(shelf)
     assert again.settings.now == world.settings.now
-    assert (again.settings.nothing_chosen, again.heard) == (False, [{"breaks", "break_after_minutes"}])
+    assert (again.settings.nothing_chosen, again.heard) == (False, [{"verbose", "break_after_minutes"}])
 
 
 async def test_what_was_so_before_is_no_change(shelf: Shelf) -> None:
     world = await begin(shelf)
-    await world.settings.change({"breaks": False})
+    await world.settings.change({"verbose": False})
     assert (world.heard, world.settings.nothing_chosen) == ([], False)
+
+
+@pytest.mark.parametrize(("switch", "answer"), [(True, "every"), (False, "never")])
+async def test_a_window_with_one_switch_for_breaks_gives_one_of_three_answers(
+    shelf: Shelf, switch: bool, answer: str
+) -> None:
+    """Off is what nobody chose: then it is now and then, and that is neither of the two."""
+
+    world = await begin(shelf)
+    assert (world.settings.now.offer_breaks, world.settings.now.breaks) == ("now and then", False)
+    assert await world.settings.change({"breaks": switch}) == {}
+    assert (world.settings.now.offer_breaks, world.settings.now.breaks) == (answer, switch)
+    assert (await begin(shelf)).settings.now == world.settings.now
+    assert await world.settings.change({"offer_breaks": "now and then"}) == {}
+    assert not world.settings.now.breaks
+
+
+async def test_a_reason_that_is_switched_off_is_kept_by_its_name(shelf: Shelf) -> None:
+    world = await begin(shelf)
+    assert await world.settings.change({"reasons_off": ["adrift", "scattered"]}) == {}
+    assert (await begin(shelf)).settings.now.reasons_off == ("adrift", "scattered")
+    assert list(await world.settings.change({"reasons_off": "adrift"})) == ["reasons_off"]
 
 
 async def test_what_nobody_chose_follows_the_configuration(shelf: Shelf) -> None:
     world = await begin(shelf)
-    await world.settings.change({"breaks": True})
+    await world.settings.change({"verbose": True})
     later = World(shelf)
     later.config.intervention.max_interventions_per_hour = 3
     later.settings = Settings(shelf, later.config, later.heard.append)
     await later.settings.load()
-    assert (later.settings.now.suggestions_an_hour, later.settings.now.breaks) == (3, True)
+    assert (later.settings.now.suggestions_an_hour, later.settings.now.verbose) == (3, True)
 
 
 @pytest.mark.parametrize(
@@ -73,17 +95,17 @@ async def test_what_nobody_chose_follows_the_configuration(shelf: Shelf) -> None
     [
         ("break_after_minutes", 5), ("dollars_a_day", 0), ("dollars_a_day", float("nan")),
         ("execution_mode", "research_autonomous"), ("keyboard_and_mouse", "perhaps"),
-        ("verbose", "perhaps"),
+        ("verbose", "perhaps"), ("breaks", "perhaps"), ("offer_breaks", "sometimes"),
     ],
 )  # fmt: skip
 async def test_what_cannot_hold_is_refused_by_name_and_the_rest_holds(
     shelf: Shelf, name: str, value: object
 ) -> None:
     world = await begin(shelf)
-    refused = await world.settings.change({name: value, "breaks": True})
+    refused = await world.settings.change({name: value, "suggestions": False})
     assert list(refused) == [name] and refused[name]
-    assert world.settings.now == Chosen(breaks=True)
-    assert (await begin(shelf)).settings.now == Chosen(breaks=True)
+    assert world.settings.now == Chosen(suggestions=False)
+    assert (await begin(shelf)).settings.now == Chosen(suggestions=False)
 
 
 async def test_a_name_nobody_knows_is_refused(shelf: Shelf) -> None:
@@ -122,8 +144,8 @@ async def test_an_update_of_the_terms_switches_claude_off(
 async def test_a_change_that_cannot_be_written_down_still_holds_and_is_known(shelf: Shelf) -> None:
     world = await begin(shelf)
     shelf.broken = True
-    assert await world.settings.change({"breaks": True}) == {}
-    assert (world.settings.now.breaks, world.settings.written) == (True, False)
+    assert await world.settings.change({"verbose": True}) == {}
+    assert (world.settings.now.verbose, world.settings.written) == (True, False)
 
 
 async def test_quiet_hours_are_kept_by_the_hour_and_in_order(shelf: Shelf) -> None:
@@ -154,20 +176,18 @@ async def test_a_window_may_still_name_the_parts_that_are_to_write_more(
     assert world.settings.now.verbose is all_of_them
 
 
-def test_every_part_that_reads_the_configuration_finds_what_was_chosen() -> None:
-    chosen = Chosen(
-        execution_mode="suggest_only", suggestions_an_hour=None, cooldown_seconds=5, breaks=True,
-        break_after_minutes=90, claude=True, claude_terms=TERMS, claude_through="direct",
-        dollars_a_day=None,
-    )  # fmt: skip
+def test_claude_is_asked_as_it_was_chosen_and_the_configuration_stays_as_it_is() -> None:
     config = CortexConfig()
-    into_config(chosen, config)
-    assert config.llm.privacy.external_transport_enabled
-    # These are not in the configuration, so nobody could look for them there.
-    apart = {"suggestions", "quiet_hours", "keyboard_and_mouse", "new_tab_page", "verbose"}
-    assert from_config(config).model_dump(exclude=apart) == chosen.model_dump(exclude=apart)
-    into_config(Chosen(), config)
-    assert not config.llm.privacy.external_transport_enabled
+    before = config.model_copy(deep=True)
+    chosen = Chosen(claude=True, claude_terms=TERMS, claude_through="bedrock", dollars_a_day=None)
+    now = claude_as_chosen(chosen, config.llm)
+    assert now.privacy.external_transport_enabled
+    assert (now.provider, now.daily_cost_budget_usd) == ("bedrock", None)
+    assert now.model_default == config.llm.model_default, "nobody chooses that"
+    off = claude_as_chosen(chosen.model_copy(update={"claude": False}), now)
+    assert (off.privacy.planner_mode, off.privacy.consent_revision) == ("no_llm", "")
+    assert not off.privacy.external_transport_enabled
+    assert config == before
 
 
 # -- what windows up to 0.6 kept --------------------------------------------
@@ -187,7 +207,7 @@ async def test_an_update_takes_over_what_the_window_had_kept(shelf: Shelf) -> No
     world = await begin(shelf)
     await world.settings.take_over(OLDER)
     assert world.settings.now == Chosen(
-        keyboard_and_mouse=False, suggestions=False, cooldown_seconds=120,
+        keyboard_and_mouse=False, suggestions=False,
         claude=True, claude_terms=TERMS, claude_through="direct", dollars_a_day=2.5,
         verbose=True, quiet_hours={"monday": ((12, 18),), "sunday": ((6, 24),)},
     )  # fmt: skip

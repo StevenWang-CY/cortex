@@ -13,7 +13,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from cortex.libs.config.settings import CortexConfig
+from cortex.libs.config.settings import CortexConfig, LLMConfig
 from cortex.libs.ports.store import Store
 from cortex.libs.schemas.settings import Chosen
 from cortex.services.keeping.record import Record
@@ -42,14 +42,18 @@ class Settings:
         self._now = self._defaults
         self.nothing_chosen = True
         """Nobody has ever chosen anything here. An older window may know better."""
-        self.written = True
-        """Whether the last change will still hold after a restart."""
 
     @property
     def now(self) -> Chosen:
         """What holds."""
 
         return self._now
+
+    @property
+    def written(self) -> bool:
+        """Whether it still does after a restart."""
+
+        return self._record.written
 
     async def load(self) -> None:
         kept = await self._record.read()
@@ -60,13 +64,22 @@ class Settings:
     async def change(self, wanted: Mapping[str, Any]) -> dict[str, str]:
         """Take what can hold. Returns what cannot, and why not."""
 
+        refused = self.take(wanted)
+        await self.write_down()
+        return refused
+
+    def take(self, wanted: Mapping[str, Any]) -> dict[str, str]:
+        """The same at once. Whoever calls this has it written down."""
+
         if wanted.get("claude"):
             # They have agreed to whoever stands there now. Another default is no yes to another.
             wanted = {"claude_through": self._now.claude_through, **wanted}
         refused = self._take(wanted)
         self.nothing_chosen = False
-        self.written = await self._record.write()
         return refused
+
+    async def write_down(self) -> None:
+        await self._record.write()
 
     async def take_over(self, older: Mapping[str, Any]) -> None:
         """What a window up to 0.6 kept by itself. It counts only if nobody chose here yet."""
@@ -76,16 +89,15 @@ class Settings:
 
     def _take(self, wanted: Mapping[str, Any]) -> dict[str, str]:
         before, refused = self._now, {}
-        for name, value in wanted.items():
-            if name not in Chosen.model_fields:
-                refused[name] = NO_SUCH
+        for asked, wish in wanted.items():
+            if asked not in Chosen.model_fields:
+                refused[asked] = NO_SUCH
                 continue
-            if name == "quiet_hours":
-                value = week_of(value)
+            name, value = _as_kept(asked, wish)
             try:
                 Chosen.model_validate({**self._now.model_dump(), name: value})
             except ValidationError as error:
-                refused[name] = error.errors()[0]["msg"]
+                refused[asked] = error.errors()[0]["msg"]
                 continue
             self._chosen[name] = value
             self._now = self._with_defaults()
@@ -108,6 +120,16 @@ class Settings:
             self._changed(other)
 
 
+def _as_kept(name: str, value: Any) -> tuple[str, Any]:
+    """The setting that somebody means, and its value as it is written down."""
+
+    if name == "quiet_hours":
+        return name, week_of(value)
+    if name == "breaks":
+        return "offer_breaks", "every" if value is True else "never" if value is False else value
+    return name, value
+
+
 def _through_whom(chosen: Mapping[str, Any]) -> Mapping[str, Any]:
     """There was only Bedrock at first, and nobody wrote down that it was theirs."""
 
@@ -125,9 +147,8 @@ def from_config(config: CortexConfig) -> Chosen:
         {
             "execution_mode": speaking.execution_mode,
             "suggestions_an_hour": speaking.max_interventions_per_hour,
-            "cooldown_seconds": speaking.cooldown_seconds,
-            "breaks": speaking.enable_focus_break_reminders,
-            "break_after_minutes": speaking.focus_break_interval_minutes,
+            "offer_breaks": speaking.offer_breaks,
+            "break_after_minutes": speaking.break_after_minutes,
             "claude": claude.privacy.external_transport_enabled,
             "claude_terms": claude.privacy.consent_revision,
             "claude_through": claude.provider,
@@ -136,31 +157,30 @@ def from_config(config: CortexConfig) -> Chosen:
     )
 
 
-def into_config(settings: Chosen, config: CortexConfig) -> None:
-    """Many parts read the configuration each time they need it. Let them find this."""
+def claude_as_chosen(settings: Chosen, base: LLMConfig) -> LLMConfig:
+    """How Claude is asked now. Whatever nobody can choose stands in ``base``, which stays as it
+    is."""
 
-    speaking, claude = config.intervention, config.llm
-    speaking.execution_mode = settings.execution_mode
-    speaking.max_interventions_per_hour = settings.suggestions_an_hour
-    speaking.cooldown_seconds = settings.cooldown_seconds
-    speaking.enable_focus_break_reminders = settings.breaks
-    speaking.focus_break_interval_minutes = settings.break_after_minutes
-    claude.provider = settings.claude_through
-    claude.daily_cost_budget_usd = settings.dollars_a_day
-    claude.privacy.planner_mode = "external_redacted" if settings.claude else "no_llm"
-    claude.privacy.external_context_enabled = settings.claude
-    claude.privacy.consent_revision = settings.claude_terms if settings.claude else ""
+    agreed = {
+        "planner_mode": "external_redacted" if settings.claude else "no_llm",
+        "external_context_enabled": settings.claude,
+        "consent_revision": settings.claude_terms if settings.claude else "",
+    }
+    return base.model_copy(
+        update={
+            "provider": settings.claude_through,
+            "daily_cost_budget_usd": settings.dollars_a_day,
+            "privacy": base.privacy.model_copy(update=agreed),
+        }
+    )
 
 
 # -- what windows up to 0.6 kept --------------------------------------------
 
 _SAME = {
     "interventions_enabled": "suggestions",
-    "cooldown_seconds": "cooldown_seconds",
     "input_telemetry_enabled": "keyboard_and_mouse",
 }
-_NOBODY_CHOSE = {"cooldown_seconds": 60}
-"""These windows wrote down everything they showed, and this is how it was for everybody."""
 
 
 def from_older(kept: Mapping[str, Any], terms: str) -> dict[str, Any]:
@@ -170,11 +190,7 @@ def from_older(kept: Mapping[str, Any], terms: str) -> dict[str, Any]:
     exists, such as a level of sensitivity or a camera that is open all day.
     """
 
-    chosen = {
-        here: kept[there]
-        for there, here in _SAME.items()
-        if there in kept and kept[there] != _NOBODY_CHOSE.get(there)
-    }
+    chosen = {here: kept[there] for there, here in _SAME.items() if there in kept}
     if "daily_llm_budget_usd" in kept:
         chosen["dollars_a_day"] = _dollars(kept["daily_llm_budget_usd"])
     if "weekly_schedule" in kept:
@@ -207,4 +223,4 @@ def _dollars(kept: object) -> float | None:
     return amount if amount > 0 else None
 
 
-__all__ = ["Settings", "from_config", "from_older", "into_config"]
+__all__ = ["Settings", "claude_as_chosen", "from_config", "from_older"]

@@ -5,10 +5,14 @@ from __future__ import annotations
 import os
 import re
 import signal
+import subprocess
+import sys
 import threading
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import pytest
 
@@ -18,23 +22,59 @@ from cortex.libs.utils.daemon_process import (
     ENDS_WITHIN,
     OBEYS_WITHIN,
     DaemonProcess,
+    PortTaken,
     Stopped,
 )
 
-APP = "/Applications/Cortex.app/Contents/MacOS/Cortex"
-MOVED = "/private/var/folders/x/AppTranslocation/y/d/Cortex.app/Contents/MacOS/Cortex"
-CHECKOUT = "/work/cortex/.venv/bin/python -m cortex.scripts.run_dev"
-APP_OF_A_CHECKOUT = "/work/cortex/.venv/bin/python -m cortex.apps.desktop_shell.main"
-NATIVE_HOST = "/Applications/Cortex.app/Contents/MacOS/CortexNativeHost chrome-extension://abc/"
-CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --type=utility"
-VIM = "/usr/bin/vim cortex/scripts/run_dev.py"
+Line = tuple[str, ...]
+"""A program as it was called, and what was given to it."""
+
+PYTHON, BY_ITSELF = "/work/cortex/.venv/bin/python", ("-m", "cortex.scripts.run_dev")
+APP: Line = ("/Applications/Cortex.app/Contents/MacOS/Cortex",)
+MOVED: Line = ("/private/var/folders/x/AppTranslocation/y/d/Cortex.app/Contents/MacOS/Cortex",)
+CHECKOUT: Line = (PYTHON, *BY_ITSELF)
+APP_OF_A_CHECKOUT: Line = (PYTHON, "-m", "cortex.apps.desktop_shell.main")
+SCRIPT: Line = (f"{PYTHON}3", "/work/cortex/.venv/bin/cortex-dev")
+CHROME: Line = ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "--type=utility")
+VIM: Line = ("/usr/bin/vim", "cortex/scripts/run_dev.py")
+
+DAEMONS: dict[str, Line] = {
+    "the installed app": APP,
+    "as an older Finder starts it": (*APP, "-psn_0_1"),
+    "the app of a checkout": APP_OF_A_CHECKOUT,
+    "the daemon by itself": CHECKOUT,
+    "instead of another one": (*CHECKOUT, "--instead"),
+    "by the name of its script": SCRIPT,
+    "from a folder with a space in its name": ("/My Projects/.venv/bin/python", *BY_ITSELF),
+    "a Python that is found on the way": ("python3.11", *BY_ITSELF),
+    "a Python that is told more": (PYTHON, "-u", "-I", *BY_ITSELF),
+}
+STRANGERS: dict[str, Line] = {
+    "a shell that is to start it later": ("/bin/zsh", "-c", f"sleep 20; {' '.join(CHECKOUT)} ; true"),
+    "a shell with the name of the app in it": ("/bin/zsh", "-c", f"open {APP[0]} ; true"),
+    "somebody who reads its log": ("tail", "-f", "daemon.log", " ".join(CHECKOUT)),
+    "what starts it": ("/opt/homebrew/bin/uv", "run", *CHECKOUT),
+    "a program that has it as a word": (PYTHON, "-c", "print()", "/a/python -m cortex.scripts.run_dev"),
+    "a test of it": (PYTHON, "-m", "pytest", "-k", "python -m cortex.scripts.run_dev"),
+    "another module": (PYTHON, "-m", "cortex.scripts.run_dev_helper"),
+    "an editor": VIM,
+    "somebody who looks for it": ("grep", "-r", APP[0], "/work"),
+    "the native host": (f"{APP[0]}NativeHost", "chrome-extension://abc/"),
+    "the native host of a checkout": (PYTHON, "/work/cortex/scripts/native_host.py"),
+    "a program beside another app of that name": (f"{APP[0]}/Helper",),
+    "a browser": CHROME,
+}
+
+
+def _each(lines: dict[str, Line]) -> pytest.MarkDecorator:
+    return pytest.mark.parametrize("line", lines.values(), ids=lines.keys())
 
 
 @dataclass
 class System(DaemonProcess):
     """A Mac with these processes on it, and a clock that nobody waits for."""
 
-    lines: dict[int, str] = field(default_factory=dict)
+    lines: dict[int, Line] = field(default_factory=dict)
     listen: dict[int, set[int]] = field(default_factory=dict)
     """Who listens on a port."""
     connected: dict[int, set[int]] = field(default_factory=dict)
@@ -83,9 +123,10 @@ class System(DaemonProcess):
                     found |= self.connected.get(number, set())
                 found &= there.keys()
             case ("pgrep", "-f", wanted):
-                found = {number for number, line in there.items() if re.search(wanted, line)}
-            case ("ps", "-p", number, "-o", "command="):
-                return there.get(int(number), "")
+                found = {number for number, line in there.items() if re.search(wanted, " ".join(line))}
+            case ("ps", "-p", number, "-o", what):
+                line = there.get(int(number), ("",))
+                return {"comm=": line[0], "command=": " ".join(line)}[what] + "\n"
             case _:
                 raise AssertionError(command)
         return "".join(f"{number}\n" for number in sorted(found))
@@ -114,17 +155,15 @@ class System(DaemonProcess):
 # -- who it is ---------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "line", [APP, f"{APP} -psn_0_1", CHECKOUT, f"{CHECKOUT} --instead", APP_OF_A_CHECKOUT]
-)
-def test_it_is_found_by_how_it_was_started(line: str) -> None:
+@_each(DAEMONS)
+def test_it_is_found_by_what_it_is(line: Line) -> None:
     """It may have lost its ports and still have the camera."""
 
     assert System({7: line, 8: CHROME, 9: VIM}).find() == {7}
 
 
-@pytest.mark.parametrize("line", [APP, MOVED, CHECKOUT, APP_OF_A_CHECKOUT])
-def test_it_is_found_by_its_port_and_by_its_number(line: str) -> None:
+@_each({**DAEMONS, "the app that macOS runs from another place": MOVED})
+def test_it_is_found_by_its_port_and_by_its_number(line: Line) -> None:
     assert System({7: line}, listen={WEBSOCKET_PORT: {7}}).find() == {7}
     assert System({7: line}, listen={HTTP_API_PORT: {7}}).find() == {7}
     assert System({7: line}, number=7).find() == {7}
@@ -134,7 +173,7 @@ def test_whoever_is_only_connected_to_it_is_nobody_to_stop() -> None:
     """A browser, an editor and the desktop app hold the other end of the same connection."""
 
     there = System(
-        {7: APP, 8: CHROME, 9: "/Applications/Visual Studio Code.app/Contents/MacOS/Electron"},
+        {7: APP, 8: CHROME, 9: ("/Applications/Visual Studio Code.app/Contents/MacOS/Electron",)},
         listen={WEBSOCKET_PORT: {7}, HTTP_API_PORT: {7}},
         connected={WEBSOCKET_PORT: {7, 8, 9}, HTTP_API_PORT: {8}},
         answers=401, obeys_after=1,
@@ -144,18 +183,76 @@ def test_whoever_is_only_connected_to_it_is_nobody_to_stop() -> None:
     assert {number for _, number, _ in there.sent} == {7}
 
 
-@pytest.mark.parametrize("line", [NATIVE_HOST, VIM, CHROME, f"{CHECKOUT}_helper", ""])
-def test_a_number_or_a_port_that_belongs_to_somebody_else_by_now_is_not_enough(line: str) -> None:
-    lines = {7: line} if line else {}
-    there = System(lines, number=7, listen={WEBSOCKET_PORT: {7}}, answers=401)
+@_each({**STRANGERS, "nobody": ()})
+def test_nobody_is_taken_for_it_who_only_has_its_words_its_number_or_its_port(line: Line) -> None:
+    """A number may have been given to somebody else since, and a port taken by another program."""
+
+    there = System({7: line} if line else {}, number=7, listen={WEBSOCKET_PORT: {7}}, answers=401)
     assert there.find() == set()
     assert there.stops().outcome == "failed"
     assert there.sent == []
 
 
+@pytest.mark.skipif(sys.platform != "darwin", reason="only a Mac has these programs")
+def test_macos_says_what_a_program_is(tmp_path: Path) -> None:
+    """Real processes, which nobody signals but the one who has started them.
+
+    The one that looks like the daemon only sleeps. It runs without the packages of this Python
+    and in a home of its own: whatever goes wrong here, no Cortex begins.
+    """
+
+    module = tmp_path / "cortex" / "scripts" / "run_dev.py"
+    module.parent.mkdir(parents=True)
+    for package in (module.parent, module.parent.parent):
+        (package / "__init__.py").touch()
+    module.write_text("print('asleep', flush=True)\nimport time\ntime.sleep(30)\n")
+    words, wait = " ".join((sys.executable, *BY_ITSELF)), "import time; time.sleep(30)"
+    strangers = {
+        "a shell": ("/bin/sh", "-c", f"sleep 30; {words} ; true"),
+        "a reader": ("/usr/bin/tail", "-f", "/dev/null", words),
+        "another program": (sys.executable, "-c", wait, words, APP[0]),
+    }
+    started = {
+        name: subprocess.Popen(
+            line, cwd=tmp_path, env={"HOME": str(tmp_path)}, text=True, start_new_session=True,
+            stdout=subprocess.DEVNULL if name in strangers else subprocess.PIPE,
+        )
+        for name, line in {**strangers, "the daemon": (sys.executable, "-S", *BY_ITSELF)}.items()
+    }  # fmt: skip
+    numbers = {process.pid: name for name, process in started.items()}
+    try:
+        said = started["the daemon"].stdout
+        assert said is not None and said.readline() == "asleep\n", "it is not the one from here"
+        end = time.monotonic() + 10
+        while not (found := {numbers.get(number) for number in DaemonProcess().find()} - {None}):
+            assert time.monotonic() < end, "nobody was found"
+            time.sleep(0.05)
+        assert found == {"the daemon"}
+    finally:
+        for process in started.values():
+            os.killpg(process.pid, signal.SIGKILL)  # The shell has started somebody too.
+            process.communicate()
+
+
 def test_whoever_asks_is_not_the_daemon_and_neither_is_the_browser_that_started_them() -> None:
     lines = {os.getpid(): CHECKOUT, os.getppid(): CHECKOUT}
     assert System(lines, listen={WEBSOCKET_PORT: set(lines)}).find() == set()
+
+
+# -- who has a port ------------------------------------------------------------
+
+
+def test_a_port_belongs_to_whoever_listens_there_and_to_no_other_cortex() -> None:
+    there = System({10: APP, 20: VIM, 30: CHECKOUT}, listen={HTTP_API_PORT: {30}, 4000: {20}})
+    assert there.at(HTTP_API_PORT) == 30
+    assert there.at(4000) is None, "there are two, and neither has this one"
+    assert str(PortTaken(4000, there.at(4000))) == "Port 4000 cannot be had: another program has it"
+    assert "Cortex runs already, as 30" in str(PortTaken(HTTP_API_PORT, there.at(HTTP_API_PORT)))
+
+
+def test_of_another_account_macos_names_nobody_and_a_cortex_that_runs_there_has_it() -> None:
+    assert System({10: APP}).at(HTTP_API_PORT) == 10
+    assert System({20: VIM}).at(HTTP_API_PORT) is None
 
 
 # -- the file with its number -------------------------------------------------

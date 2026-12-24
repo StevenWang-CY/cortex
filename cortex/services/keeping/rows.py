@@ -1,4 +1,4 @@
-"""Pages somebody was on and is not done with, to go on with them.
+"""Pages somebody was on at this Mac and is not done with.
 
 The browser tells how far they got on the pages of learning sites. A handful of the
 latest are offered. Nothing of it is written down here, because the browser keeps it.
@@ -16,7 +16,8 @@ from urllib.parse import urlsplit
 from pydantic import ValidationError
 
 from cortex.libs.schemas.activity import ActivitySummary
-from cortex.libs.schemas.views import PickUp
+from cortex.libs.schemas.context import TabInfo
+from cortex.libs.schemas.intervention import SuggestedAction
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +27,16 @@ DONE = 95.0
 FORGOTTEN_MS = 7 * 24 * 3_600_000
 """Whoever has not been back for a week does not mean to go on."""
 _KNOWN = 50
+_LABEL = 160
+"""Letters of what a button says about a page or a file."""
+
+
+def opens(page: str, title: str) -> SuggestedAction:
+    """The one step that opens this page."""
+
+    return SuggestedAction.model_validate(
+        {"action_type": "open_url", "target": page, "label": title[:_LABEL]}
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,11 +50,10 @@ class Page:
     seen: int
 
     @property
-    def id(self) -> str:
-        """Names exactly what is shown. After a change it is another row."""
+    def step(self) -> SuggestedAction:
+        """To open it."""
 
-        shown = "\n".join((self.title, self.url, self.detail))
-        return hashlib.sha256(shown.encode()).hexdigest()[:16]
+        return opens(self.url, self.title)
 
 
 class Rows:
@@ -65,19 +75,25 @@ class Rows:
         self._pages = dict(latest[:_KNOWN])
         return self._pages != before
 
-    def shown(self, now: int, *, why_not: str | None = None) -> tuple[PickUp, ...]:
-        """What to offer, the latest first. ``why_not`` says why none can be opened now."""
+    def latest(self, now: int) -> list[Page]:
+        """What to offer, the latest first."""
 
-        return tuple(
-            PickUp(id=page.id, title=page.title, detail=page.detail, href=page.url, note=why_not)
-            for page in self._open(now)
-        )
+        pages = sorted(self._pages.values(), key=lambda page: page.seen, reverse=True)
+        since = max(self._since(), now - FORGOTTEN_MS)
+        unfinished = [page for page in pages if page.percent < DONE and page.seen >= since]
+        return unfinished[:MOST]
 
-    def named(self, ids: Iterable[str], now: int) -> list[Page]:
-        """The pages under these names, as long as they are still what was shown."""
+    def known(self, tab: TabInfo) -> Page | None:
+        """The page in this tab, if a browser has told its address."""
 
-        there = {page.id: page for page in self._open(now)}
-        return [there[name] for name in dict.fromkeys(ids) if name in there]
+        title = " ".join(tab.title.split())[:160]
+        for page in self._pages.values():
+            if hashlib.sha256(page.url.encode()).hexdigest()[:16] == tab.page:
+                return page
+            site = urlsplit(page.url)
+            if page.title == title and f"{site.scheme}://{site.netloc}" == tab.url:
+                return page
+        return None
 
     @asynccontextmanager
     async def forget(self) -> AsyncIterator[None]:
@@ -85,12 +101,6 @@ class Rows:
 
         yield
         self._pages = {}
-
-    def _open(self, now: int) -> list[Page]:
-        pages = sorted(self._pages.values(), key=lambda page: page.seen, reverse=True)
-        since = max(self._since(), now - FORGOTTEN_MS)
-        unfinished = [page for page in pages if page.percent < DONE and page.seen >= since]
-        return unfinished[:MOST]
 
 
 def _read(activities: object) -> Iterable[tuple[str, Page]]:
@@ -116,4 +126,4 @@ def _read(activities: object) -> Iterable[tuple[str, Page]]:
         )
 
 
-__all__ = ["MOST", "Page", "Rows"]
+__all__ = ["MOST", "Page", "Rows", "opens"]

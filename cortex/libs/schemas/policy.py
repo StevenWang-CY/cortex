@@ -20,7 +20,6 @@ from cortex.libs.schemas.temporal import DualClockModel
 
 PolicyArm = Literal["no_action", "suggest_only"]
 DeliveryStatus = Literal["delivered", "not_delivered", "not_applicable"]
-OutcomeWindowStatus = Literal["pending", "finalized", "censored"]
 
 REWARD_VERSION = "journal-v3"
 """What a decision came to, as one number: from what the journal says became of the
@@ -240,7 +239,6 @@ __all__ = [
     "MRTExportRequest",
     "MRTExportResponse",
     "MRTStudySpecification",
-    "OutcomeWindowStatus",
     "PolicyArm",
     "PolicyContextSnapshot",
     "PolicyDecisionRecord",

@@ -15,8 +15,9 @@ from cortex.services.api_gateway.websocket_server import WebSocketServer
 from cortex.services.claude import Claude
 from cortex.services.eval.policy_repository import PolicyRepository
 from cortex.services.llm_engine.facts import Facts
+from cortex.services.macs import Macs
 from cortex.storage.database import SQLiteDatabase
-from cortex.storage.maintenance import StorageMaintenance
+from cortex.storage.maintenance import Erased, StorageMaintenance
 from cortex.storage.whole_copy import WholeCopy
 
 
@@ -32,8 +33,9 @@ class Reach:
     database: SQLiteDatabase
     maintenance: StorageMaintenance
     copy: WholeCopy
-    forget_everything: Callable[[], Awaitable[tuple[str, ...]]]
-    """Has browsers and editors erase what they keep. Says who has not done it yet."""
+    macs: Macs
+    erase_everything: Callable[[bool], Awaitable[Erased]]
+    """Here, in browsers and editors, and on every linked Mac if that is asked for."""
     claude: Claude
     context: Callable[[], Awaitable[TaskContext | None]]
     """What somebody has in front of them now, or nothing while Cortex is paused."""
