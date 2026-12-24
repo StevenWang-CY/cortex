@@ -35,6 +35,11 @@ def test_macos_waits_until_everything_has_been_put_away() -> None:
     assert (code, course) == (0, [*BEGINS, "stops", "ended"])
 
 
+def test_the_mark_in_the_dock_reaches_the_program() -> None:
+    code, course, _ = ends("the dock first")
+    assert (code, course) == (0, [*BEGINS, "a window", "stops", "ended"])
+
+
 def test_who_presses_twice_changes_nothing() -> None:
     code, course, _ = ends("macos, twice")
     assert (code, course) == (0, [*BEGINS, "stops", "ended"])

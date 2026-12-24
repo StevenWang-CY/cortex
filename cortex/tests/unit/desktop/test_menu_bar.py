@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import get_args
 
 import pytest
 from PySide6.QtGui import QAction, QKeySequence
@@ -14,9 +15,11 @@ from cortex.apps.desktop_shell.theme.typeface import face
 from cortex.apps.desktop_shell.ui.mark import menu_icon
 from cortex.apps.desktop_shell.ui.typeset import natural_width
 from cortex.apps.desktop_shell.views.menubar.menu import MenuBar
+from cortex.apps.desktop_shell.views.now import STARTING, STOPPING, Kind
+from cortex.apps.desktop_shell.views.remedies import SAYS
 from cortex.apps.desktop_shell.views.waiting import Waiting
 from cortex.libs.schemas.views import DayView, PauseAct, Quieted
-from cortex.scripts.desktop_scenes import LONG, documents
+from cortex.scripts.desktop_scenes import LONG, STOPPED, after, documents
 from cortex.scripts.desktop_scenes.today import ZONE
 from cortex.services.presentation.words import HOUR_MS, LOOKED_ON, Calendar
 from cortex.tests.support.today import NOW, day, main_window
@@ -61,10 +64,11 @@ class Bar:
 def bar(qt: QApplication) -> Bar:
     clock = [NOW]
     made = Bar(MenuBar(qt, calendar=lambda: Calendar(ZONE), now=lambda: clock[0]), clock)
-    made.icon.paused.connect(lambda act: made.said.append(("paused", act)))
-    for name in ("open_wanted", "suggestion_wanted", "settings_wanted", "start_wanted", "quit_wanted"):
+    for name in ("paused", "remedy_wanted"):
+        getattr(made.icon, name).connect(lambda what, name=name: made.said.append((name, what)))
+    for name in ("open_wanted", "suggestion_wanted", "settings_wanted"):
         getattr(made.icon, name).connect(lambda name=name: made.said.append((name, None)))
-    made.icon.apply_running("running")
+    made.icon.apply_away(None)
     made.icon.apply_day(day())
     return made
 
@@ -81,6 +85,7 @@ def test_it_says_the_first_lines_of_today_and_nothing_else(bar: Bar, state: str)
     quieted = view.quieted
     kind = quieted.kind if quieted is not None else ""
     presses = {"pause": ["Resume", "End the day"], "day": ["Resume"]}.get(kind, ["Pause"])
+    presses += ["Speak again"] if state == "quiet" else []
     words = bar.words()
     assert words[-len(presses) - 3:] == [*presses, *FIXED]
     quiet = f"{quieted.title}." if quieted is not None and kind == "quiet" else ""
@@ -131,13 +136,13 @@ def test_on_a_shared_screen_nobody_reads_what_it_is_about(bar: Bar) -> None:
     paused = day("paused")
     bar.tells(day("screen shared", rev=2, title=paused.title, detail="", quieted=paused.quieted))
     words = " ".join(bar.words())
-    assert bar.words()[0] == "Paused until 16:32." and all(sentence in words for sentence in LOOKED_ON)
+    assert bar.words()[:2] == ["Paused until 16:32.", LOOKED_ON[0]]
     assert "parser" not in words and "Mac Studio" not in words
 
 
 def test_the_next_morning_it_does_not_tell_of_yesterday(bar: Bar) -> None:
     bar.clock[0] = NOW + 18 * HOUR_MS
-    assert bar.words()[:2] == ["Nothing yet today.", "You stopped yesterday at 15:27."]
+    assert bar.words()[:2] == ["What are you working on?", "You stopped yesterday at 15:27."]
 
 
 def test_a_pause_that_has_ended_over_night_is_not_offered_to_be_ended(bar: Bar) -> None:
@@ -170,13 +175,10 @@ def test_the_mark_parts_into_two_bars_whenever_nothing_is_measured(bar: Bar) -> 
         assert bar.parted() and bar.icon.toolTip() == tip
         bar.tells(day(rev=2 * rev + 3))
         assert not bar.parted() and bar.icon.toolTip() == "Cortex"
-    for running, tip in (
-        ("stopping", "Stopping Cortex."), ("stopped", "Cortex isn’t running on this Mac."),
-        ("starting", "Starting Cortex."),
-    ):
-        bar.icon.apply_running(running)
-        assert bar.parted() and bar.icon.toolTip() == tip
-    bar.icon.apply_running("running")
+    for away in (STOPPING, STOPPED, STARTING):
+        bar.icon.apply_away(away)
+        assert bar.parted() and bar.icon.toolTip() == away.title
+    bar.icon.apply_away(None)
     bar.icon.apply_day(day(rev=0))
     assert not bar.parted()
 
@@ -213,12 +215,38 @@ def test_a_pause_is_over_with_one_press_and_so_is_the_day(bar: Bar, words: str, 
     assert bar.said == [("paused", act)]
 
 
-@pytest.mark.parametrize(("words", "signal"), [
-    ("Open Cortex", "open_wanted"), ("Settings…", "settings_wanted"), ("Quit Cortex", "quit_wanted"),
+def test_whoever_has_asked_for_quiet_can_end_it_here_as_well(bar: Bar) -> None:
+    assert "Speak again" not in bar.words()
+    bar.tells(day("quiet", rev=2))
+    bar.press("Speak again")
+    assert bar.said == [("paused", PauseAct(kind="resume"))]
+    bar.tells(day("a quiet hour", rev=3))
+    assert "Speak again" not in bar.words()
+
+
+@pytest.mark.parametrize(("words", "said"), [
+    ("Open Cortex", ("open_wanted", None)), ("Settings…", ("settings_wanted", None)),
+    ("Quit Cortex", ("remedy_wanted", "quit")),
 ])
-def test_every_row_does_what_it_says(bar: Bar, words: str, signal: str) -> None:
+def test_every_row_does_what_it_says(bar: Bar, words: str, said: tuple[str, object]) -> None:
     bar.press(words)
-    assert bar.said == [(signal, None)]
+    assert bar.said == [said]
+
+
+def test_a_window_that_could_not_be_shown_is_named_where_it_was_asked_for(bar: Bar) -> None:
+    assert "This window can’t be shown." not in bar.words()
+    bar.icon.apply_missing(True)
+    assert bar.words()[-5:] == ["This window can’t be shown.", "Show the log", *FIXED]
+    bar.press("This window can’t be shown.")
+    bar.press("Show the log")
+    assert bar.said == [("remedy_wanted", "log")]
+    bar.icon.apply_away(STOPPED)
+    assert bar.words().count("Show the log") == 1, "Cortex has stopped, and that leads to it as well"
+    bar.icon.apply_away(None)
+    bar.icon.apply_missing(True, log=False)
+    assert bar.words()[-4:] == ["This window can’t be shown.", *FIXED], "there is no log to be shown"
+    bar.icon.apply_missing(False)
+    assert "This window can’t be shown." not in bar.words()
 
 
 def test_whoever_has_no_mouse_can_get_to_the_card(bar: Bar) -> None:
@@ -232,45 +260,40 @@ def test_whoever_has_no_mouse_can_get_to_the_card(bar: Bar) -> None:
     assert "Show the suggestion" not in bar.words()
 
 
-def test_without_cortex_it_can_be_started_and_left(bar: Bar) -> None:
-    bar.icon.apply_running("stopped")
-    assert bar.words()[0] == "Cortex isn’t running on this Mac."
-    assert bar.words()[-4:] == ["Start Cortex", *FIXED]
-    bar.press("Start Cortex")
-    assert bar.said == [("start_wanted", None)]
-    bar.icon.apply_running("starting")
-    assert bar.words() == ["Starting Cortex.", "This takes a few seconds.", *FIXED]
-    bar.icon.apply_running("stopped", "Cortex didn’t start.", "Another Cortex is running on this Mac.")
-    assert bar.words()[:2] == ["Cortex didn’t start.", "Another Cortex is running on this Mac."]
+@pytest.mark.parametrize("kind", get_args(Kind))
+def test_without_cortex_it_says_why_and_offers_what_helps(bar: Bar, kind: Kind) -> None:
+    """All but what needs a question first. For that there is the window."""
+
+    away = after(kind)
+    bar.icon.apply_away(away)
+    helps = [name for name in away.remedies if name not in ("quit", "anew")]
+    words = bar.words()
+    assert words[0] == away.title and words[-len(FIXED) :] == FIXED
+    assert "".join(words[1 : -len(FIXED) - len(helps)]).replace(" ", "") == away.text.replace(" ", "")
+    for name in helps:
+        bar.press(SAYS[name])
+    assert bar.said == [("remedy_wanted", name) for name in helps]
 
 
-def test_quit_is_not_pressed_twice_and_a_stop_that_hangs_can_be_tried_again(bar: Bar) -> None:
-    assert bar.icon.quit.isEnabled()
-    bar.icon.apply_running("stopping")
-    assert "Stopping Cortex." in bar.words() and not bar.icon.quit.isEnabled(), "it is on its way"
-    bar.clock[0] += 20_000
-    assert bar.words()[0] == "Cortex may still be running." and bar.icon.quit.isEnabled()
-    bar.press("Quit Cortex")
-    assert bar.said == [("quit_wanted", None)]
-    for running in ("stopping", "stopped"):
-        bar.icon.apply_running(running)
+def test_quit_is_not_pressed_twice(bar: Bar) -> None:
+    for away, can in ((None, True), (STARTING, True), (STOPPED, True), (STOPPING, False)):
+        bar.icon.apply_away(away)
         bar.rows()
-        assert bar.icon.quit.isEnabled() is (running == "stopped")
+        assert bar.icon.quit.isEnabled() is can
 
 
 @pytest.mark.parametrize(("state", "words", "still_so"), [
     ("two Macs", "15 min", "It is not paused."), ("two Macs", "End the day", "The day goes on."),
-    ("paused", "Resume", "It has not resumed."), ("two Macs", "Quit Cortex", "It is still running."),
-    (None, "Start Cortex", "It has not started."),
+    ("paused", "Resume", "It has not resumed."),
 ])
 def test_a_press_that_nobody_answers_is_said_when_the_menu_is_opened_again(
-    bar: Bar, state: str | None, words: str, still_so: str
+    bar: Bar, state: str, words: str, still_so: str
 ) -> None:
     """By the time an answer could have come it is closed. It is said once, for that was then."""
 
-    bar.tells(day(state, rev=2)) if state is not None else bar.icon.apply_running("stopped")
+    bar.tells(day(state, rev=2))
     before, sentence = bar.words(), f"Cortex didn’t answer. {still_so}"
-    bar.press(words, bar.icon.pause if state == "two Macs" and words != "Quit Cortex" else None)
+    bar.press(words, bar.icon.pause if state == "two Macs" else None)
     bar.icon.menu.aboutToHide.emit()
     assert bar.words() == before, "it is on its way"
     bar.icon.findChild(Waiting).give_up()

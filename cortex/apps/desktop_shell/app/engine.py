@@ -13,15 +13,16 @@ import threading
 from collections.abc import Callable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass
-from typing import Any, Final, Protocol
+from typing import TYPE_CHECKING, Any, Final, Protocol
 from uuid import uuid4
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 
-from cortex.apps.desktop_shell.app.trouble import Ended, why
-from cortex.apps.desktop_shell.views.now import Running
+from cortex.apps.desktop_shell.views.now import Away, Running, Trouble, away
 from cortex.libs.schemas.ws_message_types import MessageType
-from cortex.services.api_gateway.websocket_server import Hear, Joined
+
+if TYPE_CHECKING:
+    from cortex.services.api_gateway.websocket_server import Hear, Joined
 
 logger = logging.getLogger(__name__)
 
@@ -30,8 +31,21 @@ _Letter = tuple[str, dict[str, Any], str | None]
 _BEGUN: Final = "begun"
 _SAID: Final = "said"
 _OVER: Final = "over"
-_LAST_WORDS: Final = 3.0
+_LAST_WORDS: Final = 2.0
 """Seconds in which it still hears what was said before somebody ended it."""
+SLOW: Final = 20.0
+"""Seconds. A start takes a few, and after so many of them somebody wants to know more."""
+
+Which = Callable[[BaseException, bool], Trouble]
+"""Finds out which failure an error is. The second one says whether Cortex had begun."""
+
+
+class Ended(RuntimeError):
+    """It has ended in order, and nobody here asked it to."""
+
+
+class Slow(TimeoutError):
+    """It is still beginning."""
 
 
 class Daemon(Protocol):
@@ -46,17 +60,16 @@ class Daemon(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class Standing:
-    """How it is with Cortex. ``trouble`` is why it has stopped, if nobody here wanted that."""
+    """How it is with Cortex. ``trouble`` is why it is not there, if nobody here wanted that."""
 
     running: Running
-    trouble: BaseException | None = None
-    had_begun: bool = False
+    trouble: Trouble | None = None
 
     @property
-    def words(self) -> tuple[str, str]:
-        """A title and a line below it, or nothing if there is nothing to say."""
+    def away(self) -> Away | None:
+        """What is said about it, and what helps. Nothing while it is there."""
 
-        return ("", "") if self.trouble is None else why(self.trouble, had_begun=self.had_begun)
+        return away(self.running, self.trouble)
 
 
 class Engine(QObject):
@@ -69,17 +82,20 @@ class Engine(QObject):
     comes while Cortex is there."""
     _came = Signal(object, str, object)
 
-    def __init__(self, make: Callable[[], Daemon] | None = None) -> None:
+    def __init__(self, make: Callable[[], Daemon] | None, which: Which) -> None:
         """``make`` builds a daemon. It is called in its thread, because to load all of it takes
         a moment."""
 
         super().__init__()
+        self._which = which
         self.now = Standing("starting")
         """From the first moment: an app that shows itself is about to start it."""
         self._name = f"desktop_{uuid4().hex}"
         self._make = make or _the_daemon
         self._turn: _Turn | None = None
         self._again = False
+        self._long = QTimer(self, singleShot=True, interval=round(1000 * SLOW))
+        self._long.timeout.connect(self._takes_long)
         self._came.connect(self._take, Qt.ConnectionType.QueuedConnection)
 
     def start(self) -> None:
@@ -90,10 +106,17 @@ class Engine(QObject):
             return
         self._stand(Standing("starting"))
         self._turn = _Turn(self._make, self._name, self._came.emit)
+        self._long.start()
         self._turn.begin()
 
+    def explain(self, trouble: Trouble) -> None:
+        """Somebody has found out more about why it did not begin."""
+
+        if self.now.running == "stopped":
+            self._stand(Standing("stopped", trouble))
+
     def stop(self) -> None:
-        """Have it end in order. What has only half begun does that first."""
+        """Have it end in order, wherever it is by then."""
 
         self._again = False
         if self._turn is not None and self.now.running != "stopping":
@@ -133,18 +156,26 @@ class Engine(QObject):
         else:
             self._end(news)
 
-    def _end(self, trouble: BaseException | None) -> None:
+    def _end(self, error: BaseException | None) -> None:
         before, self._turn = self.now.running, None
+        if error is None and before != "stopping":
+            error = Ended("somebody else has ended it")
+        trouble = self._which(error, before != "starting") if error is not None else None
         if trouble is not None:
-            logger.error("Cortex is not there any more", exc_info=trouble)
-        elif before != "stopping":
-            trouble = Ended("somebody else ended it")
-        self._stand(Standing("stopped", trouble, had_begun=before != "starting"))
+            # That somebody else has its place says all there is to say.
+            well_known = trouble.kind in ("already", "taken")
+            logger.error("Cortex is not there: %s", error, exc_info=None if well_known else error)
+        self._stand(Standing("stopped", trouble))
         if self._again:
             self._again = False
             self.start()
 
+    def _takes_long(self) -> None:
+        self._stand(Standing("starting", self._which(Slow(), False)))
+
     def _stand(self, now: Standing) -> None:
+        if now.running != "starting":
+            self._long.stop()
         if now != self.now:
             self.now = now
             self.stands.emit(now)
@@ -206,27 +237,31 @@ class _Turn:
             return
         daemon = self._make()
         living = asyncio.create_task(daemon.run(), name="cortex-daemon")
-        begun = asyncio.create_task(daemon.begun.wait())
+        talking = asyncio.create_task(self._talk(daemon))
         wanted = asyncio.create_task(self._wanted.wait())
-        others: list[asyncio.Task[Any]] = [begun, wanted]
         try:
-            # To end it half-way through its beginning would leave half of it open.
-            await asyncio.wait({living, begun}, return_when=asyncio.FIRST_COMPLETED)
-            if not living.done():
-                self._tell(_BEGUN, None)
-                line = await daemon.join(self._name, self._hear)
-                for letters in (self._letters, self._answers):
-                    others.append(asyncio.create_task(self._carry(line, letters)))
-                await asyncio.wait({living, wanted}, return_when=asyncio.FIRST_COMPLETED)
+            # Whoever wants the end does not wait for a beginning, which may hang. The daemon ends
+            # that by itself, wherever it is by then.
+            await asyncio.wait({living, talking, wanted}, return_when=asyncio.FIRST_COMPLETED)
+            if talking.done():
+                talking.result()
             if not living.done():
                 with suppress(TimeoutError):
                     await asyncio.wait_for(self._letters.join(), _LAST_WORDS)
         finally:
-            for other in others:
+            for other in (talking, wanted):
                 other.cancel()
             if not living.done():
                 await daemon.stop()
         await living
+
+    async def _talk(self, daemon: Daemon) -> None:
+        """From its beginning on, in both directions. This comes back only by failing."""
+
+        await daemon.begun.wait()
+        self._tell(_BEGUN, None)
+        line = await daemon.join(self._name, self._hear)
+        await asyncio.gather(self._carry(line, self._letters), self._carry(line, self._answers))
 
     def _hear(self, about: str, payload: dict[str, Any], question: str | None) -> None:
         self._tell(_SAID, (about, payload, question))
@@ -255,4 +290,4 @@ def _the_daemon() -> Daemon:
     return CortexDaemon()
 
 
-__all__ = ["Daemon", "Engine", "Standing"]
+__all__ = ["Daemon", "Ended", "Engine", "Slow", "Standing"]

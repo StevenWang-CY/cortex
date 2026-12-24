@@ -14,6 +14,8 @@ from cortex.apps.desktop_shell import bootstrap, qt_calls
 from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.tests.support.desktop import picture, shown
 
+pytestmark = pytest.mark.usefixtures("meant")
+
 
 class Broken(QWidget):
     """Nothing in it works."""

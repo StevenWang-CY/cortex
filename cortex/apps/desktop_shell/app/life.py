@@ -2,6 +2,11 @@
 
 Cortex runs in it, and so the two begin and end together. Closing a window ends nothing. To
 quit takes the time Cortex needs to put things away, and no longer than somebody would wait.
+
+Nothing that goes wrong with a window keeps Cortex from beginning, or this program from ending.
+
+Somebody who opens it looks at a screen without it until all of this is loaded. So what is not
+needed for the first picture is loaded by whoever needs it first, inside of a function.
 """
 
 from __future__ import annotations
@@ -11,42 +16,51 @@ import os
 import signal
 import socket
 import sys
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from functools import partial
 from pathlib import Path
-from typing import Final
+from typing import Final, Literal
 
 from PySide6.QtCore import QEvent, QEventLoop, QObject, QSettings, QSocketNotifier, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication
 
-from cortex.apps.desktop_shell import mac_native
-from cortex.apps.desktop_shell.app import over_http
+from cortex.apps.desktop_shell import mac_native, mistakes
+from cortex.apps.desktop_shell.app import elsewhere
 from cortex.apps.desktop_shell.app.engine import Daemon, Engine, Standing
 from cortex.apps.desktop_shell.app.pages import Shared
 from cortex.apps.desktop_shell.app.presenter import Presenter
 from cortex.apps.desktop_shell.app.windows import Windows
+from cortex.apps.desktop_shell.bootstrap import has_log
 from cortex.apps.desktop_shell.font_assets import install_application_fonts
+from cortex.apps.desktop_shell.mistakes import apart
 from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.typeface import face
 from cortex.apps.desktop_shell.views.claude.keychain import Drawer, Keychain
 from cortex.apps.desktop_shell.views.errands import Errands
-from cortex.apps.desktop_shell.views.now import this_moment
+from cortex.apps.desktop_shell.views.now import Trouble, this_moment
 from cortex.apps.desktop_shell.views.programs.connecting import Programs
 from cortex.apps.desktop_shell.views.programs.this_mac import Mac as Installed
 from cortex.apps.desktop_shell.views.programs.this_mac import ThisMac
 from cortex.apps.desktop_shell.views.settings.kept import Preferences, open_store
+from cortex.apps.desktop_shell.views.settings.size import SIZES, chosen_size
 from cortex.libs.config.settings import CortexConfig, get_config
 from cortex.libs.schemas.realtime import MacNews
-from cortex.libs.utils.daemon_process import PortTaken
 from cortex.libs.utils.platform import is_own_home
+from cortex.services.keeping.local_time import this_mac
 
 logger = logging.getLogger(__name__)
 
-WITHIN: Final = 20.0
-"""Seconds to put everything away. Cortex takes fifteen at most."""
-_A_MOMENT: Final = 2.0
+WITHIN: Final = 18.0
+"""Seconds from the wish to quit until this program is gone, whatever happens. What was pressed last
+gets one, Cortex hears for two what was said last, and takes fifteen at most to put things away.
+Whoever has asked for it, a browser or macOS, waits for twenty."""
+_A_MOMENT: Final = 1.0
+_DRAWN_WITHIN: Final = 300
+"""Milliseconds. If macOS has not wanted a picture by then, nobody waits for it."""
 _BEFORE_SLEEP: Final = 2.5
 """Seconds that the lid is held open. Cortex takes two at most."""
 _A_SECOND: Final = 1000
@@ -64,18 +78,24 @@ class Outside:
     installed: Installed | None = None
     now: Callable[[], int] = this_moment
     """In Unix milliseconds."""
+    ends_within: Callable[[float], object] = lambda seconds: None
+    """From now on this process does not live longer than that. A test does."""
 
 
 class Life(QObject):
     """One for the program."""
 
-    def __init__(self, outside: Outside, end: Callable[[], None]) -> None:
-        """``end`` is called once everything has been put away, and ends the program."""
+    def __init__(self, outside: Outside, end: Callable[[bool], object]) -> None:
+        """``end`` is called once everything has been put away, and ends the program. It hears
+        whether all of that went well."""
 
         super().__init__()
         self._outside, self._end = outside, end
-        self._begun = self._leaving = False
-        self.engine = Engine(outside.daemon)
+        self._begun = self._leaving = self._gone = False
+        self._before_the_end = True, 0
+        """Whether Cortex had ended already when somebody quit, and what had gone wrong by then."""
+        self._database = Path(outside.config.storage.path).expanduser() / outside.config.storage.sqlite_filename
+        self.engine = Engine(outside.daemon, self._which)
         self._cortex = cortex = Presenter(self.engine)
         errands = Errands(self)
         self._kept = Preferences(outside.settings)
@@ -85,11 +105,11 @@ class Life(QObject):
             store=open_store(outside.settings, cortex.change),
             programs=Programs(outside.installed or ThisMac(), _put_on_the_clipboard, errands=errands),
             keys=outside.keys or Keychain(), errands=errands, kept=self._kept,
-            start=self.start, quit=self.quit, now=outside.now,
+            remedy=self.remedy, now=outside.now,
         ))  # fmt: skip
         self.engine.stands.connect(self._stand)
-        self._too_long = QTimer(self, singleShot=True, interval=round(1000 * WITHIN))
-        self._too_long.timeout.connect(self._go)
+        self._at_the_latest = QTimer(self, singleShot=True, interval=_DRAWN_WITHIN)
+        self._at_the_latest.timeout.connect(self.start)
         self._lid_is_open = QEventLoop(self)
         self._for_so_long = QTimer(self, singleShot=True, interval=round(1000 * _BEFORE_SLEEP))
         self._for_so_long.timeout.connect(self._lid_is_open.quit)
@@ -98,26 +118,45 @@ class Life(QObject):
 
     def begins(self, *, at_login: bool = False) -> None:
         """The mark comes at once, and the window for somebody who has opened it. Cortex begins
-        beside that."""
+        as soon as that is drawn: to load all of it would only keep the picture waiting."""
 
         if self._begun:
             return
         self._begun = True
-        self.windows.menu.show()
-        if not at_login and not self.windows.show_first_day():
+        # First of all, for whatever becomes of the windows, Cortex begins.
+        self._at_the_latest.start()
+        has_mark = self.windows.show_the_mark()
+        if not (at_login and has_mark):
             self.windows.show()
         if os.environ.get("CORTEX_HEADLESS_STARTUP") == "1":
-            self.windows.build_all()
-        # What is on the screen by now is drawn before the work begins that takes a while.
-        QTimer.singleShot(0, self, self.start)
+            apart(self.windows.build_all)
+        waits = [window for window in self.windows.built if window.isVisible()]
+        for window in waits:
+            window.installEventFilter(self)
+        self._at_the_latest.start(_DRAWN_WITHIN if waits else 0)
+
+    @called_by_qt
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
+        """The first picture."""
+
+        if event.type() is QEvent.Type.Paint:
+            watched.removeEventFilter(self)
+            if self._at_the_latest.isActive():
+                self._at_the_latest.start(0)
+        return False
 
     def comes_back(self) -> None:
+        """Somebody wants Cortex, and that is more than its window: it has to run. This is all that
+        a browser and an editor can do to start it while the program is open."""
+
+        self.start()
         self.windows.show()
 
     def show_settings(self) -> None:
         self.windows.show("settings")
 
     def start(self) -> None:
+        self._at_the_latest.stop()
         if not self._leaving:
             self.engine.start()
 
@@ -125,16 +164,63 @@ class Life(QObject):
         if self._leaving:
             if now.running == "stopped":
                 self._go_soon()
-        elif isinstance(now.trouble, PortTaken) and now.trouble.cortex:
+        elif now.trouble is not None and now.trouble.kind == "already":
             self._look_for_the_other()
+
+    # -- when it is not there -----------------------------------------------
+
+    def _which(self, error: BaseException, had_begun: bool) -> Trouble:
+        from cortex.apps.desktop_shell.app import trouble
+
+        until = this_mac().clock(self._outside.now()) if had_begun else ""
+        return trouble.which(error, self._database, begun_until=until, log=has_log())
+
+    def remedy(self, name: str) -> None:
+        """Somebody has pressed what helps: a ``Remedy``."""
+
+        from cortex.apps.desktop_shell.app import trouble
+
+        now = self.engine.now
+        match name:
+            case "start" | "again":
+                self.start()
+            case "anew" if now.running == "stopped":
+                self._put_the_database_aside()
+                self.start()
+            case "show":
+                elsewhere.show_in_the_finder(
+                    trouble.where(now.trouble.kind if now.trouble else "unknown", self._database)
+                )
+            case "newest":
+                elsewhere.show_page(elsewhere.NEWEST)
+            case "log":
+                elsewhere.show_log()
+            case "quit":
+                self.quit()
+
+    def _put_the_database_aside(self) -> None:
+        from cortex.apps.desktop_shell.app import trouble
+
+        try:
+            trouble.put_aside(self._database, datetime.now())
+        except OSError as error:
+            # The next start says what is wrong with the folder.
+            logger.error("The database could not be put aside: %s", error)
 
     def _look_for_the_other(self) -> None:
         """Cortex runs already. If it has a window, that comes to the front and this one goes. If
-        it has none, the words are there already."""
+        not, somebody has to know why."""
+
+        from cortex.apps.desktop_shell.app import over_http
+
+        def hear(why_not: Literal["", "no window", "other account", "no answer"]) -> None:
+            if why_not:
+                self.engine.explain(Trouble(why_not, log=has_log()))
+            else:
+                self.quit()
 
         self._errands.run(
-            self, partial(over_http.show_the_window, self._outside.config),
-            lambda there: self.quit() if there else None, lambda _: None,
+            self, partial(over_http.show_the_window, self._outside.config), hear, lambda _: hear("no answer")
         )
 
     # -- the Mac itself -----------------------------------------------------
@@ -164,9 +250,12 @@ class Life(QObject):
         if self._leaving:
             return
         self._leaving = True
+        self._before_the_end = self.engine.is_gone(0), mistakes.how_many()
+        # Before anybody else is asked to go. Whoever cannot must not keep all the others.
+        self._outside.ends_within(WITHIN)
         logger.info("Cortex is to quit")
-        self.windows.make_way()
-        self._too_long.start()
+        apart(self.windows.make_way)
+        apart(self._errands.finish)
         self.engine.stop()
         if self.engine.is_gone(0):
             self._go_soon()
@@ -177,13 +266,17 @@ class Life(QObject):
         QTimer.singleShot(0, self, self._go)
 
     def _go(self) -> None:
-        if not self.engine.is_gone(_A_MOMENT):
-            logger.error("Cortex has not ended within %.0f s, and is ended now", WITHIN)
-            _flush()
-            os._exit(1)
-        self._too_long.stop()
-        self._kept.written()
-        self._end()
+        if self._gone:
+            return
+        self._gone = True
+        apart(self._kept.written)
+        had_ended, mistakes_then = self._before_the_end
+        well = (had_ended or self.engine.now.trouble is None) and mistakes.how_many() == mistakes_then
+        if mistakes.how_many():
+            logger.error("The app has ended. In it %d things have gone wrong", mistakes.how_many())
+        else:
+            logger.info(mistakes.NONE_AT_ALL)
+        self._end(well)
 
 
 # -- the program -------------------------------------------------------------
@@ -242,6 +335,9 @@ def preferences() -> QSettings:
 def run() -> int:
     """The whole program. Comes back with its exit code, unless macOS has waited for its end."""
 
+    kept = preferences()
+    if larger := SIZES[chosen_size(Preferences(kept))]:
+        os.environ["QT_SCALE_FACTOR"] = larger
     mac = None
     if mac_native.is_macos() and "QT_QPA_PLATFORM" not in os.environ:
         from cortex.apps.desktop_shell.app.mac import Mac
@@ -254,12 +350,14 @@ def run() -> int:
     install_application_fonts()
     app.setFont(face("body").font)
 
-    def end() -> None:
-        if mac is not None:
-            mac.may_go_on()
-        app.exit(0)
+    def end(well: bool) -> None:
+        if mac is not None and well:
+            # macOS has waited for this, and ends the program by itself. Otherwise it sees that by
+            # the exit code.
+            apart(mac.may_go_on)
+        app.exit(0 if well else 1)
 
-    life = Life(Outside(get_config(), preferences()), end)
+    life = Life(Outside(get_config(), kept, ends_within=_ends_within), end)
     if mac is not None:
         mac.asks(life)
     app.installEventFilter(_Asks(life.quit, app))
@@ -274,9 +372,20 @@ def _put_on_the_clipboard(text: str) -> None:
     QGuiApplication.clipboard().setText(text)
 
 
-def _flush() -> None:
-    for handler in logging.getLogger().handlers:
-        handler.flush()
+def _ends_within(seconds: float) -> None:
+    """The clock has a thread of its own, for the windows may be what hangs. If Python itself does,
+    or the disk on which the log is, macOS ends the process a moment later."""
+
+    def too_long() -> None:
+        logger.error("Cortex has not ended within %.0f s, and is ended now", seconds)
+        for handler in logging.getLogger().handlers:
+            handler.flush()
+        os._exit(1)
+
+    clock = threading.Timer(seconds, too_long)
+    clock.daemon = True
+    clock.start()
+    signal.setitimer(signal.ITIMER_REAL, seconds + _A_MOMENT)
 
 
 __all__ = ["Life", "Outside", "run"]

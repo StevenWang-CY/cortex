@@ -15,8 +15,8 @@ from cortex.apps.desktop_shell.theme.motion import FirstLook
 from cortex.apps.desktop_shell.ui.arrange import Column
 from cortex.apps.desktop_shell.ui.button import Button
 from cortex.apps.desktop_shell.ui.window import AppWindow
-from cortex.apps.desktop_shell.views.now import Running
 from cortex.apps.desktop_shell.views.today.page import TodayPage
+from cortex.apps.desktop_shell.views.waiting import Waiting
 from cortex.apps.desktop_shell.window import MainWindow, Place
 from cortex.libs.schemas.views import DayView
 from cortex.scripts.desktop_scenes import documents
@@ -49,13 +49,20 @@ class Host:
 
         return [seen.words for seen in read(self.window)]
 
-    def tells(self, view: DayView, running: Running | None = None) -> None:
-        """A document comes, at the time it was written."""
+    def tells(self, view: DayView, *, back: bool = False) -> None:
+        """A document comes, at the time it was written. Cortex may just be ``back``."""
 
         self.clock[0] = view.table.now or self.clock[0]
-        if running is not None:
-            self.page.apply_running(running)
+        if back:
+            self.page.apply_away(None)
         self.page.apply_day(view)
+        pump()
+
+    def notices_the_wait(self) -> None:
+        """So long an answer never takes."""
+
+        for waiting in self.page.findChildren(Waiting):
+            waiting.notice()
         pump()
 
     def waits_in_vain(self) -> None:
@@ -80,11 +87,9 @@ def opened(
     window = AppWindow("Test", (400, height), (400, 300))
     Column(window).put(page, takes_the_rest=True)
     host = Host(page, window, clock=clock)
-    for name in ("goal_set", "paused", "picked", "picked_for_tomorrow", "still"):
+    for name in ("goal_set", "paused", "picked", "picked_for_tomorrow", "still", "remedy_wanted"):
         getattr(page, name).connect(lambda what, name=name: host.said.append((name, what)))
-    page.start_wanted.connect(lambda: host.said.append(("start_wanted", None)))
-    page.quit_wanted.connect(lambda: host.said.append(("quit_wanted", None)))
-    page.apply_running("running")
+    page.apply_away(None)
     page.apply_day(view or day())
     window.show()
     window.activateWindow()
@@ -97,7 +102,7 @@ def opened(
 def main_window(kept: MutableMapping[str, str] | None = None) -> Any:
     """The window of the app at Today. Stand-ins are at its other two places."""
 
-    made = MainWindow(page(day()), Elsewhere(), Elsewhere(), {} if kept is None else kept)  # type: ignore[arg-type]
+    made = MainWindow(page(day()), Elsewhere, Elsewhere, {} if kept is None else kept)  # type: ignore[arg-type]
     made.show_place("today")
     until(made.isActiveWindow)
     return made

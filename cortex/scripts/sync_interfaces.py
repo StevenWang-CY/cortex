@@ -126,7 +126,7 @@ def directions() -> dict[MessageType, str]:
     for about in MessageType:
         if about in told:
             continue
-        letter, to = table.get(about), listeners[about]
+        letter, to = table.get(about), listeners[about] | _askers(about, table)
         ways = []
         if letter is not None:
             back = ", and back" if letter.answers is about else ""
@@ -142,6 +142,15 @@ def directions() -> dict[MessageType, str]:
         told[about] = "; ".join(ways)
     # Whoever says it and whoever hears it stay in one line of the table.
     return {about: way.replace(" → ", "\u00a0→\u00a0") for about, way in told.items()}
+
+
+def _askers(about: MessageType, table: Mapping[MessageType, Letter[Any]]) -> Kinds:
+    """Whoever asks gets the answer, and has no list of what comes like that."""
+
+    return frozenset(
+        _KIND[kind] for question, letter in table.items()
+        if letter.answers is about and question is not about for kind in letter.whose
+    )  # fmt: skip
 
 
 def _who(kinds: Sequence[str]) -> str:

@@ -8,27 +8,25 @@ import signal
 import time
 from collections.abc import Iterator
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
 from cortex.apps.desktop_shell.app import elsewhere
-from cortex.apps.desktop_shell.app.engine import Standing
-from cortex.apps.desktop_shell.app.pages import _follow_macs
-from cortex.apps.desktop_shell.app.presenter import Latest
+from cortex.apps.desktop_shell.app.presenter import Presenter
+from cortex.apps.desktop_shell.app.settings import _follow_macs
 from cortex.apps.desktop_shell.views.settings.linking import Help
 from cortex.apps.desktop_shell.views.settings.macs import MacsPage
 from cortex.apps.desktop_shell.views.settings.privacy import PrivacyPage
 from cortex.libs.schemas.realtime import MacNews
-from cortex.libs.schemas.views import MacsView
 from cortex.scripts.desktop_scenes import documents
 from cortex.services.runtime_daemon import CortexDaemon
 from cortex.tests.link.driver import DOOR_KEY
 from cortex.tests.support.app import App
-from cortex.tests.support.desktop import passes, pump, until
+from cortex.tests.support.desktop import application, passes, pump, until
 from cortex.tests.support.linked import Patient, Pocket, Wall, WholeMac, runs_on
 from cortex.tests.support.mac import Mac
 from cortex.tests.support.settings import button, control_of
+from cortex.tests.unit.desktop.played_engine import PlayedEngine
 
 
 @pytest.fixture(scope="module")
@@ -169,16 +167,17 @@ def test_a_day_says_what_it_was_for_wherever_that_was(two: Two, relay: str) -> N
 def test_a_cortex_that_has_just_begun_may_count_from_anywhere() -> None:
     """Somebody has set the clock back meanwhile."""
 
-    standing, macs, shown = Latest(Standing("running")), Latest[MacsView](), []
-    _follow_macs(
-        SimpleNamespace(standing=standing, macs=macs),  # type: ignore[arg-type]
-        lambda view, anew: shown.append((view.rev, anew)),
-    )
-    view = MacsView.model_validate(documents("macs")["alone"])
-    for running, rev in (("running", 8), ("running", 9), ("stopped", 0), ("running", 3), ("running", 4)):
-        standing.tell(Standing(running))  # type: ignore[arg-type]
-        if running == "running":
-            macs.tell(view.model_copy(update={"rev": rev}))
+    application()
+    engine, shown = PlayedEngine(), []
+    cortex = Presenter(engine)  # type: ignore[arg-type]
+    _follow_macs(cortex, lambda view, anew: shown.append((view.rev, anew)))
+    alone = documents("macs")["alone"]
+    for rev in (8, 9):
+        engine.tells("MACS_VIEW", {**alone, "rev": rev})
+    engine.is_("stopped")
+    engine.is_("running")
+    for rev in (3, 4):
+        engine.tells("MACS_VIEW", {**alone, "rev": rev})
     assert shown == [(8, True), (9, False), (3, True), (4, False)]
 
 

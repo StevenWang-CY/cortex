@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import threading
+import time
 
 import pytest
 import shiboken6
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QWidget
 
+from cortex.apps.desktop_shell.views import errands as module
 from cortex.apps.desktop_shell.views.errands import Errands
 from cortex.tests.support.desktop import pump, until
 
@@ -54,6 +56,26 @@ def test_several_at_a_time_do_not_wait_for_one_another() -> None:
     assert heard == ["quick"]
     gate.set()
     until(lambda: len(heard) == 2)
+
+
+def test_what_was_pressed_right_before_the_end_is_still_done(monkeypatch: pytest.MonkeyPatch) -> None:
+    """And nobody waits for long, whatever it is that hangs."""
+
+    monkeypatch.setattr(module, "_A_MOMENT", 0.5)
+    done: list[str] = []
+    gate = threading.Event()
+    errands = Errands()
+    errands.run(errands, lambda: gate.wait(20), lambda _: None, lambda _: None)
+    time.sleep(0.3)
+    errands.run(errands, lambda: (time.sleep(0.1), done.append("a name")), lambda _: None, unwanted)
+    before = time.monotonic()
+    errands.finish()
+    assert done == ["a name"] and time.monotonic() - before < 5
+    before = time.monotonic()
+    time.sleep(0.5)
+    errands.finish()
+    assert time.monotonic() - before < 5, "one that was begun long ago is not waited for"
+    gate.set()
 
 
 @pytest.mark.parametrize("goes", [True, False])

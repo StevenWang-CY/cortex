@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import ast
 import re
+import subprocess
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -68,6 +70,17 @@ def test_one_module_of_the_program_talks_to_the_daemon() -> None:
         if f"{name}.".startswith(tuple(f"cortex.services.{part}." for part in THE_DAEMON))
     }
     assert talking == {"engine"}
+
+
+def test_the_documents_are_loaded_before_qt() -> None:
+    """PySide looks into every module that is loaded after it. With pydantic half there by then, and
+    that depends on who comes first, the look ended in an ImportError."""
+
+    first = "import sys, cortex.apps.desktop_shell.app.presenter; print(*sys.modules)"
+    ran = subprocess.run([sys.executable, "-c", first], capture_output=True, text=True, timeout=60)
+    order = ran.stdout.split()
+    assert order, ran.stderr[-2000:]
+    assert order.index("cortex.libs.schemas.views") < order.index("PySide6")
 
 
 def test_one_place_writes_style_sheets_and_one_part_wears_them() -> None:

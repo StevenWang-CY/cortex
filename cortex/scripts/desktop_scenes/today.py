@@ -4,24 +4,20 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from functools import partial
-from typing import TYPE_CHECKING, cast
+from typing import get_args
 from zoneinfo import ZoneInfo
 
 from PySide6.QtWidgets import QApplication, QWidget
 
 from cortex.apps.desktop_shell.theme.motion import FirstLook
-from cortex.apps.desktop_shell.views.now import Running
-from cortex.apps.desktop_shell.views.today.model import PAUSES, STOPS_WITHIN_MS
+from cortex.apps.desktop_shell.views.now import STARTING, STOPPING, Away, Kind
+from cortex.apps.desktop_shell.views.today.model import PAUSES
 from cortex.apps.desktop_shell.views.today.page import TodayPage
 from cortex.apps.desktop_shell.views.waiting import Waiting
 from cortex.apps.desktop_shell.window import MainWindow
 from cortex.libs.schemas.views import DayView, Lane, PickUp, Quieted
-from cortex.scripts.desktop_scenes import CHINESE, LONG, Scene, documents
+from cortex.scripts.desktop_scenes import CHINESE, LONG, STOPPED, Scene, after, documents
 from cortex.services.presentation.words import HOUR_MS, Calendar
-
-if TYPE_CHECKING:
-    from cortex.apps.desktop_shell.views.days.page import DaysPage
-    from cortex.apps.desktop_shell.views.settings.page import SettingsPage
 
 ZONE = ZoneInfo("Europe/Berlin")
 """Where the days of the contract were."""
@@ -31,7 +27,7 @@ def day(state: str, **other: object) -> DayView:
     return DayView.model_validate(documents("day")[state]).model_copy(update=other)
 
 
-def page(view: DayView | None = None, running: Running = "running", later: int = 0) -> TodayPage:
+def page(view: DayView | None = None, away: Away | None = None, later: int = 0) -> TodayPage:
     """The page so many milliseconds after its document was written, with the line already drawn."""
 
     drawn = {FirstLook.KEY: view.day} if view else {}
@@ -39,9 +35,9 @@ def page(view: DayView | None = None, running: Running = "running", later: int =
         drawn, calendar=lambda: Calendar(ZONE),
         now=lambda: (view.table.now or 0) + later if view else 0,
     )
-    made.apply_running(running)
     if view is not None:
         made.apply_day(view)
+    made.apply_away(away)
     return made
 
 
@@ -59,27 +55,18 @@ class Elsewhere(QWidget):
 
 
 def shown(made: TodayPage) -> MainWindow:
-    days, settings = cast("DaysPage", Elsewhere()), cast("SettingsPage", Elsewhere())
-    return MainWindow(made, days, settings, {})
-
-
-def in_full(window: MainWindow) -> MainWindow:
-    """As high as all there is to see at Today."""
-
-    wide, below = window.width(), (window.today.page.content, window.today.foot)
-    needed = window.head.height() + sum(part.heightForWidth(wide) for part in below) + 1
-    window.resize(wide, max(window.height(), needed))
-    return window
+    return MainWindow(made, Elsewhere, Elsewhere, {})  # type: ignore[arg-type]
 
 
 def scenes() -> Iterator[Scene]:
     for name in documents("day"):
         yield Scene(f"today, {name}", partial(_state, name), view=True)
-    for running in ("starting", "stopping", "stopped"):
-        yield Scene(f"today, {running}", partial(_apart, running, None), view=True)
-    yield Scene("today, stopped after a day", partial(_apart, "stopped", "two Macs"), view=True)
-    yield Scene("today, not started", _not_started, view=True)
-    yield Scene("today, still stopping", _still_stopping, view=True)
+    yield Scene("today, starting", partial(_apart, STARTING), view=True)
+    yield Scene("today, stopping", partial(_apart, STOPPING, "two Macs"), view=True)
+    for kind in get_args(Kind):
+        yield Scene(f"today, {kind}", partial(_apart, after(kind)), view=True)
+    yield Scene("today, stopped after a day", partial(_apart, STOPPED, "two Macs"), view=True)
+    yield Scene("today, with an empty one", _with_an_empty_one, view=True)
     yield Scene("today, the next morning", partial(_next_morning, "two Macs"), view=True)
     yield Scene("today, the next morning in quiet hours", partial(_next_morning, "quiet"), view=True)
     yield Scene("today, paused while others look on", _paused_and_looked_on, view=True)
@@ -101,23 +88,13 @@ def _state(name: str) -> QWidget:
     return shown(page(day(name)))
 
 
-def _apart(running: Running, state: str | None) -> QWidget:
-    return shown(page(day(state) if state else None, running))
+def _apart(away: Away, state: str = "") -> QWidget:
+    return shown(page(day(state) if state else None, away))
 
 
-def _not_started() -> QWidget:
-    made = page(None, "starting")
-    made.apply_running(
-        "stopped", "Cortex didn’t start.", "Another Cortex is running on this Mac. Quit that one, and try again."
-    )
-    return shown(made)
-
-
-def _still_stopping() -> QWidget:
-    clock = [0]
-    made = TodayPage({}, calendar=lambda: Calendar(ZONE), now=lambda: clock[0])
-    made.apply_running("stopping")
-    clock[0] = STOPS_WITHIN_MS
+def _with_an_empty_one() -> QWidget:
+    made = page(None, after("unreadable"))
+    made.foot.remedies.empty.open()
     return shown(made)
 
 
@@ -149,7 +126,7 @@ def _after(state: str, does: Callable[[TodayPage], None]) -> QWidget:
     while not window.isActiveWindow():
         QApplication.processEvents()
     does(made)
-    return in_full(window)
+    return window
 
 
 def _writing(state: str, typed: str = "") -> QWidget:
@@ -167,8 +144,12 @@ def _ask(made: TodayPage) -> None:
 
 
 def _pause(made: TodayPage) -> None:
+    """Pressed, and the answer takes longer than anybody would expect."""
+
     _, act = PAUSES[0]
     made.foot.pause.answered.emit(act)
+    for waiting in made.findChildren(Waiting):
+        waiting.notice()
 
 
 def nobody_answers(made: TodayPage) -> None:
@@ -200,17 +181,17 @@ def _eight_macs() -> QWidget:
     view = day("two Macs")
     names = ["Mac Studio", "Mac mini", "iMac", "MacBook Air", "Mac Pro", "The one in the lab", CHINESE]
     lanes = (view.table.lanes[0], *(Lane(label=name) for name in names))
-    return in_full(shown(page(view.model_copy(update={"table": view.table.model_copy(update={"lanes": lanes})}))))
+    return shown(page(view.model_copy(update={"table": view.table.model_copy(update={"lanes": lanes})})))
 
 
 def _long_words() -> QWidget:
     rows = tuple(PickUp(id=str(number), title=LONG, detail="documentation.of-every-library.example.org") for number in range(5))
     closed = PickUp(id="closed", title=LONG, note="Only on the MacBook Pro I carry around with me")
-    return in_full(shown(page(day(
+    return shown(page(day(
         "quiet", title=f"{LONG}, and draw the three pictures that belong to it, one for each kind of failure",
         pick_up=(*rows, closed), continue_from="The MacBook Pro I carry around with me",
         detail=f"{LONG}.",
-    ))))
+    )))
 
 
 def _chinese_words() -> QWidget:

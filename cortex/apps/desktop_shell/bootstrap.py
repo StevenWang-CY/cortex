@@ -20,9 +20,13 @@ from types import TracebackType
 from typing import Final
 from uuid import uuid4
 
+from cortex.apps.desktop_shell.mistakes import note
+
 logger = logging.getLogger(__name__)
 
 _FOLDER = Path.home() / "Library" / "Logs" / "Cortex"
+_NAME: Final = "the log of the app"
+"""This file is loaded twice, as the program and as a module. So it is no use to ask for a class."""
 _AT_MOST: Final = 2 * 1024 * 1024
 _CONTROL_C: Final = 130
 
@@ -34,13 +38,23 @@ def log_folder() -> Path:
 
 
 class _Log(RotatingFileHandler):
-    """The one of this program."""
+    """The one of this program. ``failed`` says that the last line is not in it: the disk is full,
+    or gone. Nobody would read what is usually printed about that."""
 
     def __init__(self, file: Path) -> None:
         super().__init__(file, maxBytes=_AT_MOST, backupCount=3, encoding="utf-8")
         self.setFormatter(
             logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s", "%Y-%m-%dT%H:%M:%S%z")
         )
+        self.set_name(_NAME)
+        self.failed = False
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.failed = False
+        super().emit(record)
+
+    def handleError(self, record: logging.LogRecord) -> None:  # noqa: N802
+        self.failed = True
 
 
 def open_log() -> None:
@@ -48,7 +62,7 @@ def open_log() -> None:
 
     folder, root = log_folder(), logging.getLogger()
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if not any(isinstance(handler, _Log) for handler in root.handlers):
+    if _the_log() is None:
         root.addHandler(_Log(folder / "startup.log"))
     for path, mode in ((folder, 0o700), (folder / "startup.log", 0o600)):
         try:
@@ -57,6 +71,17 @@ def open_log() -> None:
             # Not every disk knows such things, and a log is worth more than that.
             logger.warning("%s can be read by others: %s", path.name, error)
     root.setLevel(logging.INFO)
+
+
+def has_log() -> bool:
+    """Whether there is one in which somebody would find what has just happened."""
+
+    log = _the_log()
+    return log is not None and not getattr(log, "failed", False)
+
+
+def _the_log() -> logging.Handler | None:
+    return next((one for one in logging.getLogger().handlers if one.get_name() == _NAME), None)
 
 
 # -- when it fails ------------------------------------------------------------
@@ -128,12 +153,11 @@ def _write_down_what_nobody_catches() -> None:
     def in_a_window(
         kind: type[BaseException], error: BaseException, where: TracebackType | None
     ) -> None:
-        logger.critical("Something went wrong in a window", exc_info=(kind, error, where))
+        note("a window", error.with_traceback(where))
 
     def in_a_thread(failed: threading.ExceptHookArgs) -> None:
         name = failed.thread.name if failed.thread is not None else "a thread"
-        error = failed.exc_value or failed.exc_type()
-        logger.critical("Something went wrong in %s", name, exc_info=error)
+        note(name, failed.exc_value or failed.exc_type())
 
     sys.excepthook = in_a_window
     threading.excepthook = in_a_thread

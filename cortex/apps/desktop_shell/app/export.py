@@ -15,16 +15,15 @@ from typing import Final
 
 from PySide6.QtCore import QObject, Signal
 
-from cortex.apps.desktop_shell.app.presenter import Presenter
+from cortex.apps.desktop_shell.app.presenter import NoAnswer, Presenter
 from cortex.apps.desktop_shell.views.days import export
 from cortex.apps.desktop_shell.views.errands import Errands
-from cortex.libs.schemas.realtime import DaysRequest, SessionsReply, SessionsRequest
+from cortex.libs.schemas.realtime import SessionsReply
 from cortex.libs.schemas.session_report import SessionReport
 from cortex.libs.schemas.views import DaysView
-from cortex.libs.schemas.ws_message_types import MessageType
 from cortex.services.presentation.words import LOOKED_ON, Calendar
 
-_NO_ANSWER: Final = "Cortex didn’t answer."
+_WHY: Final = {NoAnswer.GONE: "Cortex didn’t answer.", NoAnswer.FAILED: "Cortex can’t read those days."}
 _ALL_DAMAGED: Final = "Cortex couldn’t read what it has kept."
 
 
@@ -61,14 +60,11 @@ class Export(QObject):
         self._ask_for_days(file)
 
     def _ask_for_days(self, file: _File) -> None:
-        self._cortex.ask(
-            MessageType.REQUEST_DAYS, DaysRequest(before=file.before), DaysView,
-            partial(self._take_days, file),
-        )
+        self._cortex.ask_for_days(file.before or "", partial(self._take_days, file))
 
-    def _take_days(self, file: _File, view: DaysView | None) -> None:
-        if view is None:
-            self._give_up(file, _NO_ANSWER)
+    def _take_days(self, file: _File, view: DaysView | NoAnswer) -> None:
+        if isinstance(view, NoAnswer):
+            self._give_up(file, _WHY[view])
             return
         file.left, file.before = [day.date for day in view.days], view.before
         self._go_on(file)
@@ -77,18 +73,15 @@ class Export(QObject):
         if file is not self._now:
             return
         if file.left:
-            self._cortex.ask(
-                MessageType.REQUEST_SESSIONS, SessionsRequest(day=file.left.pop(0)), SessionsReply,
-                partial(self._take_sessions, file),
-            )
+            self._cortex.ask_for_sessions(file.left.pop(0), partial(self._take_sessions, file))
         elif file.before:
             self._ask_for_days(file)
         else:
             self._write(file)
 
-    def _take_sessions(self, file: _File, reply: SessionsReply | None) -> None:
-        if reply is None:
-            self._give_up(file, _NO_ANSWER)
+    def _take_sessions(self, file: _File, reply: SessionsReply | NoAnswer) -> None:
+        if isinstance(reply, NoAnswer):
+            self._give_up(file, _WHY[reply])
         elif reply.withheld:
             self._give_up(file, LOOKED_ON[0])
         else:

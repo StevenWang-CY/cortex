@@ -58,6 +58,9 @@ def main(how: str, needs: float) -> int:
             QTimer.singleShot(300, lambda: os.kill(os.getpid(), signal.SIGTERM))
             program.engine._turn._loop.call_soon_threadsafe(made[0].over.set)  # type: ignore[union-attr]
         else:
+            if how == "the dock first":
+                # It asks whoever is there, and that is Qt by now.
+                mac.delegate().applicationShouldHandleReopen_hasVisibleWindows_(mac, False)
             for _ in range(2 if how == "macos, twice" else 1):
                 mac.terminate_(None)
 
@@ -72,7 +75,7 @@ def main(how: str, needs: float) -> int:
     windows.Windows.show_first_day = lambda _: False  # type: ignore[method-assign]
     windows.Windows.show = lambda _, page="": say("a window")  # type: ignore[method-assign]
     if how == "hangs":
-        life.WITHIN, life._A_MOMENT = 0.5, 0.1  # type: ignore[misc]
+        life.WITHIN = 0.5  # type: ignore[misc]
     program: Any = None
     begins = life.Life.begins
 

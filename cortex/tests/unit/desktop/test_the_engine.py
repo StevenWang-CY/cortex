@@ -12,18 +12,13 @@ from typing import Any
 
 import pytest
 
-from cortex.apps.desktop_shell.app.engine import Daemon, Engine, Standing
-from cortex.apps.desktop_shell.app.trouble import Ended, why
+from cortex.apps.desktop_shell.app import engine as module
+from cortex.apps.desktop_shell.app.engine import Daemon, Ended, Engine, Slow, Standing
+from cortex.apps.desktop_shell.views.now import Trouble
 from cortex.libs.schemas.ws_message_types import MessageType
 from cortex.libs.utils.daemon_process import PortTaken
 from cortex.services.api_gateway.websocket_server import Hear
 from cortex.services.runtime_daemon import CortexDaemon
-from cortex.storage.database import (
-    StorageCapacityError,
-    StorageCorruptionError,
-    StorageError,
-    StorageNewerError,
-)
 from cortex.tests.support.daemon import played
 from cortex.tests.support.desktop import application, passes, until
 
@@ -47,6 +42,10 @@ class Played:
         await asyncio.sleep(self.stage.takes)
         if self.stage.fails is not None:
             raise self.stage.fails
+        if self.stage.hangs == "beginning":
+            await self.over.wait()
+            self.stage.said.append("never began")
+            return
         self.begun.set()
         await self.over.wait()
         if self.stage.breaks is not None:
@@ -60,6 +59,8 @@ class Played:
 
     async def join(self, name: str, hear: Hear) -> Any:
         self.stage.names.append(name)
+        if self.stage.hangs == "greeting":
+            await asyncio.Event().wait()
         self.hear = hear
         for number in range(self.stage.greets):
             hear("GREETING", {"number": number}, None)
@@ -98,17 +99,24 @@ class Stage:
         self.heard: list[tuple[str, Any, str | None]] = []
         self.stood: list[Standing] = []
         self.threads: set[str] = set()
+        self.errors: list[tuple[BaseException, bool]] = []
+        """Each failure, and whether it had begun by then."""
         self.takes = 0.0
         self.greets = 0
+        self.hangs = ""
         self.fails: BaseException | None = None
         self.breaks: BaseException | None = None
         self.engine = self.with_(lambda: Played(self))
 
     def with_(self, make: Callable[[], Daemon]) -> Engine:
-        engine = Engine(make)
+        engine = Engine(make, self._which)
         engine.stands.connect(self._stands)
         engine.heard.connect(self._hears)
         return engine
+
+    def _which(self, error: BaseException, had_begun: bool) -> Trouble:
+        self.errors.append((error, had_begun))
+        return Trouble("slow" if isinstance(error, Slow) else "stopped" if had_begun else "unknown", "11:31")
 
     def _stands(self, now: Standing) -> None:
         self.threads.add(threading.current_thread().name)
@@ -145,7 +153,7 @@ def test_one_life(stage: Stage) -> None:
     stage.engine.stop()
     stage.is_("stopped")
     assert stage.course == ["running", "stopping", "stopped"]
-    assert stage.engine.now.words == ("", ""), "it is what somebody wanted"
+    assert stage.engine.now.trouble is None, "it is what somebody wanted"
     assert stage.said == ["begins", "stops", "ended"]
     assert stage.threads == {"MainThread"}, "no window hears anything from another thread"
     assert stage.engine.is_gone(5)
@@ -182,14 +190,14 @@ def test_an_end_before_the_beginning(stage: Stage) -> None:
     stage.engine.start()
     stage.engine.stop()
     stage.is_("stopped")
-    assert stage.engine.now.words == ("", "")
+    assert stage.engine.now.trouble is None
     assert stage.course == ["stopping", "stopped"]
     assert stage.said in ([], ["begins", "stops", "ended"])
 
 
 @pytest.mark.parametrize("after", [0, 0.02, 0.05, 0.1, 0.15])
 def test_an_end_in_the_middle_of_the_beginning(stage: Stage, after: float) -> None:
-    """What has half begun is not torn apart: it begins, and then it ends in order."""
+    """Whatever it is at by then, it is the daemon itself that ends it."""
 
     stage.takes = 0.1
     stage.engine.start()
@@ -198,6 +206,39 @@ def test_an_end_in_the_middle_of_the_beginning(stage: Stage, after: float) -> No
     stage.is_("stopped")
     assert stage.said in ([], ["begins", "stops", "ended"])
     assert "running" not in stage.course[-2:]
+
+
+@pytest.mark.parametrize("where", ["beginning", "greeting"])
+def test_who_wants_the_end_does_not_wait_for_what_hangs(stage: Stage, where: str) -> None:
+    """A disk that does not answer, or a database that somebody else holds."""
+
+    stage.hangs = where
+    stage.engine.start()
+    until(lambda: bool(stage.made) and (where == "beginning" or stage.engine.now.running == "running"))
+    passes(0.05)
+    before = time.monotonic()
+    stage.engine.stop()
+    stage.is_("stopped")
+    assert time.monotonic() - before < 1
+    assert stage.engine.now.trouble is None
+    assert stage.said == ["begins", "stops", "never began" if where == "beginning" else "ended"]
+
+
+def test_a_beginning_that_takes_long_says_so(stage: Stage, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(module, "SLOW", 0.05)
+    stage.hangs = "beginning"
+    engine = stage.with_(lambda: Played(stage))
+    engine.start()
+    until(lambda: engine.now == Standing("starting", Trouble("slow", "11:31")))
+    engine.stop()
+    until(lambda: engine.now == Standing("stopped"))
+    stage.hangs = ""
+    engine.start()
+    until(lambda: engine.now.running == "running")
+    passes(0.1)
+    assert engine.now == Standing("running"), "it is only said about a beginning"
+    engine.stop()
+    until(lambda: engine.now.running == "stopped")
 
 
 def test_begin_again_while_it_ends(stage: Stage) -> None:
@@ -228,12 +269,11 @@ def test_somebody_thinks_better_of_it_twice(stage: Stage) -> None:
 
 
 def test_it_does_not_start(stage: Stage) -> None:
-    stage.fails = StorageCapacityError("disk I/O error at /Users/somebody/cortex.sqlite3")
+    stage.fails = OSError("disk I/O error")
     stage.engine.start()
     stage.is_("stopped")
-    title, text = stage.engine.now.words
-    assert title == "Cortex didn’t start."
-    assert text == "The disk is full. Make some room, then try again."
+    assert stage.errors == [(stage.fails, False)]
+    assert stage.engine.now == Standing("stopped", Trouble("unknown", "11:31"))
     stage.fails = None
     stage.engine.start()
     stage.is_("running")
@@ -246,7 +286,8 @@ def test_it_cannot_even_be_made(stage: Stage) -> None:
     engine = stage.with_(broken)
     engine.start()
     until(lambda: engine.now.running == "stopped")
-    assert engine.now.words == ("Cortex didn’t start.", "Its log says what happened.")
+    [(error, had_begun)] = stage.errors
+    assert isinstance(error, ImportError) and not had_begun
     assert engine.is_gone(5)
 
 
@@ -258,8 +299,9 @@ def test_it_ends_by_itself(stage: Stage) -> None:
     daemon = stage.made[0]
     daemon.loop.call_soon_threadsafe(daemon.over.set)
     stage.is_("stopped")
-    assert isinstance(stage.engine.now.trouble, Ended)
-    assert stage.engine.now.words[0] == "Cortex has stopped."
+    [(error, had_begun)] = stage.errors
+    assert isinstance(error, Ended) and had_begun
+    assert stage.engine.now == Standing("stopped", Trouble("stopped", "11:31"))
 
 
 def test_it_breaks_in_the_middle(stage: Stage) -> None:
@@ -269,9 +311,33 @@ def test_it_breaks_in_the_middle(stage: Stage) -> None:
     daemon = stage.made[0]
     daemon.loop.call_soon_threadsafe(daemon.over.set)
     stage.is_("stopped")
-    assert stage.engine.now.words == (
-        "Cortex has stopped.", "Nobody asked it to. Its log says what happened."
-    )  # fmt: skip
+    assert stage.errors == [(stage.breaks, True)]
+
+
+@pytest.mark.parametrize("breaks", [SystemExit(3), KeyboardInterrupt(), MemoryError()])
+def test_whatever_ends_its_thread_is_told(stage: Stage, breaks: BaseException) -> None:
+    """If nobody were told, the windows would show a Cortex that is not there any more."""
+
+    stage.engine.start()
+    stage.is_("running")
+    stage.breaks = breaks
+    daemon = stage.made[0]
+    daemon.loop.call_soon_threadsafe(daemon.over.set)
+    stage.is_("stopped")
+    assert [had_begun for _, had_begun in stage.errors] == [True]
+
+
+def test_somebody_finds_out_more_about_it(stage: Stage) -> None:
+    stage.fails = PortTaken(9472, 4711)
+    stage.engine.start()
+    stage.is_("stopped")
+    stage.engine.explain(Trouble("no window"))
+    assert stage.engine.now == Standing("stopped", Trouble("no window"))
+    stage.fails = None
+    stage.engine.start()
+    stage.engine.explain(Trouble("no answer"))
+    assert stage.engine.now == Standing("starting"), "by now that is an old story"
+    stage.is_("running")
 
 
 def test_an_end_that_fails_is_an_end_all_the_same(stage: Stage) -> None:
@@ -294,17 +360,6 @@ def test_nobody_waits_longer_than_they_said(stage: Stage) -> None:
     assert not stage.engine.is_gone(0.05)
     assert time.monotonic() - before < 0.3
     assert stage.engine.is_gone(10)
-
-
-def test_the_words() -> None:
-    assert why(PortTaken(9472, 4711))[0] == "Cortex runs already."
-    another = "Another program uses port 9472, which it needs."
-    assert why(PortTaken(9472, None)) == ("Cortex didn’t start.", another)
-    for error in (StorageNewerError("x"), StorageCorruptionError("x"), StorageError("x"), OSError()):
-        title, text = why(error)
-        assert title == "Cortex didn’t start."
-        assert text
-        assert "x" not in text.split()
 
 
 # -- the letters ------------------------------------------------------------
@@ -448,5 +503,6 @@ def test_the_real_daemon_finds_its_port_taken(stage: Stage, tmp_path: Path) -> N
         engine = stage.with_(lambda: daemon)
         engine.start()
         until(lambda: engine.now.running == "stopped", 20)
-    assert isinstance(engine.now.trouble, PortTaken)
+    [(error, had_begun)] = stage.errors
+    assert isinstance(error, PortTaken) and not had_begun
     assert not (tmp_path / "cortex.sqlite3").exists()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import logging
 import stat
 import sys
@@ -11,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from cortex.apps.desktop_shell import bootstrap
+from cortex.apps.desktop_shell import bootstrap, mistakes
 
 
 @pytest.fixture
@@ -20,6 +21,8 @@ def folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
 
     folder, root = tmp_path / "logs", logging.getLogger()
     before, level = list(root.handlers), root.level
+    monkeypatch.setattr(mistakes, "_written", set())
+    monkeypatch.setattr(mistakes, "_counted", [0])
     monkeypatch.setattr(bootstrap, "_FOLDER", folder)
     monkeypatch.setenv("CORTEX_HEADLESS_STARTUP", "1")
     monkeypatch.setattr(sys, "excepthook", sys.excepthook)
@@ -95,6 +98,7 @@ def test_an_error_later_on_is_written_down_and_disturbs_nobody(
     assert "RuntimeError: in a thread" in log
     assert "RuntimeError: in a window" in log
     assert "startup.failed" not in log
+    assert mistakes.how_many() == 2, "and at the end the app says so"
 
 
 def test_there_is_one_log_however_often_it_is_opened(folder: Path) -> None:
@@ -110,3 +114,35 @@ def test_without_a_log_it_starts_all_the_same(folder: Path) -> None:
     folder.write_text("a file is where the folder should be")
     assert bootstrap.run_guarded(lambda: 0) == 0
     assert bootstrap.run_guarded(lambda: 1 // 0) == 1
+    assert not bootstrap.has_log(), "and it sends nobody there"
+
+
+def test_a_log_that_cannot_be_written_is_none(
+    folder: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """On a full disk it breaks off in the middle of the first error. It is no use to anybody until
+    there is room again."""
+
+    bootstrap.open_log()
+    assert bootstrap.has_log()
+    [log] = [one for one in logging.getLogger().handlers if isinstance(one, bootstrap._Log)]
+    whole = log.stream
+
+    class Full:
+        def write(self, _: str) -> None:
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        def flush(self) -> None: ...
+
+        def seek(self, *_: int) -> None: ...
+
+        def tell(self) -> int:
+            return 0
+
+    log.stream = Full()
+    logging.getLogger("cortex").error("the first error")
+    assert not bootstrap.has_log()
+    log.stream = whole
+    logging.getLogger("cortex").error("the second one")
+    assert bootstrap.has_log()
+    assert capsys.readouterr().err == "", "nobody reads what is printed about that"

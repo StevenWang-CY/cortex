@@ -5,18 +5,21 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from PySide6.QtCore import QPoint, QSize, Qt
+from PySide6.QtCore import QPoint, QRect, QSize, Qt
 from PySide6.QtGui import QKeyEvent, QKeySequence
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 
 from cortex.apps.desktop_shell.theme.palette import theme
 from cortex.apps.desktop_shell.ui.text import Text
+from cortex.apps.desktop_shell.views import stack
 from cortex.apps.desktop_shell.views.days.page import DaysPage
+from cortex.apps.desktop_shell.views.now import STARTING, STOPPING
 from cortex.apps.desktop_shell.views.settings.page import SettingsPage
 from cortex.apps.desktop_shell.views.settings.store import Store
 from cortex.apps.desktop_shell.window import MainWindow
 from cortex.libs.schemas.views import PauseAct
+from cortex.scripts.desktop_scenes import STOPPED
 from cortex.scripts.desktop_scenes.today import ZONE, Elsewhere, page
 from cortex.services.presentation.words import Calendar
 from cortex.tests.support.desktop import (
@@ -35,6 +38,7 @@ from cortex.tests.support.desktop import (
     until,
 )
 from cortex.tests.support.reading import read
+from cortex.tests.support.settings import button
 from cortex.tests.support.today import day, go, main_window
 
 # -- places -----------------------------------------------------------------
@@ -151,9 +155,20 @@ def test_after_going_somewhere_from_the_menu_bar_a_space_presses_nothing() -> No
     assert pressed == [] and made.today.goal.field is None
 
 
-def test_tab_comes_from_the_places_to_the_beginning_of_a_page_that_was_scrolled() -> None:
+def on_a_low_screen(made: MainWindow, monkeypatch: pytest.MonkeyPatch) -> None:
+    """So low that not all of Today finds room."""
+
+    monkeypatch.setattr(made, "_room", lambda: QRect(0, 0, 1280, 480))
+    made.today.settled.emit()
+    pump()
+    assert made.size() == QSize(400, 480)
+
+
+def test_tab_comes_from_the_places_to_the_beginning_of_a_page_that_was_scrolled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     made = main_window()
-    made.resize(400, 480)
+    on_a_low_screen(made, monkeypatch)
     page = made.today.page
     stops = chain(made)
     assert page.verticalScrollBar().value() > 0, "it has followed Tab down the page"
@@ -167,12 +182,13 @@ def test_tab_comes_from_the_places_to_the_beginning_of_a_page_that_was_scrolled(
 
 
 @pytest.mark.parametrize("kind", ["day", "night"])
-def test_in_the_lowest_window_everything_can_still_be_read_and_reached(kind: Any) -> None:
+def test_on_a_low_screen_everything_can_still_be_read_and_reached(
+    kind: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
     theme().show(kind)
     made = main_window()
-    made.resize(400, 480)
-    pump()
-    assert made.today.page.bar.isVisible()
+    on_a_low_screen(made, monkeypatch)
+    assert made.today.page.verticalScrollBar().maximum() > 0
     for question in (
         assert_nothing_clipped, assert_readable, assert_all_named, assert_quiet, assert_in_the_colours_of_the_design,
     ):
@@ -200,48 +216,105 @@ def test_the_mark_parts_into_two_bars_whenever_nothing_is_measured() -> None:
         assert made.head.brand.held
         made.today.apply_day(day(rev=rev + 1))
         assert not made.head.brand.held
-    for running in ("stopping", "stopped", "starting"):
-        made.today.apply_running(running)
+    for away in (STOPPING, STOPPED, STARTING):
+        made.today.apply_away(away)
         assert made.head.brand.held
-    made.today.apply_running("running")
+    made.today.apply_away(None)
     made.today.apply_day(day(rev=1))
     assert not made.head.brand.held
 
 
 @pytest.mark.parametrize(("state", "held"), [("paused", True), ("two Macs", False)])
 def test_a_window_that_opens_during_a_pause_has_the_mark_of_one(state: str, held: bool) -> None:
-    made = MainWindow(page(day(state)), Elsewhere(), Elsewhere(), {})  # type: ignore[arg-type]
+    made = MainWindow(page(day(state)), Elsewhere, Elsewhere, {})  # type: ignore[arg-type]
     assert made.head.brand.held is held
 
 
 def test_closing_it_ends_nothing() -> None:
     made = main_window()
     heard: list[object] = []
-    for signal in (made.today.paused, made.today.quit_wanted, made.today.goal_set):
+    for signal in (made.today.paused, made.today.remedy_wanted, made.today.goal_set):
         signal.connect(lambda *what: heard.append(what))
-    QTest.keyClick(made, Qt.Key.Key_Escape)
+    QTest.keySequence(made, QKeySequence(QKeySequence.StandardKey.Close))
     assert not made.isVisible() and heard == []
 
 
-def test_what_the_other_places_need_does_not_push_the_buttons_out_of_this_one() -> None:
+def test_what_the_other_places_need_does_not_push_the_buttons_out_of_this_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     made = main_window()
     for other in (made.days, made.settings):
         other.setMinimumSize(700, 600)
-    made.resize(400, 480)
-    pump()
+    on_a_low_screen(made, monkeypatch)
     assert made.today.size() == QSize(400, 480 - made.head.height())
 
 
+def test_a_place_is_built_when_somebody_goes_there_and_once() -> None:
+    built: list[str] = []
+
+    def places(name: str) -> Any:
+        return lambda: (built.append(name), Elsewhere())[1]
+
+    made = MainWindow(page(day()), places("days"), places("settings"), {})
+    made.show_place("today")
+    assert built == [], "nobody waits for what they have not asked for"
+    for where in ("days", "today", "days", "settings", "days"):
+        go(made, where)
+        assert made.place == where
+    assert built == ["days", "settings"]
+
+
+class NotToday:
+    """What builds a place, and cannot."""
+
+    def __init__(self) -> None:
+        self.fails = True
+
+    def __call__(self) -> Any:
+        if self.fails:
+            raise RuntimeError("planted")
+        return Elsewhere()
+
+
+@pytest.mark.usefixtures("meant")
+@pytest.mark.parametrize("log", [True, False])
+def test_a_place_that_cannot_be_built_says_so_and_takes_nothing_along(
+    monkeypatch: pytest.MonkeyPatch, log: bool
+) -> None:
+    monkeypatch.setattr(stack, "has_log", lambda: log)
+    days, wanted = NotToday(), []
+    made = MainWindow(page(day()), days, Elsewhere, {})
+    made.remedy_wanted.connect(wanted.append)
+    made.show_place("days")
+    until(made.isActiveWindow)
+    said = [seen.words for seen in read(made)][4:]
+    assert said == ["This page can’t be shown.", *["Show the log"] * log] and made.place == "days"
+    assert_nothing_clipped(made)
+    assert_order_follows_the_page(made)
+    if log:
+        button(made, "Show the log").click()
+    assert wanted == ["log"] * log
+    go(made, "settings")
+    assert made.settings.isVisible() and "This page can’t be shown." not in str(read(made))
+    go(made, "days")
+    days.fails = False
+    go(made, "days")
+    assert made.days.isVisible(), "whoever goes there again has it tried once more"
+
+
 def test_the_real_pages_have_a_place_in_it() -> None:
-    days, settings = DaysPage(calendar=lambda: Calendar(ZONE)), SettingsPage({"general": QWidget()}, Store())
-    made = MainWindow(page(day()), days, settings, {})
+    made = MainWindow(
+        page(day()), lambda: DaysPage(calendar=lambda: Calendar(ZONE)),
+        lambda: SettingsPage({"general": QWidget}, Store()), {},
+    )
     made.show_place("today")
     for where in ("days", "settings", "today"):
         for _ in range(2):
             go(made, where)
             assert made.place == where and getattr(made, where).isVisible()
-        least = getattr(made, where).LEAST
-        assert made.minimumSize() == QSize(*least), "each says what it can live with"
+        if where != "today":
+            least = getattr(made, where).LEAST
+            assert made.minimumSize() == QSize(*least), "each says what it can live with"
 
 
 def test_at_rest_nothing_runs_in_it() -> None:

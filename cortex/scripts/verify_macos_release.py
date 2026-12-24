@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from cortex import __version__
+from cortex.apps.desktop_shell import mistakes
 from cortex.services.camera.session import OPEN_FOR, UNUSABLE
 
 _CREDENTIAL_PATTERNS: tuple[tuple[str, re.Pattern[bytes]], ...] = (
@@ -712,6 +713,8 @@ def _probe_frozen_startup(
             "startup.ready name=qt_event_loop",
             "Cortex daemon started",
             "Cortex daemon stopped",
+            # Every window was built, and each that failed has been counted.
+            mistakes.NONE_AT_ALL,
         )
         if failure is None:
             missing_markers = [

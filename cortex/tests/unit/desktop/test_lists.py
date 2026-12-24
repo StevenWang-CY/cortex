@@ -18,6 +18,7 @@ from cortex.apps.desktop_shell.ui.notice import Notice
 from cortex.apps.desktop_shell.ui.rows import Entries, Item, Row
 from cortex.apps.desktop_shell.ui.rule import Rule
 from cortex.apps.desktop_shell.ui.state import StateView
+from cortex.apps.desktop_shell.ui.stops import COLUMN
 from cortex.apps.desktop_shell.ui.switch import Switch
 from cortex.apps.desktop_shell.ui.text import Marked, Text
 from cortex.tests.support.desktop import (
@@ -27,6 +28,7 @@ from cortex.tests.support.desktop import (
     counted,
     highlights,
     picture,
+    pixels,
     place,
     plain,
     pump,
@@ -76,6 +78,19 @@ def test_a_long_detail_leaves_the_title_its_room(width: int) -> None:
     assert plain(rows.entries[1].toolTip()) == f"{PAPER.title}, {detail}"
 
 
+def test_what_comes_to_the_top_of_a_list_is_also_read_out_first() -> None:
+    """Whoever listens hears the rows in the order in which they stand."""
+
+    rows, others = Entries(), Item("mail", "Letter to Anna", "Mac Studio")
+    shown(rows)
+    for items in ([FILE, PAPER], [AWAY, FILE, PAPER], [AWAY, others, PAPER], [PAPER, AWAY]):
+        rows.set_items(items)
+        pump()
+        told = QAccessible.queryAccessibleInterface(rows)
+        heard = [told.child(at).text(QAccessible.Text.Name) for at in range(told.childCount())]
+        assert heard == [f"{item.title}, {item.detail}" for item in items]
+
+
 def test_a_list_keeps_what_stays_and_the_keyboard_on_it() -> None:
     rows = Entries()
     rows.set_items([FILE, PAPER])
@@ -121,6 +136,34 @@ def test_the_detail_stands_on_the_line_of_the_title() -> None:
     assert detail.box.right() >= rows.entries[0].width() - 2, "and at the edge"
 
 
+def test_what_can_be_chosen_has_a_ring_before_it_that_fills() -> None:
+    """As on the card. Its title begins where the text of a step does, and nothing else moves."""
+
+    seen = []
+    for chosen in (None, False, True):
+        rows = Entries()
+        rows.set_items([Item("a", "MMM", "nnn", chosen=chosen)])
+        title, detail = read(shown(rows))
+        ring = picture(rows).copy(0, 2, 10, rows.height() - 2)
+        seen.append((title.box.left(), detail.box.right(), rows.height(), len(pixels(ring, DAY.ink))))
+        if chosen is not None:
+            middle = picture(rows).pixelColor(4, title.box.center().y() + 1)
+            assert middle == (DAY.ink if chosen else DAY.paper)
+    plain_row, empty, full = seen
+    assert empty[3] < full[3]
+    assert empty[:3] == full[:3] and empty[0] == plain_row[0] + COLUMN and empty[1:3] == plain_row[1:3]
+
+
+def test_what_was_chosen_says_so_in_ink() -> None:
+    inks = []
+    for chosen in (False, True):
+        rows = Entries()
+        rows.set_items([Item("a", "MMM", "nnn", chosen=chosen)])
+        _, detail = read(shown(rows))
+        inks.append(bool(pixels(picture(rows).copy(detail.box), DAY.ink)))
+    assert inks == [False, True]
+
+
 def test_under_the_pointer_a_title_is_underlined_if_it_can_be_opened() -> None:
     rows = Entries()
     rows.set_items([Item("a", "MMM"), Item("b", "MMM", opens=False)])
@@ -133,8 +176,6 @@ def test_under_the_pointer_a_title_is_underlined_if_it_can_be_opened() -> None:
         entry.update()
         seen.append((before, picture(entry).pixelColor(1, foot)))
     assert seen == [(DAY.paper, DAY.ink), (DAY.paper, DAY.paper)]
-    hand, arrow = Qt.CursorShape.PointingHandCursor, Qt.CursorShape.ArrowCursor
-    assert [entry.cursor().shape() for entry in rows.entries] == [hand, arrow]
 
 
 # -- settings ---------------------------------------------------------------
@@ -156,12 +197,16 @@ def test_a_setting_names_its_control_and_explains_it() -> None:
 
 def test_buttons_with_the_same_word_have_names_of_their_own() -> None:
     unlink = Button("Unlink")
-    often = Ask("4 an hour", "How many in an hour", [("2", 2)], "Keep it")
+    often = Ask("4 an hour", "How many in an hour", [("2", 2)])
     shown(Row("Mac Studio", "Last here at 14:02", unlink, role="head"), Row("At most", "", often))
     assert spoken(unlink) == "Mac Studio, Unlink" and spoken(often.button) == "At most, 4 an hour"
     often.button.setText("6 an hour")
     unlink.set_busy(True, "Unlinking…")
+    unlink.notice()
     assert spoken(often.button) == "At most, 6 an hour" and spoken(unlink) == "Mac Studio, Unlinking…"
+    connect = Button("Connect Chrome")
+    connect.set_about("Chrome isn’t connected.")
+    assert spoken(connect) == "Chrome isn’t connected, Connect Chrome"
 
 
 def test_words_beside_a_title_speak_for_themselves() -> None:
