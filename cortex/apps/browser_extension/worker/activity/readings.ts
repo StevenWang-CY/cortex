@@ -9,6 +9,7 @@
  * begins another one.
  */
 import type { ActivitySummary } from "@shared/generated/cortex_schemas";
+import { fieldsOf } from "@shared/wire/envelope";
 import type { Place, Reading } from "../../between/messages";
 import { nameOf, onTheWeb, parse } from "../address";
 import * as disk from "../disk";
@@ -219,7 +220,7 @@ function placeOf({ url: address, place }: Page): string {
 const WHAT: ReadonlySet<unknown> = new Set<Reading["what"]>(["video", "course_lecture", "article", "code_problem", "notebook", "slides"]);
 
 function read(report: unknown): Reading | null {
-    const { site, what, title, url, place, seconds, since, done } = fields(report);
+    const { site, what, title, url, place, seconds, since, done } = fieldsOf(report);
     const address = typeof url === "string" ? cleanAddress(url) : null;
     const at = readPlace(place);
     if (!address || !at || !WHAT.has(what)) return null;
@@ -231,17 +232,13 @@ function read(report: unknown): Reading | null {
 }
 
 function readPlace(value: unknown): Place | null {
-    const { kind, at, of, percent } = fields(value);
+    const { kind, at, of, percent } = fieldsOf(value);
     if (kind === "video" || kind === "cell") {
         const end = between(of, 0, 1_000_000);
         return { kind, at: between(at, 0, end), of: end };
     }
     if (kind === "scroll") return { kind, percent: between(percent, 0, 100) };
     return kind === "open" ? { kind } : null;
-}
-
-function fields(value: unknown): Readonly<Record<string, unknown>> {
-    return typeof value === "object" && value !== null ? value as Readonly<Record<string, unknown>> : {};
 }
 
 function between(value: unknown, least: number, most: number): number {

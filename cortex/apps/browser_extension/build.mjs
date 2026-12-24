@@ -52,6 +52,8 @@ export const shared = (test) => ({
 });
 
 const PAGES = ["popup", "newtab", "setup", "away"];
+/** What only one page has: its document, and its folder. */
+const OWN = new RegExp(`/pages/(${PAGES.join("|")})[./]`);
 const CONTENT = ["reading", "leetcode"];
 
 async function make(out, { watch = false, test = false } = {}) {
@@ -106,8 +108,8 @@ async function make(out, { watch = false, test = false } = {}) {
                     entryFileNames: "assets/[name].js",
                     chunkFileNames: "assets/[name].js",
                     assetFileNames: "assets/[name][extname]",
-                    // One file for what every page is made of: it is compiled once.
-                    manualChunks: (id) => (/node_modules|apps\/shared/.test(id) ? "kit" : undefined),
+                    // A page is two files: its own, and what more than one is made of. That is compiled once.
+                    manualChunks: (id) => (OWN.test(id) ? undefined : "kit"),
                 },
             },
         },

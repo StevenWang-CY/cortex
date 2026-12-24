@@ -14,6 +14,7 @@
  */
 import type { Auth, ClientProof } from "../generated/cortex_schemas";
 import { type Payload, PROTOCOL } from "./envelope";
+import { bytesOf, fromHex, isHex, toHex } from "./hex";
 
 /** What both sides know once Cortex has answered. */
 export interface Agreed {
@@ -28,10 +29,7 @@ export interface Agreed {
 
 type Side = "cortex" | "client";
 
-/** 32 bytes: a number that somebody has made up, or a proof. */
-const HEX = /^[0-9a-f]{64}$/;
 const HMAC = { name: "HMAC", hash: "SHA-256" } as const;
-const bytes = (text: string) => new TextEncoder().encode(text);
 
 /** What a proof is made over. */
 export function textOf(side: Side, { version, client_nonce, cortex_nonce, at, listening_ms }: Agreed): string {
@@ -40,7 +38,7 @@ export function textOf(side: Side, { version, client_nonce, cortex_nonce, at, li
 
 /** One greeting, from our side. It begins before we call: whoever picks up has to have been there by then. */
 export class Greeting {
-    private readonly nonce = toHex(crypto.getRandomValues(new Uint8Array(32)));
+    private readonly nonce = toHex(crypto.getRandomValues(new Uint8Array(32)).buffer);
     private readonly began = performance.now();
 
     /** Our first word, for `AUTH`. */
@@ -57,23 +55,11 @@ export class Greeting {
         const called = performance.now() - this.began;
         if (version !== PROTOCOL || !isHex(nonce) || !isHex(proof) || typeof listening !== "number" || listening < called) return null;
         const agreed: Agreed = { version, client_nonce: this.nonce, cortex_nonce: nonce, at, listening_ms: listening };
-        const secret = await crypto.subtle.importKey("raw", bytes(key), HMAC, false, ["sign", "verify"]);
+        const secret = await crypto.subtle.importKey("raw", bytesOf(key), HMAC, false, ["sign", "verify"]);
         // This takes the same time however much of it is right.
-        if (!await crypto.subtle.verify(HMAC, secret, fromHex(proof), bytes(textOf("cortex", agreed)))) return null;
-        return { proof: toHex(new Uint8Array(await crypto.subtle.sign(HMAC, secret, bytes(textOf("client", agreed))))) };
+        if (!await crypto.subtle.verify(HMAC, secret, fromHex(proof), bytesOf(textOf("cortex", agreed)))) return null;
+        return { proof: toHex(await crypto.subtle.sign(HMAC, secret, bytesOf(textOf("client", agreed)))) };
     }
-}
-
-function isHex(value: unknown): value is string {
-    return typeof value === "string" && HEX.test(value);
-}
-
-function toHex(raw: Uint8Array): string {
-    return Array.from(raw, (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-function fromHex(text: string): Uint8Array<ArrayBuffer> {
-    return Uint8Array.from(text.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
 }
 
 /** Why nobody was let in. */

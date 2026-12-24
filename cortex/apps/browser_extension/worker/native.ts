@@ -7,6 +7,7 @@
  * is kept once it is known.
  */
 import type { LaunchResponse, RaiseDashboardResponse, StopResponse } from "@shared/generated/cortex_schemas";
+import { fieldsOf, type Payload } from "@shared/wire/envelope";
 import { inTime, Late } from "@shared/wire/in-time";
 import { NATIVE_HOST } from "./where";
 
@@ -19,7 +20,6 @@ interface Answers {
     raise_dashboard: RaiseDashboardResponse["status"];
 }
 export type Command = keyof Answers;
-type Answer = { readonly [name: string]: unknown };
 
 /** No usable answer came. */
 export class Unanswered extends Error {
@@ -37,7 +37,7 @@ const MISSING = /not found|forbidden/i;
 const KEY = /^[0-9a-f]{32,1024}$/;
 
 /** An answer counts only if it is one of those the program gives to this very question. */
-const READ: { readonly [C in Command]: (answer: Answer) => Answers[C] | null } = {
+const READ: { readonly [C in Command]: (answer: Payload) => Answers[C] | null } = {
     get_key: ({ status, key }) => (status === "ok" && typeof key === "string" && KEY.test(key) ? key : null),
     launch: ({ status }) => (status === "launched" || status === "already_running" || status === "timeout" ? status : null),
     stop: ({ status }) => (status === "stopped" ? status : null),
@@ -47,8 +47,7 @@ const READ: { readonly [C in Command]: (answer: Answer) => Answers[C] | null } =
 export const ask: Ask = async (command, within = 8_000) => {
     const message = command === "raise_dashboard" ? { command, target: "dashboard" } : { command };
     try {
-        const said: unknown = await inTime(chrome.runtime.sendNativeMessage(NATIVE_HOST, message), within);
-        const answer = (typeof said === "object" && said !== null ? said : {}) as Answer;
+        const answer = fieldsOf(await inTime(chrome.runtime.sendNativeMessage(NATIVE_HOST, message), within));
         const read = answer.command === command ? READ[command](answer) : null;
         if (read !== null) return read;
         throw new Unanswered("failed", typeof answer.error === "string" ? answer.error : `an unreadable answer to ${command}`);

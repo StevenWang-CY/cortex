@@ -1,6 +1,3 @@
-@import "../../../shared/src/ui/kit.css";
-@import "../../../shared/src/ui/letters.css";
-
 /* The browser makes its window as wide as this. A scrollbar at the side takes some of the margin, and that is no reason for another one below. */
 html { overflow-x: hidden; }
 body { width: 360px; }

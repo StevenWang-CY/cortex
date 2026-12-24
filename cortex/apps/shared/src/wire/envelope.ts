@@ -71,3 +71,8 @@ export function opened(text: string): Frame | null {
 export function isObject(value: unknown): value is Payload {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
+/** What somebody has written who may write anything: its fields, or none. */
+export function fieldsOf(value: unknown): Payload {
+    return isObject(value) ? value : {};
+}

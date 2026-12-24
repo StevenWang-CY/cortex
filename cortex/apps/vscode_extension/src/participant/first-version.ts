@@ -6,7 +6,7 @@
  * still refuses a command that comes again.
  */
 import { type Entry, type Inverse, type Kept, type Phase, readKept } from "@countermand/journal";
-import { isObject, type Payload } from "@shared/wire/envelope";
+import { fieldsOf, isObject, type Payload } from "@shared/wire/envelope";
 import { LONGEST_PERMISSION_MS } from "@shared/wire/manifest";
 import { LET_GO_AFTER_MS, stepOf } from "@shared/wire/receipts";
 
@@ -46,8 +46,7 @@ function operationsIn(row: unknown): unknown[] {
 }
 
 function partOf(row: unknown, name: string): Payload {
-    const part = isObject(row) ? row[name] : null;
-    return isObject(part) ? part : {};
+    return fieldsOf(fieldsOf(row)[name]);
 }
 
 function isOperation(value: unknown): value is Operation {

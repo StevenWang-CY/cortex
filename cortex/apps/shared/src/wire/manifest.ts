@@ -24,6 +24,7 @@ import type {
     SuggestedAction,
 } from "../generated/cortex_schemas";
 import { isObject, type Payload } from "./envelope";
+import { bytesOf, isHex, toHex } from "./hex";
 
 /** Who is asked to act. */
 export interface Self {
@@ -95,8 +96,7 @@ export function canonicalJson(value: unknown): string {
 }
 
 export async function sha256Hex(text: string): Promise<string> {
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    return toHex(await crypto.subtle.digest("SHA-256", bytesOf(text)));
 }
 
 // -- commands ------------------------------------------------------------------------
@@ -104,7 +104,7 @@ export async function sha256Hex(text: string): Promise<string> {
 export async function verifyActionManifest(value: unknown): Promise<VerifiedManifest> {
     const manifest = record(value, "action manifest");
     const canonical = manifest.canonical_json;
-    must(typeof canonical === "string" && isDigest(manifest.manifest_sha256), "manifest digest is missing");
+    must(typeof canonical === "string" && isHex(manifest.manifest_sha256), "manifest digest is missing");
     must(await sha256Hex(canonical) === manifest.manifest_sha256, "manifest digest mismatch");
 
     const body = record(JSON.parse(canonical), "manifest body");
@@ -163,7 +163,7 @@ export async function verifyApplyCommand(value: unknown, self: Self): Promise<Ve
  */
 export function verifyRestoreCommand(value: unknown, self: Self): VerifiedRestoreCommand {
     const command = record(value, "restore command");
-    must(isName(command.restore_id) && isIntervention(command.intervention_id) && isDigest(command.manifest_sha256)
+    must(isName(command.restore_id) && isIntervention(command.intervention_id) && isHex(command.manifest_sha256)
         && isWhole(command.requested_at_unix_ms) && isSteady(command.requested_at_mono_ns) && isUuid(command.boot_id),
     "restore identity or timestamp is invalid");
     must(isOneOf(REASONS, command.reason), "restore reason is invalid");
@@ -255,10 +255,6 @@ function isWhole(value: unknown, least = 0, most = Number.MAX_SAFE_INTEGER): val
 
 function isOneOf(names: object, value: unknown): boolean {
     return typeof value === "string" && Object.hasOwn(names, value);
-}
-
-function isDigest(value: unknown): value is string {
-    return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 }
 
 function isUuid(value: unknown): value is string {

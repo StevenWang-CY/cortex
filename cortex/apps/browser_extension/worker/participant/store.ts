@@ -1,5 +1,6 @@
 /** Where the browser's journal is kept: one value, written whole. */
 import { after, type Change, type Kept, NOTHING_KEPT, readKept } from "@countermand/journal";
+import { fieldsOf } from "@shared/wire/envelope";
 import { LONGEST_PERMISSION_MS } from "@shared/wire/manifest";
 import { LET_GO_AFTER_MS } from "@shared/wire/receipts";
 import * as disk from "../disk";
@@ -51,6 +52,6 @@ export class Store {
 }
 
 function since(raw: unknown): number | null {
-    const { lost } = (typeof raw === "object" && raw !== null ? raw : {}) as { readonly lost?: unknown };
+    const { lost } = fieldsOf(raw);
     return typeof lost === "number" ? lost : null;
 }

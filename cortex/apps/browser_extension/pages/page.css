@@ -1,7 +1,4 @@
 /* What the pages that fill a window have in common. */
-@import "../../shared/src/ui/kit.css";
-@import "../../shared/src/ui/letters.css";
-
 :root { --side: 56px; }
 
 body { min-height: 100vh; overflow-x: hidden; }

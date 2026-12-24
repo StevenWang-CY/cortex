@@ -1,0 +1,3 @@
+/* What every page is made of. It is one file for all of them, as the scripts of the kit are. */
+@import "../../shared/src/ui/kit.css";
+@import "../../shared/src/ui/letters.css";
