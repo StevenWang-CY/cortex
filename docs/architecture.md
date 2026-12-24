@@ -151,11 +151,18 @@ account, and begins as soon as that is gone (`cortex/libs/utils/daemon_process.p
 Whoever has to look does it every ten seconds, or every thirty while nobody is there, and all of
 them at the same moment (`cortex/application/pace.py`). While something private is to be seen, the
 day, a card or a request to Claude, Cortex looks every five seconds whether others can see it too.
-On 24 December 2026, on a Mac with Apple silicon and macOS 15.6, the whole app took 0.04 % of one
-core and woke the processor less than once a second while somebody typed, with a browser and an
-editor connected. The app by itself, with nobody there, took 0.002 % and woke it once in eight
-seconds. That was measured with `proc_pid_rusage`. `cortex/tests/integration/test_rest_is_rest.py`
-counts the timers, so that it stays like that.
+`cortex/tests/integration/test_rest_is_rest.py` counts the timers, so that it stays like that.
+
+What that costs was measured with `proc_pid_rusage` on 24 December 2026, for a minute or two each, on
+a MacBook with an M4 and macOS 15.6. It ran on its battery in Low Power Mode, in which every share of
+a core is larger than at the plug, and everything was drawn off the screen. With a browser and an
+editor connected the app took 0.1 % of one core while somebody typed, whether its window was open or
+closed, and 0.06 % while nobody was there. By itself, with nobody there, it took 0.03 %. The extension
+in the browser took 0.03 % with a new tab open, and the one in the editor 0.02 %.
+
+macOS counted one wakeup a second while somebody typed, one in two seconds while nobody was there, and
+one in eight for the app by itself. More than half of those while somebody typed were no timers but
+answers of macOS, to what Cortex asks it in about fifteen short moments a minute.
 
 **Falling asleep.** macOS waits for two seconds, in which a linked Mac tells the others how long you
 were here and what is open, and gives back the right to speak.
