@@ -35,8 +35,9 @@ WITH_A_HAND = "cortex.tests.support.hand"
 ONLY_OURS = "it ends nobody but whom the test has started"
 """For ``hand.py``, where the program is to end another one."""
 _ROOT = Path(cortex.__file__).resolve().parents[1]
-_LONG = 40.0
-"""Seconds. A busy Mac may need many times what an idle one does."""
+_LONG = 120.0
+"""Seconds. A busy Mac may need many times what an idle one does. Where the disk is slow, the start after an
+update that was cut off took more than forty."""
 
 
 class Home:

@@ -17,8 +17,10 @@ const FACTS: Readonly<Record<string, () => Promise<unknown>>> = {
     "a tab that is opened behind has a number before it has an address": async () => {
         const before = Date.now();
         const tab = await chrome.tabs.create({ url: "about:blank#mark", active: false });
-        await new Promise((resolve) => { setTimeout(resolve, 200); });
-        const later = await chrome.tabs.get(tab.id ?? -1);
+        let later = tab;
+        for (const end = before + 4_000; !later.url && Date.now() < end; later = await chrome.tabs.get(tab.id ?? -1)) {
+            await new Promise((resolve) => { setTimeout(resolve, 50); });
+        }
         await chrome.tabs.remove(later.id ?? -1);
         const dated = (later.lastAccessed ?? 0) - before;
         return [tab.active, tab.url, tab.pendingUrl, later.url, later.active, dated >= -1 && dated < 5_000];

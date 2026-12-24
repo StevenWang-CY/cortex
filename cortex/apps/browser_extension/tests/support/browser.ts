@@ -216,7 +216,8 @@ export class Browser {
 
     /** What the browser itself says about its tabs. */
     async tabs(): Promise<readonly { readonly id: number; readonly url: string; readonly active: boolean }[]> {
-        return await this.worker(`chrome.tabs.query({}).then((tabs) => tabs.map(({ id, url, pendingUrl, active }) => ({ id, url: url || pendingUrl, active })))`) as never;
+        // A worker that has only just begun may not be known to the browser yet.
+        return until("the browser does not say which tabs there are", () => this.worker(`chrome.tabs.query({}).then((tabs) => tabs.map(({ id, url, pendingUrl, active }) => ({ id, url: url || pendingUrl, active })))`)) as never;
     }
 
     async urls(): Promise<readonly string[]> { return (await this.tabs()).map(({ url }) => url); }

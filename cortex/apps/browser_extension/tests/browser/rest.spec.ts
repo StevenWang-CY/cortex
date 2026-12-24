@@ -19,7 +19,7 @@ const running = today("two Macs", 1);
 /** Everything Chromium does for this page in six seconds. */
 async function watch(page: Page): Promise<Record<string, number>> {
     // What was read to those who listen goes from the page once, ten seconds later.
-    await page.waitForFunction(() => !document.querySelector("body > [role=status]")?.textContent);
+    await page.waitForFunction(() => !document.querySelector("body > [role=status]")?.textContent, undefined, { timeout: 30_000 });
     // It may still be busy with the beginning. And at the full minute the marker of a day moves on.
     const left = 60_000 - (Date.now() % 60_000);
     await page.waitForTimeout(left < WATCHED_MS + 3_000 ? left + 1_000 : 1_500);
