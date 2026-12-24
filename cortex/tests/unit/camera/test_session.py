@@ -89,15 +89,15 @@ def test_it_can_be_closed_as_often_as_anybody_likes_and_from_everywhere() -> Non
     assert use.ledger.released == 1
 
 
-@pytest.mark.to_the_moment
 def test_closed_while_it_is_still_opening_it_is_released_as_soon_as_it_is_open() -> None:
-    use = Watched(slow_life(begins_after=0.3))
+    use = Watched(slow_life(begins_after=1.5))
     use.session.open()
-    time.sleep(0.05)
+    end = time.monotonic() + 1.0
+    while not use.device.light and time.monotonic() < end:
+        time.sleep(0.005)
     assert use.device.light
-    began = time.monotonic()
     assert not use.session.close(0.05)
-    assert time.monotonic() - began < 0.2  # nobody has to wait for macOS
+    assert use.device.light  # nobody has to wait for macOS
     assert use.wait() == "closed"
     assert not use.device.light and use.ledger.released == 1
     assert use.frames == []

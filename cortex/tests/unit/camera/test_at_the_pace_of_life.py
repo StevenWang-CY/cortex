@@ -150,9 +150,10 @@ def wakes(after: float, dark: float = 0.0, *, here: bool = False) -> Use:
 
 
 async def side_by_side() -> dict[str, Use]:
+    # Three pictures without anybody take a quarter of a second, and a slow Mac as much for itself.
     glances = {
         "an empty chair": wakes(0.0), "a slow camera": wakes(2.0),
-        "a slow camera in the dark": wakes(2.0, 0.2),
+        "a slow camera in the dark": wakes(1.8, 0.2),
         "somebody before a slow camera": wakes(2.0, 0.2, here=True),
     }
     uses = {
