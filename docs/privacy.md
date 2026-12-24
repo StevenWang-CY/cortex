@@ -1,0 +1,187 @@
+# Privacy
+
+Cortex watches how you work, and what it sees stays on your Mac. Two things let some of it
+out, and both are off until you switch them on: Claude, and a link to another Mac of yours.
+There is no account and no server of ours, and nobody counts how you use it.
+
+## What it reads
+
+macOS asks you about the camera and about nothing else in this table, because the rest needs
+no permission. So it has to be said here.
+
+| From | What exactly | What for | What is kept |
+| --- | --- | --- | --- |
+| Keyboard, mouse and trackpad | How many seconds ago you touched them last. Not which key, not how many, not where the pointer is. | Whether you are there, and whether your hands rest | When you were at this Mac |
+| The program in front | Which one it is, and whether its window covers the display | How long you stay with one thing | How undivided each five minutes were, and each quarter of an hour or more with one thing. A digest stands for the thing, not its name. |
+| macOS | Whether the Mac is locked or asleep, whether a program uses a microphone or keeps the display awake, and whether others can see the screen | To be silent then, and to show them no words | Nothing |
+| Chrome or Edge, once connected | Title, site and kind of each tab, when it was in front, and a fingerprint of its address. On a search page also what you searched for. Of a private window nothing. | To notice when you go round in circles, and to find a tab again | Nothing |
+| Thirteen sites to learn on, such as YouTube, Coursera and MDN | Address and title of the page, and how far you are | To offer it again later | 200 pages, in the browser, for 90 days |
+| LeetCode | Which problem it is, its topics, how many attempts failed, and how the last one was judged. Not your code. | To offer a page about the method | Nothing |
+| VS Code or an editor made from it, once connected | Path and repository of the file in front, the lines in sight, the function you are in, errors and warnings. Also that something was saved, has ended or has failed. Of a file that Git ignores only its path and lines, and of one you never saved nothing. | To notice an error that stays, and to lead you back to the place | Nothing |
+| The same editor | The code in sight, unless you switch off *Share Editor Content* in its settings | For a request to Claude, and for nothing else | Nothing |
+| The camera | Your breath and pulse, or only whether somebody is there | [See below](#the-camera) | Nothing |
+
+What you write into Cortex itself it keeps: your goals, and what you say about a stretch of the
+day. And in three cases it writes down the name of something you worked on:
+
+- **With a goal** stands where you were with it last: the file with its path and line, or the
+  title and address of a page on one of the sites to learn on.
+- **With a suggestion** stands its first sentence, which can name a site or a problem, and what
+  it offered: the address of a page, the words of a search made from the error, the title of a
+  tab, or a file and its line.
+- **With a request to Claude** stands every word that went.
+
+Never read are the text of a page, a terminal, what is on the clipboard, any sound, and pictures
+of the screen. To see whether its extension is there, Cortex looks into the lists of extensions
+that a browser and an editor keep.
+
+### The camera
+
+It opens in three cases. Its light is on each time, and Diagnostics notes it:
+
+- on the breathing screen, which you can open for a break, if you switch on *With the camera*,
+- when you press *Look for a minute* in Settings, *Diagnostics*,
+- and, if you have switched on *Look whether I am there* in Settings, *Focus and strain*, for a
+  second at most twice an hour, when your hands are still and the answer matters.
+
+No picture is written down or sent. What comes of it are numbers in the window in front of you,
+and Cortex remembers the last ten pulses until it ends. During a pause or a call, and while the
+Mac is locked, the camera stays closed. The camera of an iPhone is never used.
+
+## What it keeps, and for how long
+
+| What | For how long |
+| --- | --- |
+| Your days: when you were at this Mac, and when Cortex spoke | 180 days |
+| Sessions: from when to when, the goal, each suggestion and what became of it, breaks | 180 days |
+| What it estimates of [focus and strain](model-cards/focus-and-strain.md), and what you said about it | as long as the day |
+| Suggestions: what was offered, when you agreed, what was done and taken back | 90 days |
+| For which reasons it has spoken, and whether you wanted that | 28 days |
+| Where you left each goal | 28 days |
+| Your goal, and the fifty before it | until newer ones take their place |
+| What went to Claude, and what came back | 7 days, the latest fifty |
+| What you have set, and what is used of your limits | until it changes |
+| Which browsers and editors have been here | 90 days after the last visit |
+| Its log, which names no page, file or goal | the latest 10 MB |
+
+## What leaves your Mac
+
+### To Claude
+
+A request is put together from seven kinds of things. You tick what may go, and nothing is ticked
+beforehand. Only what Cortex noticed always goes with a question about a suggestion.
+
+| Kind | What goes |
+| --- | --- |
+| *What Cortex noticed* | the words on the card: what happened, and why it speaks of it |
+| *Your goal* | at most 300 letters of it |
+| *Where you are in a file* | the name of the file without its folder, that of the function, and the numbers of the lines with errors |
+| *Code and errors* | at most 3,000 letters of the code in sight, and up to three errors |
+| *Open tabs* | title, site and kind of at most thirty, which one is in front, and what you have searched for |
+| *What is in front* | whether that is the editor, the browser or another program |
+| *Your note* | what you write beside it |
+
+Cortex's own instructions go with it, the same for everybody. Folders are cut off a path, and an
+address is cut down to its site. What looks like a key, a password or a token is taken out. Not
+every secret looks like one, so read what goes.
+
+In Settings, *Claude*, there are two ways to ask:
+
+- **Show me each request.** This is how it begins. Press *Ask Claude* on a suggestion, and you see
+  every word. Nothing goes before you press *Send it once*.
+- **Go ahead.** You read an example, made of what is open at that moment, and allow requests like
+  it. From then on Cortex asks Claude for each suggestion before you see it. That ends when you
+  take it back, and by itself when somebody else would get it or the list above changes. A
+  request in which something looked like a secret stays here, and so does every one during a pause
+  or while others can see the screen.
+
+*What went to Claude*, on the same page, has every word of it, and what came back.
+
+It goes to Anthropic, Amazon or Google, whichever you have chosen. How long they keep it is theirs
+to say, and stands beside each request. On 24 December 2026 they said this:
+[Anthropic](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data)
+deletes it within 30 days, except what breaks its rules or what a law tells it to keep.
+[Amazon](https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html) and
+[Google](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/vertex-ai-zero-data-retention)
+keep what goes to Claude Opus 5.6 for up to 30 days, and do not say so of Sonnet and Haiku.
+
+A new key from Anthropic is tried once, and nothing goes with it.
+
+### To your other Macs
+
+| What | When |
+| --- | --- |
+| The name you gave this Mac, what kind it is, and its version of Cortex | always |
+| Pauses, quiet hours, and your limits for suggestions and for money | always |
+| When Cortex spoke, never why, and what Claude cost in each hour | always |
+| When you were at this Mac, and from when to when each session went | unless you switch off *Your day and its totals* |
+| Your goal and earlier ones | unless you switch off *Goals* |
+| Up to five open pages with title and address, and the file in front with its place in the repository, its line and branch | if you switch on *Open tabs and file*; the latest only, and for one day |
+
+Of the open pages Cortex leaves out mailboxes, banks, sign-ins and whatever is in your own network,
+as far as it can tell that from the address.
+
+All of it is locked on the one Mac and opened on the other. The relay between them can read none of
+it. It sees [who connects, when, and how much is sent](linked-macs.md#what-the-relay-sees). The
+other Macs keep days and sessions for 92 days.
+
+### When you press something
+
+A suggestion that you accept opens a page or a search in your browser, and the site sees you come
+like anybody. *Report a problem* in Diagnostics opens a form on GitHub, where everybody can read
+what you send. *Copy a report* puts together what belongs there: versions, what is connected, and
+the last twenty things that happened to Cortex. It names no Mac, page, file or goal.
+
+### Never
+
+What the camera sees, what Cortex estimates of focus and strain and what you said about it, the
+text of a page, the folders on your disk, your keys, and permission to change anything.
+
+## Stopping it
+
+- *Pause*, in the menu bar and on Today, stops the reading. Cortex then asks neither browser nor
+  editor, and of the Mac only whether others can see the screen. The day has a gap there.
+- *Estimate focus and strain*, in Settings, *Focus and strain*, can be switched off for good.
+- The camera can be taken away in System Settings, *Privacy & Security*, *Camera*.
+- Without its extension a browser or an editor tells nothing. Remove it there.
+
+## Forgetting it
+
+*Erase everything*, in Settings, *Privacy*, erases your days and what was estimated of them, your
+goals, sessions and suggestions, what went to Claude, and the copies Cortex had made for itself.
+Then it writes its file anew, so that nothing is left in a corner of it. Connected browsers and
+editors erase what they keep at the same time, and one that is closed does it when it comes back.
+
+If your Macs are linked, you choose. *Erase it on all my Macs* reaches the others as soon as they
+are connected, and the relay throws away what had it in it, after a month at the latest. *Erase it
+on this Mac* ends the link of this one, and the others keep what they had from it.
+
+What you have set stays, and so do your keys, what is used of your limits, and the log. Some things
+it cannot reach:
+
+- a backup, also one that Time Machine has made
+- a copy that you have saved somewhere
+- a Mac that was unlinked, which keeps what it had
+- what Anthropic, Amazon or Google still has of a request to Claude
+- your browser's history, and what a site or a search engine knows of your visit
+
+*Forget what it knows*, on the page *Focus and strain*, erases the estimates and leaves the days.
+*Forget it*, below what went to Claude, erases that. There is no button for a single day. A session
+is a file of its own, and you can delete it like any other.
+
+## Where it is
+
+Nearly all of it is in `~/Library/Application Support/Cortex/Data`: the database `cortex.sqlite3`,
+the folder `sessions` with a readable file for each session, and in `migration-backups` up to three
+copies of the database from before an update that changed its form. Other accounts of this Mac
+cannot open that folder, unless they are an administrator's. Cortex does not encrypt it: that is
+for FileVault, in System Settings, *Privacy & Security*.
+
+Your key for Claude and those of the link are in the Keychain, under `cortex.anthropic`,
+`cortex.bedrock` and `cortex.link`. The other places are in the table about
+[removing Cortex](setup.md#removing-it). *Save a copy*, on the page *Privacy*, puts all that is kept
+into one file that you can read.
+
+To check this page, a day was played with planted words, and they were then looked for in the files,
+the log and a request to Claude. What protects all this, and against whom, is in
+[Security](../SECURITY.md).
