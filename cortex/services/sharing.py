@@ -501,13 +501,16 @@ class Sharing:
         await self._settings.write_down()
         return self._settings.written
 
-    async def _tell_all(self, made: Callable[[Stamp], Shared]) -> Stamp:
-        """Returns the date under which it stands in the log."""
+    async def _tell_all(
+        self, made: Callable[[Stamp], Shared],
+        dated: Callable[[Shared, Stamp], Stamp] = lambda _, now: now,
+    ) -> Stamp:  # fmt: skip
+        """Returns the date under which it stands in the log. That is now, or what ``dated`` makes of it."""
 
         dates: list[Stamp] = []
 
-        def change(_: Shared, stamp: Callable[[], Stamp]) -> Shared:
-            dates.append(stamp())
+        def change(state: Shared, stamp: Callable[[], Stamp]) -> Shared:
+            dates.append(dated(state, stamp()))
             return made(dates[-1])
 
         await self._link.share(change)
@@ -541,9 +544,17 @@ class Sharing:
             if self._link.state.goal is None:
                 return None
             return await self._tell_all(lambda at: Shared(goal=Written(None, at)))
-        title = _whole(mine[0])
+        title, said = _whole(mine[0]), mine[1]
+
+        def dated(state: Shared, now: Stamp) -> Stamp:
+            # Perhaps it could not be told when it was said, because the disk was full or nobody could
+            # get at the keys. What they have named elsewhere since is later.
+            then = Stamp(said, 0, now.mac)
+            return then if then < now and (state.goal is None or state.goal.at < then) else now
+
         return await self._tell_all(
-            lambda at: Shared(goal=Written(title, at), goals={goal_key(title): Written(title, at)})
+            lambda at: Shared(goal=Written(title, at), goals={(goal_key(title), at.wall_ms): title}),
+            dated,
         )
 
     def _my_week(self) -> Any:
@@ -577,8 +588,7 @@ class Sharing:
     # -- everything else -------------------------------------------------------
 
     async def _learn_goals(self, state: Shared) -> None:
-        said = [Goal(w.value, w.at.wall_ms) for w in state.goals.values() if w.value]
-        await self._goals.learn(said)
+        await self._goals.learn(Goal(title, at) for (_, at), title in state.goals.items())
 
     async def _take_withdrawals(self) -> None:
         """Whatever was allowed here before one of them is not allowed any more."""
@@ -669,15 +679,13 @@ class Sharing:
         if goal is not None and self._tells_its_goal():
             # With the date on which it was said: what they name elsewhere at this moment is later.
             said: Written[str | None] = Written(_whole(goal.title), Stamp(goal.since, 0, mac))
-            change = change.merge(Shared(goal=said, goals={goal_key(goal.title): said}))
+            change = change.merge(Shared(goal=said))
         if self._shares["goals"]:
-            former = {goal_key(goal.title): goal for goal in self._goals.former}
             change = change.merge(
                 Shared(
                     goals={
-                        key: Written(_whole(goal.title), Stamp(goal.since, 0, mac))
-                        for key, goal in former.items()
-                        if key not in state.goals and goal.since >= self._goals_since
+                        (goal_key(goal.title), goal.since): _whole(goal.title)
+                        for goal in self._goals.former if goal.since >= self._goals_since
                     }
                 )
             )  # fmt: skip

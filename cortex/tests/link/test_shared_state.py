@@ -12,6 +12,7 @@ from cortex.link.shared import (
     HORIZON_MS,
     HOUR_MS,
     KEEP_MS,
+    OWN_DAYS_MS,
     MacInfo,
     Pause,
     Quiet,
@@ -34,17 +35,17 @@ def _change(rng: random.Random) -> Shared:
     name = f"n{rng.randrange(4)}"
     # A name is only ever written once, so its contents follow from the name.
     until = None if name == "n0" else 1_000 * int(name[1:])
-    at = _stamp(rng)
+    at, first = _stamp(rng), rng.randrange(5)
     return rng.choice(
         [
             Shared(pauses={name: Pause("pause", 0, until)}),
             Shared(lifted={name: rng.randrange(5)}),
             Shared(goal=Written(f"goal {at}", at)),
-            Shared(goals={name: Written(f"{at}" if at.wall_ms % 2 else None, at)}),
+            Shared(goals={(name, at.wall_ms): f"{name} in other letters {at.tick}"}),
             Shared(week=Written({"monday": ((at.wall_ms, 9), (10 + at.tick, 24))}, at)),
             # Never written twice in life. If it ever were, all must still agree.
-            Shared(sessions={name: {"ended_at": rng.randrange(1, 4)}}),
-            Shared(forgotten={name: rng.randrange(5)}),
+            Shared(sessions={name: {"started_at": int(name[1:]), "ended_at": rng.randrange(1, 4)}}),
+            Shared(forgotten={(first, first + rng.randrange(1, 3)): rng.randrange(5)}),
             Shared(stretches={(rng.choice(MACS), rng.randrange(3)): rng.randrange(9)}),
             Shared(marks={(rng.choice(MACS), rng.randrange(3)): "suggestion"}),
             Shared(spent={(rng.choice(MACS), rng.randrange(3)): rng.randrange(50)}),
@@ -110,45 +111,113 @@ def test_several_pauses_amount_to_the_strictest_and_the_longest() -> None:
 
 
 def test_the_same_goal_typed_twice_is_one_goal() -> None:
-    early, late = Stamp(1, 0, "book"), Stamp(2, 0, "studio")
-    here = Shared(goals={goal_key("Write thesis"): Written("Write thesis", early)})
-    there = Shared(goals={goal_key(" write  THESIS "): Written("write thesis", late)})
-    assert [goal.value for goal in here.merge(there).goals.values()] == ["write thesis"]
+    here = Shared(goals={(goal_key("Write thesis"), 1): "Write thesis"})
+    there = Shared(goals={(goal_key(" write  THESIS "), 2): "write thesis"})
+    assert {key for key, _ in here.merge(there).goals} == {"write thesis"}
 
 
-def test_a_goal_taken_off_the_list_does_not_come_back() -> None:
-    old = Shared(goals={"private": Written("Private", Stamp(1, 0, "book"))})
-    removed = Shared(goals={"private": Written(None, Stamp(2, 0, "studio"))})
-    many = Shared(goals={f"g{n}": Written(f"g{n}", Stamp(n, 0, "book")) for n in range(3, 400)})
-    now = 200 * DAY_MS
-    # Whether the removal is still remembered or not, whoever comes back late.
-    for later in (Shared(), many):
-        here = old.merge(removed).merge(later).prune(now)
-        goals = here.merge(old).prune(now).goals.values()
-        assert "Private" not in [goal.value for goal in goals]
+NIGHT = 200 * DAY_MS
 
 
-def test_forgetting_a_session_wins_over_adding_it_later_and_leaves_no_trace() -> None:
-    forgotten = Shared(forgotten={"s": 5})
-    late = Shared(sessions={"s": {"ended_at": 1, "goal": "private"}})
-    assert not forgotten.merge(late).sessions and not late.merge(forgotten).sessions
-    # The note is dropped after a month. What it was about must not come back.
-    assert "private" not in repr(late.merge(forgotten).prune(5 + 2 * HORIZON_MS))
+def a_day(number: int, *, mac: str = "book", goal: str = "") -> Shared:
+    """All that somebody has done on one day, from an hour after its beginning on."""
+
+    at = NIGHT + number * DAY_MS + HOUR_MS
+    goal = goal or f"goal of day {number}"
+    return Shared(
+        goal=Written(goal, Stamp(at, 0, mac)), goals={(goal_key(goal), at): goal},
+        sessions={f"{mac}-{number}": {"started_at": at, "ended_at": at + 9, "goal": goal}},
+        stretches={(mac, at): at + 9}, marks={(mac, at + 5): "suggestion"},
+        spent={(mac, at // HOUR_MS): 7},
+    )  # fmt: skip
+
+
+def without_day(number: int, *, at: int = NIGHT) -> Shared:
+    first = NIGHT + number * DAY_MS
+    return Shared(forgotten={(first, first + DAY_MS): at})
+
+
+def test_a_day_is_forgotten_with_all_its_words_and_the_days_beside_it_stay_whole() -> None:
+    three = a_day(1).merge(a_day(2)).merge(a_day(3))
+    left = three.merge(without_day(2))
+    assert "day 2" not in repr(left) + repr(shared_json.to_json(left))
+    assert left.goal == a_day(3).goal
+    beside = a_day(1).merge(a_day(3))
+    assert left.without(without_day(2)).without(a_day(2)) == beside
+    # What it has cost is a number, and the limit of the day counts on it.
+    assert left.spent.keys() == three.spent.keys()
+
+
+def test_a_goal_of_that_day_stays_if_it_was_named_on_another_one_too() -> None:
+    twice = a_day(1, goal="Thesis").merge(a_day(2, goal="thesis"))
+    left = twice.merge(without_day(2))
+    assert [*left.goals.values()] == ["Thesis"]
+    assert left.goal is not None and left.goal.value is None, "nobody has named it since"
+
+
+def test_an_older_goal_that_arrives_late_is_not_the_latest_because_that_one_was_forgotten() -> None:
+    older, latest = a_day(1, mac="studio"), a_day(2)
+    one = older.merge(latest).merge(without_day(2))
+    other = latest.merge(without_day(2)).merge(older)
+    assert one == other and one.goal == Written(None, Stamp(latest.goal.at.wall_ms, 0, "book"))
+
+
+def test_what_a_mac_tells_of_that_day_months_later_does_not_come_in() -> None:
+    here, asked = a_day(1).merge(without_day(2)), NIGHT + 3 * DAY_MS
+    for months in range(6):
+        now = asked + months * 30 * DAY_MS
+        here = here.prune(now)
+        assert here.merge(a_day(2, mac="studio")).sessions.keys() == here.sessions.keys(), months
+    # By then nobody keeps anything of that time, wherever they were.
+    assert not here.prune(NIGHT + 3 * DAY_MS + OWN_DAYS_MS + 1).forgotten
+
+
+def test_two_days_that_touch_and_the_same_day_twice_amount_to_one_stretch_without_a_gap() -> None:
+    days = [a_day(number) for number in range(5)]
+    together = without_day(1, at=3).merge(without_day(2, at=5))
+    again = without_day(2, at=4).merge(without_day(1, at=9))
+    one = other = Shared()
+    for day in days:
+        one, other = one.merge(day), other.merge(day)
+    one, other = one.merge(together).merge(again), other.merge(again).merge(together)
+    assert one == other and one.sessions.keys() == {"book-0", "book-3", "book-4"}
+
+
+def test_of_a_stay_that_goes_beyond_a_forgotten_day_the_rest_is_left() -> None:
+    first = NIGHT + 2 * DAY_MS
+    late = Shared(
+        stretches={("book", first - 9): first + HOUR_MS},
+        sessions={"late": {"started_at": first - 9, "ended_at": first + HOUR_MS}},
+    )
+    assert late.merge(without_day(2)).without(without_day(2)) == late, "it began before that"
+    for notes in (without_day(1), Shared(cleared={"studio": first})):
+        left = late.merge(notes)
+        assert left.stretches == {("book", first): first + HOUR_MS}
+        assert left.sessions == {"late": {"started_at": first, "ended_at": first + HOUR_MS}}
+        assert left == notes.merge(late) == left.merge(late)
+    assert not late.merge(Shared(cleared={"studio": first + HOUR_MS})).stretches
+
+
+def test_what_happens_now_is_kept_also_by_a_clock_that_is_behind() -> None:
+    state = Shared(cleared={"book": 100}, forgotten={(120, 200): 1, (150, 250): 1, (300, 400): 1})
+    assert [state.after_what_is_forgotten(at) for at in (50, 110, 130, 199, 250, 350, 400)] == [
+        100, 110, 250, 250, 250, 400, 400,
+    ]  # fmt: skip
 
 
 def test_clearing_the_past_also_forgets_what_arrives_late() -> None:
     cleared = Shared(cleared={"book": 100}).merge(
-        Shared(goals={"old": Written("Old", Stamp(50, 0, "book"))}, stretches={("book", 1): 99})
+        Shared(goals={("old", 50): "Old"}, stretches={("book", 1): 99})
     )
     assert not cleared.goals and not cleared.stretches
     late = Shared(
         sessions={"s": {"ended_at": 90}, "t": {"ended_at": 110}},
-        goals={"new": Written("New", Stamp(120, 0, "studio"))},
+        goals={("new", 120): "New"},
         marks={("studio", 99): "suggestion", ("studio", 100): "suggestion"},
     )
     together = cleared.merge(late)
     assert set(together.sessions) == {"t"}
-    assert [goal.value for goal in together.goals.values()] == ["New"]
+    assert [*together.goals.values()] == ["New"]
     assert set(together.marks) == {("studio", 100)}
 
 
@@ -172,13 +241,13 @@ def test_pruning_agrees_on_every_mac() -> None:
     b = Shared(
         stretches={("book", 1): 2, ("book", now): now + 5},
         marks={("book", 1): "suggestion"},
-        goals={f"g{n}": Written(f"g{n}", Stamp(n, 0, "studio")) for n in range(300)},
+        goals={("old", now - KEEP_MS - 1): "Old", ("new", now): "New"},
     )
     together = a.merge(b).prune(now)
     assert together == a.prune(now).merge(b.prune(now))
     assert set(together.sessions) == {"y"} and not together.pauses and not together.marks
     assert together.spent_since(0) == 6
-    assert set(together.goals) == {f"g{n}" for n in range(100, 300)}, "the latest of them"
+    assert set(together.goals.values()) == {"New"}
 
 
 def test_what_the_person_asked_for_does_not_wait_with_the_rest() -> None:
@@ -200,8 +269,9 @@ def test_a_date_that_has_not_come_is_put_right() -> None:
         lifted={"o": wrong},
         goal=Written("write", Stamp(wrong, 0, "book")),
         week=Written({"monday": ((9, 11),)}, Stamp(wrong + 1, 0, "book")),
-        goals={"kept": Written("kept", Stamp(3, 0, "book"))},
+        goals={("kept", 3): "kept", ("write", wrong): "write"},
         sessions={"s": {"ended_at": wrong}, "t": {"ended_at": now}},
+        forgotten={(5, 9): wrong, (now - 7, wrong): 3, (wrong, wrong + 9): wrong},
         stretches={("book", now - 5): wrong, ("book", wrong): wrong + 1},
         marks={("book", wrong): "suggestion"},
         spent={("book", 9_000): 1, ("book", 1_000): 2},
@@ -209,13 +279,14 @@ def test_a_date_that_has_not_come_is_put_right() -> None:
     )
     assert change.latest_date() > limit
     clock = HybridClock("book")
-    right = change.redated(now, limit, lambda: clock.stamp(now))
+    right = change.redated(now, now + 2, limit, lambda: clock.stamp(now))
     assert right.latest_date() <= limit
     assert right.pauses == {"p": Pause("pause", now, now + 60), "q": Pause("pause", now - 9, now + 9)}
-    assert right.lifted == {"o": now} and right.cleared == {"book": now}
+    assert right.lifted == {"o": now} and right.cleared == {"book": now + 2}
     assert right.goal == Written("write", Stamp(now, 0, "book"))
     assert right.week == Written({"monday": ((9, 11),)}, Stamp(now, 1, "book"))
-    assert right.goals["kept"].at == Stamp(3, 0, "book")
+    assert right.goals == {("kept", 3): "kept", ("write", now): "write"}
+    assert right.forgotten == {(5, 9): now, (now - 7, now + 2): 3}, "and not what is still to come"
     assert set(right.sessions) == {"t"} and not right.marks
     assert right.stretches == {("book", now - 5): now} and right.spent == {("book", 1_000): 2}
 
@@ -299,7 +370,8 @@ def test_a_month_of_drift_is_not_a_wrong_clock() -> None:
     "broken",
     [
         {"pauses": []}, {"pauses": {"p": ["pause", -1, None]}}, {"goal": ["x"]},
-        {"goals": {"g": [True, [1, 0, "m"]]}}, {"lifted": {"p": True}},
+        {"goals": {"g": [[1, True]]}}, {"goal": [True, [1, 0, "m"]]}, {"lifted": {"p": True}},
+        {"forgotten": {"s": 1}}, {"forgotten": [[1, 2]]}, {"forgotten": [[2, 2, 3]]},
         {"stretches": {"m": [[1]]}}, {"limits": {"money": [1]}}, {"sessions": {"s": 4}},
         {"marks": [["m", 1, "x"]]}, {"cleared": 5}, {"left": {"m": -1}}, {"revoked": [["s", 1]]},
         {"goal": ["x" * 3_000, [1, 0, "m"]]}, {"week": [{"someday": []}, [1, 0, "m"]]},

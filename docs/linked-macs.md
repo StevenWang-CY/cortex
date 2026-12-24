@@ -101,7 +101,7 @@ Each promise has a name in the simulator, which checks it after every step.
 | **No old news.** Where you left off never jumps back. | Only the holder of the current floor may write it, and shows its token. | a Mac that slept through its lease and writes on |
 | **A pause nobody lifted stands**, and one that was lifted stays lifted. | Lifting names the pauses it has seen. One made elsewhere at the same moment is not among them. | last writer wins; a version number per Mac; a summary by somebody who has not heard of the resume |
 | **A withdrawal counts everywhere.** | It has a name. A permission knows which withdrawals came before it, and is void if there is another. | comparing times, when one of the clocks is slow |
-| **Forgotten is forgotten.** | What the person wants forgotten is erased as soon as a Mac hears of it, from its disk too, and is not taken in again. A summary follows at once, so that the relay and every Mac can drop the sealed entries that held it. If the Mac whose turn it is cannot write one, the next in line does. The relay waits for a Mac that is away, for a month at most. | hiding it, because the note that hides it is dropped after a month; a session that still waits to be told |
+| **Forgotten is forgotten.** | What the person wants forgotten, a day or everything, is erased as soon as a Mac hears of it, from its disk too, and is not taken in again, [however late somebody tells it](#forgetting-a-day). A summary follows at once, so that the relay and every Mac can drop the sealed entries that held it. If the Mac whose turn it is cannot write one, the next in line does. The relay waits for a Mac that is away, for a month at most. | hiding it, because the note that hides it is dropped one day; naming what is to go, because a Mac that is away has something nobody knows of |
 | **Everyone agrees** once connected, and **everything arrives**. | Logs are read to the end; merging is commutative, associative and idempotent. | |
 | **The floor follows the person**, and where they left off goes with it, also while nobody is to be spoken to. | The Mac just touched asks, and the relay asks the other to step back. Only in a pause, when nothing is measured, does no Mac have the floor. | a new process that ignores what the last one was given; taking "not now" for "not here" |
 | **Gone means gone.** A Mac that was unlinked reads nothing new, and nothing counts that appears in its name afterwards. | The statement that removes it is signed, hands a new key to those who stay, and names the last entry of its log. | dropping its log with it: what it wrote while it belonged still counts |
@@ -133,10 +133,11 @@ would claim one place, and somebody would have to give way.
 **Its clock and the relay's agree.** The greeting says what time the relay thinks it
 is. If that is more than five minutes from here, one of the two is wrong, and nobody
 can tell which. Changes are full of dates, so they wait. What the person asks for at
-once does not: a pause, a resume, a withdrawal, forgetting, a goodbye. The Mac also
+once does not: a pause, a resume, a withdrawal, a goodbye. The Mac also
 goes on listening, and has its floor and its shares, which are counted on a clock
 that nobody can set. Once the clocks agree, whatever was written under a date that
-has not come is put right before anybody sees it.
+has not come is put right before anybody sees it. That something is to be forgotten is
+about dates as well, so the others hear of it then. Here it goes at once.
 
 The same doubt decides what cannot be taken back. Old days are thrown away only when
 *both* clocks say so. A pause lasts as long as somebody has asked for, whatever happens
@@ -145,6 +146,39 @@ as on a Mac by itself. The others count in the same way what was left of it when
 of it. Since only the clocks on the walls could tell them how much that was, there both have
 to say that it is over, and it never lasts longer than the whole of it from then on. A Mac
 whose clock is more than five minutes out tells the hour that this one will show in the end.
+
+## Forgetting a day
+
+What is only ever added merges by itself. Taking something away does not, and a Tuesday that somebody
+wants forgotten has to go from Macs that are switched off, and from letters that nobody has sent yet.
+
+**It is a stretch of time, and no list.** Nobody can name all that began on that Tuesday, because the
+MacBook in the drawer has an hour of it that it has told nobody. So the others hear "whatever began
+between these two moments", and each Mac holds that against what it has, what it is told later, and
+what it is about to tell. As each thing begins once, it makes no difference whether the thing or the
+wish arrives first. In the end the same is gone everywhere, and the days beside it are whole. A stay
+that went on beyond it begins where it ends.
+
+**A goal is named more than once.** If somebody wrote "Thesis" on Monday and again on Tuesday, and only
+the latest word were kept, then a Mac that has heard both would lose it with the Tuesday, and one that
+hears of the Monday last would not. So each naming stands by itself. And of the goal that holds it stays
+known when it was named, without a word of what it was. Otherwise an older one that comes in late would
+take its place.
+
+**A Mac comes back after two months.** The relay has long dropped the entries that it missed, so it
+starts over from a summary. The wish stands in there: it is kept for half a year, as long as any Mac
+keeps a day of its own. The hour from Tuesday goes from what still waits here, and from the database.
+But often it has gone out already, because a Mac tells what waits as soon as it is connected, and reads
+after that. So whoever starts over also looks through what it has told itself since, and if there is
+something of that Tuesday in it, another summary is due. After that nobody has the sealed entry any more,
+neither the relay nor the Mac that wrote it.
+
+**Today can be forgotten up to now.** Up to when that is goes by whichever clock is ahead, and is later
+than any date that a Mac has told. Whatever happens from then on is to stay, so a Mac whose clock is some
+minutes behind gives it that date instead of its own.
+
+**What stays** are pauses, and how much money was spent in which hour, because a limit counts on it. Both
+are numbers that do not say what somebody did.
 
 ## Two versions of Cortex
 
@@ -257,7 +291,7 @@ another: the other Mac shows what is offered, and only a press there does it.
   back, somebody hopping between two desks, Macs that come and Macs that go. A run is
   a tape of choices, so it can be played again and shortened.
   `cortex/tests/simulation`.
-- **Planted mistakes.** Forty-two errors a careful person could make are put back
+- **Planted mistakes.** Forty-five errors a careful person could make are put back
   into the code, one at a time. Each has to be noticed. A simulation that finds
   nothing when something is wrong says nothing when it finds nothing.
 - **Scenes.** The situations a person would describe, told step by step.

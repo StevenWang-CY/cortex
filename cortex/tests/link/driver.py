@@ -32,7 +32,7 @@ from cortex.link.meeting import Admission, Guest, Host
 from cortex.link.node import Node
 from cortex.link.outcome import Instant, News, Outcome
 from cortex.link.roster import found
-from cortex.link.shared import MacInfo, Shared, Written
+from cortex.link.shared import MacInfo, Shared
 
 ROOT = Path(__file__).resolve().parents[3]
 DOOR_KEY = "a key for this test only"
@@ -163,7 +163,7 @@ class Mac:
         """The person sets a goal, which every Mac of theirs should learn."""
 
         def work(node: Node, now: Instant) -> Outcome:
-            return node.share(Shared(goals={goal: Written(goal, node.stamp(now))}), now)
+            return node.share(Shared(goals={(goal, now.wall_ms): goal}), now)
 
         await self.do(work)
 

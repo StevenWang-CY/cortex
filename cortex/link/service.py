@@ -29,7 +29,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Set
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, NoReturn, TypeVar
@@ -707,10 +707,10 @@ class LinkService:
             out.keep[_PAST] = None
             return None, out
 
-        await self._use(with_it, self._forget_without_a_node)
+        await self._use(with_it, self._forget_everything_without_a_node)
         self._past = Shared()
 
-    async def _forget_without_a_node(self) -> None:
+    async def _forget_everything_without_a_node(self) -> None:
         kept, damaged = await self._store.load()
         if self._about is None:
             # Whatever else stands there is left of a link that nobody can name any more.
@@ -721,8 +721,45 @@ class LinkService:
         from cortex.link.books import forget_everything_without_keys
 
         records = forget_everything_without_keys(kept, self._about.mac, self._now())
+        await self._heed({**records, _PAST: None}, kept, damaged)
+
+    async def forget(self, first: int, until: int) -> int:
+        """Whatever began between these two moments goes, one day for example: here at once, and on the
+        other Macs as soon as they hear of it. Of a day that goes on that is what has happened so far.
+        Returns when that ends. Raises ``StorageError``, and then nothing has gone."""
+
+        gone = Shared(forgotten={(first, until): 0})
+
+        def of_before() -> dict[str, Any]:
+            return {_PAST: shared_json.to_json(self._past.heeding(gone)) or None}
+
+        def with_it(node: Node, now: Instant) -> tuple[int, Outcome]:
+            end, out = node.forget(first, until, now)
+            out.keep |= of_before()
+            return end, out
+
+        async def without() -> int:
+            if self._about is None:
+                await self._store.keep(of_before(), firm=True)
+                return min(until, self._now().wall_ms + 1)
+            from cortex.link.books import forget_without_keys
+
+            kept, damaged = await self._store.load()
+            end, records = forget_without_keys(kept, self._about.mac, first, until, self._now())
+            await self._heed(records | of_before(), kept, damaged)
+            return end
+
+        end = await self._use(with_it, without)
+        self._past = self._past.heeding(gone)
+        return end
+
+    async def _heed(
+        self, records: Mapping[str, Any], kept: Mapping[str, Any], damaged: Set[str]
+    ) -> None:
+        """Write down what is to be forgotten, for the next node."""
+
         broken = dict.fromkeys(damaged - {RECORD, _LINK})
-        await self._store.keep({**broken, **records, _PAST: None}, firm=True)
+        await self._store.keep({**broken, **records}, firm=True)
         if self._driver is not None:
             self._driver.state = _known({**kept, **records})
 

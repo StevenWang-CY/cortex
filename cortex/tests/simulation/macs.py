@@ -14,13 +14,13 @@ from __future__ import annotations
 import copy
 import functools
 from collections import defaultdict
-from collections.abc import Callable, Sequence, Set
+from collections.abc import Callable, Iterator, Sequence, Set
 from dataclasses import dataclass, field, fields
-from typing import Any
+from typing import Any, TypeVar
 
 from countermand.lab import Broken, Crash, Flight, Move, Tape, Weather, World
 
-from cortex.link import wire
+from cortex.link import shared_json, wire
 from cortex.link.chain import Entry
 from cortex.link.envelope import Card, Identity, Keyring
 from cortex.link.node import Node
@@ -28,7 +28,9 @@ from cortex.link.outcome import Belonging, Changed, Left, LeftOff, Outcome, Trou
 from cortex.link.relay import ABSENT_MS, UNKNOWN, Relay
 from cortex.link.roster import Roster, found
 from cortex.link.shared import DAY_MS, HOUR_MS, INTERRUPTIONS, MONEY, Pause, Shared, Written
-from cortex.link.stamps import Instant
+from cortex.link.stamps import MAX_APART_MS, Instant
+
+K = TypeVar("K")
 
 RELAY = "relay"
 SPACE = "5" * 32
@@ -72,7 +74,12 @@ class Deeds:
     """Those without an end, and the Mac each was made on."""
     maybe_lifted: set[str] = field(default_factory=set)
     lifted: dict[str, str] = field(default_factory=dict)
+    sessions: dict[str, dict[str, Any]] = field(default_factory=dict)
+    """All that ended on a Mac that wrote it down."""
     forgotten: dict[str, str] = field(default_factory=dict)
+    """Sessions that were known where somebody wanted everything forgotten."""
+    stretches: dict[tuple[int, int], tuple[str, int]] = field(default_factory=dict)
+    """Of time that somebody wants forgotten: where, and until which moment that is sure."""
     withdrawn: dict[str, tuple[str, int]] = field(default_factory=dict)
     allowed: dict[str, tuple[Set[str], int]] = field(default_factory=dict)
     """Permissions never travel: which withdrawals each Mac knew of when the
@@ -244,7 +251,7 @@ class LinkStory:
             "goal": self._goal(name),
             "names a goal": self._name_a_goal(name),
             "ends a session": self._end_a_session(name),
-            "forgets a session": self._forget_a_session(name),
+            "forgets a day": self._forget_a_day(name),
             "forgets everything": self._forget_everything(name),
             "allows": self._allow(name),
             "forbids": self._forbid(name),
@@ -427,45 +434,61 @@ class LinkStory:
         return act
 
     def _name_a_goal(self, name: str) -> Callable[[], None]:
-        """Put a title on the list of recent goals, or take it off."""
+        """Put a title on the list of recent goals, once more perhaps."""
 
         def act() -> None:
-            key, title = f"g{self.world.tape.draw(3)}", self.world.tape.pick([None, "again"])
-            self.world.note(name, f"{'removes' if title is None else 'names'} {key}")
+            goal = f"g{self.world.tape.draw(3)}"
+            self.world.note(name, f"names {goal}")
 
             def work(node: Node, now: Instant) -> Outcome:
-                return node.share(Shared(goals={key: Written(title, node.stamp(now))}), now)
+                return node.share(Shared(goals={(goal, now.wall_ms): goal}), now)
 
             self._at(name, work)
 
         return act
 
     def _end_a_session(self, name: str) -> Callable[[], None]:
+        """Somebody was there for a while, and is not any more."""
+
         def act() -> None:
             self.count += 1
-            session = f"s{self.count}"
-            self.world.note(name, f"ends {session}")
+            session, until = f"s{self.count}", self._instant(name).wall_ms
+            since = until - self.world.tape.pick([0, HOUR_MS // 6, 2 * HOUR_MS])
+            told = {"started_at": since, "ended_at": until}
 
             def work(node: Node, now: Instant) -> Outcome:
-                return node.share(Shared(sessions={session: {"ended_at": now.wall_ms}}), now)
+                here = {(node.mac, since): until}
+                return node.share(Shared(sessions={session: told}, stretches=here), now)
 
-            self._at(name, work)
+            self.world.note(name, f"ends {session}")
+            if self._at(name, work):
+                self.deeds.sessions[session] = told
 
         return act
 
-    def _forget_a_session(self, name: str) -> Callable[[], None]:
+    def _forget_a_day(self, name: str) -> Callable[[], None]:
+        """Or an hour, which is as good here. It begins with something that is known on this Mac, so
+        that two of them often forget the same, or what touches it."""
+
         def act() -> None:
-            known = sorted(self._node(name).state.sessions)
-            if not known:
+            known = self._node(name).state
+            sessions = {session["started_at"] for session in known.sessions.values()}
+            if not (began := sorted(sessions | {at for _, at in known.goals})):
                 return
-            session = self.world.tape.pick(known)
-            self.world.note(name, f"forgets {session}")
+            first = self.world.tape.pick(began)
+            until = first + self.world.tape.pick([HOUR_MS, 1, DAY_MS])
+            told, end = self._node(name).replica.state.latest_record(), 0
+            # No two clocks show the same, so of the last minutes only that is sure which was told.
+            sure = max(told + 1, EPOCH + self.world.now - MAX_APART_MS)
+            self.world.note(name, f"forgets what began from {first - EPOCH} to {until - EPOCH}")
 
             def work(node: Node, now: Instant) -> Outcome:
-                return node.share(Shared(forgotten={session: now.wall_ms}), now)
+                nonlocal end
+                end, outcome = node.forget(first, until, now)
+                return outcome
 
-            if self._at(name, work):
-                self.deeds.forgotten[session] = name
+            if self._at(name, work) and first < sure:
+                self.deeds.stretches[first, end] = name, min(end, sure)
 
         return act
 
@@ -578,7 +601,7 @@ class LinkStory:
         others = [mac for mac in self.macs.values() if mac.node and mac.name != name]
         deeds = self.deeds
 
-        def rest(done: dict[str, str], part: str) -> dict[str, str]:
+        def rest(done: dict[K, str], part: str) -> dict[K, str]:
             """What somebody still knows, and who. That one may forget it next."""
 
             left = {}
@@ -593,6 +616,10 @@ class LinkStory:
         deeds.pauses = rest(deeds.pauses, "pauses")
         deeds.lifted = rest(deeds.lifted, "lifted")
         deeds.forgotten = rest(deeds.forgotten, "forgotten")
+        by_whom = rest({stretch: by for stretch, (by, _) in deeds.stretches.items()}, "forgotten")
+        deeds.stretches = {
+            stretch: (by, deeds.stretches[stretch][1]) for stretch, by in by_whom.items()
+        }
         deeds.withdrawn = {
             deed: (by, at)
             for deed, (by, at) in deeds.withdrawn.items()
@@ -929,24 +956,42 @@ class LinkStory:
         left = deeds.forgotten.keys() & self._sessions_on(self.relay_disk, self.names[0])
         if left:
             raise Broken("forgotten is forgotten", f"the relay still has {sorted(left)}")
+        self._days_are_forgotten(first, now)
         for name, (known, since) in deeds.allowed.items():
             later = [deed for deed, (_, at) in deeds.withdrawn.items() if at > since]
             if later and first.withdrawals("handoff") <= known:
                 raise Broken("a withdrawal counts everywhere", f"{name} still allows what {later} forbid")
 
+    def _days_are_forgotten(self, state: Shared, now: int) -> None:
+        """Nothing that began then can be read anywhere, and what is beside it is whole."""
+
+        stretches = {(first, until): 0 for (first, _), (_, until) in self.deeds.stretches.items()}
+        wanted = Shared(forgotten=stretches)
+        disks = {name: (mac.disk, name) for name, mac in self.macs.items()}
+        for where, (disk, reader) in {**disks, "the relay": (self.relay_disk, self.names[0])}.items():
+            for there in self._readable_on(disk, reader):
+                if there.heeding(wanted) != there:
+                    raise Broken("forgotten is forgotten", f"{where} still has some of {list(stretches)}")
+        if self.clocks_were_set or self.deeds.restored or len(self.by_id) > len(self.names):
+            return  # Then something else may have been lost with it.
+        beside = Shared(sessions=self.deeds.sessions).heeding(state).prune(now).sessions
+        if lost := {name for name, what in beside.items() if state.sessions.get(name) != what}:
+            raise Broken("everything arrives", f"{sorted(lost)} went with what was to be forgotten")
+
     def _sessions_on(self, disk: dict[str, Any], reader: str) -> set[str]:
         """Every session that can be read there by somebody with the keys."""
 
-        found: set[str] = set(self._node(reader).state.sessions)
+        return {name for there in self._readable_on(disk, reader) for name in there.sessions}
+
+    def _readable_on(self, disk: dict[str, Any], reader: str) -> Iterator[Shared]:
+        yield self._node(reader).state
         for key, record in disk.items():
             if key == "snapshot":
-                found |= record["state"].get("sessions", {}).keys()
+                yield shared_json.from_json(record["state"])
             elif key.startswith("waiting/"):
-                found |= record.get("sessions", {}).keys()
+                yield shared_json.from_json(record)
             elif key.startswith("entry/"):
-                entry = Entry.from_json(record)
-                found |= self._node(reader).replica.read_kept(entry).change.sessions.keys()
-        return found
+                yield self._node(reader).replica.read_kept(Entry.from_json(record)).change
 
     def _nobody_lingers(self) -> None:
         """Whoever was shut out or left is out for everybody, and has no key for what follows."""
@@ -983,8 +1028,7 @@ def _in_plain_sight(state: Shared) -> dict[str, Any]:
     seen = {part.name: getattr(state, part.name) for part in fields(state)}
     for note in ("lifted", "forgotten", "cleared"):
         del seen[note]
-    goals = {key: title for key, title in state.goals.items() if title.value is not None}
-    return seen | {"pauses": state.standing(), "goals": goals}
+    return seen | {"pauses": state.standing()}
 
 
 def remember_signatures() -> None:
@@ -1044,7 +1088,7 @@ _TEMPERAMENT: dict[str, list[int]] = {
     "a month passes": [0, 0, 0, 1],
     "names a goal": [0, 0, 2],
     "ends a session": [0, 1],
-    "forgets a session": [0, 0, 1],
+    "forgets a day": [0, 0, 1],
     "forgets everything": [0, 0, 0, 1],
     "allows": [0, 0, 1],
     "forbids": [0, 0, 1],

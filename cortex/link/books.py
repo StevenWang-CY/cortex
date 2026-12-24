@@ -28,6 +28,7 @@ the middle of this one. Apart from that:
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Set
+from functools import partial
 from typing import Any
 
 from cortex.link import shared_json
@@ -198,6 +199,12 @@ class Books:
             if rest != change:
                 self._no_longer_waits(number, rest, out)
 
+    def forget_what_waits(self, first: int, until: int, out: Outcome) -> None:
+        """Of all that nobody else knows yet whatever began between these two moments."""
+
+        self._heed(Shared(forgotten={(first, until): 0}), out)
+        self._add_up()
+
     def _wait(self, number: int, change: Shared, out: Outcome) -> None:
         self._waiting[number] = change
         out.keep[_place(number)] = shared_json.to_json(change)
@@ -239,8 +246,8 @@ class Books:
         and what merely happened at some time nobody can name is left out.
         """
 
-        clock = self.replica.clock
-        limit = max(self._daytime.latest(now), clock.common.wall_ms) + MAX_APART_MS
+        clock, latest = self.replica.clock, self._daytime.latest(now)
+        limit = max(latest, clock.common.wall_ms) + MAX_APART_MS
         if all(change.latest_date() <= limit for change in self._waiting.values()):
             return
         right = [at for w in self._waiting.values() for at in w.stamps() if at.wall_ms <= limit]
@@ -251,10 +258,14 @@ class Books:
             if mac == self.replica.mac and seq > self.confirmed
         ]
         clock.turn_back(max(right, default=clock.common))
-        for number, change in self._waiting.items():
-            self._waiting[number] = change.redated(
-                now.wall_ms, limit, lambda: clock.stamp(now.wall_ms)
-            )
+        at = now.wall_ms
+        for number, change in sorted(self._waiting.items()):
+            if change.forgets:
+                # That goes up to the latest moment. What the person wrote after it is to stay.
+                at = latest
+            stamp = partial(clock.stamp, at)
+            self._waiting[number] = change.redated(at, latest, limit, stamp)
+        clock.stamp(at)
         self._keep_clock(out)
 
     # -- in step with the relay --------------------------------------------
@@ -505,20 +516,27 @@ class Books:
 
         All there are when somebody asks for it. And later on whatever comes from
         a Mac that had not heard of it yet, a summary of its own included. A Mac
-        that starts over cannot tell what it has missed, so all its old ones go.
+        that starts over cannot tell what it has missed, so all its old ones go,
+        and what it has told since if that is about something forgotten.
         """
 
-        entry = news.entry
+        entry, own = news.entry, self.replica.mac
         if starts_here:
             for mac, seq in (entry.covers or {}).items():
                 self._to_forget[mac] = max(seq, self._to_forget.get(mac, 0))
+            for (mac, seq), told in self._log.items():
+                if mac == own and self._is_about_something_forgotten(self.replica.read_kept(told)):
+                    self._to_forget[own] = max(seq, self._to_forget.get(own, 0))
         elif news.change.forgets and entry.covers is None:
             self._to_forget = self.replica.have()
-        elif news.change.heeding(self.replica.state) != news.change:
+        elif self._is_about_something_forgotten(news):
             self._to_forget[entry.mac] = entry.seq
         else:
             return
         out.keep["to forget"] = dict(self._to_forget)
+
+    def _is_about_something_forgotten(self, news: News) -> bool:
+        return news.change.heeding(self.replica.state) != news.change
 
     def _drop_what_is_forgotten(self, now: Instant, out: Outcome) -> None:
         """Once the relay has a summary, the entries that may hold what is forgotten can go.
@@ -675,26 +693,55 @@ def forget_everything_without_keys(
     """What to write down so that all of it is forgotten here at once, and on the other Macs as soon
     as there are books again: the same as if this had been asked of them while they were out of touch."""
 
+    up_to = _latest_there_can_be(kept) + 1
+    until = max(now.wall_ms + 1, up_to)
+    # What waits was written before this, whatever its dates say.
+    out = _asked_for(
+        Shared(cleared={mac: until}), kept, mac, until, of_what_waits=Shared(cleared={mac: NEVER})
+    )
+    return {**out, "gone up to": up_to}
+
+
+def forget_without_keys(
+    kept: Mapping[str, Any], mac: str, first: int, until: int, now: Instant
+) -> tuple[int, dict[str, Any]]:
+    """The same for whatever began between two moments, as :meth:`Node.forget
+    <cortex.link.node.Node.forget>` does it. Returns the second one, too."""
+
+    so_far = max(now.wall_ms, _latest_there_can_be(kept)) + 1
+    end = min(until, so_far)
+    wish = Shared(forgotten={(first, end): now.wall_ms} if first < end else {})
+    gone = Shared(forgotten={(first, until): 0})
+    return end, _asked_for(wish, kept, mac, end if end == so_far else 0, of_what_waits=gone)
+
+
+def _asked_for(
+    wish: Shared, kept: Mapping[str, Any], mac: str, until: int, *, of_what_waits: Shared
+) -> dict[str, Any]:
+    """Write a wish down as if it had been asked while nobody could be reached, and heed it here."""
+
     snapshot, waiting = kept.get("snapshot"), _what_waits(kept)
-    known = shared_json.from_json(snapshot["state"]) if snapshot else Shared()
-    written = [int(kept[key]["at"][0]) for key in kept if key.startswith("entry/")]
-    # Nothing in an entry is later than the entry itself.
-    up_to = max(known.latest_record(), *written, int(kept.get("gone up to") or 0) - 1, 0) + 1
-    until = max(now.wall_ms, up_to)
     last, common = (Stamp.from_json(at) for at in kept.get("clock") or [[0, 0, mac]] * 2)
     out: dict[str, Any] = {
-        # What waits was written before this, whatever its dates say.
-        _place(number): shared_json.to_json(change.heeding(Shared(cleared={mac: NEVER}))) or None
+        _place(number): shared_json.to_json(change.heeding(of_what_waits)) or None
         for number, change in waiting.items()
     }
-    out[_place(max(waiting, default=0) + 1)] = shared_json.to_json(Shared(cleared={mac: until}))
-    out["gone up to"] = up_to
+    out[_place(max(waiting, default=0) + 1)] = shared_json.to_json(wish) or None
     # What the person writes from here on comes after it.
     out["clock"] = [max(last, Stamp(until, 0, mac)).to_json(), common.to_json()]
     if snapshot:
-        rest = known.heeding(Shared(cleared={mac: until}))
+        rest = shared_json.from_json(snapshot["state"]).heeding(wish)
         out["snapshot"] = {**snapshot, "state": shared_json.to_json(rest)}
     return out
+
+
+def _latest_there_can_be(kept: Mapping[str, Any]) -> int:
+    """When the latest thing happened that is written down here. Nothing in an entry is later than
+    the entry itself."""
+
+    known = shared_json.from_json((kept.get("snapshot") or {}).get("state") or {})
+    written = [int(kept[key]["at"][0]) for key in kept if key.startswith("entry/")]
+    return max(known.latest_record(), *written, int(kept.get("gone up to") or 0) - 1, 0)
 
 
 def _what_waits(kept: Mapping[str, Any]) -> dict[int, Shared]:
@@ -718,4 +765,9 @@ def _size(covers: Mapping[str, int] | None) -> int:
     return sum(covers.values()) if covers else 0
 
 
-__all__ = ["Books", "forget_everything_without_keys", "known_without_keys"]
+__all__ = [
+    "Books",
+    "forget_everything_without_keys",
+    "forget_without_keys",
+    "known_without_keys",
+]

@@ -420,6 +420,40 @@ async def test_of_two_goals_that_cross_on_the_way_the_later_one_holds(tmp_path: 
         assert studio.parts.goals.title == "Write the thesis"
 
 
+@pytest.mark.parametrize("meanwhile", ["", "Write the thesis"])
+async def test_a_goal_that_is_told_long_after_it_was_said_is_no_later_for_that(
+    tmp_path: Path, own: Patient, meanwhile: str
+) -> None:
+    """The Mac could not get at its keys when somebody named it there. If they have named another one
+    elsewhere since, that one holds, whichever is heard of first."""
+
+    async with two_whole(tmp_path, own.address) as (studio, book):
+        await studio.parts.goals.set("Clear the desk")
+        await until(lambda: book.parts.goals.title == "Clear the desk")
+        await book.dies()
+        book.pocket.silent = True
+        await book.begins()
+        for mac in (studio, book):
+            mac.clock.passes(60)
+        await book.parts.goals.set("Read")
+        for mac in (studio, book):
+            mac.clock.passes(60)
+        if meanwhile:
+            await studio.parts.goals.set(meanwhile)
+            await until(lambda: studio.link.state.goal is not None
+                        and studio.link.state.goal.value == meanwhile)  # fmt: skip
+        with own.stands_still():
+            book.pocket.silent = False
+            book.link.try_again()
+            await until(lambda: book.link.is_open and book.link.state.goal is not None
+                        and book.link.state.goal.value == "Read")  # fmt: skip
+        await until(lambda: book.is_up and "Read" in studio.parts.goals.recent())
+        for mac in (studio, book):
+            await until(lambda mac=mac: mac.parts.goals.title == (meanwhile or "Read"))
+        await asyncio.sleep(0.1)
+        assert studio.parts.goals.title == book.parts.goals.title == (meanwhile or "Read")
+
+
 async def test_with_nothing_shared_of_goals_only_those_of_the_others_come(
     tmp_path: Path, relay: str
 ) -> None:

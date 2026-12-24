@@ -43,12 +43,12 @@ def to_json(shared: Shared) -> dict[str, Any]:
     parts: dict[str, Any] = {
         "pauses": {name: [p.kind, p.since, p.until, p.by] for name, p in shared.pauses.items()},
         "lifted": dict(shared.lifted),
-        "goals": {key: [w.value, w.at.to_json()] for key, w in shared.goals.items()},
+        "goals": _grouped(shared.goals),
         "sessions": {name: dict(session) for name, session in shared.sessions.items()},
-        "forgotten": dict(shared.forgotten),
-        "stretches": _by_mac(shared.stretches),
-        "marks": _by_mac(shared.marks),
-        "spent": _by_mac(shared.spent),
+        "forgotten": [[first, until, at] for (first, until), at in sorted(shared.forgotten.items())],
+        "stretches": _grouped(shared.stretches),
+        "marks": _grouped(shared.marks),
+        "spent": _grouped(shared.spent),
         "revoked": [[scope, name, at] for (scope, name), at in sorted(shared.revoked.items())],
         "limits": {name: [w.value, w.at.to_json()] for name, w in shared.limits.items()},
         "macs": {
@@ -75,13 +75,13 @@ def from_json(everything: Mapping[str, Any]) -> Shared:
             ),
             lifted=_map(value, "lifted", _whole),
             goal=_goal(value.get("goal")),
-            goals=_map(value, "goals", _title),
+            goals=_ungrouped(value, "goals", _text),
             week=_week(value.get("week")),
             sessions=_map(value, "sessions", _object),
-            forgotten=_map(value, "forgotten", _whole),
-            stretches=_per_mac(value, "stretches", _whole),
-            marks=_per_mac(value, "marks", _text),
-            spent=_per_mac(value, "spent", _whole),
+            forgotten=_stretches(value.get("forgotten", [])),
+            stretches=_ungrouped(value, "stretches", _whole),
+            marks=_ungrouped(value, "marks", _text),
+            spent=_ungrouped(value, "spent", _whole),
             revoked={
                 (_text(scope), _text(name)): _whole(at)
                 for scope, name, at in _items(value.get("revoked", []))
@@ -97,12 +97,10 @@ def from_json(everything: Mapping[str, Any]) -> Shared:
         raise Unreadable(str(error)) from error
 
 
-def _title(value: Any) -> Written[str | None]:
-    return Written(None if value[0] is None else _text(value[0]), Stamp.from_json(value[1]))
-
-
 def _goal(value: Any) -> Written[str | None] | None:
-    return None if value is None else _title(value)
+    if value is None:
+        return None
+    return Written(None if value[0] is None else _text(value[0]), Stamp.from_json(value[1]))
 
 
 def _week(value: Any) -> Written[Week] | None:
@@ -129,20 +127,27 @@ def _mac_info(value: Any) -> Written[MacInfo]:
     return Written(MacInfo(_text(name), _text(model), _text(app)), Stamp.from_json(at))
 
 
-def _by_mac(values: Mapping[tuple[str, int], T]) -> dict[str, list[list[Any]]]:
-    """Group by Mac, in order of time, so that a Mac's name is written once."""
+def _stretches(value: Any) -> dict[tuple[int, int], int]:
+    stretches = {(_whole(first), _whole(until)): _whole(at) for first, until, at in _items(value)}
+    if any(first >= until for first, until in stretches):
+        raise Unreadable("a stretch of time begins before it ends")
+    return stretches
+
+
+def _grouped(values: Mapping[tuple[str, int], T]) -> dict[str, list[list[Any]]]:
+    """In order of time, so that the name of a Mac or of a goal is written once."""
 
     grouped: dict[str, list[list[Any]]] = {}
-    for (mac, at), value in sorted(values.items()):
-        grouped.setdefault(mac, []).append([at, value])
+    for (name, at), value in sorted(values.items()):
+        grouped.setdefault(name, []).append([at, value])
     return grouped
 
 
-def _per_mac(value: Mapping[str, Any], part: str, read: Callable[[Any], T]) -> dict[tuple[str, int], T]:
+def _ungrouped(value: Mapping[str, Any], part: str, read: Callable[[Any], T]) -> dict[tuple[str, int], T]:
     rows: dict[tuple[str, int], T] = {}
-    for mac, items in _map(value, part, _items).items():
+    for name, items in _map(value, part, _items).items():
         for at, item in items:
-            rows[mac, _whole(at)] = read(item)
+            rows[name, _whole(at)] = read(item)
     return rows
 
 

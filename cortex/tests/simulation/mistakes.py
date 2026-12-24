@@ -8,11 +8,13 @@ breaks. They double as an explanation of why the code is the way it is.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from functools import partial
 from typing import Any
 from unittest.mock import patch
 
 from cortex.link import node as node_module
+from cortex.link import shared as shared_module
 from cortex.link.books import Books
 from cortex.link.chain import News, Replica
 from cortex.link.floor import Floor
@@ -21,7 +23,7 @@ from cortex.link.node import Node
 from cortex.link.outcome import Outcome
 from cortex.link.purse import Purse
 from cortex.link.relay import Refused, Relay
-from cortex.link.shared import DAY_MS, HOUR_MS, Quiet, Shared
+from cortex.link.shared import DAY_MS, HORIZON_MS, HOUR_MS, Quiet, Shared
 from cortex.link.stamps import Daytime, Instant
 from cortex.tests.link import test_a_hostile_relay as hostile
 from cortex.tests.link import test_linked_macs as scenes
@@ -282,7 +284,37 @@ def _summing_up_what_it_cannot_read() -> Any:
 def _hidden_not_erased() -> Any:
     """Keep what is forgotten, and rely on the note that says so."""
 
-    return patch.object(Shared, "_erase", lambda self, forgotten, since: self)
+    return patch.object(Shared, "heeding", lambda self, notes: self)
+
+
+def _a_note_counts_for_what_is_there() -> Any:
+    """Erase what is known when somebody asks for it, and believe what another Mac tells later."""
+
+    real = Shared.merge
+
+    def merge(self: Shared, other: Shared) -> Shared:
+        merged = real(replace(self, forgotten={}), other)
+        return replace(merged, forgotten={**self.forgotten, **other.forgotten})
+
+    return patch.object(Shared, "merge", merge)
+
+
+def _a_note_goes_after_a_month() -> Any:
+    """As one about a pause does."""
+
+    return patch.object(shared_module, "OWN_DAYS_MS", HORIZON_MS)
+
+
+def _what_it_told_since_is_not_looked_at() -> Any:
+    """Start over from a summary, and trust what this Mac has written itself."""
+
+    real = Books._mark_what_is_forgotten
+
+    def mark(self: Books, news: News, out: Outcome, *, starts_here: bool = False) -> None:
+        with patch.object(Books, "_is_about_something_forgotten", lambda self, news: False):
+            real(self, news, out, starts_here=starts_here)
+
+    return patch.object(Books, "_mark_what_is_forgotten", mark)
 
 
 def _forgotten_only_in_the_state() -> Any:
@@ -517,6 +549,9 @@ FOUND_BY_LUCK: dict[str, tuple[Mistake, set[str]]] = {
     "what is forgotten stays in the sealed entries": (
         _forgotten_only_in_the_state, {"forgotten is forgotten"},
     ),
+    "a forgotten day comes back with a Mac that was away": (
+        _a_note_counts_for_what_is_there, {"forgotten is forgotten", "everyone agrees"},
+    ),
     "a resume lifts every pause, seen or not": (
         _resume_lifts_everything, {"a pause nobody lifted stands", "everyone agrees"},
     ),
@@ -579,6 +614,14 @@ FOUND_BY_A_SCENE: dict[str, tuple[Mistake, Callable[[], None]]] = {
     ),
     "what is forgotten is hidden, not erased": (
         _hidden_not_erased, scenes.test_what_is_forgotten_on_one_mac_is_gone_from_all_and_stays_away,
+    ),
+    "that a day is to be forgotten is itself forgotten after a month": (
+        _a_note_goes_after_a_month,
+        partial(scenes.test_a_mac_that_comes_back_after_months_brings_nothing_of_a_forgotten_day, 5),
+    ),
+    "a Mac that starts over keeps its own letters about a forgotten day": (
+        _what_it_told_since_is_not_looked_at,
+        partial(scenes.test_a_mac_that_comes_back_after_months_brings_nothing_of_a_forgotten_day, 1),
     ),
     "how long ago something was used is read off the wall": (
         _hours_by_the_wall,

@@ -128,7 +128,8 @@ reads of it. Such a write also survives a power cut in the next moment. The line
 need that, and may lose its last minutes.
 
 If the disk is full, Cortex goes on, says so, and writes later what is missing
-(`cortex/storage/unwritten.py`). To erase, each owner holds still, the rows go, the owner forgets, and
+(`cortex/storage/unwritten.py`). Only a change that nobody would know of after a crash is not made,
+and none is taken back, before there is room, and the card says why. To erase, each owner holds still, the rows go, the owner forgets, and
 the file is written anew (`cortex/storage/maintenance.py`).
 
 What is kept, and for how long, is in [Privacy](privacy.md).
@@ -195,7 +196,7 @@ edited: `make generate` writes all of it again.
 | A played Mac | `cortex/tests/support`, `cortex/tests/integration/test_a_week.py` | what goes wrong between the owners. The daemon is real; the clock, the hands and the camera are played. |
 | A Mac that has much to do | `pytest --busy 25`, for any of these | something said during a wait that is written over by what comes back from it, and an answer that is older than the news before it |
 | Simulation | `cortex/tests/simulation`, `packages/countermand/tests` | orders of events that nobody has thought of: crashes, lost and doubled messages, closed lids, wrong clocks |
-| Planted mistakes | the same places | a simulation that is blind. Forty-two errors are put into the link and others into the undo, one at a time, and each has to be noticed. |
+| Planted mistakes | the same places | a simulation that is blind. Forty-five errors are put into the link and others into the undo, one at a time, and each has to be noticed. |
 | Killed processes | `cortex/tests/link/test_service_end_to_end.py`, `packages/countermand/tests/test_ledger_killed.py` | what only a real process, a real disk and a real end can show |
 | The whole program | `cortex/tests/whole` | that it does not begin, does not end, or does not begin again: after a kill, beside another one, with a part that fails or hangs, after an update |
 | A real browser | `cortex/apps/browser_extension/tests/browser` | what Chromium does otherwise than its documentation says |

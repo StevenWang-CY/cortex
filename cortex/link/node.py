@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Any, Literal
 
 from cortex.link.books import Books
@@ -149,6 +150,7 @@ class Node:
         self.offers: Mapping[str, Any] | None = None
         """What the relay keeps of this Mac for the others to go on with. Its greeting says so, also
         to a new process. While there is no connection nobody knows."""
+        self._offered_at = 0
         self._head_token = 0
         self._last_touch = now.steady_ms - AT_HAND_MS
         self._was_last = False
@@ -297,7 +299,7 @@ class Node:
         head = self.head
         if head is None or head.workspace is None or head.mac == self.mac:
             return None
-        if head.at_ms <= max(self.state.cleared.values(), default=0):
+        if self.state.after_what_is_forgotten(head.at_ms) != head.at_ms:
             return None
         return head if now.wall_ms - head.at_ms < HEAD_MS else None
 
@@ -343,7 +345,8 @@ class Node:
             self.purses[INTERRUPTIONS].spend(1, now.steady_ms, self._own(INTERRUPTIONS))
             self._keep_purses(now, out)
             self._look_after_shares(now, out)
-            out.then(self.share(Shared(marks={(self.mac, now.wall_ms): kind}), now))
+            at = self.state.after_what_is_forgotten(now.wall_ms)
+            out.then(self.share(Shared(marks={(self.mac, at): kind}), now))
         return verdict, out
 
     def reserve(self, micros: int, now: Instant) -> tuple[bool, Outcome]:
@@ -424,15 +427,53 @@ class Node:
         a clock of this Mac's that is behind.
         """
 
-        until = max(self.daytime.latest(now), self.books.replica.state.latest_record() + 1)
+        until = self._so_far(now)
         # What the person writes from here on comes after it.
         self.replica.clock.stamp(until)
         out = self.share(Shared(cleared={self.mac: until}), now)
-        if self.offers is not None:
-            out.then(self.left_off(None, now))
-        if self.head is not None and self.head.workspace is not None:
-            self._throw_away(self.head, out)
+        self._take_back_offers(0, until, now, out)
         return out
+
+    def forget(self, first: int, until: int, now: Instant) -> tuple[int, Outcome]:
+        """Erase on every Mac whatever began between these two moments, one day for example. Of a
+        day that goes on that is what has happened so far, and the second moment is this one.
+        Returns which it is.
+
+        Also what a Mac that is out of touch has not told the others yet. What waits here may bear
+        a date that has not come, if the clock was wrong when it was written. It goes as well, and
+        nobody else has to hear of that: a note about time to come would erase what happens then.
+        """
+
+        so_far, told, out = self._so_far(now), self.books.replica.state.latest_record() + 1, Outcome()
+        end = min(until, so_far)
+        self.books.forget_what_waits(first, until, out)
+        if first < end:
+            if end == so_far:
+                # What the person writes from here on comes after it.
+                self.replica.clock.stamp(end)
+            # Up to what the others have told it is certain. The rest goes by a clock that may turn
+            # out to be wrong, and then the end of it is put right.
+            edges = [first, *([told] if first < told < end else ()), end]
+            stretches = dict.fromkeys(pairwise(edges), now.wall_ms)
+            out.then(self.share(Shared(forgotten=stretches), now))
+            self._take_back_offers(first, end, now, out)
+        return end, out
+
+    def _so_far(self, now: Instant) -> int:
+        """All that has happened until now bears a date before this one, whoever wrote it."""
+
+        state = self.books.replica.state
+        latest = max(self.daytime.latest(now), state.latest_record())
+        return state.after_what_is_forgotten(latest) + 1
+
+    def _take_back_offers(self, first: int, until: int, now: Instant, out: Outcome) -> None:
+        """Where the person left off, here or elsewhere, if that was between these two moments."""
+
+        if self.offers is not None and first <= self._offered_at < until:
+            out.then(self.left_off(None, now))
+        head = self.head
+        if head is not None and head.workspace is not None and first <= head.at_ms < until:
+            self._throw_away(head, out)
 
     def left_off(self, workspace: Mapping[str, Any] | None, now: Instant) -> Outcome:
         """Offer this Mac's workspace to the others, or take the offer back.
@@ -450,10 +491,9 @@ class Node:
             out.send.append({"op": "head", **head, "box": None, "sig": None})
         elif self.may_offer(now):
             self.offers = dict(workspace)
+            self._offered_at = self.state.after_what_is_forgotten(now.wall_ms)
             bound = canonical({**head, "space": self.space})
-            # Where everything was erased, the clock may be a little ahead of this one.
-            erased = max(self.state.cleared.values(), default=0)
-            contents = {"at": max(now.wall_ms, erased + 1), "workspace": dict(workspace)}
+            contents = {"at": self._offered_at, "workspace": dict(workspace)}
             box = seal(keys.for_head(keys.epoch), contents, bound)
             signature = self.replica.identity.sign("head", bound + box)
             out.send.append({"op": "head", **head, "box": encode(box), "sig": encode(signature)})
@@ -736,13 +776,13 @@ class Node:
         at, before = int(opened["at"]), self.head
         if token == self._head_token and before is not None and at < before.at_ms:
             return
-        if at <= max(self.state.cleared.values(), default=0):
+        if self.state.after_what_is_forgotten(at) != at:
             self._throw_away(LeftOff(mac, at, None), out)
             return
         # The relay keeps only the latest. What this Mac has heard of before is no news any more,
         # and it is still there for whoever has not gone on with it.
         self._head_token = token
-        self.offers = dict(opened["workspace"]) if mac == self.mac else None
+        self.offers, self._offered_at = (dict(opened["workspace"]) if mac == self.mac else None), at
         if mac == self.mac:
             return
         self.head = LeftOff(mac, at, dict(opened["workspace"]))
@@ -750,7 +790,7 @@ class Node:
             out.news.append(self.head)
 
     def _throw_away(self, head: LeftOff, out: Outcome) -> None:
-        """It is from before everything was erased, and whoever wrote it may be away for good. If
+        """It is from a time that was to be forgotten, and whoever wrote it may be away for good. If
         nobody can be told now, it is thrown away when it is heard of again."""
 
         self.head = LeftOff(head.mac, head.at_ms, None)

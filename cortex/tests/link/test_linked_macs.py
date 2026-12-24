@@ -17,6 +17,7 @@ from cortex.link.books import (
     CHECKPOINT_EVERY,
     GREET_AGAIN_MS,
     forget_everything_without_keys,
+    forget_without_keys,
     known_without_keys,
 )
 from cortex.link.node import READING_MS
@@ -461,7 +462,7 @@ def test_nothing_counts_that_was_written_in_its_name_afterwards() -> None:
     lost = macs.node("mac2")
     macs._part("mac2")()
     macs.do("mac1", lambda node, now: node.unlink(lost.mac))
-    late = lost.replica.compose(Shared(forgotten={"s": 1}), lost.stamp(macs.now("mac2")))
+    late = lost.replica.compose(Shared(forgotten={(1, 2): 3}), lost.stamp(macs.now("mac2")))
     letter = {"op": "entries", "entries": [late.to_json()], "more": False, "n": None}
     macs.do("mac3", lambda node, now: node.receive(letter, now))
     assert macs.troubles("mac3") == ["broken entry"]
@@ -683,31 +684,185 @@ def test_a_pause_lifted_long_ago_does_not_come_back() -> None:
     assert not macs.node(here).state.standing() and not macs.node(away).state.standing()
 
 
+def works(macs: Calm, name: str, goal: str) -> int:
+    """Somebody names a goal, is there for an hour, and Cortex speaks. Returns since when."""
+
+    began = macs.node(name).state.after_what_is_forgotten(macs.now(name).wall_ms)
+
+    def work(node: Any, now: Any) -> Any:
+        return node.share(
+            Shared(
+                goal=Written(goal, node.stamp(now)), goals={(goal, began): goal},
+                sessions={f"{goal} of {name}": {"started_at": began, "ended_at": began + HOUR_MS, "goal": goal}},
+                stretches={(node.mac, began): began + HOUR_MS}, marks={(node.mac, began + MINUTE): "suggestion"},
+            ),
+            now,
+        )  # fmt: skip
+
+    macs.do(name, work)
+    macs.world.pass_time(HOUR_MS)
+    macs.wait(MINUTE)
+    return began
+
+
+def forgets(macs: Calm, name: str, first: int, until: int) -> None:
+    macs.do(name, lambda node, now: node.forget(first, until, now)[1])
+
+
+def what_is_left(macs: Calm, disk: dict[str, Any]) -> str:
+    """All that somebody with the keys can read there."""
+
+    return " ".join(repr(there) for there in macs._readable_on(disk, macs.names[0]))
+
+
+def everywhere(macs: Calm) -> list[dict[str, Any]]:
+    return [macs.relay_disk, *(mac.disk for mac in macs.macs.values())]
+
+
 def test_what_is_forgotten_on_one_mac_is_gone_from_all_and_stays_away() -> None:
     macs = Calm(short_logs=True)
-
-    def end_a_session(node: Any, now: Any) -> Any:
-        session = {"ended_at": now.wall_ms, "goal": "private"}
-        return node.share(Shared(sessions={"s": session}), now)
-
-    macs.do("mac1", end_a_session)
+    works(macs, "mac1", "before")
+    first = works(macs, "mac1", "private")
+    until = works(macs, "mac2", "after")
+    before = macs.node("mac1").state
     assert "private" in repr(macs.node("mac2").state)
-    macs.do("mac2", lambda node, now: node.share(Shared(forgotten={"s": now.wall_ms}), now))
-    assert not macs.node("mac1").state.sessions and not macs.node("mac2").state.sessions
+    forgets(macs, "mac2", first, until)
+    assert "private" not in repr(macs.node("mac1").state) + repr(macs.node("mac2").state)
     # Nor can it be read any more in the sealed entries that the Macs and the relay keep.
     macs.wait(20_000)
-    for disk in (macs.relay_disk, *(mac.disk for mac in macs.macs.values())):
-        assert not macs._sessions_on(disk, "mac1")
+    for disk in everywhere(macs):
+        assert "private" not in what_is_left(macs, disk)
+    # What lies beside it is as it was.
+    left = macs.node("mac1").state
+    for part in ("goals", "sessions", "stretches", "marks"):
+        was, there = getattr(before, part), getattr(left, part)
+        assert len(was) == 3 and there == {name: what for name, what in was.items() if name in there}
+        assert len(there) == 2, part
+    assert left.goal == before.goal and left == macs.node("mac2").state
 
-    # A month later nobody remembers that anything was forgotten.
-    macs.world.pass_time(32 * DAY_MS)
-    for _ in range(5):
-        for name in macs.names:
-            macs._goal(name)()
-        macs.deliver()
+
+@pytest.mark.parametrize("months", [1, 2, 5])
+def test_a_mac_that_comes_back_after_months_brings_nothing_of_a_forgotten_day(months: int) -> None:
+    """It had told nobody of that day, and it hears only now that it was to be forgotten."""
+
+    macs = Calm(3, short_logs=True)
+    away, *others = macs.names
+    macs._part(away)()
+    first = macs.now(away).wall_ms
+    works(macs, away, "private")
+    until = works(macs, others[0], "public")
+    forgets(macs, others[1], first, until)
+    for _ in range(months):
+        macs.world.pass_time(30 * DAY_MS)
+        for number in range(12):
+            macs._goal(others[number % 2])()
+            macs.wait(4 * MINUTE, awake=tuple(others))
+    assert macs.relay_disk["base"], "whoever comes back has to start from a summary"
+    assert "private" in what_is_left(macs, macs.macs[away].disk)
+    macs._rejoin(away)()
+    macs.dial(away)
+    macs.wait(40_000)
+    for disk in everywhere(macs):
+        assert "private" not in what_is_left(macs, disk)
+    assert len({repr(macs.node(name).state) for name in macs.names}) == 1
+
+
+def test_two_macs_that_forget_the_same_day_and_the_next_one_at_the_same_time_end_alike() -> None:
+    macs = Calm(3)
+    days = [works(macs, name, f"day {number}") for number, name in enumerate(("mac1", "mac2", "mac3", "mac1"))]
     for name in macs.names:
-        state = macs.node(name).state
-        assert not state.forgotten and not state.sessions
+        macs._part(name)()
+    forgets(macs, "mac1", days[1], days[2])
+    forgets(macs, "mac2", days[2], days[3])
+    forgets(macs, "mac3", days[1], days[2])
+    for name in macs.names:
+        macs._rejoin(name)()
+        macs.dial(name)
+    macs.wait(20_000)
+    states = [macs.node(name).state for name in macs.names]
+    assert states[0] == states[1] == states[2]
+    assert {goal for goal, _ in states[0].goals} == {"day 0", "day 3"}
+
+
+def test_of_a_day_that_goes_on_what_has_happened_is_forgotten_and_what_comes_is_kept() -> None:
+    """Also by a clock that is some minutes behind, and nothing of the time to come."""
+
+    macs = Calm()
+    macs.world.machines["mac2"].offset_ms = -4 * MINUTE
+    first = works(macs, "mac1", "private")
+    macs.sit_down("mac1")
+    macs.do("mac1", lambda node, now: node.left_off({"n": "private"}, now))
+    macs.deliver()
+    assert macs.node("mac2").offered(macs.now("mac2")) is not None
+    forgets(macs, "mac1", first, first + DAY_MS)
+    macs.deliver()
+    assert macs.node("mac2").offered(macs.now("mac2")) is None and "head" not in macs.relay_disk
+    until = max(until for _, until in macs.node("mac2").state.forgotten)
+    assert macs.now("mac1").wall_ms <= until < macs.now("mac1").wall_ms + MINUTE
+    macs.wait(30_000)
+    assert macs.now("mac2").wall_ms < until, "here it is still earlier than that"
+    macs.sit_down("mac2")
+    macs.do("mac2", lambda node, now: node.speak("suggestion", now)[1])
+    macs.do("mac2", lambda node, now: node.left_off({"n": "new"}, now))
+    macs.deliver()
+    assert macs.node("mac1").offered(macs.now("mac1")) is not None
+    assert len(macs.node("mac1").state.marks) == 1
+    # Whoever has it forgotten once more means this as well.
+    forgets(macs, "mac2", first, first + DAY_MS)
+    assert macs.node("mac1").offered(macs.now("mac1")) is None and not macs.node("mac1").state.marks
+    works(macs, "mac1", "later")
+    assert {goal for goal, _ in macs.node("mac2").state.goals} == {"later"}
+
+
+@pytest.mark.parametrize("has_its_keys", [True, False])
+def test_a_day_can_be_forgotten_out_of_touch_and_even_without_the_keys(has_its_keys: bool) -> None:
+    macs = Calm(short_logs=True)
+    mac = macs.macs["mac1"]
+    works(macs, "mac1", "before")
+    first = works(macs, "mac1", "private, and told")
+    macs._part("mac1")()
+    works(macs, "mac1", "private, and not told")
+    until = works(macs, "mac1", "after")
+    if has_its_keys:
+        forgets(macs, "mac1", first, until)
+    else:
+        end, records = forget_without_keys(
+            mac.disk, mac.identity.mac, first, until, macs.now("mac1")
+        )
+        assert end == until and "private" in repr(known_without_keys(mac.disk))
+        mac.disk = {key: what for key, what in (mac.disk | records).items() if what is not None}
+    assert "private" not in repr(known_without_keys(mac.disk))
+    macs._die("mac1")()
+    macs._rejoin("mac1")()
+    macs.dial("mac1")
+    macs.wait(40_000)
+    for disk in everywhere(macs):
+        assert "private" not in what_is_left(macs, disk)
+    here, there = macs.node("mac1").state, macs.node("mac2").state
+    assert here == there and {goal for goal, _ in here.goals} == {"before", "after"}
+
+
+def test_whoever_forgets_a_day_that_has_not_come_erases_nothing_that_happens_then() -> None:
+    """A clock was a day ahead, and there it stands on the page. Once the clock is right somebody
+    has it forgotten."""
+
+    macs = Calm()
+    macs._part("mac1")()
+    _set_the_clock(macs, "mac1", DAY_MS)
+    macs._name_a_goal("mac1")()
+    macs._end_a_session("mac1")()
+    tomorrow = macs.now("mac1").wall_ms
+    _set_the_clock(macs, "mac1", 0)
+    assert macs.node("mac1").state.goals and macs.node("mac1").state.sessions
+    forgets(macs, "mac1", tomorrow - MINUTE, tomorrow + DAY_MS)
+    assert not macs.node("mac1").state.goals and not macs.node("mac1").state.sessions
+    macs._rejoin("mac1")()
+    macs.dial("mac1")
+    assert not macs.node("mac2").state.forgotten
+    macs.world.pass_time(DAY_MS)
+    macs.wait(MINUTE)
+    works(macs, "mac2", "kept")
+    assert {goal for goal, _ in macs.node("mac1").state.goals} == {"kept"}
 
 
 def test_a_backup_does_not_bring_back_what_was_forgotten_since() -> None:
@@ -757,7 +912,7 @@ def test_a_summary_that_only_the_next_greeting_confirms_lets_the_old_entries_go(
     summing, other = sorted(macs.names, key=lambda name: macs.node(name).mac)
     macs._end_a_session(summing)()
     macs.deliver()
-    macs._forget_a_session(summing)()
+    macs._forget_a_day(summing)()
     macs.deliver()
     macs._tick(summing)()
     for flight in [f for f in macs.world.arrivals() if f.target == "relay"]:
@@ -778,7 +933,7 @@ def test_whoever_finds_that_a_summary_is_needed_writes_it_if_nobody_else_does() 
     macs._end_a_session(third)()
     macs.deliver()
     macs.node(first).books._unread["a newer Mac", 1] = ["something new"]
-    macs._forget_a_session(third)()
+    macs._forget_a_day(third)()
     macs.deliver()
     macs.wait(40_000)
     assert macs._sessions_on(macs.relay_disk, third), "the others wait for the first in line"
@@ -794,8 +949,9 @@ def test_what_a_summary_covers_goes_although_something_newer_is_to_go_as_well() 
     summing, other = sorted(macs.names, key=lambda name: macs.node(name).mac)
     macs._end_a_session(other)()
     macs.deliver()
-    macs._forget_a_session(summing)()
+    macs._forget_a_day(summing)()
     held = [flight for flight in macs.world.arrivals() if flight.target == "relay"]
+    macs.world.pass_time(5)
     macs._goal(other)()  # has not heard of it yet
     for flight in held:
         macs._arrive(flight)()
@@ -1086,13 +1242,13 @@ def test_a_wrong_date_does_not_come_back_from_the_disk() -> None:
 
 
 def test_a_session_forgotten_before_it_was_told_is_never_told() -> None:
-    """The clock is wrong. So the request to forget goes out, and the rest waits."""
+    """The clock is wrong, so all of it waits, and goes from what waits."""
 
     macs = Calm()
     _set_the_clock(macs, "mac1", DAY_MS)
     macs._end_a_session("mac1")()
-    [session] = macs.node("mac1").state.sessions
-    macs.do("mac1", lambda node, now: node.share(Shared(forgotten={session: now.wall_ms}), now))
+    now = macs.now("mac1").wall_ms
+    forgets(macs, "mac1", now - MINUTE, now + MINUTE)
     assert not macs._sessions_on(macs.macs["mac1"].disk, "mac1")
     macs.world.pass_time(32 * DAY_MS)
     _set_the_clock(macs, "mac1", 0)
