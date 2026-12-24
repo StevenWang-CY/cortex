@@ -349,6 +349,9 @@ class Transport:
     def reload_credentials(self) -> bool:
         return True
 
+    def break_off(self) -> None:
+        """Whatever went was read before, so it goes on."""
+
     async def close(self) -> None:
         self.closed = True
 
