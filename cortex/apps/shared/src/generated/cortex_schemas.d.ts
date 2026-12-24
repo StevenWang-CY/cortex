@@ -667,6 +667,10 @@ export interface Underline {
 export interface Mark {
   lane: number;
   at: number;
+  /**
+   * 'Cortex spoke at 11:58.'
+   */
+  said?: string;
 }
 /**
  * A stretch of the day at this Mac, for a press on the line.
@@ -675,7 +679,7 @@ export interface Part {
   start: number;
   end: number;
   /**
-   * '9:14 to 10:08, in one piece.'
+   * '9:14 to 10:08, with one thing.'
    */
   said: string;
   /**

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, MutableMapping
 from types import MappingProxyType
 from typing import Final
 
@@ -48,6 +48,10 @@ RINGS: Final[Mapping[str, Filling]] = MappingProxyType({
 belongs to by now."""
 _KEPT: Final = "\u00a0"
 """In the place of words that were there a moment ago."""
+_WHO: Final = "This is Cortex. Nothing is done before you press."
+"""Under the first one of all. It lies over the windows of other programs, and whoever has never seen
+one asks whose it is. After that they know."""
+_FIRST: Final = "first suggestion"
 
 
 class SuggestionCard(FloatingSheet):
@@ -65,11 +69,15 @@ class SuggestionCard(FloatingSheet):
     pressed = Signal(object)
     """A ``SuggestionAct``."""
 
-    def __init__(self, clock: Callable[[], int] = this_moment) -> None:
-        """``clock`` tells the time in Unix milliseconds."""
+    def __init__(
+        self, clock: Callable[[], int] = this_moment, kept: MutableMapping[str, str] | None = None
+    ) -> None:
+        """``clock`` tells the time in Unix milliseconds. In ``kept`` stands which suggestion was the
+        first one of all. Without it nobody needs to be told whose card this is."""
 
         super().__init__("Suggestion")
         self._clock = clock
+        self._first_of_all = kept
         self._offer = Offer()
         self._heard: Seen | None = None
         """What those who listen have been told. Nothing, if the card has gone since."""
@@ -91,6 +99,7 @@ class SuggestionCard(FloatingSheet):
         self.choices = Choices()
         self.trouble = Text("", "body", "ink_2")
         self.facts = Facts("Reasons")
+        self.who = Text("", "body", "ink_3")
         for room, gap in zip(self._rooms, (0, 7, 14), strict=True):
             self.column.put(room.part, gap)
             self.column.put(room)
@@ -98,6 +107,7 @@ class SuggestionCard(FloatingSheet):
         self.column.put(self.choices, 12)
         self.column.put(self.trouble, 8)
         self.column.put(self.facts, 12)
+        self.column.put(self.who, 12)
 
         self._next_look = QTimer(self, singleShot=True)
         self._next_look.timeout.connect(self._come_or_go)
@@ -240,6 +250,7 @@ class SuggestionCard(FloatingSheet):
             left = [step for step in view.steps if step.state != "undone"]
             self.choices.tell(line, facts=self._asked_why, about=told(left))
             self.trouble.setText(line.trouble)
+            self.who.setText(_WHO if self._is_new_to_them(view) else "")
             self.appear()
             before, self._heard = self._heard, (view, line)
             # Whoever comes with the keyboard hears from the button what it does.
@@ -269,6 +280,13 @@ class SuggestionCard(FloatingSheet):
         if not self._leaving:
             self._heard = None
             self._offer.put_away()
+
+    def _is_new_to_them(self, view: SuggestionView) -> bool:
+        """They have never seen another one, and nothing has come of this one yet."""
+
+        if self._first_of_all is None:
+            return False
+        return self._first_of_all.setdefault(_FIRST, view.id) == view.id and view.phase == "proposed"
 
     # -- over other programs' windows --------------------------------------
 

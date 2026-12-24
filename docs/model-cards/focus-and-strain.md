@@ -2,8 +2,8 @@
 
 It knows how long somebody has been with one thing, and which facts say that something
 is hard going. It does not know whether they were focused, or how they felt. So Cortex
-says "with one thing" and "in one piece", and never more than that: in about one case of
-five, even a long piece held more than one task.
+says "with one thing", and never more than that: in about one case of five, even a long
+stretch of it held more than one task.
 
 | | |
 | --- | --- |
@@ -18,8 +18,8 @@ five, even a long piece held more than one task.
   1 for one thing, 0.5 in the middle of real work. A thing is a repository, a document or
   a site. A terminal belongs to the work before it, and so does a page that helps, for ten
   minutes.
-- **In one piece**: with one thing, but for looks elsewhere of up to a minute and a tenth
-  of the time. After ten minutes Cortex holds back what can wait.
+- **With one thing**, but for looks elsewhere of up to a minute and a tenth of the time.
+  After ten minutes Cortex holds back what can wait.
 - **Hard going**, where it can be pointed at: the same error for eight minutes of work, a
   second failed attempt, or the person's own word, which holds for two hours.
 - **Nothing**, where nobody can tell: away, on a call, paused, less than three of the five
@@ -97,5 +97,5 @@ This does neither, and must not begin to.
 
 Choose ten half hours of your last two weeks by chance. For each write down whether you
 were with one thing, before you look at the line on *Days*. If it is no heavier where you
-said yes, switch it off. There you can also say that a stretch was not in one piece, was
-hard or was easy. Your word counts, and nothing learns from it.
+said yes, switch it off. There you can also say that a stretch was not one thing, was hard
+or was easy. Your word counts, and nothing learns from it.

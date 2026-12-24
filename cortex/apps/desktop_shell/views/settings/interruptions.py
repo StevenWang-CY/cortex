@@ -36,7 +36,7 @@ from cortex.services.presentation.words import Calendar
 _BREAK: Final = "break"
 """The name that breaks have among the reasons for which Cortex speaks."""
 _BREAKS: Final = {"now and then": "Now and then", "every": "Regularly", "never": "Not at all"}
-_NOW_AND_THEN: Final = "Once a day, after an hour and a half or more."
+_NOW_AND_THEN: Final = "Once a day, after an hour and a half or more, and again only if you took the first."
 _UNDER: Final = 6
 """From a heading to the first line under it."""
 

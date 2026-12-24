@@ -122,8 +122,15 @@ class Standing:
 
     @property
     def _is_yours(self) -> str:
-        there = self.found is not None and self.found.extension
-        return f"{'One step is left' if there else 'The rest is yours'}. This page goes on by itself."
+        """Where it goes on, and why a browser wants so much of somebody."""
+
+        if self.found is not None and self.found.extension:
+            return "One step is left. This page goes on by itself."
+        name = self.program.name
+        return (
+            f"The rest is yours, in {name}. No store has the extension yet, so {name} takes it from a"
+            " folder, and wants “Developer mode” for that."
+        )
 
     @property
     def _takes(self) -> str:
@@ -180,7 +187,7 @@ def steps(standing: Standing) -> tuple[Step, ...]:
         *opened,
         Step("Switch on “Developer mode”", program.switch_at, there),
         Step("Press “Load unpacked”", done=there),
-        Step("Press Shift-Command-G, Command-V, and Return twice", "the folder is copied", there),
+        Step("Press Shift-Command-G, Command-V, and Return twice", "that finds the folder", there),
         anew,
     )
 
@@ -199,9 +206,13 @@ def if_that_fails(standing: Standing) -> str:
 ABOUT: Final = (
     "Cortex sees which page or file is in front of you, and opens one for you once you agree."
 )
+NOT_YET: Final = (
+    "Once connected, Cortex sees which page or file is in front of you, and opens one for you if you"
+    " agree. Until then it draws your day, and all it offers is a break."
+)
 WORKS_WITH: Final = (
     "Cortex works with Chrome, Edge, VS Code, Cursor and VSCodium. Without one of them it draws your"
-    " day, and suggests nothing."
+    " day, and all it offers is a break."
 )
 
 
@@ -247,16 +258,28 @@ def _called(one: realtime.Program) -> str:
 def first_line(standings: Sequence[Standing], others: Sequence[str] = ()) -> str:
     """What somebody wants to know who comes to this page. ``others``: of :class:`Heard`."""
 
+    if trouble := in_the_way(standings):
+        return trouble
     names = [*(standing.program.name for standing in standings if standing.heard), *others]
     if names:
         return sentence(f"{listed(names)} {'is' if len(names) == 1 else 'are'} connected")
     if not standings:
         return "Nothing here to connect."
-    if old := to_update(standings):
-        return old
-    if any(standing.found is not None and standing.found.extension for standing in standings):
-        return "Nothing is connected right now."
-    return "Nothing is connected yet."
+    return "Nothing is connected yet." if _is_alone(standings) else "Nothing is connected right now."
+
+
+def _is_alone(standings: Sequence[Standing]) -> bool:
+    """None of them has Cortex's extension."""
+
+    return not any(one.heard or (one.found is not None and one.found.extension) for one in standings)
+
+
+def in_the_way(standings: Sequence[Standing]) -> str:
+    """What does not work any more without anybody's doing. That goes before what is well. Whoever was
+    never connected, or was switched off, is no trouble: that may be just what they want."""
+
+    lost = [standing.program.name for standing in standings if standing.phase == "lost"]
+    return sentence(f"{listed(lost)} can’t find Cortex") if lost else to_update(standings)
 
 
 def to_update(standings: Sequence[Standing]) -> str:
@@ -269,12 +292,15 @@ def to_update(standings: Sequence[Standing]) -> str:
 
 
 def about(standings: Sequence[Standing], others: Sequence[str] = ()) -> str:
-    """What it is good for, or on a Mac without any of them, what Cortex could work with."""
+    """What it is good for, and what there is without it. On a Mac without any of them, what Cortex
+    could work with."""
 
-    return ABOUT if standings or others else WORKS_WITH
+    if not standings and not others:
+        return WORKS_WITH
+    return NOT_YET if not others and _is_alone(standings) else ABOUT
 
 
 __all__ = [
-    "ABOUT", "WORKS_WITH", "Found", "Heard", "Phase", "Standing", "Step", "about", "first_line",
-    "if_that_fails", "steps", "to_update", "who_is_heard",
+    "ABOUT", "NOT_YET", "WORKS_WITH", "Found", "Heard", "Phase", "Standing", "Step", "about", "first_line",
+    "if_that_fails", "in_the_way", "steps", "to_update", "who_is_heard",
 ]

@@ -13,7 +13,7 @@ EXT_DIR       := cortex/apps/browser_extension
 
 .PHONY: help setup dev test test-unit test-eval together lint format typecheck \
         generate generate-check codegen codegen-check contracts specs audit ci verify \
-        ext ext-dev dmg site clean wiki precommit
+        ext ext-dev vsix dmg site clean wiki precommit
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z_-]+:.*?## / {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -119,6 +119,9 @@ verify: ## Full local release checks: Python, contracts, browser and editor buil
 
 ext: ## Build the extension for Chrome and for Edge
 	cd $(EXT_DIR) && pnpm build
+
+vsix: ## Build the extension for VS Code
+	cd cortex/apps/vscode_extension && npm run package:vsix
 
 ext-dev: ## Build the extension again after every change
 	cd $(EXT_DIR) && pnpm dev

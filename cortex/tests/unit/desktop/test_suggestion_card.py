@@ -223,6 +223,27 @@ def test_the_buttons_keep_their_distance_also_without_steps(desk: Desk) -> None:
     assert abs(above_the_buttons() - usual) <= 4, "also if it is the first card there ever was"
 
 
+def test_the_first_one_of_all_says_whose_it_is(desk: Desk) -> None:
+    """It lies over somebody else's window. Whoever has seen one knows it."""
+
+    whose, kept = "This is Cortex. Nothing is done before you press.", dict[str, str]()
+    desk.card = SuggestionCard(lambda: desk.now, kept)
+    desk.send("both", id="first")
+    assert desk.card.who.isVisible() and desk.card.who.text() == whose
+    before = [desk.button("Do both").mapTo(desk.card, QPoint(0, 0)).y()]
+    desk.click("Why this?")
+    assert desk.card.who.isVisible() and desk.card.facts.isVisible()
+    desk.send("working", id="first")
+    assert not desk.card.who.isVisible(), "they have pressed, and it is being done"
+    desk.send("both", id="second")
+    assert not desk.card.who.isVisible()
+    assert before == [desk.button("Do both").mapTo(desk.card, QPoint(0, 0)).y()]
+    # Another process knows that as well.
+    desk.card = SuggestionCard(lambda: desk.now, kept)
+    desk.send("both", id="third")
+    assert not desk.card.who.isVisible()
+
+
 def test_it_is_as_high_as_each_document_needs_at_once(desk: Desk) -> None:
     for name in [*STATES, *reversed(STATES)]:
         desk.send(name, id=name)

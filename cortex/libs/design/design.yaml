@@ -75,7 +75,7 @@ shape:
   mark_radius: 2
 
 # Milliseconds. Things settle quickly and leave more quickly. `draw` is the
-# day's line being drawn, once a day, and nothing else takes that long.
+# day's line being drawn, once a day and at one pace, and nothing else takes that long.
 motion:
   settle: 240
   leave: 140

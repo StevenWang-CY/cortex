@@ -46,10 +46,10 @@ def the_first_start(whole: Whole, table: Table) -> None:
     windows = whole.app.life.windows
     first = windows.first_day
     assert first is not None
-    for words in ("Begin", "Go on", "Go on without it"):
+    for words in ("Begin", "Go on"):
         _presses_on(whole, words)
     whole.everybody_comes()
-    for words in ("Go on", "Show my day"):
+    for words in ("Go on", "Go on without it", "Show my day"):
         _presses_on(whole, words)
     until(lambda: windows.first_day is None)
     whole.beside.new_tab("newtab")

@@ -83,6 +83,7 @@ class Line(QLabel):
             painter.drawPixmap(0, 0, self._curve.picture())
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(palette_of(self).mark)
+            painter.setOpacity(self._place.seen)
             painter.drawEllipse(self._centre(self._place), self.dot, self.dot)
 
     def _draw_curve(self, painter: QPainter) -> None:

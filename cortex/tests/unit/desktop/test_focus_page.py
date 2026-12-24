@@ -323,7 +323,7 @@ def test_it_asks_before_it_forgets_and_only_the_answer_is_red() -> None:
     ask.button.click()
     pump()
     assert page.forget.meaning.text().endswith("The days themselves stay.")
-    assert [(one.words, one.kind) for one in ask.choices] == [("Forget it", "stop"), ("Never mind", "plain")]
+    assert [(one.words, one.kind) for one in ask.choices] == [("Erase it", "stop"), ("Never mind", "plain")]
     assert page.window().focusWidget() is ask.choices[1], "a quick Return forgets nothing"
     ask.choices[1].click()
     assert acts == []
@@ -384,7 +384,7 @@ def test_the_whole_way_can_be_gone_by_keyboard() -> None:
     page, _, _ = page_on("two cameras", look_if_there=True)
     assert [spoken(one) for one in chain(page.window())] == [
         "Estimate focus and strain", "It is hard going, Say so", "Check that you’re there",
-        "Camera, MacBook Pro Camera", "Forget what it knows",
+        "Camera, MacBook Pro Camera", "Erase what it knows",
     ]
     acts = pressed(page)
     for key in (Qt.Key.Key_Tab, Qt.Key.Key_Tab, Qt.Key.Key_Return):

@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from cortex.apps.desktop_shell.app.pages import Shared
+from cortex.apps.desktop_shell.app.pages import MET, Shared
 from cortex.apps.desktop_shell.app.presenter import Presenter
 from cortex.apps.desktop_shell.app.windows import Windows
 from cortex.apps.desktop_shell.views.errands import Errands
@@ -42,14 +42,14 @@ class Desk:
 
     def __init__(self) -> None:
         application()
-        self.at = [0]
+        self.at, self.kept = [0], dict[str, str]()
         self.engine = PlayedEngine()
         cortex, errands = Presenter(self.engine), Errands()  # type: ignore[arg-type]
         programs = OneMac({"chrome": NOT_THERE, "vscode": NOT_THERE})
         self.windows = Windows(Shared(
             cortex=cortex, config=CortexConfig(), store=Store({}, cortex.change),
             programs=Programs(programs, lambda _: None, errands=errands), keys=Drawer(), errands=errands,
-            kept={}, remedy=lambda _: None, clock=lambda: self.at[0],
+            kept=self.kept, remedy=lambda _: None, clock=lambda: self.at[0],
         ))  # type: ignore[arg-type]  # fmt: skip
 
     def answers(self) -> None:
@@ -169,6 +169,9 @@ def test_every_window_says_what_was_told_last(seed: int) -> None:
     desk.at[0] = documents("day")["two Macs"]["table"]["now"]
     for _ in range(60):
         story.goes_on(desk)
+    if MET in desk.kept:
+        # That a browser was there once is no news. It is remembered, also over a restart.
+        fresh.kept[MET] = desk.kept[MET]
     last = [story.document(about, last=True) for about in KINDS]
     last += [story.settings(), ("CONNECTED", {"programs": []}), ("LOOK_VIEW", {"open": False})]
     day = next(said for about, said in last if about == "DAY_VIEW")

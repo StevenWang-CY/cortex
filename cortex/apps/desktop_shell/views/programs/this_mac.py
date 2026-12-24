@@ -203,7 +203,7 @@ class ThisMac:
             f"browser_extension_{browser.id}", f"apps/browser_extension/build/{browser.id}-mv3-prod"
         )
         if not (folder / "manifest.json").is_file():
-            raise _incomplete(folder)
+            raise self._incomplete(folder, "ext")
         return folder
 
     def renew(self) -> bool:
@@ -236,7 +236,7 @@ class ThisMac:
             f"cortex-somatic-{__version__}.vsix", f"apps/vscode_extension/cortex-somatic-{__version__}.vsix"
         )
         if not package.is_file():
-            raise _incomplete(package)
+            raise self._incomplete(package, "vsix")
         try:
             _run([str(tool), "--install-extension", str(package), "--force"], _INSTALLS_WITHIN)
         except subprocess.TimeoutExpired as error:
@@ -254,10 +254,15 @@ class ThisMac:
 
         return self._app / "Contents" / "Resources" / packaged if self._packaged else _SOURCE / source
 
+    def _incomplete(self, missing: Path, target: str) -> CannotConnect:
+        """In a checkout ``make`` builds it with this ``target``."""
 
-def _incomplete(missing: Path) -> CannotConnect:
-    logger.error("A part of Cortex is missing: %s", missing)
-    return CannotConnect("A part of this copy of Cortex is missing. Download it again, then try once more.")
+        logger.error("A part of Cortex is missing: %s", missing)
+        if self._packaged:
+            return CannotConnect(
+                "A part of this copy of Cortex is missing. Download it again, then try once more."
+            )
+        return CannotConnect(f"It is not built yet. Run “make {target}” in this checkout, then try once more.")
 
 
 def _run(command: Sequence[str], within: float) -> None:

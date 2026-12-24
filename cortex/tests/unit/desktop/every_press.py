@@ -208,7 +208,7 @@ class _ThisMac(OneMac):
         return super().open_page(one)
 
 
-_WHERE = frozenset({"window", "drawn"})
+_WHERE = frozenset({"window", "drawn", "first suggestion"})
 """What the windows remember of themselves."""
 
 

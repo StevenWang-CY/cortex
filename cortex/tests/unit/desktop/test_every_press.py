@@ -48,9 +48,11 @@ def in_the_menu(state: str = "two Macs", *, trouble: Trouble | None = None, card
     return scene
 
 
-def today(state: str = "two Macs", *, trouble: Trouble | None = None) -> Scene:
+def today(state: str = "two Macs", *, trouble: Trouble | None = None, alone: bool = False) -> Scene:
     def scene(hand: Hand) -> View:
         hand.tells("DAY_VIEW", "day", state)
+        if alone:
+            hand.engine.tells("CONNECTED", {"programs": []})
         hand.windows.show()
         if trouble is not None:
             hand.stands("stopped", trouble)
@@ -173,6 +175,7 @@ PLACES: dict[str, tuple[Scene, str]] = {
     "Today, the first minutes": (today("the first minutes"), "Today"),
     "Today, no goal": (today("no goal"), "Today"),
     "Today, quiet": (today("quiet"), "Today"),
+    "Today, nothing connected": (today(alone=True), "Today"),
     "Today, paused": (today("paused"), "Today"),
     "Today, in the evening": (today("day ended"), ""),
     "Today, stopped": (today(trouble=STOPPED), ""),
@@ -336,6 +339,9 @@ PRESSES: dict[str, dict[str, str]] = {
     },
     "Today, quiet": {
         "Speak again": "PAUSE_ACT kind=resume",
+    },
+    "Today, nothing connected": {
+        "Connect a browser or editor": "goes to MainWindow* settings programs",
     },
     "Today, paused": {
         "Resume": "PAUSE_ACT kind=resume",
@@ -506,9 +512,9 @@ PRESSES: dict[str, dict[str, str]] = {
         "Estimate focus and strain": "SETTINGS_SYNC keyboard_and_mouse=False",
         "It is hard going, Say so": "SAID_ACT word=hard",
         "Check that you’re there": "SETTINGS_SYNC look_if_there=True",
-        "Forget what it knows": "asks",
-        "Forget what it knows / Forget it": "FORGET_FOCUS",
-        "Forget what it knows / Never mind": "as before",
+        "Erase what it knows": "asks",
+        "Erase what it knows / Erase it": "FORGET_FOCUS",
+        "Erase what it knows / Never mind": "as before",
     },
     "Focus and strain, said so": {
         "It is hard going, Take it back": "SAID_ACT word=hard take_back=True",
@@ -562,12 +568,12 @@ PRESSES: dict[str, dict[str, str]] = {
     "Claude, what went": {
         "The same error for eight minutes, Read it": "asks",
         "Back": "REQUEST_WENT; REQUEST_CLAUDE",
-        "Forget it": "asks",
+        "Erase it": "asks",
         (
             "The same error for eight minutes, Read it / The same error for eight minutes, Put it away"
         ): "as before",
-        "Forget it / Forget all of it": "REQUEST_WENT forget",
-        "Forget it / Never mind": "as before",
+        "Erase it / Erase all of it": "REQUEST_WENT forget",
+        "Erase it / Never mind": "as before",
     },
     "Claude, off": {
         "Let Claude write": (
@@ -607,6 +613,13 @@ PRESSES: dict[str, dict[str, str]] = {
     },
     "the first day, Focus and strain": {
         "Estimate focus and strain": "SETTINGS_SYNC keyboard_and_mouse=False",
+        "Go on": "goes to SetupWindow* Browser and editor",
+    },
+    "the first day, Browser and editor": {
+        "Chrome, Connect": (
+            "connects Chrome; copies browser_extension_chrome; opens the extensions of Chrome"
+        ),
+        "VS Code, Connect": "connects VS Code",
         "Go on": "goes to SetupWindow* Claude",
     },
     "the first day, Claude": {
@@ -614,14 +627,7 @@ PRESSES: dict[str, dict[str, str]] = {
             "SETTINGS_SYNC claude_terms=context-disclosure-v1; SETTINGS_SYNC claude=True; "
             "SETTINGS_SYNC new_key"
         ),
-        "Go on without it": "goes to SetupWindow* Browser and editor",
-    },
-    "the first day, Browser and editor": {
-        "Chrome, Connect": (
-            "connects Chrome; copies browser_extension_chrome; opens the extensions of Chrome"
-        ),
-        "VS Code, Connect": "connects VS Code",
-        "Go on": "goes to SetupWindow* Another Mac",
+        "Go on without it": "goes to SetupWindow* Another Mac",
     },
     "the first day, Another Mac": {
         "Link another Mac": "goes to MainWindow* settings macs",

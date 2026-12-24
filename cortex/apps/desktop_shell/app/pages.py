@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from PySide6.QtWidgets import QWidget
 
@@ -33,6 +33,10 @@ from cortex.services.keeping.local_time import this_mac
 if TYPE_CHECKING:
     from cortex.apps.desktop_shell.views.days.page import DaysPage
     from cortex.apps.desktop_shell.views.settings.page import SettingsPage
+
+
+MET: Final = "met"
+"""A browser or an editor has been connected at least once."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +68,7 @@ def main_window(shared: Shared) -> MainWindow:
 
     window = MainWindow(today(shared), days, settings, shared.kept)
     window.remedy_wanted.connect(shared.remedy)
+    window.today.company_wanted.connect(lambda: window.show_place("settings", "programs"))
     return window
 
 
@@ -77,8 +82,24 @@ def today(shared: Shared) -> TodayPage:
     page.remedy_wanted.connect(shared.remedy)
     cortex.standing.follow(lambda now: page.apply_away(now.away))
     cortex.day.follow(page.apply_day)
+    _say_while_nobody_is_connected(shared, page)
     say_when_it_is_seen(shared, page, "today")
     return page
+
+
+def _say_while_nobody_is_connected(shared: Shared, page: TodayPage) -> None:
+    """Until a browser or an editor was there for the first time. One that is closed comes back by
+    itself, and whoever wants no suggestions misses none."""
+
+    company, store, kept = shared.cortex.company, shared.store, shared.kept
+
+    def tell(_: object = None) -> None:
+        if company.last is not None and company.last.programs:
+            kept[MET] = "yes"
+        page.apply_alone(company.last is not None and MET not in kept and store.now.suggestions)
+
+    company.follow(tell)
+    store.listen(tell)
 
 
 def say_when_it_is_seen(shared: Shared, page: QWidget, name: PageName) -> None:
@@ -95,4 +116,4 @@ def say_when_it_is_seen(shared: Shared, page: QWidget, name: PageName) -> None:
     cortex.standing.follow(begins_again)
 
 
-__all__ = ["Shared", "main_window", "say_when_it_is_seen"]
+__all__ = ["MET", "Shared", "main_window", "say_when_it_is_seen"]

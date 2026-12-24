@@ -36,7 +36,7 @@ stays yours.
 </picture>
 
 **The other desk.** Sit down at another of your Macs, and the page and the line
-you were on are offered there.
+you were on are offered there, if you have allowed that.
 
 **Pause means pause.** On every Mac at once: no suggestions, and no sensing.
 

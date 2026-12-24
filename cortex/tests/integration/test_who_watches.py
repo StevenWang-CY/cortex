@@ -47,7 +47,7 @@ def test_a_lecture_about_the_goal_counts_to_it(tmp_path: Path) -> None:
         assert stroke.end - stroke.start >= 76 * MINUTE_MS
         assert her.day.detail == "One hour fifteen on it, since 9:00."
         [piece] = [part.said for part in her.day.table.parts if part.told]
-        assert piece.startswith("9:00 to 10:1") and piece.endswith(", in one piece.")
+        assert piece.startswith("9:00 to 10:1") and piece.endswith(", with one thing.")
         assert her.eyes.uses == [], "and no light was needed for that"
         await her.ends()
 

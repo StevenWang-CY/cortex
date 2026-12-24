@@ -28,9 +28,8 @@ make app
 A Cortex that runs from source keeps its days in `storage/`, apart from one that is installed.
 But the two want the same ports, so quit the installed one before you start it.
 
-To connect a browser or an editor to a checkout, build the extensions once: `make ext`, and
-`npm run package:vsix` in `cortex/apps/vscode_extension`. Settings, *Browser and editor*,
-takes them from there.
+To connect a browser or an editor to a checkout, build the extensions once: `make ext vsix`.
+Settings, *Browser and editor*, takes them from there.
 
 What should differ from the defaults goes into a file `.env` in the folder in which you start
 Cortex. [`cortex/.env.example`](cortex/.env.example) names all of it. A key for Claude can

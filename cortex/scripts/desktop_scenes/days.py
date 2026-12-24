@@ -128,10 +128,11 @@ EVENTFUL: Reports = (
             "Undone, except one tab.",
         ),
         suggestion(at(21, 9, 41), "Three failed attempts at Two Sum", "failed"),
-        suggestion(at(21, 10, 30), "Ten minutes of videos", "run_out"),
+        suggestion(at(21, 10, 30), "Twenty minutes of videos", "run_out"),
         suggestion(at(21, 11, 12), "Eight pages in four minutes", None),
     ], [breathing(at(21, 10, 5), 2, completed=False)]),
-    session(at(21, 11, 55), at(21, 14, 55)),
+    # A break was offered as well, and nobody has breathed.
+    session(at(21, 11, 55), at(21, 14, 55)).model_copy(update={"breaks_recommended": 1}),
 )
 COUNTED: Reports = (
     session(at(18, 8, 40), at(18, 16, 45), "finish the talk").model_copy(
@@ -153,6 +154,7 @@ def _with_rings(days: DaysView, date: str, reports: Reports) -> DaysView:
     def ringed(day: PastDay) -> PastDay:
         here = next(index for index, lane in enumerate(day.table.lanes) if lane.here)
         spoke = [one.at for report in reports for one in report.suggestions]
+        spoke += [report.end_time - timedelta(minutes=25) for report in reports if report.breaks_recommended]
         marks = [mark for mark in day.table.marks if mark.lane != here]
         marks += [Mark(lane=here, at=round(at.timestamp() * 1000)) for at in spoke]
         return day.model_copy(update={"table": day.table.model_copy(update={"marks": tuple(marks)})})

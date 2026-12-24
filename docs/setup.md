@@ -19,8 +19,9 @@ The version on this page has not been released yet (December 2026). The newest d
 terminal can [build it](../CONTRIBUTING.md): `make dmg`.
 
 The first time, Cortex shows five steps: what it does, whether it may estimate how long you
-stay with one thing, a key for Claude, your browser or editor, and another Mac. Each can be
-passed, and all of it is in Settings later.
+stay with one thing, your browser or editor, a key for Claude, and another Mac. Each can be
+passed, and all of it is in Settings later. Without a browser or an editor Cortex draws your
+day, and all it offers is a break.
 
 Closing the window does not stop Cortex. It stays in the menu bar, and *Quit Cortex* is there.
 
@@ -54,6 +55,10 @@ because no store has the extension yet, so it comes out of a folder in the app.
 
 In a browser that is connected, a new tab shows your day. If you would rather have your old
 one, switch off *Your day on new tabs* in Settings, *General*.
+
+Once you have set a goal, *Stay on this* is under the mark in the toolbar. For as long as you say,
+eleven sites, YouTube and Reddit among them, and any that you add show first until when you wanted
+to stay. You can go on to them, and let all of them through at any time.
 
 ## Connecting an editor
 
@@ -103,10 +108,10 @@ What the estimate cannot tell is in [What Cortex cannot do](limitations.md#focus
 ## Another Mac
 
 Link two Macs, and a pause on one holds on both, your day is one line, and what you left on
-the one is offered on the other. Between them you need a relay: a small program that is always
-there, passes sealed letters on, and can read none of them. It runs on a machine of yours that
-stays awake, or at Cloudflare, which costs nothing for one person. To set it up takes a
-terminal, and [its guide](../relay/README.md) goes through it.
+the one is offered on the other, once you switch that on. Between them you need a relay: a small
+program that is always there, passes sealed letters on, and can read none of them. It runs on a
+machine of yours that stays awake, or at Cloudflare, which costs nothing for one person. To set it
+up takes a terminal, and [its guide](../relay/README.md) goes through it.
 
 1. On one Mac, in Settings, *Your Macs*, press *Link another Mac*. Enter the address of the
    relay and its door key, and press *Show a code*.
@@ -115,9 +120,9 @@ terminal, and [its guide](../relay/README.md) goes through it.
 3. The first Mac says who is at the door. Press *Let it in*.
 
 Pauses and quiet hours always hold on all of them. Your day, your goals, and your open tabs and
-file have a switch each. The limits count for all Macs together, and Cortex speaks only on
-the one you are at. While the relay cannot be reached it says nothing, unless you allow that
-on the same page.
+file have a switch each, and the last one is off until you want it. The limits count for all Macs
+together, and Cortex speaks only on the one you are at. While the relay cannot be reached it says
+nothing, unless you allow that on the same page.
 
 *Unlink* takes a Mac out, even while it is away. It gets nothing new from then on, and keeps
 what it has. If a Mac was lost or sold, unlink it on another one, and then give the relay a
@@ -184,7 +189,7 @@ What usually helps, in the order in which to try it:
 | "Your days are from a newer Cortex." | This one is older than the one you had before. Get the newest. Nothing you had was changed. |
 | "Cortex can’t read what it has kept." | The file is damaged, and Cortex has changed nothing in it. *Start with an empty one* puts it aside before, and deletes nothing. |
 | "macOS doesn’t let Cortex use the camera." | *Open System Settings* beside it leads to the switch. |
-| Cortex never says anything. | Often there is nothing to say: there are [four reasons](limitations.md#what-it-notices-and-what-it-misses), at most two suggestions an hour, and each waits for a good moment. A reason that you have let pass three times in a row falls silent for two days, and then for longer. If Diagnostics says "Everything works.", look into *Interruptions*: it says what is silent, and *Speak again* ends that. |
+| Cortex never says anything. | If Today says "No suggestions yet.", connect a browser or an editor: without one of them all it offers is a break. Otherwise there is often nothing to say: there are [four reasons](limitations.md#what-it-notices-and-what-it-misses), at most two suggestions an hour, and each waits for a good moment. A reason that you have let pass three times in a row falls silent for two days, and then for longer. If Diagnostics says "Everything works.", look into *Interruptions*: it says what is silent, and *Speak again* ends that. |
 | It says too much. | In *Interruptions* you choose how often, when, and about what. |
 | "The relay wants another door key." | Somebody has changed it. Enter the new one on each of your Macs. |
 | "This Mac and the relay disagree about the time." | *Open Date & Time* beside it leads to the clock. |

@@ -23,7 +23,7 @@ from cortex.libs.schemas.views import Part, SaidAct
 _HEARD: Final = {
     "not one thing": "Then it wasn’t.", "hard": "It was hard going.", "easy": "It was easy.",
 }
-_NOT_TAKEN: Final = "Cortex has not taken this."
+_NOT_TAKEN: Final = "Cortex didn’t answer. Nothing has changed."
 
 
 class HowItWas(Group):

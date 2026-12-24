@@ -192,7 +192,7 @@ class Windows(QObject):
             from cortex.apps.desktop_shell.views.suggestion.card import SuggestionCard
 
             cortex = self._shared.cortex
-            self._card = card = SuggestionCard(self._shared.clock)
+            self._card = card = SuggestionCard(self._shared.clock, self._shared.kept)
             card.pressed.connect(cortex.press)
             cortex.day.follow(lambda day: card.hide_words(day.hide_words))
             cortex.standing.follow(lambda now: None if now.running == "running" else card.forget())

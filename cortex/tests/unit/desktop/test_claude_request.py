@@ -36,7 +36,7 @@ def test_down_the_page_come_what_it_is_for_the_switch_the_words_and_who_keeps_th
     said = desk.words
     in_order = [
         "This is what Claude would get.",
-        "Claude may have something better for the error on the card. If so, it takes its place.",
+        "Claude may have something better for the error on the card. If so, that comes on the card instead.",
         "The code in sight", ABOUT_CODE,
         "Anthropic deletes it within 30 days. It can cost five cents at most.",
         "Read their rules", "Send it once", "Back",

@@ -22,11 +22,12 @@ logger = logging.getLogger(__name__)
 STOPS: Final = (
     ("what_it_does", "What it does"),
     ("focus_and_strain", "Focus and strain"),
-    ("llm_backend", "Claude"),
     ("extensions", "Browser and editor"),
+    ("llm_backend", "Claude"),
     ("another_mac", "Another Mac"),
 )
-"""What each is called in the file, and on the line."""
+"""What each is called in the file, and on the line. What nothing works without comes first, and what
+some do without comes after it."""
 
 _GENERATION: Final = 2
 """Of these stops. It goes up when there is something new that everybody has to hear of."""

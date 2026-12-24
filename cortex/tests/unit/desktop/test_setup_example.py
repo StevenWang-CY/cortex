@@ -12,7 +12,7 @@ from PySide6.QtGui import QImage
 from cortex.apps.desktop_shell.theme.motion import FirstLook
 from cortex.apps.desktop_shell.theme.palette import DAY
 from cortex.apps.desktop_shell.ui.timetable import LOOKS
-from cortex.apps.desktop_shell.views.setup.example import LEAN, LINE, PLACES, RING, WEIGHT, example
+from cortex.apps.desktop_shell.views.setup.example import LEAN, LINE, RING, STEP, WEIGHT, example
 from cortex.apps.desktop_shell.views.setup.line import ExampleLine
 from cortex.scripts.desktop_scenes import STOPPED
 from cortex.scripts.desktop_scenes.programs import NOT_THERE, OneMac
@@ -70,8 +70,8 @@ def test_what_is_new_is_named_on_the_drawing_and_to_those_who_listen(stop: int) 
     said = {
         LINE: "The line is where you were at your Mac, and it stops where you were away.",
         WEIGHT: "one thing, for more than two hours. Before noon it is underlined: that was hard going.",
-        RING: "There is a ring at noon: Cortex spoke.",
-        PLACES: "parser.py, docs.python.org, and parser.py again.",
+        RING: "What was hard going was the same error. There is a ring at noon: Cortex spoke.",
+        STEP: "It offered a page that explains the error.",
         LEAN: "There are two Macs now.",
     }
     assert spoken(drawn).startswith("An example of a day. ") and said[stop] in spoken(drawn)
@@ -96,9 +96,12 @@ def test_the_words_stand_with_what_they_are_about() -> None:
     drawn.show_at(RING)
     [(at, _)], box = drawn.drawing().marks, words_on(drawn)["Cortex spoke"]
     assert 4 < box.left() - at - LOOKS["page"].ring < 12 and box.bottom() < 62, "right beside the ring"
+    assert abs(words_on(drawn)["the same error"].left() - begin) <= 2, "under what is underlined"
+    drawn.show_at(STEP)
+    assert abs(words_on(drawn)["a page that explains it"].left() - box.left()) <= 2, "in the place of the ring's own"
     drawn.show_at(LEAN)
     (_, there, over, _), *_ = drawn.drawing().lines
-    box = words_on(drawn)["you went over"]
+    box = words_on(drawn)["you changed Macs"]
     assert there[1] < box.center().y() < over[1] and there[0] < box.left() < over[0] + 20
 
 
@@ -145,7 +148,7 @@ def test_what_is_new_draws_itself_along_the_line(monkeypatch: pytest.MonkeyPatch
     before = picture(drawn)
     drawn.show_at(LEAN)
     until(lambda: 0.5 < drawn._comes.at < 0.95)
-    front = round(drawn.width() * drawn._comes.at)
+    front = round(drawn._begin + (drawn.width() - drawn._begin) * drawn._comes.at)
     now = drawn.grab().toImage().convertToFormat(QImage.Format.Format_ARGB32)
     until(lambda: not drawn._comes.moving)
     after = picture(drawn)
@@ -158,12 +161,12 @@ def test_what_is_new_draws_itself_along_the_line(monkeypatch: pytest.MonkeyPatch
 
 def test_it_goes_forward_with_a_movement_and_back_without_one() -> None:
     drawn = line()
-    for stop in (WEIGHT, RING, PLACES, LEAN):
+    for stop in (WEIGHT, RING, STEP, LEAN):
         drawn.show_at(stop)
         assert drawn._comes.moving
         until(lambda: not drawn._comes.moving)
         assert_at_rest_for_a_while(drawn)
-    for stop in (PLACES, LINE):
+    for stop in (STEP, LINE):
         drawn.show_at(stop)
         assert not drawn._comes.moving and [*words_on(drawn)] == [said.words for said in example(stop).says]
 
@@ -172,7 +175,7 @@ def test_with_less_motion_it_changes_at_once(stillness: None) -> None:
     drawn = line(first=True)
     assert "you were here" in words_on(drawn)
     drawn.show_at(LEAN)
-    assert not drawn._comes.moving and "you went over" in words_on(drawn)
+    assert not drawn._comes.moving and "you changed Macs" in words_on(drawn)
 
 
 def test_the_first_line_draws_itself_when_the_window_opens_and_then_never_again() -> None:

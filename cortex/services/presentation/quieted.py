@@ -13,11 +13,13 @@ NOTHING: Final = "Nothing is measured or suggested."
 
 
 def tell_quiet(
-    pause: Pause, now: int, calendar: Calendar, *, written: bool = True, by_hand: bool = True
+    pause: Pause, now: int, calendar: Calendar,
+    *, written: bool = True, by_hand: bool = True, is_a_break: bool = False,
 ) -> Quieted:
     """``pause.by`` is what the person calls the Mac it was made on, if it is another. One that is
     not ``written`` down ends with Cortex, and every surface shows the title. ``by_hand``: somebody
-    has asked for it, and it is none of the quiet hours of their week."""
+    has asked for it, and it is none of the quiet hours of their week. ``is_a_break``: they have
+    taken one, and it is quiet for that reason."""
 
     ends = [] if pause.until is None else [f"until {_end(pause.until, now, calendar)}"]
     if not written:
@@ -28,7 +30,7 @@ def tell_quiet(
         title = "Done for today" if written else "Done for today, or until Cortex is started again"
         return Quieted(kind="day", until=pause.until, title=title, detail=where)
     if pause.kind == "quiet":
-        title = f"No suggestions{how_long}"
+        title = f"{'A break' if is_a_break else 'No suggestions'}{how_long}"
         return Quieted(
             kind="quiet", until=pause.until, title=title, detail=where, by_hand=by_hand
         )  # fmt: skip

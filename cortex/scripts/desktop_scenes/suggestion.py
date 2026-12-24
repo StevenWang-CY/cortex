@@ -33,6 +33,7 @@ def scenes() -> Iterator[Scene]:
         yield Scene(f"suggestion, {name}", partial(_card, view), view=True)
     proposed = SuggestionView.model_validate(documents("suggestion")["proposed"])
     done = SuggestionView.model_validate(documents("suggestion")["done"])
+    yield Scene("suggestion, the first of all", partial(_card, proposed, first=True), view=True)
     yield Scene("suggestion, why", partial(_card, proposed, press="why"), view=True)
     yield Scene("suggestion, agreed to", partial(_card, proposed, press="do"), view=True)
     yield Scene("suggestion, nobody answers", partial(_card, proposed, press="do", answered=False), view=True)
@@ -45,10 +46,11 @@ def scenes() -> Iterator[Scene]:
 
 
 def _card(
-    view: SuggestionView, *, press: str = "", answered: bool = True, over: bool = False
+    view: SuggestionView, *, press: str = "", answered: bool = True, over: bool = False,
+    first: bool = False,
 ) -> QWidget:
     clock = _Clock()
-    card = SuggestionCard(clock=clock)
+    card = SuggestionCard(clock=clock, kept={} if first else None)
     card.apply(view)
     clock.now += A_MOMENT
     buttons = {"why": card.choices.why, "do": card.choices.main, "undo": card.choices.marked}

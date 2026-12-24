@@ -46,6 +46,9 @@ PAUSES: Final = (
 RESUME: Final = PauseAct(kind="resume")
 END_OF_DAY: Final = PauseAct(kind="day")
 
+NOT_YET: Final = "No suggestions yet."
+"""Beside the button that changes it."""
+
 IN_VAIN: Final[Mapping[Press, str]] = MappingProxyType({
     "pause": "Cortex didn’t answer. It is not paused.",
     "resume": "Cortex didn’t answer. It has not resumed.",
@@ -70,6 +73,8 @@ class Sight:
     """That Cortex says nothing by itself just now, and until when."""
     can_speak: bool = False
     """Somebody has asked for that, and can end it."""
+    lacks_company: bool = False
+    """It has nothing to say, because no browser and no editor was ever connected."""
     recent_goals: tuple[str, ...] = ()
     """Others somebody has had lately, the latest first."""
     hears_goals: bool = False
@@ -102,6 +107,8 @@ class Heard:
     def __init__(self) -> None:
         self.away: Away | None = STARTING
         self.day: DayView | None = None
+        self.alone = False
+        """Nobody could ever tell Cortex which page or file is in front of somebody."""
         self._rev = -1
 
     def hear_day(self, day: DayView) -> None:
@@ -127,7 +134,7 @@ class Heard:
         """``now`` in Unix milliseconds."""
 
         if self.away is None and self.day is not None:
-            return _today(_as_of(self.day, now, calendar))
+            return _today(_as_of(self.day, now, calendar), alone=self.alone)
         # Until the first document has come, it is as good as starting.
         away = self.away or STARTING
         day = self.day if self.day is not None and not is_over(self.day, now) else None
@@ -140,9 +147,10 @@ class Heard:
         )
 
 
-def _today(day: DayView) -> Sight:
+def _today(day: DayView, *, alone: bool) -> Sight:
     quieted = day.quieted
     held = is_held(day)
+    lacks_company = alone and quieted is None
     over = quieted is not None and quieted.kind == "day"
     # A title that says that Cortex is paused does not say why everything else is missing.
     why = LOOKED_ON[0] if held and day.hide_words else ""
@@ -150,8 +158,9 @@ def _today(day: DayView) -> Sight:
         day.title, f"{day.detail} {why}".strip(),
         goal=None if held or day.hide_words else day.title if day.title_is_goal else "",
         asks=day.asks,
-        quiet=sentence(quieted.title) if quieted is not None and not held else "",
+        quiet=NOT_YET if lacks_company else sentence(quieted.title) if quieted is not None and not held else "",
         can_speak=quieted is not None and not held and quieted.by_hand,
+        lacks_company=lacks_company,
         recent_goals=tuple(goal for goal in day.recent_goals if goal != day.title),
         hears_goals=not day.hide_words,
         table=day.table, day=day.day, still=held, told=day.told, begin=day.begin,
@@ -200,6 +209,6 @@ def _told_now(held: Quieted, now: int, calendar: Calendar) -> Quieted:
 
 
 __all__ = [
-    "END_OF_DAY", "IN_VAIN", "PAUSES", "QUESTION", "RESUME", "UNTIL_I_SAY", "Last", "Heard", "Press",
+    "END_OF_DAY", "IN_VAIN", "NOT_YET", "PAUSES", "QUESTION", "RESUME", "UNTIL_I_SAY", "Last", "Heard", "Press",
     "Sight",
 ]

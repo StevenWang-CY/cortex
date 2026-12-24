@@ -11,7 +11,7 @@ import pytest
 from cortex.libs.schemas.views import DayView, PickUp
 from cortex.services.keeping.day import Day
 from cortex.services.keeping.goals import Goals
-from cortex.services.keeping.quiet import Quiet
+from cortex.services.keeping.quiet import NOT_NOW, TEN_MINUTES, Quiet
 from cortex.services.keeping.rows import Rows
 from cortex.services.keeping.today import Elsewhere, Measured, Today
 from cortex.services.presentation.facts import Begin, MacLane, Reading, Stay, Stretch
@@ -126,6 +126,21 @@ async def test_the_day_says_whether_somebody_can_end_the_quiet(world: World) -> 
     asked = world.today.view().quieted
     assert hours is not None and (hours.title, hours.by_hand) == ("No suggestions until 18:00", False)
     assert asked is not None and (asked.title, asked.by_hand) == ("No suggestions until 19:00", True)
+
+
+async def test_whoever_takes_a_break_reads_of_a_break(world: World) -> None:
+    """And whoever has turned something down reads that nothing is suggested."""
+
+    said = []
+    for minutes in (NOT_NOW, TEN_MINUTES):
+        await world.quiet.hold("quiet", minutes)
+        held = world.today.view().quieted
+        said.append((held.title, held.by_hand) if held is not None else None)
+    assert said == [("No suggestions until 14:15", True), ("A break until 14:10", True)]
+    world.quiet.set_week({"tuesday": ((14, 18),)})
+    await world.quiet.resume()
+    hours = world.today.view().quieted
+    assert hours is not None and hours.title == "No suggestions until 18:00"
 
 
 async def test_one_who_comes_at_that_moment_takes_no_news_from_the_others(world: World) -> None:

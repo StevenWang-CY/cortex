@@ -206,7 +206,7 @@ class KeptHere(Section):
         self.save = Button("Save a copy")
         self.save.clicked.connect(self._save)
         self.copy = _Asked(
-            store, "A copy for yourself", "Everything on this Mac, in one file.",
+            store, "A copy for yourself", "Everything Cortex has kept on this Mac, in one file.",
             self.save, buttons=[self.save], waiting="Saving it…",
             silence="Cortex didn’t answer, so there may be no copy. Try again in a moment.",
         )

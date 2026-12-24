@@ -151,6 +151,7 @@ class Today:
         return None if held is None else tell_quiet(
             held, self._clock.unix_ms(), self._calendar(),
             written=self._quiet.written, by_hand=self._quiet.by_hand,
+            is_a_break=self._quiet.is_a_break,
         )  # fmt: skip
 
     def _which_day(self) -> TheirDay:

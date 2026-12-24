@@ -31,7 +31,7 @@ from cortex.tests.support.desktop import (
 
 MINUTE = 60_000
 ERROR, MORNING, AFTERNOON = (
-    "8:41 to 9:08, the same error.", "9:14 to 10:08, in one piece.", "14:20 to 15:27, in one piece.",
+    "8:41 to 9:08 was hard going: the same error.", "9:14 to 10:08, with one thing.", "14:20 to 15:27, with one thing.",
 )
 
 
@@ -154,6 +154,17 @@ def test_a_pointer_that_rests_reads_what_the_line_says_there_and_nothing_is_draw
     assert rest_on(line, QPoint(2, 2)) == ""
     pump()
     assert [one.boxes for one in painted] == [[], []]
+    QToolTip.hideText()
+
+
+def test_a_ring_says_when_cortex_spoke_and_goes_before_the_line_under_it() -> None:
+    line = line_of()
+    [first, second] = line._rings(line.drawing())
+    assert rest_on(line, first.toPoint()) == "Cortex spoke at 8:49."
+    assert rest_on(line, second.toPoint() + QPoint(6, 0)) == "Cortex spoke at 11:58.", "it is on the other Mac"
+    assert rest_on(line, first.toPoint() + QPoint(0, 13)) == ERROR
+    line.set_table(table("paused"), held=True)
+    assert rest_on(line, line._rings(line.drawing())[0].toPoint()) == "Cortex spoke at 8:49."
     QToolTip.hideText()
 
 

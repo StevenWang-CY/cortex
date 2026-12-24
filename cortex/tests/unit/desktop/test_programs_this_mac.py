@@ -373,6 +373,22 @@ def test_a_copy_with_a_part_missing_says_so(
     assert ran == []
 
 
+@pytest.mark.parametrize(("name", "target"), [("chrome", "ext"), ("vscode", "vsix")])
+def test_a_checkout_that_was_not_built_says_what_builds_it(
+    folders: Folders, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, ran: list[Any], name: str, target: str
+) -> None:
+    """There is nothing to download again. Whoever has a checkout has a terminal."""
+
+    monkeypatch.setattr(native_host, "install", lambda **_: None)
+    monkeypatch.setattr(this_mac, "_SOURCE", tmp_path / "checkout")
+    with pytest.raises(CannotConnect) as refused:
+        folders.mac(packaged=False).connect(folders.install(name))
+    assert str(refused.value) == (
+        f"It is not built yet. Run “make {target}” in this checkout, then try once more."
+    )
+    assert f"\n{target}: ##" in (Path(__file__).parents[4] / "Makefile").read_text() and ran == []
+
+
 def test_an_editor_installs_the_extension_with_its_own_tool(folders: Folders, ran: list[Any]) -> None:
     cursor = folders.install("cursor")
     assert folders.mac().connect(cursor) is None, "nothing is left to do"

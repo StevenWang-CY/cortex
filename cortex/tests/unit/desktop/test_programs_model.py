@@ -9,6 +9,7 @@ import pytest
 from cortex.apps.desktop_shell.views.programs.known import KNOWN, Program
 from cortex.apps.desktop_shell.views.programs.model import (
     ABOUT,
+    NOT_YET,
     WORKS_WITH,
     Found,
     Heard,
@@ -65,7 +66,7 @@ def test_connected_is_said_only_of_one_that_talks_to_cortex_now() -> None:
     for found in (None, NOT_THERE, SET_UP, LOST):
         for handed_over in (False, True):
             one = standing(found=found, handed_over=handed_over, page_open=True)
-            assert one.line != "Connected." and first_line([one]).startswith("Nothing is connected")
+            assert one.line != "Connected." and "connected." not in first_line([one]).removeprefix("Nothing is connected")
     assert standing(heard=True).line == "Connected."
 
 
@@ -78,7 +79,7 @@ def test_why_it_did_not_work_stands_there_until_somebody_tries_again() -> None:
 
 def test_it_says_how_much_is_left() -> None:
     long, half_way = (standing(found=found, handed_over=True, page_open=True) for found in (NOT_THERE, SET_UP))
-    assert long.line == "The rest is yours. This page goes on by itself."
+    assert long.line.startswith("The rest is yours, in Chrome. No store has the extension yet")
     for there in (half_way, standing(found=SET_UP, handed_over=True)):
         assert there.line == "One step is left. This page goes on by itself."
 
@@ -121,7 +122,7 @@ def test_who_still_has_an_old_one_is_said_by_name() -> None:
     assert to_update([chrome, code]) == "VS Code needs the new extension." == first_line([chrome, code])
     both = [chrome, code, standing(CURSOR, OLD, heard=True)]
     assert to_update(both) == "VS Code and Cursor need the new extension."
-    assert first_line(both) == "Cursor is connected.", "what works comes first, and the rows say the rest"
+    assert first_line(both) == to_update(both), "what does not work goes before what does"
     assert to_update([standing(CURSOR, OLD, doing=True)]) == "Cursor needs the new extension.", "until it is done"
 
 
@@ -194,6 +195,16 @@ def test_the_first_line_answers_whether_anything_is_connected() -> None:
     assert first_line([]) == "Nothing here to connect."
 
 
+def test_what_does_not_work_any_more_goes_before_what_is_well() -> None:
+    """Somebody comes to this page because something is wrong, and reads that all is well."""
+
+    code, lost = standing(PROGRAMS["vscode"], heard=True), standing(found=LOST)
+    assert first_line([lost, code]) == first_line([lost, code], ["Windsurf"]) == "Chrome can’t find Cortex."
+    assert first_line([standing(found=LOST, doing=True), code]) == "VS Code is connected.", "it is being seen to"
+    # They have done that themselves, and may want it like that.
+    assert first_line([standing(found=OFF), code]) == "VS Code is connected."
+
+
 def test_an_extension_belongs_to_the_program_that_it_says_it_is_in() -> None:
     """A browser comes as the one that it is. An editor says its name, and all of them may be here."""
 
@@ -225,7 +236,16 @@ def test_the_first_line_names_them_as_far_as_they_have_a_name() -> None:
     assert first_line([code], ["a browser"]) == "A browser is connected."
     assert first_line([], ["an editor"]) == "An editor is connected."
     assert first_line([standing(heard=True), code], ["Windsurf"]) == "Chrome and Windsurf are connected."
-    assert about([], ["a browser"]) == about([code]) == ABOUT and about([]) == WORKS_WITH
+    assert about([], ["a browser"]) == about([standing(heard=True), code]) == ABOUT
+    assert about([]) == WORKS_WITH
+
+
+def test_as_long_as_nothing_was_ever_connected_it_says_what_there_is_without_it() -> None:
+    code = PROGRAMS["vscode"]
+    never, closed = standing(code), standing(code, found=Found(extension=True))
+    assert (first_line([never]), about([never])) == ("Nothing is connected yet.", NOT_YET)
+    assert (first_line([closed]), about([closed])) == ("Nothing is connected right now.", ABOUT)
+    assert all(text.endswith("draws your day, and all it offers is a break.") for text in (NOT_YET, WORKS_WITH))
 
 
 def test_everything_that_connecting_needs_is_known_of_each() -> None:

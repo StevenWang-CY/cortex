@@ -21,6 +21,7 @@ from cortex.services.presentation.facts import Facts, Stay, Stretch
 from cortex.services.presentation.hours import day_of
 from cortex.services.presentation.line import (
     TheirDay,
+    hard_going,
     longest,
     on_the_line,
     scale,
@@ -99,7 +100,9 @@ def _about_the_goal(facts: Facts, today: Sequence[Stay], calendar: Calendar) -> 
     if not facts.goal_written:
         return "It holds only until Cortex is started again."
     if not today:
-        return _last_on_it(facts, calendar) or "Nothing yet today."
+        # Whoever has just named it wants no report about it.
+        begins = facts.now - facts.goal_since < BREAK_MS
+        return _last_on_it(facts, calendar) or ("Just begun." if begins else "Nothing yet today.")
     since = max(facts.goal_since, today[0].start)
     on_it = without(today, [Stretch(0, since), *facts.asides])
     if (worked := total(on_it)) >= BREAK_MS:
@@ -140,9 +143,8 @@ def _told(facts: Facts, today: Sequence[Stay], calendar: Calendar) -> tuple[str,
         # Once somebody has set the clock, a piece may seem longer than all of the day.
         long = min(piece.end - piece.start, total(stays))
         if long >= _LONG_MS:
-            said.append(f"the longest piece was {duration(long)}, from {calendar.clock(piece.start)}")
-    for part in longest(on_the_line(facts.hard, stays), 1):
-        said.append(f"{part.what}, from {calendar.clock(part.start)}")
+            said.append(f"with one thing for {duration(long)}, from {calendar.clock(piece.start)}")
+    said += [hard_going(part, calendar) for part in longest(on_the_line(facts.hard, stays), 1)]
     return tuple(sentence(one) for one in said)
 
 

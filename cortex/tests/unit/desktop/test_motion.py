@@ -40,10 +40,9 @@ def test_it_takes_as_long_as_the_design_says(how: str, milliseconds: int) -> Non
     assert part.isVisible() and tokens.LEAVE_MS < tokens.SETTLE_MS < tokens.DRAW_MS
 
 
-@pytest.mark.parametrize("how", ["settle", "draw"])
-def test_what_arrives_is_quick_and_then_gentle(how: str) -> None:
+def test_what_arrives_is_quick_and_then_gentle() -> None:
     slide, _, part = sliding()
-    getattr(slide, how)(1.0)
+    slide.settle(1.0)
     way = [after(slide, step / 20) for step in range(21)]
     assert way == sorted(way) and way[0] == 0 and way[-1] == 1, "it never goes back or too far"
     assert way[5] > 0.75, "most of the way in the first quarter"
@@ -52,10 +51,12 @@ def test_what_arrives_is_quick_and_then_gentle(how: str) -> None:
     assert part.isVisible()
 
 
-def test_what_leaves_goes_at_one_pace() -> None:
-    slide, _, part = sliding(at=1.0)
-    slide.leave(0.0)
-    assert [after(slide, share) for share in (0, 0.25, 0.5, 0.75)] == pytest.approx([1, 0.75, 0.5, 0.25], abs=0.01)
+@pytest.mark.parametrize(("how", "here", "there"), [("leave", 1.0, 0.0), ("draw", 0.0, 1.0)])
+def test_what_leaves_and_what_is_drawn_goes_at_one_pace(how: str, here: float, there: float) -> None:
+    slide, _, part = sliding(at=here)
+    getattr(slide, how)(there)
+    way = [here + (there - here) * share for share in (0, 0.25, 0.5, 0.75)]
+    assert [after(slide, share) for share in (0, 0.25, 0.5, 0.75)] == pytest.approx(way, abs=0.01)
     assert part.isVisible()
 
 

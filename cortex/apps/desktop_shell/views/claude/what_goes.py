@@ -16,7 +16,7 @@ from cortex.apps.desktop_shell.views.settings.leaf import Section, Told, on_off
 from cortex.apps.desktop_shell.views.settings.store import Store, as_said
 from cortex.libs.schemas.views import WentView
 
-_ABOUT_AHEAD: Final = "Cortex asks before a suggestion comes. To say so, read an example."
+_ABOUT_AHEAD: Final = "Cortex asks Claude without showing you first. To agree, read an example."
 _WENT: Final = "What went in the last seven days"
 _SILENT: Final = "Cortex doesn’t say. Try again in a moment."
 

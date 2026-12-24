@@ -26,7 +26,7 @@ from cortex.services.llm_engine.last_word import LastWord
 from cortex.services.presentation.words import Calendar
 
 OFF: Final = (
-    "Cortex writes by itself.",
+    "Cortex writes its suggestions itself.",
     "With a key of yours it can ask Claude about an error or a hard problem.",
 )
 """While it is switched off."""

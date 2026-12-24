@@ -10,9 +10,11 @@ from PySide6.QtTest import QTest
 
 from cortex.apps.desktop_shell.theme.metrics import GUTTER
 from cortex.apps.desktop_shell.theme.palette import DAY
+from cortex.apps.desktop_shell.theme.typeface import face
 from cortex.apps.desktop_shell.ui.arrange import Column
 from cortex.apps.desktop_shell.ui.ask import Ask
 from cortex.apps.desktop_shell.ui.day_line import DayLine
+from cortex.apps.desktop_shell.ui.typeset import natural_width
 from cortex.apps.desktop_shell.ui.window import AppWindow
 from cortex.apps.desktop_shell.views.keyboard import is_by_key
 from cortex.apps.desktop_shell.views.said import HowItWas
@@ -89,8 +91,8 @@ class Desk:
 
 
 @pytest.mark.parametrize(("index", "words"), [
-    (ERROR, ["8:41 to 9:08, the same error.", "It was easy", "Never mind"]),
-    (MORNING, ["9:14 to 10:08, in one piece.", "It wasn’t", "It was hard going", "Never mind"]),
+    (ERROR, ["8:41 to 9:08 was hard going: the same error.", "It was easy", "Never mind"]),
+    (MORNING, ["9:14 to 10:08, with one thing.", "It wasn’t", "It was hard going", "Never mind"]),
     (HOURS + 1, ["10:28 to 10:55.", "It was hard going", "Never mind"]),
 ])
 def test_a_press_opens_what_cortex_took_it_for_and_what_can_be_said(index: int, words: list[str]) -> None:
@@ -108,7 +110,9 @@ def test_the_words_begin_with_the_stretch_or_as_far_to_the_left_as_they_need(wid
         desk.line.press(part)
         pump()
         [(_, begin, _, _)] = desk.line.places([part])
-        left, right = place(desk.slip.sentence, desk.window).left(), place(desk.slip.leave, desk.window).right()
+        left = place(desk.slip.sentence, desk.window).left()
+        sentence = left + round(natural_width(desk.words[0], face("body")))
+        right = max(sentence, place(desk.slip.leave, desk.window).right())
         assert GUTTER <= left <= max(GUTTER, round(begin)) and right <= width - GUTTER
         assert left == round(begin) or width - GUTTER - right <= 20, "no farther than that"
 
@@ -176,7 +180,7 @@ def test_a_minute_that_passes_is_no_answer() -> None:
     desk.slip.answers[0].click()
     later = replace(ORDINARY, now=ORDINARY.now + MINUTE)
     desk.is_told(later)
-    assert desk.words[0] == "14:20 to 15:27, in one piece."
+    assert desk.words[0] == "14:20 to 15:27, with one thing."
     desk.is_told(replace(later, pieces=ORDINARY.pieces[:1]))
     assert desk.words[0] == "Then it wasn’t."
 
@@ -208,7 +212,7 @@ def test_what_nobody_takes_says_so_and_can_be_pressed_again(monkeypatch: pytest.
     desk.presses(AFTERNOON)
     desk.slip.answers[0].click()
     until(desk.slip.trouble.isVisible)
-    assert desk.slip.trouble.text() == "Cortex has not taken this."
+    assert desk.slip.trouble.text() == "Cortex didn’t answer. Nothing has changed."
     assert desk.words[1:3] == ["It wasn’t", "It was hard going"]
     desk.slip.answers[0].click()
     assert len(desk.heard) == 2 and not desk.slip.trouble.isVisible()
@@ -293,7 +297,7 @@ def test_return_pressed_twice_opens_it_and_says_nothing(monkeypatch: pytest.Monk
     stretch.setFocus(Qt.FocusReason.TabFocusReason)
     for _ in range(2):
         QTest.keyClick(desk.window.focusWidget(), Qt.Key.Key_Return)
-    assert desk.words[0] == "9:14 to 10:08, in one piece." and desk.heard == []
+    assert desk.words[0] == "9:14 to 10:08, with one thing." and desk.heard == []
 
 
 def test_whoever_came_by_hand_says_nothing_with_the_space_bar() -> None:
@@ -314,7 +318,7 @@ def test_a_hand_on_the_line_ends_the_way_by_keyboard() -> None:
     assert stretch is not None
     stretch.setFocus(Qt.FocusReason.TabFocusReason)
     desk.presses(AFTERNOON)
-    assert desk.words[0] == "14:20 to 15:27, in one piece."
+    assert desk.words[0] == "14:20 to 15:27, with one thing."
     assert not is_by_key(desk.window.focusWidget()), "there is no ring any more"
 
 
@@ -322,7 +326,7 @@ def test_what_was_heard_is_read_out(monkeypatch: pytest.MonkeyPatch) -> None:
     said = everything_read_out(monkeypatch)
     desk = Desk()
     desk.presses(AFTERNOON)
-    assert spoken(desk.slip) == "14:20 to 15:27, in one piece."
+    assert spoken(desk.slip) == "14:20 to 15:27, with one thing."
     desk.slip.answers[0].click()
     desk.is_told(NOT_ONE_THING)
     assert said == ["Then it wasn’t."] and spoken(desk.slip) == "Then it wasn’t."

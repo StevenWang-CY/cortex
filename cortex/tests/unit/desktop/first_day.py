@@ -25,7 +25,7 @@ from cortex.tests.support.reading import read
 from cortex.tests.unit.desktop.days_daemon import CALENDAR
 from cortex.tests.unit.desktop.drawer import Drawer
 
-NAMES = ["What it does", "Focus and strain", "Claude", "Browser and editor", "Another Mac"]
+NAMES = ["What it does", "Focus and strain", "Browser and editor", "Claude", "Another Mac"]
 
 
 def files_in(home: Path) -> tuple[Path, Path]:

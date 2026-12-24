@@ -15,7 +15,9 @@ from cortex.libs.schemas.views import (
 )
 from cortex.services.presentation.words import Calendar, count, listed, number, sentence
 
-SHARES: Final = "Linked Macs share one day, one pause and one allowance of interruptions."
+SHARES: Final = (
+    "Linked Macs share one day and one pause, and together they interrupt you no more often than one."
+)
 SEALED: Final = "It passes sealed letters between your Macs, and can read none of them."
 """The relay. Whoever is to run one is told the same."""
 _SHORT: Final = 48

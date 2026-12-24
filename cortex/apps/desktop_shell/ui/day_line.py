@@ -30,7 +30,8 @@ class DayLine(Timetable):
     The hand presses anywhere on the line at this Mac. For the keyboard the line is one stop: the
     arrows go from one stretch of which there is something to tell to the next, and Return
     presses. A pointer that rests reads what the line says there, also where nobody can say
-    anything to that: such a stretch has no words, and is no button.
+    anything to that: such a stretch has no words, and is no button. A ring is above the line, and
+    goes before it.
     """
 
     pressed = Signal(object, object)
@@ -173,7 +174,8 @@ class DayLine(Timetable):
     @called_by_qt
     def event(self, event: QEvent) -> bool:
         if isinstance(event, QHelpEvent) and event.type() is QEvent.Type.ToolTip:
-            under = self._under(QPointF(event.pos()), self._table.parts)
+            on_a_ring = any(box.contains(event.pos()) for _, box in self._when_it_spoke())
+            under = None if on_a_ring else self._under(QPointF(event.pos()), self._table.parts)
             if under is not None:
                 part, box = under
                 QToolTip.showText(event.globalPos(), formatted(part.said), self, box)

@@ -25,8 +25,8 @@ REASONS: Final[tuple[tuple[Name, str, str], ...]] = (
     ),
     (
         "adrift", "Videos and social sites",
-        f"After {_span(Adrift.WAIT)} of videos or social sites, Cortex offers the way back to your"
-        " goal.",
+        f"After {_span(Adrift.WAIT)}, or {number(round(Adrift.BREAK / 60))} of videos, Cortex offers"
+        " the way back to your goal.",
     ),
     (
         "scattered", "Many pages",

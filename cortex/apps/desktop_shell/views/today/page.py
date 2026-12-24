@@ -59,6 +59,8 @@ class TodayPage(QWidget):
     """How a stretch of the day was: a ``SaidAct``."""
     remedy_wanted = Signal(str)
     """While Cortex is not there, or to quit: a ``Remedy``."""
+    company_wanted = Signal()
+    """Somebody wants to connect a browser or an editor."""
     still = Signal(bool)
     """Nothing is measured, or it is again: the mark at the head of the window shows it."""
 
@@ -112,6 +114,7 @@ class TodayPage(QWidget):
         self.foot.goal_wanted.connect(self._write_a_goal)
         self.foot.paused.connect(self.paused)
         self.foot.remedy_wanted.connect(self.remedy_wanted)
+        self.foot.company_wanted.connect(self.company_wanted)
 
         self._minute = QTimer(self, interval=MINUTE_MS)
         self._minute.timeout.connect(self._draw)
@@ -139,6 +142,14 @@ class TodayPage(QWidget):
 
         self._heard.hear_away(away)
         self._draw()
+
+    def apply_alone(self, alone: bool) -> None:
+        """Whether Cortex still has nobody who could tell it which page or file is in front of
+        somebody. Then it has nothing to suggest, and whoever does not know why waits in vain."""
+
+        if alone is not self._heard.alone:
+            self._heard.alone = alone
+            self._draw()
 
     def pause_or_resume(self) -> None:
         """For a key that does so from anywhere in the window."""

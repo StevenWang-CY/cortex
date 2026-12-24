@@ -48,6 +48,8 @@ class Foot(QWidget):
     remedy_wanted = Signal(str)
     goal_wanted = Signal()
     """There is none, and somebody wants to write one."""
+    company_wanted = Signal()
+    """Somebody wants to connect a browser or an editor."""
     pressed = Signal()
     """One of the buttons, whatever comes of it: somebody has gone on from the page above."""
 
@@ -56,6 +58,7 @@ class Foot(QWidget):
         self.said = LiveText("", "body", "ink_2", aloud=True)
         self.quiet = LiveText("", "body", "ink_2")
         self.speak = Button("Speak again")
+        self.company = Button("Connect a browser or editor")
         self.pause = Ask("Pause", "Pause for how long", PAUSES, stays=True)
         self.goal = Button("Set a goal")
         self.resume = Button("Resume")
@@ -81,13 +84,14 @@ class Foot(QWidget):
         silence, bar = Bar(), Bar()
         silence.put(self.quiet)
         silence.put(self.speak)
+        silence.put(self.company)
         bar.put(self.pause)
         bar.put(self.goal)
         bar.put(self.resume)
         bar.put(self.remedies)
         bar.put(self.end, far=True)
         bar.put(self.quit, far=True)
-        for part in (*self._parts.values(), self.goal):
+        for part in (*self._parts.values(), self.goal, self.company):
             part.hide()
         column = Column(self, side=GUTTER, top=SNUG, bottom=BLOCK)
         column.put(self.said)
@@ -102,6 +106,8 @@ class Foot(QWidget):
             button.clicked.connect(lambda _=False, name=name, act=act: self._do(name, act))
         self.goal.clicked.connect(self.pressed)
         self.goal.clicked.connect(self.goal_wanted)
+        self.company.clicked.connect(self.pressed)
+        self.company.clicked.connect(self.company_wanted)
         self.remedies.wanted.connect(self.remedy_wanted)
         self.remedies.asks.connect(lambda asking: present(self.quit, not asking and "quit" in self._there))
         self.quit.clicked.connect(self.pressed)
@@ -117,6 +123,7 @@ class Foot(QWidget):
         """``writes``: somebody has the line for the goal open, or has just written one."""
 
         self.quiet.tell(sight.quiet)
+        present(self.company, sight.lacks_company)
         self._lacks_a_goal = sight.goal == "" and not (sight.asks or writes)
         self._offer_a_goal()
         there = sight.main, sight.last, sight.remedies, sight.can_speak, sight.to_quit

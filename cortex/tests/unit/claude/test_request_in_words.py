@@ -69,7 +69,7 @@ def test_the_window_says_what_it_is_for_and_the_example_what_comes_after_it() ->
     error = told(shown())
     assert (error.title, error.text, error.send) == (
         "This is what Claude would get.",
-        "Claude may have something better for the error on the card. If so, it takes its place.",
+        "Claude may have something better for the error on the card. If so, that comes on the card instead.",
         "Send it once",
     )
     problem = told(replace(shown(facts=PROBLEM), rule="hard problem"))
@@ -425,8 +425,8 @@ def test_of_an_error_a_row_says_where_it_was(second: str, line: str) -> None:
         (ANSWERED, Fate(True, "kept", open=True), "You opened it."),
         (ANSWERED, Fate(True, None), "It was gone before you had decided."),
         (ANSWERED, None, "It was over before anything could be shown."),
-        ("no_step", Fate(False, "kept"), "The step of Cortex came instead."),
-        (LATE, Fate(False, None, open=True), "The step of Cortex came instead."),
+        ("no_step", Fate(False, "kept"), "Cortex’s own step came instead."),
+        (LATE, Fate(False, None, open=True), "Cortex’s own step came instead."),
         ("busy", None, ""),
         (UNKNOWN, None, "It may have gone."),
         ("", None, "It is on its way."),
@@ -445,7 +445,7 @@ def test_who_got_them_is_said_once_unless_it_differs() -> None:
     )
     assert not any("Anthropic" in one.line for one in alike.rows)
     mixed = tell_went([here, there], lambda name: None, NOW, CALENDAR)
-    assert mixed.text == "To Claude, for one cent in all."
+    assert mixed.text == "To Claude, for less than a cent in all."
     assert [one.line.endswith(f"{whose}.") for one, whose in zip(
         mixed.rows, ("To Claude Sonnet 5.6 at Anthropic", "at Amazon Bedrock, in Europe"), strict=True
     )] == [True, True]  # fmt: skip

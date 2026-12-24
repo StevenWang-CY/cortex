@@ -153,7 +153,7 @@ async def test_with_go_ahead_the_card_comes_with_what_claude_wrote(begin: Begin)
     assert "/work/shop" not in words and words != example.words
 
     went = await day.what_went()
-    assert went.text == "To Claude Sonnet 5.6 at Anthropic, for one cent in all."
+    assert went.text == "To Claude Sonnet 5.6 at Anthropic, for less than a cent in all."
     [row] = went.rows
     assert (row.title, row.words) == (RULE, words)
     assert row.line.endswith("It is on the card.")
@@ -183,7 +183,7 @@ async def test_the_list_says_what_became_of_each(begin: Begin) -> None:
     await day.pauses("resume")
     await day.passes(30 * MINUTE)
     await day.an_error_appears("/work/shop/tree.py", 40)
-    assert await last() == "The step of Cortex came instead."
+    assert await last() == "Cortex’s own step came instead."
 
 
 async def test_it_still_holds_after_a_restart(begin: Begin) -> None:
@@ -242,7 +242,7 @@ async def test_an_answer_that_comes_too_late_is_thrown_away(
     planner: Any = day.parts.claude._planner
     await until(lambda: not planner._on_the_way)
     [row] = (await day.what_went()).rows
-    assert row.line.endswith("The step of Cortex came instead.")
+    assert row.line.endswith("Cortex’s own step came instead.")
     assert "The answer came too late, for less than one cent, and was thrown away." in row.came
     assert (row.reply, day.parts.spending.spent().micros) == ("", PRICE)
     assert day.window.card.title == RULE
@@ -617,7 +617,7 @@ async def test_the_list_can_be_forgotten_and_goes_with_everything_else(begin: Be
         assert (await day.what_went()).rows == ()
 
 
-@pytest.mark.parametrize("what", ["Forget it", "Erase everything"])
+@pytest.mark.parametrize("what", ["Erase it", "Erase everything"])
 async def test_what_waits_for_its_second_attempt_does_not_go_once_all_of_it_is_forgotten(
     begin: Begin, monkeypatch: pytest.MonkeyPatch, what: str
 ) -> None:
@@ -629,7 +629,7 @@ async def test_what_waits_for_its_second_attempt_does_not_go_once_all_of_it_is_f
     await day.says_go_ahead()
     writing = asyncio.create_task(day.an_error_appears())
     await until(lambda: len(day.server.seen) == 1)
-    if what == "Forget it":
+    if what == "Erase it":
         assert (await day.what_went(forget=True)).rows == ()
     else:
         await day.daemon.home.maintenance.erase(("all",))

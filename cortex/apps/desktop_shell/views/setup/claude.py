@@ -68,7 +68,7 @@ class ClaudeStop(SetupStop):
         self.key.changed.connect(self.changed)
         self.how = Row("A key", "")
         self.others = Paragraph(
-            "Through Google it needs no key. You can choose that later, in Settings."
+            "Claude at Google needs no key. You can choose that later, in Settings."
         )
         self.region = region_of(store)
         self.add(self.how, BLOCK)
@@ -133,8 +133,8 @@ class ClaudeStop(SetupStop):
         if there is not None:
             return about_the_key(there, True)
         return (
-            "From the Claude Console, for a single workspace, or for Amazon Bedrock. It stays in the"
-            " Keychain of this Mac. One from Anthropic is tried once."
+            "From the Claude Console, made for one workspace, or for Amazon Bedrock. It stays in the"
+            " Keychain of this Mac. One from Anthropic is checked there once."
         )
 
     # -- the two buttons -----------------------------------------------------

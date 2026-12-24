@@ -30,7 +30,7 @@ _FROM: Final = (
     " never what you write."
 )
 """Held together so that of two lines each is a sentence."""
-_FORGET: Final = "Forget how long you stayed with one thing, on this Mac? The days themselves stay."
+_FORGET: Final = "Erase how long you stayed with one thing, on this Mac? The days themselves stay."
 _GONE: Final = "It is gone."
 _PERHAPS: Final = "Cortex can’t tell if it is gone. Try again in a moment."
 _PATIENCE_MS: Final = 20_000
@@ -67,7 +67,7 @@ class FocusPage(Leaf):
         self.estimate = on_off(store, _ESTIMATE, "Estimate focus and strain", _FROM)
         self.silent, self.hard = Silent(), Hard()
         self.there, self.cameras = There(store), Cameras(store)
-        self.forget = LastQuestion("Forget what it knows", _FORGET, "Forget it")
+        self.forget = LastQuestion("Erase what it knows", _FORGET, "Erase it")
 
         helps, self._rows = Bar(), QWidget()
         helps.put(self.connect_it)

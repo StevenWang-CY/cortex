@@ -103,7 +103,10 @@ export function Setup({ reach, still, hidden, day, example, width, browser, onOp
                     <>
                         <section>
                             <Headline text={begun ? "This is your day." : "Your day will be a line."} />
-                            <p>It draws itself while you work. A new tab shows it, with what you were doing and where you left off.</p>
+                            <p>
+                                It draws itself while you work. A new tab shows it, with what you were doing and where you left off. And under the mark in
+                                the toolbar, “Stay on this” has YouTube and sites like it wait while you work on something.
+                            </p>
                             <div class="bar"><button type="button" class="press main" onClick={onNewTab}>Open a new tab</button></div>
                         </section>
                         <Day

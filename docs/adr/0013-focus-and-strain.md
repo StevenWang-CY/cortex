@@ -51,7 +51,7 @@ The numbers, how they were measured and what they do not say are in the
    here has heard of as well: what a program opens, `http` or source code, it tells macOS.
 2. **"Deep" is one comparison of two times**: they have been with one thing for ten minutes.
    Then a break has to wait, and so has an error that they write past, which means that nothing
-   they ran has failed since. In words Cortex speaks of time "in one piece", and only once it
+   they ran has failed since. In words Cortex speaks of time "with one thing", and only once it
    is long.
 3. **Strain is not estimated. It is pointed at.** There is the same error for a long time,
    there are attempts that fail, and there is the person's own word, which holds for two hours
@@ -72,7 +72,7 @@ The numbers, how they were measured and what they do not say are in the
    say.
 7. **Unknown is unknown.** Away, locked, on a call and paused are not undivided time. Where too
    little was seen the line stays even, and an even line says nothing.
-8. **The person has the last word.** They can say that a stretch was not in one piece, or was
+8. **The person has the last word.** They can say that a stretch was not with one thing, or was
    hard going or easy. Nobody asks them while they work.
 9. **It stays on this Mac.** It goes to no other Mac, into no study and into no request to
    Claude. It is kept as long as the day it belongs to, and is forgotten with it.

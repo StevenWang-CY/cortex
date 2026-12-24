@@ -147,18 +147,20 @@
     "marks": [
      {
       "lane": 0,
-      "at": 1797925740000
+      "at": 1797925740000,
+      "said": "Cortex spoke at 8:49."
      },
      {
       "lane": 1,
-      "at": 1797937080000
+      "at": 1797937080000,
+      "said": "Cortex spoke at 11:58."
      }
     ],
     "parts": [
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error.",
+      "said": "8:41 to 9:08 was hard going: the same error.",
       "told": true,
       "words": [
        {
@@ -170,7 +172,7 @@
      {
       "start": 1797927240000,
       "end": 1797930480000,
-      "said": "9:14 to 10:08, in one piece.",
+      "said": "9:14 to 10:08, with one thing.",
       "told": true,
       "words": [
        {
@@ -186,7 +188,7 @@
      {
       "start": 1797945600000,
       "end": 1797949620000,
-      "said": "14:20 to 15:27, in one piece.",
+      "said": "14:20 to 15:27, with one thing.",
       "told": true,
       "words": [
        {
@@ -236,7 +238,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
    },
    "pick_up": [
     {
@@ -816,15 +818,17 @@
       "marks": [
        {
         "lane": 0,
-        "at": 1797925740000
+        "at": 1797925740000,
+        "said": "Cortex spoke at 8:49."
        },
        {
         "lane": 1,
-        "at": 1797937080000
+        "at": 1797937080000,
+        "said": "Cortex spoke at 11:58."
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
      }
     }
    ],
@@ -967,14 +971,15 @@
     "marks": [
      {
       "lane": 0,
-      "at": 1797925740000
+      "at": 1797925740000,
+      "said": "Cortex spoke at 8:49."
      }
     ],
     "parts": [
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error.",
+      "said": "8:41 to 9:08 was hard going: the same error.",
       "told": true,
       "words": [
        {
@@ -986,7 +991,7 @@
      {
       "start": 1797927240000,
       "end": 1797930480000,
-      "said": "9:14 to 10:08, in one piece.",
+      "said": "9:14 to 10:08, with one thing.",
       "told": true,
       "words": [
        {
@@ -1002,7 +1007,7 @@
      {
       "start": 1797945600000,
       "end": 1797949620000,
-      "said": "14:20 to 15:27, in one piece.",
+      "said": "14:20 to 15:27, with one thing.",
       "told": true,
       "words": [
        {
@@ -1052,7 +1057,7 @@
       ]
      }
     ],
-    "spoken": "Three hours forty at the Mac: 8:32 to 10:15, 10:28 to 10:55 and 13:58 to 15:27. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+    "spoken": "Three hours forty at the Mac: 8:32 to 10:15, 10:28 to 10:55 and 13:58 to 15:27. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
    },
    "pick_up": [
     {
@@ -1519,11 +1524,12 @@
       "marks": [
        {
         "lane": 0,
-        "at": 1797925740000
+        "at": 1797925740000,
+        "said": "Cortex spoke at 8:49."
        }
       ],
       "parts": [],
-      "spoken": "Three hours forty at the Mac: 8:32 to 10:15, 10:28 to 10:55 and 13:58 to 15:27. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+      "spoken": "Three hours forty at the Mac: 8:32 to 10:15, 10:28 to 10:55 and 13:58 to 15:27. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
      }
     }
    ],
@@ -1667,7 +1673,7 @@
      {
       "start": 1797929700000,
       "end": 1797930480000,
-      "said": "9:55 to 10:08, in one piece.",
+      "said": "9:55 to 10:08, with one thing.",
       "told": true,
       "words": [
        {
@@ -1683,7 +1689,7 @@
      {
       "start": 1797945600000,
       "end": 1797949620000,
-      "said": "14:20 to 15:27, in one piece.",
+      "said": "14:20 to 15:27, with one thing.",
       "told": true,
       "words": [
        {
@@ -1721,7 +1727,7 @@
       ]
      }
     ],
-    "spoken": "Six hours twenty at three Macs: 8:10 to 9:40 on Mac mini, 9:55 to 11:00 on MacBook Pro, 11:01 to 12:40 on Mac Studio and 13:20 to 15:27 on MacBook Pro. In one piece from 9:55 to 10:08 and 14:20 to 15:27."
+    "spoken": "Six hours twenty at three Macs: 8:10 to 9:40 on Mac mini, 9:55 to 11:00 on MacBook Pro, 11:01 to 12:40 on Mac Studio and 13:20 to 15:27 on MacBook Pro. With one thing from 9:55 to 10:08 and 14:20 to 15:27."
    },
    "pick_up": [
     {
@@ -2299,7 +2305,7 @@
       "underlined": [],
       "marks": [],
       "parts": [],
-      "spoken": "Six hours twenty at three Macs: 8:10 to 9:40 on Mac mini, 9:55 to 11:00 on MacBook Pro, 11:01 to 12:40 on Mac Studio and 13:20 to 15:27 on MacBook Pro. In one piece from 9:55 to 10:08 and 14:20 to 15:27."
+      "spoken": "Six hours twenty at three Macs: 8:10 to 9:40 on Mac mini, 9:55 to 11:00 on MacBook Pro, 11:01 to 12:40 on Mac Studio and 13:20 to 15:27 on MacBook Pro. With one thing from 9:55 to 10:08 and 14:20 to 15:27."
      }
     }
    ],
@@ -2498,14 +2504,15 @@
     "marks": [
      {
       "lane": 2,
-      "at": 1797928200000
+      "at": 1797928200000,
+      "said": "Cortex spoke at 9:30."
      }
     ],
     "parts": [
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error.",
+      "said": "8:41 to 9:08 was hard going: the same error.",
       "told": true,
       "words": [
        {
@@ -2517,7 +2524,7 @@
      {
       "start": 1797927240000,
       "end": 1797930480000,
-      "said": "9:14 to 10:08, in one piece.",
+      "said": "9:14 to 10:08, with one thing.",
       "told": true,
       "words": [
        {
@@ -2533,7 +2540,7 @@
      {
       "start": 1797945600000,
       "end": 1797949620000,
-      "said": "14:20 to 15:27, in one piece.",
+      "said": "14:20 to 15:27, with one thing.",
       "told": true,
       "words": [
        {
@@ -2607,7 +2614,7 @@
       ]
      }
     ],
-    "spoken": "Five hours twenty-five at three Macs: 8:32 to 9:20 on MacBook Pro, 10:00 to 10:55 on MacBook Pro, 12:24 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and seven shorter ones. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+    "spoken": "Five hours twenty-five at three Macs: 8:32 to 9:20 on MacBook Pro, 10:00 to 10:55 on MacBook Pro, 12:24 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and seven shorter ones. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
    },
    "pick_up": [
     {
@@ -3243,11 +3250,12 @@
       "marks": [
        {
         "lane": 2,
-        "at": 1797928200000
+        "at": 1797928200000,
+        "said": "Cortex spoke at 9:30."
        }
       ],
       "parts": [],
-      "spoken": "Five hours twenty-five at three Macs: 8:32 to 9:20 on MacBook Pro, 10:00 to 10:55 on MacBook Pro, 12:24 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and seven shorter ones. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+      "spoken": "Five hours twenty-five at three Macs: 8:32 to 9:20 on MacBook Pro, 10:00 to 10:55 on MacBook Pro, 12:24 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and seven shorter ones. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
      }
     }
    ],
@@ -3406,18 +3414,20 @@
     "marks": [
      {
       "lane": 0,
-      "at": 1797925740000
+      "at": 1797925740000,
+      "said": "Cortex spoke at 8:49."
      },
      {
       "lane": 1,
-      "at": 1797937080000
+      "at": 1797937080000,
+      "said": "Cortex spoke at 11:58."
      }
     ],
     "parts": [
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error.",
+      "said": "8:41 to 9:08 was hard going: the same error.",
       "told": true,
       "words": [
        {
@@ -3429,7 +3439,7 @@
      {
       "start": 1797927240000,
       "end": 1797930480000,
-      "said": "9:14 to 10:08, in one piece.",
+      "said": "9:14 to 10:08, with one thing.",
       "told": true,
       "words": [
        {
@@ -3445,7 +3455,7 @@
      {
       "start": 1797945600000,
       "end": 1797949620000,
-      "said": "14:20 to 15:27, in one piece.",
+      "said": "14:20 to 15:27, with one thing.",
       "told": true,
       "words": [
        {
@@ -3495,7 +3505,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
    },
    "pick_up": [
     {
@@ -4075,15 +4085,17 @@
       "marks": [
        {
         "lane": 0,
-        "at": 1797925740000
+        "at": 1797925740000,
+        "said": "Cortex spoke at 8:49."
        },
        {
         "lane": 1,
-        "at": 1797937080000
+        "at": 1797937080000,
+        "said": "Cortex spoke at 11:58."
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
      }
     }
    ],
@@ -4242,18 +4254,20 @@
     "marks": [
      {
       "lane": 0,
-      "at": 1797925740000
+      "at": 1797925740000,
+      "said": "Cortex spoke at 8:49."
      },
      {
       "lane": 1,
-      "at": 1797937080000
+      "at": 1797937080000,
+      "said": "Cortex spoke at 11:58."
      }
     ],
     "parts": [
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error.",
+      "said": "8:41 to 9:08 was hard going: the same error.",
       "told": true,
       "words": [
        {
@@ -4265,7 +4279,7 @@
      {
       "start": 1797927240000,
       "end": 1797930480000,
-      "said": "9:14 to 10:08, in one piece.",
+      "said": "9:14 to 10:08, with one thing.",
       "told": true,
       "words": [
        {
@@ -4281,7 +4295,7 @@
      {
       "start": 1797945600000,
       "end": 1797949620000,
-      "said": "14:20 to 15:27, in one piece.",
+      "said": "14:20 to 15:27, with one thing.",
       "told": true,
       "words": [
        {
@@ -4331,7 +4345,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
    },
    "pick_up": [
     {
@@ -4911,15 +4925,17 @@
       "marks": [
        {
         "lane": 0,
-        "at": 1797925740000
+        "at": 1797925740000,
+        "said": "Cortex spoke at 8:49."
        },
        {
         "lane": 1,
-        "at": 1797937080000
+        "at": 1797937080000,
+        "said": "Cortex spoke at 11:58."
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
      }
     }
    ],
@@ -5078,18 +5094,20 @@
     "marks": [
      {
       "lane": 0,
-      "at": 1797925740000
+      "at": 1797925740000,
+      "said": "Cortex spoke at 8:49."
      },
      {
       "lane": 1,
-      "at": 1797937080000
+      "at": 1797937080000,
+      "said": "Cortex spoke at 11:58."
      }
     ],
     "parts": [
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error.",
+      "said": "8:41 to 9:08 was hard going: the same error.",
       "told": true,
       "words": [
        {
@@ -5101,7 +5119,7 @@
      {
       "start": 1797927240000,
       "end": 1797930480000,
-      "said": "9:14 to 10:08, in one piece.",
+      "said": "9:14 to 10:08, with one thing.",
       "told": true,
       "words": [
        {
@@ -5117,7 +5135,7 @@
      {
       "start": 1797945600000,
       "end": 1797949620000,
-      "said": "14:20 to 15:27, in one piece.",
+      "said": "14:20 to 15:27, with one thing.",
       "told": true,
       "words": [
        {
@@ -5167,7 +5185,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
    },
    "pick_up": [
     {
@@ -5747,15 +5765,17 @@
       "marks": [
        {
         "lane": 0,
-        "at": 1797925740000
+        "at": 1797925740000,
+        "said": "Cortex spoke at 8:49."
        },
        {
         "lane": 1,
-        "at": 1797937080000
+        "at": 1797937080000,
+        "said": "Cortex spoke at 11:58."
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
      }
     }
    ],
@@ -5914,18 +5934,20 @@
     "marks": [
      {
       "lane": 0,
-      "at": 1797925740000
+      "at": 1797925740000,
+      "said": "Cortex spoke at 8:49."
      },
      {
       "lane": 1,
-      "at": 1797937080000
+      "at": 1797937080000,
+      "said": "Cortex spoke at 11:58."
      }
     ],
     "parts": [
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error.",
+      "said": "8:41 to 9:08 was hard going: the same error.",
       "told": true,
       "words": [
        {
@@ -5937,7 +5959,7 @@
      {
       "start": 1797927240000,
       "end": 1797930480000,
-      "said": "9:14 to 10:08, in one piece.",
+      "said": "9:14 to 10:08, with one thing.",
       "told": true,
       "words": [
        {
@@ -5953,7 +5975,7 @@
      {
       "start": 1797945600000,
       "end": 1797949620000,
-      "said": "14:20 to 15:27, in one piece.",
+      "said": "14:20 to 15:27, with one thing.",
       "told": true,
       "words": [
        {
@@ -6003,7 +6025,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
    },
    "pick_up": [
     {
@@ -6583,15 +6605,17 @@
       "marks": [
        {
         "lane": 0,
-        "at": 1797925740000
+        "at": 1797925740000,
+        "said": "Cortex spoke at 8:49."
        },
        {
         "lane": 1,
-        "at": 1797937080000
+        "at": 1797937080000,
+        "said": "Cortex spoke at 11:58."
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
      }
     }
    ],
@@ -6750,18 +6774,20 @@
     "marks": [
      {
       "lane": 0,
-      "at": 1797925740000
+      "at": 1797925740000,
+      "said": "Cortex spoke at 8:49."
      },
      {
       "lane": 1,
-      "at": 1797937080000
+      "at": 1797937080000,
+      "said": "Cortex spoke at 11:58."
      }
     ],
     "parts": [
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error.",
+      "said": "8:41 to 9:08 was hard going: the same error.",
       "told": true,
       "words": [
        {
@@ -6773,7 +6799,7 @@
      {
       "start": 1797927240000,
       "end": 1797930480000,
-      "said": "9:14 to 10:08, in one piece.",
+      "said": "9:14 to 10:08, with one thing.",
       "told": true,
       "words": [
        {
@@ -6789,7 +6815,7 @@
      {
       "start": 1797945600000,
       "end": 1797949620000,
-      "said": "14:20 to 15:27, in one piece.",
+      "said": "14:20 to 15:27, with one thing.",
       "told": true,
       "words": [
        {
@@ -6839,7 +6865,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
    },
    "pick_up": [
     {
@@ -7419,15 +7445,17 @@
       "marks": [
        {
         "lane": 0,
-        "at": 1797925740000
+        "at": 1797925740000,
+        "said": "Cortex spoke at 8:49."
        },
        {
         "lane": 1,
-        "at": 1797937080000
+        "at": 1797937080000,
+        "said": "Cortex spoke at 11:58."
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
      }
     }
    ],
@@ -8776,18 +8804,20 @@
     "marks": [
      {
       "lane": 0,
-      "at": 1797925740000
+      "at": 1797925740000,
+      "said": "Cortex spoke at 8:49."
      },
      {
       "lane": 1,
-      "at": 1797937080000
+      "at": 1797937080000,
+      "said": "Cortex spoke at 11:58."
      }
     ],
     "parts": [
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error.",
+      "said": "8:41 to 9:08 was hard going: the same error.",
       "told": true,
       "words": [
        {
@@ -8799,7 +8829,7 @@
      {
       "start": 1797927240000,
       "end": 1797930480000,
-      "said": "9:14 to 10:08, in one piece.",
+      "said": "9:14 to 10:08, with one thing.",
       "told": true,
       "words": [
        {
@@ -8815,7 +8845,7 @@
      {
       "start": 1797945600000,
       "end": 1797948360000,
-      "said": "14:20 to 15:06, in one piece.",
+      "said": "14:20 to 15:06, with one thing.",
       "told": true,
       "words": [
        {
@@ -8865,7 +8895,7 @@
       ]
      }
     ],
-    "spoken": "Five hours twenty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:06 on MacBook Pro and two shorter ones. In one piece from 9:14 to 10:08 and 14:20 to 15:06. The same error, from 8:41 to 9:08."
+    "spoken": "Five hours twenty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:06 on MacBook Pro and two shorter ones. With one thing from 9:14 to 10:08 and 14:20 to 15:06. Hard going from 8:41 to 9:08: the same error."
    },
    "pick_up": [
     {
@@ -9450,15 +9480,17 @@
       "marks": [
        {
         "lane": 0,
-        "at": 1797925740000
+        "at": 1797925740000,
+        "said": "Cortex spoke at 8:49."
        },
        {
         "lane": 1,
-        "at": 1797937080000
+        "at": 1797937080000,
+        "said": "Cortex spoke at 11:58."
        }
       ],
       "parts": [],
-      "spoken": "Five hours twenty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:06 on MacBook Pro and two shorter ones. In one piece from 9:14 to 10:08 and 14:20 to 15:06. The same error, from 8:41 to 9:08."
+      "spoken": "Five hours twenty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:06 on MacBook Pro and two shorter ones. With one thing from 9:14 to 10:08 and 14:20 to 15:06. Hard going from 8:41 to 9:08: the same error."
      }
     }
    ],
@@ -9623,18 +9655,20 @@
     "marks": [
      {
       "lane": 0,
-      "at": 1797925740000
+      "at": 1797925740000,
+      "said": "Cortex spoke at 8:49."
      },
      {
       "lane": 1,
-      "at": 1797937080000
+      "at": 1797937080000,
+      "said": "Cortex spoke at 11:58."
      }
     ],
     "parts": [
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error.",
+      "said": "8:41 to 9:08 was hard going: the same error.",
       "told": true,
       "words": [
        {
@@ -9646,7 +9680,7 @@
      {
       "start": 1797927240000,
       "end": 1797930480000,
-      "said": "9:14 to 10:08, in one piece.",
+      "said": "9:14 to 10:08, with one thing.",
       "told": true,
       "words": [
        {
@@ -9662,7 +9696,7 @@
      {
       "start": 1797945600000,
       "end": 1797949620000,
-      "said": "14:20 to 15:27, in one piece.",
+      "said": "14:20 to 15:27, with one thing.",
       "told": true,
       "words": [
        {
@@ -9712,7 +9746,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
    },
    "pick_up": [
     {
@@ -10292,15 +10326,17 @@
       "marks": [
        {
         "lane": 0,
-        "at": 1797925740000
+        "at": 1797925740000,
+        "said": "Cortex spoke at 8:49."
        },
        {
         "lane": 1,
-        "at": 1797937080000
+        "at": 1797937080000,
+        "said": "Cortex spoke at 11:58."
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
      }
     }
    ],
@@ -10495,18 +10531,20 @@
     "marks": [
      {
       "lane": 0,
-      "at": 1797925740000
+      "at": 1797925740000,
+      "said": "Cortex spoke at 8:49."
      },
      {
       "lane": 1,
-      "at": 1797937080000
+      "at": 1797937080000,
+      "said": "Cortex spoke at 11:58."
      }
     ],
     "parts": [
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error.",
+      "said": "8:41 to 9:08 was hard going: the same error.",
       "told": true,
       "words": [
        {
@@ -10518,7 +10556,7 @@
      {
       "start": 1797927240000,
       "end": 1797930480000,
-      "said": "9:14 to 10:08, in one piece.",
+      "said": "9:14 to 10:08, with one thing.",
       "told": true,
       "words": [
        {
@@ -10534,7 +10572,7 @@
      {
       "start": 1797945600000,
       "end": 1797949620000,
-      "said": "14:20 to 15:27, in one piece.",
+      "said": "14:20 to 15:27, with one thing.",
       "told": true,
       "words": [
        {
@@ -10596,7 +10634,7 @@
       ]
      }
     ],
-    "spoken": "Seven hours forty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:58 to 16:50 on MacBook Pro, 17:05 to 17:50 on MacBook Pro and two shorter ones. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+    "spoken": "Seven hours forty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:58 to 16:50 on MacBook Pro, 17:05 to 17:50 on MacBook Pro and two shorter ones. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
    },
    "pick_up": [
     {
@@ -11222,15 +11260,17 @@
       "marks": [
        {
         "lane": 0,
-        "at": 1797925740000
+        "at": 1797925740000,
+        "said": "Cortex spoke at 8:49."
        },
        {
         "lane": 1,
-        "at": 1797937080000
+        "at": 1797937080000,
+        "said": "Cortex spoke at 11:58."
        }
       ],
       "parts": [],
-      "spoken": "Seven hours forty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:58 to 16:50 on MacBook Pro, 17:05 to 17:50 on MacBook Pro and two shorter ones. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+      "spoken": "Seven hours forty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:58 to 16:50 on MacBook Pro, 17:05 to 17:50 on MacBook Pro and two shorter ones. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
      }
     }
    ],
@@ -11395,18 +11435,20 @@
     "marks": [
      {
       "lane": 0,
-      "at": 1797925740000
+      "at": 1797925740000,
+      "said": "Cortex spoke at 8:49."
      },
      {
       "lane": 1,
-      "at": 1797937080000
+      "at": 1797937080000,
+      "said": "Cortex spoke at 11:58."
      }
     ],
     "parts": [
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error.",
+      "said": "8:41 to 9:08 was hard going: the same error.",
       "told": true,
       "words": [
        {
@@ -11418,7 +11460,7 @@
      {
       "start": 1797927240000,
       "end": 1797930480000,
-      "said": "9:14 to 10:08, in one piece.",
+      "said": "9:14 to 10:08, with one thing.",
       "told": true,
       "words": [
        {
@@ -11434,7 +11476,7 @@
      {
       "start": 1797945600000,
       "end": 1797949620000,
-      "said": "14:20 to 15:27, in one piece.",
+      "said": "14:20 to 15:27, with one thing.",
       "told": true,
       "words": [
        {
@@ -11484,7 +11526,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
    },
    "pick_up": [
     {
@@ -12064,15 +12106,17 @@
       "marks": [
        {
         "lane": 0,
-        "at": 1797925740000
+        "at": 1797925740000,
+        "said": "Cortex spoke at 8:49."
        },
        {
         "lane": 1,
-        "at": 1797937080000
+        "at": 1797937080000,
+        "said": "Cortex spoke at 11:58."
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
      }
     }
    ],
@@ -12237,18 +12281,20 @@
     "marks": [
      {
       "lane": 0,
-      "at": 1797925740000
+      "at": 1797925740000,
+      "said": "Cortex spoke at 8:49."
      },
      {
       "lane": 1,
-      "at": 1797937080000
+      "at": 1797937080000,
+      "said": "Cortex spoke at 11:58."
      }
     ],
     "parts": [
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error.",
+      "said": "8:41 to 9:08 was hard going: the same error.",
       "told": true,
       "words": [
        {
@@ -12260,7 +12306,7 @@
      {
       "start": 1797927240000,
       "end": 1797930480000,
-      "said": "9:14 to 10:08, in one piece.",
+      "said": "9:14 to 10:08, with one thing.",
       "told": true,
       "words": [
        {
@@ -12276,7 +12322,7 @@
      {
       "start": 1797945600000,
       "end": 1797949620000,
-      "said": "14:20 to 15:27, in one piece.",
+      "said": "14:20 to 15:27, with one thing.",
       "told": true,
       "words": [
        {
@@ -12326,7 +12372,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
    },
    "pick_up": [
     {
@@ -12906,15 +12952,17 @@
       "marks": [
        {
         "lane": 0,
-        "at": 1797925740000
+        "at": 1797925740000,
+        "said": "Cortex spoke at 8:49."
        },
        {
         "lane": 1,
-        "at": 1797937080000
+        "at": 1797937080000,
+        "said": "Cortex spoke at 11:58."
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
      }
     }
    ],
@@ -12939,8 +12987,8 @@
    "asks": false,
    "detail": "Eight hours thirty-five, from 8:32 to 18:40.",
    "told": [
-    "The longest piece was one hour five, from 14:20.",
-    "The same error, from 8:41."
+    "With one thing for one hour five, from 14:20.",
+    "Hard going from 8:41 to 9:08: the same error."
    ],
    "begin": {
     "id": "file",
@@ -13115,18 +13163,20 @@
     "marks": [
      {
       "lane": 0,
-      "at": 1797925740000
+      "at": 1797925740000,
+      "said": "Cortex spoke at 8:49."
      },
      {
       "lane": 1,
-      "at": 1797937080000
+      "at": 1797937080000,
+      "said": "Cortex spoke at 11:58."
      }
     ],
     "parts": [
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error.",
+      "said": "8:41 to 9:08 was hard going: the same error.",
       "told": true,
       "words": [
        {
@@ -13138,7 +13188,7 @@
      {
       "start": 1797927240000,
       "end": 1797930480000,
-      "said": "9:14 to 10:08, in one piece.",
+      "said": "9:14 to 10:08, with one thing.",
       "told": true,
       "words": [
        {
@@ -13154,7 +13204,7 @@
      {
       "start": 1797945600000,
       "end": 1797949620000,
-      "said": "14:20 to 15:27, in one piece.",
+      "said": "14:20 to 15:27, with one thing.",
       "told": true,
       "words": [
        {
@@ -13216,7 +13266,7 @@
       ]
      }
     ],
-    "spoken": "Eight hours thirty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:58 to 16:50 on MacBook Pro, 17:05 to 18:40 on MacBook Pro and two shorter ones. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+    "spoken": "Eight hours thirty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:58 to 16:50 on MacBook Pro, 17:05 to 18:40 on MacBook Pro and two shorter ones. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
    },
    "pick_up": [],
    "continue_from": null,
@@ -13817,15 +13867,17 @@
       "marks": [
        {
         "lane": 0,
-        "at": 1797925740000
+        "at": 1797925740000,
+        "said": "Cortex spoke at 8:49."
        },
        {
         "lane": 1,
-        "at": 1797937080000
+        "at": 1797937080000,
+        "said": "Cortex spoke at 11:58."
        }
       ],
       "parts": [],
-      "spoken": "Eight hours thirty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:58 to 16:50 on MacBook Pro, 17:05 to 18:40 on MacBook Pro and two shorter ones. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+      "spoken": "Eight hours thirty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:58 to 16:50 on MacBook Pro, 17:05 to 18:40 on MacBook Pro and two shorter ones. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
      }
     }
    ],
@@ -13850,8 +13902,8 @@
    "asks": false,
    "detail": "Eight hours thirty-five, from 8:32 to 18:40.",
    "told": [
-    "The longest piece was one hour five, from 14:20.",
-    "The same error, from 8:41."
+    "With one thing for one hour five, from 14:20.",
+    "Hard going from 8:41 to 9:08: the same error."
    ],
    "begin": {
     "id": "file",
@@ -14026,18 +14078,20 @@
     "marks": [
      {
       "lane": 0,
-      "at": 1797925740000
+      "at": 1797925740000,
+      "said": "Cortex spoke at 8:49."
      },
      {
       "lane": 1,
-      "at": 1797937080000
+      "at": 1797937080000,
+      "said": "Cortex spoke at 11:58."
      }
     ],
     "parts": [
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error.",
+      "said": "8:41 to 9:08 was hard going: the same error.",
       "told": true,
       "words": [
        {
@@ -14049,7 +14103,7 @@
      {
       "start": 1797927240000,
       "end": 1797930480000,
-      "said": "9:14 to 10:08, in one piece.",
+      "said": "9:14 to 10:08, with one thing.",
       "told": true,
       "words": [
        {
@@ -14065,7 +14119,7 @@
      {
       "start": 1797945600000,
       "end": 1797949620000,
-      "said": "14:20 to 15:27, in one piece.",
+      "said": "14:20 to 15:27, with one thing.",
       "told": true,
       "words": [
        {
@@ -14127,7 +14181,7 @@
       ]
      }
     ],
-    "spoken": "Eight hours thirty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:58 to 16:50 on MacBook Pro, 17:05 to 18:40 on MacBook Pro and two shorter ones. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+    "spoken": "Eight hours thirty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:58 to 16:50 on MacBook Pro, 17:05 to 18:40 on MacBook Pro and two shorter ones. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
    },
    "pick_up": [],
    "continue_from": null,
@@ -14728,15 +14782,17 @@
       "marks": [
        {
         "lane": 0,
-        "at": 1797925740000
+        "at": 1797925740000,
+        "said": "Cortex spoke at 8:49."
        },
        {
         "lane": 1,
-        "at": 1797937080000
+        "at": 1797937080000,
+        "said": "Cortex spoke at 11:58."
        }
       ],
       "parts": [],
-      "spoken": "Eight hours thirty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:58 to 16:50 on MacBook Pro, 17:05 to 18:40 on MacBook Pro and two shorter ones. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+      "spoken": "Eight hours thirty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:58 to 16:50 on MacBook Pro, 17:05 to 18:40 on MacBook Pro and two shorter ones. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
      }
     }
    ],
@@ -14901,18 +14957,20 @@
     "marks": [
      {
       "lane": 0,
-      "at": 1797925740000
+      "at": 1797925740000,
+      "said": "Cortex spoke at 8:49."
      },
      {
       "lane": 1,
-      "at": 1797937080000
+      "at": 1797937080000,
+      "said": "Cortex spoke at 11:58."
      }
     ],
     "parts": [
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error.",
+      "said": "8:41 to 9:08 was hard going: the same error.",
       "told": true,
       "words": [
        {
@@ -14924,7 +14982,7 @@
      {
       "start": 1797927240000,
       "end": 1797930480000,
-      "said": "9:14 to 10:08, in one piece.",
+      "said": "9:14 to 10:08, with one thing.",
       "told": true,
       "words": [
        {
@@ -14940,7 +14998,7 @@
      {
       "start": 1797945600000,
       "end": 1797949620000,
-      "said": "14:20 to 15:27, in one piece.",
+      "said": "14:20 to 15:27, with one thing.",
       "told": true,
       "words": [
        {
@@ -14990,7 +15048,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
    },
    "pick_up": [
     {
@@ -15570,15 +15628,17 @@
       "marks": [
        {
         "lane": 0,
-        "at": 1797925740000
+        "at": 1797925740000,
+        "said": "Cortex spoke at 8:49."
        },
        {
         "lane": 1,
-        "at": 1797937080000
+        "at": 1797937080000,
+        "said": "Cortex spoke at 11:58."
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
      }
     }
    ],
@@ -15737,18 +15797,20 @@
     "marks": [
      {
       "lane": 0,
-      "at": 1797925740000
+      "at": 1797925740000,
+      "said": "Cortex spoke at 8:49."
      },
      {
       "lane": 1,
-      "at": 1797937080000
+      "at": 1797937080000,
+      "said": "Cortex spoke at 11:58."
      }
     ],
     "parts": [
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error.",
+      "said": "8:41 to 9:08 was hard going: the same error.",
       "told": true,
       "words": [
        {
@@ -15760,7 +15822,7 @@
      {
       "start": 1797927240000,
       "end": 1797930480000,
-      "said": "9:14 to 10:08, in one piece.",
+      "said": "9:14 to 10:08, with one thing.",
       "told": true,
       "words": [
        {
@@ -15776,7 +15838,7 @@
      {
       "start": 1797945600000,
       "end": 1797949620000,
-      "said": "14:20 to 15:27, in one piece.",
+      "said": "14:20 to 15:27, with one thing.",
       "told": true,
       "words": [
        {
@@ -15826,7 +15888,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
    },
    "pick_up": [
     {
@@ -16406,15 +16468,17 @@
       "marks": [
        {
         "lane": 0,
-        "at": 1797925740000
+        "at": 1797925740000,
+        "said": "Cortex spoke at 8:49."
        },
        {
         "lane": 1,
-        "at": 1797937080000
+        "at": 1797937080000,
+        "said": "Cortex spoke at 11:58."
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
      }
     }
    ],
@@ -16515,11 +16579,13 @@
     "marks": [
      {
       "lane": 0,
-      "at": 1797925740000
+      "at": 1797925740000,
+      "said": "Cortex spoke at 8:49."
      },
      {
       "lane": 1,
-      "at": 1797937080000
+      "at": 1797937080000,
+      "said": "Cortex spoke at 11:58."
      }
     ],
     "parts": [],
@@ -16880,11 +16946,13 @@
       "marks": [
        {
         "lane": 0,
-        "at": 1797925740000
+        "at": 1797925740000,
+        "said": "Cortex spoke at 8:49."
        },
        {
         "lane": 1,
-        "at": 1797937080000
+        "at": 1797937080000,
+        "said": "Cortex spoke at 11:58."
        }
       ],
       "parts": [],
@@ -17049,18 +17117,20 @@
     "marks": [
      {
       "lane": 0,
-      "at": 1797932160000
+      "at": 1797932160000,
+      "said": "Cortex spoke at 10:36."
      },
      {
       "lane": 0,
-      "at": 1797946140000
+      "at": 1797946140000,
+      "said": "Cortex spoke at 14:29."
      }
     ],
     "parts": [
      {
       "start": 1797931800000,
       "end": 1797933180000,
-      "said": "10:30 to 10:53, four failed attempts.",
+      "said": "10:30 to 10:53 was hard going: four failed attempts.",
       "told": true,
       "words": [
        {
@@ -17072,7 +17142,7 @@
      {
       "start": 1797945660000,
       "end": 1797947880000,
-      "said": "14:21 to 14:58, the same error.",
+      "said": "14:21 to 14:58 was hard going: the same error.",
       "told": true,
       "words": [
        {
@@ -17118,7 +17188,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. Four failed attempts, from 10:30 to 10:53. The same error, from 14:21 to 14:58."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. Hard going from 10:30 to 10:53: four failed attempts. Hard going from 14:21 to 14:58: the same error."
    },
    "pick_up": [
     {
@@ -17704,15 +17774,17 @@
       "marks": [
        {
         "lane": 0,
-        "at": 1797932160000
+        "at": 1797932160000,
+        "said": "Cortex spoke at 10:36."
        },
        {
         "lane": 0,
-        "at": 1797946140000
+        "at": 1797946140000,
+        "said": "Cortex spoke at 14:29."
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. Four failed attempts, from 10:30 to 10:53. The same error, from 14:21 to 14:58."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. Hard going from 10:30 to 10:53: four failed attempts. Hard going from 14:21 to 14:58: the same error."
      }
     }
    ],
@@ -17868,18 +17940,20 @@
       "marks": [
        {
         "lane": 0,
-        "at": 1797925740000
+        "at": 1797925740000,
+        "said": "Cortex spoke at 8:49."
        },
        {
         "lane": 1,
-        "at": 1797937080000
+        "at": 1797937080000,
+        "said": "Cortex spoke at 11:58."
        }
       ],
       "parts": [
        {
         "start": 1797925260000,
         "end": 1797926880000,
-        "said": "8:41 to 9:08, the same error.",
+        "said": "8:41 to 9:08 was hard going: the same error.",
         "told": true,
         "words": [
          {
@@ -17891,7 +17965,7 @@
        {
         "start": 1797927240000,
         "end": 1797930480000,
-        "said": "9:14 to 10:08, in one piece.",
+        "said": "9:14 to 10:08, with one thing.",
         "told": true,
         "words": [
          {
@@ -17907,7 +17981,7 @@
        {
         "start": 1797945600000,
         "end": 1797949620000,
-        "said": "14:20 to 15:27, in one piece.",
+        "said": "14:20 to 15:27, with one thing.",
         "told": true,
         "words": [
          {
@@ -17957,7 +18031,7 @@
         ]
        }
       ],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. With one thing from 9:14 to 10:08 and 14:20 to 15:27. Hard going from 8:41 to 9:08: the same error."
      }
     },
     {
@@ -19286,7 +19360,7 @@
    "rev": 1,
    "state": "alone",
    "title": "Only this Mac so far.",
-   "detail": "Linked Macs share one day, one pause and one allowance of interruptions.",
+   "detail": "Linked Macs share one day and one pause, and together they interrupt you no more often than one.",
    "macs": [
     {
      "id": "book",
@@ -21311,7 +21385,7 @@
    "rev": 1,
    "on": false,
    "title": "Switched off.",
-   "text": "Cortex doesn’t look at how long you stay with one thing. What it knew stays until you forget it.",
+   "text": "Cortex doesn’t look at how long you stay with one thing. What it knew stays until you erase it.",
    "usual": null,
    "usual_note": "",
    "silent": "",
@@ -21885,7 +21959,7 @@
    "about": "int_1",
    "phase": "shown",
    "title": "This is what Claude would get.",
-   "text": "Claude may have something better for the error on the card. If so, it takes its place.",
+   "text": "Claude may have something better for the error on the card. If so, that comes on the card instead.",
    "words": "The same error for eight minutes.\nparser.py, line 88 (Pylance, reportOptionalMemberAccess): \"group\" is not a known attribute of \"None\"\nCortex would open re.match in the Python docs, docs.python.org.\nThe code in sight, in parse_header:\n85  def parse_header(line: str) -> tuple[str, str]:\n86      found = HEADER.match(line)\n87      # A header is a name and a value.\n88      return found.group(1), found.group(2)",
    "code": "",
    "secret": "",
@@ -21902,7 +21976,7 @@
    "about": "int_1",
    "phase": "shown",
    "title": "This is what Claude would get.",
-   "text": "Claude may have something better for the error on the card. If so, it takes its place.",
+   "text": "Claude may have something better for the error on the card. If so, that comes on the card instead.",
    "words": "The same error for eight minutes.\nparser.py, line 88 (Pylance, reportOptionalMemberAccess): \"group\" is not a known attribute of \"None\"\nCortex would open re.match in the Python docs, docs.python.org.",
    "code": "",
    "secret": "",
@@ -21919,7 +21993,7 @@
    "about": "int_1",
    "phase": "shown",
    "title": "This is what Claude would get.",
-   "text": "Claude may have something better for the error on the card. If so, it takes its place.",
+   "text": "Claude may have something better for the error on the card. If so, that comes on the card instead.",
    "words": "The same error for eight minutes.\nparser.py, line 88 (Pylance, reportOptionalMemberAccess): \"group\" is not a known attribute of \"None\"\nCortex would open re.match in the Python docs, docs.python.org.",
    "code": "There is none now that belongs to it.",
    "secret": "",
@@ -21936,7 +22010,7 @@
    "about": "int_1",
    "phase": "shown",
    "title": "This is what Claude would get.",
-   "text": "Claude may have something better for the problem on the card. If so, it takes its place.",
+   "text": "Claude may have something better for the problem on the card. If so, that comes on the card instead.",
    "words": "Three failed attempts at Koko Eating Bananas.\nKoko Eating Bananas, on LeetCode, filed under Binary Search. The last submission was judged “Wrong Answer”.\nCortex would open Binary search, cp-algorithms.com.",
    "code": null,
    "secret": "",
@@ -21953,7 +22027,7 @@
    "about": "int_1",
    "phase": "shown",
    "title": "This is what Claude would get.",
-   "text": "Claude may have something better for the error on the card. If so, it takes its place.",
+   "text": "Claude may have something better for the error on the card. If so, that comes on the card instead.",
    "words": "The same error for eight minutes.\nparser.py, line 88 (Pylance, reportOptionalMemberAccess): \"group\" is not a known attribute of \"None\"\nCortex would open re.match in the Python docs, docs.python.org.\nThe code in sight, in parse_header:\n84  token = [REDACTED:SECRET]\n85  def parse_header(line: str) -> tuple[str, str]:\n86      found = HEADER.match(line)\n87      # A header is a name and a value.\n88      return found.group(1), found.group(2)",
    "code": "",
    "secret": "One secret was taken out.",
@@ -21970,7 +22044,7 @@
    "about": "int_1",
    "phase": "over",
    "title": "This is what Claude would get.",
-   "text": "Claude may have something better for the error on the card. If so, it takes its place.",
+   "text": "Claude may have something better for the error on the card. If so, that comes on the card instead.",
    "words": "The same error for eight minutes.\nparser.py, line 88 (Pylance, reportOptionalMemberAccess): \"group\" is not a known attribute of \"None\"\nCortex would open re.match in the Python docs, docs.python.org.\nThe code in sight, in parse_header:\n85  def parse_header(line: str) -> tuple[str, str]:\n86      found = HEADER.match(line)\n87      # A header is a name and a value.\n88      return found.group(1), found.group(2)",
    "code": "",
    "secret": "",
@@ -21987,7 +22061,7 @@
    "about": "int_1",
    "phase": "shown",
    "title": "This is what Claude would get.",
-   "text": "Claude may have something better for the error on the card. If so, it takes its place.",
+   "text": "Claude may have something better for the error on the card. If so, that comes on the card instead.",
    "words": "The same error for eight minutes.\nparser.py, line 88 (Pylance, reportOptionalMemberAccess): \"group\" is not a known attribute of \"None\"\nCortex would open re.match in the Python docs, docs.python.org.\nThe code in sight, in parse_header:\n85  def parse_header(line: str) -> tuple[str, str]:\n86      found = HEADER.match(line)\n87      # A header is a name and a value.\n88      return found.group(1), found.group(2)",
    "code": "",
    "secret": "",
@@ -22004,7 +22078,7 @@
    "about": "int_1",
    "phase": "shown",
    "title": "This is what Claude would get.",
-   "text": "Claude may have something better for the error on the card. If so, it takes its place.",
+   "text": "Claude may have something better for the error on the card. If so, that comes on the card instead.",
    "words": "The same error for eight minutes.\nparser.py, line 88 (Pylance, reportOptionalMemberAccess): \"group\" is not a known attribute of \"None\"\nCortex would open re.match in the Python docs, docs.python.org.\nThe code in sight, in parse_header:\n85  def parse_header(line: str) -> tuple[str, str]:\n86      found = HEADER.match(line)\n87      # A header is a name and a value.\n88      return found.group(1), found.group(2)",
    "code": "",
    "secret": "",
@@ -22021,7 +22095,7 @@
    "about": "int_1",
    "phase": "shown",
    "title": "This is what Claude would get.",
-   "text": "Claude may have something better for the error on the card. If so, it takes its place.",
+   "text": "Claude may have something better for the error on the card. If so, that comes on the card instead.",
    "words": "The same error for eight minutes.\nparser.py, line 88 (Pylance, reportOptionalMemberAccess): \"group\" is not a known attribute of \"None\"\nCortex would open re.match in the Python docs, docs.python.org.\nThe code in sight, in parse_header:\n85  def parse_header(line: str) -> tuple[str, str]:\n86      found = HEADER.match(line)\n87      # A header is a name and a value.\n88      return found.group(1), found.group(2)",
    "code": "",
    "secret": "",
@@ -22038,7 +22112,7 @@
    "about": "int_1",
    "phase": "shown",
    "title": "This is what Claude would get.",
-   "text": "Claude may have something better for the error on the card. If so, it takes its place.",
+   "text": "Claude may have something better for the error on the card. If so, that comes on the card instead.",
    "words": "The same error for eight minutes.\nparser.py, line 88 (Pylance, reportOptionalMemberAccess): \"group\" is not a known attribute of \"None\"\nCortex would open re.match in the Python docs, docs.python.org.\nThe code in sight, in parse_header:\n 23      x_22 = compute(22)\n 24      x_23 = compute(23)\n 25      x_24 = compute(24)\n 26      x_25 = compute(25)\n 27      x_26 = compute(26)\n 28      x_27 = compute(27)\n 29      x_28 = compute(28)\n 30      x_29 = compute(29)\n 31      x_30 = compute(30)\n 32      x_31 = compute(31)\n 33      x_32 = compute(32)\n 34      x_33 = compute(33)\n 35      x_34 = compute(34)\n 36      x_35 = compute(35)\n 37      x_36 = compute(36)\n 38      x_37 = compute(37)\n 39      x_38 = compute(38)\n 40      x_39 = compute(39)\n 41      x_40 = compute(40)\n 42      x_41 = compute(41)\n 43      x_42 = compute(42)\n 44      x_43 = compute(43)\n 45      x_44 = compute(44)\n 46      x_45 = compute(45)\n 47      x_46 = compute(46)\n 48      x_47 = compute(47)\n 49      x_48 = compute(48)\n 50      x_49 = compute(49)\n 51      x_50 = compute(50)\n 52      x_51 = compute(51)\n 53      x_52 = compute(52)\n 54      x_53 = compute(53)\n 55      x_54 = compute(54)\n 56      x_55 = compute(55)\n 57      x_56 = compute(56)\n 58      x_57 = compute(57)\n 59      x_58 = compute(58)\n 60      x_59 = compute(59)\n 61      x_60 = compute(60)\n 62      x_61 = compute(61)\n 63      x_62 = compute(62)\n 64      x_63 = compute(63)\n 65      x_64 = compute(64)\n 66      x_65 = compute(65)\n 67      x_66 = compute(66)\n 68      x_67 = compute(67)\n 69      x_68 = compute(68)\n 70      x_69 = compute(69)\n 71      x_70 = compute(70)\n 72      x_71 = compute(71)\n 73      x_72 = compute(72)\n 74      x_73 = compute(73)\n 75      x_74 = compute(74)\n 76      x_75 = compute(75)\n 77      x_76 = compute(76)\n 78      x_77 = compute(77)\n 79      x_78 = compute(78)\n 80      x_79 = compute(79)\n 81      x_80 = compute(80)\n 82      x_81 = compute(81)\n 83      x_82 = compute(82)\n 84      x_83 = compute(83)\n 85      x_84 = compute(84)\n 86      x_85 = compute(85)\n 87      x_86 = compute(86)\n 88      x_87 = compute(87)\n 89      x_88 = compute(88)\n 90      x_89 = compute(89)\n 91      x_90 = compute(90)\n 92      x_91 = compute(91)\n 93      x_92 = compute(92)\n 94      x_93 = compute(93)\n 95      x_94 = compute(94)\n 96      x_95 = compute(95)\n 97      x_96 = compute(96)\n 98      x_97 = compute(97)\n 99      x_98 = compute(98)\n100      x_99 = compute(99)\n101      x_100 = compute(100)\n102      x_101 = compute(101)\n103      x_102 = compute(102)\n104      x_103 = compute(103)\n105      x_104 = compute(104)\n106      x_105 = compute(105)\n107      x_106 = compute(106)\n108      x_107 = compute(107)\n109      x_108 = compute(108)\n110      x_109 = compute(109)\n111      x_110 = compute(110)\n112      x_111 = compute(111)\n113      x_112 = compute(112)\n114      x_113 = compute(113)\n115      x_114 = compute(114)\n116      x_115 = compute(115)\n117      x_116 = compute(116)\n118      x_117 = compute(117)\n119      x_118 = compute(118)\n120      x_119 = compute(119)\n121      x_120 = compute(120)\n122      x_121 = compute(121)\n123      x_122 = compute(122)\n124      x_123 = compute(123)\n125      x_124 = compute(124)\n126      x_125 = compute(125)\n127      x_126 = compute(126)\n128      x_127 = compute(127)\n129      x_128 = compute(128)\n130      x_129 = compute(129)\n131      x_130 = compute(130)\n132      x_131 = compute(131)\n133      x_132 = compute(132)\n134      x_133 = compute(133)\n135      x_134 = compute(134)\n136      x_135 = compute(135)\n137      x_136 = compute(136)\n138      x_137 = compute(137)\n139      x_138 = compute(138)\n140      x_139 = compute(139)\n141      x_140 = compute(140)\n142      x_141 = compute(141)\n143      x_142 = compute(142)\n144      x_143 = compute(143)\n145      x_144 = compute(144)\n146      x_145 = compute(145)\n147      x_146 = compute(146)\n148      x_147 = compute(147)\n149      x_148 = compute(148)\n150      x_149 = compute(149)\n151      x_150 = compute(150)\n152      x_151 = compute(151)\n153      x_152 = compute(152)",
    "code": "",
    "secret": "",
@@ -22055,7 +22129,7 @@
    "about": "int_1",
    "phase": "shown",
    "title": "This is what Claude would get.",
-   "text": "Claude may have something better for the error on the card. If so, it takes its place.",
+   "text": "Claude may have something better for the error on the card. If so, that comes on the card instead.",
    "words": "The same error for eight minutes.\nparser.py, line 88 (Pylance, reportOptionalMemberAccess): \"group\" is not a known attribute of \"None\"\nCortex would open re.match in the Python docs, docs.python.org.\nThe code in sight, in parse_header:\n85  def parse_header(line: str) -> tuple[str, str]:\n86      found = HEADER.match(line)\n87      # 每一行开头是名称,后面是对应的值。\n88      return found.group(1), found.group(2)",
    "code": "",
    "secret": "",
@@ -22296,7 +22370,7 @@
   },
   "one": {
    "title": "One request in the last seven days.",
-   "text": "To Claude Sonnet 5.6 at Anthropic, for one cent in all.",
+   "text": "To Claude Sonnet 5.6 at Anthropic, for less than a cent in all.",
    "rows": [
     {
      "id": "ask_240000",
@@ -22323,7 +22397,7 @@
     {
      "id": "ask_7200000",
      "title": "Three failed attempts at Koko Eating Bananas.",
-     "line": "Today at 13:28. The step of Cortex came instead.",
+     "line": "Today at 13:28. Cortex’s own step came instead.",
      "words": "Three failed attempts at Koko Eating Bananas.\nKoko Eating Bananas, on LeetCode, filed under Binary Search. The last submission was judged “Wrong Answer”.\nCortex would open Binary search, cp-algorithms.com.",
      "came": "You had not read it. Claude knows nothing that would help more.",
      "reply": ""
@@ -22339,7 +22413,7 @@
     {
      "id": "ask_93600000",
      "title": "The same error for eight minutes.",
-     "line": "parser.py, line 88. Yesterday at 13:28. The step of Cortex came instead.",
+     "line": "parser.py, line 88. Yesterday at 13:28. Cortex’s own step came instead.",
      "words": "The same error for eight minutes.\nparser.py, line 88 (Pylance, reportOptionalMemberAccess): \"group\" is not a known attribute of \"None\"\nCortex would open re.match in the Python docs, docs.python.org.\nThe code in sight, in parse_header:\n85  def parse_header(line: str) -> tuple[str, str]:\n86      found = HEADER.match(line)\n87      # A header is a name and a value.\n88      return found.group(1), found.group(2)",
      "came": "You had not read it. The answer came too late, for about one cent, and was thrown away.",
      "reply": ""
@@ -22355,7 +22429,7 @@
     {
      "id": "ask_270000000",
      "title": "The same error for eight minutes.",
-     "line": "parser.py, line 88. On Saturday at 12:28. The step of Cortex came instead.",
+     "line": "parser.py, line 88. On Saturday at 12:28. Cortex’s own step came instead.",
      "words": "The same error for eight minutes.\nparser.py, line 88 (Pylance, reportOptionalMemberAccess): \"group\" is not a known attribute of \"None\"\nCortex would open re.match in the Python docs, docs.python.org.\nThe code in sight, in parse_header:\n85  def parse_header(line: str) -> tuple[str, str]:\n86      found = HEADER.match(line)\n87      # A header is a name and a value.\n88      return found.group(1), found.group(2)",
      "came": "You had not read it. What came back could not be used. This came back, for about one cent:",
      "reply": "HEADER did not match this line.\nre.match returns None when nothing matches, so look at found before you ask it for a group.\nOpen re.match in the Python docs, docs.python.org"
@@ -22363,7 +22437,7 @@
     {
      "id": "ask_273600000",
      "title": "The same error for eight minutes.",
-     "line": "parser.py, line 88. On Saturday at 11:28. The step of Cortex came instead.",
+     "line": "parser.py, line 88. On Saturday at 11:28. Cortex’s own step came instead.",
      "words": "The same error for eight minutes.\nparser.py, line 88 (Pylance, reportOptionalMemberAccess): \"group\" is not a known attribute of \"None\"\nCortex would open re.match in the Python docs, docs.python.org.\nThe code in sight, in parse_header:\n85  def parse_header(line: str) -> tuple[str, str]:\n86      found = HEADER.match(line)\n87      # A header is a name and a value.\n88      return found.group(1), found.group(2)",
      "came": "You had not read it. The key was not accepted. Look at it in Settings, under Claude.",
      "reply": ""

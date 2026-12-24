@@ -146,7 +146,7 @@ def test_it_says_for_how_long_a_day_is_kept(site: Path) -> None:
 
 def test_the_day_ends_in_the_words_of_the_app(site: Path) -> None:
     page = (site / "index.html").read_text()
-    assert "The longest piece was one hour fifteen, from 14:20." in page
+    assert "With one thing for one hour fifteen, from 14:20." in page
     assert "<strong>parser.py, line 88</strong><span>Begin tomorrow here</span>" in page
 
 

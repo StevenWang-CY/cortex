@@ -62,9 +62,10 @@ class Slide:
         self._go(goal, LEAVE_MS, _LINEAR, then)
 
     def draw(self, goal: float, then: Callable[[], None] | None = None) -> None:
-        """The line of the day drawing itself. Nothing else takes this long."""
+        """The line of the day drawing itself, at one pace, as its hours went. Nothing else takes this
+        long."""
 
-        self._go(goal, DRAW_MS, _SETTLING, then)
+        self._go(goal, DRAW_MS, _LINEAR, then)
 
     def jump(self, goal: float) -> None:
         """Be there."""

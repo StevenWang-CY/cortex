@@ -102,6 +102,29 @@ def test_nobody_answers_to_speak_again(host: Host) -> None:
     assert "No suggestions until 15:45." in host.words() and not host.page.foot.speak.busy
 
 
+# -- nobody who could tell it anything ----------------------------------------
+
+
+def test_while_nothing_was_ever_connected_it_says_so_and_leads_there(host: Host) -> None:
+    asked: list[str] = []
+    host.page.company_wanted.connect(lambda: asked.append("there"))
+    host.page.apply_alone(True)
+    assert host.page.foot.quiet.text() == "No suggestions yet."
+    assert buttons(host) == ["Connect a browser or editor", "Pause", "End the day"]
+    click(host.button("Connect a browser or editor"))
+    assert asked == ["there"] and presses(host) == [], "that changes nothing about the day"
+    host.page.apply_alone(False)
+    assert host.page.foot.quiet.text() == "" and buttons(host) == ["Pause", "End the day"]
+
+
+@pytest.mark.parametrize("state", ["paused", "day ended", "quiet", "a quiet hour"])
+def test_what_somebody_has_asked_for_goes_before_that(host: Host, state: str) -> None:
+    host.tells(day(state, rev=2))
+    before = host.page.foot.quiet.text(), buttons(host)
+    host.page.apply_alone(True)
+    assert (host.page.foot.quiet.text(), buttons(host)) == before
+
+
 # -- a goal ------------------------------------------------------------------
 
 

@@ -98,7 +98,7 @@ def test_a_day_and_the_morning_after_it(tmp_path: Path, estimate: bool) -> None:
             "Done for today.", "parser.py, line 131"
         )  # fmt: skip
         told = " ".join(her.day.told)
-        assert ("The longest piece was one hour" in told, "The same error, from " in told) == (estimate, estimate)
+        assert ("With one thing for one hour" in told, "Hard going from " in told) == (estimate, estimate)
         assert any(stroke.weight for stroke in her.day.table.strokes) is estimate
         assert bool(her.day.table.underlined) is estimate
         assert her.day.begin is not None
@@ -151,7 +151,7 @@ def test_a_film_in_the_evening_is_no_work_on_the_goal(tmp_path: Path) -> None:
         assert any(one for at, one in weight.items() if at < 40 * MINUTE_MS)
         assert not any(one for at, one in weight.items() if at > 55 * MINUTE_MS), "a film weighs nothing"
         [piece] = [part.said for part in her.day.table.parts if part.told]
-        assert piece.startswith("19:00 to 19:") and piece.endswith(", in one piece.")
+        assert piece.startswith("19:00 to 19:") and piece.endswith(", with one thing.")
         assert not any("without a break" in card.title for card in her.said)
 
         her.window.say("PAUSE_ACT", kind="day")

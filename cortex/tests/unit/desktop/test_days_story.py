@@ -22,7 +22,7 @@ from cortex.apps.desktop_shell.views.days.story import (
 )
 from cortex.libs.schemas.realtime import GoalElsewhere
 from cortex.libs.schemas.session_report import BreakRecord, SessionReport, SuggestionRecord
-from cortex.libs.schemas.views import Lane, PastDay, Stroke, Timetable
+from cortex.libs.schemas.views import Lane, Mark, PastDay, Stroke, Timetable
 from cortex.services.presentation.words import Calendar
 
 BERLIN = ZoneInfo("Europe/Berlin")
@@ -282,6 +282,29 @@ def test_what_was_suggested_and_what_became_of_it() -> None:
         Moment("11:00", "Eight pages in four minutes.", spoke=True),
         Moment("11:30", "Less than a minute of breathing."),
     )
+
+
+def test_every_ring_of_the_line_has_a_row_also_that_of_a_break() -> None:
+    """The line knows when Cortex spoke, and the report what it suggested. What is left was a break."""
+
+    when = at(14, 40), at(15, 10), at(16, 2)
+    day = the_day((0, at(13, 58), at(17, 30)), (1, at(18), at(19)))
+    rings = (*(Mark(lane=0, at=ms(moment)) for moment in when), Mark(lane=1, at=ms(at(18, 30))))
+    day = day.model_copy(update={"table": day.table.model_copy(update={"marks": rings})})
+
+    def rows(**kept: object) -> list[tuple[str, str]]:
+        story = tell(day, [session(at(13, 58), at(17, 30), **kept)], CALENDAR)
+        return [(one.at, one.text) for one in story[0].stays[0].moments if one.spoke]
+
+    error = suggested(at(14, 41), "The same error for eight minutes.", "run_out")
+    breath = BreakRecord(started_at=at(16, 4), duration_seconds=300)
+    assert rows(suggestions=[error], breaks_recommended=2, break_records=[breath], breaks_taken=1) == [
+        ("14:41", "The same error for eight minutes. You let it pass."),
+        ("15:10", "Cortex offered a break."), ("16:02", "Cortex offered a break."),
+    ]
+    assert len(rows(suggestions=[error])) == 1, "it says nothing of a ring that nobody can explain"
+    [(when_, text)] = rows(interventions_triggered=3, breaks_recommended=1)
+    assert (when_, text) == ("", "Three suggestions. You took none."), "which of the rings it was, nobody knows"
 
 
 def what_is_said_of(became: str | None, said: str = "") -> str:

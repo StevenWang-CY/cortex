@@ -200,7 +200,9 @@ def table(
             for mac in told
             for part in hard
         ),
-        marks=tuple(Mark(lane=lanes[mac], at=at) for at, mac in marks),
+        marks=tuple(
+            Mark(lane=lanes[mac], at=at, said=f"Cortex spoke at {calendar.clock(at)}.") for at, mac in marks
+        ),
         parts=_parts(here, facts, calendar) if pressed and not facts.hide_words else (),
         spoken=_spoken(stays, macs, calendar, pieces, hard),
     )
@@ -224,20 +226,45 @@ _NOT_ONE = Word(word="not one thing", label="It wasn’t")
 
 
 def _parts(here: Sequence[Stay], facts: Facts, calendar: Calendar) -> tuple[Part, ...]:
-    """What a press on the line finds: what was hard going, else a piece, else the hours."""
+    """What a press on the line finds: what was hard going, else time with one thing, else the hours.
+    It is said in full, because there is an answer to it."""
 
-    def part(over: Stretch | Stay, what: str, *words: Word) -> Part:
-        said = f"{calendar.span(over.start, over.end)}{what and f', {what}'}"
+    def part(over: Stretch | Stay, said: str, *words: Word) -> Part:
+        when = calendar.span(over.start, over.end)
         return Part(
-            start=over.start, end=over.end, said=sentence(said), told=bool(what),
+            start=over.start, end=over.end, said=sentence(said or when), told=bool(said),
             words=words if facts.estimated else (),
         )
 
     return (
-        *(part(hard, hard.what, _EASY) for hard in on_the_line(facts.hard, here)),
-        *(part(one, "in one piece", _NOT_ONE, _HARD) for one in on_the_line(facts.pieces, here)),
+        *(part(hard, _was_hard(hard, calendar), _EASY) for hard in on_the_line(facts.hard, here)),
+        *(
+            part(one, f"{calendar.span(one.start, one.end)}, with one thing", _NOT_ONE, _HARD)
+            for one in on_the_line(facts.pieces, here)
+        ),
         *(part(stay, "", _HARD) for stay in here),
     )
+
+
+_HARD_GOING = "hard going"
+"""What an underline says, in every sentence about one. Then comes the fact, if they have not said so
+themselves."""
+
+
+def _was_hard(part: Stretch, calendar: Calendar) -> str:
+    """"14:46 to 15:07 was hard going: the same error"."""
+
+    what = part.what if part.what.startswith(_HARD_GOING) else f"{_HARD_GOING}: {part.what}"
+    return f"{calendar.span(part.start, part.end)} was {what}"
+
+
+def hard_going(part: Stretch, calendar: Calendar) -> str:
+    """"Hard going from 14:46 to 15:07: the same error"."""
+
+    when = calendar.span(part.start, part.end)
+    if part.what.startswith(_HARD_GOING):
+        return f"{part.what}, from {when}"
+    return f"{_HARD_GOING} from {when}: {part.what}"
 
 
 def longest(parts: Sequence[Stretch], count: int = 2) -> list[Stretch]:
@@ -294,8 +321,8 @@ def _spoken(
     said = [when_there(duration(total(stays)), zip(stays, where, strict=True), calendar)]
     if pieces:
         parts = [calendar.span(part.start, part.end) for part in pieces]
-        said.append(sentence(f"in one piece from {listed(parts)}"))
-    said += [sentence(f"{part.what}, from {calendar.span(part.start, part.end)}") for part in hard]
+        said.append(sentence(f"with one thing from {listed(parts)}"))
+    said += [sentence(hard_going(part, calendar)) for part in hard]
     return " ".join(said)
 
 

@@ -172,7 +172,7 @@ def test_one_press_does_all_of_it_and_shows_what_is_left() -> None:
     assert said.index("Switch on “Developer mode”") < said.index("Press “Load unpacked”") < said.index("VS Code")
     assert [step.accessibleName() for step in chrome.left.steps.steps] == [
         "Switch on “Developer mode”, at the top right",
-        "Press “Load unpacked”", "Press Shift-Command-G, Command-V, and Return twice, the folder is copied",
+        "Press “Load unpacked”", "Press Shift-Command-G, Command-V, and Return twice, that finds the folder",
         "Quit Chrome with Command-Q, and open it again, not only its windows",
     ]
     QTest.mouseClick(chrome.left.page, Qt.MouseButton.LeftButton)

@@ -86,6 +86,8 @@ _BAR: Final = 0.42
 """The width of each of the two bars of a held marker, as a share of the marker."""
 _HOURS: Final = 24
 """How much of the top the labels of the hours take."""
+_NEAR: Final = 9
+"""So near to a ring the pointer has to come to read when Cortex spoke."""
 _OVER: Final = 1.8
 """The highlighter over a stretch reaches so far beyond its underline."""
 
@@ -143,7 +145,8 @@ class Timetable(QLabel):
             self.update()
 
     def draw_itself(self, first: FirstLook, day: str) -> None:
-        """Let the line grow from left to right when somebody sees ``day`` for the first time.
+        """Let the line run from where the day began to where it is now, when somebody sees ``day``
+        for the first time. Each ring comes with the line, and every word is there before it.
 
         A view says this with every document. Most of them come while nobody looks: then it
         waits for the window to be opened.
@@ -253,9 +256,10 @@ class Timetable(QLabel):
             ink = palette.ink_2 if lane.here else palette.ink_3
             name.draw(painter, self._margin, y + look.names - _LABEL.baseline, ink)
 
+        come = _come_to(drawing, shown) if shown < 1 else math.inf
         painter.save()
         if shown < 1:
-            painter.setClipRect(QRectF(0, 0, self.width() * shown, height))
+            painter.setClipRect(QRectF(0, 0, come, height))
         self._draw_line(painter, drawing, palette.ink)
         for box in meant:
             painter.setClipRect(box)
@@ -267,12 +271,19 @@ class Timetable(QLabel):
         if look.ring:
             painter.setPen(QPen(palette.ink, look.ring * 0.42))
             painter.setBrush(ground_of(self))
-            # A ring at the moment of a pause stands beside the bars. On the first, it is a keyhole.
-            free = math.inf if now is None or not self._held else now - look.band * _BAR - 1.7 * look.ring
-            for x, y in drawing.marks:
-                painter.drawEllipse(QPointF(min(x, free), y - look.gap * 0.27), look.ring, look.ring)
+            for middle in self._rings(drawing):
+                if middle.x() <= come:
+                    painter.drawEllipse(middle, look.ring, look.ring)
         for words, x, y in self._reasons(drawing):
             words.draw(painter, x, y, palette.ink_2, halo=ground_of(self))
+
+    def _rings(self, drawing: Drawing) -> list[QPointF]:
+        """Where the middle of each is. One at the moment of a pause stands beside the bars: on the
+        first it would be a keyhole."""
+
+        look, bars = self._look, self._bars(drawing)
+        free = bars[0] - 1.7 * look.ring if bars else math.inf
+        return [QPointF(min(x, free), y - look.gap * 0.27) for x, y in drawing.marks]
 
     def _bars(self, drawing: Drawing) -> tuple[float, ...]:
         """Where each of the two bars of a pause begins. The day's line ends at the first. The second
@@ -339,6 +350,16 @@ class Timetable(QLabel):
             for lane, (name, y) in names if name.cut
         ]
 
+    def _when_it_spoke(self) -> list[tuple[str, QRect]]:
+        """What a pointer reads at each ring, and where."""
+
+        if not self._look.ring:
+            return []
+        return [
+            (mark.said, QRect(round(ring.x()) - _NEAR, round(ring.y()) - _NEAR, 2 * _NEAR, 2 * _NEAR))
+            for mark, ring in zip(self._table.marks, self._rings(self.drawing()), strict=True) if mark.said
+        ]
+
     def _tell_what_was_cut(self) -> None:
         """macOS reads that out to those who listen. A pointer finds each name where it stands."""
 
@@ -353,12 +374,20 @@ class Timetable(QLabel):
     def event(self, event: QEvent) -> bool:
         if not isinstance(event, QHelpEvent) or event.type() is not QEvent.Type.ToolTip:
             return super().event(event)
-        for whole, box in self._cut_names():
+        for whole, box in (*self._cut_names(), *self._when_it_spoke()):
             if box.contains(event.pos()):
                 QToolTip.showText(event.globalPos(), formatted(whole), self, box)
                 return True
         event.ignore()
         return False
+
+
+def _come_to(drawing: Drawing, shown: float) -> float:
+    """How far a line has come that draws itself. It runs over its own hours and over no others:
+    nobody could see where it is there."""
+
+    ends = [x for line in drawing.lines for x, _ in line]
+    return min(ends) + (max(ends) - min(ends)) * shown if ends else 0
 
 
 _Span = tuple[float, float]

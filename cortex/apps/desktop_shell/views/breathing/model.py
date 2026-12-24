@@ -18,6 +18,9 @@ LASTS: Final = BREATHS * BREATH
 """Five minutes. Less did nothing in most of the studies."""
 SIT_BACK: Final = 2.0
 """Seconds before the first breath, to arrive and to read what to do."""
+_TURN: Final = 0.3
+"""Seconds in which the dot goes out at the end of a breath, and as many in which it comes in for the
+next one. It goes from the right edge to the left there, and no eye should have to jump with it."""
 _WITHIN: Final = 5
 """The camera reads a pulse to within so many beats a minute (ADR 0015). Less is no change."""
 
@@ -36,15 +39,20 @@ class Place:
     """From 0 to 1, as time goes by."""
     y: float
     """From 0 at the bottom to 1 at the top."""
+    seen: float = 1.0
+    """How much of the dot is there."""
 
 
 def where(seconds: float) -> Place:
     """So long after the first breath. One follows the other without a jump."""
 
     within = seconds % BREATH
+    # Before the first one it is there already, and shows where to begin.
+    comes = within / _TURN if seconds >= BREATH else 1.0
+    seen = min(1.0, comes, (BREATH - within) / _TURN)
     if within < IN:
-        return Place(0, within / BREATH, _risen(within / IN))
-    return Place(1, within / BREATH, 1 - _risen((within - IN) / OUT))
+        return Place(0, within / BREATH, _risen(within / IN), seen)
+    return Place(1, within / BREATH, 1 - _risen((within - IN) / OUT), seen)
 
 
 def _risen(share: float) -> float:

@@ -160,7 +160,7 @@ def _secret(secrets: int, *, example: bool) -> str:
 
 
 _FOR_THE_CARD: Final = (
-    "Claude may have something better for the {what} on the card. If so, it takes its place."
+    "Claude may have something better for the {what} on the card. If so, that comes on the card instead."
 )
 _AFTER_GO_AHEAD: Final = (
     "The error is made up, and stays here. After “Go ahead” Cortex asks like this about errors and hard"
@@ -341,8 +341,11 @@ def tell_went(
     if not went:
         return WentView(title="Nothing went in the last seven days.")
     whom = {_whom(one) for one in went}
-    same, cents = len(whom) == 1, _cents(sum(one.micros for one in went) / MICROS)
-    price = f"for {cents} {'at most' if any(one.at_most for one in went) else 'in all'}"
+    same, micros = len(whom) == 1, sum(one.micros for one in went)
+    if any(one.at_most for one in went):
+        price = f"for {_cents(micros / MICROS)} at most"
+    else:
+        price = f"for {_cents(micros / MICROS) if micros >= MICROS / 100 else 'less than a cent'} in all"
     return WentView(
         title=sentence(f"{count(len(went), 'request')} in the last seven days"),
         text=sentence(f"{min(whom) if same else 'To Claude'}, {price}"),
@@ -385,7 +388,7 @@ def _what_became(went: Went, fate: Fate | None) -> str:
     if fate is None:
         return "It was over before anything could be shown." if went.came == ANSWERED else ""
     if not fate.by_claude:
-        return "The step of Cortex came instead."
+        return "Cortex’s own step came instead."
     if fate.open and fate.became is None:
         return "It is on the card."
     return _BECAME.get(fate.became or "", "It was gone before you had decided.")

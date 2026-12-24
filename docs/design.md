@@ -146,9 +146,11 @@ held together by [`contracts/timetable.json`](../contracts/timetable.json).
 
 Things move along the lines or not at all.
 
-- **Draw** (900 ms): the day's stroke draws itself from left to right, once a
-  day, on the first look. On the first run what is new at a stop draws itself the same way,
-  and going back takes it away without a movement.
+- **Draw** (900 ms): the day's stroke draws itself, from where the day began to where it is
+  now, once a day, on the first look. It goes at one pace, as its hours went, or most of it
+  would be there before anybody could look. Each ring comes with it, and every word is there
+  from the beginning. On the first run what is new at a stop draws itself the same way, and
+  going back takes it away without a movement.
 - **Settle** (240 ms): a stop on a suggestion fills when its change is really
   there, one after the other, and empties in the opposite order when it is taken
   back. The card itself comes in along a horizontal line, 24 px, and fades. A change
@@ -160,9 +162,10 @@ Things move along the lines or not at all.
 - With *Reduce Motion*, everything is simply there.
 
 The breathing screen is one line that rises and falls, four seconds up and six down,
-for five minutes; a dot runs along it. Only the dot is redrawn. If the camera may
-look, the person's own breath is a second, thin line through the same picture. The
-camera and the sound of the breath are off until somebody switches them on, there.
+for five minutes; a dot runs along it, goes out at the right edge and comes in at the
+left. Only the dot is redrawn. If the camera may look, the person's own breath is a
+second, thin line through the same picture. The camera and the sound of the breath are
+off until somebody switches them on, there.
 
 ## Words
 
@@ -209,6 +212,8 @@ something and *which* fact is worth a line. The facts are what it says.
   it, for a minute at most.
 - The way out of a question is "Never mind", whatever was asked. "Got it" takes away what
   only had to be read.
+- What Cortex cannot do yet it says where somebody would wait for it. As long as no browser and no
+  editor was ever connected, Today says "No suggestions yet.", and beside it is what changes that.
 - An error says what happened, what it means for the person's work, and what to
   press. No codes; those are in Diagnostics. While Cortex is not there, every place says
   why in the same words and offers the same help.
@@ -227,7 +232,8 @@ one place to another moves neither the corner of the window nor the names at its
 The suggestion card and the breathing screen are separate because they stand over other
 people's windows. Beside our own window the card keeps clear of it. A request to Claude
 about the card has a window of its own, for as long as somebody reads it, and the card
-steps aside until then.
+steps aside until then. The first card of all says whose it is, in one line under the
+buttons, and no other one does.
 
 Escape closes what lies over a page: a question, a line somebody writes on, the card. It
 never closes a window that has a title bar. The pointer stays an arrow, also over what can
@@ -240,19 +246,20 @@ which people look for them: General, Interruptions, Your Macs, Browser and edito
 strain, Claude, Privacy, Diagnostics.
 
 First run is a line with stops, one question on each: what it does, focus and strain,
-Claude, browser and editor, another Mac. Every stop can be passed, and none of them asks
-macOS for a permission. Closing the window leads to Today. Whoever had Cortex before is
-asked only what is new, and reads what has gone. The camera is asked for where it is of use, on the breathing screen
-or beside its switch, and nowhere else.
+browser and editor, Claude, another Mac. What Cortex can suggest nothing without comes before
+what most do without. Every stop can be passed, and none of them asks macOS for a permission.
+Closing the window leads to Today. Whoever had Cortex before is asked only what is new, and
+reads what has gone. The camera is asked for where it is of use, on the breathing screen or
+beside its switch, and nowhere else.
 
 Under all five stops lies the same example of a day, from edge to edge and at the same place.
 Each stop adds the one sign that it is about, with a few words beside it that go at the next
-one: where somebody was and was not, how the time went, where Cortex spoke, what was open, and
-the way over to another Mac. So at the end somebody can read their own day, and nobody has read
-a legend. Here one Mac alone has its name, too. The picture is there whole or not at all: where
-a stop needs the room, and in a small window, it is left out, and the buttons keep their place.
-The last button leads to the day, "Show my day", and beside it is the longer way, "Link another
-Mac".
+one: where somebody was and was not, how the time went, where Cortex spoke and why, what it had
+to offer, and the way over to another Mac. Nothing is there that their own day will not have. So at the end
+somebody can read it, and nobody has read a legend. Here one Mac alone has its name, too. The
+picture is there whole or not at all: where a stop needs the room, and in a small window, it is
+left out, and the buttons keep their place. The last button leads to the day, "Show my day", and
+beside it is the longer way, "Link another Mac".
 
 ## The website
 

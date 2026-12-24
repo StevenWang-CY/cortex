@@ -23,7 +23,7 @@ from cortex.tests.support.desktop import pump
 from cortex.tests.unit.desktop.days_daemon import FIRST, Daemon, moment
 from cortex.tests.unit.desktop.days_life import Life, report
 
-PRIVATE = ("MacBook", "Mac Studio", "error", "goal of", "in one piece")
+PRIVATE = ("MacBook", "Mac Studio", "error", "goal of", "with one thing")
 
 
 class Storm:

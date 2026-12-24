@@ -176,6 +176,8 @@ def detail_of(**changed: Any) -> str:
 def test_whoever_takes_up_a_goal_of_the_same_day_has_not_just_begun() -> None:
     before = Stretch(states.at(9), states.at(10, 20))
     assert detail_of(goal_since=states.at(11, 58)) == "Just begun."
+    assert detail_of(goal_since=states.at(11, 58), stays=()) == "Just begun.", "the first thing they do"
+    assert detail_of(goal_since=states.at(18, day=13), stays=()) == "Nothing yet today."
     assert detail_of(goal_since=states.at(11, 58), goal_before=before) == (
         "One hour twenty on it this morning."
     )
@@ -277,6 +279,7 @@ def test_what_was_said_after_four_stands_on_the_line_of_that_night_alone() -> No
     tuesday, monday = compose_days(facts, BERLIN).days
     assert [mark.at for mark in monday.table.marks] == [states.at(4, 5)]
     assert [mark.at for mark in tuesday.table.marks] == [states.at(9)]
+    assert [mark.said for mark in tuesday.table.marks] == ["Cortex spoke at 9:00."]
 
 
 def test_a_night_that_goes_on_at_the_other_mac_is_one() -> None:
@@ -513,7 +516,7 @@ def test_two_stretches_are_underlined_and_told() -> None:
         "the same error", "hard going, as you said",
     ]
     assert table.spoken == (
-        "Three hours at the Mac: 9:00 to 12:00. The same error, from 9:00 to 9:20."
+        "Three hours at the Mac: 9:00 to 12:00. Hard going from 9:00 to 9:20: the same error."
         " Hard going, as you said, from 11:00 to 11:30."
     )
 
@@ -535,8 +538,8 @@ def test_what_was_forgotten_is_not_told_by_its_underline() -> None:
         (states.at(9, 50), states.at(10), "three failed attempts"),
     ]
     assert table.spoken == (
-        "One hour at the Mac: 9:00 to 10:00. In one piece from 9:20 to 10:00."
-        " Three failed attempts, from 9:50 to 10:00."
+        "One hour at the Mac: 9:00 to 10:00. With one thing from 9:20 to 10:00."
+        " Hard going from 9:50 to 10:00: three failed attempts."
     )
     nothing = compose_day(replace(facts, stays=()), BERLIN, rev=1).table
     assert not nothing.underlined and "hard" not in nothing.spoken and "one piece" not in nothing.spoken
@@ -602,8 +605,8 @@ def test_an_ended_day_is_told_in_two_facts_at_most() -> None:
         return compose_day(replace(facts, **changed), BERLIN, rev=1).told
 
     assert told() == (
-        "The longest piece was one hour five, from 10:00.",
-        "The same error, from 11:05.",
+        "With one thing for one hour five, from 10:00.",
+        "Hard going from 11:05 to 11:32: the same error.",
     )
     assert told(quieted=None) == () == told(hide_words=True)
     # What is missing is not mentioned.
@@ -613,7 +616,7 @@ def test_an_ended_day_is_told_in_two_facts_at_most() -> None:
     stays = Stay("book", states.at(9), states.at(12)), Stay("book", states.at(13), states.at(13, 30))
     all_day = (Stretch(states.at(9), states.at(13, 30)),)
     assert told(stays=stays, pieces=all_day, hard=()) == (
-        "The longest piece was three hours thirty, from 9:00.",
+        "With one thing for three hours thirty, from 9:00.",
     )
 
 
@@ -660,8 +663,8 @@ def test_whoever_sees_a_shared_screen_learns_when_and_nothing_else() -> None:
     shared = compose_day(replace(facts, hide_words=True), BERLIN, rev=1).table
 
     assert told.spoken == (
-        "Three hours at the Mac: 9:00 to 12:00. In one piece from 9:00 to 12:00."
-        " Three failed attempts, from 9:00 to 10:00."
+        "Three hours at the Mac: 9:00 to 12:00. With one thing from 9:00 to 12:00."
+        " Hard going from 9:00 to 10:00: three failed attempts."
     )
     assert shared.spoken == "Three hours at the Mac: 9:00 to 12:00."
     assert not shared.underlined and not shared.strokes[0].weight
@@ -864,8 +867,8 @@ def test_a_usual_night_goes_on_after_midnight() -> None:
 def test_a_press_on_the_line_finds_the_fact_first() -> None:
     parts = compose_day(states.ORDINARY, BERLIN, rev=1).table.parts
     assert [part.said for part in parts if part.told] == [
-        "8:41 to 9:08, the same error.",
-        "9:14 to 10:08, in one piece.", "14:20 to 15:27, in one piece.",
+        "8:41 to 9:08 was hard going: the same error.",
+        "9:14 to 10:08, with one thing.", "14:20 to 15:27, with one thing.",
     ]
     assert [[word.word for word in part.words] for part in parts if part.told] == [
         ["easy"], ["not one thing", "hard"], ["not one thing", "hard"],

@@ -33,6 +33,9 @@ _NO_GAP_MS: Final = 5 * MINUTE_MS
 """A report is written every five minutes. If less is missing beside one, nothing is."""
 _TOO_SHORT_MS: Final = MINUTE_MS
 """The clock on the wall would show the same time twice."""
+_THE_SAME_MS: Final = 2 * MINUTE_MS
+"""So long after a ring the card of a suggestion may have come, and it is still the same one."""
+_A_BREAK: Final = "Cortex offered a break."
 
 _BECAME: Final = {
     "kept": "You kept it.",
@@ -105,7 +108,8 @@ def tell(
     told of it, the first one first."""
 
     clock = _Clock(day.date, calendar)
-    parts = [_session(report, clock) for report in reports]
+    spoke = [mark.at for mark in day.table.marks if day.table.lanes[mark.lane].here]
+    parts = [_session(report, spoke, clock) for report in reports]
     parts += [*_elsewhere(day, elsewhere, clock), *_missing(day, reports, unreadable, clock)]
     return tuple(_joined(sorted(parts, key=lambda part: part.start)))
 
@@ -125,11 +129,12 @@ def _joined(parts: Iterable[_Part]) -> list[Chapter]:
 # -- at this Mac ------------------------------------------------------------
 
 
-def _session(report: SessionReport, clock: _Clock) -> _Part:
+def _session(report: SessionReport, spoke: Sequence[int], clock: _Clock) -> _Part:
     start, end = _unix_ms(report.start_time), _unix_ms(report.end_time)
     goal = " ".join((report.goal_title or "").split())
     happened = [(_unix_ms(one.at), _suggestion(one), True) for one in report.suggestions]
     happened += [(_unix_ms(one.started_at), _break(one), False) for one in report.break_records]
+    happened += [(at, _A_BREAK, True) for at in _breaks_offered(report, spoke)]
     moments = [Moment(clock(at), text, spoke) for at, text, spoke in sorted(happened)]
     stay = Stay(*clock.span(start, end), (*moments, *_only_counted(report)))
     return _Part(start, f"goal {goal_key(goal)}", Chapter((stay,), goal, "" if goal else NO_GOAL))
@@ -146,6 +151,23 @@ def _suggestion(one: SuggestionRecord) -> str:
     if said and one.became != "kept":
         became = ""
     return " ".join(part for part in (sentence(one.title), said, became) if part)
+
+
+def _breaks_offered(report: SessionReport, spoke: Sequence[int]) -> list[int]:
+    """When a break was offered: a report has only their number. The line knows when Cortex
+    ``spoke``, and each ring that is no suggestion was a break. Without this somebody would look for
+    what it had said, and find nothing."""
+
+    if only_counted(report).suggestions:
+        return []
+    start, end = _unix_ms(report.start_time), _unix_ms(report.end_time)
+    left = [at for at in spoke if start <= at <= end]
+    for one in report.suggestions:
+        shown = _unix_ms(one.at)
+        ring = min(left, key=lambda at: abs(at - shown), default=None)
+        if ring is not None and abs(ring - shown) <= _THE_SAME_MS:
+            left.remove(ring)
+    return left[: report.breaks_recommended]
 
 
 def _break(record: BreakRecord) -> str:

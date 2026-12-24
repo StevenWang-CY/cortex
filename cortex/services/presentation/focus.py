@@ -99,7 +99,7 @@ def compose_focus(facts: FocusFacts, calendar: Calendar, *, rev: int) -> FocusVi
         return FocusView(
             rev=rev, on=False, title="Switched off.",
             text="Cortex doesn’t look at how long you stay with one thing. What it knew stays until you"
-            " forget it.",
+            " erase it.",
         )
     title, text = _now(facts, calendar)
     # The title says already that this one is silent. What helps is there all the same.

@@ -42,7 +42,7 @@ def test_there_are_five_stops_and_the_first_says_what_cortex_does(tmp_path: Path
 
 def test_every_stop_can_be_passed_and_nothing_is_changed_by_it(tmp_path: Path) -> None:
     day = Day(tmp_path)
-    for name, past in zip(NAMES, ["Begin", "Go on", "Go on without it", "Go on", "Show my day"], strict=True):
+    for name, past in zip(NAMES, ["Begin", "Go on", "Go on", "Go on without it", "Show my day"], strict=True):
         assert day.here == name
         day.press(past)
     assert day.ended == [""] and not day.is_open
@@ -88,7 +88,7 @@ def test_the_last_stop_leads_to_the_day_and_can_lead_on_to_settings(tmp_path: Pa
 def test_nothing_is_looked_at_before_somebody_is_there(tmp_path: Path) -> None:
     """The window may be made long before it is shown, or never be shown."""
 
-    for passed in range(3):
+    for passed in range(2):
         Progress(*files_in(tmp_path)).leave(passed)
     day = Day(tmp_path, show=False)
     pump()
@@ -107,7 +107,7 @@ def test_nobody_is_asked_to_allow_anything(
         if "permission" in name.lower() and callable(getattr(platform, name)) and name.islower():
             monkeypatch.setattr(platform, name, lambda *_, name=name: pytest.fail(f"{name} was called"))
     day = Day(tmp_path)
-    for past in ("Begin", "Go on", "Go on without it", "Go on"):
+    for past in ("Begin", "Go on", "Go on", "Go on without it"):
         assert not {"Allow", "System Settings", "permission"} & set(" ".join(day.words).split())
         day.press(past)
 

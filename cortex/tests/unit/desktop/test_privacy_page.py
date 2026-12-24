@@ -320,7 +320,7 @@ def test_a_copy_that_somebody_has_put_somewhere_else_outlives_the_erasing(tmp_pa
         await database.start()
         storage = StorageMaintenance(database, storage_root=kept, clock=clock)
         desk = Desk(file=str(copy))
-        assert "Everything on this Mac, in one file." in desk.words
+        assert "Everything Cortex has kept on this Mac, in one file." in desk.words
         desk.press("Save a copy")
         [(_, wanted)] = desk.said
         everything = WholeCopy(

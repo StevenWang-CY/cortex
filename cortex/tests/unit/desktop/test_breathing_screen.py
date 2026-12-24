@@ -25,7 +25,7 @@ from cortex.apps.desktop_shell.views import over_others
 from cortex.apps.desktop_shell.views.breathing import screen as screen_module
 from cortex.apps.desktop_shell.views.breathing.large import share_of
 from cortex.apps.desktop_shell.views.breathing.line import Line
-from cortex.apps.desktop_shell.views.breathing.model import LASTS, SIT_BACK
+from cortex.apps.desktop_shell.views.breathing.model import LASTS, SIT_BACK, where
 from cortex.apps.desktop_shell.views.breathing.night import Night
 from cortex.apps.desktop_shell.views.breathing.screen import BreathingScreen
 from cortex.apps.desktop_shell.views.breathing.with_camera import ABOUT
@@ -422,19 +422,26 @@ def dot(screen: BreathingScreen) -> QRect:
 @pytest.mark.parametrize("size", [(1190, 745), (3440, 1440)])
 def test_the_dot_is_never_cut_in_half(pause: Break, size: tuple[int, int]) -> None:
     seen: list[QRect] = []
+    left: list[float] = []
 
     def look() -> None:
         seen.append(dot(pause.screen))
 
+    def look_at_the_end() -> None:
+        """It goes out there, and has another colour in every picture."""
+
+        line = pause.screen.line
+        left.extend(line.width() - line._centre(where(at)).x() - line.dot for at in (9.95, 9.999))
+
     steps: list[Callable[[], object]] = [
         lambda: until(lambda: exposed(pause.screen)), lambda: pause.screen.resize(*size),
     ]
-    for second in (1.5, -1.0, 0.0, 0.05, 4.0, 9.95, 9.999):
+    for second in (1.5, -1.0, 0.0, 0.05, 4.0, 9.6):
         steps += [lambda at=second: pause.at(at), look]  # type: ignore[misc]
-    pause.run(*steps)
+    pause.run(*steps, look_at_the_end)
     wide = seen[0].width()
     assert wide > 20 and all(abs(side - wide) <= 1 for box in seen for side in box.size().toTuple()), seen
-    assert seen[1].left() <= 1 and seen[-1].right() >= size[0] - 2, "but it goes up to the edges"
+    assert seen[1].left() <= 1 and left == pytest.approx([0, 0]), "but it goes up to the edges"
 
 
 def test_with_less_motion_the_dot_takes_a_step_a_second(pause: Break, stillness: None) -> None:

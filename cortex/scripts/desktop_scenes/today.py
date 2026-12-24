@@ -65,6 +65,8 @@ def scenes() -> Iterator[Scene]:
     yield Scene("today, stopping", partial(_apart, STOPPING, "two Macs"), view=True)
     for kind in get_args(Kind):
         yield Scene(f"today, {kind}", partial(_apart, after(kind)), view=True)
+    yield Scene("today, nothing connected", partial(_alone, "the first minutes"), view=True)
+    yield Scene("today, nothing connected at first", partial(_alone, "nothing yet"), view=True)
     yield Scene("today, stopped after a day", partial(_apart, STOPPED, "two Macs"), view=True)
     yield Scene("today, with an empty one", _with_an_empty_one, view=True)
     yield Scene("today, the next morning", partial(_next_morning, "two Macs"), view=True)
@@ -90,6 +92,14 @@ def _state(name: str) -> QWidget:
 
 def _apart(away: Away, state: str = "") -> QWidget:
     return shown(page(day(state) if state else None, away))
+
+
+def _alone(state: str) -> QWidget:
+    """No browser and no editor was ever connected."""
+
+    made = page(day(state, pick_up=(), continue_from=None))
+    made.apply_alone(True)
+    return shown(made)
 
 
 def _with_an_empty_one() -> QWidget:

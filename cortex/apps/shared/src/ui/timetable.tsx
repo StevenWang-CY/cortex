@@ -39,7 +39,7 @@ interface Props {
     hours24?: boolean;
     /** Cortex is paused: the marker parts into two bars, as on a pause key. The day's line ends at the first, and the second stands where the pause is over. */
     held?: boolean;
-    /** Let the line draw itself. For the first look of the day. */
+    /** Let the line draw itself, and each ring come with it. For the first look of the day. */
     draw?: boolean;
     /** Writes under a stretch why it is underlined. Without it only the pointer is told, because more than one may be looking. */
     reasons?: typeof reasonsOf;
@@ -76,6 +76,10 @@ export function Timetable({ table, width, size, margin = 0, hours24 = true, held
             <path class="under" d={drawing.underlined.map(([from, to, y]) => `M${from} ${crisp(y)}H${to}`).join("")} />
         </>
     );
+    const rings = ring > 0 && marks.map(([x, y], index) => (
+        <circle key={index} class="spoke" cx={x} cy={y} r={ring} stroke-width={ring * 0.42} />
+    ));
+    const ends = drawing.lines.flat().map(([x]) => x), first = Math.min(...ends), last = Math.max(...ends);
     return (
         <svg class={`day ${size}`} role="img" aria-label={table.spoken} width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
             {band > 0 && <path class="hour" d={drawing.ticks.map(([x]) => `M${crisp(x)} ${top}V${bottom}`).join("")} />}
@@ -94,8 +98,8 @@ export function Timetable({ table, width, size, margin = 0, hours24 = true, held
             })}
             {draw ? (
                 <foreignObject x="0" y="0" width={width} height={height}>
-                    <div class="veil">
-                        <svg width={width} height={height}>{stays}</svg>
+                    <div class="veil" style={{ width: `${last + NEAR}px`, "--way": `${last - first}px` }}>
+                        <svg width={width} height={height}>{stays}{rings}</svg>
                     </div>
                 </foreignObject>
             ) : stays}
@@ -106,9 +110,7 @@ export function Timetable({ table, width, size, margin = 0, hours24 = true, held
                     {over && <path class="end" d={`M${crisp(end)} ${top}V${bottom}`} />}
                 </>
             )}
-            {ring > 0 && marks.map(([x, y], index) => (
-                <circle key={index} class="spoke" cx={x} cy={y} r={ring} stroke-width={ring * 0.42} />
-            ))}
+            {!draw && rings}
             {underlinedIn(table, drawing).map(([part, begin, end, y]) => (
                 <rect key={part.start} class="near" x={begin} width={end - begin} y={y - under - NEAR} height={under + 2 * NEAR}>
                     <title>{`${from(part.start)} to ${from(part.end)}, ${part.text}.`}</title>

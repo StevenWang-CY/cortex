@@ -67,7 +67,7 @@ class Part(View):
 
     start: int = Field(ge=0)
     end: int = Field(ge=0)
-    said: str = Field(description="'9:14 to 10:08, in one piece.'")
+    said: str = Field(description="'9:14 to 10:08, with one thing.'")
     told: bool = Field(
         default=False, description="There is something to say but the hours: the arrows stop here."
     )
@@ -79,6 +79,7 @@ class Mark(View):
 
     lane: int = Field(ge=0)
     at: int = Field(ge=0)
+    said: str = Field(default="", description="'Cortex spoke at 11:58.'")
 
 
 class Tick(View):

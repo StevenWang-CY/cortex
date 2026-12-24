@@ -24,11 +24,15 @@ interface Props {
     day: DayView;
     /** It is not drawn here, but it is what comes of a press on something to carry on with. */
     suggestion: SuggestionView | null;
+    /** "Eleven sites wait until 16:20.", as long as somebody stays on something. */
+    staying: string;
     width: number;
     draw: boolean;
     onPause: (act: PauseAct) => Told;
     onPick: (act: Picked) => Told;
     onGoal: (title: string) => Told;
+    /** Let the sites through that wait. */
+    onLeave: () => void;
     onHelp: (does: Help) => void;
 }
 
@@ -37,7 +41,7 @@ interface Props {
  * day went so far, and what there is to carry on with. Nothing moves once the
  * page is there, nothing asks for anything, and the address bar keeps the cursor.
  */
-export function NewTab({ apart, unknown, hidden, day, suggestion, width, draw, onPause, onPick, onGoal, onHelp }: Props) {
+export function NewTab({ apart, unknown, hidden, day, suggestion, staying, width, draw, onPause, onPick, onGoal, onLeave, onHelp }: Props) {
     const held = !apart && isPaused(day), shared = day.hide_words === true;
     const [asking, ask] = useAsking<"pause" | "goal">([!apart, held, shared].join());
     const takesGoal = !apart && !hidden && !held && !shared;
@@ -59,6 +63,12 @@ export function NewTab({ apart, unknown, hidden, day, suggestion, width, draw, o
         <>
             <header>
                 <Brand held={held || !!apart} />
+                {staying !== "" && asking === null && (
+                    <p class="bar quiet">
+                        <span>{staying}</span>
+                        <button type="button" class="press" onClick={onLeave}>Let them through</button>
+                    </p>
+                )}
                 {!apart && !unknown && asking === null && <QuietLine quieted={day.quieted} onPause={onPause} />}
                 {takesGoal && !aboutAGoal && !unknown && asking === null && <SetAGoal {...goal} />}
                 {!waits && pause}

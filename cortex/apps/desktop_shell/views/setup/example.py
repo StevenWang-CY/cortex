@@ -9,9 +9,9 @@ from typing import Final
 
 from cortex.libs.schemas.views import Lane, Mark, Stroke, Tick, Timetable, Underline
 
-LINE, WEIGHT, RING, PLACES, LEAN = range(5)
-"""What each stop adds: the line itself, how the time was, where Cortex spoke, what was open, and
-the other Mac."""
+LINE, WEIGHT, RING, STEP, LEAN = range(5)
+"""What each stop adds: the line itself, how the time was, where Cortex spoke and why, what it had to
+offer, and the other Mac."""
 
 _HOUR: Final = 3_600_000
 _IN_ONE_PIECE: Final = (0, 0, 0, 8, 28, 55, 80, 95, 100, 100, 100, 95, 82, 60, 34, 12, 0, 0, 0)
@@ -28,6 +28,7 @@ _AFTER_LUNCH: Final = _at(13, 20), _at(13, 40)
 _AFTERNOON: Final = _at(14, 5), _at(17, 40)
 _HARD: Final = _at(11, 30), _at(12, 5)
 _SPOKE: Final = _at(12)
+_BY_THE_RING: Final = _at(12, 13)
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +53,7 @@ class Shown:
 
 
 _UNDER: Final = 24.0
+_BESIDE: Final = -16.0
 _SAYS: Final[tuple[tuple[Said, ...], ...]] = (
     (
         Said("you were here", _MORNING[0], _UNDER),
@@ -61,21 +63,18 @@ _SAYS: Final[tuple[tuple[Said, ...], ...]] = (
         Said("hard going", _HARD[0], _UNDER),
         Said("one thing, for more than two hours", _AFTERNOON[0], _UNDER),
     ),
-    # Beside the ring.
-    (Said("Cortex spoke", _at(12, 13), -16.0),),
-    (
-        Said("parser.py", _MORNING[0], _UNDER), Said("docs.python.org", _LATER[0], _UNDER),
-        Said("parser.py again", _AFTERNOON[0], _UNDER),
-    ),
+    # No day says what was open when. This is what an editor and a browser bring to it.
+    (Said("the same error", _HARD[0], _UNDER), Said("Cortex spoke", _BY_THE_RING, _BESIDE)),
+    (Said("a page that explains it", _BY_THE_RING, _BESIDE),),
     # Beside the way there, half way down.
-    (Said("you went over", _at(11, 17), 34.0),),
+    (Said("you changed Macs", _at(11, 17), 34.0),),
 )
 _SPOKEN: Final = (
     "The line is where you were at your Mac, and it stops where you were away.",
     "It is heavier in the afternoon: one thing, for more than two hours. Before noon it is"
     " underlined: that was hard going.",
-    "There is a ring at noon: Cortex spoke.",
-    "Its parts are parser.py, docs.python.org, and parser.py again.",
+    "What was hard going was the same error. There is a ring at noon: Cortex spoke.",
+    "It offered a page that explains the error.",
     "There are two Macs now. At eleven the line goes over to the other one, and at two it comes back.",
 )
 """The same for those who listen."""
@@ -114,4 +113,4 @@ def _day(*, spoken: str, hour: Callable[[int], str], **parts: object) -> Timetab
     })
 
 
-__all__ = ["LEAN", "LINE", "PLACES", "RING", "WEIGHT", "Said", "Shown", "example", "nothing_yet"]
+__all__ = ["LEAN", "LINE", "RING", "STEP", "WEIGHT", "Said", "Shown", "example", "nothing_yet"]

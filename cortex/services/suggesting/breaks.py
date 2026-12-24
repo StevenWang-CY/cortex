@@ -22,6 +22,7 @@ from cortex.application.clock import Clock
 from cortex.libs.ports.store import Store
 from cortex.libs.schemas.settings import Chosen
 from cortex.link.strokes import BREAK_MS
+from cortex.services.keeping.quiet import TEN_MINUTES
 from cortex.services.keeping.record import Record
 from cortex.services.presentation.facts import Stay, Stretch
 from cortex.services.presentation.line import is_a_break, total, without, without_breaks
@@ -31,8 +32,6 @@ BREATHING = 5 * 60
 """Seconds for which the breathing screen is open."""
 RESTED = 3 * 60.0
 """Seconds. Whoever has breathed along for so long has had a break."""
-TEN_MINUTES = 10
-"""So long one is offered, and so long it is quiet for somebody who takes it."""
 NOTED_EVERY_MS = 4 * MINUTE_MS
 """How often it is written down that somebody still sits in front of a film."""
 

@@ -9,7 +9,13 @@ from PySide6.QtCore import Signal
 from cortex.apps.desktop_shell.theme.metrics import BLOCK
 from cortex.apps.desktop_shell.ui.rows import Row
 from cortex.apps.desktop_shell.views.programs.connecting import Programs
-from cortex.apps.desktop_shell.views.programs.model import ABOUT, about, first_line, to_update
+from cortex.apps.desktop_shell.views.programs.model import (
+    ABOUT,
+    about,
+    first_line,
+    in_the_way,
+    to_update,
+)
 from cortex.apps.desktop_shell.views.programs.rows import ProgramRows
 from cortex.apps.desktop_shell.views.settings.leaf import Leaf, on_off
 from cortex.apps.desktop_shell.views.settings.store import Store
@@ -135,7 +141,7 @@ class ProgramsStop(SetupStop):
         heard = bool(others) or any(standing.heard for standing in standings)
         if self._programs.looked:
             asks = _CONNECT if standings and not heard else ""
-            self.first_line.tell(to_update(standings) or asks or first_line(standings, others))
+            self.first_line.tell(in_the_way(standings) or asks or first_line(standings, others))
             self.about.setText(about(standings, others))
         self.changed.emit()
 
@@ -165,8 +171,8 @@ class AnotherMac(SetupStop):
     def __init__(self) -> None:
         super().__init__(
             "Do you work on another Mac?",
-            "Link the two, and your day is one line across both. What you left on the one is offered"
-            " on the other. It takes a small relay that you run yourself.",
+            "Link the two, and your day is one line across both. If you allow it, what you left on the"
+            " one is offered on the other. It takes a small relay that you run yourself.",
         )
 
     @property

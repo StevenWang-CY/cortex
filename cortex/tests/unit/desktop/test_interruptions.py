@@ -136,10 +136,14 @@ def test_the_four_reasons_are_those_of_the_rules() -> None:
     line is enough for each."""
 
     assert NAMES == list(get_args(rules.Name))
-    assert (rules.SameError.WAIT, rules.HardProblem.FAILED, rules.Adrift.WAIT) == (480, 3, 600)
+    assert (rules.SameError.WAIT, rules.HardProblem.FAILED) == (480, 3)
+    assert (rules.Adrift.WAIT, rules.Adrift.BREAK) == (600, 1200)
     assert (rules.Scattered.MANY, rules.Scattered.WINDOW) == (8, 240)
     for said, (*_, words) in zip(
-        ("After eight minutes", "After three failed", "After ten minutes", "After eight in four minutes"),
+        (
+            "After eight minutes", "After three failed", "After ten minutes, or twenty of videos",
+            "After eight in four minutes",
+        ),
         REASONS, strict=True,
     ):
         assert words.startswith(said) and words.count(".") == 1
@@ -204,7 +208,9 @@ def test_there_are_three_answers_about_breaks() -> None:
     page, _, heard = interruptions()
     ask, row = control_of(page, "Offer a break"), row_of(page, "Offer a break")
     assert ask.button.words == "Now and then"
-    assert row.help.text() == "Once a day, after an hour and a half or more."
+    assert row.help.text() == (
+        "Once a day, after an hour and a half or more, and again only if you took the first."
+    )
     ask.button.click()
     assert [spoken(one) for one in ask.choices] == [
         "Now and then, chosen", "Regularly", "Not at all", "Never mind",

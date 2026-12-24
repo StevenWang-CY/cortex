@@ -198,12 +198,44 @@ describe("before anybody knows whether Cortex is there", () => {
     });
 });
 
+describe("staying on something", () => {
+    const STAYING = { stay: { until: "16:20", ends: momentOf(dayNamed("two Macs")) + 52 * 60_000 }, waiting: "Eleven sites wait until 16:20." };
+    const said = () => [...document.querySelectorAll("header .quiet span")].map(({ textContent }) => textContent);
+
+    it("says what the end on the line stands for, and ends it with one press", async () => {
+        await open();
+        expect(said()).toEqual([]);
+        await page.stands(STAYING);
+        expect([document.querySelector(".day .until")?.textContent, said()]).toEqual(["16:20", ["Eleven sites wait until 16:20."]]);
+        await page.press("Let them through");
+        expect(page.told).toEqual([{ type: "stay", minutes: null }]);
+        await page.stands({ stay: null, waiting: "Eleven sites will wait." });
+        expect([document.querySelector(".day .until"), said()]).toEqual([null, []]);
+    });
+
+    it("says it beside the quiet, and also without Cortex", async () => {
+        await open("quiet");
+        await page.stands(STAYING);
+        expect(said()).toEqual(["Eleven sites wait until 16:20.", "No suggestions until 15:45."]);
+        await page.stands({ ...STAYING, link: "down" });
+        expect(said()).toEqual(["Eleven sites wait until 16:20."]);
+    });
+
+    it("leaves the place to a question", async () => {
+        await open();
+        await page.stands(STAYING);
+        await page.press("Pause");
+        expect(said()).toEqual([]);
+    });
+});
+
 describe("the line of the day", () => {
     it("draws itself once, on the first look of the day", async () => {
+        const rings = () => [document.querySelectorAll(".spoke").length, veil()?.querySelectorAll(".spoke").length];
         await open();
-        expect(veil()).not.toBeNull();
+        expect(rings(), "each ring comes with the line").toEqual([2, 2]);
         await page.passes(1_000);
-        expect(veil()).toBeNull();
+        expect(rings()).toEqual([2, undefined]);
         await page.run("newtab");
         expect(veil()).toBeNull();
         const next = 86_400_000;

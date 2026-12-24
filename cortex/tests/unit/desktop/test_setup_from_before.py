@@ -222,10 +222,10 @@ def test_whoever_goes_on_without_it_is_asked_once(before: Path) -> None:
     day = Day(before, mac)
     day.press("Go on")
     day.press("Go on")
-    assert day.here == "Another Mac" and 3 in day.progress.done
+    assert day.here == "Another Mac" and 2 in day.progress.done
     day.programs.look()
     pump()
-    assert 3 in day.progress.done and spoken(day.window.route.stops[3]) == "Browser and editor, done"
+    assert 2 in day.progress.done and spoken(day.window.route.stops[2]) == "Browser and editor, done"
     day.press("Show my day")
     assert day.ended == [""] and Progress(*files_in(before)).is_over
 
@@ -238,7 +238,7 @@ def test_they_are_looked_for_once_cortex_runs(before: Path) -> None:
     day.store.lose(STARTING)
     day.window.show()
     pump()
-    assert not day.programs.looked and spoken(day.window.route.stops[3]) == "Browser and editor, done"
+    assert not day.programs.looked and spoken(day.window.route.stops[2]) == "Browser and editor, done"
     day.store.hear({"settings": {}})
     pump()
     assert day.programs.looked and spoken(day.window.route.stops[NAMES.index("Browser and editor")]) == "Browser and editor"

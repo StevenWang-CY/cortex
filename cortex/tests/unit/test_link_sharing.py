@@ -252,6 +252,14 @@ async def test_a_break_that_one_has_told_of_is_known_to_the_other(tmp_path: Path
         assert not book.link.state.spent
 
 
+async def test_a_break_that_somebody_takes_is_one_on_all_their_macs(tmp_path: Path, relay: str) -> None:
+    async with two_whole(tmp_path, relay) as (studio, book):
+        await studio.parts.rest()
+        await until(lambda: book.parts.quiet.paused is False and book.parts.quiet.is_a_break)
+        there = book.parts.today.held()
+        assert there is not None and there.title.startswith("A break until "), there
+
+
 # -- the week, the limits, the goal ------------------------------------------------------
 
 

@@ -152,7 +152,7 @@ class Desk:
 def test_while_it_is_off_there_is_one_switch_and_nothing_is_asked() -> None:
     desk = Desk(claude=False)
     assert desk.words[:2] == [
-        "Cortex writes by itself.",
+        "Cortex writes its suggestions itself.",
         "With a key of yours it can ask Claude about an error or a hard problem.",
     ]  # fmt: skip
     assert desk.buttons() == [] and not desk.page.switch.isChecked()
@@ -176,7 +176,7 @@ def test_switching_it_off_takes_back_nothing_else() -> None:
     desk = Desk()
     QTest.mouseClick(desk.page.switch, Qt.MouseButton.LeftButton)
     assert desk.sent == [{"change": {"claude": False}}]
-    assert desk.words[0] == "Cortex writes by itself."
+    assert desk.words[0] == "Cortex writes its suggestions itself."
 
 
 def test_if_cortex_refuses_it_the_page_says_why_and_it_is_off() -> None:
@@ -397,7 +397,7 @@ def test_a_key_is_kept_and_can_be_taken_away_again() -> None:
     desk.press("Remove the key")
     assert not desk.drawer.kept and desk.asked[-1] == "the key changed"
     assert desk.sent == [{"change": {"claude": False}}], "Cortex may still remember it"
-    assert desk.words[0] == "Cortex writes by itself."
+    assert desk.words[0] == "Cortex writes its suggestions itself."
 
 
 def test_a_key_that_nobody_takes_can_be_replaced_at_once() -> None:
@@ -748,7 +748,7 @@ def test_whoever_reads_an_example_with_the_keyboard_keeps_it(
 
 
 @pytest.mark.parametrize(("happens", "line"), [
-    ("Claude is switched off", "Cortex writes by itself."), ("Cortex stops", "Claude is switched on."),
+    ("Claude is switched off", "Cortex writes its suggestions itself."), ("Cortex stops", "Claude is switched on."),
 ])
 def test_nothing_stays_there_to_be_agreed_to_that_could_not_be(happens: str, line: str) -> None:
     """In another window, or by itself."""
@@ -816,11 +816,11 @@ def test_what_somebody_reads_stays_when_another_one_comes() -> None:
 def test_it_is_forgotten_only_after_somebody_has_said_so_twice() -> None:
     desk = reads_what_went()
     desk.went.clear()
-    desk.press("Forget it")
+    desk.press("Erase it")
     desk.press("Never mind")
     assert desk.went == []
-    desk.press("Forget it")
-    desk.press("Forget all of it")
+    desk.press("Erase it")
+    desk.press("Erase all of it")
     assert desk.went == [True]
     desk.page.apply_went(went("nothing went"))
     pump()

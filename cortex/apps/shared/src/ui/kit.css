@@ -180,12 +180,13 @@ body > .unseen { top: 0; }
 /* The line of an hour may pass behind these words. */
 .day .why { stroke: var(--paper); stroke-width: 5px; stroke-linejoin: round; paint-order: stroke; }
 
-/* The day's line is drawn from left to right, once a day. The window over it
-   slides and the picture slides back, so only the compositor works. */
-.day .veil { overflow: hidden; animation: veil var(--draw) var(--ease) both; }
-.day .veil > * { animation: unveil var(--draw) var(--ease) both; }
-@keyframes veil { from { transform: translateX(-100%); } }
-@keyframes unveil { from { transform: translateX(100%); } }
+/* The day's line runs from where the day began to where it is now, once a day and
+   at one pace, as its hours went. The window over it slides and the picture slides
+   back, so only the compositor works. --way is how long the line is. */
+.day .veil { overflow: hidden; animation: veil var(--draw) linear both; }
+.day .veil > * { animation: unveil var(--draw) linear both; }
+@keyframes veil { from { transform: translateX(calc(-1 * var(--way))); } }
+@keyframes unveil { from { transform: translateX(var(--way)); } }
 
 /* -- the end of a day ----------------------------------------------------- */
 

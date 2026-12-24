@@ -75,7 +75,7 @@ describe("every day that is let through", () => {
         for (const [what, day] of readAll(good, readDay)) {
             drawn += 1;
             const today = asOf(day, now), tomorrow = asOf(day, now + 86_400_000);
-            const newTab = { apart: null, unknown: false, hidden: false, suggestion: null, width: 1_280, draw: false, onPause: none, onPick: none, onGoal: none, onHelp: none };
+            const newTab = { apart: null, unknown: false, hidden: false, suggestion: null, staying: "", width: 1_280, draw: false, onPause: none, onPick: none, onGoal: none, onLeave: none, onHelp: none };
             for (const [where, page] of [
                 ["popup", <Popup {...stands} day={today} suggestion={null} {...does} />],
                 ["goal", <Writing day={today} />],

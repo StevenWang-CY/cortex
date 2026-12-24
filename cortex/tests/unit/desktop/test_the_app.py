@@ -32,6 +32,7 @@ from cortex.storage.database import StorageCapacityError
 from cortex.tests.support.app import App
 from cortex.tests.support.desktop import application, passes, pump, until
 from cortex.tests.support.mac import Mac
+from cortex.tests.support.programs import Editor
 from cortex.tests.support.settings import button, control_of
 from cortex.tests.unit.desktop.conftest import Open
 
@@ -63,6 +64,32 @@ def test_a_goal_a_pause_and_the_end(opens: Open) -> None:
     app.goes()
     assert mac_of(app).daemon.home.database.closed
     assert app.went_well
+
+
+def test_nobody_waits_in_vain_for_a_suggestion(opens: Open) -> None:
+    """Without a browser and an editor there is nothing Cortex could suggest. It says so where it
+    draws the day, until there was one. One that is closed in the evening comes back."""
+
+    app, there = opens(), "No suggestions yet. / Connect a browser or editor"
+    app.reads(there)
+    app.window.today.foot.company.click()
+    app.reads("Until then it draws your day, and all it offers is a break.")
+    app.window.show_place("today")
+    app.life.windows._shared.store.change("suggestions", False)
+    until(lambda: there not in app.words())
+    app.life.windows._shared.store.change("suggestions", True)
+    app.reads(there)
+    editor = Editor(mac_of(app).clock, "/work/shop/parser.py")
+    app.there(mac_of(app).comes(editor))
+    until(lambda: there not in app.words())
+    app.there(editor.goes())
+    until(lambda: not app.life.windows._shared.programs.others)
+    assert there not in app.words()
+    app.goes()
+    app = opens()
+    until(lambda: app.life.windows._shared.cortex.company.last is not None)
+    app.reads("What are you working on?")
+    assert there not in app.words()
 
 
 def test_closing_the_window_ends_nothing(opens: Open) -> None:
@@ -229,7 +256,7 @@ def test_the_first_day_and_then_today(opens: Open) -> None:
     app.life.comes_back()
     assert app.life.windows.built == (first,), "whoever is still there goes on with that"
     assert first is not None
-    for past in ("Begin", "Go on", "Go on without it", "Go on", "Show my day"):
+    for past in ("Begin", "Go on", "Go on", "Go on without it", "Show my day"):
         passes(0.45)
         [button] = [one for one in (first.main, first.aside) if one.isVisible() and one.words == past]
         button.click()

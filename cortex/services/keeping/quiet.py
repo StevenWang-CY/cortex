@@ -44,6 +44,9 @@ logger = logging.getLogger(__name__)
 
 NOT_NOW = 15
 """Minutes. Whoever turns one suggestion down does not want the next one either."""
+TEN_MINUTES = 10
+"""So long a break is offered, and so long it is quiet for somebody who takes one. By its length each
+of their Macs knows that it is this and no "Not now"."""
 SLEPT = 5 * 60 * 60.0
 """Seconds. Whoever has touched nothing for so long after a night of work has slept."""
 LOOK = 30.0
@@ -196,6 +199,15 @@ class Quiet:
         """Somebody has asked for what is told, and "Resume" ends it."""
 
         return self.told is not None and self.told != self._hours()
+
+    @property
+    def is_a_break(self) -> bool:
+        """They have taken one, here or at another of their Macs."""
+
+        held = self.told if self.by_hand else None
+        if held is None or held.kind != "quiet" or held.until is None:
+            return False
+        return held.until - held.since == TEN_MINUTES * MINUTE_MS
 
     # -- requests ----------------------------------------------------------
 

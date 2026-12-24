@@ -32,6 +32,8 @@ const FLAGS = [
     "--screen-info={1440x900}", "--window-size=1280,860",
     // It asks nobody for anything, and shows nothing it was not asked for.
     "--disable-sync", "--disable-component-update", "--disable-background-networking", "--disable-search-engine-choice-screen", "--disable-features=HttpsUpgrades,OptimizationHints,MediaRouter",
+    // Without the experiments that only a test build has. One of them draws at the pace of the real display, and so nothing at all while that sleeps.
+    "--disable-field-trial-config",
     // Where the system has no sandbox for it, it does without one.
     ...(process.platform === "linux" ? ["--no-sandbox"] : []),
 ];

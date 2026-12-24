@@ -71,7 +71,7 @@ def told(line: DayLine) -> list[Part]:
 def one_piece(line: DayLine) -> Part:
     """Once the window has heard of it."""
 
-    until(lambda: any("in one piece" in part.said for part in line.parts))
+    until(lambda: any("with one thing" in part.said for part in line.parts))
     [piece] = told(line)
     return piece
 
@@ -243,9 +243,9 @@ def test_forget_what_it_knows(opens: Open) -> None:
     before = [(stroke.start, stroke.end) for stroke in today.view().table.strokes]
     assert one_piece(line)
     page = focus(app)
-    button(page, "Forget what it knows").click()
+    button(page, "Erase what it knows").click()
     app.reads("The days themselves stay.")
-    button(page, "Forget it").click()
+    button(page, "Erase it").click()
     app.reads("It is gone.")
     day = mac_of(app).parts.following.estimate.day(0, app.clock.unix_ms() + 1)
     assert (day.fives, day.pieces, day.hard) == ((), (), ())

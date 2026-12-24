@@ -38,7 +38,7 @@ class WhatWent(QWidget):
         self.leave = Button("Back")
         self.leave.clicked.connect(self.left)
         self.forget = Ask(
-            "Forget it", "Whether to forget what went to Claude", [("Forget all of it", True)],
+            "Erase it", "Whether to erase what went to Claude", [("Erase all of it", True)],
             kind="stop",
         )
         self.forget.answered.connect(lambda _: self.wanted.emit(True))

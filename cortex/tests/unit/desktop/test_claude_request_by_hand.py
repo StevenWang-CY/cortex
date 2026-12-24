@@ -167,7 +167,7 @@ def test_what_comes_is_read_out_once_and_in_its_order(heard: list[str]) -> None:
     [said] = heard
     assert said == (
         "This is what Claude would get. Claude may have something better for the error on the card. If"
-        " so, it takes its place."
+        " so, that comes on the card instead."
     ), "the words are there to be read"
     heard.clear()
     desk.press(desk.page.send)

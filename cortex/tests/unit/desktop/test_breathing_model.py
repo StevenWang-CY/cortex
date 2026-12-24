@@ -77,6 +77,14 @@ def test_nothing_about_the_line_is_sudden() -> None:
     assert max(abs(after - before) for before, after in pairwise(ways)) < 0.0001
 
 
+def test_no_eye_has_to_jump_with_the_dot_from_one_edge_to_the_other() -> None:
+    """It goes out before that, and comes in after it. Before the first breath it is there."""
+
+    seen = {at: round(where(at).seen, 2) for at in (0, 0.1, 5, 9.7, 9.85, 10, 10.15, 10.3)}
+    assert seen == {0: 1, 0.1: 1, 5: 1, 9.7: 1, 9.85: 0.5, 10: 0, 10.15: 0.5, 10.3: 1}
+    assert {where(step(second)).seen for second in range(300)} == {1}, "with less motion nothing goes out"
+
+
 def test_with_less_motion_there_is_one_step_a_second() -> None:
     """Each shows the middle of its second: four on the way up, six on the way down."""
 

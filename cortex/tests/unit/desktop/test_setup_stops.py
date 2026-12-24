@@ -64,8 +64,8 @@ def test_a_key_is_kept_and_claude_switched_on_with_one_press(
     assert day.buttons() == ["Go on without it"], "without a key there is nothing to begin with"
     assert "A key" in day.words and "Keep it" not in day.words, "one press does both"
     assert (
-        "From the Claude Console, for a single workspace, or for Amazon Bedrock. It stays in the Keychain"
-        " of this Mac. One from Anthropic is tried once."
+        "From the Claude Console, made for one workspace, or for Amazon Bedrock. It stays in the Keychain"
+        " of this Mac. One from Anthropic is checked there once."
     ) in day.words
     line = day.key_line
     line.setFocus()
@@ -82,13 +82,13 @@ def test_a_key_is_kept_and_claude_switched_on_with_one_press(
         # Which region it opens nobody can see in it, so that question comes first.
         assert day.here == "Claude" and "Region" in day.words and "Ohio, us-east-2" in day.words
         day.press("Go on")
-    assert day.here == "Browser and editor" and 2 in day.progress.done
+    assert day.here == "Another Mac" and 3 in day.progress.done
     day.go_to("Claude")
     assert set(ASKED_WHEN_WANTED) <= set(day.words) and day.buttons() == ["Go on"]
     assert ("Region" in day.words) is (opens == "bedrock")
     assert line.text() == "" and not line.isVisible() and "A key" not in day.words
     day.press("Go on")
-    assert day.here == "Browser and editor"
+    assert day.here == "Another Mac"
 
 
 def test_what_was_pasted_and_is_no_key_goes_nowhere(tmp_path: Path) -> None:
@@ -103,7 +103,7 @@ def test_what_was_pasted_and_is_no_key_goes_nowhere(tmp_path: Path) -> None:
 def test_whoever_goes_through_google_hears_that_nothing_is_missing_here(tmp_path: Path) -> None:
     day = Day(tmp_path)
     day.go_to("Claude")
-    assert "Through Google it needs no key. You can choose that later, in Settings." in day.words
+    assert "Claude at Google needs no key. You can choose that later, in Settings." in day.words
 
 
 @pytest.mark.parametrize(("chosen", "has", "found", "name"), [
@@ -180,11 +180,11 @@ def test_whoever_has_gone_on_is_not_carried_along_by_a_late_answer(tmp_path: Pat
     assert not day.window.main.busy
     keys.gate.set()
     until(lambda: day.key_changed == 1)
-    assert day.here == "What it does" and 2 not in day.progress.done
+    assert day.here == "What it does" and 3 not in day.progress.done
     day.hears("asked when it is wanted")
     assert day.here == "What it does", "nobody has pressed anything here"
-    assert day.store.now.claude and 2 in day.progress.done
-    assert spoken(day.window.route.stops[2]) == "Claude, done"
+    assert day.store.now.claude and 3 in day.progress.done
+    assert spoken(day.window.route.stops[3]) == "Claude, done"
 
 
 # -- whether the key works --------------------------------------------------
@@ -218,7 +218,7 @@ def test_the_stop_waits_a_moment_for_what_anthropic_says_to_the_key(tmp_path: Pa
         day.hears(says, through)
         assert day.here == "Claude" and main.busy
     day.hears("asked when it is wanted")
-    assert day.here == "Browser and editor" and 2 in day.progress.done and day.store.now.claude
+    assert day.here == "Another Mac" and 3 in day.progress.done and day.store.now.claude
 
 
 @pytest.mark.parametrize("says", ["no answer the last time", None])
@@ -231,7 +231,7 @@ def test_whoever_gets_no_answer_about_the_key_goes_on(tmp_path: Path, says: str 
     else:
         assert day.window.claude._asked._lost.interval() == Waiting.LOST_MS
         day.window.claude._asked.give_up()
-    assert day.here == "Browser and editor" and 2 in day.progress.done and day.store.now.claude
+    assert day.here == "Another Mac" and 3 in day.progress.done and day.store.now.claude
 
 
 def test_without_a_cortex_nobody_could_ask_and_nobody_waits(tmp_path: Path) -> None:
@@ -240,7 +240,7 @@ def test_without_a_cortex_nobody_could_ask_and_nobody_waits(tmp_path: Path) -> N
     day.go_to("Claude")
     day.key_line.setText(FROM_ANTHROPIC)
     day.press("Let Claude write")
-    assert day.here == "Browser and editor" and day.store.now.claude
+    assert day.here == "Another Mac" and day.store.now.claude
 
 
 @pytest.mark.parametrize(("says", "title", "text"), [
@@ -271,14 +271,14 @@ def test_if_nobody_takes_the_key_the_line_is_there_again(
     QTest.keyClicks(line, FROM_ANTHROPIC.replace("x1Y2", "Z3w4"))
     QTest.keyClick(line, Qt.Key.Key_Return)
     pump()
-    assert day.here == "Browser and editor" and day.store.now.claude
+    assert day.here == "Another Mac" and day.store.now.claude
     assert "Z3w4" in day.keys.kept["direct"]
 
 
 def test_whoever_goes_on_without_it_after_that_has_claude_switched_off(tmp_path: Path) -> None:
     day = with_a_key(tmp_path, "the key is not taken")
     day.press("Go on without it")
-    assert day.here == "Browser and editor" and not day.store.now.claude
+    assert day.here == "Another Mac" and not day.store.now.claude
     changed = {name: value for letter in day.sent for name, value in letter["change"].items()}
     assert changed["claude"] is False
 
@@ -303,7 +303,7 @@ def test_the_region_of_a_key_for_amazon_can_be_chosen_where_it_was_given(tmp_pat
     assert day.sent[-1] == {"change": {"bedrock_region": "eu-central-1"}}
     Chosen.model_validate(SettingsAct.model_validate(day.sent[-1]).change)
     day.press("Go on")
-    assert day.here == "Browser and editor"
+    assert day.here == "Another Mac"
 
 
 # -- browser and editor -----------------------------------------------------
@@ -337,7 +337,7 @@ def test_what_there_is_to_connect_stands_in_the_rows_and_once_only(tmp_path: Pat
     pump()
     assert "Edge is connected." in day.words and main_words(day) == ["Go on"]
     day.press("Go on")
-    assert day.here == "Another Mac"
+    assert day.here == "Claude"
 
 
 def test_after_one_that_did_not_work_nobody_is_held_up(tmp_path: Path) -> None:
@@ -369,7 +369,7 @@ def test_what_is_connected_or_cannot_be_needs_no_press(
 
 def test_until_somebody_has_looked_the_stop_only_asks(tmp_path: Path) -> None:
     day = Day(tmp_path, OneMac({"chrome": SET_UP}))
-    stop = day.window.stops[3]
+    stop = day.window.stops[2]
     day.programs.hear(talking("chrome"))
     assert stop.first_line.text() == "Connect what you work in."
     day.go_to("Browser and editor")

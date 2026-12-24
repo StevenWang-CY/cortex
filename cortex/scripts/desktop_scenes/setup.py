@@ -38,29 +38,29 @@ def scenes() -> Iterator[Scene]:
     ways: dict[str, Callable[[], SetupWindow]] = {
         "what it does": lambda: setup_at(0),
         "focus and strain": lambda: setup_at(1),
-        "Claude": lambda: setup_at(2),
+        "Claude": lambda: setup_at(3),
         "Claude, a key was pasted": _pasted,
         "Claude, whether the key works is asked": _asked,
         "Claude, nobody takes the key": lambda: _refused("the key is not taken"),
         "Claude, the key of an organization": lambda: _refused("a key for a whole organization"),
-        "Claude, switched on through Amazon": lambda: setup_at(2, claude=True, through="bedrock"),
-        "Claude, a key from before": lambda: setup_at(2, keys=NoKeys("direct")),
-        "Claude, switched on": lambda: setup_at(2, claude=True),
-        "browser and editor": lambda: setup_at(3, programs_on(OneMac(dict(apart)))),
-        "browser and editor, steps": lambda: setup_at(3, programs_on(OneMac(dict(apart)), press=["chrome"])),
+        "Claude, switched on through Amazon": lambda: setup_at(3, claude=True, through="bedrock"),
+        "Claude, a key from before": lambda: setup_at(3, keys=NoKeys("direct")),
+        "Claude, switched on": lambda: setup_at(3, claude=True),
+        "browser and editor": lambda: setup_at(2, programs_on(OneMac(dict(apart)))),
+        "browser and editor, steps": lambda: setup_at(2, programs_on(OneMac(dict(apart)), press=["chrome"])),
         "browser and editor, connected": lambda: setup_at(
-            3, programs_on(OneMac({"chrome": SET_UP, "vscode": NOT_THERE}), ["chrome"])
+            2, programs_on(OneMac({"chrome": SET_UP, "vscode": NOT_THERE}), ["chrome"])
         ),
-        "browser and editor, none here": lambda: setup_at(3, programs_on(OneMac({}))),
+        "browser and editor, none here": lambda: setup_at(2, programs_on(OneMac({}))),
         "browser and editor, in the wrong folder": lambda: setup_at(
-            3, programs_on(OneMac(dict(apart), misplaced=MISPLACED))
+            2, programs_on(OneMac(dict(apart), misplaced=MISPLACED))
         ),
         "browser and editor, not running": lambda: _not_running(
-            setup_at(3, programs_on(OneMac(dict(apart))))
+            setup_at(2, programs_on(OneMac(dict(apart))))
         ),
         "another Mac": lambda: setup_at(4),
         "smallest, steps": lambda: _smallest(
-            setup_at(3, programs_on(OneMac(dict(apart)), press=["chrome"]))
+            setup_at(2, programs_on(OneMac(dict(apart)), press=["chrome"]))
         ),
         "large, what it does": lambda: _large(setup_at(0)),
         "large, focus and strain": lambda: _large(setup_at(1)),
@@ -121,12 +121,12 @@ def _with_sites(*, others: bool) -> SetupWindow:
 
 def _an_old_editor() -> SetupWindow:
     window = setup_at(0, programs_on(OneMac({"chrome": SET_UP, "vscode": OLD}), ["chrome"]), from_before=True)
-    window.go_to(3)
+    window.go_to(2)
     return window
 
 
 def _pasted() -> SetupWindow:
-    window = setup_at(2)
+    window = setup_at(3)
     window.claude.key.line.line.setText("sk-ant-api03-" + "x" * 95)
     return window
 

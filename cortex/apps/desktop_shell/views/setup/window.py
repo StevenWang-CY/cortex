@@ -84,7 +84,7 @@ class SetupWindow(AppWindow):
         another.link_wanted.connect(lambda: self._finish("macs"))
         self.news = FocusAndStrain(store, is_new=progress.from_before)
         self.connect_them = ProgramsStop(programs)
-        self.stops: list[SetupStop] = [WhatItDoes(), self.news, self.claude, self.connect_them, another]
+        self.stops: list[SetupStop] = [WhatItDoes(), self.news, self.connect_them, self.claude, another]
         self._then = ""
         """Where somebody goes on to."""
         self.route = Route([name for _, name in STOPS], "First steps")

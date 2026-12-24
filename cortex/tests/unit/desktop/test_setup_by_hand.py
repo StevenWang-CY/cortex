@@ -30,6 +30,9 @@ def test_it_can_be_gone_through_with_the_keyboard_alone(tmp_path: Path) -> None:
     assert day.here == "Focus and strain" and day.window.focusWidget() is day.window.main
     QTest.keyClick(day.window.main, Qt.Key.Key_Return)
     pump()
+    assert day.here == "Browser and editor" and day.window.focusWidget() is day.window.aside
+    QTest.keyClick(day.window.aside, Qt.Key.Key_Return)
+    pump()
     at = day.window.focusWidget()
     assert day.here == "Claude" and at is day.window.aside, "the main button has nothing to do yet"
     assert ring_of(day.window.aside).around is at
@@ -37,9 +40,6 @@ def test_it_can_be_gone_through_with_the_keyboard_alone(tmp_path: Path) -> None:
     line.setFocus(Qt.FocusReason.TabFocusReason)
     QTest.keyClicks(line, FROM_ANTHROPIC)
     QTest.keyClick(line, Qt.Key.Key_Return)
-    pump()
-    assert day.here == "Browser and editor" and day.window.focusWidget() is day.window.aside
-    QTest.keyClick(day.window.aside, Qt.Key.Key_Return)
     pump()
     assert day.here == "Another Mac" and day.window.focusWidget() is day.window.main, "and not at a longer way"
     QTest.keyClick(day.window.main, Qt.Key.Key_Return)
@@ -49,7 +49,7 @@ def test_it_can_be_gone_through_with_the_keyboard_alone(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("key", [Qt.Key.Key_Return, Qt.Key.Key_Space])
 @pytest.mark.parametrize(("begins", "after", "then"), [
-    ("What it does", "Focus and strain", "Claude"), ("Claude", "Browser and editor", "Another Mac"),
+    ("What it does", "Focus and strain", "Browser and editor"), ("Browser and editor", "Claude", "Another Mac"),
 ])
 def test_a_key_pressed_several_times_goes_on_by_one_stop(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, key: Qt.Key, begins: str, after: str, then: str
@@ -75,8 +75,8 @@ def test_a_key_pressed_several_times_goes_on_by_one_stop(
     [QTest.mouseDClick], [QTest.mouseDClick, QTest.mouseClick], [QTest.mouseDClick, QTest.mouseDClick],
 ], ids=["two", "three", "four"])
 @pytest.mark.parametrize(("begins", "after"), [
-    ("What it does", "Focus and strain"), ("Focus and strain", "Claude"),
-    ("Claude", "Browser and editor"), ("Browser and editor", "Another Mac"),
+    ("What it does", "Focus and strain"), ("Focus and strain", "Browser and editor"),
+    ("Browser and editor", "Claude"), ("Claude", "Another Mac"),
 ])
 def test_quick_clicks_go_on_by_one_stop(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clicks: list[Callable[..., None]], begins: str,
@@ -149,8 +149,8 @@ def test_the_keyboard_stays_at_the_two_buttons_while_a_key_is_kept(tmp_path: Pat
     day.window.main.setFocus(Qt.FocusReason.TabFocusReason)
     QTest.keyClick(day.window.main, Qt.Key.Key_Return)
     pump()
-    there = day.window.aside
-    assert day.here == "Browser and editor" and day.window.focusWidget() is there and ring_of(there).around is there
+    there = day.window.main
+    assert day.here == "Another Mac" and day.window.focusWidget() is there and ring_of(there).around is there
 
 
 def test_the_keyboard_stays_at_the_two_buttons_when_one_of_them_goes(tmp_path: Path) -> None:

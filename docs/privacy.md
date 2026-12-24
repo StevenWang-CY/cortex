@@ -147,7 +147,7 @@ text of a page, the folders on your disk, your keys, and permission to change an
   editor, and of the Mac only whether others can see the screen or you are on a call. The day has a
   gap there.
 - *Estimate focus and strain*, in Settings, *Focus and strain*, can be switched off for good. What was
-  kept until then stays, until you have it forgotten.
+  kept until then stays, until you erase it.
 - The camera can be taken away in System Settings, *Privacy & Security*, *Camera*.
 - Without its extension a browser or an editor tells nothing. Remove it there.
 
@@ -171,8 +171,8 @@ request, and the log. Some things it cannot reach:
 - what Anthropic, Amazon or Google still has of a request to Claude
 - your browser's history, and what a site or a search engine knows of your visit
 
-*Forget what it knows*, on the page *Focus and strain*, erases the estimates and leaves the days.
-*Forget it*, below what went to Claude, erases that. A suggestion that Claude has written keeps its
+*Erase what it knows*, on the page *Focus and strain*, takes the estimates and leaves the days.
+*Erase it*, below what went to Claude, takes that. A suggestion that Claude has written keeps its
 words, like any other. There is no button for a single day. A session is a file of its own, and you
 can delete it like any other.
 

@@ -317,12 +317,12 @@ async def test_a_stretch_was_not_one_thing_after_all(desk: Desk) -> None:
     desk.played.front = TERMINAL
     await desk.passes(MINUTE)
     [part] = [part for part in desk.parts.today.view().table.parts if part.told]
-    assert "in one piece" in part.said
+    assert "with one thing" in part.said
     [answer] = [word for word in part.words if word.word == "not one thing"]
     days = await desk.says(answer.word, start=part.start, end=part.end)
-    assert not any("one piece" in part.said for part in days.days[0].table.parts)
+    assert not any("one thing" in part.said for part in days.days[0].table.parts)
     again = await desk.says(answer.word, start=part.start, end=part.end, take_back=True)
-    assert any("one piece" in part.said for part in again.days[0].table.parts)
+    assert any("one thing" in part.said for part in again.days[0].table.parts)
 
 
 async def test_the_page_takes_their_word_for_it_as_well(desk: Desk) -> None:

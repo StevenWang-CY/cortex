@@ -95,7 +95,7 @@ class ExampleLine(Timetable):
         if before is None or before.size() != now.size():
             super().paintEvent(event)
             return
-        front, whole = round(self.width() * self._comes.at), self.rect()
+        front, whole = round(self._begin + (self.width() - self._begin) * self._comes.at), self.rect()
         with QPainter(self) as painter:
             for picture, part in (
                 (now, QRect(0, 0, front, whole.height())), (before, whole.adjusted(front, 0, 0, 0)),

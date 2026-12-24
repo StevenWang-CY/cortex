@@ -402,7 +402,7 @@ def test_words_without_room_are_not_there() -> None:
     page = wide(DAYS["hard going"].table, "page", 831, 56)
     _, (*_, second) = page.drawing().underlined
     assert second not in {one.words for one in read(page.window())}
-    assert f"{second.capitalize()}, from 14:21 to 14:58." in page._table.spoken, "but the sentence has them"
+    assert f"Hard going from 14:21 to 14:58: {second}." in page._table.spoken, "but the sentence has them"
 
 
 def test_the_line_is_as_heavy_as_the_day_says() -> None:
@@ -427,17 +427,33 @@ def test_the_line_is_as_heavy_as_the_day_says() -> None:
     assert len(pixels(picture(even), DAY.ink)) < len(pixels(image, DAY.ink))
 
 
-def test_the_line_draws_itself_from_left_to_right() -> None:
-    day = wide(DAYS["two Macs"].table, "window", 400, 24)
+def after(day: Timetable, share: float) -> QImage:
+    """How it looks after so much of the time it takes to draw itself. Then it goes on, but slowly."""
+
+    run, long = day._drawn._run, 600_000
+    assert run is not None
+    run.setDuration(long)
+    run.setCurrentTime(round(long * share))
+    assert day._drawn.moving
+    return day.grab().toImage().convertToFormat(QImage.Format.Format_ARGB32)
+
+
+@pytest.mark.parametrize("stays", [5, 1])
+def test_the_line_runs_from_where_the_day_began_to_where_it_is_now(stays: int) -> None:
+    """Also if that is only a little: where there is no line, nobody could see how far it is."""
+
+    table = DAYS["two Macs"].table
+    assert len(table.strokes) == 5
+    alone = {"strokes": table.strokes[:stays], "marks": (), "underlined": ()}
+    day = wide(table.model_copy(update=alone), "window", 400, 24)
     whole = len(pixels(picture(day), DAY.ink))
+    ends = [x for line in day.drawing().lines for x, _ in line]
     day.draw_itself(FirstLook({}), "2026-12-22")
-    until(lambda: 0.2 < day._drawn.at < 0.9)
-    now = day.grab().toImage().convertToFormat(QImage.Format.Format_ARGB32)
-    ink = [point.x() for point in pixels(now, DAY.ink)]
-    assert 0 < len(ink) < whole and max(ink) < 400 * 0.97, "the evening is not there yet"
-    seen = []
-    until(lambda: seen.append(day._drawn.at) or not day._drawn.moving)
-    assert seen == sorted(seen)
+    for share in (0.25, 0.5, 0.75):
+        ink = [point.x() for point in pixels(after(day, share), DAY.ink)]
+        assert abs(max(ink) - (min(ends) + (max(ends) - min(ends)) * share)) <= 3
+    after(day, 0.9999)
+    until(lambda: not day._drawn.moving)
     assert len(pixels(picture(day), DAY.ink)) == whole
 
 
@@ -445,23 +461,23 @@ def is_dark(image: QImage, x: int, y: int) -> bool:
     return image.pixelColor(x, y).lightness() < 128
 
 
-def test_only_the_line_draws_itself_and_all_else_is_there() -> None:
+def test_each_ring_comes_with_the_line_and_every_word_is_there_before_it() -> None:
     day = wide(DAYS["two Macs"].table, "window", 400, 24)
-    rings = [QRect(round(x) - 5, round(y) - 15, 10, 10) for x, y in day.drawing().marks]
+    marks, ends = day.drawing().marks, [x for line in day.drawing().lines for x, _ in line]
+    rings = [QRect(round(x) - 5, round(y) - 15, 10, 10) for x, y in marks]
 
     def there() -> tuple[set[str], list[bool]]:
-        image = picture(day)
+        image = day.grab().toImage()
         seen = {one.words for one in read(day.window()) if one.contrast > 3}
         return seen, [any(is_dark(image.copy(ring), x, y) for x in range(10) for y in range(10)) for ring in rings]
 
-    before = there()
+    words, before = there()
+    assert len(words) >= 8 and before == [True, True]
     day.draw_itself(FirstLook({}), "2026-12-22")
-    run = day._drawn._run
-    assert run is not None
-    run.setDuration(600_000)
-    now = there()
-    assert day._drawn.moving and day._drawn.at < 0.2
-    assert now == before and len(before[0]) >= 8 and before[1] == [True] * len(rings) != []
+    first, second = [(x - min(ends)) / (max(ends) - min(ends)) for x, _ in marks]
+    for share, seen in ((0.0, [False, False]), ((first + second) / 2, [True, False]), (0.99, [True, True])):
+        after(day, share)
+        assert there() == (words, seen), "a ring stands over the line, and never over nothing"
 
 
 def test_with_less_motion_the_line_is_simply_there(stillness: None) -> None:

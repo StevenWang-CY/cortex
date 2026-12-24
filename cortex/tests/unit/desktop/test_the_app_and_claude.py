@@ -178,7 +178,7 @@ def test_on_the_first_day_somebody_goes_on_once_the_key_works(opens: Open, anthr
     app = opens(first=True)
     first = app.life.windows.first_day
     assert first is not None
-    first.go_to(2)
+    first.go_to(3)
     line = first.claude.key.line.line
     anthropic.replies = [Reply(refused("authentication_error"), 401), IT_WORKS]
     for _ in range(2):
@@ -187,10 +187,10 @@ def test_on_the_first_day_somebody_goes_on_once_the_key_works(opens: Open, anthr
         passes(0.45)
         button(first, "Let Claude write").click()
         until(lambda: not first.main.busy)
-        if first.here == 2:
+        if first.here == 3:
             app.reads("Anthropic does not take the key.", first)
             assert not mac_of(app).parts.settings.now.claude
-    assert first.here == 3 and len(anthropic.seen) == 2
+    assert first.here == 4 and len(anthropic.seen) == 2
     until(lambda: mac_of(app).parts.settings.now.claude)
 
 
@@ -333,8 +333,8 @@ def test_after_go_ahead_the_card_comes_with_what_claude_wrote(app: App, anthropi
     app.reads("It is on the card.")
     button(app.window, "Read it").click()
     app.reads("You had not read it.")
-    button(app.window, "Forget it").click()
+    button(app.window, "Erase it").click()
     passes(0.45)
-    button(app.window, "Forget all of it").click()
+    button(app.window, "Erase all of it").click()
     app.reads("Nothing went in the last seven days.")
     pump()
