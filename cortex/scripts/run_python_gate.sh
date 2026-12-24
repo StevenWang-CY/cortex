@@ -27,9 +27,9 @@ trap cleanup EXIT
 # silently ignored.
 COVERAGE=(--cov --cov-config=cortex/pyproject.toml)
 
-# What asks for one exact moment has the Mac to itself. Everything after that runs on all of its
-# cores at once: one file after the other takes more than an hour on an Intel Mac of GitHub's.
-"${UV_RUN[@]}" pytest cortex/tests/ -q -m to_the_moment \
-    "${COVERAGE[@]}" --cov-report= --cov-fail-under=0
+# What asks for one exact moment has the Mac to itself, and nobody who counts its lines beside it.
+# Everything after that runs on all cores at once: one file after the other takes more than an hour
+# on an Intel Mac of GitHub's.
+"${UV_RUN[@]}" pytest cortex/tests/ -q -m to_the_moment
 "${UV_RUN[@]}" pytest cortex/tests/ -q -m "not to_the_moment" --numprocesses auto --dist loadfile \
-    "${COVERAGE[@]}" --cov-append --cov-report=term:skip-covered --durations=15
+    "${COVERAGE[@]}" --cov-report=term:skip-covered --durations=15
