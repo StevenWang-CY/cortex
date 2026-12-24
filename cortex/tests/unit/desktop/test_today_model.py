@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from cortex.apps.desktop_shell.views.now import STARTING, STOPPING, Away
-from cortex.apps.desktop_shell.views.today.model import QUESTION, Latest, Sight
+from cortex.apps.desktop_shell.views.today.model import QUESTION, Heard, Sight
 from cortex.libs.schemas.views import DayView, Quieted
 from cortex.link.shared import Pause
 from cortex.scripts.desktop_scenes import STOPPED, after, documents
@@ -32,7 +32,7 @@ def day(state: str = "two Macs", **other: Any) -> DayView:
 
 
 def sight(view: DayView | None = None, away: Away | None = None, now: int = NOW) -> Sight:
-    latest = Latest()
+    latest = Heard()
     latest.hear_away(away)
     if view is not None:
         latest.hear_day(view)
@@ -146,7 +146,7 @@ def test_whoever_cannot_have_cortex_can_leave_it_and_is_offered_that_once() -> N
 
 
 def test_somebody_who_has_quit_is_leaving() -> None:
-    latest = Latest()
+    latest = Heard()
     for away, leaving in ((None, False), (STOPPING, True), (STOPPED, False)):
         latest.hear_away(away)
         assert latest.is_leaving is leaving
@@ -169,7 +169,7 @@ def test_until_the_first_document_it_is_starting() -> None:
 
 
 def test_an_older_document_changes_nothing() -> None:
-    latest = Latest()
+    latest = Heard()
     latest.hear_away(None)
     latest.hear_day(day(rev=7, title="the newer one"))
     latest.hear_day(day(rev=6, title="the older one"))
@@ -179,7 +179,7 @@ def test_an_older_document_changes_nothing() -> None:
 
 
 def test_a_cortex_that_was_never_away_goes_on_counting() -> None:
-    latest = Latest()
+    latest = Heard()
     latest.hear_away(None)
     latest.hear_day(day(rev=7, title="the newer one"))
     latest.hear_away(None)
@@ -189,7 +189,7 @@ def test_a_cortex_that_was_never_away_goes_on_counting() -> None:
 
 @pytest.mark.parametrize("away", [STARTING, STOPPED])
 def test_a_cortex_that_was_away_counts_from_the_beginning(away: Away) -> None:
-    latest = Latest()
+    latest = Heard()
     latest.hear_away(None)
     latest.hear_day(day(rev=700))
     latest.hear_away(away)
@@ -238,9 +238,7 @@ def test_the_new_day_is_what_cortex_itself_would_tell_of_it(state: str, date: in
     assert table is not None and table.now == now
     assert [tick.label for tick in table.ticks] == ["8", "10", "12", "14", "16", "18"]
     assert not (table.strokes or table.marks or table.underlined) and table.spoken == "No work recorded."
-    assert [(lane.label, lane.note, lane.here) for lane in table.lanes] == [
-        (lane.label, None, lane.here) for lane in day(state).table.lanes
-    ], "that a Mac was away was said yesterday"
+    assert table.lanes == day(state).table.lanes
 
 
 def test_before_the_first_hour_there_is_no_marker_yet() -> None:

@@ -46,7 +46,7 @@ class _Asked:
 
 @dataclass
 class Asking:
-    """``about`` names the suggestion that all of this is about, if there is one. ``now`` tells the
+    """``about`` names the suggestion that all of this is about, if there is one. ``clock`` tells the
     time in Unix milliseconds."""
 
     UNREAD_MS: ClassVar[int] = 1_000
@@ -54,7 +54,7 @@ class Asking:
     meant for whatever stood in the same place before."""
 
     cortex: Cortex
-    now: Callable[[], int]
+    clock: Callable[[], int]
     about: str = ""
     example: bool = False
     """It is made to say "Go ahead" to, and never goes."""
@@ -113,7 +113,7 @@ class Asking:
         view = self.view
         if view is None or not (view.words and view.send) or self.waits:
             return
-        if 0 <= self.now() - self._came < self.UNREAD_MS:
+        if 0 <= self.clock() - self._came < self.UNREAD_MS:
             return
         self.waits = "to send"
         if view.example:
@@ -152,7 +152,7 @@ class Asking:
         elif self.waits == "to send" and view.phase not in ("shown", "sending"):
             self.waits = ""
         if view.words and view.id != self._read[0]:
-            self.known, self._read, self._came = self._read[1], (view.id, view.words), self.now()
+            self.known, self._read, self._came = self._read[1], (view.id, view.words), self.clock()
         self.view, self._last = None if view.phase == "gone" else view, view.id
 
     def _is_here(self, view: RequestView) -> bool:

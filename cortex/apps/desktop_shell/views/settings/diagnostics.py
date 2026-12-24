@@ -48,11 +48,11 @@ class DiagnosticsPage(Leaf):
 
     def __init__(
         self, store: Store, *, calendar: Callable[[], Calendar], system: System | None = None,
-        now: Callable[[], int] = this_moment,
+        clock: Callable[[], int] = this_moment,
     ) -> None:
         super().__init__(aloud=True)
         self._store = store
-        self._calendar, self._now = calendar, now
+        self._calendar, self._clock = calendar, clock
         self._system = system or this_system()
         self._running = store.running
         self._update: StateUpdatePayload | None = None
@@ -67,7 +67,7 @@ class DiagnosticsPage(Leaf):
         self.help = Button("")
         self.help.clicked.connect(lambda: self.place_wanted.emit(health.first_line(self.health).helps))
         self.needs = Needs()
-        self.look = LookNow(self.seen, calendar=calendar, now=now)
+        self.look = LookNow(self.seen, calendar=calendar, clock=clock)
         self.look.wanted.connect(self.look_wanted)
         self.look.access_wanted.connect(self.camera_access_wanted)
         self.back.connect(self.look.come_back)
@@ -92,7 +92,7 @@ class DiagnosticsPage(Leaf):
         """What stands here stays for whoever looks away for a moment."""
 
         if seen:
-            if self._now() - self._heard > _SILENT_MS:
+            if self._clock() - self._heard > _SILENT_MS:
                 self._update = None
             self._begin_to_wait()
             self._show()
@@ -116,7 +116,7 @@ class DiagnosticsPage(Leaf):
 
         if self.seen.now:
             self._begin_to_wait()
-            self._update, self._heard = update, self._now()
+            self._update, self._heard = update, self._clock()
             self._show()
 
     def apply_look(self, look: LookView) -> None:
@@ -188,7 +188,7 @@ class DiagnosticsPage(Leaf):
         self.events.show_events(now.update.happened if now.update is not None else (), self._when)
 
     def _when(self, at: int) -> str:
-        return self._calendar().when(at, self._now()).removeprefix("at ")
+        return self._calendar().when(at, self._clock()).removeprefix("at ")
 
     def _facts(self) -> str:
         """What a report would say at this moment."""

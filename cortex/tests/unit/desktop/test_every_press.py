@@ -102,7 +102,7 @@ def the_card(state: str) -> Scene:
     def scene(hand: Hand) -> View:
         hand.tells("SUGGESTION_VIEW", "suggestion", state)
         # Long enough ago that somebody means what they press.
-        hand.windows.card._standing._since -= 1_000
+        hand.windows.card._offer._since -= 1_000
         return hand.windows.card
 
     return scene
@@ -134,7 +134,7 @@ def a_request(state: str) -> Scene:
 
 def breathing(hand: Hand) -> View:
     screen = hand.windows.breathing
-    screen._first_breath = screen._now()
+    screen._first_breath = screen._clock()
     screen.show()
     pump()
     return screen

@@ -45,7 +45,7 @@ class Desk:
         self.now = NOW
         self.rev = 0
         self.post = Post()
-        self.asking = Asking(self.post, now=lambda: self.now)
+        self.asking = Asking(self.post, clock=lambda: self.now)
 
     def document(self, state: str = "shown", name: str = "a", **changed: Any) -> RequestView:
         """The next one that Cortex has to say."""

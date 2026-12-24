@@ -37,7 +37,7 @@ class Break:
         self.now = BEGAN
         self.sound = Sound()
         self.kept = {} if kept is None else kept
-        self.screen = BreathingScreen(self.kept, sound=lambda: self.sound, now=lambda: self.now)
+        self.screen = BreathingScreen(self.kept, sound=lambda: self.sound, clock=lambda: self.now)
         self.wanted: list[bool] = []
         self.screen.camera_wanted.connect(self.wanted.append)
 

@@ -108,7 +108,7 @@ def _link(view: MacsView) -> tuple[str, frozenset[str]]:
     return view.relay, frozenset(mac.id for mac in view.macs)
 
 
-class Latest:
+class Heard:
     """Of everything that is about the Macs, how it is now."""
 
     def __init__(self) -> None:
@@ -237,4 +237,4 @@ class Latest:
         return view.model_copy(update=changes)
 
 
-__all__ = ["WRONG_KEY", "Latest", "subject"]
+__all__ = ["WRONG_KEY", "Heard", "subject"]

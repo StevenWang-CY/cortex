@@ -209,7 +209,7 @@ def _window(
 
     window = AppWindow("Gallery", size, DaysPage.LEAST)
     page = DaysPage(
-        calendar=lambda: calendar, now=lambda: round(NOW.timestamp() * 1000), where=lambda *_: FILE
+        calendar=lambda: calendar, clock=lambda: round(NOW.timestamp() * 1000), where=lambda *_: FILE
     )
 
     def answer(before: str) -> None:

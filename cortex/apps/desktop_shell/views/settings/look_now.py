@@ -40,9 +40,9 @@ class LookNow(Section):
     wanted = Signal(bool)
     access_wanted = Signal()
 
-    def __init__(self, seen: Seen, *, calendar: Callable[[], Calendar], now: Callable[[], int]) -> None:
+    def __init__(self, seen: Seen, *, calendar: Callable[[], Calendar], clock: Callable[[], int]) -> None:
         super().__init__("Pulse and breathing, from the camera", _ABOUT)
-        self._seen, self._calendar, self._now = seen, calendar, now
+        self._seen, self._calendar, self._clock = seen, calendar, clock
         self.going = False
         """Somebody has asked for it, and neither has let go nor got an answer."""
         self._until: int | None = None
@@ -159,7 +159,7 @@ class LookNow(Section):
     # -- showing it ---------------------------------------------------------
 
     def show_now(self) -> None:
-        now, told = self._now(), self._last
+        now, told = self._clock(), self._last
         when = "" if self.going else look.when(told, now, self._calendar())
         if when:
             self.pulse.tell(look.pulse(told.pulse))

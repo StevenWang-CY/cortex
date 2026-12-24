@@ -108,7 +108,7 @@ class Windows(QObject):
 
     def _menu(self) -> MenuBar:
         shared, cortex = self._shared, self._shared.cortex
-        menu = MenuBar(self, calendar=this_mac, now=shared.clock)
+        menu = MenuBar(self, calendar=this_mac, clock=shared.clock)
         menu.paused.connect(cortex.pause)
         menu.open_wanted.connect(self.show)
         menu.settings_wanted.connect(lambda: self.show("settings"))

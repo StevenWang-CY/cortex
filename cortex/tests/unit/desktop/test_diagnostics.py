@@ -86,7 +86,7 @@ class Page:
         self.store = Store()
         self.store.hear({"settings": settings})
         self.now = AT
-        self.page = DiagnosticsPage(self.store, calendar=calendar, system=SYSTEM, now=lambda: self.now)
+        self.page = DiagnosticsPage(self.store, calendar=calendar, system=SYSTEM, clock=lambda: self.now)
         self.asked: list[bool] = []
         self.looks: list[bool] = []
         self.access: list[bool] = []

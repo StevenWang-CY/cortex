@@ -61,7 +61,7 @@ class Desk:
         self.now = NOW
         self.rev = 0
         self.said: list[SuggestionAct] = []
-        self.card = SuggestionCard(now=lambda: self.now)
+        self.card = SuggestionCard(clock=lambda: self.now)
         self.card.pressed.connect(self.said.append)
 
     def send(
@@ -90,8 +90,8 @@ class Desk:
         """Time goes by, and the clock of the card rings."""
 
         self.now += milliseconds
-        if self.card._clock.isActive():
-            self.card._clock.timeout.emit()
+        if self.card._next_look.isActive():
+            self.card._next_look.timeout.emit()
 
     def nobody_answers(self) -> None:
         """Five seconds go by after a press."""
@@ -218,7 +218,7 @@ def test_the_buttons_keep_their_distance_also_without_steps(desk: Desk) -> None:
     usual = above_the_buttons()
     desk.send("both", steps=[], text="Open it", id="a break")
     assert abs(above_the_buttons() - usual) <= 4
-    desk.card = SuggestionCard(now=lambda: desk.now)
+    desk.card = SuggestionCard(clock=lambda: desk.now)
     desk.send("both", steps=[], text="Open it")
     assert abs(above_the_buttons() - usual) <= 4, "also if it is the first card there ever was"
 
@@ -848,7 +848,7 @@ def test_it_goes_when_its_time_is_over(desk: Desk) -> None:
     desk.passes(1_000)
     assert desk.leaves() and desk.said == [], "nobody has decided anything"
     until(lambda: not desk.card.isVisible())
-    assert not desk.card._clock.isActive()
+    assert not desk.card._next_look.isActive()
 
 
 def test_a_document_that_comes_too_late_does_not_come_because_a_pointer_is_there(desk: Desk) -> None:
@@ -869,7 +869,7 @@ def test_a_night_with_the_lid_closed_does_not_keep_it_on_the_screen(desk: Desk) 
     """The timers of Qt stand still while the Mac sleeps."""
 
     desk.send("done", ends=desk.now + 260_000)
-    assert desk.card._clock.isActive() and desk.card._clock.interval() <= 60_000
+    assert desk.card._next_look.isActive() and desk.card._next_look.interval() <= 60_000
 
 
 def test_it_does_not_go_from_under_the_pointer(desk: Desk) -> None:
@@ -1005,7 +1005,7 @@ def test_a_card_that_was_closed_from_outside_stays_closed(desk: Desk, close: Any
     desk.send("both")
     desk.click("Do both")
     close(desk.card)
-    assert not desk.card._clock.isActive()
+    assert not desk.card._next_look.isActive()
     desk.nobody_answers()
     assert not desk.card.isVisible()
     desk.send("both")

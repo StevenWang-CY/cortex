@@ -56,7 +56,7 @@ class RequestPage(QWidget):
         self, keep: Callable[[Mapping[str, bool]], None], *, in_a_window: bool = False
     ) -> None:
         super().__init__()
-        self.asking = Asking(_Port(self), now=_now)
+        self.asking = Asking(_Port(self), clock=_now)
         self._waiting = Waiting(self, lost_ms=_DONE_WITHIN_MS)
         self._waiting.slow.connect(self._follow)
         self._waiting.lost.connect(self._nobody_answers)

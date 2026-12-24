@@ -80,7 +80,7 @@ class Two:
         """By hand on this one, as somebody does it who has read the guide."""
 
         self.shows("macs")
-        until(lambda: self.page._latest.view is not None)
+        until(lambda: self.page._heard.view is not None)
         button(self.page, "Link another Mac").click()
         form = self.page.beginning.form
         assert form is not None
@@ -97,7 +97,7 @@ class Two:
 
     @property
     def _code(self) -> str:
-        view = self.page._latest.view
+        view = self.page._heard.view
         return view.invitation.code if view is not None and view.invitation is not None else ""
 
     def goes(self) -> None:
@@ -133,7 +133,7 @@ def test_what_is_pressed_there_happens(two: Two, relay: str) -> None:
     two.links(relay)
     page, book = two.page, two.book
     control_of(page, "Goals").click()
-    until(lambda: page._latest.view is not None and not page._latest.view.shares_goals)
+    until(lambda: page._heard.view is not None and not page._heard.view.shares_goals)
     [mine, other] = page.rows
     mine.renamed.emit("Studio upstairs")
     until(lambda: any(mac.name == "Studio upstairs" for mac in book.link.status().macs))
@@ -183,7 +183,7 @@ def test_a_cortex_that_has_just_begun_may_count_from_anywhere() -> None:
 
 def test_what_comes_to_nothing_says_why_where_it_was_pressed(two: Two) -> None:
     two.shows("macs")
-    until(lambda: two.page._latest.view is not None)
+    until(lambda: two.page._heard.view is not None)
     button(two.page, "Link another Mac").click()
     form = two.page.beginning.form
     assert form is not None

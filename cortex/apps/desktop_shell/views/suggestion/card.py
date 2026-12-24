@@ -29,8 +29,8 @@ from cortex.apps.desktop_shell.views.suggestion.model import (
     AT_WORK,
     SPOKEN,
     Act,
+    Offer,
     Seen,
-    Standing,
     news,
     told,
     way_out,
@@ -65,12 +65,12 @@ class SuggestionCard(FloatingSheet):
     pressed = Signal(object)
     """A ``SuggestionAct``."""
 
-    def __init__(self, now: Callable[[], int] = this_moment) -> None:
-        """``now`` tells the time in Unix milliseconds."""
+    def __init__(self, clock: Callable[[], int] = this_moment) -> None:
+        """``clock`` tells the time in Unix milliseconds."""
 
         super().__init__("Suggestion")
-        self._now = now
-        self._standing = Standing()
+        self._clock = clock
+        self._offer = Offer()
         self._heard: Seen | None = None
         """What those who listen have been told. Nothing, if the card has gone since."""
         self._words_hidden = False
@@ -99,8 +99,8 @@ class SuggestionCard(FloatingSheet):
         self.column.put(self.trouble, 8)
         self.column.put(self.facts, 12)
 
-        self._clock = QTimer(self, singleShot=True)
-        self._clock.timeout.connect(self._come_or_go)
+        self._next_look = QTimer(self, singleShot=True)
+        self._next_look.timeout.connect(self._come_or_go)
         self._answer = Waiting(self)
         self._answer.lost.connect(self._nobody_answers)
         self.choices.chosen.connect(self._choose)
@@ -111,12 +111,12 @@ class SuggestionCard(FloatingSheet):
     def apply(self, view: SuggestionView) -> None:
         """Show the next document. One that is no newer than the last changes nothing."""
 
-        before = self._standing.view
+        before = self._offer.view
         if self._is_at_work_only_now(view):
             self._held = view
             return
         self._let_go()
-        if not self._standing.hear(view, self._now()):
+        if not self._offer.hear(view, self._clock()):
             return
         self._answer.end()
         if view.phase != "gone":
@@ -126,7 +126,7 @@ class SuggestionCard(FloatingSheet):
     def _is_at_work_only_now(self, view: SuggestionView) -> bool:
         """What was on the card is being done, or taken back, since a moment ago."""
 
-        now = self._standing.view
+        now = self._offer.view
         if view.phase not in AT_WORK or now is None or now.id != view.id or now.phase in AT_WORK:
             return False
         if self._held is None and self._is_seen:
@@ -146,7 +146,7 @@ class SuggestionCard(FloatingSheet):
         """Cortex is gone: nobody would hear what is pressed. The next one counts anew."""
 
         self._let_go()
-        self._standing = Standing()
+        self._offer = Offer()
         self._answer.end()
         self._come_or_go()
 
@@ -161,20 +161,20 @@ class SuggestionCard(FloatingSheet):
         """Somebody reads what Claude would get about the suggestion of this name, in a window of
         its own. The card comes back as soon as there is none any more."""
 
-        self._standing.step_aside(name)
+        self._offer.step_aside(name)
         self._come_or_go()
 
     @property
     def can_be_asked_for(self) -> bool:
         """Whether there is anything to show, also if somebody has put it away."""
 
-        return not self._words_hidden and self._standing.can_be_asked_for(self._now())
+        return not self._words_hidden and self._offer.can_be_asked_for(self._clock())
 
     def focus_for_review(self) -> bool:
         """The person asks for the card: bring it back if they have put it away, and give it
         the keyboard. Says whether there is anything to show."""
 
-        self._standing.ask_for()
+        self._offer.ask_for()
         # If there is no button, what it is about is said again.
         self._heard = None
         if not self._come_or_go(asked_for=True):
@@ -207,7 +207,7 @@ class SuggestionCard(FloatingSheet):
             self.page.verticalScrollBar().setValue(0)
 
     def _show_facts(self, wanted: bool) -> None:
-        view, self._asked_why = self._standing.view, wanted
+        view, self._asked_why = self._offer.view, wanted
         self.facts.tell(view.why if view and wanted else ())
 
     # -- coming and going --------------------------------------------------
@@ -230,12 +230,12 @@ class SuggestionCard(FloatingSheet):
         """Be there or not, as things stand now, and look again when that may be another
         answer. Says which it is."""
 
-        now, seen, view = self._now(), self._is_seen, self._standing.view
-        there = not self._words_hidden and self._standing.there(now, held=seen and self._is_held)
+        now, seen, view = self._clock(), self._is_seen, self._offer.view
+        there = not self._words_hidden and self._offer.there(now, held=seen and self._is_held)
         if there and view is not None:
             if not (seen or asked_for):
-                self._standing.arrive(now)
-            line = self._standing.line(now)
+                self._offer.arrive(now)
+            line = self._offer.line(now)
             # What is back already is not taken back again.
             left = [step for step in view.steps if step.state != "undone"]
             self.choices.tell(line, facts=self._asked_why, about=told(left))
@@ -248,8 +248,8 @@ class SuggestionCard(FloatingSheet):
             self._heard = None
             self.choices.dismiss_keyboard()
             self.leave()
-        wait = self._standing.look_again(now) if there else None
-        self._clock.stop() if wait is None else self._clock.start(wait)
+        wait = self._offer.look_again(now) if there else None
+        self._next_look.stop() if wait is None else self._next_look.start(wait)
         return there
 
     def hide(self) -> None:
@@ -265,10 +265,10 @@ class SuggestionCard(FloatingSheet):
         super().hideEvent(event)
         if event.spontaneous():
             return
-        self._clock.stop()
+        self._next_look.stop()
         if not self._leaving:
             self._heard = None
-            self._standing.put_away()
+            self._offer.put_away()
 
     # -- over other programs' windows --------------------------------------
 
@@ -286,7 +286,7 @@ class SuggestionCard(FloatingSheet):
     # -- pressing ----------------------------------------------------------
 
     def _choose(self, act: Act) -> None:
-        if not (self._is_seen and self._standing.may_press(act, self._now())):
+        if not (self._is_seen and self._offer.may_press(act, self._clock())):
             return
         if act != "why":
             self._press(act)
@@ -304,15 +304,15 @@ class SuggestionCard(FloatingSheet):
 
         if not self._is_seen:
             return
-        act = way_out(self._standing.view)
+        act = way_out(self._offer.view)
         if act is not None:
             self._press(act)
         else:
-            self._standing.put_away()
+            self._offer.put_away()
             self._come_or_go()
 
     def _press(self, act: Act) -> None:
-        said = self._standing.press(act)
+        said = self._offer.press(act)
         if act in ASKS:
             self._answer.begin()
         elif act == "not_now" and said is not None:
@@ -322,7 +322,7 @@ class SuggestionCard(FloatingSheet):
             self.pressed.emit(said)
 
     def _nobody_answers(self) -> None:
-        self._standing.nobody_answers()
+        self._offer.nobody_answers()
         self._come_or_go()
 
 

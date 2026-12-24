@@ -79,7 +79,7 @@ def test_it_begins_goes_on_and_ends_by_itself(monkeypatch: pytest.MonkeyPatch) -
 
     monkeypatch.setattr(screen_module, "SIT_BACK", 0.05)
     ahead, sound, dots = [0.0], Sound(), list[float]()
-    screen = BreathingScreen(dict(ALOUD), sound=lambda: sound, now=lambda: time.monotonic() + ahead[0])
+    screen = BreathingScreen(dict(ALOUD), sound=lambda: sound, clock=lambda: time.monotonic() + ahead[0])
 
     def look() -> None:
         until(lambda: sound.told == ["play"])
@@ -475,9 +475,9 @@ def test_a_lid_that_was_closed_was_a_break_too(monkeypatch: pytest.MonkeyPatch) 
     """The ordinary clock of a process stands still while the Mac sleeps. This one does not."""
 
     screen, clock = BreathingScreen(sound=Sound), time.clock_gettime_ns
-    before = screen._now()
+    before = screen._clock()
     monkeypatch.setattr(time, "clock_gettime_ns", lambda which: clock(which) + 3_600 * 10**9)
-    assert 3_600 <= screen._now() - before < 3_610
+    assert 3_600 <= screen._clock() - before < 3_610
 
 
 # -- the pointer ------------------------------------------------------------
@@ -670,7 +670,7 @@ now = [1000.0]
 
 def leaves(*what):
     now[0] = 1000.0
-    screen = BreathingScreen(now=lambda: now[0])
+    screen = BreathingScreen(clock=lambda: now[0])
     def wakes():
         now[0] += 3600
         for one in what:

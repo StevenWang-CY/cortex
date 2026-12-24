@@ -12,7 +12,7 @@ from cortex.apps.desktop_shell.views.suggestion.model import (
     NO_ANSWER,
     SPOKEN,
     WHERE_IT_IS,
-    Standing,
+    Offer,
     news,
     way_out,
 )
@@ -31,8 +31,8 @@ def view(name: str, rev: int = 1, **change: Any) -> SuggestionView:
     return SuggestionView.model_validate({**documents("suggestion")[name], "rev": rev, **change})
 
 
-def knowing(name: str, **change: Any) -> Standing:
-    standing = Standing()
+def knowing(name: str, **change: Any) -> Offer:
+    standing = Offer()
     assert standing.hear(view(name, **change), NOW)
     return standing
 
@@ -94,7 +94,7 @@ def test_what_was_gone_while_it_was_being_done_is_there_again_when_it_is_done() 
 
 
 def test_the_last_word_about_something_nobody_saw_is_not_shown() -> None:
-    standing = Standing()
+    standing = Offer()
     assert not standing.hear(view("proposed", phase="gone"), NOW)
     assert not standing.there(NOW)
 
@@ -147,7 +147,7 @@ def test_it_can_be_asked_for_while_there_is_something_to_show() -> None:
     assert standing.can_be_asked_for(NOW + 9_999) and not standing.can_be_asked_for(NOW + 10_000)
     standing.hear(view("done", rev=2, phase="gone"), NOW)
     assert not standing.can_be_asked_for(NOW)
-    assert not Standing().can_be_asked_for(NOW)
+    assert not Offer().can_be_asked_for(NOW)
 
 
 # -- what the person does ---------------------------------------------------
@@ -155,7 +155,7 @@ def test_it_can_be_asked_for_while_there_is_something_to_show() -> None:
 
 def test_a_press_names_exactly_what_was_on_the_screen() -> None:
     shown = view("proposed", rev=4)
-    standing = Standing()
+    standing = Offer()
     standing.hear(shown, NOW)
     act = standing.press("do")
     assert act is not None and (act.id, act.act) == (shown.id, "do")
@@ -357,7 +357,7 @@ def test_what_a_press_has_ended_goes_at_once_also_from_under_the_pointer(answer:
 
 def test_there_has_to_be_something_to_press() -> None:
     with pytest.raises(ValueError, match="nothing to press"):
-        Standing().press("do")
+        Offer().press("do")
 
 
 # -- the last line ----------------------------------------------------------
@@ -464,7 +464,7 @@ class Listener:
     """Hears what is new, step by step."""
 
     def __init__(self) -> None:
-        self.standing = Standing()
+        self.standing = Offer()
         self.before: Any = None
 
     def hears(self, now: int = NOW) -> str:

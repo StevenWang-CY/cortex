@@ -329,7 +329,7 @@ def _diagnostics(
     then: Callable[[DiagnosticsPage], object] = lambda page: None, **chosen: Any
 ) -> QWidget:
     store = _kept(running, **chosen)
-    page = DiagnosticsPage(store, calendar=calendar, system=System("0.7.0", "15.6", "arm64"), now=lambda: AT)
+    page = DiagnosticsPage(store, calendar=calendar, system=System("0.7.0", "15.6", "arm64"), clock=lambda: AT)
     page.apply_macs(MacsView.model_validate(documents("macs")[macs]))
     window = framed("diagnostics", page, store)
     window.show()

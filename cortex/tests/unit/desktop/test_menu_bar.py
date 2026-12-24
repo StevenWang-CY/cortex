@@ -63,7 +63,7 @@ class Bar:
 @pytest.fixture
 def bar(qt: QApplication) -> Bar:
     clock = [NOW]
-    made = Bar(MenuBar(qt, calendar=lambda: Calendar(ZONE), now=lambda: clock[0]), clock)
+    made = Bar(MenuBar(qt, calendar=lambda: Calendar(ZONE), clock=lambda: clock[0]), clock)
     for name in ("paused", "remedy_wanted"):
         getattr(made.icon, name).connect(lambda what, name=name: made.said.append((name, what)))
     for name in ("open_wanted", "suggestion_wanted", "settings_wanted"):

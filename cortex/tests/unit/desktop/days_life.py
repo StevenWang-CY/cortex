@@ -54,7 +54,7 @@ class Life:
         self.other = Button("Elsewhere in the window")
         with patch.multiple(Waiting, SLOW_MS=3_600_000, LOST_MS=3_600_000):
             self.page = DaysPage(
-                calendar=lambda: CALENDAR, now=lambda: self.now,
+                calendar=lambda: CALENDAR, clock=lambda: self.now,
                 where=lambda _over, proposed: self.where(proposed),
             )
         self.page.apply_away(None)

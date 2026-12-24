@@ -66,7 +66,7 @@ def answers_at_once(host: Host) -> None:
 
     def answer(act: PauseAct) -> None:
         state = {"resume": "two Macs", "pause": "paused", "day": "day ended"}[act.kind]
-        host.tells(day(state, rev=host.page._latest._rev + 1))
+        host.tells(day(state, rev=host.page._heard._rev + 1))
 
     host.page.paused.connect(answer)
 
@@ -108,7 +108,7 @@ def test_nobody_answers_to_speak_again(host: Host) -> None:
 def test_where_nothing_asks_for_a_goal_it_can_be_set_from_the_foot(host: Host) -> None:
     for state, there in (("no goal", True), ("the first minutes", False), ("two Macs", False), ("paused", False),
                          ("screen shared", False), ("nothing yet", False)):
-        host.tells(day(state, rev=host.page._latest._rev + 1))
+        host.tells(day(state, rev=host.page._heard._rev + 1))
         assert host.page.foot.goal.isVisible() is there, state
 
 

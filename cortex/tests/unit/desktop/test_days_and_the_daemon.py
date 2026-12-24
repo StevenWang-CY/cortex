@@ -40,7 +40,7 @@ class Host:
     def __init__(self, mac: Mac) -> None:
         self.mac = mac
         self.asked: list[tuple[str, dict[str, Any]]] = []
-        self.page = DaysPage(calendar=local_time.this_mac, now=mac.clock.unix_ms)
+        self.page = DaysPage(calendar=local_time.this_mac, clock=mac.clock.unix_ms)
         self.page.days_wanted.connect(
             lambda before: self.asked.append(("REQUEST_DAYS", {"before": before or None}))
         )

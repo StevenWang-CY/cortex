@@ -20,7 +20,7 @@ from cortex.apps.desktop_shell.views.today.model import (
     PAUSES,
     RESUME,
     UNTIL_I_SAY,
-    Latest,
+    Heard,
     Press,
     Sight,
 )
@@ -56,11 +56,11 @@ class MenuBar(QSystemTrayIcon):
 
     def __init__(
         self, parent: QObject, *, calendar: Callable[[], Calendar],
-        now: Callable[[], int] = this_moment,
+        clock: Callable[[], int] = this_moment,
     ) -> None:
         super().__init__(parent)
-        self._now, self._calendar = now, calendar
-        self._latest = Latest()
+        self._clock, self._calendar = clock, calendar
+        self._heard = Heard()
         self._still: bool | None = None
         self._there: tuple[object, ...] = ()
         """What can be pressed about all this, as on the page."""
@@ -128,13 +128,13 @@ class MenuBar(QSystemTrayIcon):
     # -- what the owner says ------------------------------------------------
 
     def apply_day(self, day: DayView) -> None:
-        self._latest.hear_day(day)
+        self._heard.hear_day(day)
         self._draw()
 
     def apply_away(self, away: Away | None) -> None:
         """Why Cortex is not there, or ``None`` if it is."""
 
-        self._latest.hear_away(away)
+        self._heard.hear_away(away)
         self._draw()
 
     def apply_suggestion(self, there: bool) -> None:
@@ -153,7 +153,7 @@ class MenuBar(QSystemTrayIcon):
     # -- drawing ------------------------------------------------------------
 
     def _draw(self) -> None:
-        sight = self._latest.sight(self._now(), self._calendar())
+        sight = self._heard.sight(self._clock(), self._calendar())
         self._there = sight.main, sight.last, sight.can_speak
         self._waiting.hear(self._there)
         in_vain = IN_VAIN[self._asked] if self._waiting.stage == "lost" else ""
@@ -166,7 +166,7 @@ class MenuBar(QSystemTrayIcon):
         for name, row in self.remedies.items():
             row.setVisible(name in sight.remedies)
         self.log.setVisible(self._leads_to_the_log and "log" not in sight.remedies)
-        self.quit.setEnabled(not self._latest.is_leaving)
+        self.quit.setEnabled(not self._heard.is_leaving)
         self.setToolTip(self._name(sight))
         if sight.still != self._still:
             self._still = sight.still
@@ -179,7 +179,7 @@ class MenuBar(QSystemTrayIcon):
     def _name(self, sight: Sight) -> str:
         """What is read under the pointer, and out loud. The goal is for those who open the menu."""
 
-        if self._latest.away is not None:
+        if self._heard.away is not None:
             return sight.title
         return f"Cortex. {sight.title}" if sight.still else "Cortex"
 

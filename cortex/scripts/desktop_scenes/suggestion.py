@@ -48,7 +48,7 @@ def _card(
     view: SuggestionView, *, press: str = "", answered: bool = True, over: bool = False
 ) -> QWidget:
     clock = _Clock()
-    card = SuggestionCard(now=clock)
+    card = SuggestionCard(clock=clock)
     card.apply(view)
     clock.now += A_MOMENT
     buttons = {"why": card.choices.why, "do": card.choices.main, "undo": card.choices.marked}
@@ -59,7 +59,7 @@ def _card(
     if over and view.ends is not None:
         # Somebody's pointer is on it. The one of a gallery is nowhere.
         QApplication.processEvents()
-        card.choices.tell(card._standing.line(view.ends), facts=False)
+        card.choices.tell(card._offer.line(view.ends), facts=False)
         card.fit()
     # It has arrived. Nobody waits for that in front of a picture.
     card._presence.jump(1.0)

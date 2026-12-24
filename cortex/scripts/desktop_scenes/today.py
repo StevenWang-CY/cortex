@@ -33,7 +33,7 @@ def page(view: DayView | None = None, away: Away | None = None, later: int = 0) 
     drawn = {FirstLook.KEY: view.day} if view else {}
     made = TodayPage(
         drawn, calendar=lambda: Calendar(ZONE),
-        now=lambda: (view.table.now or 0) + later if view else 0,
+        clock=lambda: (view.table.now or 0) + later if view else 0,
     )
     if view is not None:
         made.apply_day(view)

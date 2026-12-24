@@ -59,13 +59,13 @@ class DaysPage(QWidget):
     """While Cortex is not there: a ``Remedy``."""
 
     def __init__(
-        self, *, calendar: Callable[[], Calendar], now: Callable[[], int] = this_moment,
+        self, *, calendar: Callable[[], Calendar], clock: Callable[[], int] = this_moment,
         where: Where = ask_where,
     ) -> None:
-        """``now`` tells the time in Unix milliseconds."""
+        """``clock`` tells the time in Unix milliseconds."""
 
         super().__init__()
-        self._calendar, self._now = calendar, now
+        self._calendar, self._clock = calendar, clock
         self._days = Days()
         self._away: Away | None = STARTING
         """Until somebody says that Cortex is there."""
@@ -233,7 +233,7 @@ class DaysPage(QWidget):
         ))
         opened = days.day(self.day.opened)
         if opened is not None:
-            line = marked(opened.table, self._now()) if self._away is None else unheard(opened.table)
+            line = marked(opened.table, self._clock()) if self._away is None else unheard(opened.table)
             self.day.show_day(
                 opened, line, calendar, held=self._held, watched=days.watched, away=self._away,
                 waits=self._for_report.stage,
@@ -246,7 +246,7 @@ class DaysPage(QWidget):
     def _today(self) -> str:
         """The day that somebody is at, for as long as what Cortex has said of it holds."""
 
-        now = self._now()
+        now = self._clock()
         if self._latest is not None and not is_over(self._latest, now):
             return self._latest.day
         return day_of(now, self._calendar()).isoformat()

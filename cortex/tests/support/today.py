@@ -82,7 +82,7 @@ def opened(
     clock = [NOW]
     page = TodayPage(
         {FirstLook.KEY: "2026-12-22"} if kept is None else kept,
-        calendar=lambda: Calendar(ZONE), now=lambda: clock[0],
+        calendar=lambda: Calendar(ZONE), clock=lambda: clock[0],
     )
     window = AppWindow("Test", (400, height), (400, 300))
     Column(window).put(page, takes_the_rest=True)

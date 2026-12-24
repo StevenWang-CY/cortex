@@ -255,7 +255,7 @@ def test_a_card_that_had_to_bring_cortex_to_the_front_gives_that_back(mac: Mac, 
     opened(monkeypatch, Window(knows=False))
     monkeypatch.setattr(FloatingSheet, "raise_", lambda _: setattr(mac, "front", mac.cortex), raising=False)
     mac.own = Own(mac)
-    card = SuggestionCard(now=lambda: 0)
+    card = SuggestionCard(clock=lambda: 0)
     for _ in range(2):
         card.apply(SuggestionView.model_validate({**documents("suggestion")["uncertain"], "ends": None}))
         assert mac.front is mac.editor and card.focus_for_review()

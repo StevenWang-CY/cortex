@@ -21,7 +21,7 @@ from cortex.apps.desktop_shell.views.settings.beginning import Beginning
 from cortex.apps.desktop_shell.views.settings.leaf import WAITS, Leaf, Reason
 from cortex.apps.desktop_shell.views.settings.linking import MacsPress
 from cortex.apps.desktop_shell.views.settings.mac_row import MacRow
-from cortex.apps.desktop_shell.views.settings.macs_model import Latest
+from cortex.apps.desktop_shell.views.settings.macs_model import Heard
 from cortex.apps.desktop_shell.views.settings.macs_parts import (
     Code,
     Holder,
@@ -58,7 +58,7 @@ class MacsPage(Leaf):
         super().__init__(MOMENT, aloud=True)
         self._store = store
         self._away: Away | None = None
-        self._latest = Latest()
+        self._heard = Heard()
         self._waits: dict[str, Waiting] = {}
         self.rows: list[MacRow] = []
 
@@ -112,14 +112,14 @@ class MacsPage(Leaf):
     def apply(self, view: MacsView, *, anew: bool = False) -> None:
         """Show it. An older one is ignored, unless Cortex has been started ``anew``."""
 
-        if self._latest.hear(view, anew=anew):
+        if self._heard.hear(view, anew=anew):
             self._draw()
 
     def refuse(self, why: str, press: MacsPress | None = None) -> None:
         """``press`` came to nothing, or without one whatever still waits. It is said where it was
         pressed."""
 
-        self._latest.refuse(as_said(why), press)
+        self._heard.refuse(as_said(why), press)
         self._draw()
 
     def _follow(self) -> None:
@@ -129,20 +129,20 @@ class MacsPage(Leaf):
         if away != self._away:
             self._away = away
             if away is not None:
-                self._latest.lose()
+                self._heard.lose()
             self._draw()
 
     @called_by_qt
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
         super().hideEvent(event)
         if not event.spontaneous():
-            self._latest.put_away()
+            self._heard.put_away()
             self._draw()
 
     # -- pressing -----------------------------------------------------------
 
     def _press(self, press: MacsPress) -> None:
-        about = self._latest.press(press)
+        about = self._heard.press(press)
         if about not in self._waits:
             quick = isinstance(press, linking.Share | linking.SpeakApart | linking.Rename)
             self._waits[about] = Waiting(self, lost_ms=0 if quick else _PATIENCE_MS)
@@ -152,14 +152,14 @@ class MacsPage(Leaf):
         self.pressed.emit(press)
 
     def _give_up(self, about: str, why: str) -> None:
-        press = self._latest.waits_for(about)
+        press = self._heard.waits_for(about)
         if press is not None:
             self.refuse(why, press)
 
     def _help(self) -> None:
         """What the document has offered against a trouble. Some of it is done on this page."""
 
-        view = self._latest.shown()
+        view = self._heard.shown()
         match view.trouble.act if view is not None and view.trouble is not None else None:
             case None:
                 return
@@ -179,19 +179,19 @@ class MacsPage(Leaf):
         """What somebody would like to do next, or nothing any more."""
 
         by_key = is_by_key(self.window().focusWidget())
-        self._latest.begin(doing)
+        self._heard.begin(doing)
         self._draw()
         self.beginning.take_keyboard(by_key=by_key)
 
     # -- drawing ------------------------------------------------------------
 
     def _draw(self) -> None:
-        away, view = self._away, self._latest.shown()
+        away, view = self._away, self._heard.shown()
         remedies = away.remedies if away is not None else ()
         if away is not None or view is None:
             sight = Sight(away.title, away.text) if away is not None else Sight(MOMENT, "")
         else:
-            sight = stand(view, self._latest.doing)
+            sight = stand(view, self._heard.doing)
         self.first_line.tell(sight.first_line)
         self.about.setText(sight.about)
         if view is not None:
@@ -209,7 +209,7 @@ class MacsPage(Leaf):
             self.have(part, there)
         self.remedies.offer(remedies)
         for about, why in self._whys().items():
-            why.give(self._latest.why_not(about))
+            why.give(self._heard.why_not(about))
 
     def _draw_macs(self, view: MacsView, *, bare: bool) -> None:
         """A row stays as long as it can, so that nobody loses a question they have opened."""
@@ -222,7 +222,7 @@ class MacsPage(Leaf):
                 del before[mac.id]
             else:
                 row = self._new_row(mac.id, MacRow(mac, alone=alone, bare=bare))
-            row.tell(mac, waits=self._latest.waits_for(_about(row)) is not None)
+            row.tell(mac, waits=self._heard.waits_for(_about(row)) is not None)
             self.rows.append(row)
         for gone in before.values():
             hand_on(gone, self.first_line)
@@ -243,14 +243,14 @@ class MacsPage(Leaf):
             self.code.tell(view.relay, view.invitation)
         there = bool({"form", "begin"} & sight.blocks)
         place, other = self._by_the_trouble, self._by_the_list
-        if not self._latest.under_the_trouble:
+        if not self._heard.under_the_trouble:
             place, other = other, place
-        self.beginning.show_begun(begun(sight, self._latest.doing), view.relay)
+        self.beginning.show_begun(begun(sight, self._heard.doing), view.relay)
         if self.beginning.parentWidget() is not place:
             hand_on(self.beginning, self.first_line)
             place.take(self.beginning)
         self.beginning.tell(
-            waits=self._latest.waits_for("beginning") is not None, why=self._latest.why_not("beginning")
+            waits=self._heard.waits_for("beginning") is not None, why=self._heard.why_not("beginning")
         )
         self.have(place, there)
         self.have(other, False)
@@ -258,7 +258,7 @@ class MacsPage(Leaf):
     def _keep_still(self) -> None:
         """What was pressed says that it waits, and what cannot be pressed meanwhile keeps still."""
 
-        waits = self._latest.waits_for
+        waits = self._heard.waits_for
         for about, waiting in self._waits.items():
             if waits(about) is None:
                 waiting.end()

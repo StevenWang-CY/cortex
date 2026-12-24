@@ -58,7 +58,7 @@ class Line:
     """What became of the last press, if nothing did. It stands under the line."""
 
 
-class Standing:
+class Offer:
     """Every document is newer than the one before, whatever it is about."""
 
     def __init__(self) -> None:

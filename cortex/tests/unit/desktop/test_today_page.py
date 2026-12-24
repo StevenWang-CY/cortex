@@ -109,7 +109,7 @@ def test_it_is_told_whenever_nothing_is_measured(host: Host) -> None:
             host.said.clear()
             for step in steps:
                 if isinstance(step, DayView):
-                    host.tells(step.model_copy(update={"rev": host.page._latest._rev + 1}))
+                    host.tells(step.model_copy(update={"rev": host.page._heard._rev + 1}))
                 else:
                     host.page.apply_away(step)
             assert host.said == [("still", turn)], "once, however often it is so"

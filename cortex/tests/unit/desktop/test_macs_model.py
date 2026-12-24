@@ -22,7 +22,7 @@ from cortex.apps.desktop_shell.views.settings.linking import (
     Unlink,
     UseCode,
 )
-from cortex.apps.desktop_shell.views.settings.macs_model import WRONG_KEY, Latest, subject
+from cortex.apps.desktop_shell.views.settings.macs_model import WRONG_KEY, Heard, subject
 from cortex.apps.desktop_shell.views.settings.macs_sight import (
     FULL,
     MOST_MACS,
@@ -153,8 +153,8 @@ def test_while_it_connects_the_page_is_as_when_it_is_connected() -> None:
 # -- what somebody has begun ------------------------------------------------
 
 
-def after(doing: Any, state: str = "alone", **changes: object) -> Latest:
-    latest = Latest()
+def after(doing: Any, state: str = "alone", **changes: object) -> Heard:
+    latest = Heard()
     latest.hear(view(state, **changes))
     latest.begin(doing)
     return latest
@@ -226,7 +226,7 @@ PRESSES: list[tuple[MacsPress, MacsView, MacsView, MacsView]] = [
 
 @pytest.mark.parametrize(("press", "then", "other", "answer"), PRESSES, ids=lambda one: type(one).__name__)
 def test_a_press_waits_for_the_document_that_shows_it(press: MacsPress, then: MacsView, other: MacsView, answer: MacsView) -> None:
-    latest = Latest()
+    latest = Heard()
     latest.hear(then)
     about = latest.press(press)
     assert about == subject(press) and latest.waits_for(about) == press
@@ -238,7 +238,7 @@ def test_a_press_waits_for_the_document_that_shows_it(press: MacsPress, then: Ma
 
 @pytest.mark.parametrize(("press", "then", "other", "answer"), PRESSES, ids=lambda one: type(one).__name__)
 def test_the_reason_stays_until_the_document_shows_it_after_all(press: MacsPress, then: MacsView, other: MacsView, answer: MacsView) -> None:
-    latest = Latest()
+    latest = Heard()
     latest.hear(then)
     about = latest.press(press)
     latest.refuse("No.", press)
@@ -255,7 +255,7 @@ def test_each_press_that_is_about_something_else_waits_by_itself() -> None:
 
 
 def test_what_was_just_chosen_is_expected() -> None:
-    latest = Latest()
+    latest = Heard()
     assert latest.shown() is None
     latest.hear(view("linked"))
     for press in (Share("goals", False), Share("workspace", True), SpeakApart(True), Rename("Kitchen")):
@@ -271,7 +271,7 @@ def test_what_was_just_chosen_is_expected() -> None:
 
 
 def test_the_reason_goes_with_the_next_press_and_with_the_person() -> None:
-    latest = Latest()
+    latest = Heard()
     latest.hear(view("linked"))
     latest.press(Share("goals", False))
     latest.refuse("No.")
@@ -283,7 +283,7 @@ def test_the_reason_goes_with_the_next_press_and_with_the_person() -> None:
 
 
 def test_a_reason_that_comes_late_is_told_all_the_same() -> None:
-    latest = Latest()
+    latest = Heard()
     latest.hear(view("linked"))
     latest.press(Leave())
     latest.refuse("Cortex has not answered.", Leave())
@@ -312,7 +312,7 @@ def test_a_key_that_the_relay_does_not_take_either_is_said_to_be_wrong() -> None
 
 
 def test_an_older_document_says_nothing_about_now() -> None:
-    latest = Latest()
+    latest = Heard()
     assert latest.hear(view("linked", rev=9)) and not latest.hear(view("out of touch", rev=3))
     assert latest.view == view("linked", rev=9)
     assert latest.hear(view("out of touch", rev=3), anew=True) and latest.view == view("out of touch", rev=3)

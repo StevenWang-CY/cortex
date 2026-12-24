@@ -68,7 +68,7 @@ def main_window(shared: Shared) -> MainWindow:
 
 
 def today(shared: Shared) -> TodayPage:
-    cortex, page = shared.cortex, TodayPage(shared.kept, calendar=this_mac, now=shared.clock)
+    cortex, page = shared.cortex, TodayPage(shared.kept, calendar=this_mac, clock=shared.clock)
     page.goal_set.connect(cortex.set_goal)
     page.paused.connect(cortex.pause)
     page.picked.connect(cortex.pick_up)

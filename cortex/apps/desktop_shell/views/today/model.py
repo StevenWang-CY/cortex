@@ -92,7 +92,7 @@ class Sight:
     last: Last | None = None
 
 
-class Latest:
+class Heard:
     """What was told last. Documents come late, twice, and from before a break of the line."""
 
     def __init__(self) -> None:
@@ -195,6 +195,6 @@ def _told_now(held: Quieted, now: int, calendar: Calendar) -> Quieted:
 
 
 __all__ = [
-    "END_OF_DAY", "IN_VAIN", "PAUSES", "QUESTION", "RESUME", "UNTIL_I_SAY", "Last", "Latest", "Press",
+    "END_OF_DAY", "IN_VAIN", "PAUSES", "QUESTION", "RESUME", "UNTIL_I_SAY", "Last", "Heard", "Press",
     "Sight",
 ]

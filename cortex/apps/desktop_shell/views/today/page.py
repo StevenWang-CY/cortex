@@ -23,7 +23,7 @@ from cortex.apps.desktop_shell.views.seen import Seen
 from cortex.apps.desktop_shell.views.today.below import Evening, PickUps
 from cortex.apps.desktop_shell.views.today.foot import Foot
 from cortex.apps.desktop_shell.views.today.goal import ABOVE, Goal
-from cortex.apps.desktop_shell.views.today.model import Latest, Sight
+from cortex.apps.desktop_shell.views.today.model import Heard, Sight
 from cortex.libs.schemas.views import DayView
 from cortex.libs.schemas.views import Timetable as Table
 from cortex.services.presentation.words import MINUTE_MS, Calendar
@@ -64,14 +64,14 @@ class TodayPage(QWidget):
 
     def __init__(
         self, kept: MutableMapping[str, str], *, calendar: Callable[[], Calendar],
-        now: Callable[[], int] = this_moment,
+        clock: Callable[[], int] = this_moment,
     ) -> None:
-        """``kept`` outlives the app: on which day the line has drawn itself. ``now`` tells the
+        """``kept`` outlives the app: on which day the line has drawn itself. ``clock`` tells the
         time in Unix milliseconds."""
 
         super().__init__()
-        self._now, self._calendar = now, calendar
-        self._latest = Latest()
+        self._clock, self._calendar = clock, calendar
+        self._heard = Heard()
         self._still = True
         self._first_look = FirstLook(kept)
 
@@ -131,13 +131,13 @@ class TodayPage(QWidget):
     # -- what the owner says ------------------------------------------------
 
     def apply_day(self, day: DayView) -> None:
-        self._latest.hear_day(day)
+        self._heard.hear_day(day)
         self._draw()
 
     def apply_away(self, away: Away | None) -> None:
         """Why Cortex is not there, or ``None`` if it is."""
 
-        self._latest.hear_away(away)
+        self._heard.hear_away(away)
         self._draw()
 
     def pause_or_resume(self) -> None:
@@ -148,7 +148,7 @@ class TodayPage(QWidget):
     # -- drawing ------------------------------------------------------------
 
     def _draw(self) -> None:
-        sight = self._latest.sight(self._now(), self._calendar())
+        sight = self._heard.sight(self._clock(), self._calendar())
         if sight.still != self._still:
             self._still = sight.still
             self.still.emit(sight.still)

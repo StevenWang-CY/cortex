@@ -35,7 +35,7 @@ class Host:
         self._read = 0
         self.store = Store(send=lambda letter: self.mac.window.say("SETTINGS_SYNC", **letter))
         self.interruptions = InterruptionsPage(self.store, calendar=local_time.this_mac)
-        self.diagnostics = DiagnosticsPage(self.store, calendar=local_time.this_mac, now=mac.clock.unix_ms)
+        self.diagnostics = DiagnosticsPage(self.store, calendar=local_time.this_mac, clock=mac.clock.unix_ms)
         self.diagnostics.watching.connect(lambda on: self.mac.window.say("STATE_WATCH", on=on))
         self.diagnostics.look_wanted.connect(lambda on: self.mac.window.say("CAMERA_ACT", what="look", on=on))
         self.frame = SettingsPage(

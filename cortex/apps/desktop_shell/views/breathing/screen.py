@@ -53,13 +53,13 @@ class BreathingScreen(Picture):
 
     def __init__(
         self, kept: MutableMapping[str, Any] | None = None, *,
-        sound: Callable[[], Sound] = BreathSound, now: Callable[[], float] = _seconds,
+        sound: Callable[[], Sound] = BreathSound, clock: Callable[[], float] = _seconds,
     ) -> None:
-        """``kept`` outlives the app: what was switched on the last time. ``now`` counts seconds,
+        """``kept`` outlives the app: what was switched on the last time. ``clock`` counts seconds,
         also while the Mac sleeps: whoever has closed the lid has had their break."""
 
         super().__init__({} if kept is None else kept, sound)
-        self._now = now
+        self._clock = clock
         self._loop: QEventLoop | None = None
         self._first_breath = self._goes_at = 0.0
         self._begun = self._completed = False
@@ -82,7 +82,7 @@ class BreathingScreen(Picture):
 
         if self._loop is not None:
             return 0.0, False
-        began = self._now()
+        began = self._clock()
         self._first_breath = began + SIT_BACK
         self._begun = self._completed = False
         self.show_first()
@@ -96,7 +96,7 @@ class BreathingScreen(Picture):
                     self._loop.exec()
             finally:
                 self._clear_away()
-        return self._now() - began, self._completed
+        return self._clock() - began, self._completed
 
     def _open(self, screen: QScreen) -> None:
         self.take(screen)
@@ -163,7 +163,7 @@ class BreathingScreen(Picture):
     def _go_on(self) -> None:
         """Show how far one is, and come back for the next picture."""
 
-        seconds = self._now() - self._first_breath
+        seconds = self._clock() - self._first_breath
         if seconds >= LASTS:
             self._finish(seconds)
             return
