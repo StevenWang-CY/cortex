@@ -63,7 +63,9 @@ reaches the camera, the card and the drawing of the day is written in one place,
 | `intervention_engine/transaction.py` | every suggestion, from the offer to its end | database |
 | `consent/ladder.py` | which kinds of steps may be offered, and what you have taken back | database |
 | `suggesting/card.py` | what is being said now. There is one place for it, so never two things at once. | memory |
-| `claude.py`, with `llm_engine/` | how Claude is asked, and what went to it | Keychain and database |
+| `claude.py`, with `llm_engine/` | how Claude is asked | Keychain |
+| `asking.py` | the requests to Claude that you read before they go | memory |
+| `cortex/storage/went_store.py` | what went to Claude in the last seven days, and what came back | database |
 | `cortex/link/service.py` | what your Macs share, and both limits, also on a single Mac | database and Keychain |
 | `keeping/forgetting.py` | that everything was erased, and who has still to do the same | database |
 | `diagnostics.py` | the last hundred things that happened | memory |
@@ -140,8 +142,8 @@ while somebody typed, with a browser and an editor connected. The app by itself,
 took 0.002 % and woke it once in eight seconds. That was measured with `proc_pid_rusage`.
 `cortex/tests/integration/test_rest_is_rest.py` counts the timers, so that it stays like that.
 
-**Falling asleep.** macOS waits for two seconds, in which a linked Mac tells the others where you were
-and gives back the right to speak.
+**Falling asleep.** macOS waits for two seconds, in which a linked Mac tells the others how long you
+were here and what is open, and gives back the right to speak.
 
 **Stopping.** It takes fifteen seconds at most, one step after the other, and the next one also if one
 fails: the camera, the loops, what is not on the disk yet, a goodbye to the other Macs, the
@@ -161,9 +163,8 @@ Each layer uses those above it in this table, and none below.
 | `cortex/services` | the daemon: `runtime_daemon.py` begins and ends it, `parts.py` joins the owners, `api_gateway` has the ports, `presentation` the words |
 | `cortex/apps` | what people see: `desktop_shell`, `browser_extension`, `vscode_extension`, and `shared`, which the two extensions have in common |
 
-`cortex/tests/unit/test_module_boundaries.py` reads every import. It fails if `libs` reaches into
-`services` or `apps`, `services` into `apps`, or anything below the link into the link, and if the
-core of the link uses a clock, a socket or a disk.
+`cortex/tests/unit/test_module_boundaries.py` reads every import. It fails if anything uses a layer
+below its own, or the core of the link a clock, a socket or a disk.
 
 Beside them is `cortex/scripts`, where everything is built, generated and checked. Outside `cortex/`
 there are `packages/countermand`, `relay` (the one for Cloudflare, and how to run either), `contracts`
@@ -180,6 +181,7 @@ edited: `make generate` writes all of it again.
 | Simulation | `cortex/tests/simulation`, `packages/countermand/tests` | orders of events that nobody has thought of: crashes, lost and doubled messages, closed lids, wrong clocks |
 | Planted mistakes | the same places | a simulation that is blind. Forty errors are put into the link and others into the undo, one at a time, and each has to be noticed. |
 | Killed processes | `cortex/tests/link/test_service_end_to_end.py`, `packages/countermand/tests/test_ledger_killed.py` | what only a real process, a real disk and a real end can show |
+| The whole program | `cortex/tests/whole` | that it does not begin, does not end, or does not begin again: after a kill, beside another one, with a part that fails or hangs, after an update |
 | A real browser | `cortex/apps/browser_extension/tests/browser` | what Chromium does otherwise than its documentation says |
 | Vectors | `contracts/` | that Python and TypeScript do not do the same |
 | Models | [`specs/`](../specs/README.md) | a hole in the idea itself: every order of events is tried |

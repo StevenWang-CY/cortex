@@ -90,7 +90,12 @@ in Settings, *Focus and strain*:
 - *It is hard going* is for you to say. For the next two hours Cortex helps sooner, and offers a break
   earlier.
 - *Look whether I am there* is off until you switch it on. When your hands are still, only the camera can
-  tell somebody who reads from an empty chair. It then opens for a second, at most twice an hour.
+  tell somebody who reads from an empty chair. It then opens for two or three seconds, at most twice
+  an hour.
+
+If it was different from how Cortex took it, press that stretch on the line, on *Today* or on a day under
+*Days*, and say so: *It wasn’t*, *It was hard going*, *It was easy*. Cortex goes by your word, and *Undo*
+takes it back.
 
 What the estimate cannot tell is in [What Cortex cannot do](limitations.md#focus-strain-and-the-camera).
 
@@ -124,8 +129,8 @@ Cortex does not look for new versions by itself. If there is one, quit Cortex an
 in the place of the old one in Applications. Your days, goals and settings stay. The extension
 in the browser renews itself; an editor says so if it has to be connected again.
 
-If you go back to an older Cortex, it may say that it can’t read what the newer one has kept. It
-then changes nothing in it, and does not start.
+If you go back to an older Cortex, it may say that your days are from a newer one. It then changes
+nothing in them, and does not start.
 
 ## Removing it
 
@@ -166,9 +171,11 @@ What usually helps, in the order in which to try it:
 | "The extension is there, but Chrome can’t find Cortex." | Press *Connect again*, and then quit the browser. |
 | "Cortex and this extension don’t fit together." | One of them is older. Quit the browser and open it again; connect the editor again in Settings. If that does not help, get the latest Cortex. |
 | "Cortex didn’t let this editor in." | Quit Cortex and open it again. It then leaves a new key for the editor. |
-| "Cortex has to be in the folder Applications before anything can connect to it." | Quit it, move it there, and open it from there. |
-| "Cortex didn’t start." | The line below says why: the disk is full, another program uses port 9472 or 9473, or a newer Cortex was here before. |
-| "Cortex runs already." | There is one without a window. End it in the app Activity Monitor, and then start this one. |
+| "Nothing can find Cortex here." | It is not in the folder Applications. Quit it, move it there, and open it from there. |
+| "Cortex didn’t start." | If another program uses port 9472 or 9473, the line below says so. End that program, and try again. If it does not say so, the log has what happened. |
+| "Cortex runs already." | The line below says why that one does not come to the front. If another account of this Mac has it open, quit it there. Otherwise end it in the app Activity Monitor, and then start this one. |
+| "Your days are from a newer Cortex." | This one is older than the one you had before. Get the newest. Nothing you had was changed. |
+| "Cortex can’t read what it has kept." | The file is damaged, and Cortex has changed nothing in it. *Begin with an empty one* puts it aside before, and deletes nothing. |
 | "macOS doesn’t let Cortex use the camera." | *Open System Settings* beside it leads to the switch. |
 | Cortex never says anything. | Often there is nothing to say: there are [four reasons](limitations.md#what-it-notices-and-what-it-misses), at most two suggestions an hour, and each waits for a good moment. A reason that you have let pass three times in a row falls silent for two days, and then for longer. If Diagnostics says "Everything works.", look into *Interruptions*: it says what is silent, and *Speak again* ends that. |
 | It says too much. | In *Interruptions* you choose how often, when, and about what. |

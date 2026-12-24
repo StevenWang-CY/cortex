@@ -50,7 +50,7 @@ the Macs, and it sees sizes, times and bare numbers.
 and is shared later. A person who prefers it can let the Mac they are using make
 one suggestion an hour from the share it holds.
 
-**A pure core, two shells.** Everything that decides is free of input and output
+**A pure core, and shells around it.** Everything that decides is free of input and output
 and runs unchanged in the simulator. `service.py` joins it to the daemon,
 `server.py` makes a relay out of it; the Cloudflare Worker is a translation held
 to the same answers by recorded vectors.

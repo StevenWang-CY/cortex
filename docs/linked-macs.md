@@ -22,11 +22,10 @@ the Mac you are at ever says anything.
    keys, contents                  sizes, times, counts                 keys, contents
 ```
 
-`cortex/link/` is a pure core with two shells. The core decides everything and
-does nothing: no clock, no socket, no disk. The daemon's shell keeps first, then
-sends. The relay is the same kind of machine, run by `python -m cortex.link.server`
-or, translated, by a Cloudflare Durable Object. How to run either is in
-[the relay's own guide](../relay/README.md).
+`cortex/link/` has a pure core and, around it, five modules that reach the world. The core
+decides everything and does nothing: no clock, no socket, no disk. The relay is the same kind of
+machine, run by `python -m cortex.link.server` or, translated, by a Cloudflare Durable Object.
+How to run either is in [the relay's own guide](../relay/README.md).
 
 | Module | What it decides |
 | --- | --- |
@@ -41,6 +40,14 @@ or, translated, by a Cloudflare Durable Object. How to run either is in
 | `books` | when a change becomes an entry, and what to do when this Mac and the relay do not have the same ones |
 | `membership` | what this Mac wants said about who belongs, and when to say it again |
 | `node` | all of the above for one Mac |
+
+| Module | What it reaches |
+| --- | --- |
+| `vault` | the Keychain: the keys of this Mac, and whether all that lies here is its own |
+| `connection` | the way to the relay |
+| `driver` | clock and disk. It runs the node: keeps, then sends, then tells. |
+| `service` | the rest of Cortex, which talks to nobody else here, also on a Mac that is not linked |
+| `server` | the network, as the relay |
 
 ## What we assume
 
@@ -104,6 +111,10 @@ Two exceptions are known, both about the limits. A Mac restored from a backup
 share it held at that time once more. Connected, it notices, and counts everything
 as used. And a relay restored from an old copy has forgotten the shares it gave out
 since; it learns of them as each Mac asks again.
+
+For the time out of touch a Mac needs something in hand, and what it holds is missing for the
+others. So only the Mac that somebody was at last keeps a share, or all of them if the limit is
+large enough for that, and none that nobody has touched for a day.
 
 ## When a change becomes an entry
 
@@ -218,7 +229,7 @@ another: the other Mac shows what is offered, and only a press there does it.
 
 | What happens | What you notice |
 | --- | --- |
-| The relay is down | "Cortex can't reach the other." The day goes on. No suggestions, unless you chose otherwise. Changes wait and arrive later. |
+| The relay is down | "Cortex can't reach Mac Studio." The day goes on. No suggestions, unless you chose otherwise. Changes wait and arrive later. |
 | The relay lost everything | Link the Macs again. Each of them has the whole history. |
 | The relay was restored from an old copy | It learns the latest token from the first Mac that connects, and nobody gets the floor until any forgotten lease is over. |
 | A Mac was away for more than a month | It starts again from a summary the others wrote, and adds what it did meanwhile. |
@@ -244,6 +255,10 @@ another: the other Mac shows what is offered, and only a press there does it.
   must equal its records.
 - **Two languages, one behaviour.** Recorded sessions with every answer to the
   byte. `contracts/link`.
+- **Whole daemons.** Two of them and a relay, each a process of its own that is killed at any
+  moment: `cortex/tests/link/test_service_end_to_end.py`. In one process, with clocks that are
+  played, everything a person would see on two Macs: `cortex/tests/unit/test_link_sharing.py` and
+  its neighbours.
 - **A model of the right to speak.** Everything else left out, and every order of
   events tried, with seven mistakes that must be found. [`specs`](../specs/README.md).
 

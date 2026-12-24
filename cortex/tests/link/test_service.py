@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import signal
 import sqlite3
 import sys
 from collections.abc import AsyncIterator, Callable, Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -392,6 +394,28 @@ async def test_a_ninth_mac_is_not_let_in(tmp_path: Path, relay: str) -> None:
     await host.dies()
 
 
+async def test_a_yes_goes_out_although_the_relay_was_away_just_now(
+    tmp_path: Path, own: Patient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Somebody has read that, has started it again, and does not want to wait."""
+
+    async with two_linked(tmp_path, own.address) as (studio, _):
+        driver = studio.link._driver
+        assert driver is not None
+        monkeypatch.setattr(Soon, "next", lambda self: 3_600.0)
+        own.end(signal.SIGKILL)
+        await until(lambda: not studio.is_up)
+        studio.link.try_again()
+        await until(lambda: driver.unreached != "")
+        await own.start()
+        third = await LinkedMac(tmp_path, "MacBook Air").begins()
+        try:
+            await let_in(studio, third, own.address)
+            assert len(studio.link.others()) == 2
+        finally:
+            await third.dies()
+
+
 async def test_a_wrong_door_key_founds_nothing(tmp_path: Path, relay: str) -> None:
     mac = await LinkedMac(tmp_path).begins()
     with pytest.raises(NotLetIn, match="door key"):
@@ -704,6 +728,34 @@ async def test_a_mac_that_has_slept_is_quiet_before_it_reads_anything(
         assert studio.news.index(studio.heard(Changed)[0]) > 0
 
 
+async def test_what_it_still_shows_after_sleep_has_gone_before_a_letter_is_read(
+    tmp_path: Path, relay: str
+) -> None:
+    """The other Mac may have said something meanwhile, and nobody is to see both."""
+
+    async with two_linked(tmp_path, relay) as (studio, book):
+        await studio.is_used()
+        driver, did = studio.link._driver, []
+        assert driver is not None
+        read = driver._read
+
+        async def hears(news: Any) -> None:
+            if news == FloorMoved(None):
+                await asyncio.sleep(0.05)
+                did.append("the card has gone")
+
+        async def reads(letter: dict[str, Any]) -> bool:
+            did.append("reads")
+            return await read(letter)
+
+        studio.link._hear = hears
+        driver._read = reads  # type: ignore[method-assign]
+        studio.clock.sleep(10 * 60_000)
+        await book.link.share(lambda *_: Shared(marks={(book.link.mac, 8): "suggestion"}))
+        await until(lambda: "reads" in did)
+        assert did[0] == "the card has gone"
+
+
 async def test_it_dials_anew_after_sleep(tmp_path: Path, relay: str) -> None:
     async with two_linked(tmp_path, relay) as (studio, _):
         driver = studio.link._driver
@@ -726,6 +778,27 @@ async def test_falling_asleep_hands_the_floor_over_at_once(tmp_path: Path, relay
         studio.link.look_now()
         await asyncio.sleep(0.1)
         assert book.speaks and not studio.speaks
+
+
+async def test_macos_goes_on_with_it_once_the_floor_has_really_gone_out(
+    tmp_path: Path, relay: str
+) -> None:
+    """After that nothing leaves this Mac any more, maybe until the morning."""
+
+    async with two_linked(tmp_path, relay) as (studio, _):
+        await studio.is_used()
+        assert studio.link._driver is not None and studio.link._driver._line is not None
+        connection, sent = studio.link._driver._line._connection, []
+        send = connection.send
+
+        async def slowly(text: str) -> None:
+            await asyncio.sleep(0.05)
+            await send(text)
+            sent.append(json.loads(text)["op"])
+
+        connection.send = slowly  # type: ignore[method-assign, assignment]
+        await studio.link.falls_asleep()
+        assert "yield" in sent
 
 
 async def test_a_locked_mac_steps_back_and_asks_again_when_somebody_is_back(
@@ -761,13 +834,17 @@ async def test_while_it_is_paused_nobody_asks_whether_somebody_is_there(
     tmp_path: Path, relay: str
 ) -> None:
     async with two_linked(tmp_path, relay) as (studio, _):
-        asked = []
-        studio.link._idle = lambda: asked.append(1)  # type: ignore[assignment, func-returns-value]
-        assert studio.link._driver is not None
-        studio.paused = True
-        for _ in range(3):
-            await studio.link._driver._look()
-        assert not asked
+        driver, asked = studio.link._driver, []
+        assert driver is not None
+
+        def idle() -> float:
+            asked.append(studio.paused)
+            return 300.0
+
+        driver._around = replace(driver._around, idle=idle)
+        for studio.paused in (False, True, True, False):
+            await driver._look()
+        assert asked == [False, False]
 
 
 async def test_only_a_mac_that_is_used_lays_something_by_for_the_time_out_of_touch(

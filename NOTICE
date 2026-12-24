@@ -21,6 +21,7 @@ websockets               BSD-3-Clause                 https://github.com/python-
 Pydantic                 MIT                          https://github.com/pydantic/pydantic
 PyYAML                   MIT                          https://github.com/yaml/pyyaml
 cryptography             Apache-2.0 or BSD-3-Clause   https://github.com/pyca/cryptography
+truststore               MIT                          https://github.com/sethmlarson/truststore
 keyring                  MIT                          https://github.com/jaraco/keyring
 Anthropic SDK            MIT                          https://github.com/anthropics/anthropic-sdk-python
 google-auth              Apache-2.0                   https://github.com/googleapis/google-auth-library-python

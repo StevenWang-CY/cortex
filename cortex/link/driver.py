@@ -58,7 +58,7 @@ _NAP_MS: Final = 1_000
 """By so much the clock that counts sleep runs ahead before this Mac is said to have slept."""
 _A_GOOD_ONE: Final = 60.0
 """Seconds that a connection has to last before the next try is as soon as the first."""
-_HEARD_WITHIN: Final = 1.0
+_HAS_GONE_WITHIN: Final = 1.0
 """Seconds that the first letter after sleep waits for whoever is told that the floor is gone."""
 
 
@@ -174,6 +174,9 @@ class Driver:
         self._was_last = False
         """Nobody has been at another Mac since they were at this one."""
         self._slept = self._sleep_so_far()
+        self._has_gone = asyncio.Event()
+        """Nothing is on the screen any more from before this Mac has slept."""
+        self._has_gone.set()
         self._net = way_out()
         self._last_used = clock.continuous_ns()
 
@@ -369,7 +372,9 @@ class Driver:
 
         while (letter := await self._next(line)) is not None:
             if self._has_slept():
-                await self._look_after_sleep()
+                with contextlib.suppress(Shut, StorageError):
+                    await self._look()
+            await self._has_gone.wait()
             if not await self._read(letter):
                 return
 
@@ -381,12 +386,6 @@ class Driver:
             async with self._turn:
                 self._throw_away()
             return None
-
-    async def _look_after_sleep(self) -> None:
-        with contextlib.suppress(Shut, StorageError, TimeoutError):
-            await self._look()
-            async with asyncio.timeout(_HEARD_WITHIN):
-                await self._told()
 
     async def _read(self, letter: dict[str, Any]) -> bool:
         was_up = self.is_up
@@ -443,7 +442,17 @@ class Driver:
         if idle is not None:
             self._last_used = self._clock.continuous_ns() - round(idle * 1e9)
         before = self._what_shows()
-        await self.do(lambda node, now: self._see(node, now, idle, paused))
+        if slept:
+            self._has_gone.clear()
+        try:
+            await self.do(lambda node, now: self._see(node, now, idle, paused))
+            if slept:
+                with contextlib.suppress(TimeoutError):
+                    async with asyncio.timeout(_HAS_GONE_WITHIN):
+                        await self._told()
+        finally:
+            if slept:
+                self._has_gone.set()
         if self._what_shows() != before:
             self._changed()
         moved, self._net = net != self._net, net

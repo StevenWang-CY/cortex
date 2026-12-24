@@ -51,13 +51,14 @@ Paths begin in `cortex/`. `browser_extension/` and `desktop_shell/` are in `cort
   `tests/unit/test_daemon_process.py`)
 - **It is ended in this order**: `SHUTDOWN`, and 300 ms before the connection is left,
   because the message is lost otherwise; `POST /shutdown` with the key; up to 20 seconds in
-  which nobody disturbs it (it takes 15 at most); then the native host, which sends `SIGTERM`,
-  and five seconds later `SIGKILL`. It has stopped when somebody has seen that the process is
-  gone, and not when it stops answering. (`browser_extension/worker/lifecycle`)
+  which nobody disturbs it (the daemon takes 15 at most, the app 18); then the native host,
+  which sends `SIGTERM`, and five seconds later `SIGKILL`. It has stopped when somebody has
+  seen that the process is gone, and not when it stops answering.
+  (`browser_extension/worker/lifecycle`)
 - **One thing at a time.** A start that is pressed during a stop waits for its end.
   (`browser_extension/worker/lifecycle`, `desktop_shell/app/engine.py`)
 - **`QApplication.quit()` is a question.** `desktop_shell/app/life.py` takes it, puts everything
-  away, and ends the event loop with `app.exit(0)`. A test that replaces `quit()` proves
+  away, and ends the event loop with `app.exit`. A test that replaces `quit()` proves
   nothing.
 - **Try the end as hard as the beginning, and a second beginning after it**, also with the
   built app. A crash of 0.6.0 came there, and no test had seen it.

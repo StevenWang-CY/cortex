@@ -598,6 +598,19 @@ class LinkService:
             await self._store.keep({_PAST: None}, firm=True)
             self._past = Shared()
 
+    async def tidy(self) -> None:
+        """Let go of what is left from a link before this one as soon as nobody in a link would have
+        it any more. Comes once a day, when it is sure which day that is. In a link the node sees
+        to it."""
+
+        async with self._turn:
+            past = self._past.prune(self._clock.unix_ms())
+            if not (past.stretches or past.sessions or past.marks):
+                past = Shared()  # Only the names of Macs are left.
+            if past != self._past:
+                await self._store.keep({_PAST: shared_json.to_json(past) or None})
+                self._past = past
+
     async def has_brought(self) -> None:
         """What was known here before is with the others now, and need not stand here twice."""
 

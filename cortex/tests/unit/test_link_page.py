@@ -396,8 +396,9 @@ async def test_another_door_key_is_asked_for_and_taken(tmp_path: Path, own: Pati
 
 async def test_the_page_is_not_told_the_same_twice(tmp_path: Path, relay: str) -> None:
     async with two_whole(tmp_path, relay) as (studio, _):
-        await asyncio.sleep(0.05)
-        before = len(studio.window.told("MACS_VIEW"))
+        before = -1
+        while before != (before := len(studio.window.told("MACS_VIEW"))):
+            await asyncio.sleep(0.1)  # Something may still have been on its way.
         for _ in range(20):
             studio.link.look_now()
             pressing(studio).changed()

@@ -77,9 +77,10 @@ def test_nobody_adds_something_without_saying_whether_it_travels() -> None:
 
     of_the_settings = {"quiet_hours", "suggestions_an_hour", "dollars_a_day"}
     never_of_the_settings = {
-        "suggestions", "execution_mode", "reasons_off", "offer_breaks", "breaks",
-        "break_after_minutes", "keyboard_and_mouse", "camera", "look_if_there", "claude",
-        "claude_terms", "claude_through", "new_tab_page", "verbose",
+        "suggestions", "execution_mode", "reasons_off", "offer_breaks", "break_after_minutes",
+        "keyboard_and_mouse", "camera", "look_if_there", "claude",
+        "claude_terms", "claude_through", "bedrock_region", "claude_kinds", "claude_ahead",
+        "new_tab_page", "verbose",
     }  # fmt: skip
     assert set(Chosen.model_fields) == of_the_settings | never_of_the_settings
 
@@ -655,6 +656,23 @@ async def test_everything_goes_on_every_mac_and_what_came_later_stays(
         await until(lambda: studio.parts.goals.title == "Something new")
 
 
+async def test_a_goal_from_after_it_stays_also_if_only_this_mac_knows_it(
+    tmp_path: Path, relay: str
+) -> None:
+    async with two_whole(tmp_path, relay) as (studio, book):
+        await book.sharing.choose("goals", False)
+        await book.parts.goals.set("Look for another job")
+        book.clock.passes(10 * MINUTE)
+        await book.parts.goals.set("Write the thesis")
+        studio.clock.passes(5 * MINUTE)
+        await studio.parts.erase_everything(True)
+        await until(lambda: book.sharing._erased > 0)
+        assert book.parts.goals.recent() == ["Write the thesis"]
+        await book.dies()
+        await book.begins()
+        assert book.parts.goals.recent() == ["Write the thesis"] and not studio.link.state.goals
+
+
 async def test_the_copy_of_everything_says_what_they_have_told_each_other_and_has_no_key_in_it(
     tmp_path: Path, relay: str
 ) -> None:
@@ -741,6 +759,26 @@ async def test_what_could_not_be_erased_is_tried_again(
         await until(lambda: len(tried) == 2)
         await book.sharing.settle()
         assert [page.stays for page in book.parts.day.pages().values()] == [[]] and len(tried) == 2
+
+
+async def test_what_the_others_have_told_goes_when_its_time_is_over(
+    tmp_path: Path, relay: str
+) -> None:
+    """Also on a Mac that has left them, where nobody else would see to that."""
+
+    async with two_whole(tmp_path, relay) as (studio, book):
+        book.clock.passes(10 * MINUTE)
+        await works(studio, 10)
+        await until(lambda: book.link.state.stretches)
+        await book.link.leave()
+        retention = book.mac.daemon.home.maintenance.enforce_retention
+        for days, there in ((91, True), (2, False)):
+            book.clock.passes(days * 24 * 60 * MINUTE)
+            await retention()
+            assert bool(book.link.known()) is there
+        await book.dies()
+        await book.begins()
+        assert not book.link.known()
 
 
 async def test_whoever_has_left_erases_also_what_the_others_have_told(
