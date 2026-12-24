@@ -4,7 +4,8 @@
 
 Tell it [in private](https://github.com/StevenWang-CY/cortex/security/advisories/new), and not in an
 issue, which everybody can read. Say which version it is, what you did, and what came of it. Leave out
-keys and other people's data.
+keys and other people's data. If that page does not open for you, write an issue that says only that you
+have found something, and nothing of what it is. You will be asked in private.
 
 One person looks after this project, as well as they can. Nobody can promise when you will hear.
 Only the latest release gets fixes.
