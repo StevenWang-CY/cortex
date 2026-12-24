@@ -408,6 +408,8 @@ def test_only_what_comes_and_what_goes_is_drawn_again() -> None:
     pause, found = Break(dict(ON)), list[QRect]()
 
     def look() -> None:
+        # The next picture is due by the real clock, and on a slow Mac that is now.
+        pause.screen._pictures.stop()
         pump()
         pieces = Pieces(pause.screen)
         pause.breathes(along(26.0, 26.2))
