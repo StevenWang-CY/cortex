@@ -23,6 +23,12 @@ kitchen counts, and so does a paper that you read on the screen without touching
 is no break, also if you only listen, but after two hours without a touch Cortex takes you for
 gone.
 
+A program that plays something keeps the display awake. If it is the one in front, Cortex believes
+that you watch it, for up to half an hour without a touch, and the line of your day goes on. So a
+film that you have left running over lunch puts half an hour on it. A film is a break all the same,
+and a lecture with a word of your goal in its title is work. If a program lets another one play
+for it, Cortex cannot tell.
+
 If you say that it is hard going, it speaks of an error after five minutes and of a problem
 after the second attempt, and offers the break after fifty minutes.
 
@@ -34,9 +40,9 @@ It also has to guess when to be silent. While a program listens to a microphone 
 unless that program is for dictation. If it is one for calls, or a browser, you are on a call at
 once, and with any other after a minute. So a long talk with an assistant is a call too, and a call
 without a microphone is none. A program that covers the whole display counts as slides or a film.
-An editor or a browser does not, because many people always work like that. So Cortex may
-speak while you show slides in the browser, unless a microphone is in use or the display is
-mirrored.
+An editor or a browser does so only while it plays something, because many people always work
+like that. So Cortex may speak while you show slides in the browser, unless they keep the display
+awake, a microphone is in use or the display is mirrored.
 
 ## Focus, strain and the camera
 

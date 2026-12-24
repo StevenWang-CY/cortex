@@ -16,6 +16,7 @@ import pytest
 from cortex.services.presentation.words import MINUTE_MS
 from cortex.tests.link.driver import until
 from cortex.tests.support.linked import Patient, WholeMac, two_whole
+from cortex.tests.support.played import CHROME
 from cortex.tests.support.programs import Editor
 from cortex.tests.support.socket import settled
 
@@ -26,11 +27,18 @@ SAYS = (b"hard going", b'"hard"', b"one piece", SHOP.encode(), b"parser.py")
 
 
 @pytest.fixture(scope="module")
-def relay(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+def machine(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Patient]:
+    """On which the relay runs."""
+
     program = Patient(tmp_path_factory.mktemp("relay"))
     asyncio.run(program.start())
-    yield program.address
+    yield program
     program.end(signal.SIGKILL)
+
+
+@pytest.fixture
+def relay(machine: Patient) -> str:
+    return machine.address
 
 
 @pytest.fixture(autouse=True)
@@ -95,6 +103,45 @@ async def test_not_now_holds_for_the_day_at_both_of_them(tmp_path: Path, relay: 
         await works(book, studio, 30)
         assert not book.parts.quiet.on and book.parts.breaks.lately().worked > 180 * MINUTE_MS
         assert book.window.views == [], "it was offered today, and they have said what they think of it"
+
+
+async def test_a_film_that_goes_on_alone_does_not_keep_them_there(
+    tmp_path: Path, relay: str, machine: Patient
+) -> None:
+    """They have left it at one Mac and read at the other. The line is where their hands are, and so
+    is whatever Cortex has to say."""
+
+    async with two_whole(tmp_path, relay) as (studio, book):
+
+        async def passes(minutes: float, at: WholeMac) -> None:
+            """At both Macs and at the relay. Somebody is at this one."""
+
+            other = book if at is studio else studio
+            for _ in range(round(2 * minutes)):
+                machine.passes(MINUTE / 2)
+                await at.mac.passes(MINUTE / 2)
+                other.clock.passes(MINUTE / 2)
+                other.parts.day.look()
+                if at is book:
+                    await book.is_used(20.0)
+
+        studio.mac.played.front, studio.mac.played.plays = CHROME, True
+        studio.mac.touched, book.mac.touched = None, 20.0
+        await studio.is_used()
+        await passes(9, at=studio)
+        begun, watched = studio.parts.day.stay or (0, 0)
+        assert watched - begun >= 8 * MINUTE_MS, "whoever watches it is there"
+        told = studio.link._idle()
+        assert told is not None and told >= 9 * MINUTE, "the other Macs hear of hands alone"
+
+        await book.is_used()
+        await until(lambda: studio.link.is_elsewhere)
+        left = studio.clock.unix_ms()
+        await passes(15, at=book)
+        assert studio.link.is_elsewhere and not studio.link.speaks
+        assert studio.parts.day.stay is None or studio.parts.day.stay[1] <= left
+        there = book.parts.day.stay
+        assert there is not None and there[1] - there[0] >= 14 * MINUTE_MS
 
 
 async def test_what_the_estimate_knows_of_them_does_not_come_along(tmp_path: Path, relay: str) -> None:

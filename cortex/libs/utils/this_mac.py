@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import os
 import sys
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
 from typing import Any, TypeVar
@@ -26,6 +28,8 @@ T = TypeVar("T")
 
 _ALMOST = 4.0
 """Points. A window that fills a display need not do so to the last one."""
+_AWAKE = ("PreventUserIdleDisplaySleep", "NoDisplaySleepAssertion")
+"""What a program asks for that wants the display to stay awake. The second is its older name."""
 
 
 class ThisMac:
@@ -65,10 +69,7 @@ class ThisMac:
 
     def in_front(self) -> str:
         def ask() -> str:
-            from AppKit import NSWorkspace
-
-            _turn_the_run_loop()
-            program = NSWorkspace.sharedWorkspace().frontmostApplication()
+            program = _the_one_in_front()
             return str(program.bundleIdentifier() or "") if program is not None else ""
 
         return self._ask("", ask)
@@ -79,6 +80,20 @@ class ThisMac:
 
     def something_plays(self) -> bool:
         return self._ask(False, _display_is_kept_awake)
+
+    def front_plays(self) -> bool:
+        def ask() -> bool:
+            program = _the_one_in_front()
+            if program is None or (own := program.processIdentifier()) == os.getpid():
+                return False
+            home = program.bundleURL()
+            inside = None if home is None else f"{home.path()}/"
+            return any(
+                process == own or (inside is not None and _runs(process).startswith(inside))
+                for process in _who_keeps_the_display_awake()
+            )
+
+        return self._ask(False, ask)
 
     def others_see_it(self) -> bool:
         def ask() -> bool:
@@ -130,6 +145,13 @@ def _seconds_since(kind: int) -> float:
     return float(quartz.CGEventSourceSecondsSinceLastEventType(state, kind))
 
 
+def _the_one_in_front() -> Any:
+    from AppKit import NSWorkspace
+
+    _turn_the_run_loop()
+    return NSWorkspace.sharedWorkspace().frontmostApplication()
+
+
 def _turn_the_run_loop() -> None:
     """Without this the program in front stays the one that it was at the first question.
 
@@ -175,16 +197,48 @@ def _display_is_kept_awake() -> bool:
     """Whoever shows a film or slides asks macOS for that. Music asks only that the Mac stays
     awake, and that is another thing."""
 
+    with _about_the_power("IOPMCopyAssertionsStatus") as kinds:
+        return bool(kinds.get(_AWAKE[0]))
+
+
+def _who_keeps_the_display_awake() -> list[int]:
+    """The numbers of the processes that have asked for it."""
+
+    with _about_the_power("IOPMCopyAssertionsByProcess") as processes:
+        return [
+            int(process)
+            for process, wishes in processes.items()
+            if any(
+                wish.get("AssertLevel")
+                and (wish.get("AssertionTrueType") in _AWAKE or wish.get("AssertType") in _AWAKE)
+                for wish in wishes
+            )
+        ]
+
+
+@contextmanager
+def _about_the_power(question: str) -> Iterator[Any]:
+    """The dictionary with which macOS answers, or an empty one."""
+
     import objc
 
     found = ctypes.c_void_p()
-    if _framework("IOKit").IOPMCopyAssertionsStatus(ctypes.byref(found)) or not found.value:
-        return False
+    if getattr(_framework("IOKit"), question)(ctypes.byref(found)) or not found.value:
+        yield {}
+        return
     try:
-        return bool(objc.objc_object(c_void_p=found.value).get("PreventUserIdleDisplaySleep"))
+        yield objc.objc_object(c_void_p=found.value)
     finally:
         # It is a copy, and belongs to whoever has asked.
         _framework("CoreFoundation").CFRelease(found)
+
+
+def _runs(process: int) -> str:
+    """The file that this process runs, or nothing if nobody can tell."""
+
+    room = ctypes.create_string_buffer(4096)
+    long = ctypes.CDLL("/usr/lib/libSystem.B.dylib").proc_pidpath(process, room, len(room))
+    return os.fsdecode(room.raw[:long]) if long > 0 else ""
 
 
 @cache

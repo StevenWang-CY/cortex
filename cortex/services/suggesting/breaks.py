@@ -33,6 +33,8 @@ RESTED = 3 * 60.0
 """Seconds. Whoever has breathed along for so long has had a break."""
 TEN_MINUTES = 10
 """So long one is offered, and so long it is quiet for somebody who takes it."""
+NOTED_EVERY_MS = 4 * MINUTE_MS
+"""How often it is written down that somebody still sits in front of a film."""
 
 LONG = 90 * MINUTE_MS
 HARD = 50 * MINUTE_MS
@@ -101,7 +103,10 @@ class Breaks:
         self._record = Record(store, "breaks", self._to_json)
         self._offers: list[Offer] = []
         self._rested = 0
-        """Until when they have breathed along last. The line may not show that."""
+        """Until when they have breathed along last, or have done nothing but watch a film. The line
+        may not show that."""
+        self._noted = 0
+        """When something was written down about a film."""
 
     async def load(self) -> None:
         kept = await self._record.read()
@@ -125,6 +130,9 @@ class Breaks:
         if is_a_break(there[-1][-1], self._here, now):
             return Lately(0, now - there[-1][-1].end)
         before = there[-1][0].start - there[-2][-1].end if len(there) > 1 else 0
+        if self._rested > there[-1][0].start:
+            # They have rested since, and nobody knows for how long.
+            before = 0
         return Lately(self._worked_since(self._rested), before)
 
     async def due(self, *, deep: bool) -> bool:
@@ -171,6 +179,17 @@ class Breaks:
                 await self._settle(last, taken=True)
             else:
                 await self._record.write()
+
+    async def watches(self) -> None:
+        """For as long as a break takes they have done nothing but watch a film. The line goes on, and
+        it is a break all the same. Comes at every look as long as that lasts."""
+
+        self._rested, last = self._clock.unix_ms(), self._last_open
+        if last is not None:
+            await self._settle(last, taken=True)
+        elif not 0 <= self._rested - self._noted < NOTED_EVERY_MS:
+            self._noted = self._rested
+            await self._record.write()
 
     async def begin_anew(self) -> None:
         """Forget what became of them. The days stay as they are."""

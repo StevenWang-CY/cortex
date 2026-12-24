@@ -35,6 +35,9 @@ class PlayedMac(Mac):
         """What programs say of themselves, by the names macOS has for them."""
         self.mirrored = False
         self.plays = False
+        """The program in front keeps the display awake."""
+        self.kept_awake = False
+        """Something else does, like ``caffeinate``."""
         self.covered = False
         self.tells = True
         """Whether it can say when it was touched."""
@@ -101,6 +104,10 @@ class PlayedMac(Mac):
 
     def something_plays(self) -> bool:
         self.asked["something_plays"] += 1
+        return self.plays or self.kept_awake
+
+    def front_plays(self) -> bool:
+        self.asked["front_plays"] += 1
         return self.plays
 
     def others_see_it(self) -> bool:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import threading
@@ -10,13 +11,14 @@ from typing import Any
 
 import pytest
 
+from cortex.libs.utils import this_mac
 from cortex.libs.utils.this_mac import ThisMac
 
 QUESTIONS = (
     "since_input", "since_hands", "in_use", "in_front", "listeners", "others_see_it",
-    "is_covered", "something_plays",
+    "is_covered", "something_plays", "front_plays",
 )  # fmt: skip
-NO_ANSWER = (None, None, False, "", frozenset(), False, False, False)
+NO_ANSWER = (None, None, False, "", frozenset(), False, False, False, False)
 on_a_mac = pytest.mark.skipif(sys.platform != "darwin", reason="there is no macOS to ask")
 
 
@@ -66,10 +68,10 @@ def quartz(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 
 @on_a_mac
 def test_this_very_mac_answers_every_question() -> None:
-    *said, mirrored, covered, plays = answers(ThisMac())
+    *said, mirrored, covered, plays, in_front = answers(ThisMac())
     assert [type(answer) for answer in said[:4]] == [float, float, bool, str]
     assert said[4] is None or isinstance(said[4], frozenset)
-    assert {type(answer) for answer in (mirrored, covered, plays)} == {bool}
+    assert {type(answer) for answer in (mirrored, covered, plays, in_front)} == {bool}
     name, opens = ThisMac().about(FINDER)
     assert name and opens == "neither", "whatever it is called in the language of this Mac"
 
@@ -195,3 +197,31 @@ def test_a_window_that_fills_a_display_covers_it(
     )
     quartz.windows = windows
     assert ThisMac().is_covered() is covered
+
+
+# -- what plays -------------------------------------------------------------
+
+
+@on_a_mac
+@pytest.mark.parametrize(("number", "home", "plays"), [
+    ("its own", None, True), ("another", "/usr/bin", True),
+    ("another", "/System/Applications/Utilities/Terminal.app", False), ("another", None, False),
+    ("ours", "/usr/bin", False),
+], ids=["itself", "a helper inside of it", "something else", "without a home", "Cortex"])
+def test_only_the_program_in_front_plays_and_nothing_that_keeps_the_mac_awake(
+    monkeypatch: pytest.MonkeyPatch, number: str, home: str | None, plays: bool
+) -> None:
+    """``caffeinate -d`` really runs. Which program is in front is made up."""
+
+    awake = subprocess.Popen(["/usr/bin/caffeinate", "-d", "-t", "30"])
+    try:
+        while awake.pid not in this_mac._who_keeps_the_display_awake():
+            assert awake.poll() is None
+        numbers = {"its own": awake.pid, "another": 1, "ours": os.getpid()}
+        place = None if home is None else SimpleNamespace(path=lambda: home)
+        program = SimpleNamespace(processIdentifier=lambda: numbers[number], bundleURL=lambda: place)
+        monkeypatch.setattr(this_mac, "_the_one_in_front", lambda: program)
+        assert ThisMac().something_plays() and ThisMac().front_plays() is plays
+    finally:
+        awake.kill()
+        awake.wait()

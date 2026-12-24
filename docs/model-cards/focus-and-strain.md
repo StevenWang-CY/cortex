@@ -62,7 +62,8 @@ change of the window shows somebody, it is 0.64 and 4 %.
   as divided, and the same three in one terminal as one thing. Many work like that now, and
   no data show it.
 - **Anything without a touch.** After two minutes nothing is known, or after five where
-  something is read or watched.
+  something is read. Whoever has in front of them what keeps the display awake, a film or a
+  lecture, counts as being there for half an hour, whether or not they watch it.
 - **Safari, and every browser or editor that is not connected**, also one that nobody here has
   heard of. A minute there ends a piece.
 - **Work made of several things**, such as a table and the mails that fill it, and sites

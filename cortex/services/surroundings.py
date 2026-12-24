@@ -15,6 +15,7 @@ from math import inf
 from cortex.application.clock import Clock
 from cortex.libs.ports.mac import Mac
 from cortex.services.context_engine.known import KnownPrograms
+from cortex.services.following.in_front import passes_by
 
 A_CALL = 60.0
 """Seconds. Whatever has listened for so long counts as a call, whichever program it is."""
@@ -30,8 +31,9 @@ class Surroundings:
     ``since_hands`` how long ago somebody used the keys, the buttons or the wheel, or ``None`` if
     nobody can tell.
 
-    Many people work with their editor or their browser in full screen, so only another
-    program that covers the display is one that must not be disturbed.
+    Many people work with their editor or their browser in full screen, so another program that
+    covers the display is one that must not be disturbed, and those two only while they play
+    something.
     """
 
     def __init__(
@@ -67,9 +69,10 @@ class Surroundings:
     def presenting(self) -> bool:
         """Slides, a film or a call cover the display, or others see it too."""
 
-        return self._mac.others_see_it() or (
-            self._known.what_is(self._mac.in_front()) == "other" and self._mac.is_covered()
-        )
+        if self._mac.others_see_it():
+            return True
+        may_be = self._known.what_is(self._mac.in_front()) == "other" or self._mac.front_plays()
+        return may_be and self._mac.is_covered()
 
     def hands(self) -> float:
         """Seconds since they did something last, or said something. Very many if nobody can tell."""
@@ -83,6 +86,14 @@ class Surroundings:
         anybody."""
 
         return self._mac.others_see_it() or self.on_a_call()
+
+    def plays_for_them(self) -> bool:
+        """They have a film or a lecture in front of them. A call has a rule of its own, and nobody
+        watches a screen saver."""
+
+        if passes_by(self._mac.in_front()) or self.on_a_call():
+            return False
+        return self._mac.front_plays()
 
     def is_there(self, idle: float | None) -> float | None:
         """Seconds since somebody was known to be here, for the line of the day. Whoever only listens

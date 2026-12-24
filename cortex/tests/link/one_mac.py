@@ -67,6 +67,9 @@ class Played(Mac):
     def something_plays(self) -> bool:
         return False
 
+    def front_plays(self) -> bool:
+        return False
+
     def others_see_it(self) -> bool:
         return False
 

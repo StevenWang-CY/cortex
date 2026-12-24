@@ -159,6 +159,12 @@ class Somebody:
         self._hands(_now_and_then(self._seed, 120, 420))
         await self.time.passes(minutes * MINUTE)
 
+    async def sits_still(self, minutes: float) -> None:
+        """Touches nothing, and the display stays on. Nobody can see whether they are there."""
+
+        self._hands(iter(()))
+        await self.time.passes(minutes * MINUTE)
+
     async def is_away(self, minutes: float) -> None:
         self._hands(iter(()))
         self.mac.locked = True

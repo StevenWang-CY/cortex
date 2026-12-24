@@ -1,9 +1,13 @@
-"""When a glance of the camera is worth it, for whoever has switched that on.
+"""When a glance of the camera is worth it, for whoever has switched that on, and when it takes none.
 
 Hands that are still tell nothing: somebody reads or waits for an agent, or the chair is empty. The
 camera could say which of the two it is. But its light comes on, so it is only asked when the answer
 changes something. That is shortly before the five minutes are over after which nobody counts as
 being there, if they were in the middle of a piece. And not more than twice an hour.
+
+Whoever watches something is there, and that takes no light: a program that plays keeps the display
+awake. For half an hour without a touch that is believed. A film that nobody has switched off goes
+on for longer.
 """
 
 from __future__ import annotations
@@ -16,6 +20,7 @@ from typing import Any
 from cortex.application.clock import Clock
 from cortex.services.camera.allowed import Permission
 from cortex.services.camera.cameras import Found
+from cortex.services.estimate.fronts import ABSENCE
 from cortex.services.keeping.presence import THE_SAME
 from cortex.services.looking import Looking
 from cortex.services.presentation.focus import Look
@@ -24,14 +29,20 @@ logger = logging.getLogger(__name__)
 
 STILL = 280.0
 """Seconds without a touch, or since the last glance. Until then nothing depends on the answer."""
+WATCHES = 240.0
+"""The same for whoever watches something. It costs nothing to ask, and it has to be known before the
+five minutes are over, also to somebody who looks only every half minute."""
+A_FILM = 30 * 60.0
+"""Seconds without a touch, and nobody takes them any more for somebody who watches it."""
 AN_HOUR, TWICE = 60 * 60.0, 2
 
 
 class Glances:
     """``began`` says when the day began that they are at. ``wanted`` is the switch, and ``chosen``
     names the camera. ``worth_it`` says whether the answer would change anything, and ``plays``
-    whether something keeps the display awake: whoever watches a film is there, and wants no light
-    beside it. ``is_there`` and ``has_left`` hear the answer."""
+    whether something keeps the display awake: nobody wants a light beside a film. ``watches`` says
+    whether they have in front of them what does that. ``is_there`` and ``has_left`` hear the answer
+    of the camera."""
 
     def __init__(
         self,
@@ -43,6 +54,7 @@ class Glances:
         chosen: Callable[[], str],
         worth_it: Callable[[], bool],
         plays: Callable[[], bool],
+        watches: Callable[[], bool],
         is_there: Callable[[], None],
         has_left: Callable[[], None],
         spawn: Callable[[Coroutine[Any, Any, object], str], object],
@@ -54,6 +66,7 @@ class Glances:
         self._chosen = chosen
         self._worth_it = worth_it
         self._plays = plays
+        self._watches = watches
         self._is_there = is_there
         self._has_left = has_left
         self._spawn = spawn
@@ -64,6 +77,8 @@ class Glances:
         """The same today, in Unix milliseconds."""
         self._seen_at = -inf
         """When it has seen somebody last."""
+        self._watched_at = -inf
+        """When they were found to watch something."""
         self._not_before = 0.0
         self._empty: float | None = None
         """The last touch, if nobody was there any more after it."""
@@ -73,13 +88,26 @@ class Glances:
 
     # -- questions ---------------------------------------------------------
 
-    def idle(self, since_a_touch: float | None) -> float | None:
-        """Seconds since somebody was known to be there: they have touched this Mac, or a glance
-        has seen them. ``None`` if nobody can be there, or if it has seen nobody since."""
+    def seen(self, since_a_touch: float | None) -> float | None:
+        """Seconds since somebody was seen here: they have touched this Mac, or a glance has seen them.
+        ``None`` if nobody can be there, or if it has seen nobody since."""
 
         if since_a_touch is None or self._is_gone(since_a_touch):
             return None
         return min(since_a_touch, self._now() - self._seen_at)
+
+    def idle(self, since_a_touch: float | None) -> float | None:
+        """Seconds since somebody was known to be there. That is whoever was seen, and whoever watches
+        something."""
+
+        seen = self.seen(since_a_touch)
+        return None if seen is None else min(seen, self._now() - self._watched_at)
+
+    def only_watches(self, since_a_touch: float) -> bool:
+        """For as long as a break takes they have done nothing but watch something."""
+
+        since = self._now() - self._watched_at
+        return since_a_touch >= ABSENCE and since < min(since_a_touch, ABSENCE)
 
     def told(self) -> Look:
         """What the page says about it."""
@@ -116,6 +144,15 @@ class Glances:
 
     # -- looking -----------------------------------------------------------
 
+    def watch(self, since_a_touch: float | None) -> None:
+        """Find out whether they watch something, before anybody asks for ``idle``."""
+
+        idle = self.idle(since_a_touch)
+        if since_a_touch is None or idle is None or idle < WATCHES or since_a_touch >= A_FILM:
+            return
+        if self._watches():
+            self._watched_at = self._now()
+
     def look(self, idle: float) -> None:
         """Nobody has touched this Mac for so many seconds. Comes with every look."""
 
@@ -126,7 +163,7 @@ class Glances:
         self._times = [at for at in self._times if now - at < AN_HOUR]
         if (
             not self._wanted() or self._goes_on or self._is_gone(idle)
-            or now < self._not_before or len(self._times) >= TWICE
+            or now < max(self._not_before, self._watched_at + STILL) or len(self._times) >= TWICE
             or not self._worth_it() or self._plays()
         ):  # fmt: skip
             return

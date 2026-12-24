@@ -83,8 +83,28 @@ def test_slides_are_not_disturbed_and_an_editor_in_full_screen_is_work(mac: Play
     for front, presenting in ((KEYNOTE, True), (CODE, False), (CHROME, False)):
         mac.front = front
         assert around(mac).presenting() is presenting, front
+    mac.front, mac.plays = CHROME, True
+    assert around(mac).presenting(), "a film"
     mac.front, mac.covered = KEYNOTE, False
     assert not around(mac).presenting()
+
+
+@pytest.mark.parametrize(("front", "watches"), [
+    (CHROME, True), (KEYNOTE, True),
+    ("com.cortex.daemon", False), ("com.apple.ScreenSaver.Engine", False),
+])
+def test_whatever_plays_in_front_of_them_is_watched_but_for_what_is_no_film(
+    mac: PlayedMac, front: str, watches: bool
+) -> None:
+    """Five minutes of breathing are a break, and a screen saver comes when nobody is there."""
+
+    room, mac.front = around(mac), front
+    mac.kept_awake = True
+    assert not room.plays_for_them(), "a tool that keeps the whole Mac awake"
+    mac.plays = True
+    assert room.plays_for_them() is watches
+    mac.on_a_call = True
+    assert not room.plays_for_them(), "a call has a rule of its own"
 
 
 def test_nobody_else_gets_to_see_a_suggestion(mac: PlayedMac) -> None:

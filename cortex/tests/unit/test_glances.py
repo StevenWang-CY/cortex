@@ -25,6 +25,8 @@ class Reader:
         self.clock = FakeClock(wall_unix_ms=TWO, mono_ns=10**15)
         self.eyes = PlayedEyes()
         self.wanted, self.worth, self.plays, self.paused = True, True, False, False
+        self.watches = False
+        """What plays is in front of them."""
         self.chosen = ""
         self.morning = TWO - 10 * 3_600_000
         """When their day began."""
@@ -39,6 +41,7 @@ class Reader:
         self.glances = Glances(
             self.clock, looking, began=lambda: self.morning, wanted=lambda: self.wanted,
             chosen=lambda: self.chosen, worth_it=lambda: self.worth, plays=lambda: self.plays,
+            watches=lambda: self.watches,
             is_there=lambda: self.heard.append("there"),
             has_left=lambda: self.heard.append("away"), spawn=self.spawn,
         )  # fmt: skip
@@ -59,6 +62,7 @@ class Reader:
     async def is_still(self, minutes: float) -> None:
         for _ in range(round(minutes * 6)):
             self.clock.advance(wall_ms=10_000, monotonic_ns=10 * 10**9)
+            self.glances.watch(self.now - self.touched)
             self.glances.look(self.now - self.touched)
             while self.tasks:
                 await asyncio.gather(*self.tasks)
@@ -131,6 +135,47 @@ async def test_who_was_seen_is_there_and_who_was_not_is_gone_until_the_next_touc
     assert reader.idle == 0
     await reader.is_still(0.5)
     assert reader.idle == 30
+
+
+async def test_whoever_watches_something_is_there_for_half_an_hour(reader: Reader) -> None:
+    """It takes no light, and nobody has to have switched anything on. The other Macs hear nothing of
+    it: a film goes on by itself."""
+
+    reader.wanted, reader.plays, reader.watches = False, True, True
+    for minutes in range(1, 32):
+        await reader.is_still(1)
+        assert reader.idle is not None and reader.idle < 300, minutes
+        assert reader.glances.only_watches(minutes * 60) is (minutes >= 5), "a break takes as long"
+        assert reader.glances.seen(minutes * 60) == minutes * 60
+    await reader.is_still(9)
+    assert reader.idle is not None and reader.idle > 600, "nobody has switched it off"
+    assert not reader.glances.only_watches(40 * 60)
+    reader.touches()
+    await reader.is_still(6)
+    assert reader.idle is not None and reader.idle < 300, "somebody is back"
+    assert reader.eyes.uses == [] and reader.heard == []
+
+
+async def test_a_film_that_was_there_before_the_last_touch_is_over(reader: Reader) -> None:
+    reader.wanted, reader.watches = False, True
+    await reader.is_still(4.5)
+    reader.watches = False
+    reader.touches()
+    await reader.is_still(5)
+    assert not reader.glances.only_watches(5 * 60)
+    assert reader.idle == 300
+
+
+async def test_after_a_film_the_camera_has_time(reader: Reader) -> None:
+    """They were there when it was last looked at, and that is good for five minutes."""
+
+    reader.plays = reader.watches = True
+    await reader.is_still(8.5)
+    reader.plays = reader.watches = False
+    await reader.is_still(4)
+    assert reader.eyes.uses == []
+    await reader.is_still(0.4)
+    assert reader.heard == ["there"]
 
 
 async def test_if_it_cannot_tell_nobody_asks_again_right_away(reader: Reader) -> None:

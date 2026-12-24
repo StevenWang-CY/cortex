@@ -196,7 +196,7 @@ class Parts:
         self.settings = Settings(lasting, config, self._settings_changed, self._settings_kept)
         self.link = LinkService(
             home.database, clock, hear=self._hear_from_the_others,
-            changed=self._link_changed, idle=self._idle,
+            changed=self._link_changed, idle=lambda: self.glances.seen(self.presence.idle()),
             paused=lambda: self.quiet.paused, enabled=config.link.enabled, app=__version__,
             secrets=secrets,
         )  # fmt: skip
@@ -264,8 +264,8 @@ class Parts:
             wanted=lambda: self.settings.now.look_if_there and not self.quiet.paused,
             chosen=lambda: self.settings.now.camera,
             worth_it=lambda: self.following.waits,
-            plays=senses.mac.something_plays, is_there=self.following.seen,
-            has_left=self.following.has_left, spawn=spawn,
+            plays=senses.mac.something_plays, watches=self._they_watch_something,
+            is_there=self.following.seen, has_left=self.following.has_left, spawn=spawn,
         )  # fmt: skip
 
         self.messenger = Messenger(
@@ -649,6 +649,8 @@ class Parts:
             await self.onward.keep()
         if (idle := self.presence.idle()) is not None:
             self.glances.look(idle)
+            if self.following.aside and self.glances.only_watches(idle):
+                await self.breaks.watches()
 
     def _day_changed(self) -> None:
         self.today.changed()
@@ -674,7 +676,14 @@ class Parts:
     def _idle(self) -> float | None:
         """Seconds since somebody was known to be at this Mac."""
 
-        return self.glances.idle(self.presence.idle())
+        idle = self.presence.idle()
+        self.glances.watch(idle)
+        return self.glances.idle(idle)
+
+    def _they_watch_something(self) -> bool:
+        """What plays here while they are at another of their Macs, nobody watches."""
+
+        return not self.link.is_elsewhere and self._surroundings.plays_for_them()
 
     async def in_front_of_them(self) -> TaskContext | None:
         """What editors and browsers have in front of them now, or nothing while Cortex is paused."""

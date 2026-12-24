@@ -36,6 +36,10 @@ class Mac(Protocol):
     def something_plays(self) -> bool:
         """A program keeps the display awake: a film, slides or a call."""
 
+    def front_plays(self) -> bool:
+        """The program in front does that itself. A tool that keeps the whole Mac awake is another
+        one, and so is Cortex. ``False`` if it cannot tell."""
+
     def others_see_it(self) -> bool:
         """A display is mirrored to another one, or taken over by a program."""
 

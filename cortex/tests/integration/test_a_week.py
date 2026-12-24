@@ -144,9 +144,12 @@ def test_a_film_in_the_evening_is_no_work_on_the_goal(tmp_path: Path) -> None:
         assert her.day.detail in (
             "Thirty-nine minutes on it, since 19:00.", "Forty minutes on it, since 19:00.",
         )  # fmt: skip
-        work, *film = her.day.table.strokes
-        assert sum(stroke.end - stroke.start for stroke in film) > 30 * MINUTE_MS
-        assert any(work.weight) and not any(stroke.weight for stroke in film), "a film weighs nothing"
+        [evening] = her.day.table.strokes
+        long = evening.end - evening.start
+        assert long > 145 * MINUTE_MS, "nobody has left"
+        weight = {long * n // (len(evening.weight) - 1): one for n, one in enumerate(evening.weight)}
+        assert any(one for at, one in weight.items() if at < 40 * MINUTE_MS)
+        assert not any(one for at, one in weight.items() if at > 55 * MINUTE_MS), "a film weighs nothing"
         [piece] = [part.said for part in her.day.table.parts if part.told]
         assert piece.startswith("19:00 to 19:") and piece.endswith(", in one piece.")
         assert not any("without a break" in card.title for card in her.said)
