@@ -132,4 +132,17 @@ describe("those who listen", () => {
         }
         expect(heard).toEqual(["Paused until 16:32.", null, "Paused until 16:32.", "Paused until 16:32.", "Cortex didn’t answer."]);
     });
+
+    it("come upon nothing later that was so once", async () => {
+        listenHere(page);
+        const there = () => page.querySelector("[role=status]")?.textContent;
+        say("Paused until 16:32.");
+        await passes(6_000);
+        say("Cortex didn’t answer.");
+        await passes(6_000);
+        // A voice that has something else to say comes to it late.
+        expect(there()).toBe("Cortex didn’t answer.");
+        await passes(6_000);
+        expect(there()).toBe("");
+    });
 });

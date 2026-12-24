@@ -458,7 +458,8 @@ describe("a suggestion", () => {
         const { ends } = suggestionNamed("proposed");
         await page.suggests("proposed");
         await page.day("two Macs", { rev: 1e6 });
-        await page.passes(100);
+        // What was read to those who listen has gone from there by then.
+        await page.passes(11_000);
         expect(vi.getTimerCount()).toBe(1);
         await page.passes((ends ?? 0) - Date.now() - 100);
         expect(page.title).toBe(suggestionNamed("proposed").title);

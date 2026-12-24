@@ -5,7 +5,7 @@ import { Ask } from "./ask";
 import { NO_ANSWER } from "./card";
 import { Place } from "./place";
 import { type Told, usePressed } from "./pressed";
-import { say } from "./said";
+import { stands } from "./said";
 import { Trouble } from "./trouble";
 
 const FOR: readonly (readonly [text: string, act: PauseAct])[] = [
@@ -20,13 +20,8 @@ interface Props {
     onPause: (act: PauseAct) => Told;
 }
 
-/** Whoever listens hears it when it changes, and not what stood there from the beginning. */
-function useHeard(words: string): void {
-    const heard = useRef(words);
-    useEffect(() => {
-        if (words !== heard.current && words) say(words);
-        heard.current = words;
-    }, [words]);
+function useHeard(about: "pause" | "quiet", words: string): void {
+    useEffect(() => { stands(about, words); }, [about, words]);
 }
 
 /**
@@ -36,7 +31,7 @@ function useHeard(words: string): void {
 export function QuietLine({ quieted, onPause }: Props) {
     const { waiting, lost, press } = usePressed(quieted), quiet = quieted?.kind === "quiet" ? quieted : null;
     const words = !quiet ? "" : lost ? `${NO_ANSWER} It is still quiet.` : `${quiet.title}.`;
-    useHeard(words);
+    useHeard("quiet", words);
     return quiet && (
         <p class="bar quiet">
             <span>{words}</span>
@@ -61,7 +56,7 @@ export function PauseControl({ quieted, main = false, open, onOpen, onPause }: P
 }) {
     const { waiting, lost, press, leave } = usePressed(quieted), wanted = useRef<PauseAct["kind"]>("pause");
     const held = isPaused({ quieted });
-    useHeard(held ? `${quieted?.title}.` : "");
+    useHeard("pause", held ? `${quieted?.title}.` : "");
     const want = (act: PauseAct) => {
         wanted.current = act.kind;
         press(onPause(act));

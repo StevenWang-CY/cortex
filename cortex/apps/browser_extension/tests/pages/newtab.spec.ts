@@ -46,6 +46,14 @@ describe("a new tab", () => {
         expect(page.told).toEqual([{ type: "pause", act: { kind: "resume" } }]);
     });
 
+    it("reads to those who listen that it is paused, although its button goes to another place with that", async () => {
+        await open();
+        await page.passes(50);
+        await page.day("paused", { rev: 1e6 });
+        await page.passes(50);
+        expect(page.news).toBe("Paused until 16:32.");
+    });
+
     it("keeps no words anywhere but where the worker has put them", async () => {
         await open();
         expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toMatch(/parser|Mac/);
