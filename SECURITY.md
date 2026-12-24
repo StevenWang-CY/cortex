@@ -25,6 +25,7 @@ is opened or changed without your press.
 | **A stranger who finds the relay** | To use it, or to come into your link. | A door key. To come in, also a code of sixteen letters that works once, for ten minutes, and your yes on the other Mac. | They can knock until it is slow for you. |
 | **Whoever has a Mac that you lost** | To go on listening. | [Unlink it](docs/setup.md#another-mac) on another one, and the others get a new key. Then give the relay a new door key. | What it had, it has. Cortex does not encrypt its files: that is for FileVault. Take back its key at Anthropic, Amazon or Google. |
 | **Words on a page or in a file** that want to steer Claude | To have it open something or say something in their favour. | Claude gets them as something that stands on your screen. What it answers is words and one step, a page or a search. A page opens only on [sites that Cortex knows](cortex/services/llm_engine/addresses.py), anything else is a search, and nothing happens before you press. | A bad suggestion, in words that sound right. Read what the button says. |
+| **Whoever watches while you share your screen** | To read along. | While others can see it Cortex shows no words of yours. It looks every five seconds. | What stood there until then, and the names of your Macs. |
 
 Even with the key nobody can have more done than you could agree to. An extension does five things and
 no others, and can take back each of them: it opens a page or a search, brings a tab forward, and shows
