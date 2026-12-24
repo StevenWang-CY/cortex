@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QWidget
 from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import BLOCK, TIGHT
 from cortex.apps.desktop_shell.ui.arrange import Bar, Column
+from cortex.apps.desktop_shell.ui.ask import NEVER
 from cortex.apps.desktop_shell.ui.button import Button
 from cortex.apps.desktop_shell.ui.field import Field
 from cortex.apps.desktop_shell.ui.text import Text
@@ -160,7 +161,7 @@ class Form(QWidget):
         self.fields = [Field(blank.label, hint=blank.hint, secret=blank.secret) for blank in blanks]
         self.go = Button(act, "main")
         self.go.clicked.connect(self.send)
-        leave = Button("Not now")
+        leave = Button(NEVER)
         leave.clicked.connect(self.given_up)
         self.bar = Bar()
         self.bar.put(self.go)

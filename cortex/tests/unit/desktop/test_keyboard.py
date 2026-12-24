@@ -91,7 +91,7 @@ def test_a_list_that_is_filled_later_has_its_place_in_the_order(above: bool) -> 
 
 
 def test_an_open_question_stands_where_its_button_stood() -> None:
-    often = Ask("4 an hour", "How many in an hour", [("2", 2), ("4", 4)], "Keep it")
+    often = Ask("4 an hour", "How many in an hour", [("2", 2), ("4", 4)])
     window = shown(
         Row("Suggestions", "", Switch(True)), Row("At most", "", often),
         Row("Quiet hours", "", Switch(False)), Row("Sounds", "", Switch(False)), height=400,
@@ -99,7 +99,7 @@ def test_an_open_question_stands_where_its_button_stood() -> None:
     often.open()
     pump()
     assert [spoken(stop) for stop in chain(window)] == [
-        "Suggestions", "2", "4", "Keep it", "Quiet hours", "Sounds",
+        "Suggestions", "2", "4", "Never mind", "Quiet hours", "Sounds",
     ]
     assert_order_follows_the_page(window)
     often.close_question()
@@ -319,7 +319,7 @@ def test_a_question_at_the_foot_of_the_page_is_brought_into_view() -> None:
     """Its answers stand under the row, where the page may have ended."""
 
     answers = [("1 an hour", 1), ("2 an hour", 2), ("4 an hour", 4), ("As many as it takes", 0)]
-    often = Ask("4 an hour", "How many in an hour", answers, "Keep it")
+    often = Ask("4 an hour", "How many in an hour", answers)
     window, page = on_a_page(*lines(20), Row("At most", "Suggestions in one hour.", often))
     page.verticalScrollBar().setValue(page.verticalScrollBar().maximum())
     QTest.mouseClick(often.button, Qt.MouseButton.LeftButton)

@@ -67,7 +67,7 @@ class FocusPage(Leaf):
         self.estimate = on_off(store, _ESTIMATE, "Estimate focus and strain", _FROM)
         self.silent, self.hard = Silent(), Hard()
         self.there, self.cameras = There(store), Cameras(store)
-        self.forget = LastQuestion("Forget what it knows", _FORGET, "Forget it", "Keep it")
+        self.forget = LastQuestion("Forget what it knows", _FORGET, "Forget it")
 
         helps, self._rows = Bar(), QWidget()
         helps.put(self.connect_it)

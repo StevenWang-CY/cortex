@@ -139,7 +139,7 @@ def begun(sight: Sight, doing: Doing) -> Begun:
         return Begun(form=doing)
     if doing == "again":
         return Begun((
-            Way("Enter a code", "entering"), Way("Begin a new link", "beginning"), Way("Not now", ""),
+            Way("Enter a code", "entering"), Way("Begin a new link", "beginning"), Way("Never mind", ""),
         ), main)
     if sight.full:
         return Begun(aside=FULL)

@@ -86,7 +86,7 @@ def notice() -> QWidget:
 
 
 def question() -> Ask:
-    made = Ask("4 an hour", "How many in an hour", [("2 an hour", 2)], "Keep it")
+    made = Ask("4 an hour", "How many in an hour", [("2 an hour", 2)])
     made.open()
     return made
 
@@ -115,7 +115,7 @@ TOLD: dict[str, tuple[Callable[[], QWidget], set[str]]] = {
     "an entry": (entries, {"parser.py", "VS Code"}),
     "a way": (lambda: route(1), {"What it does", "Claude", "Another Mac"}),
     "places": (lambda: Places(["Today", "Days"], "Places", across=True), {"Today", "Days"}),
-    "a question": (question, {"2 an hour", "Keep it"}),
+    "a question": (question, {"2 an hour", "Never mind"}),
     "the head": (lambda: Brand("Cortex"), {"Cortex"}),
 }
 

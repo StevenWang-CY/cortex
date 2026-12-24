@@ -39,7 +39,7 @@ class MacRow(QWidget):
         self._bare = bare
         self.rename = Button("Rename") if mac.here and not bare else None
         self.unlink = None if mac.here or mac.unlinking or bare else Ask(
-            "Unlink", f"Unlink {mac.label}? {_UNLINKED}", [("Unlink it", True)], "Keep it", kind="stop"
+            "Unlink", f"Unlink {mac.label}? {_UNLINKED}", [("Unlink it", True)], kind="stop"
         )
         self.row = Told(
             mac.label, "" if bare else mac.line, self.rename or self.unlink, role="head",

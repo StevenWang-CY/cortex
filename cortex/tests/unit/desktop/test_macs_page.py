@@ -315,7 +315,7 @@ def test_the_guide_to_the_relay_is_one_press_away() -> None:
 
 def test_whoever_gives_up_is_back_where_they_began() -> None:
     desk = Desk("alone")
-    for leave in (lambda: desk.button("Not now").click(), lambda: QTest.keyClick(desk.window.focusWidget(), Qt.Key.Key_Escape)):
+    for leave in (lambda: desk.button("Never mind").click(), lambda: QTest.keyClick(desk.window.focusWidget(), Qt.Key.Key_Escape)):
         desk.button("Link another Mac").click()
         leave()
         pump()
@@ -425,7 +425,7 @@ def test_a_link_through_another_relay_is_typed_in_peace() -> None:
     assert desk.page.beginning.form is form and desk.window.focusWidget() is form.fields[0].line
     assert form.fields[0].text == "relay.other.org"
     assert abs(form.mapTo(desk.page.content, form.rect().topLeft()).y() - y) < 120, "and it stays where it is"
-    desk.button("Not now").click()
+    desk.button("Never mind").click()
     assert desk.window.focusWidget() is desk.button("Link another Mac")
 
 
@@ -549,13 +549,13 @@ def test_a_new_door_key_is_typed_where_the_trouble_is() -> None:
 def test_link_again_leads_to_both_ways() -> None:
     desk = Desk("a copy")
     desk.button("Link this Mac again").click()
-    assert [one.words for one in desk.page.beginning.buttons] == ["Enter a code", "Begin a new link", "Not now"]
+    assert [one.words for one in desk.page.beginning.buttons] == ["Enter a code", "Begin a new link", "Never mind"]
     assert desk.window.focusWidget() is desk.button("Enter a code") and not desk.presses
     desk.button("Begin a new link").click()
     assert len(desk.page.beginning.form.fields) == 2
     desk.show("a copy")
     assert desk.page.beginning.form is not None, "what somebody types is not taken away"
-    desk.button("Not now").click()
+    desk.button("Never mind").click()
     assert desk.button("Link this Mac again").isVisible()
 
 
@@ -752,7 +752,7 @@ def test_another_mac_is_unlinked_after_one_question() -> None:
     assert not desk.presses and row.row.help.text() == "Connected"
     desk.button("Unlink").click()
     assert "gets nothing new" in spoken(row.unlink.choices[0].parentWidget()), "read out with the question"
-    assert [one.words for one in row.unlink.choices] == ["Unlink it", "Keep it"]
+    assert [one.words for one in row.unlink.choices] == ["Unlink it", "Never mind"]
     assert row.unlink.choices[0].kind == "stop"
     row.unlink.choices[0].click()
     assert desk.presses == [Unlink("studio")] and row.unlink.button.busy
@@ -833,7 +833,7 @@ def test_leaving_asks_one_question_and_says_what_it_means() -> None:
     shown_words = desk.page.leaving.meaning.text()
     assert desk.page.leaving.meaning.isVisible()
     assert shown_words == "Stop linking this Mac? What it has stays here. The others get a new key."
-    desk.button("Keep it").click()
+    desk.button("Never mind").click()
     assert not desk.presses and not desk.page.leaving.meaning.isVisible()
     desk.button("Stop linking this Mac").click()
     desk.button("Stop linking").click()

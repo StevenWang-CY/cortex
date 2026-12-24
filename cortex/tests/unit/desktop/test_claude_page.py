@@ -937,7 +937,7 @@ def test_it_is_forgotten_only_after_somebody_has_said_so_twice() -> None:
     desk.went.clear()
     desk.press("Forget it")
     assert desk.went == []
-    desk.press("Keep it")
+    desk.press("Never mind")
     assert desk.went == []
     desk.press("Forget it")
     desk.press("Forget all of it")

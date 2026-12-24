@@ -137,7 +137,7 @@ class KeyRow(QWidget):
         self._provider = FIRST
         self._line = ""
         self.remove = Ask(
-            "Remove it", "Remove the key from the Keychain", [("Remove the key", True)], "Keep it",
+            "Remove it", "Remove the key from the Keychain", [("Remove the key", True)],
             kind="stop",
         )
         self.row = Told("Key", about_the_key(FIRST, None, ""), self.remove)

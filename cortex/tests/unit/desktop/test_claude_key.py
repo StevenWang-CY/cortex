@@ -255,7 +255,7 @@ def test_the_line_for_a_key_goes_from_edge_to_edge(there: bool, answer: str) -> 
 
 
 def test_the_row_looks_like_every_other_with_words_under_its_title() -> None:
-    made, other = KeyRow(Drawer("direct"), AtOnce()), Told("Limit", "In any 24 hours.", Ask("$5", "", [], ""))
+    made, other = KeyRow(Drawer("direct"), AtOnce()), Told("Limit", "In any 24 hours.", Ask("$5", "", []))
     shown(made, other, width=640, height=300)
     made.show_key(DIRECT, True, "")
     pump()
@@ -270,7 +270,7 @@ def test_a_key_goes_only_after_somebody_has_said_so_twice(provider: Provider) ->
     made, told = row(drawer, provider=provider)
     QTest.mouseClick(made.remove.button, Qt.MouseButton.LeftButton)
     assert drawer.asked == [] and told == []
-    assert [spoken(one) for one in made.remove.choices] == ["Remove the key", "Keep it"]
+    assert [spoken(one) for one in made.remove.choices] == ["Remove the key", "Never mind"]
     assert made.remove.choices[0].kind == "stop"
     assert made.window().focusWidget() is made.remove.choices[1], "a quick Return keeps it"
     assert made.row.help.text() == (

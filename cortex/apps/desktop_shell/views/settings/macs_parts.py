@@ -155,10 +155,10 @@ class LastQuestion(QWidget):
 
     agreed = Signal()
 
-    def __init__(self, label: str, meaning: str, yes: str, no: str) -> None:
+    def __init__(self, label: str, meaning: str, yes: str) -> None:
         super().__init__()
         self.meaning = Text(meaning, "body", "ink")
-        self.ask = Ask(label, meaning, [(yes, True)], no, kind="stop")
+        self.ask = Ask(label, meaning, [(yes, True)], kind="stop")
         self.ask.opened.connect(lambda open_: present(self.meaning, open_))
         self.ask.answered.connect(lambda _: self.agreed.emit())
         self.why = Reason()

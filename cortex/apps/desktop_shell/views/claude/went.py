@@ -45,7 +45,7 @@ class WhatWent(Section):
         self.more = Button("")
         self.more.clicked.connect(self._show_all)
         self.forget = Ask(
-            "Forget it", "Whether to forget what went to Claude", [("Forget all of it", True)], "Keep it",
+            "Forget it", "Whether to forget what went to Claude", [("Forget all of it", True)],
             kind="stop",
         )
         self.forget.answered.connect(lambda _: self.wanted.emit(True))

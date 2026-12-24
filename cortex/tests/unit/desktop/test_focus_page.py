@@ -323,7 +323,7 @@ def test_it_asks_before_it_forgets_and_only_the_answer_is_red() -> None:
     ask.button.click()
     pump()
     assert page.forget.meaning.text().endswith("The days themselves stay.")
-    assert [(one.words, one.kind) for one in ask.choices] == [("Forget it", "stop"), ("Keep it", "plain")]
+    assert [(one.words, one.kind) for one in ask.choices] == [("Forget it", "stop"), ("Never mind", "plain")]
     assert page.window().focusWidget() is ask.choices[1], "a quick Return forgets nothing"
     ask.choices[1].click()
     assert acts == []

@@ -79,7 +79,7 @@ class MacsPage(Leaf):
         self.leaving = LastQuestion(
             "Stop linking this Mac",
             "Stop linking this Mac? What it has stays here. The others get a new key.",
-            "Stop linking", "Keep it",
+            "Stop linking",
         )
         for part, gap in (
             (self.remedies, BLOCK), (self.trouble, BLOCK), (self.door, BLOCK), (self.code, BLOCK),

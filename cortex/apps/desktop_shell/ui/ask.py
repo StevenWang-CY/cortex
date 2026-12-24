@@ -54,8 +54,8 @@ class Ask(QWidget):
     opened = Signal(bool)
 
     def __init__(
-        self, label: str, question: str, answers: Sequence[Answer], never: str = NEVER, *,
-        kind: ButtonKind = "plain", stays: bool = False,
+        self, label: str, question: str, answers: Sequence[Answer], *, kind: ButtonKind = "plain",
+        stays: bool = False,
     ) -> None:
         """``question`` is for those who listen."""
 
@@ -63,7 +63,6 @@ class Ask(QWidget):
         self.button = Button(label, "plain" if kind == "stop" else kind)
         self.holds: Answer | None = None
         self._question = question
-        self._never = never
         self._stays = stays
         self._kind: ButtonKind = "stop" if kind == "stop" else "plain"
         self._answers = tuple(answers)
@@ -96,7 +95,7 @@ class Ask(QWidget):
         by_key = focus.ring_of(self.button).around is self.button
         self._given, now = _with(self.holds, self._answers)
         texts = [text for text, _ in self._given]
-        self._open = _Answers(self._question, texts, self._never, self._kind, now)
+        self._open = _Answers(self._question, texts, self._kind, now)
         self._open.chosen.connect(self._choose)
         self._came = time.monotonic()
         self._column.put(self._open)
@@ -165,14 +164,14 @@ class _Answers(Group):
     chosen = Signal(int)
 
     def __init__(
-        self, question: str, answers: Sequence[str], never: str, kind: ButtonKind, now: int | None
+        self, question: str, answers: Sequence[str], kind: ButtonKind, now: int | None
     ) -> None:
         super().__init__(question)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.buttons = [
             _Now(text) if index == now else Button(text, kind) for index, text in enumerate(answers)
         ]
-        self.buttons.append(Button(never))
+        self.buttons.append(Button(NEVER))
         line = Bar(self, between=16)
         for index, button in enumerate(self.buttons):
             line.put(button, far=index == len(answers))

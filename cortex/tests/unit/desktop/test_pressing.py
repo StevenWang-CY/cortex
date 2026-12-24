@@ -257,7 +257,7 @@ ANSWERS = [("15 min", 15), ("1 hour", 60), ("Until I say", None)]
 
 
 def ask() -> Ask:
-    return Ask("Pause", "Pause for how long", ANSWERS, "Keep going", kind="main")
+    return Ask("Pause", "Pause for how long", ANSWERS, kind="main")
 
 
 def test_choosing_an_answer_is_doing() -> None:
@@ -266,7 +266,7 @@ def test_choosing_an_answer_is_doing() -> None:
     question.answered.connect(lambda answer: heard.append(answer))
     shown(bar(question))
     QTest.mouseClick(question.button, Qt.MouseButton.LeftButton)
-    assert [button.words for button in question.choices] == ["15 min", "1 hour", "Until I say", "Keep going"]
+    assert [button.words for button in question.choices] == ["15 min", "1 hour", "Until I say", "Never mind"]
     assert not question.button.isVisible()
     QTest.mouseClick(question.choices[2], Qt.MouseButton.LeftButton)
     assert heard == [None] and not question.is_open and question.button.isVisible()
@@ -327,7 +327,7 @@ def test_the_keyboard_goes_to_the_first_answer_and_back(by_key: bool) -> None:
 def test_the_second_half_of_a_double_click_presses_nothing() -> None:
     """By then the first answer stands where the button stood."""
 
-    question = Ask("Pause", "Pause for how long", ANSWERS, "Keep going")
+    question = Ask("Pause", "Pause for how long", ANSWERS)
     answered: list[object] = []
     question.answered.connect(answered.append)
     question.opened.connect(lambda _: pump())
@@ -361,7 +361,7 @@ def test_a_question_about_the_end_of_something_waits_at_the_way_out() -> None:
     """However often somebody presses Return, nothing is gone that they have not chosen."""
 
     answers = [("Erase it on this Mac", False), ("Erase it on all my Macs", True)]
-    question = Ask("Erase everything", "Where to erase it", answers, "Keep it", kind="stop")
+    question = Ask("Erase everything", "Where to erase it", answers, kind="stop")
     answered: list[object] = []
     question.answered.connect(answered.append)
     window = shown(bar(question))
@@ -422,7 +422,7 @@ def test_as_many_answers_as_it_takes(width: int) -> None:
     """They go on in the next line, and the way out stands at the end."""
 
     answers = [("1 an hour", 1), ("2 an hour", 2), ("4 an hour", 4), ("As many as it takes", 0)]
-    question = Ask("4 an hour", "How many in an hour", answers, "Keep it")
+    question = Ask("4 an hour", "How many in an hour", answers)
     window = shown(bar(question), width=width, height=300)
     question.open()
     pump()
@@ -462,7 +462,7 @@ def test_an_open_question_has_the_whole_bar_and_a_name() -> None:
 def how_often(now: tuple[str, object] | None) -> Ask:
     """Something that is one way or another already."""
 
-    question = Ask("2 an hour", "How often", [("1 an hour", 1), ("2 an hour", 2), ("4 an hour", 4)], "Leave it")
+    question = Ask("2 an hour", "How often", [("1 an hour", 1), ("2 an hour", 2), ("4 an hour", 4)])
     question.holds = now
     return question
 
@@ -475,11 +475,11 @@ def test_an_open_question_shows_which_answer_holds_now() -> None:
     question.open()
     pump()
     one, two, four, leave = question.choices
-    assert [button.words for button in question.choices] == ["1 an hour", "2 an hour", "4 an hour", "Leave it"]
+    assert [button.words for button in question.choices] == ["1 an hour", "2 an hour", "4 an hour", "Never mind"]
     assert two.sizeHint().width() > natural_width("2 an hour", face("press")) + 1, "it is the heavier one"
     assert four.sizeHint().width() <= natural_width("4 an hour", face("press")) + 1
     assert pixels(picture(two), DAY.ink) and not pixels(picture(one), DAY.ink) and not pixels(picture(leave), DAY.ink)
-    assert [spoken(button) for button in question.choices] == ["1 an hour", "2 an hour, chosen", "4 an hour", "Leave it"]
+    assert [spoken(button) for button in question.choices] == ["1 an hour", "2 an hour, chosen", "4 an hour", "Never mind"]
     assert_nothing_clipped(window)
     assert_order_follows_the_page(window)
 

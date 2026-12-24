@@ -434,15 +434,15 @@ PRESSES: dict[str, dict[str, str]] = {
         "Stop linking this Mac": "asks",
         "MacBook Pro, Rename / Name of this Mac (written)": "press_about_macs Rename(label='Desk')",
         "Mac Studio, Unlink / Unlink it": "press_about_macs Unlink(mac='studio')",
-        "Mac Studio, Unlink / Keep it": "as before",
+        "Mac Studio, Unlink / Never mind": "as before",
         "Stop linking this Mac / Stop linking": "press_about_macs Leave()",
-        "Stop linking this Mac / Keep it": "as before",
+        "Stop linking this Mac / Never mind": "as before",
     },
     "Your Macs, one": {
         "Enter a code": "asks",
         "Enter a code / Code (written)": "press_about_macs UseCode(relay='relay.example.org')",
         "Enter a code / Link this Mac": "is shown",
-        "Enter a code / Not now": "as before",
+        "Enter a code / Never mind": "as before",
         "Enter a code / Your day and its totals": "press_about_macs Share(what='day', on=False)",
         "Enter a code / Goals": "press_about_macs Share(what='goals', on=False)",
         "Enter a code / Open tabs and file, so you can carry on elsewhere": (
@@ -472,7 +472,7 @@ PRESSES: dict[str, dict[str, str]] = {
         "Look whether I am there": "SETTINGS_SYNC look_if_there=True",
         "Forget what it knows": "asks",
         "Forget what it knows / Forget it": "FORGET_FOCUS",
-        "Forget what it knows / Keep it": "as before",
+        "Forget what it knows / Never mind": "as before",
     },
     "Focus and strain, said so": {
         "It is hard going, Take it back": "SAID_ACT word=hard take_back=True",

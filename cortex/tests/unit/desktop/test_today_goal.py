@@ -125,13 +125,13 @@ def test_nothing_is_drawn_anywhere_but_where_it_stays(host: Host) -> None:
 def test_a_goal_can_be_written_from_the_foot_and_stands_at_the_top(host: Host, ends: str) -> None:
     """There the day was told until then. Whoever thinks better of it is back where they were."""
 
-    host.tells(day("no goal", rev=2))
-    foot = host.page.foot
+    told, foot = day("no goal", rev=2), host.page.foot
+    host.tells(told)
     foot.goal.setFocus(Qt.FocusReason.TabFocusReason)
     key(Qt.Key.Key_Space)
     written = line(host)
     assert written.hasFocus() and not foot.goal.isVisible() and not host.page.sentence.isVisible()
-    assert host.page.detail.text() == "Working since 13:58. Five hours thirty-eight today."
+    assert host.page.detail.text() == f"{told.title} {told.detail}"
     QTest.keyClicks(written, "Fix the parser")
     key(Qt.Key.Key_Escape if ends == "Escape" else Qt.Key.Key_Return)
     if ends == "Escape":

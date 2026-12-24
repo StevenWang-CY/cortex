@@ -61,7 +61,7 @@ def test_the_ring_goes_when_the_keyboard_goes_on_to_words() -> None:
 
 
 def test_a_question_that_is_open_from_the_beginning_has_no_ring() -> None:
-    question = Ask("Pause", "Pause for how long", [("15 min", 15)], "Keep going", kind="main")
+    question = Ask("Pause", "Pause for how long", [("15 min", 15)], kind="main")
     question.open()
     window = shown(bar(question))
     assert not [ring for ring in window.findChildren(Ring) if ring.isVisible()]
@@ -207,7 +207,7 @@ def test_the_ring_scrolls_with_the_page() -> None:
 @pytest.mark.parametrize("gone", ["the control", "the row it is in"])
 def test_what_is_deleted_takes_its_ring_along(gone: str) -> None:
     unlink, end = Button("Unlink", "stop"), Button("End the day")
-    question = Ask("Pause", "Pause for how long", [("15 min", 15)], "Keep going", kind="main")
+    question = Ask("Pause", "Pause for how long", [("15 min", 15)], kind="main")
     row = Row("Mac Studio", "Last here at 14:02", unlink, role="head")
     heard: list[bool] = []
     end.clicked.connect(lambda on: heard.append(on))
