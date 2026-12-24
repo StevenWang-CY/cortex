@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 from PySide6.QtCore import QObject
 
+from cortex._version import VERSION
 from cortex.apps.desktop_shell.views.now import Trouble
 from cortex.apps.desktop_shell.views.settings.claude import ClaudePage
 from cortex.apps.desktop_shell.views.setup.progress import STOPS
@@ -588,11 +589,11 @@ PRESSES: dict[str, dict[str, str]] = {
         "Look for a minute": "CAMERA_ACT what=look on=True",
         "Write more into the log": "SETTINGS_SYNC verbose=True",
         "Report a problem": "asks",
-        "Copy a report": "copies Cortex 0.6.0",
+        "Copy a report": f"copies Cortex {VERSION}",
         "Show the log": "show_log",
         "Report a problem / Open the form": (
             "show_page https://github.com/StevenWang-CY/cortex/issues/new?template=bug_report.yml; "
-            "copies Cortex 0.6.0"
+            f"copies Cortex {VERSION}"
         ),
         "Report a problem / Never mind": "as before",
     },
