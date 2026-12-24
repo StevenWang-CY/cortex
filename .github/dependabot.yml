@@ -13,7 +13,7 @@ version: 2
 updates:
 
   # ─── Python (cortex daemon) ─────────────────────────────────────────
-  - package-ecosystem: "pip"
+  - package-ecosystem: "uv"
     directory: "/cortex"
     schedule:
       interval: "monthly"
@@ -116,6 +116,31 @@ updates:
       - dependency-name: "@types/vscode"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
+  # ─── countermand, which both extensions share ───────────────────────
+  - package-ecosystem: "npm"
+    directory: "/packages/countermand/ts"
+    schedule:
+      interval: "monthly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/Los_Angeles"
+    open-pull-requests-limit: 2
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "deps(countermand)"
+    groups:
+      countermand-minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - "minor"
+          - "patch"
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "vite"
+        update-types: ["version-update:semver-major"]
+
   # ─── The relay for linked Macs, as a Cloudflare Worker ──────────────
   - package-ecosystem: "npm"
     directory: "/relay/cloudflare"
@@ -139,6 +164,22 @@ updates:
     ignore:
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+
+  # ─── The same relay in a container ──────────────────────────────────
+  # Its base is named by its fingerprint. Without this it would grow old.
+  - package-ecosystem: "docker"
+    directory: "/relay"
+    schedule:
+      interval: "monthly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/Los_Angeles"
+    open-pull-requests-limit: 2
+    labels:
+      - "dependencies"
+      - "relay"
+    commit-message:
+      prefix: "deps(relay)"
 
   # ─── GitHub Actions ─────────────────────────────────────────────────
   - package-ecosystem: "github-actions"

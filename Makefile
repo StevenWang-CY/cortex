@@ -83,9 +83,9 @@ site: ## Build the website into dist/site
 contracts: ## Links, settings, messages and pins that have to agree
 	$(PY) -m cortex.scripts.verify_repository_contracts
 
-audit: ## Known holes in what Cortex is built from: Python, both extensions, the relay
+audit: ## Known holes in what Cortex is built from: Python, both extensions, countermand, the relay
 	mkdir -p audit-results
-	rm -f audit-results/python*.json audit-results/browser*.json audit-results/vscode*.json audit-results/relay*.json
+	rm -f audit-results/python*.json audit-results/browser*.json audit-results/vscode*.json audit-results/library*.json audit-results/relay*.json
 	$(UV_RUN) pip-audit --format json --output audit-results/python.json || true
 	@audit_args=""; \
 	if [ "$$($(PY) -c 'import platform; print(platform.system() + "-" + platform.machine())')" = "Darwin-x86_64" ]; then \
@@ -96,6 +96,8 @@ audit: ## Known holes in what Cortex is built from: Python, both extensions, the
 	$(PY) cortex/scripts/verify_dependency_audit.py --ecosystem pnpm --report audit-results/browser.json --exceptions cortex/security/node-audit-exceptions.json --summary-out audit-results/browser-summary.json
 	cd cortex/apps/vscode_extension && (npm audit --json > ../../../audit-results/vscode.json || true)
 	$(PY) cortex/scripts/verify_dependency_audit.py --ecosystem npm --report audit-results/vscode.json --summary-out audit-results/vscode-summary.json
+	cd packages/countermand/ts && (pnpm audit --json > ../../../audit-results/library.json || true)
+	$(PY) cortex/scripts/verify_dependency_audit.py --ecosystem pnpm --report audit-results/library.json --summary-out audit-results/library-summary.json
 	cd relay/cloudflare && (npm audit --json > ../../audit-results/relay.json || true)
 	$(PY) cortex/scripts/verify_dependency_audit.py --ecosystem npm --report audit-results/relay.json --summary-out audit-results/relay-summary.json
 

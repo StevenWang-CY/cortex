@@ -92,6 +92,7 @@ jobs:
           uv run --project cortex --locked --extra dev pip-audit --format json --output audit-results/python.json || true
           pnpm --dir cortex/apps/browser_extension audit --json > audit-results/browser.json || true
           npm --prefix cortex/apps/vscode_extension audit --json > audit-results/vscode.json || true
+          pnpm --dir packages/countermand/ts audit --json > audit-results/library.json || true
           npm --prefix relay/cloudflare audit --json > audit-results/relay.json || true
       - name: Enforce vulnerability and exception policy
         run: |
@@ -99,6 +100,7 @@ jobs:
           uv run --project cortex --locked --extra dev python cortex/scripts/verify_dependency_audit.py --ecosystem pip --report audit-results/python.json --summary-out audit-results/python-summary.json || status=1
           uv run --project cortex --locked --extra dev python cortex/scripts/verify_dependency_audit.py --ecosystem pnpm --report audit-results/browser.json --exceptions cortex/security/node-audit-exceptions.json --summary-out audit-results/browser-summary.json || status=1
           uv run --project cortex --locked --extra dev python cortex/scripts/verify_dependency_audit.py --ecosystem npm --report audit-results/vscode.json --summary-out audit-results/vscode-summary.json || status=1
+          uv run --project cortex --locked --extra dev python cortex/scripts/verify_dependency_audit.py --ecosystem pnpm --report audit-results/library.json --summary-out audit-results/library-summary.json || status=1
           uv run --project cortex --locked --extra dev python cortex/scripts/verify_dependency_audit.py --ecosystem npm --report audit-results/relay.json --summary-out audit-results/relay-summary.json || status=1
           exit "${status}"
       - if: always()
