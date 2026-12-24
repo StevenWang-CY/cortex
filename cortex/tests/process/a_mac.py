@@ -159,7 +159,7 @@ class AMac:
     async def speaks(self, _: object) -> object:
         """It would like to say something, and asks whoever keeps the limit."""
 
-        verdict = await self.parts.link.speak()
+        verdict = await self.parts.link.limits.speak()
         return [verdict.may, verdict.why]
 
     async def offers(self, page: str) -> object:
@@ -182,7 +182,7 @@ class AMac:
         """How it stands, in short."""
 
         parts, link = self.parts, self.parts.link
-        may, status, quiet = link.may_speak(), link.status(), parts.quiet.now
+        may, status, quiet = link.limits.may_speak(), link.status(), parts.quiet.now
         return {
             "may": may.may, "why": may.why, "paused": parts.quiet.paused,
             "quiet": None if quiet is None else quiet.kind, "goal": parts.goals.title,

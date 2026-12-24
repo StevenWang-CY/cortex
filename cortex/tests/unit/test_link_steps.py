@@ -182,7 +182,7 @@ async def is_sound(mac: LinkedMac) -> None:
     assert bool(mac.pocket.kept) is mac.link.belongs
     assert (mac.folder / "linked-here").exists() is mac.link.belongs
     if not mac.link.belongs:
-        assert (await mac.link.speak()).may
+        assert (await mac.link.limits.speak()).may
 
 
 async def every_step(of: Callable[[int], Awaitable[list[str]]], least: int) -> None:

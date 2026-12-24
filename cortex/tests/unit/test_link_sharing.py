@@ -25,7 +25,7 @@ from cortex.libs.schemas.settings import Chosen
 from cortex.link import chain, envelope, node
 from cortex.link.books import SNAPSHOT_EVERY
 from cortex.link.driver import Opened
-from cortex.link.service import SPOKE
+from cortex.link.limits import SPOKE
 from cortex.link.shared import INTERRUPTIONS, MONEY, Pause, Shared
 from cortex.services.keeping.day import Page
 from cortex.services.keeping.goals import Goal
@@ -313,7 +313,7 @@ async def test_whoever_joins_takes_the_week_of_the_others_and_the_stricter_limit
             chosen = mac.parts.settings
             await until(lambda chosen=chosen: chosen.now.suggestions_an_hour == 1)
             await until(lambda chosen=chosen: chosen.now.quiet_hours == {"monday": ((9, 11),)})
-            assert chosen.now.dollars_a_day == 0.5 and mac.link.spent().limit == 500_000
+            assert chosen.now.dollars_a_day == 0.5 and mac.link.limits.spent().limit == 500_000
 
 
 async def test_everything_that_holds_is_told_before_the_name_a_newcomer_waits_for(
@@ -792,11 +792,11 @@ async def test_what_a_mac_knew_before_it_was_linked_comes_along(tmp_path: Path, 
 
 async def test_what_was_spent_before_counts_on_both(tmp_path: Path, relay: str) -> None:
     async def spent(_: WholeMac, book: WholeMac) -> None:
-        assert await book.link.reserve(300_000)
-        await book.link.settle(300_000, 250_000)
+        assert await book.link.limits.reserve(300_000)
+        await book.link.limits.settle(300_000, 250_000)
 
     async with two_whole(tmp_path, relay, before=spent) as (studio, book):
-        assert studio.link.spent().micros == book.link.spent().micros == 250_000
+        assert studio.link.limits.spent().micros == book.link.limits.spent().micros == 250_000
 
 
 async def test_the_others_hear_which_cortex_runs_there(

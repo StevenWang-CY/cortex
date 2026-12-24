@@ -200,7 +200,7 @@ class Parts:
             paused=lambda: self.quiet.paused, enabled=config.link.enabled, app=__version__,
             secrets=secrets,
         )  # fmt: skip
-        self.spending = self.link
+        self.spending = self.link.limits
         self.quiet = Quiet(
             Firmly(lasting), clock, calendar, self._quiet_changed, stop=self._stop_at_once,
             was_over=lambda moment: self.today.was_over(moment), idle=self.presence.idle,
@@ -423,7 +423,7 @@ class Parts:
         await self.quiet.load()
         if not await self.link.load():
             await take_over_costs(
-                self.link.take_over, self._home.settings, self._clock.unix_ms()
+                self.link.limits.take_over, self._home.settings, self._clock.unix_ms()
             )
         await self.sharing.load()
         await self.forgetting.load()
@@ -564,7 +564,7 @@ class Parts:
         """Whoever goes by them does so from now on, before they are on the disk."""
 
         now = self.settings.now
-        self.link.set_limits(
+        self.link.limits.choose(
             an_hour=min(now.suggestions_an_hour or MOST_AN_HOUR, MOST_AN_HOUR),
             micros=None if now.dollars_a_day is None else round(now.dollars_a_day * MICROS),
         )

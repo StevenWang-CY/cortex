@@ -212,14 +212,14 @@ def test_cortex_has_a_moment_before_the_lid_is_closed(two: Two, relay: str) -> N
     link, played = app.mac.parts.link, app.mac.played
     played.was_left(0)
     link.look_now()
-    until(lambda: link.may_speak().may)
+    until(lambda: link.limits.may_speak().may)
     began = time.monotonic()
     app.life.hear(MacNews(what="falls asleep"), waits=True)
-    assert not link.may_speak().may, "it was done when macOS could go on"
+    assert not link.limits.may_speak().may, "it was done when macOS could go on"
     assert time.monotonic() - began < 2.5
     two.clock.passes(20)
     app.life.hear(MacNews(what="is awake"), waits=False)
-    until(lambda: link.may_speak().may)
+    until(lambda: link.limits.may_speak().may)
 
 
 def test_macos_does_not_wait_for_long(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

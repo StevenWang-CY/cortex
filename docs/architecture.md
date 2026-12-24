@@ -73,7 +73,7 @@ on your other Macs, stands in `erasing.py`.
 | `claude.py`, with `llm_engine/` | how Claude is asked, and what came of it the last time | Keychain, database |
 | `asking.py` | the requests to Claude that you read before they go | memory |
 | `cortex/storage/went_store.py` | what went to Claude in the last seven days, and what came back | database |
-| `cortex/link/service.py` | what your Macs share, and both limits, also on a single Mac | database and Keychain |
+| `cortex/link/service.py`, with `limits.py` | what your Macs share, and both limits, also on a single Mac | database and Keychain |
 | `keeping/forgetting.py` | that everything was erased, and who has still to do the same | database |
 | `diagnostics.py` | the last hundred things that happened | memory |
 

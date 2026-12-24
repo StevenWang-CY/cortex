@@ -1,13 +1,13 @@
 """The link of this Mac, as the rest of Cortex sees it.
 
-It is there whether or not this Mac is linked to another, because it also keeps account of the
-two limits: how often Cortex may speak in an hour, and what it may spend in a day. For a Mac by
-itself that is all it does. It then opens nothing: no Keychain, no socket and no timer, and what
-is large is not even loaded.
+It is there whether or not this Mac is linked to another, because it also has the two limits, with
+:class:`~cortex.link.limits.Limits`. For a Mac by itself that is all it does. It then opens nothing:
+no Keychain, no socket and no timer, and what is large is not even loaded.
 
 What there is to know about a link that this Mac takes part in is with its :class:`Driver`, for as
-long as there is one. Here is how a link begins and how it ends, in an order that can be cut off
-anywhere:
+long as there is one, and :mod:`~cortex.link.at_hand` has it for whoever asks. How another Mac is let
+in is in :mod:`~cortex.link.letting_in`. Here is how a link begins and how it ends, in an order that
+can be cut off anywhere:
 
 *   **Beginning.** A link has two Macs from its first moment on: whoever founds one writes nothing
     down before the other Mac has its keys. Then the keys come first, then the mark beside the
@@ -35,19 +35,18 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, NoReturn, TypeVar
 
 from cortex.application.clock import Clock
-from cortex.libs.ports.spending import NotKept, Spent, Verdict
 from cortex.libs.utils import hardware
 from cortex.libs.utils.secrets import KeychainSilent
 from cortex.link import shared_json
 from cortex.link.account import MOST_FOR_ONE_REQUEST, RECORD, Account
+from cortex.link.at_hand import AtHand
 from cortex.link.connection import Patience
 from cortex.link.driver import Barred, Driver, Opened, Shut, Surroundings, Told
+from cortex.link.letting_in import HandOver, another_name, found, let_into
+from cortex.link.limits import Limits
 from cortex.link.outcome import Belonging, Instant, LeftOff, Outcome, Trouble
 from cortex.link.shared import (
     DAY_MS,
-    HOUR_MS,
-    INTERRUPTIONS,
-    MONEY,
     MacInfo,
     Pause,
     Quiet,
@@ -68,15 +67,8 @@ logger = logging.getLogger(__name__)
 T = TypeVar("T")
 
 GOODBYE_WITHIN: Final = 5.0
-LETTING_IN_WITHIN: Final = 12.0
 CLOSES_WITHIN: Final = 1.0
 """Seconds. Whoever has pressed something waits for twenty, so the reason has to come before."""
-_A_MOMENT: Final = 1.0
-"""Seconds in which there is another node, if one can be made at all."""
-_SHARE_COMES_WITHIN: Final = 3.0
-"""Seconds. Whoever has just come to this Mac may press something before it has its share."""
-SPOKE: Final = "suggestion"
-"""All that the others hear about why Cortex spoke. The rest stays on this Mac."""
 MARK: Final = "linked-here"
 """The name of an empty file beside the database."""
 
@@ -89,18 +81,6 @@ _WORD_LASTS_MS: Final = 7 * DAY_MS
 """That a link has ended is worth a word for so long."""
 _IN_THE_WAY: Final = ("relay differs", "clocks disagree", "kept back", "needs update", "broken entry")
 """Troubles of a link that is connected, the worst first."""
-
-
-HandOver = Callable[["Admission"], Awaitable[bool]]
-
-
-class NotLetIn(Exception):
-    """The other Mac does not belong now, and nothing has changed. ``why`` is a word of the relay,
-    or of the way there, or nothing. ``gone``: it has not waited for its keys."""
-
-    def __init__(self, why: str) -> None:
-        super().__init__(why)
-        self.why = why
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,11 +176,12 @@ class LinkService:
         self._store = LinkStore(database)
         self._mark = Mark(database.path.with_name(MARK), stays_here)
         self._account = Account(self._store, clock)
+        self._at_hand = AtHand(clock)
+        self.limits = Limits(self._account, self._at_hand, lambda: self._is_connecting)
         self._manner = True, False
 
         self._about: About | None = None
         """Also of a link that is switched off."""
-        self._driver: Driver | None = None
         self._keys: Keys | None = None
         self._door: str | None = None
         self._past = Shared()
@@ -210,7 +191,6 @@ class LinkService:
         """What became of the last link, until somebody has read it."""
         self._letting_in = 0
         self._has_keys_of_nothing = False
-        self._turn = asyncio.Lock()
         self._coming_or_going = asyncio.Lock()
         """What one link leaves behind in the Keychain goes before another one puts something there."""
         self._begun = asyncio.Event()
@@ -244,13 +224,13 @@ class LinkService:
         return RECORD in kept or RECORD in damaged
 
     def _drive(self, about: About, state: Shared) -> None:
-        self._driver = Driver(
+        self._at_hand.driver = Driver(
             about.relay, about.space, self._store, self._clock,
             Surroundings(
                 idle=self._idle, paused=self._paused, door=lambda: self._door, build=self._build,
                 speaks=lambda: self._manner,
             ),
-            state=state, turn=self._turn, tell=self._news.put_nowait, told=self._news.join,
+            state=state, turn=self._at_hand.turn, tell=self._news.put_nowait, told=self._news.join,
             changed=self._changed, patience=self._patience,
         )  # fmt: skip
         self._begun.set()
@@ -295,7 +275,7 @@ class LinkService:
                 self._news.task_done()
 
     async def _note_their_names(self) -> None:
-        async with self._turn:
+        async with self._at_hand.turn:
             if self._about is not None and self._node is not None:
                 names = {mac: self.called(mac) for mac in self._node.macs}
                 if names != self._about.names:
@@ -353,7 +333,7 @@ class LinkService:
     def state(self) -> Shared:
         """What the Macs agree on, as far as this one knows."""
 
-        return Shared() if self._driver is None else self._driver.state
+        return self._at_hand.state
 
     @property
     def past(self) -> Shared:
@@ -379,7 +359,7 @@ class LinkService:
     def held(self) -> Quiet | None:
         """The pause that holds on all Macs, by both clocks."""
 
-        return None if self._node is None else self._node.quiet(self._now())
+        return None if self._node is None else self._node.quiet(self._at_hand.now())
 
     def called(self, mac: str) -> str:
         """What the person calls it, or nothing."""
@@ -436,6 +416,14 @@ class LinkService:
         )  # fmt: skip
 
     @property
+    def _driver(self) -> Driver | None:
+        return self._at_hand.driver
+
+    @property
+    def _node(self) -> Node | None:
+        return self._at_hand.node
+
+    @property
     def _is_connecting(self) -> bool:
         """It is just trying, so nobody can say yet that the others cannot be reached."""
 
@@ -460,20 +448,9 @@ class LinkService:
                 return what, about, trouble.detail
         return None
 
-    @property
-    def _node(self) -> Node | None:
-        return None if self._driver is None else self._driver.node
-
-    def _now(self) -> Instant:
-        return Instant(self._clock.unix_ms(), self._clock.continuous_ns() // 1_000_000)
-
-    # -- the two limits ------------------------------------------------------
-
-    def set_limits(self, *, an_hour: int | None, micros: int | None) -> None:
-        """What the person has chosen here. ``None`` is no limit. In a link the last word of any
-        Mac goes before it."""
-
-        self._account.limits = {INTERRUPTIONS: an_hour, MONEY: micros}
+    # -- what the person or Cortex does ----------------------------------------
+    #
+    # Each of these but the first raises Shut or StorageError if it could not be written down.
 
     def set_manner(self, *, speaks: bool, speaks_apart: bool) -> None:
         """Whether Cortex may suggest anything on this Mac at all, and whether it may do so while
@@ -482,154 +459,13 @@ class LinkService:
         self._manner = speaks, speaks_apart
         self.look_now()
 
-    def may_speak(self) -> Verdict:
-        if self._node is not None:
-            found = self._node.may_speak(self._now())
-            return Verdict(found.may, found.why)
-        if self._waits_for_the_others:
-            return Verdict(False, "out of touch")
-        return self._account.may_speak()
-
-    async def speak(self) -> Verdict:
-        def with_it(node: Node, now: Instant) -> tuple[Verdict, Outcome]:
-            found, out = node.speak(SPOKE, now)
-            return Verdict(found.may, found.why), out
-
-        async def without() -> Verdict:
-            if self._waits_for_the_others:
-                return Verdict(False, "out of touch")
-            may = await self._account.take(INTERRUPTIONS, 1)
-            return Verdict(may, "" if may else "enough")
-
-        try:
-            return await self._use(with_it, without)
-        except StorageError:
-            return Verdict(False, "not kept")
-
-    def fits(self, micros: int) -> Verdict:
-        if self._node is not None:
-            left = self._node.left(MONEY, self._now())
-        else:
-            left = self._account.left(MONEY, its_share=self._waits_for_the_others)
-        if max(1, micros) <= left:
-            return Verdict(True)
-        spent, driver = self.spent(), self._driver
-        is_full = spent.limit is not None and spent.micros + max(1, micros) > spent.limit
-        if driver is None or is_full:
-            return Verdict(False, "enough")
-        it_may_come = driver.is_up or self._is_connecting
-        return Verdict(False, "not yet" if it_may_come else "out of touch")
-
-    async def reserve(self, micros: int) -> bool:
-        if await self._take_of_its_share(micros):
-            return True
-        if self.fits(micros).why != "not yet":
-            return False
-        await self._until_it_fits(micros)
-        return await self._take_of_its_share(micros)
-
-    async def _until_it_fits(self, micros: int) -> None:
-        """The share follows the person, and they are here now."""
-
-        self.look_now()
-        with contextlib.suppress(Shut, TimeoutError):
-            async with asyncio.timeout(_SHARE_COMES_WITHIN):
-                await self._open_one.until(
-                    lambda node: max(1, micros) <= node.left(MONEY, self._now())
-                )
-
-    async def _take_of_its_share(self, micros: int) -> bool:
-        try:
-            return await self._use(
-                lambda node, now: node.reserve(micros, now),
-                lambda: self._account.take(
-                    MONEY, max(1, micros), its_share=self._waits_for_the_others
-                ),
-            )
-        except StorageError as error:
-            raise NotKept from error
-
-    async def settle(self, reserved: int, micros: int) -> None:
-        if self._driver is not None and not self._driver.barred:
-            # Only a node can tell the others what it has cost.
-            with contextlib.suppress(Shut, TimeoutError):
-                async with asyncio.timeout(_A_MOMENT):
-                    await self._driver.until(lambda node: True)
-        try:
-            await self._use(
-                lambda node, now: (None, node.settle(reserved, micros, now)),
-                lambda: self._account.correct(max(1, reserved), micros),
-            )
-        except StorageError as error:
-            # What was set aside stays set aside, and that is the most it can have been.
-            logger.warning("What something has cost was not written down: %s", type(error).__name__)
-
-    async def _use(
-        self,
-        with_it: Callable[[Node, Instant], tuple[T, Outcome]],
-        without: Callable[[], Awaitable[T]],
-    ) -> T:
-        """Have whoever keeps the two limits at this moment do something: the node, if there is one.
-        It may go at any time, and another one may be there a moment later."""
-
-        while True:
-            if (driver := self._driver) is not None and driver.node is not None:
-                with contextlib.suppress(Shut):
-                    return await driver.act(with_it)
-            async with self._turn:
-                if self._node is None:
-                    return await without()
-
-    async def take_over(self, micros: int) -> None:
-        """An earlier version of Cortex has spent so much today. Raises ``StorageError``."""
-
-        async with self._turn:
-            await self._account.correct(0, micros)
-
-    def spent(self) -> Spent:
-        """On all Macs together, as far as this one has heard."""
-
-        here, limit = self._account.spent(), self._account.limits[MONEY]
-        if not self._waits_for_the_others:
-            return Spent(here, limit)
-        everywhere = self.state.spent_since(self._clock.unix_ms() - DAY_MS)
-        if self._node is None:
-            # Some of what was spent here may not stand in there yet.
-            everywhere = max(everywhere, here)
-        shared = self.state.limits.get(MONEY)
-        return Spent(everywhere, limit if shared is None else shared.value)
-
-    def spent_here(self) -> dict[tuple[str, int], int]:
-        """The money that this Mac has spent in the last 24 hours, by the hour, as the others would
-        have heard of it."""
-
-        if self._node is None:
-            return {}
-        now, found = self._now(), dict[tuple[str, int], int]()
-        for micros, at in self._node.purses[MONEY].used:
-            hour = (now.wall_ms - now.steady_ms + at) // HOUR_MS
-            found[self.mac, hour] = found.get((self.mac, hour), 0) + micros
-        return {hour: micros for hour, micros in found.items() if micros}
-
-    @property
-    def _waits_for_the_others(self) -> bool:
-        """There are others whose word counts, although nobody here knows it now. That is not so
-        for a copy of another Mac, or for one that has lost its keys: nobody will ever hear of
-        these two."""
-
-        return self._driver is not None and self._driver.barred not in ("copied", "lost")
-
-    # -- what the person or Cortex does ----------------------------------------
-    #
-    # Each of these raises Shut or StorageError if it could not be written down.
-
     async def pause(self, name: str, pause: Pause, *, left: int | None = None) -> None:
         """``left``: so many milliseconds of it, if it was made some time ago."""
 
-        await self._open_one.do(lambda node, now: node.pause(name, pause, now, left=left))
+        await self._at_hand.open_one.do(lambda node, now: node.pause(name, pause, now, left=left))
 
     async def resume(self) -> None:
-        await self._open_one.do(lambda node, now: node.resume(now))
+        await self._at_hand.open_one.do(lambda node, now: node.resume(now))
 
     async def share(self, change: Callable[[Shared, Callable[[], Stamp]], Shared]) -> Shared:
         """Tell the others. ``change`` is given what all agree on at this moment, and a way to date
@@ -639,7 +475,7 @@ class LinkService:
             made = change(node.state, lambda: node.stamp(now))
             return made, node.share(made, now)
 
-        return await self._open_one.act(work)
+        return await self._at_hand.open_one.act(work)
 
     async def limit(self, limits: Mapping[str, int | None]) -> Stamp:
         """For every Mac, from now on. Returns the date of it."""
@@ -648,7 +484,7 @@ class LinkService:
             out = node.set_limits(limits, now)
             return max(node.state.limits[name].at for name in limits), out
 
-        return await self._open_one.act(work)
+        return await self._at_hand.open_one.act(work)
 
     async def left_off(self, workspace: Mapping[str, Any] | None) -> bool:
         """Offer what is open here to the others, or take the offer back. Says whether the relay has
@@ -658,7 +494,7 @@ class LinkService:
             out = Outcome() if node.offers == workspace else node.left_off(workspace, now)
             return node.offers == workspace, out
 
-        return await self._open_one.act(work)
+        return await self._at_hand.open_one.act(work)
 
     @property
     def offers(self) -> Mapping[str, Any] | None:
@@ -670,18 +506,18 @@ class LinkService:
     def may_offer(self) -> bool:
         """Somebody is at this Mac, and the others can be told what is open here."""
 
-        return self._node is not None and self._node.may_offer(self._now())
+        return self._node is not None and self._node.may_offer(self._at_hand.now())
 
     def offered(self) -> LeftOff | None:
         """Where the person left off on another Mac, while that is still today's news."""
 
-        return None if self._node is None else self._node.offered(self._now())
+        return None if self._node is None else self._node.offered(self._at_hand.now())
 
     @property
     def speaks(self) -> bool:
         """The person is at this Mac, as far as all of them know."""
 
-        return self._node is not None and self._node.floor.held(self._now().steady_ms)
+        return self._node is not None and self._node.floor.held(self._at_hand.now().steady_ms)
 
     @property
     def is_elsewhere(self) -> bool:
@@ -707,7 +543,7 @@ class LinkService:
             out.keep[_PAST] = None
             return None, out
 
-        await self._use(with_it, self._forget_everything_without_a_node)
+        await self._at_hand.use(with_it, self._forget_everything_without_a_node)
         self._past = Shared()
 
     async def _forget_everything_without_a_node(self) -> None:
@@ -720,7 +556,7 @@ class LinkService:
             return
         from cortex.link.books import forget_everything_without_keys
 
-        records = forget_everything_without_keys(kept, self._about.mac, self._now())
+        records = forget_everything_without_keys(kept, self._about.mac, self._at_hand.now())
         await self._heed({**records, _PAST: None}, kept, damaged)
 
     async def forget(self, first: int, until: int) -> int:
@@ -741,15 +577,15 @@ class LinkService:
         async def without() -> int:
             if self._about is None:
                 await self._store.keep(of_before(), firm=True)
-                return min(until, self._now().wall_ms + 1)
+                return min(until, self._at_hand.now().wall_ms + 1)
             from cortex.link.books import forget_without_keys
 
             kept, damaged = await self._store.load()
-            end, records = forget_without_keys(kept, self._about.mac, first, until, self._now())
+            end, records = forget_without_keys(kept, self._about.mac, first, until, self._at_hand.now())
             await self._heed(records | of_before(), kept, damaged)
             return end
 
-        end = await self._use(with_it, without)
+        end = await self._at_hand.use(with_it, without)
         self._past = self._past.heeding(gone)
         return end
 
@@ -768,7 +604,7 @@ class LinkService:
         it any more. Comes once a day, when it is sure which day that is. In a link the node sees
         to it."""
 
-        async with self._turn:
+        async with self._at_hand.turn:
             past = self._past.prune(self._clock.unix_ms())
             if not (past.stretches or past.sessions or past.marks):
                 past = Shared()  # Only the names of Macs are left.
@@ -779,7 +615,7 @@ class LinkService:
     async def has_brought(self) -> None:
         """What was known here before is with the others now, and need not stand here twice."""
 
-        async with self._turn:
+        async with self._at_hand.turn:
             if self._about is not None:
                 about = replace(self._about, brought=True)
                 await self._store.keep({_LINK: about.to_json(), _PAST: None})
@@ -792,7 +628,7 @@ class LinkService:
         info = replace(self.name, name=name, app=self._app)
         if self.belongs:
             await self.share(lambda _, stamp: Shared(macs={self.mac: Written(info, stamp())}))
-        async with self._turn:
+        async with self._at_hand.turn:
             await self._store.keep({_NAME: [info.name, info.model, info.app]})
             self._name = info
         self._changed()
@@ -805,7 +641,7 @@ class LinkService:
             model = ", ".join(part for part in (found.name, found.chip) if part)
             called = found.name if self._name is None else self._name.name
             info = MacInfo(called, model, self._app)
-            async with self._turn:
+            async with self._at_hand.turn:
                 await self._store.keep({_NAME: [info.name, info.model, info.app]})
                 self._name = info
             self._changed()
@@ -816,12 +652,6 @@ class LinkService:
         """Somebody has found out what this Mac is called, and what kind it is."""
 
         return self._name is not None and bool(self._name.model)
-
-    @property
-    def _open_one(self) -> Driver:
-        if self._driver is None:
-            raise Shut
-        return self._driver
 
     # -- coming and going ----------------------------------------------------
 
@@ -864,62 +694,25 @@ class LinkService:
     async def _take_in(self, arrival: Arrival, hand_over: HandOver) -> None:
         """One more in the link that there is."""
 
-        driver, mac = self._open_one, arrival.card.mac
-        admission = await _add(driver, arrival, self.relay, self._door or "")
-        info = replace(arrival.info, name=self._free_name(arrival))
-        await self.share(lambda _, stamp: Shared(macs={mac: Written(info, stamp())}))
-        if not await _has_it(driver, mac, hand_over(admission)):
-            # It does not know that it belongs, and will never come.
-            driver.need_not_be_told.add(mac)
-            await driver.do(lambda node, _: node.unlink(mac))
-            raise NotLetIn("gone")
+        mac, info = arrival.card.mac, replace(arrival.info, name=self._free_name(arrival))
+        await let_into(
+            self._at_hand.open_one, arrival, self.relay, self._door or "", hand_over,
+            tell_its_name=lambda: self.share(
+                lambda _, stamp: Shared(macs={mac: Written(info, stamp())})
+            ),
+        )  # fmt: skip
 
     async def _found(
         self, arrival: Arrival, relay: str, door: str, hand_over: HandOver
     ) -> None:
-        """Begin a link of two, in place of the one that this Mac was in.
-
-        Until the other Mac has its keys the new link is known to the relay and to this process, and
-        stands on no disk. So if it is gone by then, nothing has changed here. If this process ends
-        in the moment after that, the other Mac waits for nobody, and is let in once more.
-        """
-
-        from cortex.link.envelope import Identity, Keyring, new_id
-        from cortex.link.node import Node
-        from cortex.link.roster import found
+        """Begin a link of two, in place of the one that this Mac was in."""
 
         await self.find_out_its_name()
         await self._vault.door()  # Before anything else: does the Keychain answer at all?
-        keys, space = Keys(Identity.create(), Keyring.create()), new_id()
-        shelf = _InMemory({"roster": [found(keys.identity)]})
-
-        async def build() -> Node:
-            return Node(
-                space=space, audience=relay, identity=keys.identity, keyring=keys.keyring,
-                kept=shelf.records, now=self._now(), limits={}, speaks=False,
-            )  # fmt: skip
-
-        async def nobody_listens() -> None: ...
-
-        driver = Driver(
-            relay, space, shelf, self._clock,
-            # For this link nobody is at this Mac yet. So it asks for nothing.
-            Surroundings(
-                idle=lambda: None, paused=lambda: False, door=lambda: door, build=build,
-                speaks=lambda: (False, False),
-            ),
-            state=Shared(), turn=asyncio.Lock(), tell=lambda news: None, told=nobody_listens,
-            changed=lambda: None, patience=self._patience,
+        space, keys, admission = await found(
+            arrival, relay, door, hand_over,
+            clock=self._clock, now=self._at_hand.now, patience=self._patience,
         )  # fmt: skip
-        goes_on = asyncio.create_task(driver.run(), name="cortex-link-founds")
-        try:
-            admission = await _add(driver, arrival, relay, door)
-            if not await _has_it(driver, arrival.card.mac, hand_over(admission)):
-                await _take_back(driver, arrival.card.mac)
-                raise NotLetIn("gone")
-        finally:
-            driver.stop()
-            await goes_on
         names = {arrival.card.mac: self._free_name(arrival, alone=True)}
         await self._begin(About(space, keys.identity.mac, relay, names=names), keys, admission)
 
@@ -927,7 +720,7 @@ class LinkService:
         """What the other Mac says it is called, unless that is taken."""
 
         there = self.status().macs[:1] if alone else self.status().macs
-        return _another_name(
+        return another_name(
             arrival.info.name, {mac.name for mac in there if mac.id != arrival.card.mac}
         )
 
@@ -941,7 +734,7 @@ class LinkService:
             await self._vault.keep(keys)
             await self._vault.keep_door(admission.door)
             await asyncio.to_thread(self._mark.set)
-            async with self._turn:
+            async with self._at_hand.turn:
                 info = self.name
                 await self._store.begin_anew(
                     {
@@ -958,13 +751,13 @@ class LinkService:
     async def unlink(self, mac: str) -> None:
         """Shut it out, now or as soon as the relay can be reached."""
 
-        await self._open_one.do(lambda node, _: node.unlink(mac))
+        await self._at_hand.open_one.do(lambda node, _: node.unlink(mac))
 
     async def leave(self, *, forget: bool = False) -> bool:
         """Belong to no link any more. Says whether the relay has heard of it. ``forget``: nor is
         anything to stay here of what the other Macs had told."""
 
-        async with self._turn:
+        async with self._at_hand.turn:
             driver, about = self._driver, self._about
             if about is not None:
                 self._about = replace(about, leaving=True, forgets=forget or about.forgets)
@@ -1010,7 +803,7 @@ class LinkService:
         """This link is over for this Mac. ``word`` is for the person to read."""
 
         async with self._coming_or_going:
-            async with self._turn:
+            async with self._at_hand.turn:
                 if self._driver is not driver or self._about is None:
                     return  # Somebody was faster, and there may be another link by now.
                 self._account.take_up(*await self._store.load(RECORD))
@@ -1026,7 +819,7 @@ class LinkService:
                 )  # fmt: skip
                 if driver is not None:
                     driver.stop()
-                self._about = self._driver = self._keys = self._door = None
+                self._about = self._at_hand.driver = self._keys = self._door = None
                 self._past, self._name, self._word = past, info, word
             await asyncio.to_thread(self._mark.remove)
             await self._remove_the_keys()
@@ -1098,7 +891,7 @@ class LinkService:
         try:
             return Node(
                 space=about.space, audience=about.relay, identity=self._keys.identity,
-                keyring=self._keys.keyring, kept=kept, now=self._now(), limits=self._account.limits,
+                keyring=self._keys.keyring, kept=kept, now=self._at_hand.now(), limits=self._account.limits,
                 alone="share" if apart else "quiet", speaks=speaks,
                 request_ceiling=MOST_FOR_ONE_REQUEST, boot=self._clock.machine_boot,
             )  # fmt: skip
@@ -1159,70 +952,6 @@ class LinkService:
                 await self._news.join()
 
 
-class _InMemory:
-    """Where the records of a link stand that is not certain yet."""
-
-    def __init__(self, records: Mapping[str, Any]) -> None:
-        self.records = dict(records)
-
-    async def keep(self, records: Mapping[str, Any]) -> None:
-        self.records |= records
-        self.records = {name: record for name, record in self.records.items() if record is not None}
-
-
-async def _add(driver: Driver, arrival: Arrival, relay: str, door: str) -> Admission:
-    """Put another Mac on the list of those who belong. Raises :class:`NotLetIn`."""
-
-    from cortex.link.meeting import Admission
-
-    card = arrival.card
-    driver.refused.pop(card.mac, None)
-    driver.unreached = ""
-    try:
-        async with asyncio.timeout(LETTING_IN_WITHIN):
-            driver.dial_now()
-            await driver.until(lambda node: driver.is_up or bool(driver.unreached))
-            if not driver.is_up:
-                raise NotLetIn(driver.unreached)
-            await driver.do(lambda node, _: node.link(card))
-            await driver.until(
-                lambda node: card.mac in node.macs or card.mac in driver.refused or not driver.is_up
-            )
-    except (TimeoutError, Shut, StorageError) as error:
-        raise NotLetIn(driver.unreached) from error
-    node = driver.node
-    if node is None or card.mac not in node.macs:
-        raise NotLetIn(driver.refused.get(card.mac, driver.unreached))
-    return Admission(node.space, relay, door, node.keyring, node.roster)
-
-
-async def _has_it(driver: Driver, mac: str, handing: Awaitable[bool]) -> bool:
-    """Whether the other Mac got what it needs. The relay says only if it did not, so to be certain of
-    that takes a moment. But a Mac that comes into the link has its keys on its disk."""
-
-    handed = asyncio.ensure_future(handing)
-    comes = asyncio.ensure_future(driver.until(lambda node: mac in node.here))
-    try:
-        await asyncio.wait({handed, comes}, return_when=asyncio.FIRST_COMPLETED)
-        return (comes.done() and comes.exception() is None) or await handed
-    finally:
-        for waiting in (handed, comes):
-            waiting.cancel()
-        await asyncio.gather(handed, comes, return_exceptions=True)
-
-
-async def _take_back(driver: Driver, mac: str) -> None:
-    """Nothing comes of this link. The relay may forget it, and if it cannot be reached now it keeps
-    two statements that mean nothing to anybody."""
-
-    with contextlib.suppress(Shut, StorageError, TimeoutError):
-        async with asyncio.timeout(GOODBYE_WITHIN):
-            await driver.do(lambda node, _: node.unlink(mac))
-            await driver.until(lambda node: len(node.macs) == 1)
-            await driver.do(lambda node, now: node.leave(now))
-            await driver.has_left.wait()
-
-
 def _known(kept: Mapping[str, Any]) -> Shared:
     """What this Mac goes by as long as there is no node, or nothing if it cannot be read."""
 
@@ -1258,14 +987,6 @@ def _in_order(macs: list[Known]) -> list[Known]:
     return sorted(macs, key=lambda mac: (mac.name.casefold(), mac.id))
 
 
-def _another_name(name: str, taken: set[str]) -> str:
-    """So that nobody has two Macs of one name: ``Mac Studio 2``."""
-
-    known = {other.casefold() for other in taken}
-    names = [name, *(f"{name} {number}" for number in range(2, len(taken) + 3))]
-    return next(each for each in names if each.casefold() not in known)
-
-
 __all__ = [
-    "SPOKE", "About", "Ended", "Known", "LinkService", "NotLetIn", "Status",
+    "About", "Ended", "Known", "LinkService", "Status",
 ]  # fmt: skip

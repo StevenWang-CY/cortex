@@ -250,7 +250,7 @@ class LinkedMac:
             computer=lambda: Computer(self.name, "Apple M4"), patience=Soon,
             stays_here=lambda path: None,
         )  # fmt: skip
-        self.link.set_limits(an_hour=self.an_hour, micros=self.micros)
+        self.link.limits.choose(an_hour=self.an_hour, micros=self.micros)
         self.was_new = not await self.link.load()
         self._life = asyncio.create_task(self.link.run())
         _alive.add(self)

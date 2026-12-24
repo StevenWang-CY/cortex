@@ -46,8 +46,9 @@ from cortex.libs.ports.store import Store
 from cortex.libs.schemas.session_report import SessionReport
 from cortex.libs.schemas.settings import MOST_AN_HOUR
 from cortex.link.driver import Opened, PauseOver, Shut, Told
+from cortex.link.limits import SPOKE
 from cortex.link.outcome import Changed, FloorMoved
-from cortex.link.service import SPOKE, Ended, LinkService
+from cortex.link.service import Ended, LinkService
 from cortex.link.shared import (
     DAY_MS,
     INTERRUPTIONS,
@@ -675,7 +676,7 @@ class Sharing:
             await self._give("week")
 
         now, goal = self._clock.unix_ms(), self._goals.current
-        change = Shared(spent=link.spent_here())
+        change = Shared(spent=link.limits.spent_here())
         if goal is not None and self._tells_its_goal():
             # With the date on which it was said: what they name elsewhere at this moment is later.
             said: Written[str | None] = Written(_whole(goal.title), Stamp(goal.since, 0, mac))

@@ -27,7 +27,8 @@ from cortex.libs.schemas.views import InvitationView, MacsView, Quieted
 from cortex.libs.utils.secrets import KeychainSilent
 from cortex.link.connection import Unreached
 from cortex.link.driver import Shut
-from cortex.link.service import LinkService, NotLetIn, Status
+from cortex.link.letting_in import NotLetIn
+from cortex.link.service import LinkService, Status
 from cortex.link.shared import DAY_MS, INTERRUPTIONS, MONEY
 from cortex.link.vault import Keys
 from cortex.services.keeping.today import HERE, Elsewhere
@@ -251,7 +252,7 @@ class Macs:
     def _apart(self, status: Status, now: int) -> Quieted | None:
         if status.since is None or now - status.since < _SAY_SO_AFTER:
             return None
-        if self._link.may_speak().why != "out of touch" or not self._settings().suggestions:
+        if self._link.limits.may_speak().why != "out of touch" or not self._settings().suggestions:
             return None
         if self._is_locked:
             return tell_locked()

@@ -55,6 +55,9 @@ LINK_SHELLS = {
     # the socket knows no disk, and whoever reads the Keychain knows neither.
     "service.py": ("cortex.application", "cortex.libs", "cortex.link", "cortex.storage"),
     "account.py": ("cortex.application", "cortex.libs", "cortex.link", "cortex.storage"),
+    "limits.py": ("cortex.libs.ports.spending", "cortex.link", "cortex.storage"),
+    "at_hand.py": ("cortex.application", "cortex.link"),
+    "letting_in.py": ("cortex.application", "cortex.link", "cortex.storage"),
     "driver.py": ("cortex.application", "cortex.link", "cortex.storage"),
     "connection.py": ("cortex.libs.utils.hanging_up", "cortex.link"),
     "vault.py": ("cortex.libs", "cortex.link"),
