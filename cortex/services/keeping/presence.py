@@ -15,6 +15,8 @@ from cortex.libs.ports.mac import Mac
 from cortex.libs.utils.this_mac import ThisMac
 
 SECOND = 1_000_000_000
+THE_SAME = 0.5
+"""Seconds. Two looks have seen the same touch if they find it closer together."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,4 +71,4 @@ class Presence:
         return awake / SECOND, (self._clock.continuous_ns() - awake) / SECOND
 
 
-__all__ = ["Presence"]
+__all__ = ["THE_SAME", "Presence"]

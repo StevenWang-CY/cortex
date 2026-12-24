@@ -12,6 +12,7 @@ from cortex.libs.config.settings import LLMConfig
 from cortex.libs.schemas.privacy import ContextSourceSelection
 from cortex.services.keeping.today import IN_SIGHT
 from cortex.services.llm_engine.context_broker import PrivacyAwarePlanner
+from cortex.services.presentation.words import LOOKED_ON
 from cortex.tests.support.claude import AGREED
 from cortex.tests.support.daemon import Wire, running
 from cortex.tests.support.played import PlayedMac
@@ -114,12 +115,16 @@ def test_another_program_comes_to_the_front_and_that_is_looked_at_at_once(tmp_pa
     """Also while Cortex is paused: this is about the Mac, and not about the person."""
 
     async def story(time: PlayedTime) -> None:
+        def page() -> str:
+            return str(window.told("FOCUS_VIEW")[-1]["title"])
+
         mac, window, editor = PlayedMac(time.clock), Window(), Editor(time.clock, "/a.py")
         async with running(tmp_path, clock=time.clock, mac=mac) as daemon:
             wire = Wire(daemon)
             await window.comes(wire)
             await editor.comes(wire)
             window.say("GOAL_SET", title="a private goal")
+            window.say("PAGE_WATCH", page="focus", on=True)
             await time.passes(MINUTE)
             for paused in (False, True):
                 if paused:
@@ -128,11 +133,11 @@ def test_another_program_comes_to_the_front_and_that_is_looked_at_at_once(tmp_pa
                 mac.mirrored = True
                 editor.say("IN_FRONT")
                 await time.passes(0.1)
-                assert window.day.hide_words
+                assert window.day.hide_words and page() == LOOKED_ON[0]
                 mac.mirrored = False
                 editor.say("IN_FRONT")
                 await time.passes(0.1)
-                assert not window.day.hide_words
+                assert not window.day.hide_words and page() != LOOKED_ON[0]
             for surface in (window, editor):
                 await surface.goes()
 

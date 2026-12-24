@@ -16,6 +16,7 @@ from typing import Any
 from cortex.application.clock import Clock
 from cortex.services.camera.allowed import Permission
 from cortex.services.camera.cameras import Found
+from cortex.services.keeping.presence import THE_SAME
 from cortex.services.looking import Looking
 from cortex.services.presentation.focus import Look
 
@@ -24,7 +25,6 @@ logger = logging.getLogger(__name__)
 STILL = 280.0
 """Seconds without a touch, or since the last glance. Until then nothing depends on the answer."""
 AN_HOUR, TWICE = 60 * 60.0, 2
-_THE_SAME = 0.5
 
 
 class Glances:
@@ -146,26 +146,26 @@ class Glances:
         meanwhile is there, whatever it says."""
 
         try:
-            said = await self._looking.is_somebody_there()
+            seen = await self._looking.is_somebody_there()
         finally:
             self._goes_on = False
         now = self._now()
         self._not_before = now + STILL
-        if said is not None:
+        if seen is not None:
             # The light was on, whatever has come of it.
             self._times.append(now)
             self._today = [*self._today[-50:], self._clock.unix_ms()]
-        if said == "there":
+        if seen == "there":
             self._seen_at = now
             self._is_there()
-        elif said == "away":
+        elif seen == "away":
             self._empty = touched
             self._has_left()
 
     def _is_gone(self, idle: float) -> bool:
         """The last glance has seen nobody, and nobody has touched this Mac since."""
 
-        return self._empty is not None and self._now() - idle <= self._empty + _THE_SAME
+        return self._empty is not None and self._now() - idle <= self._empty + THE_SAME
 
     def _now(self) -> float:
         """Seconds on a clock that is never set and goes on while the Mac sleeps."""

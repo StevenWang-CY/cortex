@@ -14,7 +14,7 @@ from math import inf
 
 from cortex.application.clock import Clock
 from cortex.libs.ports.mac import Mac
-from cortex.services.context_engine.known import is_for_calls, what_is
+from cortex.services.context_engine.known import KnownPrograms
 
 A_CALL = 60.0
 """Seconds. Whatever has listened for so long counts as a call, whichever program it is."""
@@ -26,16 +26,20 @@ FORGOTTEN = 2 * 60 * 60.0
 
 
 class Surroundings:
-    """Asks the Mac, and remembers since when something listens. ``since_hands`` says how long ago
-    somebody used the keys, the buttons or the wheel, or ``None`` if nobody can tell.
+    """Asks the Mac, and remembers since when something listens. ``known`` says what a program is, and
+    ``since_hands`` how long ago somebody used the keys, the buttons or the wheel, or ``None`` if
+    nobody can tell.
 
     Many people work with their editor or their browser in full screen, so only another
     program that covers the display is one that must not be disturbed.
     """
 
-    def __init__(self, mac: Mac, clock: Clock, since_hands: Callable[[], float | None]) -> None:
+    def __init__(
+        self, mac: Mac, clock: Clock, known: KnownPrograms, since_hands: Callable[[], float | None]
+    ) -> None:
         self._mac = mac
         self._clock = clock
+        self._known = known
         self._since_hands = since_hands
         self._since: float | None = None
         """Since when something listens."""
@@ -58,13 +62,13 @@ class Surroundings:
             return False
         if self._since is None:
             self._since = now
-        return any(map(is_for_calls, who or ())) or now - self._since >= A_CALL
+        return any(map(self._known.is_for_calls, who or ())) or now - self._since >= A_CALL
 
     def presenting(self) -> bool:
         """Slides, a film or a call cover the display, or others see it too."""
 
         return self._mac.others_see_it() or (
-            what_is(self._mac.in_front()) == "other" and self._mac.is_covered()
+            self._known.what_is(self._mac.in_front()) == "other" and self._mac.is_covered()
         )
 
     def hands(self) -> float:

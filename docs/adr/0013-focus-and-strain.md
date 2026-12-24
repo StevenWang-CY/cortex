@@ -47,7 +47,8 @@ The numbers, how they were measured and what they do not say are in the
    helps with it belongs to it. One thing is 1, and what is in the middle of real work is 0.5.
    It is a fact about what was in front, not about a mind, and the scale is the same for
    everybody: measured against each person's own usual it told *less*. Where the browser or
-   the editor does not say what is in it, the time is unknown.
+   the editor does not say what is in it, the time is unknown. That holds for one that nobody
+   here has heard of as well: what a program opens, `http` or source code, it tells macOS.
 2. **"Deep" is one comparison of two times**: they have been with one thing for ten minutes.
    Then a break has to wait, and so has an error that they write past, which means that nothing
    they ran has failed since. In words Cortex speaks of time "in one piece", and only once it

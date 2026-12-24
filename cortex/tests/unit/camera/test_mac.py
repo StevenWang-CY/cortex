@@ -14,6 +14,7 @@ from cortex.libs.utils.this_mac import ThisMac
 from cortex.services.camera import Refused, mac
 from cortex.services.camera.allowed import Permission, why_not
 from cortex.services.camera.mac import FactsOfThisMac
+from cortex.services.context_engine.known import KnownPrograms
 from cortex.services.surroundings import Surroundings
 from cortex.services.this_camera import ThisCamera
 from cortex.tests.unit.camera.double import FakeHardware
@@ -65,7 +66,8 @@ async def test_if_macos_cannot_say_whether_somebody_calls_the_light_stays_off(
     monkeypatch.setattr(FactsOfThisMac, "locked", lambda self: False)
     monkeypatch.setattr(FactsOfThisMac, "lid_closed", lambda self: False)
     hardware = FakeHardware()
-    daemons = Surroundings(ThisMac(), SYSTEM_CLOCK, lambda: None)
+    mac = ThisMac()
+    daemons = Surroundings(mac, SYSTEM_CLOCK, KnownPrograms(mac.about), lambda: None)
     eyes = ThisCamera(SYSTEM_CLOCK, lambda: False, daemons.listens, hardware=hardware)
     assert not daemons.listens()
     with pytest.raises(Refused, match="can’t tell"):

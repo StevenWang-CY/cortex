@@ -121,8 +121,9 @@ class Quiet:
         self._stop = stop
         self._was_over = was_over
         self._idle = idle
-        self._touched: float | None = None
-        """When somebody was at this Mac last after such a night, on the clock nobody sets."""
+        self._touched = 0, 0.0
+        """Which such night it is, by when they ended it, and when somebody was at this Mac last since
+        then, on the clock nobody sets."""
         self._all = all_macs or NoOther()
         self._older = older
         self._record = Record(store, "quiet", self._to_json)
@@ -301,17 +302,16 @@ class Quiet:
 
         held = self._in_force()
         if held is None or held.kind != "day" or not self._was_over(held.since):
-            self._touched = None
             return False
         if (idle := self._idle()) is None:
             return False
-        now = self._steady() / 1000
-        before = self._touched
-        if before is None:
+        now, (night, before) = self._steady() / 1000, self._touched
+        if night != held.since:
             # The press was the last that is known.
             before = now - (self._clock.unix_ms() - held.since) / 1000
-        self._touched = max(before, now - idle)
-        return self._touched - before >= SLEPT
+        last = max(before, now - idle)
+        self._touched = held.since, last
+        return last - before >= SLEPT
 
     def _hours(self) -> Pause | None:
         if not self._week:

@@ -36,9 +36,10 @@ from cortex.libs.schemas.views import OpenPage, PickUp, WorkspaceReport
 from cortex.link.driver import Shut
 from cortex.link.service import LinkService
 from cortex.services.following import Onward, WhyNot
-from cortex.services.keeping.rows import Rows, opens
+from cortex.services.keeping.rows import Rows
 from cortex.services.presentation.facts import Begin
 from cortex.services.sharing import Sharing
+from cortex.services.steps import a_line, open_file, open_page
 from cortex.storage.database import StorageError
 
 logger = logging.getLogger(__name__)
@@ -342,22 +343,16 @@ class Handoff:
         return sorted(rows, key=lambda row: -row.seen)[:MOST], None
 
     def _page(self, title: str, detail: str, url: str, seen: int) -> Row:
-        return Row(title, detail, seen, opens(url, title), self._why_not().page or "")
+        return Row(title, detail, seen, open_page(url, title), self._why_not().page or "")
 
     def _file(self, file: _File, seen: int) -> Row:
-        name = file.path.rsplit("/", 1)[-1]
-        title, detail = f"{name}, line {file.line}", f"on {file.branch}" if file.branch else ""
+        title, detail = a_line(file.path, file.line), f"on {file.branch}" if file.branch else ""
         repository = self._open_here.get(file.repository)
         why_not = self._why_not().file or ""
         if repository is None:
             return Row(title, detail, seen, None, why_not or "Open its project in the editor first")
         try:
-            step = SuggestedAction.model_validate(
-                {
-                    "action_type": "open_workspace_file", "target": file.path, "label": title[:160],
-                    "metadata": {"repository": repository, "path": file.path, "line": file.line},
-                }
-            )
+            step = open_file(repository, file.path, file.line)
         except ValidationError:
             # It leads out of the repository, or nowhere.
             return Row(title, detail, seen, None, "This file has no place in its project")

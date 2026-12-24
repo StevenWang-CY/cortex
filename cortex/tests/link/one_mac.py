@@ -19,7 +19,7 @@ from typing import Any
 
 from cortex.application.clock import SystemClock
 from cortex.libs.config.settings import APIConfig, CortexConfig, StorageConfig
-from cortex.libs.ports.mac import Mac
+from cortex.libs.ports.mac import Mac, Opens
 from cortex.libs.utils.hardware import Computer
 from cortex.services.runtime_daemon import CortexDaemon
 from cortex.tests.support.eyes import PlayedEyes
@@ -72,6 +72,9 @@ class Played(Mac):
 
     def is_covered(self) -> bool:
         return False
+
+    def about(self, program: str) -> tuple[str, Opens]:
+        return "", "neither"
 
 
 class InAFile:

@@ -15,10 +15,12 @@ from typing import Any
 
 import pytest
 
+from cortex.application.pace import next_look
 from cortex.libs.schemas.views import FocusView
 from cortex.services.context_engine import Programs
 from cortex.services.llm_engine import NoPlanner
 from cortex.services.runtime_daemon import CortexDaemon
+from cortex.services.suggesting.suggestions import LOOK
 from cortex.storage.key_value_store import LASTING, SQLiteKeyValueStore
 from cortex.tests.support.daemon import Wire, running
 from cortex.tests.support.mac import Mac
@@ -232,6 +234,20 @@ async def test_whoever_takes_ten_minutes_has_them_in_quiet(begin: Begin) -> None
             await asyncio.sleep(0.01)
 
 
+async def test_nobody_is_offered_a_break_from_a_film(begin: Begin) -> None:
+    mac = await begin()
+    browser = Browser(mac.clock, Tab(1, "Ten hours of rain", "https://www.youtube.com/", "video"))
+    await mac.comes(browser)
+    mac.played.front, mac.played.plays = CHROME, True
+    browser.comes_to_the_front("Ten hours of rain")
+    await until(lambda: _in_front(mac.parts.programs, CHROME))
+    await mac.passes(100 * MINUTE)
+    assert mac.window.views == []
+    mac.played.plays = False
+    await mac.passes(MINUTE)
+    assert mac.window.card.title.endswith("without a break.")
+
+
 async def test_whoever_has_breathed_along_has_had_a_break(begin: Begin) -> None:
     mac = await begin()
     await mac.passes(100 * MINUTE)
@@ -356,7 +372,9 @@ async def test_what_was_learned_of_somebody_goes_with_everything_else(begin: Beg
     assert parts.names.digest("github.com/me/work") != name
     assert all((await consent.kinds()).values()), "as for somebody new"
     await parts.onward.keep()
+    await parts.breaks.breathed(300)
     assert (await _kept(learned, "onward"))["goals"] == {}, "nor is it written down again"
+    assert (await _kept(learned, "breaks"))["offers"] == []
 
 
 async def test_nobody_remembers_when_they_were_on_a_goal_that_is_erased(begin: Begin) -> None:
@@ -606,6 +624,35 @@ def test_a_changed_setting_is_on_the_card_at_once(tmp_path: Path) -> None:
         assert they.window.card.main is None
 
     _at_work(tmp_path, story)
+
+
+def test_whoever_has_just_said_something_aloud_is_left_alone_like_somebody_who_types(
+    tmp_path: Path,
+) -> None:
+    async def story(time: PlayedTime) -> None:
+        mac, window = PlayedMac(time.clock), Window()
+        editor = Editor(time.clock, "/work/parser.py")
+        async with running(tmp_path, clock=time.clock, mac=mac) as daemon:
+            for surface in (window, editor):
+                await surface.comes(Wire(daemon))
+            # In the end they have rested for half a minute, but for a word to an assistant.
+            mac.is_used_at(range(0, 9 * 60, 5))
+            await time.passes(20)
+            editor.finds("'str' object is not callable", 88, source="Pyright", code="reportCallIssue")
+            await time.passes(8 * MINUTE)
+            mac.listening = frozenset({"com.example.assistant"})
+            # Until shortly before the next look.
+            await time.passes(next_look(LOOK, time() + MINUTE) - time() - 0.5)
+            assert window.views == []
+            mac.listening = frozenset()
+            await time.passes(9)
+            assert window.views == []
+            await time.passes(4)
+            assert window.card.phase == "proposed"
+            for surface in (window, editor):
+                await surface.goes()
+
+    in_played_time(story)
 
 
 # -- what is looked up and written down meanwhile ----------------------------------

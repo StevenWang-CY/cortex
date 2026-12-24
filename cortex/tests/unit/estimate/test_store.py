@@ -74,7 +74,7 @@ async def test_what_is_kept_is_there_at_once_and_after_a_new_start(database) -> 
         [(NINE, 80, False), (NINE + FIVE, 100, True)], [(NINE, NINE + 9, 900)],
         [(NINE, NINE + 5, "same error", 16)], [(NINE, NINE + 9, "easy", NINE + 10)],
     ]
-    await store.close()
+    await store.written()
     store = await another(database)
     assert [ask(*EVER) for ask in (store.fives, store.pieces, store.hard, store.said)] == first
 
@@ -85,7 +85,7 @@ async def test_what_was_open_is_replaced_and_told_to_nobody(database) -> None:
     # The second is mail or a film: it is open, and nothing belongs to it.
     rows = [(NINE, NINE + 20, 900, "a1", *OVER), (NINE + 20, NINE + 30, 9, "b2", OPEN[0], "")]
     store.keep([], rows, [])
-    await store.close()
+    await store.written()
     assert await on_disk(database, "estimate_pieces") == rows
     assert await on_disk(database, "estimate_hard") == []
     assert store.pieces(*EVER) == [(NINE, NINE + 20, 900)]
@@ -96,7 +96,7 @@ async def test_the_same_five_minutes_have_one_row(database) -> None:
     store = await another(database)
     store.keep([(NINE, 80, True)], [], [])
     store.keep([(NINE, 30, False)], [], [])
-    await store.close()
+    await store.written()
     assert store.fives(*EVER) == await on_disk(database, "estimate_fives") == [(NINE, 30, False)]
 
 
@@ -104,7 +104,7 @@ async def test_two_errors_at_the_same_time_are_two_rows(database) -> None:
     store = await another(database)
     rows = [(NINE, NINE + 9, "same error", minutes, False) for minutes in (40, 55)]
     store.keep([], [], rows)
-    await store.close()
+    await store.written()
     store = await another(database)
     assert store.hard(*EVER) == [row[:4] for row in rows]
 
@@ -115,7 +115,7 @@ async def test_a_word_is_said_once_and_can_be_taken_back(database) -> None:
     store.say((NINE, NINE + 9, "hard", 2))
     store.say((NINE, NINE + 9, "easy", 3))
     store.unsay(NINE, NINE + 9, "easy")
-    await store.close()
+    await store.written()
     assert store.said(*EVER) == await on_disk(database, "estimate_said") == [
         (NINE, NINE + 9, "hard", 2),
     ]
@@ -129,7 +129,7 @@ async def test_a_row_belongs_to_every_time_it_reaches_into(database) -> None:
         assert len(store.pieces(start, end)) == there
     assert store.fives(NINE + FIVE - 1, NINE + FIVE) == [(NINE, 80, False)]
     assert store.fives(NINE + FIVE, NINE + 2 * FIVE) == []
-    await store.close()
+    await store.written()
 
 
 async def test_the_rows_in_memory_that_other_tests_use_are_like_these(database) -> None:
@@ -167,7 +167,7 @@ async def test_the_rows_in_memory_that_other_tests_use_are_like_these(database) 
             assert sorted(getattr(store, ask)(*when)) == sorted(getattr(kept, ask)(*when)), ask
     for rows in (store, kept):
         rows.keep([], [(NINE, NINE + 9, 60, "a1", *OPEN)], [(NINE, NINE + 9, "same error", 9, True)])
-    await store.close()
+    await store.written()
     store = EstimateStore(database)
     assert await store.load() == kept.still
     for ask in asks:
@@ -324,7 +324,7 @@ async def test_what_the_database_refuses_is_left_out_and_nothing_else(
     store.keep([(NINE, 80, False)], [], [])
     store.say((NINE, NINE + 9, "easy", 1))
     gate.set_result(None)
-    await store.close()
+    await store.written()
     assert "was refused and is left out" in caplog.text
     assert await on_disk(database, "estimate_fives") == [(NINE, 80, False)]
     assert await on_disk(database, "estimate_said") == [(NINE, NINE + 9, "easy", 1)]
@@ -353,7 +353,7 @@ async def test_nobody_who_ends_cortex_is_held_up_by_it(database, caplog) -> None
     store = await another(database)
     database.transaction = broken
     store.keep([(NINE, 80, False)], [], [])
-    await store.close()
+    await store.written()
     assert "nobody has thought of this" in caplog.text
 
 

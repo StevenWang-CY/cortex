@@ -498,6 +498,12 @@ def test_an_ended_day_is_told_in_two_facts_at_most() -> None:
     # What is missing is not mentioned.
     short = (Stretch(states.at(9), states.at(9, 39)),)
     assert told(pieces=short, hard=()) == ()
+    # Somebody has set the clock back for a while, and right again.
+    stays = Stay("book", states.at(9), states.at(12)), Stay("book", states.at(13), states.at(13, 30))
+    all_day = (Stretch(states.at(9), states.at(13, 30)),)
+    assert told(stays=stays, pieces=all_day, hard=()) == (
+        "The longest piece was three hours thirty, from 9:00.",
+    )
 
 
 def test_whoever_has_ended_the_day_is_offered_no_more_work() -> None:
@@ -690,7 +696,7 @@ def test_after_a_day_of_work_nobody_reads_that_it_takes_a_few_minutes_of_it() ->
 
     assert says() == ("Nothing to say yet.", "It takes a few minutes of work.")
     assert says(last=states.at(14, 36)) == (
-        "With one thing until 14:36.", "Since then too little was seen."
+        "With one thing until 14:36.", "In the last minutes too little was seen."
     )
     assert says(mostly="Safari") == (
         "Nothing to say yet.",

@@ -36,8 +36,8 @@ class Desk:
         self.later = 0
         """So many milliseconds have gone by without anybody having waited."""
         self._rev = 0
-        clock = self.page.asking.now
-        self.page.asking.now = lambda: clock() + self.later
+        clock = self.page.asking.clock
+        self.page.asking.clock = lambda: clock() + self.later
         for name in ("wanted", "sent", "agreed", "closed"):
             getattr(self.page, name).connect(lambda what, name=name: self.said.append((name, what)))
         self.window = AppWindow("Test", (width, height), (1, 1))

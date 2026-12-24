@@ -57,6 +57,7 @@ reaches the camera, the card and the drawing of the day is written in one place,
 | `keeping/sessions.py` | the session that goes on, and those that are over | a file for each |
 | `keeping/today.py` | nothing: it says when your day began, and makes the document of it out of the others | |
 | `context_engine/programs.py` | which window is in front, and what it shows | memory |
+| `context_engine/known.py` | what macOS has said of a program that stands in no table: whether it is a browser or an editor | memory |
 | `surroundings.py` | since when something listens to a microphone, and when you spoke last | memory |
 | `following/`, with `estimate/` | how long you stay with one thing, where you were with a goal, and what a usual day of yours is like | database, tables of their own |
 | `keeping/rows.py`, `handoff.py` | what you could pick up, here and from your other Macs | memory |

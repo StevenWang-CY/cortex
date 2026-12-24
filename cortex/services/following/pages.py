@@ -94,9 +94,9 @@ class Pages:
 
 
 class FocusPage:
-    """``began`` says when the day began that they are at, and ``worked`` for how long they were there
-    since a moment of it. ``look`` says what there is to say of the camera, ``other_macs`` whether
-    they have some, and ``watched`` whether others may see the screen."""
+    """``began`` says when the day began that they are at. ``look`` says what there is to say of the
+    camera, ``other_macs`` whether they have some, and ``watched`` whether others may see the
+    screen."""
 
     def __init__(
         self,
@@ -106,7 +106,6 @@ class FocusPage:
         following: Following,
         silent: Silent,
         began: Callable[[], int],
-        worked: Callable[[int], int],
         look: Callable[[], Look],
         other_macs: Callable[[], bool],
         watched: Callable[[], bool],
@@ -117,7 +116,6 @@ class FocusPage:
         self._following = following
         self._silent = silent
         self._began = began
-        self._worked = worked
         self._look = look
         self._other_macs = other_macs
         self._watched = watched
@@ -131,14 +129,13 @@ class FocusPage:
             return compose_focus(FocusFacts(now, on=False), calendar, rev=rev)
         word, began = self._following.their_word(), self._began()
         last = max((piece.end_ms for piece in self._following.pieces(began, now)), default=None)
-        since = last or began
         facts = replace(
             self._following.stands(),
             now=now,
             said=None if word is None else word.at_ms,
             holds=0 if word is None else word.end_ms + HOLDS_MS,
             last=last,
-            mostly=self._silent.most_of(self._worked(since), since),
+            mostly=self._silent.most_since(last or began),
             other_macs=self._other_macs(),
             usual=self._following.estimate.usual_day(calendar.zone),
             silent=self._silent.not_connected(),

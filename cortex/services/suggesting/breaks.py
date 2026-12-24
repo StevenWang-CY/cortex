@@ -240,10 +240,10 @@ class Breaks:
         """Another Mac tells when it spoke, and never what it said. After such long work it may well
         have been this, and nobody wants to hear it again at the next Mac."""
 
-        said = [at for at in self._line.spoke_elsewhere() if at <= now]
-        stays = self._line.stays() if said else ()
+        spoken = [at for at in self._line.spoke_elsewhere() if at <= now]
+        stays = self._line.stays() if spoken else ()
         offers = []
-        for at in said:
+        for at in spoken:
             there = without_breaks(stay for stay in stays if stay.start < at)
             if there and _worked(there[-1], 0, at) >= LONG:
                 offer = Offer(at, until=at + 2 * TEN_MINUTES * MINUTE_MS)

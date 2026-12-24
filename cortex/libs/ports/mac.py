@@ -1,13 +1,16 @@
 """What has to be asked of the Mac itself.
 
-Nobody listens to anything. Each question is answered at once and without a permission,
-says nothing about which key it was or what is in a window, and leaves nothing behind.
+Nobody listens to anything. Each question but the last is answered at once. None needs a
+permission, says which key it was or what is in a window, or leaves anything behind.
 What macOS cannot tell is no reason against anything.
 """
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Literal, Protocol
+
+Opens = Literal["pages", "code", "neither"]
+"""What a program is there for: to show pages of the web, or to edit source code."""
 
 
 class Mac(Protocol):
@@ -39,5 +42,9 @@ class Mac(Protocol):
     def is_covered(self) -> bool:
         """The window in front fills a whole display."""
 
+    def about(self, program: str) -> tuple[str, Opens]:
+        """What people call a program that runs, and what it opens. That is read from a file of
+        it, which can take a moment."""
 
-__all__ = ["Mac"]
+
+__all__ = ["Mac", "Opens"]

@@ -63,7 +63,8 @@ change of the window shows somebody, it is 0.64 and 4 %.
   no data show it.
 - **Anything without a touch.** After two minutes nothing is known, or after five where
   something is read or watched.
-- **Safari, and every browser or editor that is not connected.** A minute there ends a piece.
+- **Safari, and every browser or editor that is not connected**, also one that nobody here has
+  heard of. A minute there ends a piece.
 - **Work made of several things**, such as a table and the mails that fill it, and sites
   that nobody has sorted yet. That counts as divided.
 - **The first week.** What is usual needs five days.

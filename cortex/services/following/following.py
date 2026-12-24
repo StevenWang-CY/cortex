@@ -19,7 +19,7 @@ from cortex.application.clock import Clock
 from cortex.libs.ports.clients import Client
 from cortex.libs.schemas.context import InFront
 from cortex.libs.schemas.views import SaidAct
-from cortex.services.context_engine.known import name_of, what_is
+from cortex.services.context_engine.known import KnownPrograms
 from cortex.services.estimate import (
     Estimate,
     FailedAttempts,
@@ -43,6 +43,7 @@ from cortex.services.following.in_front import (
 from cortex.services.following.names import Names
 from cortex.services.following.places import Places
 from cortex.services.following.silent import Silent
+from cortex.services.keeping.presence import THE_SAME
 from cortex.services.keeping.today import Measured
 from cortex.services.noticing import Going, HardGoing, Look
 from cortex.services.presentation.facts import Reading, Stretch
@@ -55,8 +56,6 @@ logger = logging.getLogger(__name__)
 SAYS_WITHIN = 2.0
 """Seconds in which a browser or an editor says what it shows, if it does at all. After that, the
 next look takes it for something of which nobody can tell what it is."""
-_THE_SAME = 0.5
-"""Seconds. Two looks see the same touch if they find it closer together."""
 JUST_NOW = 10 * 60_000
 """Milliseconds. Whoever says that it is hard going means the last minutes."""
 A_WHILE = 5 * 60
@@ -77,10 +76,10 @@ class Words(Protocol):
 class Following:
     """The only one who tells the estimate anything, and ``places`` where somebody is.
 
-    ``in_front`` names the program that has the keyboard, ``goal`` is what they have named, and
-    ``calling`` says whether somebody is on a call. ``wanted`` is whether there is to be an estimate,
-    and while ``paused`` says so nobody looks at anything. ``silent`` counts the time of which nobody
-    can tell what it was about.
+    ``in_front`` names the program that has the keyboard, and ``known`` says what it is. ``goal`` is
+    what they have named, and ``calling`` says whether somebody is on a call. ``wanted`` is whether
+    there is to be an estimate, and while ``paused`` says so nobody looks at anything. ``silent``
+    remembers which programs did not say what is in them.
 
     Films, mail, chat and news are no work. The estimate is told of them like of everything else,
     but they are no piece of the day, no place to go back to and no time on a goal.
@@ -93,6 +92,7 @@ class Following:
         rows: Rows,
         names: Names,
         places: Places,
+        known: KnownPrograms,
         words: Words,
         silent: Silent,
         in_front: Callable[[], str],
@@ -106,6 +106,7 @@ class Following:
         self._names = names
         self.estimate = Estimate(rows, clock, names.digest)
         self._places = places
+        self._known = known
         self._words = words
         self._silent = silent
         self._in_front = in_front
@@ -220,11 +221,14 @@ class Following:
         if now.unknown == "nobody there":
             return self._stood
         piece, long = now.piece, now.piece is not None and now.piece.seconds >= A_WHILE
+        since = piece.start_ms if piece is not None and (long or now.undivided == 1.0) else None
+        # Whoever waits for an agent touches little. What goes on is known all the same.
+        goes_on = now.unknown == "too little seen" and since is not None
         self._stood = FocusFacts(
             0,
-            unknown=now.unknown,
-            front=name_of(self._in_front()),
-            since=piece.start_ms if piece is not None and (long or now.undivided == 1.0) else None,
+            unknown=None if goes_on else now.unknown,
+            front=self._known.name_of(self._in_front()),
+            since=since,
             hard=words(now.why) if now.why is not None and not isinstance(now.why, Said) else "",
         )
         return self._stood
@@ -267,11 +271,10 @@ class Following:
             return
         self._hear_of_calls()
         touched, before = self._now() - idle, self._touched
-        if before is not None and touched <= before + _THE_SAME:
+        if before is not None and touched <= before + THE_SAME:
             self.front()
             return
         self._touched = touched
-        self._silent.here(idle)
         self.front()
         self._places.here()
         if self.on:
@@ -386,10 +389,13 @@ class Following:
         self._stood = _NOTHING_KNOWN
 
     def _what_is_in(self, program: str) -> With | None:
-        """What to tell of it, or ``None`` as long as its own word may still come."""
+        """What to tell of it, or ``None`` as long as nobody knows what it is, or its own word may
+        still come."""
 
         expected, self._expected = self._expected, None
-        if what_is(program) == "other":
+        if not self._known.knows(program):
+            return None
+        if self._known.what_is(program) == "other":
             self._places.turn(None)
             return a_program(program, self._goal())
         if (word := self._words.word(program)) is not None:

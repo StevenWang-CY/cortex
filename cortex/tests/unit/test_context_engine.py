@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 from collections.abc import Mapping
 from typing import Any
 
 import pytest
 
 from cortex.application.clock import FakeClock
+from cortex.apps.desktop_shell.views.programs.known import KNOWN
+from cortex.libs.ports.mac import Opens
 from cortex.libs.schemas.context import (
     BrowserContext,
     InFront,
@@ -16,9 +19,11 @@ from cortex.libs.schemas.context import (
     TaskContext,
 )
 from cortex.services.context_engine import Attempts, Programs
-from cortex.services.context_engine.known import what_is, who_answers
+from cortex.services.context_engine.known import KnownPrograms
 from cortex.tests.support.clients import FakeClient, FakeClients, browser, desktop, editor
 from cortex.tests.support.played import CHROME, CODE, EDGE, TERMINAL
+
+COMET, XCODE = "ai.perplexity.comet", "com.apple.dt.Xcode"
 
 # -- which program it is ----------------------------------------------------
 
@@ -39,7 +44,6 @@ from cortex.tests.support.played import CHROME, CODE, EDGE, TERMINAL
         ("com.apple.Safari", "chrome", ()),
         ("org.mozilla.firefox", "chrome", ()),
         (TERMINAL, "other", ()),
-        ("com.apple.dt.Xcode", "other", ()),
         ("com.google.ChromeRemoteDesktop", "other", ()),
         ("", "other", ()),
     ],
@@ -47,7 +51,56 @@ from cortex.tests.support.played import CHROME, CODE, EDGE, TERMINAL
 def test_a_program_is_known_by_the_name_macos_has_for_it(
     program: str, app: str, answers: tuple[str, ...]
 ) -> None:
-    assert (what_is(program), who_answers(program)) == (app, answers)
+    known = KnownPrograms(lambda _: ("", "neither"))
+    assert (known.what_is(program), known.who_answers(program)) == (app, answers)
+
+
+def test_only_what_the_window_can_connect_can_be_connected() -> None:
+    """Nobody is to press "Connect Brave" and find a page without it."""
+
+    known, can_be = KnownPrograms(lambda _: ("", "neither")), {one.maker_calls_it for one in KNOWN}
+    assert {known.name_of(program) for program in can_be} == {one.name for one in KNOWN}
+    assert all(known.can_be_connected(program) for program in can_be)
+    for program in ("com.brave.Browser", "company.thebrowser.Browser", "com.visualstudio.code.oss"):
+        assert known.who_answers(program) and not known.can_be_connected(program)
+
+
+async def test_macos_is_asked_once_what_a_program_is_that_nobody_knows() -> None:
+    asked: list[tuple[str, bool]] = []
+    said: dict[str, tuple[str, Opens]] = {
+        COMET: ("Comet", "pages"), XCODE: ("Xcode", "code"), "com.example.notes": ("Notes", "neither"),
+    }  # fmt: skip
+
+    def about(program: str) -> tuple[str, Opens]:
+        asked.append((program, threading.current_thread() is threading.main_thread()))
+        return said[program]
+
+    known = KnownPrograms(about)
+    assert not known.knows(COMET) and known.what_is(COMET) == "other"
+    for program in (*said, *said, CHROME, "com.apple.Safari", TERMINAL, ""):
+        await known.learn(program)
+        assert known.knows(program)
+    assert asked == [(program, False) for program in said], "and not on the thread of the loop"
+    assert [known.what_is(program) for program in said] == ["chrome", "vscode", "other"]
+    assert (known.name_of(COMET), known.who_answers(COMET)) == ("Comet", ("chrome",))
+    assert not known.can_be_connected(COMET), "nobody has tried the extension there"
+    assert known.is_for_calls(f"{COMET}.helper"), "a page in it listens"
+
+
+async def test_only_a_window_that_says_so_speaks_for_a_browser_nobody_knows() -> None:
+    """One that is made from Chromium can have the extension, and then it says that it is Chrome.
+    The one in Chrome has no say in what is in front there."""
+
+    chrome, comet = (says(browser(name), {"browser_context": TABS}) for name in ("a", "b"))
+    known = KnownPrograms(lambda _: ("Comet", "pages"))
+    seen = Programs(
+        FakeClients(chrome, comet), lambda: COMET, FakeClock(wall_unix_ms=5_000), known
+    )
+    await seen.learn()
+    assert (await seen.look()).named_by == {}
+    seen.hear(comet, InFront(tab=TabInfo.model_validate(TABS["all_tabs"][0])))
+    assert (await seen.look()).named_by == {"browser": "b"}
+    assert (len(chrome.asked), len(comet.asked)) == (0, 1)
 
 
 # -- asking -----------------------------------------------------------------
@@ -75,7 +128,12 @@ def says(client: FakeClient, answer: Mapping[str, Any]) -> FakeClient:
 
 
 def programs(*clients: FakeClient, front: str = CODE) -> Programs:
-    return Programs(FakeClients(*clients), lambda: front, FakeClock(wall_unix_ms=5_000))
+    return programs_of(FakeClients(*clients), front)
+
+
+def programs_of(clients: FakeClients, front: str) -> Programs:
+    known = KnownPrograms(lambda _: ("", "neither"))
+    return Programs(clients, lambda: front, FakeClock(wall_unix_ms=5_000), known)
 
 
 async def test_only_the_program_in_front_is_asked() -> None:
@@ -284,7 +342,7 @@ async def test_an_editor_is_asked_each_time_because_errors_come_and_go_in_one_fi
 async def test_of_several_windows_only_the_one_is_asked_that_says_it_is_in_front() -> None:
     one, other, old = (says(editor(name), {"editor_context": FILE}) for name in ("a", "b", "c"))
     there = FakeClients(one, other, old)
-    seen = Programs(there, lambda: CODE, FakeClock(wall_unix_ms=5_000))
+    seen = programs_of(there, CODE)
     seen.hear(one, FILE_IN_FRONT)
     seen.hear(other, InFront())
     assert (await seen.look()).named_by == {"editor": "a"}

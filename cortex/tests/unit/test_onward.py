@@ -375,7 +375,7 @@ async def test_whoever_is_where_they_left_it_needs_no_row_until_another_day(pers
     assert person.titles == [("parser.py, line 90", "where you left it yesterday")]
 
 
-async def test_it_is_not_written_down_every_ten_seconds(
+async def test_it_is_written_down_every_five_minutes_and_not_every_ten_seconds(
     person: Person, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     writes: list[str] = []
@@ -394,7 +394,7 @@ async def test_it_is_not_written_down_every_ten_seconds(
         person.places.here()
         if person.onward.saw():
             await person.onward.keep()
-    assert len(writes) <= 13
+    assert 9 <= len(writes) <= 13, "from the first quarter of an hour on"
 
 
 async def test_after_four_weeks_it_is_forgotten_where_that_was(person: Person) -> None:

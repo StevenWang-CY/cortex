@@ -20,6 +20,7 @@ from cortex.services.noticing.about import is_about
 from cortex.services.noticing.look import Fault, File, Going, Look, Page
 from cortex.services.noticing.pages import page_about_error, page_about_topic, search_for
 from cortex.services.presentation.words import count, duration, listed
+from cortex.services.steps import go_to_tab, open_page, search, show_line
 
 MINUTE = 60.0
 HOUR = 60 * MINUTE
@@ -271,7 +272,7 @@ class HardProblem:
                 about=attempt.problem_id,
                 headline=f"{times} at {attempt.title}." if named else f"{times}.",
                 summary=f"LeetCode files it under {topic}. This page explains the idea.",
-                step=_open(page.title, page.url),
+                step=open_page(page.url, page.title),
                 reasons=(
                     f"Your last submission was judged “{attempt.last_submission_result.value}”.",
                     "The page is about the method, not about this problem.",
@@ -464,18 +465,12 @@ class Scattered:
 # -- steps ------------------------------------------------------------------
 
 
-def _open(title: str, url: str) -> SuggestedAction:
-    return SuggestedAction(action_type="open_url", target=url, label=title)
-
-
 def _explain(fault: Fault) -> SuggestedAction | None:
     page = page_about_error(fault.source, fault.code)
     if page is not None:
-        return _open(page.title, page.url)
+        return open_page(page.url, page.title)
     words = search_for(fault.source, fault.code, fault.message)
-    return None if not words else SuggestedAction(
-        action_type="search_error", target=words, label=f"Search for {words}"
-    )
+    return search(words) if words else None
 
 
 def _why_this(fault: Fault) -> str:
@@ -489,18 +484,10 @@ def _why_this(fault: Fault) -> str:
 
 
 def _go_to(place: File | Page) -> SuggestedAction:
-    if isinstance(place, Page):
-        title = place.title or place.host
-        return SuggestedAction(
-            action_type="highlight_tab", label=title[:200],
-            metadata={
-                "tab_id": place.tab, "page": place.digest, "tab_title": title, "site": place.site,
-            },
-        )
-    return SuggestedAction(
-        action_type="resume_last_active_file", target=f"{place.path}:{place.line}",
-        label=f"{place.name}, line {place.line}"[:200],
-    )
+    if isinstance(place, File):
+        return show_line(place.path, place.line)
+    title = place.title or place.host
+    return go_to_tab(place.tab, page=place.digest, title=title, site=place.site)
 
 
 # -- words ------------------------------------------------------------------

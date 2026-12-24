@@ -21,7 +21,7 @@ from cortex.application.clock import Clock
 from cortex.libs.ports.clients import BROWSERS, EDITORS, Client, Clients, called
 from cortex.libs.schemas.context import BrowserContext, EditorContext, InFront, TaskContext
 from cortex.libs.schemas.leetcode import LeetCodeContext
-from cortex.services.context_engine.known import name_of, what_is, who_answers
+from cortex.services.context_engine.known import KnownPrograms
 
 logger = logging.getLogger(__name__)
 
@@ -45,13 +45,17 @@ class Told:
 class Programs:
     """The editors and browsers that are connected, and which of them is in front.
 
-    ``in_front`` names the program that has the keyboard, as macOS does.
+    ``in_front`` names the program that has the keyboard, as macOS does, and ``known`` says what it
+    is.
     """
 
-    def __init__(self, clients: Clients, in_front: Callable[[], str], clock: Clock) -> None:
+    def __init__(
+        self, clients: Clients, in_front: Callable[[], str], clock: Clock, known: KnownPrograms
+    ) -> None:
         self._clients = clients
         self._in_front = in_front
         self._clock = clock
+        self._known = known
         self._fronts: dict[str, InFront] = {}
         """What each of them has said last by itself. Whoever never does is not in here."""
         self._answers: dict[str, Answer] = {}
@@ -91,11 +95,16 @@ class Programs:
 
         return any(
             client.kind not in EDITORS or not client.program
-            or called(client.kind, client.program) == name_of(program)
+            or called(client.kind, client.program) == self._known.name_of(program)
             for client in self._answering(program)
         )  # fmt: skip
 
     # -- asking ------------------------------------------------------------
+
+    async def learn(self) -> None:
+        """Find out what kind of program is in front, if nobody knows that yet."""
+
+        await self._known.learn(self._in_front())
 
     async def look(self, goal: str = "", *, anew: bool = False) -> Told:
         """What is in front now. ``anew`` also asks a browser that has said nothing new."""
@@ -126,14 +135,17 @@ class Programs:
 
     def _could_be_in_front(self, program: str) -> Sequence[Client]:
         """The one window of this program that says so. If none does, those that never say
-        anything by themselves. What a private window shows is nobody's business."""
+        anything by themselves, as long as it is sure that they belong to it. What a private
+        window shows is nobody's business."""
 
         if (word := self.word(program)) is not None:
             return [word[0]]
+        if not self._known.can_be_connected(program):
+            return ()
         return [client for client in self._answering(program) if client.id not in self._fronts]
 
     def _answering(self, program: str) -> Sequence[Client]:
-        kinds = who_answers(program)
+        kinds = self._known.who_answers(program)
         return self._clients.connected(*kinds) if kinds else ()
 
     async def _ask(self, clients: Sequence[Client], program: str, goal: str) -> Told:
@@ -142,14 +154,14 @@ class Programs:
         for client, answer in said:
             if client.kind in EDITORS and (at := _whole(answer.get("used_at_unix_ms"))):
                 self._used[client.id] = max(at, self.used(client))
-        front = who_answers(program)
+        front = self._known.who_answers(program)
         editor = _best(said, "editor_context", EditorContext, lambda c, _: (self.used(c), 0.0))
         browser = _best(
             said, "browser_context", BrowserContext,
             lambda c, context: (c.kind in front, _nearness(context)),
         )  # fmt: skip
         context = TaskContext(
-            active_app=what_is(program),
+            active_app=self._known.what_is(program),
             goal=goal,
             editor_context=editor[1] if editor else None,
             browser_context=browser[1] if browser else None,

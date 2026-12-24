@@ -44,6 +44,7 @@ from cortex.services.suggesting.breaks import Breaks
 from cortex.services.suggesting.card import Card, Suggestion
 from cortex.services.suggesting.gate import Gate
 from cortex.services.suggesting.moment import AT_REST, Good, Moment
+from cortex.storage.database import StorageError
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +64,9 @@ _WAITED: Mapping[str, str] = {
 
 
 class Programs(Protocol):
+    async def learn(self) -> None:
+        """Find out what kind of program is in front, if nobody knows that yet."""
+
     async def look(self, goal: str, *, anew: bool = False) -> Told:
         """What the program in front has in front of it. With ``anew`` nothing counts that it
         has said before."""
@@ -130,9 +134,9 @@ class Suggestions:
 
     ``wanted`` says whether there may be suggestions at all, and ``off`` which rules are not to
     speak. ``idle`` says for how long nobody has touched this Mac, or ``None`` if nobody can be
-    there, and ``hands`` for how long they have rested and said nothing. ``watches`` says that they are in the middle
-    of a film: that is no work, and nobody needs a break from it. ``spoken`` knows what was said
-    before. ``looked`` is called after each look at somebody who is there.
+    there, and ``hands`` for how long they have rested and said nothing. ``watches`` says that they
+    are in the middle of a film: that is no work, and nobody needs a break from it. ``spoken`` knows
+    what was said before. ``looked`` is called after each look at somebody who is there.
     """
 
     def __init__(
@@ -227,6 +231,8 @@ class Suggestions:
         self._soon = None
         if self._card.taken:
             self._gate.is_shown()
+        if idle is not None:
+            await self._programs.learn()
         self._following.look(idle)
         if idle is None or idle >= PRESENT:
             self._waiting = ()
@@ -290,8 +296,14 @@ class Suggestions:
         """Say what there is to say, if nothing speaks against it and this is a good moment."""
 
         self._soon = None
-        if not self._waiting or not self._wanted():
-            return
+        if self._waiting and self._wanted():
+            try:
+                await self._say_now()
+            except StorageError as error:
+                # It waits on. Nobody is offered what the next Cortex would know nothing of.
+                logger.warning("Nothing is said that cannot be written down: %s", error)
+
+    async def _say_now(self) -> None:
         if self._card.taken:
             self._wait_from_now(*self._waiting)
             return

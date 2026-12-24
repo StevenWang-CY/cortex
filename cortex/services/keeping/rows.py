@@ -19,6 +19,7 @@ from cortex.libs.schemas.activity import ActivitySummary
 from cortex.libs.schemas.context import TabInfo
 from cortex.libs.schemas.intervention import SuggestedAction
 from cortex.services.noticing.about import is_about
+from cortex.services.steps import open_page
 
 logger = logging.getLogger(__name__)
 
@@ -28,16 +29,6 @@ DONE = 95.0
 FORGOTTEN_MS = 7 * 24 * 3_600_000
 """Whoever has not been back for a week does not mean to go on."""
 _KNOWN = 50
-_LABEL = 160
-"""Letters of what a button says about a page or a file."""
-
-
-def opens(page: str, title: str) -> SuggestedAction:
-    """The one step that opens this page."""
-
-    return SuggestedAction.model_validate(
-        {"action_type": "open_url", "target": page, "label": title[:_LABEL]}
-    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,7 +46,7 @@ class Page:
     def step(self) -> SuggestedAction:
         """To open it."""
 
-        return opens(self.url, self.title)
+        return open_page(self.url, self.title)
 
 
 class Rows:
@@ -137,4 +128,4 @@ def _read(activities: object) -> Iterable[tuple[str, Page]]:
         )
 
 
-__all__ = ["MOST", "Page", "Rows", "opens"]
+__all__ = ["MOST", "Page", "Rows"]

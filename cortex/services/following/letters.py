@@ -1,7 +1,7 @@
 """What the desktop says about focus and strain, and about what Cortex has said.
 
-Each press reaches whoever it concerns, and then everybody who draws something of it is told anew
-at once: the day, the days and the page in front.
+Each press reaches whoever it concerns. Once it is on the disk, everybody who draws something of it is
+told anew: the day, the days and the page in front.
 """
 
 from __future__ import annotations
@@ -57,6 +57,7 @@ class AboutFocus:
     async def _hear(self, window: Client, act: SaidAct) -> None:
         at = self._following.hear(act)
         if at is not None:
+            await self._following.estimate.written()
             await self._tell(at)
 
     async def _speak(self, window: Client, act: SpeakAct) -> None:

@@ -11,12 +11,15 @@ from typing import Any
 
 import pytest
 
-from cortex.libs.config.settings import InterventionConfig
+from cortex.application.clock import Clock, FakeClock
+from cortex.libs.config.settings import CortexConfig, InterventionConfig, StorageConfig
 from cortex.services.keeping.local_time import this_mac
-from cortex.services.keeping.spending import FILE as OLD_COSTS
+from cortex.services.keeping.updating import COSTS
+from cortex.services.runtime_daemon import CortexDaemon
 from cortex.services.suggesting.suggestions import REST
+from cortex.tests.support.eyes import PlayedEyes
 from cortex.tests.support.mac import Mac
-from cortex.tests.support.played import CHROME
+from cortex.tests.support.played import CHROME, PlayedMac
 from cortex.tests.support.programs import Browser, Tab, until
 from cortex.tests.support.socket import settled
 
@@ -52,6 +55,22 @@ async def test_the_camera_stays_closed_until_somebody_asks_for_a_look(begin: Beg
     look = await mac.window.hears("LOOK_VIEW", 2)
     assert not mac.eyes.is_open
     assert (look["pulse"]["value"], look["refused"]) == (71.6, "")
+
+
+def test_the_camera_can_ask_whether_somebody_is_on_a_call(tmp_path: Path) -> None:
+    given: list[Callable[[], bool]] = []
+
+    def camera(clock: Clock, *questions: Any) -> PlayedEyes:
+        given.extend(questions)
+        return PlayedEyes()
+
+    mac = PlayedMac(FakeClock())
+    folder = StorageConfig(path=str(tmp_path))
+    CortexDaemon(CortexConfig(storage=folder), clock=mac.clock, mac=mac, camera=camera)
+    _, on_a_call, _ = given
+    assert not on_a_call()
+    mac.on_a_call = True
+    assert on_a_call()
 
 
 async def test_a_pause_closes_the_camera_and_nobody_opens_it_before_its_end(begin: Begin) -> None:
@@ -182,7 +201,7 @@ async def test_what_an_older_version_had_spent_today_counts_once(
 
     settings, unlink = tmp_path / "settings", Path.unlink
     settings.mkdir()
-    ledger = settings / OLD_COSTS
+    ledger = settings / COSTS
 
     def locked(path: Path, **how: Any) -> None:
         if path == ledger:

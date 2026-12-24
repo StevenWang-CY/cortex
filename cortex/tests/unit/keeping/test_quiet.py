@@ -141,6 +141,24 @@ async def test_a_night_that_was_ended_after_four_is_over_once_they_have_slept(
     assert not quiet.paused
 
 
+async def test_the_next_night_is_another_one(shelf: Shelf, clock: Time) -> None:
+    quiet, hands = await ends_the_night(shelf, clock)
+    await looks_for(quiet, clock, 8 * 60)
+    hands.touch()
+    await quiet.look()
+    assert not quiet.paused
+    # While nothing holds, nothing ends by itself. So nobody looks until something is pressed.
+    clock.passes(15 * 60)
+    hands.touch()
+    await quiet.hold("day")
+    await quiet.look()
+    assert quiet.paused, "he has only just ended the day"
+    await looks_for(quiet, clock, 8 * 60)
+    hands.touch()
+    await quiet.look()
+    assert not quiet.paused
+
+
 async def test_the_mac_may_sleep_as_well(shelf: Shelf, clock: Time) -> None:
     quiet, hands = await ends_the_night(shelf, clock)
     await looks_for(quiet, clock, 3)

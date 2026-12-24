@@ -20,11 +20,11 @@ from cortex.libs.schemas.intervention import SuggestedAction
 from cortex.services.estimate.fronts import ABSENCE
 from cortex.services.keeping.rows import Page
 from cortex.services.presentation.words import HOUR_MS
+from cortex.services.steps import a_line, open_file, open_page, show_line
 
 LATELY = 3 * HOUR_MS
 STAYED = 30_000
 """Milliseconds. Whatever was in front for less somebody has only passed by."""
-_LONGEST = 160
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,7 +41,7 @@ class Place:
 
     @property
     def title(self) -> str:
-        return f"{self.name}, line {self.line}" if self.path else self.name
+        return a_line(self.path, self.line) if self.path else self.name
 
     @property
     def id(self) -> str:
@@ -54,16 +54,12 @@ class Place:
     def step(self) -> SuggestedAction | None:
         """To go there, or ``None`` if nobody can be led there."""
 
-        action: dict[str, Any]
-        if self.url:
-            action = {"action_type": "open_url", "target": self.url}
-        elif self.repository:
-            where = {"repository": self.repository, "path": self.path, "line": self.line}
-            action = {"action_type": "open_workspace_file", "target": self.path, "metadata": where}
-        else:
-            action = {"action_type": "resume_last_active_file", "target": f"{self.path}:{self.line}"}
         try:
-            return SuggestedAction.model_validate({**action, "label": self.title[:_LONGEST]})
+            if self.url:
+                return open_page(self.url, self.title)
+            if self.repository:
+                return open_file(self.repository, self.path, self.line)
+            return show_line(self.path, self.line)
         except ValidationError:
             return None
 

@@ -62,8 +62,11 @@ def a_program(program: str, goal: str) -> With:
 
 def a_page(tab: TabInfo, goal: str) -> With:
     """The site is the thing, and never the title: that changes with every message. A new tab, a
-    local file and a page of the browser itself have none, and nobody can tell what they are."""
+    local file and a page of the browser itself have none, and nobody can tell what they are. Of
+    letters, money and health the browser says neither, and only that such a page is there."""
 
+    if not tab.url and not tab.title:
+        return With("letters, money or health", _for_them("aside", "mail", goal), reading=True)
     if not tab.url:
         return SOMETHING
     return With(tab.url, _for_them(role_of_page(tab.tab_type, tab.url), tab.title, goal), reading=True)

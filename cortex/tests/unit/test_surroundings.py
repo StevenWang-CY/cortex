@@ -7,10 +7,11 @@ from math import inf
 import pytest
 
 from cortex.application.clock import FakeClock
+from cortex.services.context_engine.known import KnownPrograms
 from cortex.services.keeping.presence import Presence
 from cortex.services.suggesting.gate import AT_WORK
 from cortex.services.suggesting.moment import AT_REST
-from cortex.services.surroundings import A_CALL, FORGOTTEN, LONG, Surroundings
+from cortex.services.surroundings import A_CALL, LONG, Surroundings
 from cortex.tests.support.played import CHROME, CODE, KEYNOTE, ZOOM, PlayedMac, keys
 
 AN_AGENT = "com.example.agent"
@@ -25,7 +26,9 @@ def mac() -> PlayedMac:
 
 
 def around(mac: PlayedMac) -> Surroundings:
-    return Surroundings(mac, mac.clock, Presence(mac.clock, mac).since_hands)
+    return Surroundings(
+        mac, mac.clock, KnownPrograms(mac.about), Presence(mac.clock, mac).since_hands
+    )
 
 
 def passes(mac: PlayedMac, room: Surroundings, seconds: float) -> list[bool]:
@@ -153,4 +156,4 @@ def test_whoever_only_listens_on_a_call_is_there_until_nobody_can_believe_it(mac
     mac.on_a_call = True
     assert room.is_there(400.0) == 0.0
     assert room.is_there(None) is None, "the screen is locked"
-    assert room.is_there(FORGOTTEN) == FORGOTTEN, "they have gone, and the call has not"
+    assert room.is_there(7_200.0) == 7_200.0, "they have gone, and the call has not"

@@ -148,7 +148,7 @@ async def test_it_says_which_program_was_silent_since_they_were_with_one_thing(d
     await comes_back()
     await desk.opens()
     assert (desk.page.title, desk.page.text) == (
-        "With one thing until 14:30.", "Since then too little was seen."
+        "With one thing until 14:30.", "In the last minutes too little was seen."
     )
     desk.played.front = SAFARI
     await desk.passes(15 * MINUTE)
@@ -158,6 +158,27 @@ async def test_it_says_which_program_was_silent_since_they_were_with_one_thing(d
         "With one thing until 14:30.",
         "Since then you were mostly in Safari, which doesn’t say what is in it.",
     ), "and not most of the day, of which half was in the editor"
+
+
+async def test_in_the_morning_nobody_reads_of_yesterday(desk: Desk) -> None:
+    await desk.chooses(look_if_there=True)
+    desk.played.front = CHROME
+    await desk.passes(2 * MINUTE)
+    desk.played.front = CODE
+    await desk.works(30)
+    desk.touched = None
+    await desk.passes(6 * MINUTE)
+    await desk.opens()
+    assert desk.page.title == "With one thing since 14:02.", "it goes on, however little they touch"
+    assert desk.page.silent and desk.page.look is not None and "once today" in desk.page.look.note
+    desk.clock.sleep(18 * 3_600_000)
+    desk.touched, desk.played.front = 5.0, TERMINAL
+    await desk.passes(MINUTE)
+    await desk.is_told()
+    assert (desk.page.title, desk.page.text) == (
+        "Nothing to say yet.", "It takes a few minutes of work."
+    )
+    assert desk.page.silent == "" and desk.page.look is not None and desk.page.look.note == ""
 
 
 async def test_it_says_which_program_was_silent_for_most_of_the_day(desk: Desk) -> None:
@@ -171,6 +192,16 @@ async def test_it_says_which_program_was_silent_for_most_of_the_day(desk: Desk) 
     assert (desk.page.title, desk.page.text) == (
         "Nothing to say yet.", "Most of today was in Safari, which doesn’t say what is in it."
     )
+
+
+async def test_a_browser_that_nobody_knows_says_no_more_than_safari(desk: Desk) -> None:
+    desk.played.others["ai.perplexity.comet"] = "Comet", "pages"
+    desk.played.front = "ai.perplexity.comet"
+    await desk.passes(12 * MINUTE)
+    await desk.opens()
+    assert desk.page.title == "Comet doesn’t say what is in it."
+    assert (desk.page.silent, desk.page.connect) == ("", ""), "nobody has tried to connect it"
+    assert desk.played.asked["about ai.perplexity.comet"] == 1
 
 
 async def test_whoever_only_passes_by_a_program_is_not_told_to_connect_it(desk: Desk) -> None:
@@ -241,7 +272,9 @@ async def test_it_is_hard_going_and_everybody_hears_it_at_once(desk: Desk) -> No
     row = desk.page.hard
     assert (row.said, row.label) == (True, "Take it back")
     assert row.text == "Said at 14:30, holds until about 16:30."
-    assert [line.text for line in days.days[0].table.underlined] == ["hard going, as you said"]
+    [line] = days.days[0].table.underlined
+    assert line.text == "hard going, as you said"
+    assert 9 * MINUTE < (line.end - line.start) / 1000 <= 10 * MINUTE, "and so were the last minutes"
     assert desk.window.day.table.underlined, "and so does today"
     assert desk.parts.following.going().hard
 
@@ -407,6 +440,17 @@ async def test_a_glance_keeps_whoever_reads_from_being_taken_for_an_empty_chair(
     await desk.daemon.home.maintenance.erase(("all",))
     await desk.is_told()
     assert desk.page.look is not None and desk.page.look.note == ""
+
+
+async def test_no_light_comes_on_for_an_answer_that_changes_nothing(desk: Desk) -> None:
+    """Nobody can tell what they are with there, so nothing depends on whether they still are."""
+
+    desk.played.front = SAFARI
+    await desk.chooses(look_if_there=True)
+    await desk.passes(12 * MINUTE)
+    desk.touched = None
+    await desk.passes(10 * MINUTE)
+    assert desk.eyes.uses == []
 
 
 async def test_the_page_says_what_macos_says_of_the_camera(desk: Desk) -> None:

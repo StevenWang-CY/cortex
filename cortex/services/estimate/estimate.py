@@ -122,7 +122,13 @@ class Estimate:
         """Write down how far everything has got. Then the database may be closed."""
 
         self._write_down(self._catch_up(gone=True), is_last=True)
-        await self._rows.close()
+        await self._rows.written()
+
+    async def written(self) -> None:
+        """Returns once a crash can undo nothing of what was told, or once it is sure that the disk
+        does not take it. Then it is written later."""
+
+        await self._rows.written()
 
     # -- told -------------------------------------------------------------------------
 

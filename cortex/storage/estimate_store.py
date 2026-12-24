@@ -157,7 +157,7 @@ class EstimateStore:
             self._hard.clear()
             self._said.clear()
 
-    async def close(self) -> None:
+    async def written(self) -> None:
         """Returns once everything is written, or could not be."""
 
         await self._try_to_write()

@@ -25,14 +25,7 @@ from cortex.services.keeping.quiet import Quiet
 from cortex.services.presentation.day import compose_day, compose_days
 from cortex.services.presentation.facts import Begin, Facts, MacLane, Reading, Stay, Stretch
 from cortex.services.presentation.hours import NIGHT_ENDS, at_hour, day_of
-from cortex.services.presentation.line import (
-    TheirDay,
-    their_day,
-    tidy,
-    total,
-    without,
-    without_breaks,
-)
+from cortex.services.presentation.line import TheirDay, their_day, tidy, total, without_breaks
 from cortex.services.presentation.quieted import tell_quiet
 from cortex.services.presentation.words import MINUTE_MS, Calendar
 
@@ -253,11 +246,11 @@ class Today:
 
         return [*_stays(self._day.pages()), *self._elsewhere(self._since).stays]
 
-    def worked(self, since: int | None = None) -> int:
-        """Milliseconds of work today, or since a moment of it."""
+    def worked(self) -> int:
+        """Milliseconds of work today."""
 
-        before = Stretch(0, self.began if since is None else since)
-        return total(without(tidy(self.stays()), [before]))
+        began = self.began
+        return total(stay for stay in tidy(self.stays()) if stay.start >= began)
 
     def since_spoke(self) -> float | None:
         """Seconds since Cortex has said something last on any of their Macs, or ``None`` if nobody

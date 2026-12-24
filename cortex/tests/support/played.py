@@ -7,7 +7,7 @@ from collections import Counter
 from collections.abc import Iterable, Iterator
 
 from cortex.application.clock import FakeClock
-from cortex.libs.ports.mac import Mac
+from cortex.libs.ports.mac import Mac, Opens
 from cortex.libs.utils.hardware import Computer
 
 SECOND = 1_000_000_000
@@ -31,6 +31,8 @@ class PlayedMac(Mac):
         self.on_a_call = False
         self.listening: frozenset[str] | None = frozenset()
         """What else listens to a microphone. ``None``: something does, and nobody can tell what."""
+        self.others: dict[str, tuple[str, Opens]] = {}
+        """What programs say of themselves, by the names macOS has for them."""
         self.mirrored = False
         self.plays = False
         self.covered = False
@@ -108,6 +110,10 @@ class PlayedMac(Mac):
     def is_covered(self) -> bool:
         self.asked["is_covered"] += 1
         return self.covered
+
+    def about(self, program: str) -> tuple[str, Opens]:
+        self.asked[f"about {program}"] += 1
+        return self.others.get(program, ("", "neither"))
 
     def _last_key(self) -> int:
         while self._next is not None and self._next <= self.clock.monotonic_ns():

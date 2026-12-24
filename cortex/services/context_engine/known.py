@@ -1,35 +1,58 @@
-"""The programs that can tell what is in front of them, and those in which people talk to each other,
-by the names macOS has for them.
+"""Which programs are browsers and editors, what people call them, and who can speak for them. And in
+which of them people talk to each other.
 
-Every browser that is made from Chromium can have the extension. It says that it is Edge if
-it is, and else that it is Chrome.
+The usual ones stand in the tables here, by the names macOS has for them. Every browser that is made
+from Chromium can have the extension. It says that it is Edge if it is, and else that it is Chrome.
+Of any other program macOS is asked once what it opens. Whoever writes in an editor that nobody here
+has heard of is no longer with one thing than whoever writes in one that says nothing.
 """
 
 from __future__ import annotations
 
-from typing import Literal
+import asyncio
+from collections.abc import Callable, Mapping
+from types import MappingProxyType
+from typing import Literal, NamedTuple
 
 from cortex.libs.ports.clients import EDITORS, Kind
+from cortex.libs.ports.mac import Opens
+from cortex.services.estimate import role_of_program
 
 App = Literal["vscode", "chrome", "other"]
+"""An editor, a browser, or something else."""
 
-_EDITORS = {
-    "com.microsoft.VSCode": "VS Code",
-    "com.microsoft.VSCodeInsiders": "VS Code Insiders",
-    "com.todesktop.230313mzl4w4u92": "Cursor",
-    "com.visualstudio.code.oss": "Code - OSS",
-    "com.vscodium": "VSCodium",
-}
-_EDGE = "com.microsoft.edgemac"
-_CHROMIUM = {
-    "com.brave.Browser": "Brave",
-    "com.google.Chrome": "Chrome",
-    "com.operasoftware.Opera": "Opera",
-    "com.vivaldi.Vivaldi": "Vivaldi",
-    "company.thebrowser.Browser": "Arc",
-    "org.chromium.Chromium": "Chromium",
-}
-_OTHER_BROWSERS = {"com.apple.Safari": "Safari", "org.mozilla.firefox": "Firefox"}
+
+class _Program(NamedTuple):
+    app: App
+    name: str
+    """What a person calls it."""
+    answers: tuple[Kind, ...] = ()
+    """What the extension in it says that it is."""
+    can_be_connected: bool = False
+    """The window can do that. Everywhere else somebody has to put the extension in by hand."""
+
+
+_USUAL: Mapping[str, _Program] = MappingProxyType(
+    {
+        "com.microsoft.VSCode": _Program("vscode", "VS Code", EDITORS, True),
+        "com.microsoft.VSCodeInsiders": _Program("vscode", "VS Code Insiders", EDITORS, True),
+        "com.todesktop.230313mzl4w4u92": _Program("vscode", "Cursor", EDITORS, True),
+        "com.visualstudio.code.oss": _Program("vscode", "Code - OSS", EDITORS),
+        "com.vscodium": _Program("vscode", "VSCodium", EDITORS, True),
+        "com.microsoft.edgemac": _Program("chrome", "Edge", ("edge",), True),
+        "com.brave.Browser": _Program("chrome", "Brave", ("chrome",)),
+        "com.google.Chrome": _Program("chrome", "Chrome", ("chrome",), True),
+        "com.operasoftware.Opera": _Program("chrome", "Opera", ("chrome",)),
+        "com.vivaldi.Vivaldi": _Program("chrome", "Vivaldi", ("chrome",)),
+        "company.thebrowser.Browser": _Program("chrome", "Arc", ("chrome",)),
+        "org.chromium.Chromium": _Program("chrome", "Chromium", ("chrome",)),
+        "com.apple.Safari": _Program("chrome", "Safari"),
+        "org.mozilla.firefox": _Program("chrome", "Firefox"),
+    }
+)
+_BY_WHAT_IT_OPENS: Mapping[Opens, tuple[App, tuple[Kind, ...]]] = MappingProxyType(
+    {"pages": ("chrome", ("chrome",)), "code": ("vscode", EDITORS), "neither": ("other", ())}
+)
 _FOR_CALLS = (
     "com.alibaba.DingTalkMac", "com.apple.FaceTime", "com.cisco.webexmeetingsapp",
     "com.electron.lark", "com.hnc.Discord", "com.larksuite.larkApp", "com.microsoft.teams",
@@ -38,39 +61,67 @@ _FOR_CALLS = (
     "org.whispersystems.signal-desktop", "ru.keepcoder.Telegram", "us.zoom.xos",
     # In this name a page in Safari listens.
     "com.apple.WebKit",
-)
+)  # fmt: skip
 
 
-def what_is(program: str) -> App:
-    """An editor, a browser, or something else."""
+class KnownPrograms:
+    """``ask`` puts the question to macOS: what a program is called, and what it opens."""
 
-    if program in _EDITORS:
-        return "vscode"
-    browsers = (_EDGE, *_CHROMIUM, *_OTHER_BROWSERS)
-    return "chrome" if any(_is(program, name) for name in browsers) else "other"
+    def __init__(self, ask: Callable[[str], tuple[str, Opens]]) -> None:
+        self._ask = ask
+        self._learned: dict[str, _Program] = {}
 
+    async def learn(self, program: str) -> None:
+        """Ask about this one, if nobody knows it. That reads a file, so it is done beside the loop."""
 
-def name_of(program: str) -> str:
-    """What a person calls this editor or browser. Empty for any other program."""
+        if not self.knows(program):
+            name, opens = await asyncio.to_thread(self._ask, program)
+            app, answers = _BY_WHAT_IT_OPENS[opens]
+            self._learned[program] = _Program(app, name, answers)
 
-    names = {**_EDITORS, _EDGE: "Edge", **_CHROMIUM, **_OTHER_BROWSERS}
-    return next((name for known, name in names.items() if _is(program, known)), "")
+    def knows(self, program: str) -> bool:
+        """Whether nobody has to ask any more. What the estimate has sorted is neither a browser nor
+        an editor."""
 
+        return not program or self._find(program) is not None or role_of_program(program) != "work"
 
-def who_answers(program: str) -> tuple[Kind, ...]:
-    """What the extension in this program says it is. Nobody answers for any other."""
+    def what_is(self, program: str) -> App:
+        found = self._find(program)
+        return "other" if found is None else found.app
 
-    if program in _EDITORS:
-        return EDITORS
-    if _is(program, _EDGE):
-        return ("edge",)
-    return ("chrome",) if any(_is(program, name) for name in _CHROMIUM) else ()
+    def name_of(self, program: str) -> str:
+        """What a person calls it. Empty if nobody knows it."""
 
+        found = self._find(program)
+        return "" if found is None else found.name
 
-def is_for_calls(program: str) -> bool:
-    """If this one listens to a microphone, somebody talks to others. Many calls are in a browser."""
+    def who_answers(self, program: str) -> tuple[Kind, ...]:
+        """What the extension in this program says it is, if it has one. Nobody answers for a program
+        that is neither a browser nor an editor."""
 
-    return what_is(program) == "chrome" or any(_is(program, name) for name in _FOR_CALLS)
+        found = self._find(program)
+        return () if found is None else found.answers
+
+    def can_be_connected(self, program: str) -> bool:
+        """Whoever is told that it is not connected can press something about that."""
+
+        found = self._find(program)
+        return found is not None and found.can_be_connected
+
+    def is_for_calls(self, program: str) -> bool:
+        """If this one listens to a microphone, somebody talks to others. Many calls are in a
+        browser."""
+
+        return self.what_is(program) == "chrome" or any(_is(program, name) for name in _FOR_CALLS)
+
+    def _find(self, program: str) -> _Program | None:
+        return next(
+            (
+                found for table in (_USUAL, self._learned) for name, found in table.items()
+                if _is(program, name)
+            ),
+            None,
+        )  # fmt: skip
 
 
 def _is(program: str, name: str) -> bool:
@@ -80,4 +131,4 @@ def _is(program: str, name: str) -> bool:
     return program == name or program.startswith(f"{name}.")
 
 
-__all__ = ["App", "is_for_calls", "name_of", "what_is", "who_answers"]
+__all__ = ["App", "KnownPrograms"]

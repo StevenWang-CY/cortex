@@ -139,9 +139,10 @@ def _told(facts: Facts, today: Sequence[Stay], calendar: Calendar) -> tuple[str,
     stays = [stay for stay in today if stay.mac in here]
     said = []
     for piece in longest(on_the_line(facts.pieces, stays), 1):
-        if piece.end - piece.start >= _LONG_MS:
-            long = duration(piece.end - piece.start)
-            said.append(f"the longest piece was {long}, from {calendar.clock(piece.start)}")
+        # Once somebody has set the clock, a piece may seem longer than all of the day.
+        long = min(piece.end - piece.start, total(stays))
+        if long >= _LONG_MS:
+            said.append(f"the longest piece was {duration(long)}, from {calendar.clock(piece.start)}")
     for part in longest(on_the_line(facts.hard, stays), 1):
         said.append(f"{part.what}, from {calendar.clock(part.start)}")
     return tuple(sentence(one) for one in said)

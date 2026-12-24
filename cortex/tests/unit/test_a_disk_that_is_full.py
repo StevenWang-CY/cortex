@@ -136,6 +136,26 @@ def test_a_pause_waits_for_no_disk_and_nobody_reads_of_it_before_it_is_there(
     in_played_time(story)
 
 
+def test_what_they_say_of_their_day_is_read_once_it_is_on_the_disk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def story(time: PlayedTime) -> None:
+        window = Window()
+        async with running(tmp_path, clock=time.clock, mac=PlayedMac(time.clock)) as daemon:
+            await window.comes(Wire(daemon))
+            goes_on = Disk(daemon, monkeypatch).takes_its_time()
+            window.say("SAID_ACT", word="hard")
+            await time.passes(1)
+            assert daemon.parts.following.their_word() is not None, "it holds at once"
+            assert window.told("DAYS_VIEW") == []
+            goes_on.set()
+            await time.passes(1)
+            assert len(window.told("DAYS_VIEW")) == 1
+            await window.goes()
+
+    in_played_time(story)
+
+
 async def _whoever_comes(daemon: CortexDaemon) -> DayView:
     """What one who has just come gets to read."""
 

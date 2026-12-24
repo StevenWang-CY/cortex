@@ -70,7 +70,7 @@ class Kept:
         yield
         await self.erase(0, 1 << 60)
 
-    async def close(self) -> None:
+    async def written(self) -> None:
         pass
 
 

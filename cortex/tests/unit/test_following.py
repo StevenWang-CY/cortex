@@ -8,9 +8,11 @@ from pathlib import Path
 import pytest
 
 from cortex.application.clock import FakeClock
+from cortex.libs.ports.mac import Opens
 from cortex.libs.schemas.context import FileInFront, InFront, TabInfo
 from cortex.libs.schemas.views import SaidAct
 from cortex.services.context_engine import Programs
+from cortex.services.context_engine.known import KnownPrograms
 from cortex.services.estimate import FailedAttempts, SameError
 from cortex.services.following import Following, Names, Places, Silent
 from cortex.services.keeping.presence import Presence
@@ -43,17 +45,21 @@ class Somebody:
 
     def __init__(self, database: SQLiteDatabase, clock: FakeClock) -> None:
         self.clock, self.mac = clock, PlayedMac(clock)
-        self.wanted, self.paused, self.goal, self.began = True, False, "", 0
+        self.wanted, self.paused, self.goal = True, False, ""
         self.browser, self.editor = browser(), editor()
         self.clients = FakeClients(self.browser, self.editor)
         self.presence = Presence(clock, self.mac)
-        self.programs = Programs(self.clients, self.mac.in_front, clock)
+        known = KnownPrograms(self.mac.about)
+        self.programs = Programs(self.clients, self.mac.in_front, clock, known)
         self.names = Names(SQLiteKeyValueStore(database, clock=clock))
         self.places = Places(clock, lambda tab: None)
-        self.silent = Silent(clock, began=lambda: self.began, could_say=self.programs.could_say)
+        self.silent = Silent(
+            clock, known, here="here", stays=lambda: [Stay("here", 0, clock.unix_ms())],
+            began=lambda: 0, could_say=self.programs.could_say,
+        )  # fmt: skip
         self.following = Following(
             clock, rows=EstimateStore(database), names=self.names, places=self.places,
-            words=self.programs, silent=self.silent, in_front=self.mac.in_front,
+            known=known, words=self.programs, silent=self.silent, in_front=self.mac.in_front,
             goal=lambda: self.goal, calling=lambda: self.mac.on_a_call, wanted=lambda: self.wanted,
             paused=lambda: self.paused,
         )  # fmt: skip
@@ -132,6 +138,27 @@ async def test_a_repository_with_its_terminal_and_its_pages_is_one_thing(
     assert (now.undivided, now.deep) == (1.0, True)
     assert somebody.following.going() == Going(deep=True)
     assert now.piece is not None and now.piece.seconds >= 11 * 60
+
+
+@pytest.mark.parametrize(("name", "opens"), [("Comet", "pages"), ("Xcode", "code")])
+async def test_a_browser_or_an_editor_that_nobody_knows_is_not_one_thing(
+    somebody: Somebody, name: str, opens: Opens
+) -> None:
+    """Whoever is in it all day may be with one thing or with fifty."""
+
+    somebody.mac.others[name] = (name, opens)
+    somebody.turns_to(name)
+    somebody.works(4)
+    assert somebody.following.stands().unknown == "not told", "nobody has asked macOS yet"
+    await somebody.programs.learn()
+    somebody.works(20)
+    stands = somebody.following.stands()
+    assert (stands.unknown, stands.front, stands.since) == ("not told", name, None)
+    assert somebody.silent.not_connected() == [], "nobody has tried to connect it"
+    if name == "Comet":
+        somebody.turns_to(name, page("https://docs.python.org"))
+        somebody.works(20)
+        assert somebody.following.piece is not None, "it has the extension after all"
 
 
 async def test_of_a_page_the_site_counts_and_not_its_title(somebody: Somebody) -> None:
@@ -389,6 +416,20 @@ async def test_the_first_minutes_of_a_film_count_from_when_it_came(somebody: Som
     assert somebody.following.asides(0, now) == [Stretch(max(came, now // 300_000 * 300_000), now)]
 
 
+async def test_letters_in_a_browser_are_no_work_either_although_it_says_no_more_of_them(
+    somebody: Somebody,
+) -> None:
+    somebody.goal = "Write the parser"
+    somebody.turns_to(CHROME, InFront(tab=TabInfo(tab_id=1, title="", url="", page="letters")))
+    somebody.works(20)
+    assert somebody.following.aside and somebody.following.piece is None
+    [film] = without([Stay("here", 0, somebody.clock.unix_ms())], somebody.following.asides(0, 2**50))
+    assert film.end <= somebody.clock.unix_ms() - 19 * 60_000
+    somebody.goal = "Answer the mails"
+    somebody.works(1)
+    assert not somebody.following.aside
+
+
 @pytest.mark.parametrize(
     ("goal", "program", "title"),
     [
@@ -435,57 +476,21 @@ async def test_without_an_estimate_nobody_can_say_that_it_was_different(
 # -- which programs say nothing ----------------------------------------------
 
 
-async def test_a_browser_that_is_connected_by_now_is_not_called_unconnected(
+async def test_a_program_is_silent_for_as_long_as_it_is_in_front_and_somebody_wants_to_know(
     somebody: Somebody,
 ) -> None:
-    there = list(somebody.clients.there)
-    somebody.clients.there.clear()
-    somebody.turns_to(CHROME)
-    somebody.works(1)
-    assert somebody.silent.not_connected() == ["Chrome"]
-    somebody.clients.there.extend(there)
-    assert somebody.silent.not_connected() == []
-
-
-async def test_the_time_in_a_silent_program_goes_to_that_one_and_to_no_other(
-    somebody: Somebody,
-) -> None:
-    most_of = somebody.silent.most_of
-    somebody.turns_to(SAFARI)
-    somebody.works(20)
-    somebody.rests(4)
-    somebody.turns_to(CODE, file())
-    came = somebody.clock.unix_ms()
-    somebody.works(15)
-    # It is more than half of 47 minutes, and less than that of 49.
-    assert most_of(47 * 60_000, since=0) == "Safari", "with the four minutes of reading"
-    assert most_of(49 * 60_000, since=0) == ""
-    assert most_of(15 * 60_000, since=came) == "", "that was before"
-    somebody.turns_to(SAFARI)
-    somebody.rests(6)
-    somebody.works(0.5)
-    assert most_of(50 * 60_000, since=0) == "", "whoever is away is in no program"
-
-
-async def test_a_pause_is_no_time_in_a_silent_program(somebody: Somebody) -> None:
+    began = somebody.clock.unix_ms()
     somebody.turns_to(SAFARI)
     somebody.works(10)
-    for somebody.paused in (True, False):
-        somebody.following.changed()
-        somebody.works(4)
-    assert somebody.silent.most_of(27 * 60_000, since=0) == "Safari"
-    assert somebody.silent.most_of(29 * 60_000, since=0) == ""
-
-
-async def test_what_was_silent_yesterday_says_nothing_about_today(somebody: Somebody) -> None:
-    somebody.clients.there.clear()
-    somebody.turns_to(CHROME)
-    somebody.works(20)
-    assert somebody.silent.not_connected() == ["Chrome"]
-    somebody.turns_to(TERMINAL)
-    somebody.works(1)
-    somebody.began = somebody.clock.unix_ms()
-    assert somebody.silent.not_connected() == []
+    somebody.turns_to(CODE, file())
+    somebody.works(9)
+    assert somebody.silent.most_since(began) == "Safari"
+    somebody.turns_to(SAFARI)
+    somebody.looks()
+    somebody.wanted = False
+    somebody.following.changed()
+    somebody.works(30)
+    assert somebody.silent.most_since(began) == ""
 
 
 # -- what is kept -----------------------------------------------------------

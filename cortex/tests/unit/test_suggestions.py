@@ -34,6 +34,7 @@ from cortex.services.suggesting import Breaks, Gate, Suggestion, Suggestions
 from cortex.services.suggesting.gate import APART
 from cortex.services.suggesting.moment import AT_REST, Moment
 from cortex.services.suggesting.suggestions import LOOK, REST
+from cortex.storage.database import StorageError
 from cortex.tests.support.limits import Limits
 from cortex.tests.support.played_time import PlayedTime, in_played_time
 from cortex.tests.support.shelf import Shelf
@@ -155,6 +156,9 @@ class Scene(Stage):
         return self.card.current
 
     # -- as the programs -------------------------------------------------
+
+    async def learn(self) -> None:
+        pass
 
     async def look(self, goal: str, *, anew: bool = False) -> Told:
         self.looks += not anew
@@ -588,6 +592,23 @@ async def test_what_may_not_be_said_now_is_noticed_again_later(scene: Scene) -> 
     assert scene.looks == 84
     await scene.goes_by(MINUTE)
     assert len(scene.shown) == 1
+
+
+async def test_what_cannot_be_written_down_waits_until_there_is_room(
+    scene: Scene, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A full disk is no mistake of ours, and one line about it is enough."""
+
+    async def full(*_: Any) -> None:
+        raise StorageError("the disk is full")
+
+    monkeypatch.setattr(scene.desk.coordinator, "register_proposal", full)
+    await scene.tries("two-sum")
+    assert scene.shown == []
+    assert [(line.levelname, line.exc_info) for line in caplog.records] == [("WARNING", None)]
+    monkeypatch.undo()
+    await scene.goes_by(LOOK)
+    assert scene.shown == ["Three failed attempts at Two Sum."]
 
 
 async def test_what_is_no_longer_true_later_is_not_said(scene: Scene) -> None:

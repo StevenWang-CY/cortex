@@ -13,9 +13,12 @@ import sys
 import threading
 from collections.abc import Callable
 from functools import cache
+from pathlib import Path
 from typing import Any, TypeVar
 
+from cortex.libs.ports.mac import Opens
 from cortex.libs.utils.listening import DICTATION, listeners, the_usual_microphone_runs
+from cortex.libs.utils.opening import what_it_opens
 
 logger = logging.getLogger(__name__)
 
@@ -89,6 +92,16 @@ class ThisMac:
 
     def is_covered(self) -> bool:
         return self._ask(False, _is_covered)
+
+    def about(self, program: str) -> tuple[str, Opens]:
+        def ask() -> tuple[str, Opens]:
+            from AppKit import NSRunningApplication
+
+            runs = NSRunningApplication.runningApplicationsWithBundleIdentifier_(program)[0]
+            return str(runs.localizedName() or ""), what_it_opens(Path(runs.bundleURL().path()))
+
+        nothing: tuple[str, Opens] = ("", "neither")
+        return self._ask(nothing, ask)
 
     @staticmethod
     def _ask(otherwise: T, question: Callable[[], T]) -> T:

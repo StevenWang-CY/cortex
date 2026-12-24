@@ -24,6 +24,10 @@ def answers(mac: ThisMac) -> tuple[Any, ...]:
     return tuple(getattr(mac, question)() for question in QUESTIONS)
 
 
+FINDER = "com.apple.finder"
+"""It runs wherever somebody is logged in."""
+
+
 @pytest.fixture
 def quartz(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     """One display, a session of this user, and no windows."""
@@ -66,6 +70,8 @@ def test_this_very_mac_answers_every_question() -> None:
     assert [type(answer) for answer in said[:4]] == [float, float, bool, str]
     assert said[4] is None or isinstance(said[4], frozenset)
     assert {type(answer) for answer in (mirrored, covered, plays)} == {bool}
+    name, opens = ThisMac().about(FINDER)
+    assert name and opens == "neither", "whatever it is called in the language of this Mac"
 
 
 @on_a_mac
@@ -80,6 +86,7 @@ def test_on_another_system_nobody_is_there_and_nothing_is_against_anything(
 ) -> None:
     monkeypatch.setattr(sys, "platform", "linux")
     assert answers(ThisMac()) == NO_ANSWER
+    assert ThisMac().about(FINDER) == ("", "neither")
 
 
 def test_a_mac_that_has_no_answer_is_no_failure(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -87,6 +94,7 @@ def test_a_mac_that_has_no_answer_is_no_failure(monkeypatch: pytest.MonkeyPatch)
     for name in ("Quartz", "AppKit", "CoreAudio", "objc"):
         monkeypatch.setitem(sys.modules, name, None)
     assert answers(ThisMac()) == NO_ANSWER
+    assert ThisMac().about(FINDER) == ("", "neither")
 
 
 # -- hands ------------------------------------------------------------------

@@ -50,5 +50,5 @@ class Rows(Protocol):
     def erased(self) -> AbstractAsyncContextManager[None]:
         """While somebody else erases every row: write nothing, and then have nothing."""
 
-    async def close(self) -> None:
+    async def written(self) -> None:
         """Returns once everything is written, or could not be."""

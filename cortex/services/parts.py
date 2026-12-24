@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
-from contextlib import asynccontextmanager, nullcontext, suppress
+from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -44,6 +44,7 @@ from cortex.services.consent.ladder import ConsentLadder
 from cortex.services.consent.policy import ConsentPolicy
 from cortex.services.context_engine import Attempts, Programs
 from cortex.services.context_engine import Told as ToldByPrograms
+from cortex.services.context_engine.known import KnownPrograms
 from cortex.services.diagnostics import Diagnostics
 from cortex.services.eval.helpfulness import BREAK, Helpfulness, Outcome
 from cortex.services.eval.study import RandomisedStudy
@@ -73,9 +74,8 @@ from cortex.services.keeping.rows import Rows
 from cortex.services.keeping.session_files import SessionFiles
 from cortex.services.keeping.sessions import Ending, Sessions
 from cortex.services.keeping.settings import Settings, claude_as_chosen
-from cortex.services.keeping.spending import FILE as OLD_COSTS
-from cortex.services.keeping.spending import spent_before_the_update
 from cortex.services.keeping.today import HERE, Today
+from cortex.services.keeping.updating import take_over_costs, take_over_days, take_over_reasons
 from cortex.services.llm_engine import LLMClient, create_llm_client
 from cortex.services.llm_engine.client import TRANSPORT_READY
 from cortex.services.llm_engine.facts import Facts
@@ -93,7 +93,6 @@ from cortex.services.suggesting.card import Card, Suggestion
 from cortex.services.suggesting.gate import Gate
 from cortex.services.suggesting.messenger import Messenger
 from cortex.services.suggesting.moment import Moment
-from cortex.services.suggesting.reasons import take_over_kinds
 from cortex.services.suggesting.suggestions import Suggestions
 from cortex.services.suggesting.writer import ClaudeWriter
 from cortex.services.surroundings import Surroundings
@@ -106,9 +105,6 @@ from cortex.storage.whole_copy import WholeCopy
 
 logger = logging.getLogger(__name__)
 
-_LINE = "line"
-"""Under this name it is noted that the days from before the line were taken over. An erasing
-does not reach it, so what somebody has erased does not come back with the next start."""
 _OLD_PAUSE = "quiet_mode_history.json"
 _CLAUDE = {"claude", "claude_terms", "claude_through", "bedrock_region"}
 """Whoever asks Claude is another one after a change of these."""
@@ -197,8 +193,9 @@ class Parts:
         self._spawn = spawn
         self._ending = False
         self.presence = Presence(clock, senses.mac)
+        known = KnownPrograms(senses.mac.about)
         self._surroundings = surroundings = Surroundings(
-            senses.mac, clock, self.presence.since_hands
+            senses.mac, clock, known, self.presence.since_hands
         )
 
         self._lasting = lasting = SQLiteKeyValueStore(
@@ -240,13 +237,16 @@ class Parts:
         )  # fmt: skip
         self.rows = Rows(lambda: self.forgetting.since, lambda: self.goals.title)
         self.attempts = Attempts(clock)
-        self.programs = Programs(server, self.presence.in_front, clock)
+        self.programs = Programs(server, self.presence.in_front, clock, known)
         self.moment = Moment(clock)
         places = Places(clock, self.rows.known)
-        silent = Silent(clock, began=self._day_began, could_say=self.programs.could_say)
+        silent = Silent(
+            clock, known, here=HERE.id, stays=lambda: self.today.stays(), began=self._day_began,
+            could_say=self.programs.could_say,
+        )  # fmt: skip
         self.following = Following(
             clock, rows=EstimateStore(home.database), names=names, places=places,
-            words=self.programs, silent=silent, in_front=self.presence.in_front,
+            known=known, words=self.programs, silent=silent, in_front=self.presence.in_front,
             goal=lambda: self.goals.title, calling=surroundings.on_a_call,
             paused=lambda: self.quiet.paused,
             wanted=lambda: self.settings.now.keyboard_and_mouse and not self._ending,
@@ -352,7 +352,7 @@ class Parts:
         )  # fmt: skip
         focus = FocusPage(
             clock, calendar, following=self.following, silent=silent, began=self._day_began,
-            worked=self.today.worked, look=self.glances.told, other_macs=lambda: self.link.belongs,
+            look=self.glances.told, other_macs=lambda: self.link.belongs,
             watched=surroundings.watched, chosen=lambda: self.settings.now,
         )  # fmt: skip
         spoken = SpokenPage(
@@ -400,9 +400,7 @@ class Parts:
         erased("sessions", self.sessions.forget, before=self.sessions.forget_before)
         erased("derived", self.day.forget, before=self.day.forget_before)
         erased("derived", self.goals.forget, before=self.goals.forget_before)
-        for owner in (
-            self.rows, desk.helpfulness, self.breaks, self.onward,
-        ):  # fmt: skip
+        for owner in (self.rows, desk.helpfulness, self.breaks, self.onward):
             erased("derived", owner.forget)
         erased("derived", self.following.erased, before=self.following.forget_before)
         # The rows themselves go with the rest. Nobody has another copy of them.
@@ -424,17 +422,19 @@ class Parts:
 
         await self.following.load()
         await self.settings.load()
-        await take_over_kinds(self._desk.consent, self.settings)
+        await take_over_reasons(self._desk.consent, self.settings)
         self._settings_changed(frozenset(type(self.settings.now).model_fields))
         self._settings_kept()
         await self.quiet.load()
         if not await self.link.load():
-            await self._take_over_costs()
+            await take_over_costs(
+                self.link.take_over, self._home.settings, self._clock.unix_ms()
+            )
         await self.sharing.load()
         await self.forgetting.load()
         await self.goals.load()
         await self.day.load()
-        await self._take_over_days()
+        await take_over_days(self.day, self._archive, self._lasting, self._clock.unix_ms())
         await self.sessions.load()
         await self.breaks.load()
         await self.onward.load()
@@ -448,27 +448,6 @@ class Parts:
                 f"{count(damaged, 'suggestion').capitalize()} from earlier could not be read, and"
                 f" {'is' if damaged == 1 else 'are'} left aside."
             )
-
-    async def _take_over_days(self) -> None:
-        """Once after an update: versions up to 0.6 have kept sessions, and drew no days."""
-
-        if await self._lasting.get_json(_LINE) is not None:
-            return
-        try:
-            await self.day.take_over(await self._archive.before_the_line())
-            await self._lasting.set_json(_LINE, {"since": self._clock.unix_ms()})
-        except StorageError as error:
-            logger.warning("The days from before the update come with the next start: %s", error)
-
-    async def _take_over_costs(self) -> None:
-        """Once after an update: versions up to 0.6 added up the cost of a day in a file."""
-
-        ledger = self._home.settings / OLD_COSTS
-        if micros := spent_before_the_update(ledger, self._clock.unix_ms()):
-            await self.link.take_over(micros)
-        # Nobody reads it any more. If somebody has locked it, it stays.
-        with suppress(OSError):
-            ledger.unlink()
 
     def loops(self) -> dict[str, Loop]:
         """What goes on for as long as Cortex runs."""

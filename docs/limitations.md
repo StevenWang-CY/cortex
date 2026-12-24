@@ -25,8 +25,9 @@ hours without a touch Cortex takes you for gone.
 If you say that it is hard going, it speaks of an error after five minutes and of a problem
 after the second attempt, and offers the break after fifty minutes.
 
-In Safari and Firefox Cortex sees that a browser is in front, and nothing more. Private
-windows it leaves alone.
+In Safari and Firefox Cortex sees that a browser is in front, and nothing more. It is the same
+with an editor that is none of those made from VS Code, such as Xcode. Private windows it leaves
+alone.
 
 It also has to guess when to be silent. While a program listens to a microphone it says nothing,
 unless that program is for dictation. If it is one for calls, or a browser, you are on a call at

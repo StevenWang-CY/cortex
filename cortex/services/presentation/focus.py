@@ -110,20 +110,27 @@ def compose_focus(facts: FocusFacts, calendar: Calendar, *, rev: int) -> FocusVi
 
 
 def _now(facts: FocusFacts, calendar: Calendar) -> tuple[str, str]:
+    if facts.unknown == "too little seen" and (facts.last is not None or facts.mostly):
+        return _before(facts, calendar)
     if facts.unknown is not None:
         title, text = _UNKNOWN[facts.unknown]
-        if facts.unknown == "too little seen":
-            silent = f"in {facts.mostly}, which doesn’t say what is in it."
-            if facts.last is not None:
-                title = f"With one thing until {calendar.clock(facts.last)}."
-                text = f"Since then you were mostly {silent}" if facts.mostly else "Since then too little was seen."
-            elif facts.mostly:
-                text = f"Most of today was {silent}"
         return sentence(title.format(facts.front or "What is in front")), text
     said = sentence(facts.hard)
     if facts.since is None:
         return "With several things in the last minutes.", said
     return f"With one thing since {calendar.clock(facts.since)}.", said
+
+
+def _before(facts: FocusFacts, calendar: Calendar) -> tuple[str, str]:
+    """Too little is known of the last minutes, but something of what was before them."""
+
+    silent = f"in {facts.mostly}, which doesn’t say what is in it."
+    if facts.last is None:
+        return "Nothing to say yet.", f"Most of today was {silent}"
+    title = f"With one thing until {calendar.clock(facts.last)}."
+    if facts.mostly:
+        return title, f"Since then you were mostly {silent}"
+    return title, "In the last minutes too little was seen."
 
 
 def _silent(programs: Sequence[str]) -> str:

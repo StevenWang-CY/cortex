@@ -8,6 +8,7 @@ taken back. They run on this Mac and send nothing anywhere.
 :mod:`~.look`           What can be seen at one moment.
 :mod:`~.rules`          What is worth saying about it.
 :mod:`~.pages`          Which official page explains an error or an algorithm.
+:mod:`~.about`          Whether a goal, a title and a page speak of the same.
 :mod:`~.noticing`       Asks the rules, says nothing twice, writes the plan.
 ======================  ====================================================
 
