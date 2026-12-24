@@ -79,6 +79,8 @@ interface Options {
     /** Without it, the app has never introduced itself to this browser. */
     readonly linked?: boolean;
     readonly extension?: string;
+    /** Whoever has a mouse sees scrollbars that take room. macOS is told so for this program alone. */
+    readonly hasMouse?: boolean;
     /**
      * The profile keeps the extension for the next start, and the page that opens by itself
      * after the installation is gone. Without a screen, Chromium takes its window for hidden
@@ -103,14 +105,15 @@ export class Browser {
 
     private constructor(private readonly cortex: Door, private readonly web: Web) {}
 
-    static async open({ cortex, web, linked = true, extension = BUILT, kept = false }: Options): Promise<Browser> {
+    static async open({ cortex, web, linked = true, extension = BUILT, kept = false, hasMouse = false }: Options): Promise<Browser> {
         if (!existsSync(path.join(extension, "manifest.json"))) throw new Error("build the extension for tests first: node build.mjs --test");
         for (let chances = 2; ; chances -= 1) {
             const browser = new Browser(cortex, web);
             let up = false;
             try {
                 if (linked) await browser.introduce();
-                await browser.launch(["about:blank"]);
+                // The browser takes the second word for an address as well, and opens a page that is nowhere.
+                await browser.launch(hasMouse ? ["-AppleShowScrollBars", "Always"] : ["about:blank"]);
                 const manager = await browser.manager();
                 up = true;
                 await browser.install(manager, extension, kept);

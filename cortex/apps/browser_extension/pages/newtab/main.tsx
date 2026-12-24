@@ -32,7 +32,7 @@ function draw(): void {
         <NewTab
             apart={standing(ui)} unknown={ui.link === "unknown"} hidden={hidesWords(stored)} day={today} suggestion={ui.suggestion}
             staying={ui.stay !== null && ui.link !== "unknown" ? ui.waiting : ""}
-            width={document.documentElement.clientWidth} draw={drawing}
+            width={document.body.clientWidth} draw={drawing}
             onPause={(act) => tell({ type: "pause", act })}
             onPick={(act) => tell({ type: "pick up", act })}
             onGoal={(title) => tell({ type: "goal", title })}

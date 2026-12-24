@@ -29,7 +29,7 @@ function draw(): void {
     render(
         <Setup
             reach={reach} still={isStill(ui, day)} hidden={hidesWords(latest)} day={asOf(day, Date.now())} example={exampleDay(Date.now())}
-            width={document.documentElement.clientWidth} browser={browser() === "edge" ? "Edge" : "Chrome"}
+            width={document.body.clientWidth} browser={browser() === "edge" ? "Edge" : "Chrome"}
             onOpen={() => { void tell({ type: "open" }); }}
             onNewTab={() => { void chrome.tabs.create({}); }}
         />,

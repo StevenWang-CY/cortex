@@ -66,6 +66,29 @@ describe("in a real browser", () => {
     });
 });
 
+it("nothing moves in it either for whoever has a mouse, where macOS shows a scrollbar that takes room", async () => {
+    const web = await Web.open(), cortex = new Cortex();
+    await cortex.start();
+    const browser = await Browser.open({ cortex, web, hasMouse: true });
+    try {
+        await browser.finds("up");
+        // Once there is more than the window has room for, and once there is not.
+        for (const [height, goesOn] of [[500, true], [1_000, false]] as const) {
+            const page = await browser.newTab();
+            await page.setViewportSize({ width: 1_280, height });
+            await page.reload();
+            await page.getByText(dayNamed("two Macs").title).first().waitFor();
+            const { moved } = await look(page);
+            const found = await page.evaluate(() => [document.documentElement.scrollHeight > innerHeight, document.body.clientWidth, document.querySelector("svg.page")?.getBoundingClientRect().width]);
+            expect([moved, ...found], `${height} px high`).toEqual([[], goesOn, 1_265, 1_265]);
+        }
+    } finally {
+        await browser.close();
+        await cortex.stop();
+        await web.close();
+    }
+});
+
 it("the lines stand still when the words come, once in every run of the browser", async () => {
     const gallery = await Gallery.open();
     try {

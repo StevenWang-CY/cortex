@@ -45,7 +45,7 @@ export class Ours {
 
     /** The window is made as wide as this, or a scrollbar takes some of it. */
     width(width: number): void {
-        vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(width);
+        vi.spyOn(document.body, "clientWidth", "get").mockReturnValue(width);
         for (const changed of this.sized) changed();
     }
 

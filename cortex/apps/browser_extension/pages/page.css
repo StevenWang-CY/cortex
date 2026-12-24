@@ -1,5 +1,10 @@
 /* What the pages that fill a window have in common. */
-:root { --side: 56px; }
+:root {
+  --side: 56px;
+  /* Whoever has a mouse sees a scrollbar that takes room. Without this all that was drawn would move aside for it.
+     The body is as wide as what is left, and the window says that it is wider. */
+  scrollbar-gutter: stable;
+}
 
 body { min-height: 100vh; overflow-x: hidden; }
 #app { min-height: 100vh; display: grid; grid-template-rows: auto 1fr; }

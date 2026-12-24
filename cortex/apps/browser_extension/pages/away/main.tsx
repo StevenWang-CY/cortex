@@ -52,7 +52,7 @@ function draw(): void {
     render(
         <Away
             site={name} unknown={unknown} waits={waits ? { goal: hidden || !day?.title_is_goal ? "" : day.title, until: stay.until } : null}
-            day={asOf(day, Date.now(), waits ? stay : null)} apart={standing(ui) !== null} hidden={hidden} width={document.documentElement.clientWidth}
+            day={asOf(day, Date.now(), waits ? stay : null)} apart={standing(ui) !== null} hidden={hidden} width={document.body.clientWidth}
             why={stay ? "" : whyNot(latest)} still={isStill(ui, day)} leads={wanted !== null}
             onBack={back}
             onThrough={() => { through(waits && wanted ? { type: "anyway", url: wanted } : null); }}
