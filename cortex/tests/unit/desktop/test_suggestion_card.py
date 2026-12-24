@@ -43,7 +43,11 @@ NOW = 1_797_949_680_000
 MINUTE = 60_000
 JUST_NOW = 400
 """So many milliseconds a button that has just come cannot be pressed."""
-STATES = documents("suggestion")
+CONTRACT = documents("suggestion")
+STATES = {**CONTRACT, "both": {
+    **CONTRACT["two steps"], **{part: CONTRACT["proposed"][part] for part in ("title", "text", "why", "asides")},
+}}
+"""And ``both`` has everything a card can have: two steps, and reasons."""
 
 
 class Desk:
@@ -73,7 +77,7 @@ class Desk:
         return view
 
     def gone(self) -> None:
-        self.send("proposed", phase="gone")
+        self.send("both", phase="gone")
 
     def passes(self, milliseconds: int) -> None:
         """Time goes by, and the clock of the card rings."""
@@ -136,7 +140,7 @@ def test_the_browser_says_and_waits_the_same() -> None:
 
 
 def test_every_state_of_the_contract_has_a_scene() -> None:
-    assert {f"suggestion, {state}" for state in STATES} <= {scene.name for scene in scenes()}
+    assert {f"suggestion, {state}" for state in CONTRACT} <= {scene.name for scene in scenes()}
 
 
 @pytest.mark.parametrize("name", STATES)
@@ -173,7 +177,7 @@ def test_the_last_line(desk: Desk) -> None:
     """The way to the facts stands at its end, and a note alone in its middle."""
 
     line = desk.card.choices
-    desk.send("proposed")
+    desk.send("both")
     pump()
     assert desk.button("Why this?").geometry().right() == line.rect().right()
     desk.send("working")
@@ -196,12 +200,12 @@ def test_the_buttons_keep_their_distance_also_without_steps(desk: Desk) -> None:
         return desk.button("Do both").mapTo(desk.card, QPoint(0, 0)).y() - max(ends)
 
     step = {"id": "1", "text": "Open it", "where": "", "state": "proposed"}
-    desk.send("proposed", steps=[step])
+    desk.send("both", steps=[step])
     usual = above_the_buttons()
-    desk.send("proposed", steps=[], text="Open it", id="a break")
+    desk.send("both", steps=[], text="Open it", id="a break")
     assert abs(above_the_buttons() - usual) <= 4
     desk.card = SuggestionCard(now=lambda: desk.now)
-    desk.send("proposed", steps=[], text="Open it")
+    desk.send("both", steps=[], text="Open it")
     assert abs(above_the_buttons() - usual) <= 4, "also if it is the first card there ever was"
 
 
@@ -234,7 +238,7 @@ def test_every_part_is_in_its_place_when_macos_draws_the_card(desk: Desk, monkey
         if card.height() != before:
             drawn.append(places())
 
-    desk.send("proposed")
+    desk.send("both")
     pump()
     monkeypatch.setattr(FloatingSheet, "fit", draw)
     times = 0
@@ -252,10 +256,10 @@ def test_every_part_is_in_its_place_when_macos_draws_the_card(desk: Desk, monkey
 def test_an_answer_does_not_make_it_twitch(desk: Desk) -> None:
     """While the changes are made there is no button, for a tenth of a second perhaps."""
 
-    steps = STATES["one step"]["steps"]
-    desk.send("proposed", steps=steps)
+    same = {part: STATES["proposed"][part] for part in ("title", "text", "steps")}
+    desk.send("proposed")
     before = desk.card.height()
-    desk.send("working", steps=steps)
+    desk.send("working", **same)
     assert desk.card.height() == before
 
 
@@ -270,7 +274,7 @@ def test_the_rings_fill_in_order_and_empty_in_the_opposite_order(desk: Desk) -> 
         until(rest)
         return seen
 
-    desk.send("proposed")
+    desk.send("both")
     desk.send("done")
     filling = rings()
     assert all(second == 0 or first == 1 for first, second in filling) and filling[-1] == (1, 1)
@@ -282,7 +286,7 @@ def test_the_rings_fill_in_order_and_empty_in_the_opposite_order(desk: Desk) -> 
 @pytest.mark.parametrize(
     ("name", "rings"),
     [
-        ("proposed", ["open", "open"]), ("working", ["full", "half"]), ("done", ["full", "full"]),
+        ("both", ["open", "open"]), ("working", ["full", "half"]), ("done", ["full", "full"]),
         ("undone", ["open", "open"]), ("left after a failure", ["full", "failed"]),
         ("uncertain", ["full", "unsure"]),
     ],
@@ -298,12 +302,12 @@ def test_a_ring_shows_how_its_step_stands(desk: Desk, name: str, rings: list[str
 def test_the_state_of_a_step_is_said_in_words(desk: Desk) -> None:
     desk.send("left after a failure")
     assert [spoken(step) for step in desk.card.stops.steps] == [
-        "str.split in the Python docs stays open, docs.python.org, left in place",
+        "re.match in the Python docs stays open, docs.python.org, left in place",
         "Show parser.py, line 88, VS Code, did not work",
     ]
 
 
-@pytest.mark.parametrize(("name", "asks_why"), [("done", False), ("proposed", True)])
+@pytest.mark.parametrize(("name", "asks_why"), [("done", False), ("both", True)])
 def test_the_same_again_costs_nothing(desk: Desk, name: str, asks_why: bool) -> None:
     desk.send(name)
     if asks_why:
@@ -334,7 +338,7 @@ def test_it_does_not_grow_with_the_documents(desk: Desk) -> None:
 
 
 def test_it_comes_at_the_top_right(desk: Desk) -> None:
-    desk.send("proposed")
+    desk.send("both")
     until(lambda: not desk.card._presence.moving)
     room = desk.card.screen().availableGeometry()
     assert desk.card.geometry().topRight() == room.topRight() + QPoint(-16, 16)
@@ -346,7 +350,7 @@ def test_it_leaves_the_keyboard_where_it_is(desk: Desk, monkeypatch: pytest.Monk
 
     asked: list[bool] = []
     monkeypatch.setattr(SuggestionCard, "activateWindow", lambda _: asked.append(True))
-    desk.send("proposed")
+    desk.send("both")
     assert desk.card.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
     typing = QLineEdit()
     window = shown(typing)
@@ -367,7 +371,7 @@ def test_an_older_document_is_not_drawn(desk: Desk) -> None:
 
 
 def test_a_click_that_was_meant_for_the_window_behind_it_agrees_to_nothing(desk: Desk) -> None:
-    desk.send("proposed", settled=False)
+    desk.send("both", settled=False)
     desk.now += JUST_NOW - 1
     desk.click("Do both")
     assert desk.said == [] and desk.button("Do both").isEnabled()
@@ -377,7 +381,7 @@ def test_a_click_that_was_meant_for_the_window_behind_it_agrees_to_nothing(desk:
 
 
 def test_a_card_that_comes_back_may_come_under_a_click_too(desk: Desk) -> None:
-    desk.send("proposed")
+    desk.send("both")
     desk.card.hide_words(True)
     until(lambda: not desk.card.isVisible())
     desk.now += 60_000
@@ -392,7 +396,7 @@ def test_a_card_that_comes_back_may_come_under_a_click_too(desk: Desk) -> None:
 def test_return_pressed_twice_does_not_take_it_back(desk: Desk) -> None:
     """The answer can be there before the finger is up again, with the keyboard at Undo."""
 
-    desk.send("proposed")
+    desk.send("both")
     desk.card.focus_for_review()
     until(desk.card.isActiveWindow)
     QTest.keyClick(desk.button("Do both"), Qt.Key.Key_Return)
@@ -413,32 +417,32 @@ def heard(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 
 def test_those_who_listen_are_told(desk: Desk, heard: list[str]) -> None:
-    desk.send("proposed")
+    desk.send("both")
     desk.send("done")
     desk.send("done", note="for 3 more minutes")
-    assert [one.split(".")[0] for one in heard] == ["Cortex suggests: The same error, nine times in ten minutes", "Done"]
+    assert [one.split(".")[0] for one in heard] == ["Cortex suggests: The same error for eight minutes", "Done"]
 
 
 def test_the_facts_are_heard_when_they_open_and_not_when_they_close(desk: Desk, heard: list[str]) -> None:
-    desk.send("proposed")
+    desk.send("both")
     heard.clear()
     desk.click("Why this?")
     desk.click("Why this?")
-    assert heard == [" ".join(STATES["proposed"]["why"])]
+    assert heard == [" ".join(STATES["both"]["why"])]
 
 
 def test_whether_the_facts_are_open_is_not_only_to_be_seen(desk: Desk) -> None:
-    desk.send("proposed")
+    desk.send("both")
     assert spoken(desk.button("Why this?")) == "Why this?"
     desk.click("Why this?")
     assert spoken(desk.button("Why this?")) == "Why this?, expanded"
-    desk.send("proposed", note="another word")
+    desk.send("both", note="another word")
     assert spoken(desk.button("Why this?")) == "Why this?, expanded", "they are still there"
-    desk.send("proposed", id="another")
+    desk.send("both", id="another")
     assert spoken(desk.button("Why this?")) == "Why this?"
 
 
-@pytest.mark.parametrize(("name", "main"), [("proposed", "Do both"), ("done", "Undo both")])
+@pytest.mark.parametrize(("name", "main"), [("both", "Do both"), ("done", "Undo both")])
 def test_a_button_that_waits_is_not_offered_to_those_who_listen(desk: Desk, name: str, main: str) -> None:
     def disabled() -> bool:
         return bool(QAccessible.queryAccessibleInterface(desk.button(main)).state().disabled)
@@ -454,7 +458,7 @@ def test_a_button_that_waits_is_not_offered_to_those_who_listen(desk: Desk, name
 def test_the_keyboard_waits_with_a_button_that_waits(desk: Desk) -> None:
     """Qt would hand it to the next one, and Return means "Not now" there."""
 
-    desk.send("proposed")
+    desk.send("both")
     desk.card.focus_for_review()
     until(desk.card.isActiveWindow)
     do = desk.button("Do both")
@@ -467,15 +471,15 @@ def test_the_keyboard_waits_with_a_button_that_waits(desk: Desk) -> None:
 
 
 def test_why_there_is_no_button_any_more_is_heard(desk: Desk, heard: list[str]) -> None:
-    desk.send("proposed")
+    desk.send("both")
     heard.clear()
-    desk.send("proposed", main=None, note="VS Code isn’t connected.")
+    desk.send("both", main=None, note="VS Code isn’t connected.")
     assert heard == ["VS Code isn’t connected."]
 
 
 def test_what_came_while_others_saw_the_screen_is_heard_when_it_is_shown(desk: Desk, heard: list[str]) -> None:
     desk.card.hide_words(True)
-    desk.send("proposed")
+    desk.send("both")
     assert heard == []
     for _ in range(2):
         desk.card.hide_words(False)
@@ -505,20 +509,20 @@ def test_it_says_how_one_gets_there_without_a_pointer(desk: Desk) -> None:
 
 
 def test_why_opens_the_facts_and_closes_them(desk: Desk) -> None:
-    desk.send("proposed")
+    desk.send("both")
     before = desk.card.height()
     desk.click("Why this?")
     at_once = desk.card.height()
-    assert at_once > before and words(desk.card)[-2:] == STATES["proposed"]["why"]
+    assert at_once > before and words(desk.card)[-2:] == STATES["both"]["why"]
     pump(10)
     assert desk.card.height() == at_once
     desk.click("Why this?")
-    assert desk.card.height() == before and STATES["proposed"]["why"][0] not in words(desk.card)
+    assert desk.card.height() == before and STATES["both"]["why"][0] not in words(desk.card)
     assert desk.said == [], "Cortex need not know"
 
 
 def test_the_facts_stand_apart_from_the_line_over_them_and_from_one_another(desk: Desk) -> None:
-    desk.send("proposed")
+    desk.send("both")
     desk.click("Why this?")
     pump()
     first, second = (one.box.translated(one.part.pos()) for one in read(desk.card)[-2:])
@@ -526,28 +530,28 @@ def test_the_facts_stand_apart_from_the_line_over_them_and_from_one_another(desk
 
 
 def test_the_facts_stay_open_while_it_is_the_same_question(desk: Desk) -> None:
-    desk.send("proposed")
+    desk.send("both")
     desk.click("Why this?")
-    desk.send("proposed", main=None, note="VS Code isn’t connected.")
+    desk.send("both", main=None, note="VS Code isn’t connected.")
     assert not desk.card.facts.isHidden()
     desk.send("working")
     assert desk.card.facts.isHidden(), "nobody could close them any more"
-    desk.send("proposed")
+    desk.send("both")
     assert desk.card.facts.isHidden()
 
 
 def test_the_facts_follow_the_document(desk: Desk) -> None:
-    desk.send("proposed")
+    desk.send("both")
     desk.click("Why this?")
-    desk.send("proposed", why=["Something else."])
+    desk.send("both", why=["Something else."])
     pump()
     assert words(desk.card)[-2:] == ["Why this?", "Something else."]
 
 
 def test_another_suggestion_begins_with_its_facts_closed(desk: Desk) -> None:
-    desk.send("proposed")
+    desk.send("both")
     desk.click("Why this?")
-    desk.send("proposed", id="another")
+    desk.send("both", id="another")
     assert desk.card.facts.isHidden()
 
 
@@ -555,7 +559,7 @@ def test_another_suggestion_begins_with_its_facts_closed(desk: Desk) -> None:
 
 
 def test_a_press_is_reported_once_and_waits_for_the_next_document(desk: Desk) -> None:
-    view = desk.send("proposed")
+    view = desk.send("both")
     desk.click("Do both")
     assert not desk.button("Do both").isEnabled()
     desk.click("Do both")
@@ -563,8 +567,8 @@ def test_a_press_is_reported_once_and_waits_for_the_next_document(desk: Desk) ->
     assert (said.id, said.act, said.manifest_sha256, said.step_ids) == (
         view.id, "do", view.manifest_sha256, view.step_ids,
     )
-    desk.send("proposed", main=None, note="VS Code isn’t connected.")
-    desk.send("proposed")
+    desk.send("both", main=None, note="VS Code isn’t connected.")
+    desk.send("both")
     assert desk.button("Do both").isEnabled()
     desk.click("Do both")
     assert len(desk.said) == 2 and desk.said[1].request_id != said.request_id
@@ -592,7 +596,7 @@ def test_it_waits_already_when_the_press_is_told(desk: Desk) -> None:
 
     seen: list[bool] = []
     desk.card.pressed.connect(lambda _: seen.append(not desk.button("Do both").isEnabled()))
-    desk.send("proposed")
+    desk.send("both")
     desk.click("Do both")
     assert seen == [True]
 
@@ -601,12 +605,12 @@ def test_an_answer_that_comes_while_the_press_is_reported_is_not_overlooked(desk
     """Cortex may run in this very process."""
 
     desk.card.pressed.connect(lambda _: desk.send("done"))
-    desk.send("proposed")
+    desk.send("both")
     desk.click("Do both")
     assert desk.button("Undo both").isEnabled() and not desk.card._answer.on
 
 
-@pytest.mark.parametrize(("name", "words", "act"), [("proposed", "Not now", "not_now"), ("undone", "Got it", "close")])
+@pytest.mark.parametrize(("name", "words", "act"), [("both", "Not now", "not_now"), ("undone", "Got it", "close")])
 def test_a_way_out_is_one_press_and_the_card_goes_at_once(desk: Desk, name: str, words: str, act: str) -> None:
     desk.send(name)
     until(lambda: not desk.card._presence.moving)
@@ -624,7 +628,7 @@ def test_a_way_out_is_one_press_and_the_card_goes_at_once(desk: Desk, name: str,
 def test_a_way_out_of_what_they_agreed_to_only_puts_the_card_aside(desk: Desk, way: str, answered: bool) -> None:
     """It is on its way. "Not now" would be done all the same, without a card and without Undo."""
 
-    desk.send("proposed")
+    desk.send("both")
     desk.click("Do both")
     if not answered:
         desk.nobody_answers()
@@ -640,16 +644,16 @@ def test_a_way_out_of_what_they_agreed_to_only_puts_the_card_aside(desk: Desk, w
 
 
 def test_a_document_that_was_on_its_way_does_not_bring_it_back(desk: Desk) -> None:
-    desk.send("proposed")
+    desk.send("both")
     desk.click("Not now")
-    desk.send("proposed", main=None, note="VS Code isn’t connected.")
+    desk.send("both", main=None, note="VS Code isn’t connected.")
     assert desk.leaves()
 
 
 def test_the_offer_of_a_break_goes_when_it_is_taken(desk: Desk) -> None:
     """Something else covers the screen then, and this card would lie on top of it."""
 
-    desk.send("proposed", steps=(), main={"act": "do", "label": "Breathe for five"})
+    desk.send("both", steps=(), main={"act": "do", "label": "Breathe for five"})
     until(lambda: not desk.card._presence.moving)
     point_at(desk.button("Breathe for five"))
     desk.click("Breathe for five")
@@ -706,7 +710,7 @@ def test_it_does_not_go_from_under_the_pointer(desk: Desk) -> None:
     ("name", "main", "way_out", "said"),
     [
         ("done", "Undo both", "Got it", "It can’t be undone any more."),
-        ("proposed", "Do both", "Not now", "It is over."),
+        ("both", "Do both", "Not now", "It is over."),
     ],
 )
 def test_when_its_time_is_over_a_word_stands_where_the_button_was(
@@ -763,7 +767,7 @@ def test_it_does_not_go_from_under_somebody_who_is_there_with_the_keyboard(desk:
 def test_nor_when_its_button_has_gone_from_under_them(desk: Desk, clicks: bool) -> None:
     """A click in between takes the ring away, and not the keyboard."""
 
-    desk.send("proposed", ends=desk.now + 10_000)
+    desk.send("both", ends=desk.now + 10_000)
     desk.card.focus_for_review()
     until(desk.card.isActiveWindow)
     if clicks:
@@ -786,13 +790,13 @@ def test_somebody_who_works_elsewhere_does_not_hold_it(desk: Desk) -> None:
 
 
 def test_what_is_gone_goes(desk: Desk) -> None:
-    desk.send("proposed")
+    desk.send("both")
     desk.gone()
     assert desk.leaves() and desk.said == []
 
 
 def test_what_is_gone_under_the_pointer_cannot_be_agreed_to(desk: Desk) -> None:
-    desk.send("proposed")
+    desk.send("both")
     until(lambda: not desk.card._presence.moving)
     point_at(desk.button("Do both"))
     desk.gone()
@@ -807,7 +811,7 @@ def test_when_cortex_is_gone_so_is_the_card(desk: Desk) -> None:
     desk.card.forget()
     assert desk.leaves() and not desk.card._answer.on
     desk.rev = 0
-    desk.send("proposed")
+    desk.send("both")
     assert not desk.leaves() and desk.card.title.text().startswith("The same error"), (
         "another Cortex counts its documents anew"
     )
@@ -817,13 +821,13 @@ def test_when_cortex_is_gone_so_is_the_card(desk: Desk) -> None:
 def test_a_card_that_was_closed_from_outside_stays_closed(desk: Desk, close: Any) -> None:
     """The app does that when it ends. No timer brings the card back, and nothing is reported."""
 
-    desk.send("proposed")
+    desk.send("both")
     desk.click("Do both")
     close(desk.card)
     assert not desk.card._clock.isActive()
     desk.nobody_answers()
     assert not desk.card.isVisible()
-    desk.send("proposed")
+    desk.send("both")
     QTest.keyClick(desk.card, Qt.Key.Key_Escape)
     assert not desk.card.isVisible() and [said.act for said in desk.said] == ["do"]
     desk.send("done")
@@ -831,7 +835,7 @@ def test_a_card_that_was_closed_from_outside_stays_closed(desk: Desk, close: Any
 
 
 def test_a_card_that_was_closed_while_it_waited_does_not_wait_for_ever(desk: Desk) -> None:
-    desk.send("proposed")
+    desk.send("both")
     desk.click("Do both")
     desk.card.close()
     desk.nobody_answers()
@@ -866,7 +870,7 @@ def test_it_rests_while_it_is_there_and_after_it_has_gone(desk: Desk) -> None:
 def test_it_can_be_asked_for_and_operated_without_a_pointer(desk: Desk) -> None:
     window = shown(QLineEdit())
     until(window.isActiveWindow)
-    desk.send("proposed")
+    desk.send("both")
     assert desk.card.focus_for_review()
     until(desk.card.isActiveWindow)
     assert QApplication.focusWidget() is desk.button("Do both")
@@ -880,7 +884,7 @@ def test_it_can_be_asked_for_and_operated_without_a_pointer(desk: Desk) -> None:
 def test_whoever_is_here_with_the_keyboard_stays_here(desk: Desk, by_key: bool) -> None:
     """From one phase to the next, also through one that has nothing to press."""
 
-    desk.send("proposed")
+    desk.send("both")
     desk.card.focus_for_review()
     until(desk.card.isActiveWindow)
     if by_key:
@@ -898,7 +902,7 @@ def test_whoever_is_here_with_the_keyboard_stays_here(desk: Desk, by_key: bool) 
 
 
 def test_nobody_else_is_brought_to_the_buttons(desk: Desk) -> None:
-    desk.send("proposed")
+    desk.send("both")
     desk.send("done")
     assert desk.card.focusWidget() in (None, desk.card)
 
@@ -906,26 +910,26 @@ def test_nobody_else_is_brought_to_the_buttons(desk: Desk) -> None:
 def test_the_keyboard_does_not_land_on_the_opposite(desk: Desk) -> None:
     """It was at "Do both", and VS Code goes away. The next Return is not a "Not now"."""
 
-    desk.send("proposed")
+    desk.send("both")
     desk.card.focus_for_review()
     until(desk.card.isActiveWindow)
-    desk.send("proposed", main=None, note="VS Code isn’t connected.")
+    desk.send("both", main=None, note="VS Code isn’t connected.")
     at = QApplication.focusWidget()
     assert at is desk.card
     QTest.keyClick(at, Qt.Key.Key_Return)
     assert desk.said == [] and not desk.leaves()
     QTest.keyClick(at, Qt.Key.Key_Tab)
     assert QApplication.focusWidget() is desk.button("Not now"), "now they have gone there themselves"
-    desk.send("proposed")
+    desk.send("both")
     assert QApplication.focusWidget() is desk.button("Not now"), "and stay"
 
 
 def test_it_comes_back_to_the_main_button_when_that_comes_back(desk: Desk) -> None:
-    desk.send("proposed")
+    desk.send("both")
     desk.card.focus_for_review()
     until(desk.card.isActiveWindow)
-    desk.send("proposed", main=None, note="VS Code isn’t connected.")
-    desk.send("proposed")
+    desk.send("both", main=None, note="VS Code isn’t connected.")
+    desk.send("both")
     do = desk.button("Do both")
     assert QApplication.focusWidget() is do and focus.ring_of(do).around is do
 
@@ -940,7 +944,7 @@ def test_whoever_asks_while_cortex_is_at_work_arrives_when_there_is_a_button(des
 
 
 def test_the_keyboard_goes_to_the_main_button_when_its_own_means_something_else(desk: Desk) -> None:
-    desk.send("proposed")
+    desk.send("both")
     desk.card.focus_for_review()
     until(desk.card.isActiveWindow)
     desk.button("Not now").setFocus(Qt.FocusReason.TabFocusReason)
@@ -951,7 +955,7 @@ def test_the_keyboard_goes_to_the_main_button_when_its_own_means_something_else(
 def test_there_is_nothing_to_ask_for_without_a_suggestion(desk: Desk) -> None:
     card = desk.card
     assert not card.can_be_asked_for and not card.focus_for_review() and not card.isVisible()
-    desk.send("proposed")
+    desk.send("both")
     assert card.can_be_asked_for
     card.hide_words(True)
     assert not card.can_be_asked_for
@@ -960,7 +964,7 @@ def test_there_is_nothing_to_ask_for_without_a_suggestion(desk: Desk) -> None:
     assert not card.can_be_asked_for and not card.focus_for_review()
 
 
-@pytest.mark.parametrize(("name", "acts"), [("proposed", ["not_now"]), ("undone", ["close"]), ("done", []), ("working", [])])
+@pytest.mark.parametrize(("name", "acts"), [("both", ["not_now"]), ("undone", ["close"]), ("done", []), ("working", [])])
 def test_escape_puts_it_away(desk: Desk, name: str, acts: list[str]) -> None:
     desk.send(name)
     desk.card.focus_for_review()
@@ -970,7 +974,7 @@ def test_escape_puts_it_away(desk: Desk, name: str, acts: list[str]) -> None:
 
 
 def test_escape_on_a_card_that_is_going_says_nothing_more(desk: Desk) -> None:
-    desk.send("proposed")
+    desk.send("both")
     until(lambda: not desk.card._presence.moving)
     desk.click("Not now")
     assert desk.card.isVisible(), "it still fades"
@@ -994,7 +998,7 @@ def test_it_begins_anew_for_the_next_one_who_asks(desk: Desk) -> None:
     """The keyboard was at "Not now" when the last one went."""
 
     window = shown(QLineEdit())
-    desk.send("proposed")
+    desk.send("both")
     desk.card.focus_for_review()
     until(desk.card.isActiveWindow)
     desk.button("Not now").setFocus()
@@ -1002,7 +1006,7 @@ def test_it_begins_anew_for_the_next_one_who_asks(desk: Desk) -> None:
     until(lambda: not desk.card.isVisible())
     window.activateWindow()
     until(window.isActiveWindow)
-    desk.send("proposed", id="another")
+    desk.send("both", id="another")
     assert desk.card.focus_for_review()
     until(desk.card.isActiveWindow)
     assert QApplication.focusWidget() is desk.button("Do both")
@@ -1021,7 +1025,7 @@ def test_it_takes_the_keyboard_without_bringing_cortex_to_the_front(
     raised: list[bool] = []
     monkeypatch.setattr(over_others, "stand_apart", lambda _sheet: apart)
     monkeypatch.setattr(FloatingSheet, "raise_", lambda _: raised.append(True), raising=False)
-    desk.send("proposed")
+    desk.send("both")
     assert desk.card.focus_for_review()
     until(desk.card.isActiveWindow)
     assert raised == ([] if apart else [True])
@@ -1040,7 +1044,7 @@ def test_it_goes_quietly(desk: Desk, monkeypatch: pytest.MonkeyPatch) -> None:
         seen.append(("after", desk.card.isVisible()))
 
     monkeypatch.setattr(over_others, "gone_quietly", gone_quietly)
-    desk.send("proposed")
+    desk.send("both")
     assert seen == []
     desk.gone()
     until(lambda: not desk.card.isVisible())
@@ -1054,7 +1058,7 @@ def test_a_click_takes_the_keyboard_from_nobody(desk: Desk) -> None:
     window = shown(typing)
     typing.setFocus()
     until(window.isActiveWindow)
-    desk.send("proposed")
+    desk.send("both")
     window.activateWindow()
     until(window.isActiveWindow)
     for words_on_it in ("Why this?", "Do both"):
@@ -1069,21 +1073,21 @@ def test_a_click_takes_the_keyboard_from_nobody(desk: Desk) -> None:
 
 def test_what_is_higher_than_the_screen_scrolls_and_the_next_one_begins_at_the_top(desk: Desk) -> None:
     steps = [{"id": str(number), "text": LONG, "where": "", "state": "proposed"} for number in range(20)]
-    desk.send("proposed", steps=steps)
+    desk.send("both", steps=steps)
     room, bar = desk.card.screen().availableGeometry(), desk.card.page.verticalScrollBar()
     pump()
     assert desk.card.height() == room.height() - 32 and bar.maximum() > 0
     assert_nothing_clipped(desk.card)
     bar.setValue(bar.maximum())
-    desk.send("proposed", steps=steps, note="x")
+    desk.send("both", steps=steps, note="x")
     assert bar.value() > 0, "the same one stays where it was read"
-    desk.send("proposed", steps=steps, id="another")
+    desk.send("both", steps=steps, id="another")
     assert bar.value() == 0
 
 
 def test_the_facts_are_brought_into_view(desk: Desk) -> None:
     steps = [{"id": str(number), "text": LONG, "where": "", "state": "proposed"} for number in range(20)]
-    desk.send("proposed", steps=steps)
+    desk.send("both", steps=steps)
     pump()
     bar = desk.card.page.verticalScrollBar()
     bar.setValue(bar.maximum())

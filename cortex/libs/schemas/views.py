@@ -269,7 +269,7 @@ class StepView(View):
     """One change: a stop on the line."""
 
     id: str
-    text: str = Field(description="'Open str.split in the Python docs', later 'str.split is open'.")
+    text: str = Field(description="'Open re.match in the Python docs', later 're.match in the Python docs'.")
     where: str = Field(description="'Chrome', 'VS Code'.")
     state: Literal["proposed", "working", "done", "undone", "yours", "failed", "unsure"]
 

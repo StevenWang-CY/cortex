@@ -1693,7 +1693,7 @@ export interface StepOver {
 export interface StepView {
   id: string;
   /**
-   * 'Open str.split in the Python docs', later 'str.split is open'.
+   * 'Open re.match in the Python docs', later 're.match in the Python docs'.
    */
   text: string;
   /**

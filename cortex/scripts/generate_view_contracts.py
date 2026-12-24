@@ -200,14 +200,23 @@ def days() -> dict[str, DayView]:
 
 # -- suggestions ------------------------------------------------------------
 
-DOCS = Step("docs", "open", "str.split in the Python docs", "docs.python.org")
+DOCS = Step("docs", "open", "re.match in the Python docs", "docs.python.org")
 FILE = Step("file", "show", "parser.py, line 88", "VS Code")
 STORY = Story(
-    id="int_example", headline="The same error, nine times in ten minutes",
-    summary="TypeError in test_parser.py, line 212. The page you had open yesterday covers it.",
-    steps=(DOCS, FILE), reasons=("The same TypeError nine times since 15:12", "You read the page on str.split for eleven minutes yesterday"),
+    id="int_example", headline="The same error for eight minutes",
+    summary='parser.py, line 88: "group" is not a known attribute of "None"',
+    steps=(DOCS,),
+    reasons=(
+        "It appeared nine minutes ago, while you were working on parser.py",
+        "You have worked with it in sight for eight minutes",
+    ),
     manifest_sha256="0" * 64, ends=at(15, 33), changed_at=at(15, 28),
 )
+"""What a rule has noticed. It has one step."""
+GOING_ON = replace(
+    STORY, headline="Going on where you left off", summary="", steps=(DOCS, FILE), reasons=(),
+)
+"""What somebody has picked up themselves. It may have several, in several programs."""
 
 
 def suggestions() -> dict[str, SuggestionView]:
@@ -216,7 +225,8 @@ def suggestions() -> dict[str, SuggestionView]:
     def steps(docs: Any, file: Any, trouble: str = "") -> tuple[Step, ...]:
         return replace(DOCS, state=docs), replace(FILE, state=file, trouble=trouble)
 
-    undoable = replace(STORY, agreed=True, ends=now + 4 * MINUTE_MS + 20_000)
+    ends = now + 4 * MINUTE_MS + 20_000
+    undoable = replace(GOING_ON, agreed=True, ends=ends)
     lost = "VS Code could not find parser.py"
     away = "Chrome isn’t connected. As soon as it is, this is taken back"
     used = replace(DOCS, state="yours", trouble="You have used this tab since")
@@ -226,15 +236,14 @@ def suggestions() -> dict[str, SuggestionView]:
     )
     states = {
         "proposed": STORY,
-        "one step": replace(STORY, steps=(DOCS,)),
-        "cannot act": replace(STORY, obstacle="VS Code isn’t connected"),
-        "advice": replace(
-            STORY, headline="Three files open, none of them saved",
-            summary="A commit now is a place to come back to.", steps=(),
-            tips=("Save all three", "Commit with one line"), manifest_sha256=None,
-        ),
+        "cannot act": replace(STORY, obstacle="Chrome isn’t connected"),
+        "two steps": GOING_ON,
         "working": replace(undoable, steps=steps("done", "working")),
+        "still working": replace(undoable, steps=steps("done", "working"), changed_at=now - 9_000),
         "done": replace(undoable, steps=steps("done", "done")),
+        "one step done": replace(
+            STORY, agreed=True, ends=ends, steps=(replace(DOCS, state="done"),),
+        ),
         "already so": replace(undoable, steps=steps("already", "already")),
         "taking back": replace(undoable, steps=steps("done", "undone"), taking_back=True),
         "taking back a failure": replace(

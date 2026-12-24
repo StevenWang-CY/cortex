@@ -40,7 +40,7 @@ describe("with Cortex running", () => {
 
     it("does what was agreed to, says so, and takes it back", async () => {
         const popup = await browser.page("popup.html");
-        cortex.suggest("one step");
+        cortex.suggest("proposed");
         const shown = cortex.suggestion;
         await pressMain(popup, cortex, "proposed");
         const { payload: act } = await cortex.until("SUGGESTION_ACT");
@@ -60,7 +60,7 @@ describe("with Cortex running", () => {
 
     it("takes back a change that was made before the worker went to sleep", async () => {
         const popup = await browser.page("popup.html");
-        cortex.suggest("one step");
+        cortex.suggest("proposed");
         await pressMain(popup, cortex, "proposed");
         await cortex.until("INTERVENTION_RECEIPT");
         await popup.close();
@@ -226,7 +226,7 @@ describe("with Cortex running", () => {
             await stay();
             for (const [index, target] of [LECTURE, ANOTHER].entries()) {
                 cortex.target = target;
-                cortex.suggest("one step", { id: `int_${index}` });
+                cortex.suggest("proposed", { id: `int_${index}` });
                 await pressMain(popup, cortex, "proposed");
                 await cortex.until("INTERVENTION_RECEIPT", index + 1);
             }
@@ -317,7 +317,7 @@ describe("with Cortex running", () => {
 
     it("shows a day that others may see like any other, and keeps the suggestion from them", async () => {
         const { title, detail } = dayNamed("screen shared"), popup = await browser.page("popup.html"), tab = await browser.page("newtab.html");
-        cortex.suggest("one step");
+        cortex.suggest("proposed");
         await says(popup, cortex.suggestion?.title ?? "");
         cortex.sendDay("screen shared");
         for (const page of [popup, tab]) {
@@ -408,7 +408,7 @@ describe("with Cortex running", () => {
         const popup = await browser.page("popup.html");
         await press(popup, "Stay on this");
         await press(popup, "Until I let go");
-        cortex.suggest("one step");
+        cortex.suggest("proposed");
         await pressMain(popup, cortex, "proposed");
         await cortex.until("INTERVENTION_RECEIPT");
         const kept = async () => JSON.stringify(await browser.worker("Promise.all([chrome.storage.local.get(null), chrome.storage.session.get(null)])"));
@@ -426,7 +426,7 @@ describe("with Cortex running", () => {
 
     it("notices when Cortex goes, and is there when it comes back", async () => {
         const popup = await browser.page("popup.html");
-        cortex.suggest("one step");
+        cortex.suggest("proposed");
         await popup.getByRole("button", { name: cortex.suggestion?.main?.label ?? "", exact: true }).waitFor();
         await cortex.stop();
         await says(popup, "Cortex isn’t running on this Mac.");

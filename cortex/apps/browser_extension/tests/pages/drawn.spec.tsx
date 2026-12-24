@@ -89,7 +89,7 @@ describe("every day that is let through", () => {
 });
 
 describe("every suggestion that is let through", () => {
-    it.each(["proposed", "done", "one step", "advice", "uncertain"])("%s", (name) => {
+    it.each(["proposed", "two steps", "done", "one step done", "uncertain"])("%s", (name) => {
         const good = suggestionNamed(name), today = asOf(dayNamed("two Macs"), momentOf(dayNamed("two Macs")));
         const bad: string[] = [];
         let drawn = 0;

@@ -329,7 +329,7 @@ def test_a_button_that_nobody_can_press_any_more_gives_way_to_a_word(name: str, 
 
 def test_where_no_button_was_there_is_nothing_to_say_about_it() -> None:
     assert knowing("undone", ends=NOW).line(NOW).note == ""
-    assert knowing("cannot act", ends=NOW).line(NOW).note == "VS Code isn’t connected."
+    assert knowing("cannot act", ends=NOW).line(NOW).note == "Chrome isn’t connected."
 
 
 def test_while_an_answer_is_awaited_the_button_stays_also_when_the_time_is_over() -> None:
@@ -425,7 +425,8 @@ class Listener:
 def test_those_who_listen_hear_what_is_new() -> None:
     listener, proposed = Listener(), view("proposed")
     assert listener.after("proposed") == f"Cortex suggests: {proposed.title} {proposed.text}"
-    assert listener.after("working") == "One moment"
+    same = {"title": proposed.title, "text": proposed.text}
+    assert listener.after("working", **same) == "One moment"
     assert listener.after("done") == "Done. One tab opened, one file shown. Nothing else changed."
     assert listener.after("done", note="for 3 more minutes") == ""
     assert listener.after("proposed", id="another").startswith("Cortex suggests: ")
@@ -434,9 +435,9 @@ def test_those_who_listen_hear_what_is_new() -> None:
 def test_a_button_that_goes_or_cannot_be_there_has_a_reason() -> None:
     listener = Listener()
     listener.after("proposed")
-    assert listener.after("cannot act") == "VS Code isn’t connected."
+    assert listener.after("cannot act") == "Chrome isn’t connected."
     assert listener.after("proposed") == "", "it is there again, and the keyboard with it"
-    assert Listener().after("cannot act").endswith("VS Code isn’t connected.")
+    assert Listener().after("cannot act").endswith("Chrome isn’t connected.")
     assert Listener().after("taking back") == "Taking it back. One moment", "no text, no loose space"
 
 

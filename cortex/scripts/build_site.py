@@ -31,6 +31,7 @@ from cortex.scripts.generate_view_contracts import (
     DEPTH,
     ORDINARY,
     PAST,
+    STORY,
     STUDIO,
     at,
     readings,
@@ -40,6 +41,7 @@ from cortex.scripts.pictures.day import drawing
 from cortex.scripts.pictures.ink import inks
 from cortex.services.presentation.day import compose_day
 from cortex.services.presentation.facts import Begin, Stretch
+from cortex.services.presentation.suggestion import State, Story, tell
 from cortex.services.presentation.words import duration, number, sentence
 from cortex.tests.simulation.mistakes import FOUND_BY_A_SCENE, FOUND_BY_LUCK
 
@@ -92,8 +94,15 @@ def rows() -> str:
 def slip() -> str:
     """The suggestion as the app shows it, and the documents for every press."""
 
-    documents = json.loads((ROOT / "contracts" / "views.json").read_text())["suggestion"]
-    told = {phase: documents[phase] for phase in ("proposed", "working", "done", "taking back", "undone")}
+    now, agreed = at(15, 28), replace(STORY, agreed=True, ends=at(15, 33))
+    stories = {
+        "proposed": STORY,
+        "working": _with(agreed, "working"),
+        "done": _with(agreed, "done"),
+        "taking back": replace(_with(agreed, "done"), taking_back=True),
+        "undone": _with(agreed, "undone"),
+    }
+    told = {phase: tell(story, now, rev=1).model_dump() for phase, story in stories.items()}
     view = told["proposed"]
     stops = "".join(
         f'<li class="proposed"><strong>{escape(step["text"])}</strong><span>{escape(step["where"])}</span></li>'
@@ -116,6 +125,10 @@ def slip() -> str:
         f'<div class="bar" aria-live="polite"><button type="button" class="press main">{view["main"]["label"]}</button></div>'
         f'</article><script type="application/json" id="phases">{json.dumps(kept).replace("<", "&lt;")}</script>'
     )
+
+
+def _with(story: Story, state: State) -> Story:
+    return replace(story, steps=tuple(replace(step, state=state) for step in story.steps))
 
 
 def recording(name: str, plate: str, *, away: bool, alt: str) -> str:

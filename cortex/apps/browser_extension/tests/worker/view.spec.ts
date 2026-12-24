@@ -115,7 +115,7 @@ describe("the documents", () => {
         await extension.passes(500);
         await extension.meets({ day: day("paused", 1) });
         expect((await extension.shown()).suggestion).toBeNull();
-        await extension.says("SUGGESTION_VIEW", suggestion("one step", 1));
+        await extension.says("SUGGESTION_VIEW", suggestion("two steps", 1));
         expect(await extension.day()).toMatchObject({ rev: 1 });
         expect((await extension.shown()).suggestion).toMatchObject({ rev: 1 });
     });
@@ -324,8 +324,8 @@ describe("when somebody else begins to look on", () => {
         await extension.says("DAY_VIEW", day("screen shared", 2));
         expect((await extension.shown()).suggestion).toBeNull();
         // Nor one that comes meanwhile, and not after the worker has slept either.
-        await extension.says("SUGGESTION_VIEW", suggestion("one step", 2));
-        expect(JSON.stringify(await extension.chrome.session.get(null))).not.toContain(suggestionNamed("one step").title);
+        await extension.says("SUGGESTION_VIEW", suggestion("proposed", 2));
+        expect(JSON.stringify(await extension.chrome.session.get(null))).not.toContain(suggestionNamed("proposed").title);
         await extension.says("DAY_VIEW", day("two Macs", 3));
         expect((await extension.shown()).suggestion).toMatchObject({ rev: 2 });
     });

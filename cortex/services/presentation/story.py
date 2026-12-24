@@ -116,7 +116,6 @@ def read_story(
         headline=plan.headline if plan else next((_suggested(step)["label"] for step in steps), ""),
         summary=plan.situation_summary if plan else "",
         steps=tuple(_step(step, transaction, places, because) for step in steps),
-        tips=tuple(tip.text for tip in plan.micro_steps) if plan and not steps else (),
         reasons=_facts(plan.causal_explanation) if plan else (),
         manifest_sha256=transaction.manifest.manifest_sha256,
         agreed=not offered,
@@ -126,7 +125,7 @@ def read_story(
         stuck=stage is State.RESTORE_FAILED,
         closed=stage in (State.KEPT, State.ABANDONED)
         or (offered and ends is not None and ends <= now)
-        or not (steps or plan),
+        or not steps,
         ends=ends,
         changed_at=transaction.transitions[-1].at_unix_ms,
         obstacle=_nobody_for(steps, places) if offered else _waiting(transaction, places, now),

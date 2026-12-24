@@ -15862,64 +15862,15 @@
    "id": "int_example",
    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
    "step_ids": [
-    "docs",
-    "file"
-   ],
-   "phase": "proposed",
-   "title": "The same error, nine times in ten minutes.",
-   "text": "TypeError in test_parser.py, line 212. The page you had open yesterday covers it.",
-   "steps": [
-    {
-     "id": "docs",
-     "text": "Open str.split in the Python docs",
-     "where": "docs.python.org",
-     "state": "proposed"
-    },
-    {
-     "id": "file",
-     "text": "Show parser.py, line 88",
-     "where": "VS Code",
-     "state": "proposed"
-    }
-   ],
-   "main": {
-    "act": "do",
-    "label": "Do both",
-    "marked": false
-   },
-   "note": "",
-   "asides": [
-    {
-     "act": "not_now",
-     "label": "Not now",
-     "marked": false
-    },
-    {
-     "act": "why",
-     "label": "Why this?",
-     "marked": false
-    }
-   ],
-   "why": [
-    "The same TypeError nine times since 15:12.",
-    "You read the page on str.split for eleven minutes yesterday."
-   ],
-   "ends": 1797949980000
-  },
-  "one step": {
-   "rev": 1,
-   "id": "int_example",
-   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-   "step_ids": [
     "docs"
    ],
    "phase": "proposed",
-   "title": "The same error, nine times in ten minutes.",
-   "text": "TypeError in test_parser.py, line 212. The page you had open yesterday covers it.",
+   "title": "The same error for eight minutes.",
+   "text": "parser.py, line 88: \"group\" is not a known attribute of \"None\".",
    "steps": [
     {
      "id": "docs",
-     "text": "Open str.split in the Python docs",
+     "text": "Open re.match in the Python docs",
      "where": "docs.python.org",
      "state": "proposed"
     }
@@ -15943,8 +15894,8 @@
     }
    ],
    "why": [
-    "The same TypeError nine times since 15:12.",
-    "You read the page on str.split for eleven minutes yesterday."
+    "It appeared nine minutes ago, while you were working on parser.py.",
+    "You have worked with it in sight for eight minutes."
    ],
    "ends": 1797949980000
   },
@@ -15953,28 +15904,21 @@
    "id": "int_example",
    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
    "step_ids": [
-    "docs",
-    "file"
+    "docs"
    ],
    "phase": "proposed",
-   "title": "The same error, nine times in ten minutes.",
-   "text": "TypeError in test_parser.py, line 212. The page you had open yesterday covers it.",
+   "title": "The same error for eight minutes.",
+   "text": "parser.py, line 88: \"group\" is not a known attribute of \"None\".",
    "steps": [
     {
      "id": "docs",
-     "text": "Open str.split in the Python docs",
+     "text": "Open re.match in the Python docs",
      "where": "docs.python.org",
-     "state": "proposed"
-    },
-    {
-     "id": "file",
-     "text": "Show parser.py, line 88",
-     "where": "VS Code",
      "state": "proposed"
     }
    ],
    "main": null,
-   "note": "VS Code isn’t connected.",
+   "note": "Chrome isn’t connected.",
    "asides": [
     {
      "act": "not_now",
@@ -15988,51 +15932,50 @@
     }
    ],
    "why": [
-    "The same TypeError nine times since 15:12.",
-    "You read the page on str.split for eleven minutes yesterday."
+    "It appeared nine minutes ago, while you were working on parser.py.",
+    "You have worked with it in sight for eight minutes."
    ],
    "ends": 1797949980000
   },
-  "advice": {
+  "two steps": {
    "rev": 1,
    "id": "int_example",
-   "manifest_sha256": null,
-   "step_ids": [],
+   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+   "step_ids": [
+    "docs",
+    "file"
+   ],
    "phase": "proposed",
-   "title": "Three files open, none of them saved.",
-   "text": "A commit now is a place to come back to.",
+   "title": "Going on where you left off.",
+   "text": "",
    "steps": [
     {
-     "id": "tip-1",
-     "text": "Save all three",
-     "where": "",
+     "id": "docs",
+     "text": "Open re.match in the Python docs",
+     "where": "docs.python.org",
      "state": "proposed"
     },
     {
-     "id": "tip-2",
-     "text": "Commit with one line",
-     "where": "",
+     "id": "file",
+     "text": "Show parser.py, line 88",
+     "where": "VS Code",
      "state": "proposed"
     }
    ],
-   "main": null,
+   "main": {
+    "act": "do",
+    "label": "Do both",
+    "marked": false
+   },
    "note": "",
    "asides": [
     {
-     "act": "close",
-     "label": "Got it",
-     "marked": false
-    },
-    {
-     "act": "why",
-     "label": "Why this?",
+     "act": "not_now",
+     "label": "Not now",
      "marked": false
     }
    ],
-   "why": [
-    "The same TypeError nine times since 15:12.",
-    "You read the page on str.split for eleven minutes yesterday."
-   ],
+   "why": [],
    "ends": 1797949980000
   },
   "working": {
@@ -16044,12 +15987,12 @@
     "file"
    ],
    "phase": "working",
-   "title": "The same error, nine times in ten minutes.",
-   "text": "TypeError in test_parser.py, line 212. The page you had open yesterday covers it.",
+   "title": "Going on where you left off.",
+   "text": "",
    "steps": [
     {
      "id": "docs",
-     "text": "str.split in the Python docs",
+     "text": "re.match in the Python docs",
      "where": "docs.python.org",
      "state": "done"
     },
@@ -16063,10 +16006,44 @@
    "main": null,
    "note": "One moment",
    "asides": [],
-   "why": [
-    "The same TypeError nine times since 15:12.",
-    "You read the page on str.split for eleven minutes yesterday."
+   "why": [],
+   "ends": null
+  },
+  "still working": {
+   "rev": 1,
+   "id": "int_example",
+   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+   "step_ids": [
+    "docs",
+    "file"
    ],
+   "phase": "working",
+   "title": "Going on where you left off.",
+   "text": "",
+   "steps": [
+    {
+     "id": "docs",
+     "text": "re.match in the Python docs",
+     "where": "docs.python.org",
+     "state": "done"
+    },
+    {
+     "id": "file",
+     "text": "Show parser.py, line 88",
+     "where": "VS Code",
+     "state": "working"
+    }
+   ],
+   "main": null,
+   "note": "One moment",
+   "asides": [
+    {
+     "act": "close",
+     "label": "Got it",
+     "marked": false
+    }
+   ],
+   "why": [],
    "ends": null
   },
   "done": {
@@ -16083,7 +16060,7 @@
    "steps": [
     {
      "id": "docs",
-     "text": "str.split in the Python docs",
+     "text": "re.match in the Python docs",
      "where": "docs.python.org",
      "state": "done"
     },
@@ -16107,9 +16084,43 @@
      "marked": false
     }
    ],
+   "why": [],
+   "ends": 1797949940000
+  },
+  "one step done": {
+   "rev": 1,
+   "id": "int_example",
+   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+   "step_ids": [
+    "docs"
+   ],
+   "phase": "done",
+   "title": "Done. One tab opened.",
+   "text": "Nothing else changed.",
+   "steps": [
+    {
+     "id": "docs",
+     "text": "re.match in the Python docs",
+     "where": "docs.python.org",
+     "state": "done"
+    }
+   ],
+   "main": {
+    "act": "undo",
+    "label": "Undo",
+    "marked": true
+   },
+   "note": "for 4 more minutes",
+   "asides": [
+    {
+     "act": "close",
+     "label": "Got it",
+     "marked": false
+    }
+   ],
    "why": [
-    "The same TypeError nine times since 15:12.",
-    "You read the page on str.split for eleven minutes yesterday."
+    "It appeared nine minutes ago, while you were working on parser.py.",
+    "You have worked with it in sight for eight minutes."
    ],
    "ends": 1797949940000
   },
@@ -16127,7 +16138,7 @@
    "steps": [
     {
      "id": "docs",
-     "text": "str.split in the Python docs was open already",
+     "text": "re.match in the Python docs was open already",
      "where": "docs.python.org",
      "state": "done"
     },
@@ -16147,10 +16158,7 @@
      "marked": false
     }
    ],
-   "why": [
-    "The same TypeError nine times since 15:12.",
-    "You read the page on str.split for eleven minutes yesterday."
-   ],
+   "why": [],
    "ends": 1797949690000
   },
   "taking back": {
@@ -16167,7 +16175,7 @@
    "steps": [
     {
      "id": "docs",
-     "text": "str.split in the Python docs",
+     "text": "re.match in the Python docs",
      "where": "docs.python.org",
      "state": "done"
     },
@@ -16187,10 +16195,7 @@
      "marked": false
     }
    ],
-   "why": [
-    "The same TypeError nine times since 15:12.",
-    "You read the page on str.split for eleven minutes yesterday."
-   ],
+   "why": [],
    "ends": null
   },
   "taking back a failure": {
@@ -16207,7 +16212,7 @@
    "steps": [
     {
      "id": "docs",
-     "text": "str.split in the Python docs",
+     "text": "re.match in the Python docs",
      "where": "docs.python.org",
      "state": "done"
     },
@@ -16227,10 +16232,7 @@
      "marked": false
     }
    ],
-   "why": [
-    "The same TypeError nine times since 15:12.",
-    "You read the page on str.split for eleven minutes yesterday."
-   ],
+   "why": [],
    "ends": null
   },
   "waiting to take back": {
@@ -16247,7 +16249,7 @@
    "steps": [
     {
      "id": "docs",
-     "text": "str.split in the Python docs",
+     "text": "re.match in the Python docs",
      "where": "docs.python.org",
      "state": "done"
     },
@@ -16267,10 +16269,7 @@
      "marked": false
     }
    ],
-   "why": [
-    "The same TypeError nine times since 15:12.",
-    "You read the page on str.split for eleven minutes yesterday."
-   ],
+   "why": [],
    "ends": null
   },
   "undone": {
@@ -16287,7 +16286,7 @@
    "steps": [
     {
      "id": "docs",
-     "text": "str.split in the Python docs is closed again",
+     "text": "re.match in the Python docs is closed again",
      "where": "docs.python.org",
      "state": "undone"
     },
@@ -16307,10 +16306,7 @@
      "marked": false
     }
    ],
-   "why": [
-    "The same TypeError nine times since 15:12.",
-    "You read the page on str.split for eleven minutes yesterday."
-   ],
+   "why": [],
    "ends": 1797949690000
   },
   "left in place": {
@@ -16327,7 +16323,7 @@
    "steps": [
     {
      "id": "docs",
-     "text": "str.split in the Python docs stays open",
+     "text": "re.match in the Python docs stays open",
      "where": "docs.python.org",
      "state": "yours"
     },
@@ -16347,10 +16343,7 @@
      "marked": false
     }
    ],
-   "why": [
-    "The same TypeError nine times since 15:12.",
-    "You read the page on str.split for eleven minutes yesterday."
-   ],
+   "why": [],
    "ends": 1797949690000
   },
   "left after a failure": {
@@ -16367,7 +16360,7 @@
    "steps": [
     {
      "id": "docs",
-     "text": "str.split in the Python docs stays open",
+     "text": "re.match in the Python docs stays open",
      "where": "docs.python.org",
      "state": "yours"
     },
@@ -16387,10 +16380,7 @@
      "marked": false
     }
    ],
-   "why": [
-    "The same TypeError nine times since 15:12.",
-    "You read the page on str.split for eleven minutes yesterday."
-   ],
+   "why": [],
    "ends": 1797949690000
   },
   "nothing changed": {
@@ -16407,7 +16397,7 @@
    "steps": [
     {
      "id": "docs",
-     "text": "str.split in the Python docs is closed again",
+     "text": "re.match in the Python docs is closed again",
      "where": "docs.python.org",
      "state": "undone"
     },
@@ -16427,10 +16417,7 @@
      "marked": false
     }
    ],
-   "why": [
-    "The same TypeError nine times since 15:12.",
-    "You read the page on str.split for eleven minutes yesterday."
-   ],
+   "why": [],
    "ends": 1797949690000
   },
   "not taken back": {
@@ -16447,7 +16434,7 @@
    "steps": [
     {
      "id": "docs",
-     "text": "str.split in the Python docs is closed again",
+     "text": "re.match in the Python docs is closed again",
      "where": "docs.python.org",
      "state": "undone"
     },
@@ -16471,10 +16458,7 @@
      "marked": false
     }
    ],
-   "why": [
-    "The same TypeError nine times since 15:12.",
-    "You read the page on str.split for eleven minutes yesterday."
-   ],
+   "why": [],
    "ends": null
   },
   "waited in vain": {
@@ -16491,7 +16475,7 @@
    "steps": [
     {
      "id": "docs",
-     "text": "str.split in the Python docs",
+     "text": "re.match in the Python docs",
      "where": "docs.python.org",
      "state": "done"
     },
@@ -16511,10 +16495,7 @@
      "marked": false
     }
    ],
-   "why": [
-    "The same TypeError nine times since 15:12.",
-    "You read the page on str.split for eleven minutes yesterday."
-   ],
+   "why": [],
    "ends": null
   },
   "uncertain": {
@@ -16531,7 +16512,7 @@
    "steps": [
     {
      "id": "docs",
-     "text": "str.split in the Python docs",
+     "text": "re.match in the Python docs",
      "where": "docs.python.org",
      "state": "done"
     },
@@ -16555,10 +16536,7 @@
      "marked": false
     }
    ],
-   "why": [
-    "The same TypeError nine times since 15:12.",
-    "You read the page on str.split for eleven minutes yesterday."
-   ],
+   "why": [],
    "ends": null
   },
   "long": {
@@ -16572,7 +16550,7 @@
    ],
    "phase": "proposed",
    "title": "You have looked for the same thing in four different places since lunch.",
-   "text": "TypeError in test_parser.py, line 212. The page you had open yesterday covers it.",
+   "text": "parser.py, line 88: \"group\" is not a known attribute of \"None\".",
    "steps": [
     {
      "id": "docs",
@@ -16612,8 +16590,8 @@
     }
    ],
    "why": [
-    "The same TypeError nine times since 15:12.",
-    "You read the page on str.split for eleven minutes yesterday."
+    "It appeared nine minutes ago, while you were working on parser.py.",
+    "You have worked with it in sight for eight minutes."
    ],
    "ends": 1797949980000
   }

@@ -87,12 +87,12 @@ async def test_an_offer_nobody_can_take_up_any_more_is_not_shown() -> None:
     assert await desk.refused("docs") == "transaction_closed"
 
 
-async def test_advice() -> None:
+async def test_what_has_no_step_is_not_shown() -> None:
+    """Versions before this one gave advice, and may have left some behind."""
+
     desk = Desk()
     await desk.show(desk.propose("int_1"))
-    view = await told(desk)
-    assert [step.text for step in view.steps] == ["Read the error once more"]
-    assert (view.main, view.phase, view.manifest_sha256) == (None, "proposed", None)
+    assert (await told(desk)).phase == "gone"
 
 
 async def test_while_it_is_being_done() -> None:

@@ -140,7 +140,7 @@ something and *which* fact is worth a line. The facts are what it says.
 - Numbers in sentences are spelled out ("one hour twenty"); in columns they are
   figures ("1 h 20").
 - An address or a file is always shown by its real name beside whatever the
-  suggestion calls it: "Open str.split in the Python docs", *docs.python.org*.
+  suggestion calls it: "Open re.match in the Python docs", *docs.python.org*.
 - Say what will happen before the button, and what did happen after it.
 - An error says what happened, what it means for the person's work, and what to
   press. No codes; those are in Diagnostics.

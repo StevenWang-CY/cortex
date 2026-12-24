@@ -79,9 +79,8 @@ class Story:
     id: str
     headline: str
     summary: str
-    steps: Sequence[Step] = ()
-    tips: Sequence[str] = ()
-    """What to do by hand, when there is nothing Cortex could do itself."""
+    steps: Sequence[Step]
+    """At least one. Cortex says nothing if there is nothing it could do."""
     reasons: Sequence[str] = ()
     manifest_sha256: str | None = None
     agreed: bool = False
@@ -109,8 +108,6 @@ def tell(story: Story, now: int, *, rev: int) -> SuggestionView:
     if story.closed:
         return _card(story, rev, phase="gone", title=sentence(story.headline))
     states = {step.state for step in story.steps}
-    if not story.steps:
-        return _advice(story, rev)
     if story.taking_back:
         return _undoing(story, rev)
     if not story.agreed:
@@ -137,20 +134,6 @@ def tell(story: Story, now: int, *, rev: int) -> SuggestionView:
 
 
 # -- each phase -------------------------------------------------------------
-
-
-def _advice(story: Story, rev: int) -> SuggestionView:
-    return SuggestionView(
-        rev=rev, id=story.id, phase="proposed",
-        title=sentence(story.headline), text=sentence(story.summary),
-        steps=tuple(
-            StepView(id=f"tip-{index}", text=tip.rstrip("."), where="", state="proposed")
-            for index, tip in enumerate(story.tips, start=1)
-        ),
-        asides=(_CLOSE, _WHY) if story.reasons else (_CLOSE,),
-        why=tuple(sentence(reason) for reason in story.reasons),
-        ends=story.ends,
-    )
 
 
 def _proposal(story: Story, rev: int) -> SuggestionView:

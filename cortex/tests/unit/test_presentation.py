@@ -418,7 +418,7 @@ def test_undo_is_offered_only_while_it_works() -> None:
 
 
 def test_the_place_is_shown_whatever_the_suggestion_calls_it() -> None:
-    step = states.suggestions()["one step"].steps[0]
+    step = states.suggestions()["proposed"].steps[0]
     assert step.where == "docs.python.org"
 
 

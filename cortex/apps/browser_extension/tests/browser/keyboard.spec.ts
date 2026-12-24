@@ -98,7 +98,7 @@ describe("whoever presses with the keyboard stays where they are", () => {
     });
 
     it("something is done, and can be taken back with the next key", async () => {
-        const page = await gallery.show({ page: "popup", suggestion: "one step" });
+        const page = await gallery.show({ page: "popup", suggestion: "proposed" });
         await goTo(page, "Open it");
         await page.keyboard.press("Enter");
         await page.waitForTimeout(100);
