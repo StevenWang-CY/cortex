@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import time
 from collections.abc import Callable, Mapping
@@ -207,6 +208,12 @@ def _little_time() -> None:
     module.WITHIN = 1.0  # type: ignore[misc]
 
 
+def _starts_something() -> None:
+    """No mistake either: something that the program has started, and that would go on without it."""
+
+    subprocess.Popen(["/bin/sleep", "600"])
+
+
 def _says_what_is_loaded() -> None:
     """No mistake, but a look: which modules there are once the first picture is drawn."""
 
@@ -231,6 +238,7 @@ PLANTED: Mapping[str, Callable[[], None]] = {
     "the end stands still": _end_that_stands_still,
     "one second is enough": _little_time,
     "it says what is loaded": _says_what_is_loaded,
+    "it has started something": _starts_something,
 }
 
 

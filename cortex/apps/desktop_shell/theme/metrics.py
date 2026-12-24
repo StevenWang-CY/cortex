@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Final
+
 from cortex.apps.desktop_shell.theme.tokens import (
     BLOCK,
     BUTTON_HEIGHT,
@@ -15,6 +17,10 @@ from cortex.apps.desktop_shell.theme.tokens import (
     TIGHT,
 )
 
+ROOM: Final = (860, 640)
+"""What the window offers a place that is more than one column, until somebody makes it another
+size."""
+
 
 def round_ends(height: int) -> int:
     """The radius that makes both ends of a bar round.
@@ -26,6 +32,6 @@ def round_ends(height: int) -> int:
 
 
 __all__ = [
-    "BLOCK", "BUTTON_HEIGHT", "BUTTON_RADIUS", "GUTTER", "HAIR", "MARK_RADIUS", "SECTION",
+    "BLOCK", "BUTTON_HEIGHT", "BUTTON_RADIUS", "GUTTER", "HAIR", "MARK_RADIUS", "ROOM", "SECTION",
     "SHEET_RADIUS", "SNUG", "TIGHT", "round_ends",
 ]

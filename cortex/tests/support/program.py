@@ -1,5 +1,6 @@
 """The whole program as a process of its own, as somebody has it: with the real daemon, in a home of
-its own and on ports of its own. Only nobody sees it, because it draws off the screen.
+its own and on ports of its own. Only nobody sees it, because it draws off the screen, and it is
+gone as soon as the tests are, however they end: ``held.py`` holds it.
 
 A test does to it what is done to it on a Mac. macOS and a terminal send signals, a browser asks
 over HTTP, the plug is pulled, and what a person does in its windows does ``hand.py``.
@@ -26,6 +27,7 @@ from typing import Any
 import cortex
 from cortex.apps.desktop_shell import mistakes
 from cortex.tests.support.daemon import a_free_port
+from cortex.tests.support.held import held_by
 
 THE_PROGRAM = "cortex.apps.desktop_shell.main"
 WITH_A_HAND = "cortex.tests.support.hand"
@@ -80,8 +82,9 @@ class Program:
         self.began = time.monotonic()
         self._errors = (home.around / f"errors-{time.time_ns()}.txt").open("w+")
         self.process = subprocess.Popen(
-            [sys.executable, "-m", module, *planted], cwd=home.folder, env=around, text=True,
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._errors, start_new_session=True,
+            [*held_by(os.getpid()), sys.executable, "-m", module, *planted],
+            cwd=home.folder, env=around, text=True, start_new_session=True,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._errors,
         )  # fmt: skip
         self.read = ""
         """What stood there when somebody looked last."""

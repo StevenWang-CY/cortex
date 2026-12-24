@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -12,6 +13,7 @@ import pytest
 import cortex
 from cortex.apps.desktop_shell.app import settings
 from cortex.scripts.verify_macos_release import ReleaseVerificationError, _probe_frozen_startup
+from cortex.tests.support.held import held_by
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="there is one for macOS alone")
 
@@ -20,7 +22,7 @@ def _packed(folder: Path, *command: str) -> Path:
     """Something that can be started like the app."""
 
     app = folder / "Cortex"
-    words = " ".join(f"'{word}'" for word in (sys.executable, "-m", *command))
+    words = " ".join(f"'{word}'" for word in (*held_by(os.getpid()), sys.executable, "-m", *command))
     app.write_text(f"#!/bin/sh\nexec {words}\n")
     app.chmod(0o755)
     return app
@@ -34,19 +36,30 @@ def _around(folder: Path) -> dict[str, str]:
     }  # fmt: skip
 
 
-def test_the_program_passes(tmp_path: Path) -> None:
-    app = _packed(tmp_path, "cortex.apps.desktop_shell.bootstrap")
-    found = _probe_frozen_startup(app, base_env=_around(tmp_path))
-    assert found["returncode"] == 0
+def _checked(folder: Path, *command: str) -> str:
+    """What is in the log of one that has passed, or why it has not."""
+
+    folder.mkdir()
+    try:
+        found = _probe_frozen_startup(_packed(folder, *command), base_env=_around(folder))
+    except ReleaseVerificationError as error:
+        return f"refused: {error}"
+    return str(found["startup_log"])
+
+
+def test_the_program_passes_and_what_cannot_be_built_is_noticed(tmp_path: Path) -> None:
+    """Something was left out when the app was packed. Without the check, somebody would find out
+    with their first suggestion, or when they go to that page."""
+
+    hand = "cortex.tests.support.hand"
+    apps = {
+        "whole": ("cortex.apps.desktop_shell.bootstrap",),
+        "no card": (hand, "the card cannot be built"), "no page": (hand, "a page cannot be built"),
+    }
+    with ThreadPoolExecutor() as at_once:
+        logs = dict(zip(apps, at_once.map(lambda name: _checked(tmp_path / name, *apps[name]), apps), strict=True))
     pages = len(("Today", "Days", "Settings")) + len(settings._PAGES)
-    assert f"startup.windows built=4 pages={pages}" in found["startup_log"], "every one was built"
-
-
-@pytest.mark.parametrize("planted", ["the card cannot be built", "a page cannot be built"])
-def test_what_cannot_be_built_is_noticed(tmp_path: Path, planted: str) -> None:
-    """Something was left out when the app was packed. Somebody would find out with their first
-    suggestion."""
-
-    app = _packed(tmp_path, "cortex.tests.support.hand", planted)
-    with pytest.raises(ReleaseVerificationError, match="nothing in it has gone wrong"):
-        _probe_frozen_startup(app, base_env=_around(tmp_path))
+    assert f"startup.windows built=4 pages={pages}" in logs["whole"], "every one was built"
+    for planted in ("no card", "no page"):
+        assert logs[planted].startswith("refused: "), planted
+        assert "nothing in it has gone wrong" in logs[planted], "that is what it misses in the log"

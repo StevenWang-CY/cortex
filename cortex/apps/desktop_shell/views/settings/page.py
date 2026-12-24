@@ -13,7 +13,7 @@ from typing import Final
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
-from cortex.apps.desktop_shell.theme.metrics import GUTTER
+from cortex.apps.desktop_shell.theme.metrics import GUTTER, ROOM
 from cortex.apps.desktop_shell.theme.typeface import face
 from cortex.apps.desktop_shell.ui.arrange import Column, present
 from cortex.apps.desktop_shell.ui.notice import Notice
@@ -50,7 +50,7 @@ class SettingsPage(QWidget):
     ``remedy_wanted``: somebody has pressed what helps while Cortex, or a page, is not there.
     """
 
-    SIZE: Final = (860, 640)
+    SIZE: Final = ROOM
     """What the window should offer, and the least that all of it can live with."""
     LEAST: Final = (640, 480)
 

@@ -46,10 +46,14 @@ def test_nobody_waits_for_what_the_first_picture_does_not_need(opens: Opens) -> 
 
 
 def test_a_person_at_it(opens: Opens) -> None:
-    """They type a goal, close the window, open it again and quit in the menu. What they have
-    written and where the window stood is there the next time."""
+    """They look around before Cortex is there, type a goal, close the window, open it again and quit
+    in the menu. What they have written and where the window stood is there the next time."""
 
-    program = opens(hand=True).ready()
+    program = opens(hand=True)
+    # Each place is loaded now, and so is Cortex, in another thread.
+    for place in ("settings", "days", "today"):
+        program.does("goes", place)
+    program.ready()
     program.reads("What are you working on?")
     program.does("types", "Write the letter to Anna")
     stood = program.does("moves", "120", "90")

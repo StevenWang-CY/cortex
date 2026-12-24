@@ -11,7 +11,7 @@ from PySide6.QtGui import QGuiApplication, QHideEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import QLineEdit, QSizePolicy, QWidget
 
 from cortex.apps.desktop_shell.qt_calls import called_by_qt
-from cortex.apps.desktop_shell.theme.metrics import GUTTER, TIGHT
+from cortex.apps.desktop_shell.theme.metrics import GUTTER, ROOM, TIGHT
 from cortex.apps.desktop_shell.ui.arrange import Bar, Column
 from cortex.apps.desktop_shell.ui.mark import Brand
 from cortex.apps.desktop_shell.ui.places import Places
@@ -33,8 +33,6 @@ _FRAME: Final = (
     | Qt.WindowType.WindowMinimizeButtonHint | Qt.WindowType.WindowMaximizeButtonHint
 )
 """That of every window, but it cannot be given a screen of its own."""
-_ROOM: Final = (860, 640)
-"""What the other two places get, until somebody makes it another size."""
 _KEPT: Final = {False: "narrow", True: "wide"}
 _FAR: Final = 20_000
 """No screen is so large, and none begins so far away."""
@@ -62,7 +60,7 @@ class MainWindow(AppWindow):
         """``kept`` outlives the app: where somebody has put the window, and how large they have
         made it."""
 
-        super().__init__("Cortex", _ROOM)
+        super().__init__("Cortex", ROOM)
         self.setWindowFlags(_FRAME)
         self.today = today
         self._place: Place = "today"
@@ -163,7 +161,7 @@ class MainWindow(AppWindow):
             high = self.head.height() + self.today.height_at(wide)
             self.set_size((wide, high), (least, high), (most, high))
         else:
-            self.set_size(self._sizes.get(True, _ROOM), self._page.LEAST)
+            self.set_size(self._sizes.get(True, ROOM), self._page.LEAST)
 
     def _follow_today(self) -> None:
         """Something has come or gone there, or somebody has made it wider."""
@@ -185,7 +183,7 @@ class MainWindow(AppWindow):
         at = self._left_at
         if at is not None and QGuiApplication.screenAt(at + QPoint(self.width() // 2, TIGHT)):
             return at
-        spare = max(0, _ROOM[1] - self.height())
+        spare = max(0, ROOM[1] - self.height())
         return super().first_place() - QPoint(0, spare // 2)
 
     # -- going, and coming back another day ---------------------------------

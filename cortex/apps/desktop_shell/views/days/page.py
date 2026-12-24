@@ -10,6 +10,7 @@ from PySide6.QtGui import QKeySequence, QShortcut, QShowEvent
 from PySide6.QtWidgets import QStackedLayout, QWidget
 
 from cortex.apps.desktop_shell.qt_calls import called_by_qt
+from cortex.apps.desktop_shell.theme.metrics import ROOM
 from cortex.apps.desktop_shell.ui.text import say
 from cortex.apps.desktop_shell.views.days.day import DayPage
 from cortex.apps.desktop_shell.views.days.foot import Where, ask_where
@@ -37,7 +38,7 @@ class DaysPage(QWidget):
     page, while Cortex is not there, or for what others would see.
     """
 
-    SIZE: Final = (860, 640)
+    SIZE: Final = ROOM
     """What the window should offer, and the least that all of it can live with."""
     LEAST: Final = (480, 420)
 
