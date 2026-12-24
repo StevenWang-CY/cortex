@@ -163,11 +163,13 @@ def test_other_ways_to_write_a_marker_do_not_help(marker: str) -> None:
 
 
 def test_a_text_that_wants_to_take_long_does_not() -> None:
+    """Only the time that is spent on it counts, and not how busy this Mac is otherwise."""
+
     for text in ("\n" * 20_000, "token_" * 4_000, "a@" * 10_000, "<" * 20_000):
-        began = time.perf_counter()
+        began = time.thread_time()
         harmless(redact_text(text, max_chars=12_000).value, max_len=12_000)
         sites_in(text[:12_000])
-        assert time.perf_counter() - began < 1
+        assert time.thread_time() - began < 1
 
 
 def test_characters_nobody_sees_are_taken_out() -> None:

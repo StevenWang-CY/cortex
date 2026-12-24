@@ -34,7 +34,7 @@ T = TypeVar("T")
 
 MINIMUM_SQLITE_VERSION = (3, 37, 0)
 """The first one that knows ``STRICT`` tables."""
-CURRENT_SCHEMA_VERSION = 5
+CURRENT_SCHEMA_VERSION = 6
 CORTEX_APPLICATION_ID = 0x43545831
 """``CTX1``, as SQLite writes it into the file. A file with another one belongs to another program."""
 DEFAULT_SESSION_RETENTION_DAYS = 180
@@ -129,11 +129,13 @@ def _hold_firmly(connection: sqlite3.Connection, firmly: bool) -> None:
     connection.execute(f"PRAGMA fullfsync={'ON' if firmly else 'OFF'}")
 
 
-def _leave_out_the_estimate(copy: sqlite3.Connection) -> None:
-    """How somebody was doing stands in one file only, so that erasing it there is enough."""
+def _leave_out_what_is_private(copy: sqlite3.Connection) -> None:
+    """How somebody was doing, and what went to Claude, stand in one file only, so that erasing
+    them there is enough."""
 
     tables = copy.execute(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name GLOB 'estimate_*'"
+        "SELECT name FROM sqlite_master WHERE type='table'"
+        " AND (name GLOB 'estimate_*' OR name = 'claude_requests')"
     ).fetchall()
     for (table,) in tables:
         copy.execute(f"DELETE FROM {table}")
@@ -591,7 +593,7 @@ class SQLiteDatabase:
         try:
             target = sqlite3.connect(temp, isolation_level=None)
             connection.backup(target)
-            _leave_out_the_estimate(target)
+            _leave_out_what_is_private(target)
             rows = [str(row[0]) for row in target.execute("PRAGMA integrity_check")]
             if rows != ["ok"]:
                 raise StorageCorruptionError(

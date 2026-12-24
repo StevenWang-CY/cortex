@@ -42,6 +42,7 @@ PINNED_MIGRATION_SHA256 = {
     3: "d048ebf2f2e45edd9b4a2dc0967525425e503f773de5c097eb05344add175056",
     4: "ac19b8e18cb91674d32e30198d8890de66ea1075a3c22f11ce6eebb0c06ae79d",
     5: "9eee6b65a8051e7c8fc0459a3b6f0ab8f58abc083b9e957882d730747cca358e",
+    6: "687c7bc8abd00abee4a5497ae99dcd0abc988f755ca351733135d00449e07951",
 }
 
 _BOOT_ID = UUID("00000000-0000-0000-0000-000000000909")
@@ -171,13 +172,14 @@ async def test_upgrade_from_schema_v1_backs_up_prunes_and_ledgers(tmp_path: Path
                 ],
             )
         )
-        assert version == CURRENT_SCHEMA_VERSION == 5
+        assert version == CURRENT_SCHEMA_VERSION == 6
         assert ledger == [
             (1, "0001_initial.sql", PINNED_MIGRATION_SHA256[1]),
             (2, "0002.sql", PINNED_MIGRATION_SHA256[2]),
             (3, "0003.sql", PINNED_MIGRATION_SHA256[3]),
             (4, "0004.sql", PINNED_MIGRATION_SHA256[4]),
             (5, "0005.sql", PINNED_MIGRATION_SHA256[5]),
+            (6, "0006.sql", PINNED_MIGRATION_SHA256[6]),
         ]
         mode, reward = await database.read(
             lambda connection: (

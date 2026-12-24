@@ -15,7 +15,7 @@ from itertools import pairwise
 
 import numpy as np
 import shiboken6
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QRect, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QRect, Qt, QTimer
 from PySide6.QtGui import QAccessible, QColor, QImage, QPaintEvent, QTextDocument
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
@@ -43,6 +43,7 @@ from cortex.apps.desktop_shell.theme.focus import Ring
 from cortex.apps.desktop_shell.theme.palette import palette_of
 from cortex.apps.desktop_shell.ui.arrange import Column
 from cortex.apps.desktop_shell.ui.button import Button
+from cortex.apps.desktop_shell.ui.page import bring_into_view
 from cortex.apps.desktop_shell.ui.pressable import Pressable
 from cortex.apps.desktop_shell.ui.tip import formatted
 from cortex.apps.desktop_shell.ui.window import AppWindow
@@ -98,12 +99,21 @@ def shown(*parts: QWidget | QLayout, width: int = 400, height: int | None = None
     column = Column(window, side=24, top=20, bottom=20)
     for index, part in enumerate(parts):
         column.put(part, 16 if index else 0)
-    window.resize(width, height or column.heightForWidth(width))
     window.show()
+    # A test may want one that is higher than the screen.
+    window.resize(width, height or column.heightForWidth(width))
     window.activateWindow()
     _kept.append(window)
     pump()
     return window
+
+
+def notice_the_wait(window: QWidget) -> None:
+    """Every button in it that has been pressed and not answered shows that by now."""
+
+    for button in window.findChildren(Button):
+        button.notice()
+    pump()
 
 
 # -- pictures ---------------------------------------------------------------
@@ -354,35 +364,53 @@ def assert_order_follows_the_page(root: QWidget) -> None:
     order = chain(root)
     areas = [part for part in order if isinstance(part, QScrollArea)]
     assert not areas, "a scroll area is no place to stop"
-    boxes = [(place(part, root), _words(part)) for part in order]
-    for (one, said), (other, then) in pairwise(boxes):
-        same_line = one.top() < other.bottom() and other.top() < one.bottom()
-        ahead = other.left() >= one.left() if same_line else other.top() >= one.top()
-        # The next column begins at the top again.
-        assert ahead or other.left() > one.right(), f"Tab goes from {said!r} back to {then!r}"
+    for one, other in pairwise(order):
+        if not _is_ahead(place(one, root), place(other, root)):
+            # On a page that scrolls, the end of it has gone out of sight since Tab was there.
+            bring_into_view(one)
+            pump()
+            at, then = place(one, root), place(other, root)
+            assert _is_ahead(at, then), f"Tab goes from {_words(one)!r} back to {_words(other)!r}"
     missed = [_words(part) for part in parts(root) if _wants_the_keyboard(part) and part not in order]
     assert not missed, f"Tab never comes to {missed}"
     assert chain(root, Qt.Key.Key_Backtab) == order[::-1], "Shift-Tab goes another way"
 
 
+def _is_ahead(one: QRect, other: QRect) -> bool:
+    same_line = one.top() < other.bottom() and other.top() < one.bottom()
+    ahead = other.left() >= one.left() if same_line else other.top() >= one.top()
+    # The next column begins at the top again.
+    return ahead or other.left() > one.right()
+
+
 def assert_the_ring_crosses_no_words(root: QWidget) -> None:
     """Wherever Tab goes, the ring lies around one thing and through nothing."""
 
-    words = []
-    for seen in read(root):
-        # Reading scrolls through a page. What is cut off now is not where a ring could cross it.
-        there = seen.part.visibleRegion().boundingRect() & seen.box
-        if not there.isEmpty():
-            words.append((seen, there.translated(place(seen.part, root).topLeft())))
+    words = _in_sight(root)
     for stop in parts(root):
         if not isinstance(stop, Pressable) or not _wants_the_keyboard(stop):
             continue
+        if stop.visibleRegion().boundingRect() != stop.rect():
+            # As the page does when the keyboard comes there.
+            bring_into_view(stop)
+            words = _in_sight(root)
         inner = place(stop, root).adjusted(-Ring.GAP, -Ring.GAP, Ring.GAP, Ring.GAP)
         outer = inner.adjusted(-Ring.THICK, -Ring.THICK, Ring.THICK, Ring.THICK)
         for seen, box in words:
             assert inner.contains(box) or not outer.intersects(box), (
                 f"the ring around {_words(stop)!r} runs through {seen.words!r}"
             )
+
+
+def _in_sight(root: QWidget) -> list[tuple[Read, QRect]]:
+    """Reading scrolls through a page. What is cut off now is not where a ring could cross it."""
+
+    words = []
+    for seen in read(root):
+        there = seen.part.visibleRegion().boundingRect() & seen.box
+        if not there.isEmpty():
+            words.append((seen, there.translated(place(seen.part, root).topLeft())))
+    return words
 
 
 def _wants_the_keyboard(part: QWidget) -> bool:
@@ -444,6 +472,9 @@ class _Counter(QObject):
             self._count.who.append(who)
         elif kind is QEvent.Type.Timer and not _is_a_cache_of_qt(watched):
             self._count.timers += 1
+            if isinstance(watched, QTimer):
+                # Without a name for it nobody finds one that rings once in a hundred runs.
+                who = f"{type(watched.parent()).__name__}, {watched.interval()} ms"
             self._count.who.append(f"timer of {who}")
         elif kind is QEvent.Type.LayoutRequest:
             self._count.layouts += 1
@@ -512,14 +543,16 @@ def assert_at_rest(root: QWidget) -> None:
 
 
 def close_all(but: Collection[QWidget] = ()) -> None:
-    """Take every window away, as if the test had never been."""
+    """Take every window away, as if the test had never been. With the last page of the first day
+    the main window comes, so whatever came meanwhile goes as well."""
 
     _kept.clear()
-    for window in QApplication.topLevelWidgets():
-        if window not in but and shiboken6.isValid(window):
-            window.close()
-            window.deleteLater()
-    pump()
+    for _ in range(2):
+        for window in QApplication.topLevelWidgets():
+            if window not in but and shiboken6.isValid(window):
+                window.close()
+                window.deleteLater()
+        pump()
 
 
 def _text(part: QWidget) -> str:

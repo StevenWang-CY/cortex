@@ -6,12 +6,12 @@ something happened, the sentence says so.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
 from cortex.libs.schemas.views import Choice, StepView, SuggestionView
-from cortex.services.presentation.words import MINUTE_MS, count, number, sentence
+from cortex.services.presentation.words import Calendar, count, number, sentence
 
 LINGER_MS = 10_000
 """How long the last word stays on the screen when nothing is left to decide."""
@@ -25,25 +25,25 @@ State = Literal["proposed", "working", "done", "already", "undone", "yours", "fa
 """Where a step stands. ``already``: it was so before, and nothing had to be done."""
 
 _PROPOSED = {"open": "Open {}", "search": "Search for {}", "bring": "Go to {}", "show": "Show {}"}
-_DONE = {"open": "{}", "search": "Results for {}", "bring": "{} is in front", "show": "{}"}
-_UNDONE = {
-    "open": "{} is closed again",
-    "search": "The search is closed again",
-    "bring": "You are back where you were",
-    "show": "{} is back where it was",
+_THERE = {"open": "{}", "search": "Results for {}", "bring": "{}", "show": "{}"}
+"""What a step says it does, and what it is called once it is no plan any more."""
+_BECAME: Mapping[State, Mapping[Kind, str]] = {
+    "undone": {
+        "open": "closed again", "search": "closed again",
+        "bring": "back as it was", "show": "back as it was",
+    },
+    "yours": {
+        "open": "stays open", "search": "stays open",
+        "bring": "stays in front", "show": "stays in front",
+    },
+    "already": {
+        "open": "open already", "search": "open already",
+        "bring": "in front already", "show": "in front already",
+    },
+    "failed": dict.fromkeys(("open", "search", "bring", "show"), "didn’t work"),
+    "unsure": dict.fromkeys(("open", "search", "bring", "show"), "uncertain"),
 }
-_YOURS = {
-    "open": "{} stays open",
-    "search": "The search stays open",
-    "bring": "{} stays in front",
-    "show": "{} stays where you are",
-}
-_ALREADY = {
-    "open": "{} was open already",
-    "search": "The search was open already",
-    "bring": "{} was in front already",
-    "show": "{} was in front already",
-}
+"""What became of it stands where its place was."""
 _ONE = {"open": "Open it", "search": "Search", "bring": "Go there", "show": "Show it"}
 THINGS = {"open": "tab", "search": "tab", "bring": "tab", "show": "file"}
 """What each kind of step puts on the screen."""
@@ -52,6 +52,7 @@ _HAPPENED = {
 }
 
 _LATER = Choice(act="not_now", label="Not now")
+_ASK = Choice(act="ask", label="Ask Claude")
 _WHY = Choice(act="why", label="Why this?")
 _CLOSE = Choice(act="close", label="Got it")
 
@@ -100,9 +101,12 @@ class Story:
     changed_at: int = 0
     obstacle: str = ""
     """Why it cannot be done, or taken back, at the moment: "VS Code isn't connected."."""
+    may_ask: bool = False
+    """Claude can be asked for something better. That press shows what Claude would get, and sends
+    nothing."""
 
 
-def tell(story: Story, now: int, *, rev: int) -> SuggestionView:
+def tell(story: Story, now: int, calendar: Calendar, *, rev: int) -> SuggestionView:
     """Compose the card for this moment."""
 
     if story.closed:
@@ -121,16 +125,25 @@ def tell(story: Story, now: int, *, rev: int) -> SuggestionView:
     if "unsure" in states:
         return _uncertain(story, rev)
     if "done" in states:
-        return _stuck(story, rev) if story.stuck else _done(story, now, rev)
+        return _stuck(story, rev) if story.stuck else _done(story, now, calendar, rev)
     if "yours" in states:
         return _left(story, rev)
     if states == {"already"}:
-        it = _text(story.steps[0]) if len(story.steps) == 1 else "Everything was there already"
-        return _farewell(story, rev, "nothing", "Nothing had to change.", sentence(it))
+        it = "It was" if len(story.steps) == 1 else "It was all"
+        return _farewell(story, rev, "nothing", f"{it} there already.", "")
     if "undone" in states and not story.gave_up:
         text = f"{sentence(story.because)} Everything is back as it was.".strip()
         return _farewell(story, rev, "undone", "Undone.", text)
     return _nothing(story, rev)
+
+
+def in_the_end(view: SuggestionView) -> str:
+    """What is left to say about it on the page of that day: "One tab opened." What was meant for
+    somebody who might still press something is not."""
+
+    if view.phase == "nothing":
+        return f"{view.title} {view.text}".strip()
+    return view.title.removeprefix("Done. ")
 
 
 # -- each phase -------------------------------------------------------------
@@ -144,17 +157,18 @@ def _proposal(story: Story, rev: int) -> SuggestionView:
         text=sentence(story.summary),
         main=None if story.obstacle else Choice(act="do", label=label),
         note=sentence(story.obstacle),
-        asides=(_LATER, _WHY) if story.reasons else (_LATER,),
+        asides=(_LATER, *([_ASK] if story.may_ask else []), *([_WHY] if story.reasons else [])),
         ends=story.ends,
     )
 
 
-def _done(story: Story, now: int, rev: int) -> SuggestionView:
-    left = 0 if story.ends is None else max(0, story.ends - now)
+def _done(story: Story, now: int, calendar: Calendar, rev: int) -> SuggestionView:
+    until = story.ends if story.ends is not None and story.ends > now else None
     there = [step for step in story.steps if step.state == "done"]
     return _card(
         story, rev, phase="done", title=f"Done. {_happened(there)}", text="Nothing else changed.",
-        main=_undo(len(there)) if left else None, note=_for_how_long(left),
+        main=None if until is None else _undo(len(there)),
+        note="" if until is None else f"until {calendar.clock(until)}",
         asides=(_CLOSE,), ends=story.ends,
     )
 
@@ -166,8 +180,8 @@ def _undoing(story: Story, rev: int) -> SuggestionView:
     waits = sentence(story.obstacle)
     text = " ".join(part for part in (_ended(story), _why(story, "done"), waits) if part)
     return _card(
-        story, rev, phase="undoing", title="Taking it back.", text=text,
-        note="" if waits else "One moment", asides=(_CLOSE,),
+        story, rev, phase="undoing", title="Taking it back.", text=text or "One moment.",
+        asides=(_CLOSE,),
     )
 
 
@@ -188,16 +202,26 @@ def _left(story: Story, rev: int) -> SuggestionView:
     mine = [step for step in story.steps if step.state == "yours"]
     things = {THINGS[step.kind] for step in mine}
     what = count(len(mine), things.pop()) if len(things) == 1 else count(len(mine), "thing")
-    states = {step.state for step in story.steps}
+    states, ended = {step.state for step in story.steps}, _ended(story)
     title = f"Undone, except {what}." if "undone" in states else "Nothing was taken back."
     if story.gave_up and "failed" in states:
         title = "Not all of it worked."
-    each = "it" if len(mine) == 1 else "them"
-    because = _why(story, "yours") or f"You have used {each} since, so Cortex left {each} alone."
-    now_yours = "It is yours now." if len(mine) == 1 else "They are yours now."
-    return _farewell(
-        story, rev, "undone", title, f"{_ended(story)} {because} {now_yours}".strip()
-    )
+    since, stay = _since(mine), "it stays" if len(mine) == 1 else "they stay"
+    text = f"{since[0].upper()}{since[1:]}, so {stay}."
+    if ended:
+        them = f"The {THINGS[mine[0].kind]} stays" if len(mine) == 1 else f"{_together(len(mine))} stay"
+        text = f"{ended} {sentence(f'{them}, because {since}')}"
+    return _farewell(story, rev, "undone", title, text)
+
+
+def _since(mine: Sequence[Step]) -> str:
+    """Why these are left alone: "you have used it since". Whoever has left one says why, and
+    speaks of that one."""
+
+    if len(mine) > 1 or not mine[0].trouble:
+        return f"you have used {'them' if len(mine) > 1 else 'it'} since"
+    why = mine[0].trouble.split(", so ")[0].rstrip(".").replace("this tab", "it")
+    return why[0].lower() + why[1:]
 
 
 def _nothing(story: Story, rev: int) -> SuggestionView:
@@ -206,18 +230,20 @@ def _nothing(story: Story, rev: int) -> SuggestionView:
     why, states = _why(story, "failed", whole=story.because), {step.state for step in story.steps}
     if "undone" in states:
         what = "the rest" if "failed" in states else "it"
-        text = f"{why or 'Not all of it worked.'} So {what} was taken back."
+        text = f"{(why or 'Not all of it worked').rstrip('.')}, so {what} was taken back."
     else:
         text = why or "Cortex doesn’t know why."
     return _farewell(story, rev, "nothing", "Nothing changed.", text)
 
 
 def _uncertain(story: Story, rev: int) -> SuggestionView:
+    """The undo is for all that may be there, whether anybody can tell or not."""
+
     doubtful = next(step for step in story.steps if step.state == "unsure")
     return _card(
         story, rev, phase="unsure", title="Cortex can’t tell if it worked.",
         text=f"{_why(story, 'unsure')} Have a look at {doubtful.name}.".strip(),
-        main=None if story.obstacle else Choice(act="undo", label="Undo what it can", marked=True),
+        main=None if story.obstacle else Choice(act="undo", label="Undo", marked=True),
         asides=(_CLOSE,),
     )
 
@@ -246,7 +272,8 @@ def _card(
         step_ids=tuple(step.id for step in story.steps), phase=phase, title=title, text=text,
         steps=tuple(
             StepView(
-                id=step.id, text=_text(step), where=step.place,
+                id=step.id, text=_text(step),
+                where=_BECAME[step.state][step.kind] if step.state in _BECAME else step.place,
                 state="done" if step.state == "already" else step.state,
             )
             for step in story.steps
@@ -260,8 +287,10 @@ def _card(
 
 
 def _text(step: Step) -> str:
-    table = {"done": _DONE, "already": _ALREADY, "undone": _UNDONE, "yours": _YOURS}
-    text = table.get(step.state, _PROPOSED)[step.kind].format(step.name)
+    """What it does, as long as it has not been done, and what it is from then on."""
+
+    plan = step.state in ("proposed", "working")
+    text = (_PROPOSED if plan else _THERE)[step.kind].format(step.name)
     # A name is written as it is, also at the beginning. An article is not a name.
     return text[0].upper() + text[1:] if text.startswith(("the ", "a ", "an ", "your ")) else text
 
@@ -298,12 +327,3 @@ def _together(steps: int) -> str:
 def _undo(steps: int) -> Choice:
     label = "Undo" if steps == 1 else f"Undo {_together(steps)}"
     return Choice(act="undo", label=label, marked=True)
-
-
-def _for_how_long(milliseconds: int) -> str:
-    if not milliseconds:
-        return ""
-    if milliseconds < MINUTE_MS:
-        return "for a few more seconds"
-    minutes = milliseconds // MINUTE_MS
-    return "for one more minute" if minutes == 1 else f"for {number(minutes)} more minutes"

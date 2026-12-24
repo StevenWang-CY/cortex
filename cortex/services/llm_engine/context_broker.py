@@ -1,7 +1,13 @@
-"""Shows a request to the person before it goes, and lets it go once if they say so.
+"""The only two ways in which a request gets out.
 
-What may be in it is decided in :mod:`~cortex.services.llm_engine.cleaning`. The words that are
-shown are kept here until they are confirmed, thrown away or too old, and exactly these go.
+*   **Shown first.** Somebody sees it, word for word, and it goes once if they say so. The words
+    are kept here until they are confirmed, thrown away or too old, and exactly these go.
+*   **Without being read,** if somebody has said "Go ahead" to such a one
+    (:mod:`~cortex.services.llm_engine.standing`). Then Cortex is more careful than they would be.
+    Nothing goes if anything in it looked like a secret, however well that was taken out, while the
+    screen is seen by others, or while Cortex is paused. That is asked again right before it leaves.
+
+What may be in it is decided in :mod:`~cortex.services.llm_engine.cleaning`, for both.
 """
 
 from __future__ import annotations
@@ -12,6 +18,7 @@ import json
 import logging
 import secrets
 from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Final, Protocol
 
@@ -26,7 +33,6 @@ from cortex.libs.schemas.privacy import (
     CONTEXT_SEND_CONFIRMATION,
     ContextPreviewRequest,
     ContextPreviewResponse,
-    ContextPrivacyStatusResponse,
     ProviderRetentionDisclosure,
 )
 from cortex.services.llm_engine.cleaning import clean
@@ -39,6 +45,7 @@ from cortex.services.llm_engine.client import (
 )
 from cortex.services.llm_engine.facts import Facts, Outbound
 from cortex.services.llm_engine.request import costs_at_most
+from cortex.services.llm_engine.standing import Ahead
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +60,8 @@ class ExternalContextDisabledError(PlannerError):
 
 
 class PreviewAuthorizationError(PlannerError):
-    """What somebody wants to send is not there, is too old, or was not confirmed."""
+    """Nobody has said yes to these words: they were not shown, are too old or were not confirmed,
+    and nobody has said that such words may go without that."""
 
 
 class ExternalPlanner(Protocol):
@@ -65,11 +73,23 @@ class ExternalPlanner(Protocol):
     @property
     def state(self) -> str: ...
 
-    async def write_plan(self, outbound: Outbound, *, within: float) -> InterventionPlan: ...
+    @property
+    def key_answer(self) -> KeyAnswer | None: ...
+
+    def forget_key_answer(self) -> None: ...
+
+    async def write_plan(
+        self, outbound: Outbound, *, within: float, unless: Callable[[], str] | None = None
+    ) -> InterventionPlan:
+        """``unless`` belongs to words that nobody has read. Right before they leave it is asked
+        why they must not."""
 
     async def does_the_key_work(self) -> KeyAnswer: ...
 
     def reload_credentials(self) -> bool: ...
+
+    def break_off(self) -> None:
+        """Whatever of that is on its way."""
 
     async def close(self) -> None: ...
 
@@ -81,17 +101,20 @@ class _Shown:
 
 
 class PrivacyAwarePlanner:
-    """Lets a request out only after somebody has read it and said yes.
+    """Lets a request out after somebody has read it, or has said "Go ahead" to such a one.
 
     ``inner`` sends it. There is none as long as nobody has agreed to the terms that hold now.
+    Without ``ahead`` nobody can have said that.
     """
 
     def __init__(
-        self, config: LLMConfig, inner: ExternalPlanner | None, *, clock: Clock | None = None
-    ) -> None:
+        self, config: LLMConfig, inner: ExternalPlanner | None, *, clock: Clock | None = None,
+        ahead: Ahead | None = None,
+    ) -> None:  # fmt: skip
         self._config = config
         self._inner = inner if config.privacy.external_transport_enabled else None
         self._clock = clock or SYSTEM_CLOCK
+        self._ahead = ahead
         self._pending: OrderedDict[str, _Shown] = OrderedDict()
         self._last: OrderedDict[str, str] = OrderedDict()
         """What was shown last, by what it was about. Only a hash of the words."""
@@ -118,32 +141,43 @@ class PrivacyAwarePlanner:
     def pending_preview_count(self) -> int:
         return sum(not shown.deadline.expired(self._clock) for shown in self._pending.values())
 
-    def privacy_status(self) -> ContextPrivacyStatusResponse:
-        return ContextPrivacyStatusResponse.from_clock(
-            self._clock,
-            planner_mode=self._config.privacy.planner_mode,
-            network_allowed_by_configuration=self.transport_state == TRANSPORT_READY,
-            pending_previews=self.pending_preview_count,
-            provider=self._config.provider,
-            retention=provider_retention_disclosure(self._config),
-            transport_state=self.transport_state,
-        )
-
     # -- asking --------------------------------------------------------------
 
     async def write_plan(
         self, facts: Facts, context: TaskContext, *, within: float = FOR_A_CARD
     ) -> InterventionPlan:
-        """Refuses, because nobody has read what would be sent.
+        """Ask without showing it first, if somebody has said "Go ahead" and it is one of those.
 
-        Switching Claude on allows it to be asked, and no more. It is no permission to
-        send whatever will be on the screen later (ADR 0004). Whoever asks here is not
-        the person, so the rule has to speak for itself, and nobody looks for a key.
+        To switch Claude on is no such permission: it allows Claude to be asked, and no more. And
+        whoever asks here is not the person. So nobody looks for a key either, because macOS may
+        ask them for a password then.
         """
 
-        if self._inner is None:
+        inner = self._inner
+        if inner is None:
             raise ExternalContextDisabledError(TRANSPORT_DISABLED)
-        raise PreviewAuthorizationError("context_preview_required")
+        ahead, config = self._ahead, self._config
+        standing = ahead.standing() if ahead is not None else None
+        if ahead is None or standing is None:
+            raise PreviewAuthorizationError("context_preview_required")
+        if why := ahead.why_not(standing, config):
+            raise PreviewAuthorizationError(why)
+        if inner.state != TRANSPORT_READY:
+            raise ExternalContextDisabledError(inner.state)
+        cleaned = clean(context, standing.kinds, facts=facts)
+        if cleaned.redaction_count:
+            raise PreviewAuthorizationError("held_a_secret")
+        if len(cleaned.outbound.words) > _LONGEST:
+            raise PreviewAuthorizationError("too_long")
+        return await inner.write_plan(
+            cleaned.outbound, within=within, unless=lambda: ahead.why_not(standing, config)
+        )
+
+    def break_off(self) -> None:
+        """What nobody has read is not to go any more, also if it is on its way."""
+
+        if self._inner is not None:
+            self._inner.break_off()
 
     async def preview_external_request(
         self, request: ContextPreviewRequest, *, facts: Facts | None = None, about: str = ""
@@ -224,6 +258,18 @@ class PrivacyAwarePlanner:
         """Use the key that was saved a moment ago. Returns whether Claude can be asked."""
 
         return self._inner is not None and self._inner.reload_credentials()
+
+    @property
+    def key_answer(self) -> KeyAnswer | None:
+        """What the provider has said to it last, asked about it or about something else."""
+
+        return None if self._inner is None else self._inner.key_answer
+
+    def forget_key_answer(self) -> None:
+        """What was said to the key before this one says nothing about this one."""
+
+        if self._inner is not None:
+            self._inner.forget_key_answer()
 
     async def does_the_key_work(self) -> KeyAnswer:
         """Ask the provider once. Nothing of the person's goes along."""

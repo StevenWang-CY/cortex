@@ -253,7 +253,7 @@ async def test_without_a_limit_it_goes(sit: Sit) -> None:
 
 async def test_if_nobody_keeps_account_nothing_goes(sit: Sit) -> None:
     desk = await sit(Reply())
-    planner = AnthropicPlanner(desk.config)
+    planner = AnthropicPlanner(desk.config, book=desk.paper)
     with pytest.raises(PlannerError) as error:
         await planner.write_plan(outbound())
     assert (error.value.reason, error.value.went) == ("budget_unaccountable", False)
@@ -311,11 +311,12 @@ async def test_an_answer_whose_price_cannot_be_written_down_is_still_one(sit: Si
 
 
 async def test_while_it_is_on_its_way_the_most_it_can_cost_is_set_aside(sit: Sit) -> None:
-    desk = await sit(Reply(after=0.2))
+    desk = await sit(Reply(held=True))
     asking = asyncio.create_task(desk.asks())
     while not desk.server.seen:
         await asyncio.sleep(0.005)
     assert desk.spent == most(desk) > PRICE
+    desk.server.let_go()
     await asking
     assert desk.spent == PRICE
 

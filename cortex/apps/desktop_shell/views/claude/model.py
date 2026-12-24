@@ -52,9 +52,15 @@ _IN_THE_KEYCHAIN: Final[Mapping[str, str]] = {
     "refused": "There is one in the Keychain, and {name} does not take it. Paste another one here.",
     "workspace_missing": "There is one in the Keychain, and it is for a whole organization. Make one"
     " for a single workspace, and paste that here.",
+    "account_limit": "There is one in the Keychain. The account behind it has no money left, or has"
+    " reached a limit of its own.",
     "no_answer": "There is one in the Keychain. {name} could not be asked whether it works.",
 }
 """By what whoever it is for has said to it."""
+_NOT_IN_THIS_REGION: Final = (
+    "There is one in the Keychain, and Amazon does not take it in this region. Choose the one where you"
+    " have made it, or paste another one here."
+)
 NOT_GOOD: Final = frozenset({"refused", "workspace_missing"})
 """With one of these answers the key opens nothing, and another one has to take its place."""
 
@@ -88,6 +94,8 @@ def about_the_key(provider: Provider, there: bool | None, state: str, answer: st
     if there:
         if state in LACKS:
             return f"There is one in the Keychain, but Cortex can’t get at it. {_UNLOCK}"
+        if answer == "refused" and provider.id == "bedrock":
+            return _NOT_IN_THIS_REGION
         nobody_asked = "There is one in the Keychain. Whether it is good shows with the first request."
         return _IN_THE_KEYCHAIN.get(answer, nobody_asked).format(name=provider.name)
     if state == LOCKED:
@@ -165,19 +173,26 @@ class Facts:
     state: str = ""
     """``READY`` if it could be asked now, or one of ``LACKS``. Empty as long as nobody knows."""
     answer: str = ""
-    """What whoever the key is for has said to it: ``works``, one of ``NOT_GOOD`` or ``no_answer``.
-    With anything else nobody knows, because nobody could be asked."""
+    """What whoever the key is for has said to it last: ``works``, one of ``NOT_GOOD``,
+    ``account_limit`` or ``no_answer``. With anything else nobody knows, because nobody could be
+    asked."""
     money: Money = Money()
+    ahead: bool = False
+    """It is asked without showing each request first."""
 
 
 OFF: Final = (
     "Cortex notices what happens, and writes each suggestion on this Mac. With a key of yours"
-    " Claude can write a better one. Nothing of yours goes to it that you have not read and sent"
-    " yourself."
+    " Claude can write a better one. You read each request before it goes, unless you say that such"
+    " ones may go ahead."
 )
 ON: Final = (
     "Cortex notices, and decides when to speak. Claude can write a better suggestion about what it"
     " has noticed. Nothing of yours goes to it that you have not read and sent yourself."
+)
+AHEAD: Final = (
+    "Cortex notices, and decides when to speak. Then it asks Claude, and you don’t see the request"
+    " first. If there is no good answer within eight seconds, Cortex writes by itself."
 )
 
 
@@ -201,14 +216,42 @@ def first_line(facts: Facts) -> tuple[str, str]:
             f"{facts.provider.name} does not take the key.",
             "Until there is one that works, Cortex writes by itself.",
         )
+    if facts.answer == "account_limit":
+        return (
+            f"The account at {facts.provider.name} is at its limit.",
+            "Until there is room again, Cortex writes by itself.",
+        )
     if facts.money.is_used_up:
         return "Claude is at its limit.", "Until there is room again, Cortex writes by itself."
-    return ("Claude writes when you ask it." if facts.state == READY else "Claude is switched on."), ON
+    if facts.state != READY:
+        return "Claude is switched on.", AHEAD if facts.ahead else ON
+    if facts.ahead:
+        return "Claude writes each suggestion.", AHEAD
+    return "Claude writes when you ask it.", ON
+
+
+# -- where Amazon is asked ----------------------------------------------------
+
+_REGIONS: Final[Mapping[str, str]] = {
+    "us-east-1": "Virginia", "us-east-2": "Ohio", "us-west-2": "Oregon", "eu-west-1": "Ireland",
+    "eu-central-1": "Frankfurt", "ap-south-1": "Mumbai", "ap-southeast-1": "Singapore",
+    "ap-southeast-2": "Sydney", "ap-northeast-1": "Tokyo", "sa-east-1": "São Paulo",
+}
+"""Those from which most people ask. Whoever needs another one can set it where they start Cortex."""
+
+
+def region(name: str) -> str:
+    """"Ohio, us-east-2"."""
+
+    return f"{_REGIONS[name]}, {name}" if name in _REGIONS else name
+
+
+REGIONS: Final = tuple((region(name), name) for name in _REGIONS)
 
 
 __all__ = [
-    "FIRST", "LACKS", "LOCKED", "NOT_GOOD", "NO_KEY", "NO_PROJECT", "OFF", "ON", "PROVIDERS", "READY",
-    "TERMS",
+    "AHEAD", "FIRST", "LACKS", "LOCKED", "NOT_GOOD", "NO_KEY", "NO_PROJECT", "OFF", "ON", "PROVIDERS",
+    "READY", "REGIONS", "TERMS",
     "Facts", "Money", "Provider", "about_the_key", "dollars", "first_line", "needs", "not_a_key",
-    "provider_of", "whose",
+    "provider_of", "region", "whose",
 ]

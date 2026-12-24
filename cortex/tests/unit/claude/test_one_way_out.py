@@ -1,4 +1,4 @@
-"""Nothing can reach Claude but through what the person has read."""
+"""Nothing can reach Claude but through what the person has read, or has said "Go ahead" to."""
 
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[4]
 FOLDERS = ("application", "apps", "libs", "link", "scripts", "services", "storage")
 ENGINE = "cortex/services/llm_engine"
+PICTURES = {"cortex/scripts/desktop_scenes/claude.py"}
+"""It draws a window in which somebody has said "Go ahead". Nothing is asked there."""
 
 
 @cache
@@ -34,16 +36,39 @@ def program() -> tuple[tuple[str, ast.AST], ...]:
         ("Outbound", f"{ENGINE}/cleaning.py"),
         ("request_for", f"{ENGINE}/anthropic_planner.py"),
         ("AnthropicPlanner", f"{ENGINE}/__init__.py"),
+        # What somebody has read goes by its name, from where it stood before them.
+        ("confirm_external_request", "cortex/services/asking.py"),
+        # "Go ahead" is said to an example that stands there, by somebody at a window.
+        ("given", "cortex/services/asking.py"),
+        ("go_ahead", "cortex/services/reception.py"),
     ],
 )
 def test_there_is_one_place_for_each_part_of_the_way(name: str, where: str) -> None:
-    calling = {
+    assert calling(name) - PICTURES == {where}
+
+
+def calling(name: str) -> set[str]:
+    """The files in which something of this name is called."""
+
+    return {
         file
         for file, node in program()
         if isinstance(node, ast.Call)
         and name in (getattr(node.func, "id", None), getattr(node.func, "attr", None))
     }
-    assert calling == {where}
+
+
+def test_nobody_else_makes_such_a_permission() -> None:
+    """It could cover something that nobody has read. Where it is kept it is only read again."""
+
+    making = {
+        file
+        for file, node in program()
+        if isinstance(node, ast.ImportFrom)
+        and node.module == "cortex.libs.schemas.privacy"
+        and any(alias.name == "Standing" for alias in node.names)
+    } & calling("Standing")
+    assert making == {f"{ENGINE}/standing.py"}
 
 
 def test_only_one_module_speaks_to_whoever_sends() -> None:

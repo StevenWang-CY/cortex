@@ -28,12 +28,13 @@ Everything else on the page is typography and space.
 2. **Two inks.** `ink` for the person: their stroke, their goal, titles, the main
    button. `ink-2` and `ink-3` for what surrounds it. There are no colours for
    good, bad, calm or strained. Cortex says such things in words or not at all.
+   Red is only on the press that cannot be taken back, never on the one that asks.
 3. **One highlight per view.** Yellow means *now*, *here*, or *you can still take
    this back*. When a suggestion can be undone, the marker on the timetable is
    not in the same view. Selection in a menu is shown by ink and weight.
-4. **One main button per view**, filled with ink, and its label names the effect:
-   "Do both", "Pause", "Start Cortex". Everything else is plain text that can
-   be pressed.
+4. **At most one main button per view**, filled with ink, and none where nothing
+   waits to be done. Its label names the effect: "Open it", "Resume" in a pause,
+   "Start Cortex". Everything else is plain text that can be pressed.
 5. **The first line is the answer.** The goal in the person's own words, or a
    short sentence. Never a slogan, a greeting or the name of the page.
 6. **Nothing asks for attention.** No badges, no dots that pulse, no counters.
@@ -58,6 +59,26 @@ is letter-spaced, and italics are not used.
 
 Chinese and Japanese come from the system's own face at a matching weight.
 
+## A page
+
+Whoever opens one is tired and wants one thing. So of each line: does it give that, and
+is it said here and nowhere else? If not, it goes.
+
+- **What comes first is seen first.** At most three sizes, one ink for what matters. There
+  is more air between groups than inside them, and nothing hangs alone.
+- **Everything begins at one edge**, the places of the window and the text below them. The
+  largest letters are moved to the left by the air that their first one has.
+- **One sentence under a headline.** What the drawing shows is not said beside it.
+- **What became of a thing stands at the right**, where its place stood before: "re.match
+  in the Python docs", *closed again*. So nothing breaks into another line.
+- **An explanation stands once**, where the switch is.
+- **A choice that was made has its mark before it**: a filled stop, as on the card when a
+  step is done.
+- What goes on below the edge of a window is cut by it, or by a hairline where something
+  stays below. The bar for scrolling is there only while somebody scrolls.
+- With *Increase Contrast*, hairlines take the next darker tone, and `ink-3` becomes
+  `ink-2`. The same stands in `design.yaml` for the web.
+
 ## The timetable
 
 [`geometry.ts`](../cortex/apps/shared/src/ui/geometry.ts) and
@@ -72,10 +93,15 @@ held together by [`contracts/timetable.json`](../contracts/timetable.json).
   last quarter of an hour is always even, and before that the weight comes slowly, so
   nobody can watch it.
 - **What was hard going is underlined**, thinly, as with a pencil, at most twice a
-  day. The words below it are a fact that anybody can check: "the same error for 27
-  minutes". They begin with the stretch or end with it, and move only as far as
+  day. The words below it are a fact that anybody can check: "the same error for
+  twenty-seven minutes". They begin with the stretch or end with it, and move only as far as
   something else makes them. Where there is no room there is only the line, and the
   day's own sentence has the words.
+- **A press on the line means the stretch there.** The highlighter goes from now to that
+  stretch, and right under the day stands what Cortex took it for, what can be said to
+  that, and afterwards "Undo". It has its place in the page and covers nothing. A pointer
+  that rests reads the same words. For the keyboard the line is one stop: the arrows go
+  to the next stretch that has more to it than its hours.
 - While others see the screen, the line is even and nothing is underlined. Another
   Mac's line is always even here, because it keeps this to itself.
 - A Mac's line runs from edge to edge of the page. Hours keep a margin.
@@ -83,11 +109,12 @@ held together by [`contracts/timetable.json`](../contracts/timetable.json).
   way to an underline and its words, and is cut only where nothing else helps.
 - **Paused:** the marker parts into two bars, as on a pause key. Resuming closes them
   again. The mark of the app is parted whenever nothing is measured: while paused, once
-  the day has ended, and while Cortex isn't running.
+  the day has ended, and while Cortex isn't running. A ring of that moment stands to the
+  left of the bars: on them it would be a keyhole.
 - Four sizes: `page`, `window`, `popup`, `small`. In `small`, one of many beside
   each other, only the lines remain. The list of days on the desktop has a row of its
   own between `window` and `small`: 61 px high, the lines of two Macs 20 px apart, the
-  person's line 2.7 px.
+  person's line 2.7 px. There a week stands apart from the one before.
 
 ## Motion
 
@@ -128,28 +155,33 @@ something and *which* fact is worth a line. The facts are what it says.
 | Diagnostics | advanced |
 | "Working since 13:58." | "Focus state: FLOW" |
 | "The same error for eight minutes." | "You seem overwhelmed." |
-| in one piece: "Fifty minutes of it in one piece." | flow, focus session |
-| deep, deepest, about a time: "Your deepest time." | focused, high focus, 87 % |
 | hard going, about the work: "10:20 to 10:50 was hard going." | stressed, tense, strained |
 | than you usually do | normal, average, baseline |
 | "Cortex can't tell." | low confidence, no data |
 | "Cortex isn't running on this Mac." | "Daemon offline" |
-| "Mac Studio, away since 14:02" | "Peer disconnected" |
+| "Cortex can't reach Mac Studio." | "Peer disconnected" |
 | "Nothing changed. VS Code was closed." | "Operation failed" |
 
 - What Cortex is not sure of it does not say, except to somebody who asks. That a day
   had no long piece in it is never said at all, and nothing is called divided.
-- "In one piece" is about time and what was in front, never about a mind: no sentence
+- A long piece is about time and what was in front, never about a mind: no sentence
   says that somebody was focused.
 - Numbers in sentences are spelled out ("one hour twenty"); in columns they are
   figures ("1 h 20").
+- What ends is told by the clock: "until 11:47", not "for three more minutes". That is
+  still true a minute later. With am and pm, twelve is "noon" or "midnight".
 - An address or a file is always shown by its real name beside whatever the
   suggestion calls it: "Open re.match in the Python docs", *docs.python.org*.
-- Say what will happen before the button, and what did happen after it. Whoever has
-  pressed something waits for five seconds at most. Then the surface says that Cortex
-  didn't answer, and it can be pressed again.
+- Say what will happen before the button, and what did happen after it. A button is deaf
+  from the press on, and looks like it only after 400 ms: mostly it is done before.
+  Whoever has pressed something waits for five seconds at most. Then the surface says that
+  Cortex didn't answer and what is still so ("It is not paused."), and it can be pressed
+  again.
+- The way out of a question is "Never mind", whatever was asked. "Got it" takes away what
+  only had to be read.
 - An error says what happened, what it means for the person's work, and what to
-  press. No codes; those are in Diagnostics.
+  press. No codes; those are in Diagnostics. While Cortex is not there, every place says
+  why in the same words and offers the same help.
 
 The daemon writes these sentences once, for all surfaces, in
 [`cortex/services/presentation`](../cortex/services/presentation/). A surface
@@ -157,20 +189,31 @@ does not compose text about state.
 
 ## Layout of the desktop app
 
-One window, three places: **Today**, **Days**, **Settings**. The window is 400 px
-wide for Today and grows for the other two. The suggestion card and the
-breathing screen are separate because they stand over other people's windows.
+One window, three places: **Today**, **Days**, **Settings**. For Today it is 400 px wide
+and as high as what it says: the upper edge stays, and the height changes only when
+something comes or goes, at once. The other two have sizes of their own, and the way from
+one place to another moves neither the corner of the window nor the names at its head.
 
-Settings apply at once. Each group is one page, and its first line says how things
-stand ("Chrome and VS Code are connected."), not what the page is called. The pages
-are listed at the left in the order in which people look for them: General,
-Interruptions, Your Macs, Browser and editor, Focus and strain, Claude, Privacy,
-Diagnostics.
+The suggestion card and the breathing screen are separate because they stand over other
+people's windows. Beside our own window the card keeps clear of it. A request to Claude
+about the card has a window of its own, for as long as somebody reads it, and the card
+steps aside until then.
+
+Escape closes what lies over a page: a question, a line somebody writes on, the card. It
+never closes a window that has a title bar. The pointer stays an arrow, also over what can
+be pressed.
+
+Settings apply at once, all but "Size", which holds from the next start and says so. Each
+group is one page, and its first line says how things stand ("Chrome and VS Code are
+connected."), not what the page is called. The pages are listed at the left in the order in
+which people look for them: General, Interruptions, Your Macs, Browser and editor, Focus and
+strain, Claude, Privacy, Diagnostics.
 
 First run is a line with stops, one question on each: what it does, focus and strain,
-Claude, browser and editor, another Mac. Every stop can be passed, and none of them
-asks macOS for a permission. The camera is asked for where it is of use, on the
-breathing screen or beside its switch, and nowhere else.
+Claude, browser and editor, another Mac. Every stop can be passed, and none of them asks
+macOS for a permission. Closing the window leads to Today. Whoever had Cortex before is
+asked only what is new. The camera is asked for where it is of use, on the breathing screen
+or beside its switch, and nowhere else.
 
 ## The website
 
@@ -187,9 +230,11 @@ highlight is where a mistake shows. They are recordings of the code
 
 ## Checked automatically
 
-- Contrast of every pair of roles in both palettes (text 4.5:1, lines that carry
+- Contrast of every pair of roles in every palette (text 4.5:1, lines that carry
   meaning 3:1).
-- One highlight and one main button per view, in every state of the gallery.
+- At most one highlight and one main button per view, in every state of the gallery.
 - Nothing clipped, in every state, with long and with Chinese text.
+- Every button is pressed in every place, and what comes of it stands in a table
+  ([`test_every_press.py`](../cortex/tests/unit/desktop/test_every_press.py)).
 - No frames, no paints and at most one timer a minute at rest.
 - Colours, sizes and durations only from the tokens.

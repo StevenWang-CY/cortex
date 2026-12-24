@@ -105,12 +105,12 @@ class Programs:
         program = self._in_front()
         return await self._ask(self._could_be_in_front(program), program, goal)
 
-    async def everything(self, goal: str = "") -> TaskContext:
+    async def everything(self, goal: str = "") -> Told:
         """What every editor and browser has in front of it, whichever is in front itself."""
 
         self._answers.clear()
         there = self._clients.connected(*EDITORS, *BROWSERS)
-        return (await self._ask(there, self._in_front(), goal)).context
+        return await self._ask(there, self._in_front(), goal)
 
     def rest(self) -> None:
         """Nobody looks any more. Forget what they answered."""

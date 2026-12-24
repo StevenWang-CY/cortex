@@ -133,6 +133,11 @@ class Quieted(View):
     until: int | None = None
     title: str = Field(description="'Paused until 16:32'.")
     detail: str = Field(default="", description="'From Mac Studio, at 15:40.'")
+    by_hand: bool = Field(
+        default=False,
+        description="Somebody has asked for this quiet, so they can end it: a PauseAct of the kind"
+        " 'resume'. The quiet hours of their week, and a Mac that is out of touch, end by themselves.",
+    )
 
 
 class DayView(View):
@@ -141,6 +146,9 @@ class DayView(View):
     rev: int = Field(ge=0, description="A surface ignores an older document.")
     title: str = Field(description="The goal in the person's own words, or a short sentence.")
     title_is_goal: bool = False
+    asks: bool = Field(
+        default=False, description="The title is a question, and a press on it writes the goal."
+    )
     detail: str = ""
     told: tuple[str, ...] = Field(
         default=(), max_length=2,
@@ -280,14 +288,14 @@ class StepView(View):
 
     id: str
     text: str = Field(description="'Open re.match in the Python docs', later 're.match in the Python docs'.")
-    where: str = Field(description="'Chrome', 'VS Code'.")
+    where: str = Field(description="'docs.python.org', 'VS Code'. Once it is over, what became of it: 'closed again'.")
     state: Literal["proposed", "working", "done", "undone", "yours", "failed", "unsure"]
 
 
 class Choice(View):
     """Something the person can press, and what it asks for."""
 
-    act: Literal["do", "undo", "not_now", "why", "close", "breathe"]
+    act: Literal["do", "undo", "ask", "not_now", "why", "close", "breathe"]
     label: str
     marked: bool = Field(default=False, description="Drawn with the highlighter: it can still be undone.")
 
@@ -310,10 +318,101 @@ class SuggestionView(View):
     text: str = ""
     steps: tuple[StepView, ...] = ()
     main: Choice | None = None
-    note: str = Field(default="", description="Beside the button: 'for four more minutes'.")
+    note: str = Field(default="", description="Beside the button: 'until 15:32'.")
     asides: tuple[Choice, ...] = Field(default=(), max_length=3)
     why: tuple[str, ...] = Field(default=(), description="Shown on request, one fact per line.")
     ends: int | None = Field(default=None, description="The surface puts it away at this time.")
+
+
+# -- what goes to Claude ----------------------------------------------------
+
+
+class KindView(View):
+    """One kind of thing that somebody lets go along with this request."""
+
+    id: str = Field(description="As in ContextSourceSelection: 'editor_content'.")
+    name: str = Field(description="'Code and errors'.")
+    note: str = Field(
+        default="", description="'There is nothing now', or 'One secret was taken out'. Empty if"
+        " all of it goes.",
+    )
+
+
+class ReplyView(View):
+    """What Claude has written. It is words, and has changed nothing."""
+
+    headline: str
+    summary: str
+    step: str = Field(default="", description="What it names: 'Built-in Functions'.")
+    where: str = Field(default="", description="'docs.python.org', or 'a search'.")
+    address: str = Field(default="", description="Set if this is a page that can be opened.")
+
+
+class RequestView(View):
+    """One request to Claude, from before it goes until something has come of it. Goes to the
+    desktop app alone: every word of it is somebody's own business."""
+
+    rev: int = Field(ge=0)
+    id: str = Field(
+        repr=False,
+        description="Names it for as long as it is here. While there is a button for it, this sends"
+        " exactly these words, once.",
+    )
+    about: str = Field(
+        default="", description="The suggestion it is about. Empty if somebody asks of themselves."
+    )
+    phase: Literal[
+        "preparing", "shown", "over", "sending", "answered", "failed", "nothing", "gone"
+    ]
+    example: bool = Field(
+        default=False,
+        description="It never goes. Somebody reads what would go from now on without being shown"
+        " first, and says 'Go ahead' to that.",
+    )
+    title: str
+    text: str = ""
+    words: str = Field(
+        default="", max_length=24_000, repr=False,
+        description="All that is said about the person and their work, letter for letter.",
+    )
+    same: bool = Field(
+        default=False, description="These words are the ones that were shown last about the same."
+    )
+    kinds: tuple[KindView, ...] = Field(default=(), max_length=8, description="What was chosen.")
+    along: str = Field(
+        default="", description="The same in a line: 'What Cortex noticed, code and errors.'"
+    )
+    keeps: str = Field(default="", description="How long the receiver keeps it, by its own word.")
+    rules: str = Field(default="", description="The address where it says so.")
+    until: int | None = Field(default=None, description="So long it can be sent.")
+    send: str = Field(
+        default="", description="The button that sends it, or says 'Go ahead'. None if empty."
+    )
+    again: str = Field(default="", description="The button that makes a new one: 'Show it anew'.")
+    note: str = Field(
+        default="", description="Beside the buttons: what it can cost, or 'Less than a minute is left"
+        " to send it.'",
+    )
+    reply: ReplyView | None = None
+
+
+class WentRow(View):
+    """One request that has gone, or may have."""
+
+    id: str
+    title: str = Field(description="What it was about: 'The same error'.")
+    when: str = Field(description="'Today at 14:02'.")
+    line: str = Field(description="'To Anthropic, for less than one cent.'")
+    words: str = Field(repr=False)
+    came: str = Field(description="'This came back:', or why nothing did.")
+    reply: str = Field(default="", repr=False)
+
+
+class WentView(View):
+    """What went to Claude in the last seven days, the latest first. An answer to the desktop."""
+
+    rows: tuple[WentRow, ...] = Field(default=(), max_length=50)
+    withheld: bool = Field(default=False, description="Others may see the screen, so nothing is told.")
 
 
 # -- the Macs ---------------------------------------------------------------
@@ -385,7 +484,7 @@ class SuggestionAct(View):
     """A person pressed something on a suggestion."""
 
     id: str
-    act: Literal["do", "undo", "not_now", "why", "close", "breathe"]
+    act: Literal["do", "undo", "ask", "not_now", "why", "close", "breathe"]
     manifest_sha256: str | None = None
     step_ids: tuple[str, ...] = ()
     request_id: str = Field(description="The same press twice has the same id.")
@@ -465,9 +564,9 @@ class WorkspaceReport(View):
 
 __all__ = [
     "ArrivalView", "CameraChoice", "Choice", "DayView", "DaysView", "Finding", "FindingAct",
-    "FocusView", "HardRow", "InvitationView", "Lane", "LookRow", "MacView", "MacsView", "Mark",
-    "OpenFile", "OpenPage", "Part", "PastDay", "PauseAct", "PickUp", "PickUpAct", "Quieted",
-    "SaidAct", "Silence", "SpeakAct", "SpokenView", "StepView", "Stroke", "SuggestionAct",
-    "SuggestionView", "Tick", "Timetable",
-    "TroubleView", "Underline", "View", "Word", "WorkspaceReport",
+    "FocusView", "HardRow", "InvitationView", "KindView", "Lane", "LookRow", "MacView", "MacsView",
+    "Mark", "OpenFile", "OpenPage", "Part", "PastDay", "PauseAct", "PickUp", "PickUpAct", "Quieted",
+    "ReplyView", "RequestView", "SaidAct", "Silence", "SpeakAct", "SpokenView", "StepView", "Stroke",
+    "SuggestionAct", "SuggestionView", "Tick", "Timetable",
+    "TroubleView", "Underline", "View", "WentRow", "WentView", "Word", "WorkspaceReport",
 ]

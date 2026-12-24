@@ -3,26 +3,47 @@
 Only what somebody chose is written down. Whatever they never touched follows the
 configuration, also when an update brings a better default. A change holds as soon as it is
 made, and one that cannot hold is refused by name, without a word about the others.
+
+That Claude may be asked without showing each request first is no choice among others. It is said
+to an example, and it is over as soon as it would cover something else than that.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
+from dataclasses import asdict, dataclass
 from typing import Any
 
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from cortex.libs.config.settings import CortexConfig, LLMConfig
+from cortex.libs.llm.providers import route
 from cortex.libs.ports.store import Store
+from cortex.libs.schemas.privacy import Standing
 from cortex.libs.schemas.settings import Chosen
 from cortex.services.keeping.record import Record
 from cortex.services.keeping.week import week_of, week_of_parts
+from cortex.services.llm_engine.standing import holds_for
 
 logger = logging.getLogger(__name__)
 
 NO_SUCH = "There is no such setting"
 OTHER_TERMS = "What may be sent has changed since. Read it again first"
+READ_ONE_FIRST = "This is said to a request that you have read"
+SWITCH_ON_FIRST = "Claude is switched off"
+
+
+@dataclass(frozen=True, slots=True)
+class Over:
+    """Somebody had said that Claude may go ahead, and it ended without them."""
+
+    why: str
+    """As :func:`~cortex.services.llm_engine.standing.holds_for` says it."""
+    was_for: str
+    """Who was to get the requests."""
+    instead: str
+    """Who would get them now."""
 
 
 class Settings:
@@ -35,13 +56,16 @@ class Settings:
         changed: Callable[[frozenset[str]], None],
     ) -> None:
         self._terms = config.llm.privacy.required_consent_revision
+        self._claude = config.llm
         self._defaults = from_config(config)
         self._changed = changed
-        self._record = Record(store, "settings", lambda: {"chosen": self._chosen})
+        self._record = Record(store, "settings", self._to_write)
         self._chosen: dict[str, Any] = {}
         self._now = self._defaults
         self.nothing_chosen = True
         """Nobody has ever chosen anything here. An older window may know better."""
+        self.over: Over | None = None
+        """Why each request is shown first again, although somebody had said otherwise."""
 
     @property
     def now(self) -> Chosen:
@@ -58,8 +82,13 @@ class Settings:
     async def load(self) -> None:
         kept = await self._record.read()
         self.nothing_chosen = not kept
-        for name, why in self._take(_through_whom(kept.get("chosen", {}))).items():
+        self.over = _over(kept.get("over"))
+        chosen = _through_whom(kept.get("chosen", {}))
+        for name, why in self._take(chosen).items():
             logger.warning("The setting %s from an earlier version does not hold: %s", name, why)
+        if chosen.get("claude_ahead") and self._now.claude_ahead is None:
+            # An update has ended it. It would come back if another one changed that back.
+            await self.write_down()
 
     async def change(self, wanted: Mapping[str, Any]) -> dict[str, str]:
         """Take what can hold. Returns what cannot, and why not."""
@@ -71,9 +100,32 @@ class Settings:
     def take(self, wanted: Mapping[str, Any]) -> dict[str, str]:
         """The same at once. Whoever calls this has it written down."""
 
+        wanted, refused = dict(wanted), {}
+        if wanted.get("claude_ahead") is not None:
+            del wanted["claude_ahead"]
+            refused["claude_ahead"] = READ_ONE_FIRST
         if wanted.get("claude"):
             # They have agreed to whoever stands there now. Another default is no yes to another.
             wanted = {"claude_through": self._now.claude_through, **wanted}
+        return refused | self._choose(wanted)
+
+    async def go_ahead(self, standing: Standing) -> dict[str, str]:
+        """Somebody has read an example, and says that Claude may be asked for such things from
+        now on without showing them first."""
+
+        if not self._now.claude:
+            return {"claude_ahead": SWITCH_ON_FIRST}
+        refused = self._choose({"claude_ahead": standing.model_dump(mode="json")})
+        await self.write_down()
+        if self._now.claude_ahead is None:
+            # It was for somebody else, and that had changed while they read.
+            refused["claude_ahead"] = READ_ONE_FIRST
+        return refused
+
+    def _choose(self, wanted: Mapping[str, Any]) -> dict[str, str]:
+        if wanted.keys() & {"claude", "claude_ahead"}:
+            # They have just decided about it themselves.
+            self.over = None
         refused = self._take(wanted)
         self.nothing_chosen = False
         return refused
@@ -107,8 +159,28 @@ class Settings:
             self._now = self._with_defaults()
             if "claude" in wanted:
                 refused["claude"] = OTHER_TERMS
+        self._end_what_does_not_hold()
         self._tell(before)
         return refused
+
+    def _end_what_does_not_hold(self) -> None:
+        """Whoever has said "Go ahead" to one thing has not said it to another. It does not come
+        back by itself either, when everything is as it was."""
+
+        standing = self._now.claude_ahead
+        if standing is None:
+            return
+        now = claude_as_chosen(self._now, self._claude)
+        if why := holds_for(standing, now):
+            self.over = Over(why, standing.receiver, route(now).receiver)
+        elif self._now.claude:
+            return
+        self._chosen["claude_ahead"] = None
+        self._now = self._with_defaults()
+
+    def _to_write(self) -> dict[str, Any]:
+        over = {} if self.over is None else {"over": asdict(self.over)}
+        return {"chosen": self._chosen, **over}
 
     def _with_defaults(self) -> Chosen:
         return Chosen.model_validate({**self._defaults.model_dump(), **self._chosen})
@@ -123,17 +195,20 @@ class Settings:
 def _as_kept(name: str, value: Any) -> tuple[str, Any]:
     """The setting that somebody means, and its value as it is written down."""
 
-    if name == "quiet_hours":
-        return name, week_of(value)
-    if name == "breaks":
-        return "offer_breaks", "every" if value is True else "never" if value is False else value
-    return name, value
+    return name, week_of(value) if name == "quiet_hours" else value
 
 
 def _through_whom(chosen: Mapping[str, Any]) -> Mapping[str, Any]:
     """There was only Bedrock at first, and nobody wrote down that it was theirs."""
 
     return {"claude_through": "bedrock", **chosen} if chosen.get("claude") else chosen
+
+
+def _over(kept: object) -> Over | None:
+    try:
+        return TypeAdapter(Over | None).validate_python(kept)
+    except ValidationError:
+        return None
 
 
 # -- the configuration ------------------------------------------------------
@@ -152,6 +227,7 @@ def from_config(config: CortexConfig) -> Chosen:
             "claude": claude.privacy.external_transport_enabled,
             "claude_terms": claude.privacy.consent_revision,
             "claude_through": claude.provider,
+            "bedrock_region": claude.bedrock.aws_region,
             "dollars_a_day": claude.daily_cost_budget_usd,
         }
     )
@@ -161,6 +237,7 @@ def claude_as_chosen(settings: Chosen, base: LLMConfig) -> LLMConfig:
     """How Claude is asked now. Whatever nobody can choose stands in ``base``, which stays as it
     is."""
 
+    region = {"aws_region": settings.bedrock_region}
     agreed = {
         "planner_mode": "external_redacted" if settings.claude else "no_llm",
         "external_context_enabled": settings.claude,
@@ -169,6 +246,7 @@ def claude_as_chosen(settings: Chosen, base: LLMConfig) -> LLMConfig:
     return base.model_copy(
         update={
             "provider": settings.claude_through,
+            "bedrock": base.bedrock.model_copy(update=region),
             "daily_cost_budget_usd": settings.dollars_a_day,
             "privacy": base.privacy.model_copy(update=agreed),
         }
@@ -223,4 +301,4 @@ def _dollars(kept: object) -> float | None:
     return amount if amount > 0 else None
 
 
-__all__ = ["Settings", "claude_as_chosen", "from_config", "from_older"]
+__all__ = ["Over", "Settings", "claude_as_chosen", "from_config", "from_older"]

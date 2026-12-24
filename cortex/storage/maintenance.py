@@ -3,7 +3,6 @@ is doing."""
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 from collections.abc import (
@@ -30,12 +29,13 @@ from typing import Any
 
 from cortex.application.clock import SYSTEM_CLOCK, Clock
 from cortex.libs.schemas.storage import StorageDeleteScope, StorageHealthReport
-from cortex.libs.utils.atomic_write import atomic_write_json
 from cortex.storage.database import DEFAULT_SESSION_RETENTION_DAYS, SQLiteDatabase
 from cortex.storage.estimate_store import TABLES as ESTIMATE_TABLES
 from cortex.storage.kept_files import kept_files
 from cortex.storage.key_value_store import CONSENT, DAYS, DIGESTS, GOALS, LEARNED, OLD_STORE
 from cortex.storage.leftovers import Leftovers
+from cortex.storage.went_store import KEPT_DAYS as CLAUDE_DAYS
+from cortex.storage.went_store import remove as remove_what_went
 from cortex.storage.whole_copy import FOLDER as COPIES
 
 logger = logging.getLogger(__name__)
@@ -55,7 +55,6 @@ _DELETE_SCOPES = (
 still. The coordinator asks the consent ladder while it holds its own lock, so it
 has to come first."""
 
-_IN_OLD_STORE = frozenset({"consent", "derived"})
 _IMPORTED_AS: Mapping[str, frozenset[str]] = MappingProxyType(
     {
         "consent": frozenset({"key_value_json", "consent_overrides_json"}),
@@ -291,6 +290,7 @@ class StorageMaintenance:
                 # The days are among these, and what was estimated of them goes with them.
                 for table in ESTIMATE_TABLES:
                     execute("estimate", f"DELETE FROM {table}")
+                deleted["claude"] = remove_what_went(connection, "1")
             taken_over = f"legacy_migrations WHERE source_kind IN ({','.join('?' for _ in imported_as)})"
             names = connection.execute(f"SELECT backup_name FROM {taken_over}", imported_as)
             copies = [str(name) for (name,) in names]
@@ -316,7 +316,8 @@ class StorageMaintenance:
         ).values()
         for name in copies:
             yield self._database.backup_dir / "legacy" / name
-        if self._settings is not None and selected.intersection(_IN_OLD_STORE):
+        if self._settings is not None and selected.intersection({"consent", "derived"}):
+            # Both were in it, and it is only there if somebody has locked it.
             yield self._settings / OLD_STORE
         if selected.issuperset(_DELETE_SCOPES):
             # Whoever wants everything gone means the copies that were made of it too.
@@ -342,39 +343,14 @@ class StorageMaintenance:
         here. So this counts what stays, and raises nothing."""
 
         try:
-            anew = await asyncio.to_thread(self._keep_the_other_part, selected)
             removed, stay = await self._leftovers.remove()
         except Exception:
             logger.exception("The rows are erased. The files are tried again at the next start")
             return
-        if removed + anew:
-            counts["projection_files"] = removed + anew
+        if removed:
+            counts["projection_files"] = removed
         if stay:
             counts["files_not_removed"] = counts.get("files_not_removed", 0) + stay
-
-    def _keep_the_other_part(self, selected: set[str]) -> int:
-        """Versions up to 0.6 had consent and what they learned in one file. If only one of them is
-        to go, it is written anew with the other. If nobody can do that, all of it goes. Returns
-        how many files were written."""
-
-        if self._settings is None or len(selected.intersection(_IN_OLD_STORE)) != 1:
-            return 0
-        path = self._settings / OLD_STORE
-        if not path.is_file() or path.is_symlink():
-            return 0
-        try:
-            document = json.loads(path.read_text(encoding="utf-8"))
-            for part in ("data", "expiry"):
-                document[part] = {
-                    name: value
-                    for name, value in document[part].items()
-                    if (name == f"{LEARNED}:{CONSENT}") is ("derived" in selected)
-                }
-            atomic_write_json(path, document)
-        except (OSError, ValueError, LookupError, TypeError, AttributeError) as error:
-            logger.warning("%s goes as a whole (%s)", path.name, type(error).__name__)
-            return 0
-        return 1
 
     async def write_anew(self) -> bool:
         """The file of the database. Until then there are traces in it of what was erased. Says
@@ -437,6 +413,8 @@ class StorageMaintenance:
             for label, (sql, parameters) in commands.items():
                 cursor = connection.execute(sql, parameters)
                 deleted[label] = max(0, int(cursor.rowcount))
+            week = now - CLAUDE_DAYS * 86_400_000
+            deleted["claude"] = remove_what_went(connection, "at_unix_ms <= ?", week)
             return deleted
 
         async with self._held({"interventions"}):

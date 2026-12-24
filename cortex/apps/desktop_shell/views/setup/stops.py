@@ -1,31 +1,14 @@
-"""The five stops: what each says, what it asks, and what an answer does."""
+"""The stops but for Claude's: what each says, what it asks, and what an answer does."""
 
 from __future__ import annotations
 
-from functools import partial
 from typing import Final
 
 from PySide6.QtCore import Signal
 
 from cortex.apps.desktop_shell.theme.metrics import BLOCK, SNUG
 from cortex.apps.desktop_shell.theme.motion import FirstLook
-from cortex.apps.desktop_shell.ui.arrange import present
-from cortex.apps.desktop_shell.ui.rows import Row
 from cortex.apps.desktop_shell.ui.timetable import Timetable
-from cortex.apps.desktop_shell.views.claude.key import KeyField
-from cortex.apps.desktop_shell.views.claude.keychain import Drawer
-from cortex.apps.desktop_shell.views.claude.model import (
-    OFF,
-    PROVIDERS,
-    TERMS,
-    Facts,
-    Provider,
-    about_the_key,
-    provider_of,
-    whose,
-)
-from cortex.apps.desktop_shell.views.claude.model import first_line as first_line_of_claude
-from cortex.apps.desktop_shell.views.errands import Errands
 from cortex.apps.desktop_shell.views.programs.connecting import Programs
 from cortex.apps.desktop_shell.views.programs.model import ABOUT, about, first_line
 from cortex.apps.desktop_shell.views.programs.rows import ProgramRows
@@ -36,10 +19,12 @@ from cortex.apps.desktop_shell.views.setup.example import example_day
 ESTIMATE: Final = "keyboard_and_mouse"
 """The setting that switches the estimate on and off: it knows no more than these two tell."""
 _CONNECT: Final = "Connect what you work in."
+WAITS: Final = "What you choose here waits."
 
 
 class SetupStop(Leaf):
-    """One of them. ``main`` and ``aside`` are the words on the two buttons under it.
+    """One of them. ``main`` and ``aside`` are the words on the two buttons under it. One without
+    words is not there.
 
     ``answer`` is what the main button does. ``left`` says that this one is done with, and
     ``changed`` that the buttons may have other words now.
@@ -48,8 +33,8 @@ class SetupStop(Leaf):
     left = Signal()
     changed = Signal()
 
-    meanwhile = "What you choose here waits."
-    """What it means for this stop that Cortex is not running."""
+    waits = ""
+    """What it means for this stop that Cortex is not there. Without words it needs nothing of it."""
 
     @property
     def main(self) -> str:
@@ -69,7 +54,7 @@ class SetupStop(Leaf):
 
     @property
     def aside(self) -> str:
-        """The way past it. Without words there is none, because the main button is one."""
+        """The way past it, if the main button is none."""
 
         return ""
 
@@ -88,8 +73,8 @@ class WhatItDoes(SetupStop):
         day.draw_itself(first, "an example")
         self.add(day, BLOCK)
         self.add(Paragraph(
-            "An example. One line for each Mac, one stroke for you: heavier where you stayed with"
-            " one thing, underlined where it was hard going. A ring is a moment when Cortex spoke."
+            "An example. Heavier where you stayed with one thing, underlined where it was hard"
+            " going. A ring is where Cortex spoke."
         ), SNUG)
 
     @property
@@ -100,123 +85,28 @@ class WhatItDoes(SetupStop):
 class FocusAndStrain(SetupStop):
     """Nothing on the Mac has to be allowed for it, so there is one switch, and it is on."""
 
-    def __init__(self, store: Store) -> None:
+    waits = WAITS
+
+    def __init__(self, store: Store, *, is_new: bool = False) -> None:
+        """``is_new``: for somebody who knows Cortex without it, that is why the window is there."""
+
         super().__init__(
-            "Cortex can tell how long you stay with one thing.",
-            "From which program and page is in front, and whether anything goes on at the keyboard."
-            " Never which keys, and never what you write.",
+            "New in Cortex: it estimates how long you stay with one thing." if is_new
+            else "Cortex can tell how long you stay with one thing.",
+            "The line of your day is heavier there, and Cortex speaks when your hands rest.",
         )
-        self.add(Paragraph(
-            "It draws the line of your day heavier there, and it speaks when you save, when a run"
-            " ends or when your hands rest, not in the middle of a line."
-        ), SNUG)
-        self.add(on_off(store, ESTIMATE, "Estimate focus and strain", "It stays on this Mac."), BLOCK)
-
-
-class ClaudeStop(SetupStop):
-    """Taking a key in and switching Claude on are one press here, and the button says so."""
-
-    key_changed = Signal()
-
-    def __init__(self, store: Store, keys: Drawer, errands: Errands) -> None:
-        super().__init__("Claude is optional.", OFF)
-        self._store = store
-        self._keys = keys
-        self._errands = errands
-        self._there: Provider | None = None
-        """Whose key is in the Keychain from before. It outlives the Cortex that has kept it."""
-        self.key = KeyField(keys, errands, whose)
-        self.key.button.hide()
-        self.key.kept.connect(partial(self._switch_on, new=True))
-        self.key.changed.connect(self.changed)
-        self.how = Row("A key", "")
-        self.others = Paragraph(
-            "If you use Claude through Google, go on without it. It needs no key, and you can choose"
-            " it in Settings, under Claude."
-        )
-        self.add(self.how, BLOCK)
-        self.add(self.key, 0)
-        self.add(self.others, SNUG)
-        self.back.connect(self._look)
-        self.destroyed.connect(store.listen(self._follow))
-        self._follow()
-
-    def _look(self) -> None:
-        if not self._store.now.claude:
-            chosen = provider_of(self._store.now.claude_through)
-            self._errands.run(
-                self, partial(self._whose_is_there, chosen), self._found, lambda _: self._found(None)
-            )
-
-    def _whose_is_there(self, chosen: Provider) -> Provider | None:
-        """If there are several, that of whom somebody has chosen before."""
-
-        takes = [provider for provider in PROVIDERS.values() if provider.takes_a_key]
-        takes.sort(key=lambda provider: provider is not chosen)
-        return next((provider for provider in takes if self._keys.there(provider)), None)
-
-    def _found(self, there: Provider | None) -> None:
-        self._there = there
-        self._follow()
-
-    def _follow(self) -> None:
-        on = self._store.now.claude
-        line, meaning = first_line_of_claude(Facts(on=True)) if on else ("Claude is optional.", OFF)
-        self.first_line.tell(line)
-        self.about.setText(meaning)
-        self.how.title.setText(f"A key from {self._there.name}" if self._there else "A key")
-        self.how.set_help(
-            about_the_key(self._there, True, "") if self._there else (
-                "From the Claude Console, for a single workspace, or for Amazon Bedrock. It stays in"
-                " the Keychain of this Mac."
-                " If it is from Anthropic, Cortex asks there once whether it works. Nothing but the"
-                " key goes along."
-            )
-        )
-        present(self.how, not on)
-        for part in (self.key, self.others):
-            present(part, not on and self._there is None)
-        self.changed.emit()
-
-    @property
-    def main(self) -> str:
-        return "Go on" if self._store.now.claude else "Let Claude write"
-
-    @property
-    def ready(self) -> bool:
-        return self._store.now.claude or self._there is not None or not self.key.is_empty
-
-    @property
-    def waiting(self) -> str:
-        return "Keeping the key…" if self.key.busy else ""
-
-    @property
-    def aside(self) -> str:
-        return "" if self._store.now.claude else "Go on without it"
-
-    def answer(self) -> None:
-        if self._store.now.claude:
-            self.left.emit()
-        elif self._there is not None:
-            self._switch_on(self._there.id)
-        else:
-            self.key.keep()
-
-    def _switch_on(self, through: str, *, new: bool = False) -> None:
-        """With a ``new`` key whoever it is for is asked whether it works."""
-
-        self._store.change("claude_through", through)
-        self._store.change("claude_terms", TERMS)
-        self._store.change("claude", True)
-        if new:
-            self.key_changed.emit()
-        self.left.emit()
+        self.add(on_off(
+            store, ESTIMATE, "Estimate focus and strain",
+            "From which program and page is in front, and for how long. Never which keys, and never"
+            " what you write. It stays on this Mac.",
+        ), BLOCK)
 
 
 class ProgramsStop(SetupStop):
-    """The main button connects the first one. After that the others are there, and need not be."""
+    """What there is to connect stands in the rows, each with its button. So the way on is no main
+    button until something is connected."""
 
-    meanwhile = "Nothing can connect until it runs."
+    waits = "Nothing can connect until it runs."
 
     def __init__(self, programs: Programs) -> None:
         super().__init__(_CONNECT, ABOUT)
@@ -236,31 +126,19 @@ class ProgramsStop(SetupStop):
         self.changed.emit()
 
     @property
-    def _first(self) -> str:
-        """The one to begin with, by its id, as long as nothing was begun and anything can be."""
+    def ready(self) -> bool:
+        """Something is connected, or there is nothing here that could be."""
 
         standings = self._programs.standings
-        untouched = all(
-            standing.phase in ("looking", "apart") and standing.can_connect and not standing.trouble
-            for standing in standings
-        )
-        return standings[0].program.id if standings and untouched else ""
+        return not standings or bool(self._programs.others) or any(one.heard for one in standings)
 
     @property
     def main(self) -> str:
-        first = self._first
-        return f"Connect {self._programs.standings[0].program.name}" if first else "Go on"
+        return "Go on" if self.ready else ""
 
     @property
     def aside(self) -> str:
-        return "Go on without it" if self._first else ""
-
-    def answer(self) -> None:
-        first = self._first
-        if first:
-            self._programs.connect_to(first)
-        else:
-            self.left.emit()
+        return "" if self.ready else "Go on"
 
 
 class AnotherMac(SetupStop):
@@ -271,9 +149,8 @@ class AnotherMac(SetupStop):
     def __init__(self) -> None:
         super().__init__(
             "Do you work on another Mac?",
-            "Link the two, and your day is one line across both. A pause holds on both, and what you"
-            " left on the one is offered on the other. It takes a small relay that you run yourself"
-            " and that can read nothing.",
+            "Link the two, and your day is one line across both. What you left on the one is offered"
+            " on the other. It takes a small relay that you run yourself.",
         )
 
     @property
@@ -288,4 +165,4 @@ class AnotherMac(SetupStop):
         self.link_wanted.emit()
 
 
-__all__ = ["AnotherMac", "ClaudeStop", "FocusAndStrain", "ProgramsStop", "SetupStop", "WhatItDoes"]
+__all__ = ["WAITS", "AnotherMac", "FocusAndStrain", "ProgramsStop", "SetupStop", "WhatItDoes"]

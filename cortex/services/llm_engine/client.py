@@ -13,8 +13,17 @@ Reason                         What it means                                    
 ``keychain_silent``            There may be a key, and the Keychain says nothing. no
 ``project_missing``            Google asks which project pays, and nobody knows.  no
 ``context_preview_...``        It was not shown, or not confirmed, or too late.   no
+``other_terms``                Nobody had read it. Somebody has said "Go ahead"   no
+                               for an older list of what may go,
+``another_receiver``           or for somebody else who was to get it,            no
+``nothing_noticed``            or without what was noticed among it.              no
+``paused``                     Nobody had read it, and Cortex is paused,          no
+``others_can_see``             or others can see this screen,                     no
+``held_a_secret``              or something in it looked like a secret,           no
+``too_long``                   or it was longer than anybody reads.               no
 ``budget_reached``             It could cost more than the limit leaves.          no
 ``budget_unaccountable``       Nobody keeps account of what is spent.             no
+``not_written_down``           It cannot be written down that it goes.            no
 ``no_connection``              The provider was not reached.                      no
 ``broken_off``                 Somebody has taken it back, or Cortex ends.        either
 ``out_of_time``                It took longer than anybody wanted to wait.        either
@@ -79,7 +88,8 @@ class LLMClient(Protocol):
     async def write_plan(
         self, facts: Facts, context: TaskContext, *, within: float = FOR_A_CARD
     ) -> InterventionPlan:
-        """Write a better plan for what was noticed, within so many seconds. Raises
+        """Write a better plan for what was noticed, within so many seconds, if somebody has
+        said that Claude may be asked for it without showing them first. Raises
         :class:`PlannerError`."""
 
     @property

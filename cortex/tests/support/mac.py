@@ -6,6 +6,7 @@ loops do not run, so that nothing happens by itself: a test lets time pass, and 
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -27,12 +28,14 @@ from cortex.tests.support.socket import settled
 class Mac:
     """``config`` names parts of the configuration that are to be other than usual. With the
     ``clock`` of another one this is the same Mac, on which Cortex was started again. ``claude``
-    is asked once somebody has switched that on, and ``secrets`` are needed by one that is linked.
-    It writes hours as the ``calendar`` says, or as the Mac does on which the test runs."""
+    is asked once somebody has switched that on. Without it, it is whoever ``planner`` makes. One
+    that is linked needs ``secrets``. It writes hours as the ``calendar`` says, or as the Mac does
+    on which the test runs."""
 
     def __init__(
         self, folder: Path, *, clock: FakeClock | None = None, claude: LLMClient | None = None,
-        calendar: Calendar | None = None, secrets: Secrets | None = None, **config: Any,
+        planner: Callable[..., LLMClient] | None = None, calendar: Calendar | None = None,
+        secrets: Secrets | None = None, **config: Any,
     ) -> None:  # fmt: skip
         self.clock = clock or FakeClock(wall_unix_ms=1_900_000_000_000, mono_ns=10**12)
         if clock is not None:
@@ -47,8 +50,8 @@ class Mac:
         self.daemon = CortexDaemon(
             CortexConfig(storage=StorageConfig(path=str(folder)), **config),
             clock=self.clock, mac=self.played, camera=lambda *_: self.eyes,
-            planner=lambda *_, **__: claude or NoPlanner(), calendar=lambda: calendar or this_mac(),
-            secrets=secrets,
+            planner=planner or (lambda *_, **__: claude or NoPlanner()),
+            calendar=lambda: calendar or this_mac(), secrets=secrets,
         )  # fmt: skip
         self.parts = self.daemon.parts
         self.parts.link._computer = the_computer

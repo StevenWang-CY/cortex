@@ -1,62 +1,37 @@
-"""Claude, from the first look to the limit, and a request at every moment of its life."""
+"""Claude, from the first look to the limit, and a request at every moment of its life.
+
+What stands on the pages about a request and about what went is composed by the daemon: these are
+its documents, out of ``contracts/views.json``.
+"""
 
 from __future__ import annotations
 
-import json
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
+from datetime import UTC
 from functools import partial
 from typing import Any
 
 from PySide6.QtWidgets import QWidget
 
-from cortex.application.clock import SYSTEM_CLOCK
 from cortex.apps.desktop_shell.ui.arrange import Column
 from cortex.apps.desktop_shell.ui.window import AppWindow
-from cortex.apps.desktop_shell.views.claude.what_goes import KINDS
+from cortex.apps.desktop_shell.views.claude.keychain import Kept
+from cortex.apps.desktop_shell.views.claude.window import RequestWindow
 from cortex.apps.desktop_shell.views.settings.claude import ClaudePage
 from cortex.apps.desktop_shell.views.settings.store import Store
-from cortex.libs.config.settings import LLMConfig, ProviderId
-from cortex.libs.llm.models import MODELS
+from cortex.libs.config.settings import ProviderId
 from cortex.libs.llm.providers import Provider
-from cortex.libs.schemas.context import Diagnostic, EditorContext, TaskContext
-from cortex.libs.schemas.privacy import ContextPreviewResponse, ContextSourceSelection
-from cortex.scripts.desktop_scenes import CHINESE, LONG, Scene
+from cortex.libs.schemas.views import RequestView, WentView
+from cortex.scripts.desktop_scenes import CHINESE, LONG, STOPPED, Scene, documents
 from cortex.scripts.desktop_scenes.programs import AtOnce
-from cortex.services.llm_engine.cleaning import Cleaned, clean
-from cortex.services.llm_engine.context_broker import provider_retention_disclosure
-from cortex.services.llm_engine.facts import Facts
+from cortex.scripts.request_contracts import CHOSEN, prepared
+from cortex.services.llm_engine.standing import given
+from cortex.services.presentation.request import tell_ahead, why_over
+from cortex.services.presentation.words import HOUR_MS, Calendar
 
-PHRASE = "SEND PREVIEWED CONTEXT ONCE"
-CHOSEN = ("noticed", "user_goal", "editor_metadata", "editor_content", "browser_metadata")
-NOTICED = Facts(
-    "The same error for eight minutes.",
-    'parser.py, line 88: "group" is not a known attribute of "None".',
-    ("It appeared nine minutes ago, while you were working on parser.py.",),
-)
-AT_WORK = TaskContext(
-    active_app="vscode", goal="finish the failing parser test",
-    editor_context=EditorContext(
-        file_path="/somewhere/parser.py", visible_range=(80, 92), symbol_at_cursor="parse_header",
-        diagnostics=[Diagnostic(
-            severity="error", message='"group" is not a known attribute of "None"', line=88
-        )],
-        visible_code=(
-            "def parse_header(line: str) -> tuple[str, str]:\n"
-            "    found = HEADER.match(line)\n"
-            f"    # token = {'x1y2' * 4}\n"
-            "    return found.group(1), found.group(2)"
-        ),
-    ),
-)
-
-
-def _made_of(kinds: tuple[str, ...]) -> tuple[ContextSourceSelection, Cleaned]:
-    chosen = ContextSourceSelection.model_validate({kind.id: kind.id in kinds for kind in KINDS})
-    return chosen, clean(AT_WORK, chosen, facts=NOTICED)
-
-
-WORDS = _made_of(CHOSEN)[1].outbound.words
-"""As Cortex puts them together."""
+KINDS = dict.fromkeys(CHOSEN, True)
+"""What somebody has let go along the last time."""
+NOW = 1_797_949_680_000
 
 
 class NoKeys:
@@ -68,71 +43,56 @@ class NoKeys:
     def there(self, provider: Provider) -> bool:
         return provider.id in self._there
 
-    def keep(self, provider: Provider, key: str) -> bool:
+    def keep(self, provider: Provider, key: str) -> Kept:
         self._there.add(provider.id)
-        return True
+        return "kept"
 
     def forget(self, provider: Provider) -> bool:
         self._there.discard(provider.id)
         return True
 
 
-def preview(
-    words: str = "", *, seconds: float = 600, name: str = "a", kinds: tuple[str, ...] = CHOSEN,
-    through: ProviderId = "direct",
-) -> dict[str, Any]:
-    """What Cortex sends when it has prepared a request, put together as Cortex does it."""
+def request(state: str, **changed: Any) -> RequestView:
+    """One of the documents, as it comes to the card's own window."""
 
-    chosen, made = _made_of(kinds)
-    words = words or made.outbound.words
-    config = LLMConfig(provider=through)
-    return ContextPreviewResponse.from_clock(
-        SYSTEM_CLOCK, preview_id=f"ctx_{name * 40}", request_digest="0" * 64,
-        expires_at_unix_ms=SYSTEM_CLOCK.unix_ms() + round(1000 * seconds),
-        provider=through, model=MODELS[config.model_default].name,
-        retention=provider_retention_disclosure(config), selection=chosen,
-        outbound_context=made.outbound.context, outbound_user_prompt=words,
-        field_disclosures=list(made.disclosures), redaction_count=made.redaction_count,
-        outbound_utf8_bytes=len(words.encode()),
-    ).model_dump(mode="json")
+    return RequestView.model_validate({**documents("request")[state], **changed})
 
 
-def answer(headline: str = "", summary: str = "", label: str = "") -> dict[str, Any]:
-    """What Cortex sends when Claude has written something."""
+def of_their_own(state: str, **changed: Any) -> RequestView:
+    """The same for somebody who asks in Settings, of themselves."""
 
-    label = label or "re.match in the Python docs"
-    return {
-        "preview_id": f"ctx_{'a' * 40}", "sent": True,
-        "plan": {
-            "level": "overlay_only", "headline": headline or "HEADER did not match this line.",
-            "situation_summary": summary or (
-                "re.match returns None when nothing matches, so look at found before you ask it for a"
-                " group."
-            ),
-            "primary_focus": label, "micro_steps": [{"text": label}], "ui_plan": {},
-            "suggested_actions": [{
-                "action_type": "open_url", "label": label,
-                "target": "https://docs.python.org/3/library/re.html#re.match",
-            }],
-        },
-    }
+    return request(state, about="", **changed)
+
+
+def went(state: str) -> WentView:
+    return WentView.model_validate(documents("went")[state])
+
+
+def answered(headline: str, summary: str, step: str) -> dict[str, Any]:
+    """Other words of Claude's."""
+
+    reply = documents("request")["answered"]["reply"]
+    return {"reply": {**reply, "headline": headline, "summary": summary, "step": step}}
 
 
 def scenes() -> Iterator[Scene]:
     ways: dict[str, Callable[[], ClaudePage]] = {
         "off": lambda: claude_page(claude=False),
+        "off, and something went before": lambda: claude_page(claude=False, what_went="one"),
         "no key": lambda: claude_page(ready=False),
         "a key was pasted": _pasted,
         "not a key": _refused,
-        "ready": lambda: claude_page(ready=True, there=True, spent=0.42),
-        "the key, to be removed": lambda: _removing(claude_page(ready=True, there=True, spent=0.42)),
+        "ready": lambda: ready(),
+        "the key, to be removed": lambda: _removing(ready()),
         "a key that cannot be read": lambda: claude_page(ready=False, there=True),
         "a Keychain that is locked": lambda: claude_page(ready=False, why_not="keychain_silent"),
-        "a key that works": lambda: claude_page(ready=True, there=True, spent=0, key="works"),
-        "a key that nobody takes": lambda: claude_page(ready=True, there=True, spent=0, key="refused"),
-        "at the limit": lambda: claude_page(ready=True, there=True, spent=1.52, fits=False),
-        "near the limit": lambda: claude_page(ready=True, there=True, spent=1.44, fits=False),
-        "no limit": lambda: claude_page(ready=True, there=True, spent=0.003, limit=None),
+        "a key that works": lambda: ready(spent=0, key="works"),
+        "a key that nobody takes": lambda: ready(spent=0, key="refused"),
+        "a key that Amazon does not take": lambda: ready(spent=0, key="refused", through="bedrock"),
+        "an account at its limit": lambda: ready(key="account_limit", ahead=True, what_went="one"),
+        "at the limit": lambda: ready(spent=1.52, fits=False),
+        "near the limit": lambda: ready(spent=1.44, fits=False),
+        "no limit": lambda: ready(spent=0.003, limit=None),
         "through Amazon": lambda: claude_page(ready=False, through="bedrock"),
         "through Google": lambda: claude_page(ready=False, through="vertex"),
         "through Google, without a project": lambda: claude_page(
@@ -141,50 +101,66 @@ def scenes() -> Iterator[Scene]:
         "not running, with a key": _not_running,
         "nobody answers, with a key": lambda: _silent(claude_page(there=True)),
         "nobody answers, through Google": lambda: _silent(claude_page(through="vertex")),
-        "nothing chosen": lambda: asked(),
-        "some chosen": lambda: _choosing(CHOSEN),
-        "it cannot be prepared": _cannot,
-        "a request": lambda: reading(),
-        "a request through Amazon": lambda: reading(through="bedrock"),
-        "a request, a minute is left": lambda: reading(seconds=60),
-        "a request in Chinese": lambda: reading(WORDS.replace("finish the failing parser test", CHINESE)),
-        "a long request": lambda: reading(
-            WORDS + "\n" + "\n".join(f"    x_{n} = compute({n})" for n in range(200))
+        "it goes ahead": lambda: ready(ahead=True, what_went="a week"),
+        "it goes ahead no longer": lambda: ready(
+            over=why_over("another_receiver", "Anthropic", "Amazon Bedrock, anywhere in the world")
         ),
-        "a request, its time is over": lambda: reading(seconds=-1),
-        "a request, the same anew": lambda: _anew(WORDS),
-        "a request anew, with other words": lambda: _anew(
-            WORDS.replace("eight minutes", "eleven minutes").replace("line 88", "line 91")
-            .replace("In: parse_header\n", "")
+        "an example came too late": _example_refused,
+        "a week of what went": lambda: _reading_what_went(ready(what_went="a week")),
+        "what went, while others look on": lambda: ready(what_went="others look on"),
+        "an example is wanted": lambda: _wanted(example=True),
+        "an example": lambda: reading(of_their_own("an example"), example=True),
+        "an example with a secret in it": lambda: reading(
+            of_their_own("an example with a secret in it"), example=True
         ),
-        "a request on its way": lambda: sent(),
-        "it has answered": lambda: _answered(),
-        "it has answered at length": lambda: _answered(LONG[:100], f"{LONG}. {LONG}.", LONG),
-        "it has answered in Chinese": lambda: _answered(CHINESE, f"{CHINESE}。" * 4, CHINESE * 3),
-        "a request that did not go": lambda: _failed("no_connection"),
-        "a request came to nothing": lambda: _failed("invalid_response"),
-        "nobody can tell if it went": lambda: _failed("out_of_time"),
-    }
+        "an example, too late": lambda: reading(of_their_own("an example, too late"), example=True),
+        "a request of their own": lambda: reading(of_their_own("shown")),
+        "a request, to be changed": lambda: _changing(reading(of_their_own("shown"))),
+        "a request, something new in it": _anew,
+        "a request, answered": lambda: reading(of_their_own("answered")),
+        "answered at length": lambda: reading(
+            of_their_own("answered", **answered(LONG[:100], f"{LONG}. {LONG}.", LONG))
+        ),
+        "answered in Chinese": lambda: reading(
+            of_their_own("answered", **answered(CHINESE, f"{CHINESE}。" * 4, CHINESE * 3))
+        ),
+    }  # fmt: skip
     drawn_by_qt = ("a key was pasted", "not a key")
     for name, make in ways.items():
         foreign = name in drawn_by_qt or "Chinese" in name
         yield Scene(f"Claude, {name}", partial(_page, make), view=True, foreign=foreign)
+    for state, view in documents("request").items():
+        if view["about"] and view["phase"] != "gone":
+            yield Scene(
+                f"A request, {state}", partial(request_window, state), view=True,
+                foreign="Chinese" in state,
+            )  # fmt: skip
 
 
 def claude_page(
     *, claude: bool = True, there: bool = False, ready: bool | None = None,
     spent: float | None = None, fits: bool = True, limit: float | None = 1.5,
-    through: ProviderId = "direct", chosen: tuple[str, ...] = (), why_not: str = "credentials_missing",
-    key: str = "",
-) -> ClaudePage:
+    through: ProviderId = "direct", kinds: Mapping[str, bool] = KINDS,
+    why_not: str = "credentials_missing", key: str = "", ahead: bool = False, over: str = "",
+    what_went: str = "nothing went",
+) -> ClaudePage:  # fmt: skip
     """The page, and a Cortex that always says the same."""
 
     store = Store()
-    store.hear({"settings": {"claude": claude, "claude_through": through, "dollars_a_day": limit}})
-    page = ClaudePage(
-        store, NoKeys(*([through] if there else [])), {"may_go_to_claude": json.dumps(chosen)},
-        errands=AtOnce(),
-    )
+    standing = given(prepared(NOW), at=NOW - HOUR_MS) if ahead else None
+    store.hear({
+        "settings": {
+            "claude": claude, "claude_through": through, "dollars_a_day": limit,
+            "claude_kinds": dict(kinds),
+            "claude_ahead": standing.model_dump(mode="json") if standing is not None else None,
+        },
+        "notes": {} if standing is None else {
+            "claude_ahead": tell_ahead(standing, NOW, Calendar(UTC))
+        },
+        "troubles": {"claude_ahead": over} if over else {},
+    })  # fmt: skip
+    page = ClaudePage(store, NoKeys(*([through] if there else [])), errands=AtOnce())
+    page.went_wanted.connect(lambda _: page.apply_went(went(what_went)))
     if ready is not None:
         page.readiness_wanted.connect(
             lambda way: page.apply_readiness(way, ready, "" if ready else why_not, key)
@@ -193,6 +169,12 @@ def claude_page(
         page.cost_wanted.connect(lambda: page.apply_spent(spent, limit, fits))
     page._look()
     return page
+
+
+def ready(*, spent: float = 0.42, **others: Any) -> ClaudePage:
+    """Claude can be asked."""
+
+    return claude_page(ready=True, there=True, spent=spent, **others)
 
 
 def _pasted() -> ClaudePage:
@@ -215,7 +197,7 @@ def _removing(page: ClaudePage) -> ClaudePage:
 
 def _not_running() -> ClaudePage:
     page = claude_page(there=True)
-    page._store.lose()
+    page._store.lose(STOPPED)
     return page
 
 
@@ -225,64 +207,62 @@ def _silent(page: ClaudePage) -> ClaudePage:
     return page
 
 
+def _example_refused() -> ClaudePage:
+    page = ready()
+    page._store.hear({
+        "settings": {"claude": True, "claude_kinds": KINDS},
+        "refused": {"claude_ahead": "Its time was over. Read an example once more."},
+    })  # fmt: skip
+    return page
+
+
+def _reading_what_went(page: ClaudePage) -> ClaudePage:
+    page.went.rows[0].open.click()
+    return page
+
+
 # -- a request --------------------------------------------------------------
 
 
-def asked(chosen: tuple[str, ...] = (), through: ProviderId = "direct") -> ClaudePage:
-    """Somebody has pressed "Look at one"."""
+def _wanted(*, example: bool, **others: Any) -> ClaudePage:
+    """Somebody has pressed "Look at one", or "Read an example"."""
 
-    page = claude_page(ready=True, there=True, spent=0.42, chosen=chosen, through=through)
-    page.look_at.click()
+    page = ready(**others)
+    (page.ways.example if example else page.look_at).click()
     return page
 
 
-def _choosing(chosen: tuple[str, ...]) -> ClaudePage:
-    page = reading(chosen=chosen)
-    page.request.acts.back.click()
+def reading(view: RequestView, *, example: bool = False, **others: Any) -> ClaudePage:
+    page = _wanted(example=example, **others)
+    page.apply_request(view)
     return page
 
 
-def reading(
-    words: str = "", *, seconds: float = 600, chosen: tuple[str, ...] = CHOSEN,
-    through: ProviderId = "direct",
-) -> ClaudePage:
-    page = asked(chosen, through)
-    page.apply_preview(preview(words, seconds=seconds, kinds=chosen, through=through))
+def _changing(page: ClaudePage) -> ClaudePage:
+    page.request.reading.along.change.click()
     return page
 
 
-def _cannot() -> ClaudePage:
-    page = asked(CHOSEN)
-    page.apply_error({"operation": "preview", "message": "Cortex is paused"})
+def _anew() -> ClaudePage:
+    """They have let one kind more go along, and see what that has brought."""
+
+    whole = of_their_own("shown", rev=2, id=f"ctx_{'b' * 40}")
+    less = whole.words.partition("</NOTICED>\n")[2]
+    page = _changing(reading(of_their_own("shown", words=less), kinds={**KINDS, "noticed": False}))
+    page.request.reading.along.switches["noticed"].click()
+    page.apply_request(whole)
     return page
 
 
-def _anew(words: str) -> ClaudePage:
-    page = reading(seconds=-1)
-    page.request.acts.show_it.click()
-    page.apply_preview(preview(words, name="b"))
-    return page
+def request_window(state: str) -> RequestWindow:
+    """Somebody has pressed "Ask Claude" on the card."""
 
-
-def sent() -> ClaudePage:
-    """And has read it, and sent it."""
-
-    page = reading()
-    page.request.asking._came -= page.request.asking.UNREAD_MS
-    page.request.acts.send.click()
-    return page
-
-
-def _answered(*words: str) -> ClaudePage:
-    page = sent()
-    page.apply_confirmation(answer(*words))
-    return page
-
-
-def _failed(reason: str) -> ClaudePage:
-    page = sent()
-    page.apply_error({"operation": "confirm", "message": reason})
-    return page
+    store = Store()
+    store.hear({"settings": {"claude": True, "claude_kinds": KINDS}})
+    window = RequestWindow(store)
+    window.hear(request("being prepared", id=request(state).id))
+    window.hear(request(state, rev=2))
+    return window
 
 
 def _page(make: Callable[[], ClaudePage]) -> QWidget:

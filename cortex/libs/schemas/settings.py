@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from cortex.libs.config.settings import REGION, US_EAST
+from cortex.libs.schemas.privacy import ContextSourceSelection, Standing
 from cortex.libs.schemas.ws_message import SettingsSync
 
 Weekday = Literal[
@@ -53,11 +55,6 @@ class Chosen(BaseModel):
         " after as many minutes of work as break_after_minutes says",
     )
     break_after_minutes: int = Field(50, ge=15, le=180, description="For 'every'")
-    breaks: bool = Field(
-        False,
-        description="offer_breaks for a window that has one switch for it: on is 'every', and off"
-        " is 'never' once somebody has switched it off",
-    )
 
     keyboard_and_mouse: bool = Field(
         True,
@@ -74,11 +71,25 @@ class Chosen(BaseModel):
         description="macOS's name for the camera to use, from FocusView. Empty: the one of this Mac",
     )
 
-    claude: bool = Field(False, description="Claude may be asked, one shown request at a time")
+    claude: bool = Field(False, description="Claude may be asked")
     claude_terms: str = Field(
         "", max_length=64, description="Which version of the terms somebody has agreed to"
     )
     claude_through: Literal["bedrock", "vertex", "direct"] = "direct"
+    bedrock_region: str = Field(
+        US_EAST, pattern=REGION, max_length=32,
+        description="For 'bedrock': where the key was made, by Amazon's name for it",
+    )  # fmt: skip
+    claude_kinds: ContextSourceSelection = Field(
+        default_factory=ContextSourceSelection,
+        description="What goes along with a request that is shown first, unless somebody changes it"
+        " there. A note is written for one request, and is never among them",
+    )
+    claude_ahead: Standing | None = Field(
+        None,
+        description="Set if Claude may be asked without showing each request first. It is given to"
+        " an example, with go_ahead. Nobody can set it here, only take it back with null",
+    )
     dollars_a_day: float | None = Field(
         1.5, gt=0, le=1_000, description="In any 24 hours. None is no limit"
     )
@@ -89,14 +100,10 @@ class Chosen(BaseModel):
 
     verbose: bool = Field(False, description="Write more into the log, for support")
 
-    @model_validator(mode="before")
+    @field_validator("claude_kinds")
     @classmethod
-    def _one_switch(cls, values: Any) -> Any:
-        """``breaks`` says the same as ``offer_breaks``, in one word less."""
-
-        if isinstance(values, dict) and "offer_breaks" in values:
-            return {**values, "breaks": values["offer_breaks"] == "every"}
-        return values
+    def _without_a_note(cls, kinds: ContextSourceSelection) -> ContextSourceSelection:
+        return kinds.model_copy(update={"extra_context": False})
 
     @field_validator("verbose", mode="before")
     @classmethod
@@ -120,6 +127,11 @@ class SettingsAct(BaseModel):
         " nothing_chosen says that there is nothing here yet",
     )
     new_key: bool = Field(False, description="A key for Claude was put into the keychain just now")
+    go_ahead: str | None = Field(
+        None, max_length=160, repr=False,
+        description="Somebody has read the example of this name, and Claude may be asked for such"
+        " things from now on without showing them first",
+    )  # fmt: skip
 
 
 class SettingsReport(SettingsSync):
@@ -136,6 +148,10 @@ class SettingsReport(SettingsSync):
     )
     troubles: dict[str, str] = Field(
         default_factory=dict, description="What is switched on and does not work, and why"
+    )
+    notes: dict[str, str] = Field(
+        default_factory=dict,
+        description="What there is to say about a setting that holds: since when, and for what",
     )
 
 

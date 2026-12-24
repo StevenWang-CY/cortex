@@ -10,9 +10,7 @@ from datetime import UTC, date, datetime, timedelta, tzinfo
 MINUTE_MS = 60_000
 HOUR_MS = 60 * MINUTE_MS
 
-LOOKED_ON = (
-    "Others may see this screen.", "What you were on is back once you are by yourself again.",
-)
+LOOKED_ON = "Others may see this screen.", "Your goal and your pages are hidden meanwhile."
 """A title and a line under it, in place of everything that is nobody else's business."""
 
 _ONES = (
@@ -95,6 +93,12 @@ def sentence(text: str) -> str:
     return text if text[-1] in ".!?…" else text + "."
 
 
+def sentences(text: str) -> tuple[str, ...]:
+    """Each by itself. A stop inside a name has no space behind it."""
+
+    return tuple(part for part in re.split(r"(?<=[.!?])\s+(?=[^\sa-z])", text.strip()) if part)
+
+
 @dataclass(frozen=True, slots=True)
 class Calendar:
     """Times and dates as this person reads them."""
@@ -124,11 +128,14 @@ class Calendar:
         return self.of_day(self.moment(unix_ms).hour)
 
     def of_day(self, hour: int) -> str:
-        """The same for an hour from 0 to 24."""
+        """The same for an hour from 0 to 24. With am and pm nobody knows which twelve is which, so
+        these two have their names: "noon" and "midnight"."""
 
         if self.hours24:
             return str(hour)
-        return f"{hour % 12 or 12} {'am' if hour % 24 < 12 else 'pm'}"
+        if hour % 12 == 0:
+            return "noon" if hour % 24 else "midnight"
+        return f"{hour % 12} {'am' if hour % 24 < 12 else 'pm'}"
 
     def long_date(self, day: date) -> str:
         return f"{_DAYS[day.weekday()]} {day.day} {_MONTHS[day.month - 1]}"

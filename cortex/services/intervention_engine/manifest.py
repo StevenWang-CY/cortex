@@ -96,6 +96,19 @@ def build_action_manifest(
     )
 
 
+def renewed(manifest: ActionManifest, clock: Clock, *, lasts_ms: int = MANIFEST_MS) -> ActionManifest:
+    """The same changes, offered from now on. What somebody has seen of them still names them."""
+
+    return ActionManifest.create(
+        intervention_id=manifest.intervention_id,
+        actions=manifest.body.actions,
+        created_at_unix_ms=clock.unix_ms(),
+        created_at_mono_ns=clock.monotonic_ns(),
+        boot_id=clock.boot_id,
+        ttl_ms=lasts_ms,
+    )
+
+
 def check_manifest(manifest: ActionManifest) -> None:
     """Raise unless Cortex can make every step, and take it back.
 
@@ -147,9 +160,11 @@ def _warn(plan: InterventionPlan, warning: str) -> None:
 
 __all__ = [
     "CAPABILITIES",
+    "MANIFEST_MS",
     "PERMISSION_MS",
     "Capability",
     "build_action_manifest",
     "check_manifest",
+    "renewed",
     "searched_for",
 ]

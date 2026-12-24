@@ -17,15 +17,17 @@ from cortex.application.clock import Clock
 from cortex.libs.config.settings import LLMConfig
 from cortex.libs.llm.wire import KeyAnswer
 from cortex.libs.ports.spending import Spending
+from cortex.libs.ports.went import Book
 from cortex.services.llm_engine import LLMClient, NoPlanner, create_llm_client
 from cortex.services.llm_engine.context_broker import PrivacyAwarePlanner
+from cortex.services.llm_engine.standing import Ahead
 
 logger = logging.getLogger(__name__)
 
 
 class Claude:
-    """``chosen`` says how Claude is to be asked. It is read each time somebody chooses another
-    way."""
+    """``chosen`` says how Claude is to be asked. It is read each time somebody chooses another way.
+    ``book`` keeps what went, and ``ahead`` says whether anything may go that nobody has read."""
 
     def __init__(
         self,
@@ -34,11 +36,12 @@ class Claude:
         spending: Spending,
         spawn: Callable[[Coroutine[Any, Any, object], str], asyncio.Task[object]],
         *,
+        book: Book,
+        ahead: Ahead,
         build: Callable[..., LLMClient] = create_llm_client,
     ) -> None:
         self._chosen = chosen
-        self._clock = clock
-        self._spending = spending
+        self._needs = {"clock": clock, "spending": spending, "book": book, "ahead": ahead}
         self._spawn = spawn
         self._build = build
         self._client: LLMClient = NoPlanner()
@@ -72,6 +75,12 @@ class Claude:
             return await client.look_again()
         return client.transport_state
 
+    @property
+    def key_answer(self) -> KeyAnswer | None:
+        """What whoever the key is for has said to it last, if they were asked anything with it."""
+
+        return self._client.key_answer if isinstance(self._client, PrivacyAwarePlanner) else None
+
     def choose(self) -> None:
         """It is switched on or off, or to be asked through somebody else."""
 
@@ -91,6 +100,7 @@ class Claude:
         client = await self.ready()
         if not isinstance(client, PrivacyAwarePlanner):
             return "unknown"
+        client.forget_key_answer()
         await asyncio.to_thread(client.reload_credentials)
         return await client.does_the_key_work()
 
@@ -100,6 +110,18 @@ class Claude:
 
         if isinstance(self._client, PrivacyAwarePlanner):
             await self._client.close()
+
+    def break_off(self) -> None:
+        """What nobody has read does not go any more, and what of it is on its way is broken off."""
+
+        if isinstance(self._client, PrivacyAwarePlanner):
+            self._client.break_off()
+
+    async def drop(self, name: str) -> None:
+        """The request of this name can no longer be sent."""
+
+        if isinstance(self._client, PrivacyAwarePlanner):
+            await self._client.cancel_preview(name)
 
     def forget(self) -> None:
         """Nothing that was shown can be sent any more."""
@@ -111,9 +133,7 @@ class Claude:
         this = asyncio.current_task()
         client: LLMClient = NoPlanner()
         try:
-            client = await asyncio.to_thread(
-                self._build, config, clock=self._clock, spending=self._spending
-            )
+            client = await asyncio.to_thread(self._build, config, **self._needs)
         except Exception as error:
             logger.warning("Claude cannot be asked: %s", type(error).__name__)
         finally:

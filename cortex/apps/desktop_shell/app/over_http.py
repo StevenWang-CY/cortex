@@ -14,34 +14,40 @@ import urllib.request
 from collections.abc import Mapping
 from http import HTTPStatus
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, Literal
 from urllib.parse import quote
 
-from cortex.apps.desktop_shell.views.claude.outcome import NO_ANSWER, NOT_RUNNING
+from cortex.apps.desktop_shell.mistakes import note
 from cortex.apps.desktop_shell.views.days import export
 from cortex.apps.desktop_shell.views.settings import linking
 from cortex.libs.auth import load_token_or_none
 from cortex.libs.config.settings import CortexConfig
+from cortex.libs.schemas.privacy import CONTEXT_SEND_CONFIRMATION
 from cortex.libs.schemas.storage import StorageCopyResponse, StorageDeleteResponse
+from cortex.libs.schemas.views import RequestView
 from cortex.services.presentation.words import sentence
 
 logger = logging.getLogger(__name__)
 
 _WITHIN: Final = 55.0
 """Seconds. The page gives up after a minute."""
+_AT_ONCE: Final = 3.0
+"""The same for a question that is answered from memory, while somebody looks at it."""
 _LOG: Final = "Its log says what happened."
+_NOT_RUNNING: Final = "Cortex isn’t running on this Mac."
+_NO_ANSWER: Final = "Cortex didn’t answer. Try again in a moment."
 _TOO_OFTEN: Final = "That was too often. Try again in a minute."
 _DIRECTLY: Final = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 """A proxy, set in the environment or for the whole Mac, knows no way to this Mac's own ports."""
 
 
 class Refused(Exception):
-    """Why not, in Cortex's own words. ``went`` says whether a request had left this Mac, if that
-    is what it is about and somebody knows."""
+    """Why not, in Cortex's own words. ``begun``: it may have begun with what it was asked for, and
+    done some of it."""
 
-    def __init__(self, why: str, went: bool | None = None) -> None:
+    def __init__(self, why: str, *, begun: bool = True) -> None:
         super().__init__(why)
-        self.went = went
+        self.begun = begun
 
 
 def save_copy(config: CortexConfig, file: str) -> None:
@@ -108,46 +114,57 @@ def _about_macs(press: linking.MacsPress) -> tuple[str, Mapping[str, object] | N
             return "retry", None
 
 
-def show_the_window(config: CortexConfig) -> bool:
-    """Of the Cortex that runs already. Says whether it has one."""
+def show_the_window(config: CortexConfig) -> Literal["", "no window", "other account", "no answer"]:
+    """Of the Cortex that runs already. Says why not, if it has not come."""
 
-    return bool(_ask(config, "/dashboard/raise")["raised"])
-
-
-def prepare_request(config: CortexConfig, wished: Mapping[str, Any]) -> dict[str, Any]:
-    """What Claude would get now, word for word. It is made here, and nothing goes."""
-
-    asked = {"selection": wished.get("selection") or {}, "extra_context": wished.get("extra_context") or ""}
-    return dict(_ask(config, "/privacy/context/preview/current", asked))
-
-
-def send_request(config: CortexConfig, prepared: str, phrase: str) -> dict[str, Any]:
-    """Let exactly that go, once, and bring back what Claude has written."""
-
-    asked = {"preview_id": prepared, "confirmation_phrase": phrase}
-    return dict(_ask(config, "/privacy/context/confirm", asked))
+    try:
+        raised = _ask(config, "/dashboard/raise", within=_AT_ONCE)["raised"]
+    except Refused as error:
+        # The key is in the home of whoever has opened that one.
+        code = getattr(error.__cause__, "code", None)
+        locked = code in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN)
+        return "other account" if locked else "no answer"
+    return "" if raised else "no window"
 
 
-def drop_request(config: CortexConfig, prepared: str) -> None:
+def prepare_request(config: CortexConfig, letter: Mapping[str, Any]) -> RequestView:
+    """What Claude would get now, word for word. It is made on this Mac, and nothing goes."""
+
+    return RequestView.model_validate(_ask(config, "/privacy/context/preview/current", dict(letter)))
+
+
+def send_request(config: CortexConfig, name: str) -> RequestView:
+    """Let the one of this name go, once. Comes back with what came of it."""
+
+    asked = {"preview_id": name, "confirmation_phrase": CONTEXT_SEND_CONFIRMATION}
+    return RequestView.model_validate(_ask(config, "/privacy/context/confirm", asked))
+
+
+def drop_request(config: CortexConfig, name: str) -> None:
     """Nobody wants it any more."""
 
-    _ask(config, f"/privacy/context/preview/{quote(prepared, safe='')}", method="DELETE")
+    _ask(config, f"/privacy/context/preview/{quote(name, safe='')}", method="DELETE")
 
 
 def why(error: Exception) -> str:
     """What to say to the person about an errand that has failed."""
 
-    return sentence(str(error)) if isinstance(error, Refused) else f"Something went wrong here. {_LOG}"
+    if isinstance(error, Refused):
+        return sentence(str(error))
+    note("an errand", error)
+    return f"Something went wrong here. {_LOG}"
 
 
-def _ask(config: CortexConfig, path: str, what: object = None, *, method: str = "POST") -> Any:
+def _ask(
+    config: CortexConfig, path: str, what: object = None, *, method: str = "POST", within: float = _WITHIN
+) -> Any:
     request = urllib.request.Request(
         f"http://{config.api.host}:{config.api.port}{path}", method=method,
         data=json.dumps(what).encode() if what is not None else b"" if method == "POST" else None,
         headers={"Content-Type": "application/json", "X-Cortex-Auth-Token": load_token_or_none() or ""},
     )  # fmt: skip
     try:
-        with _DIRECTLY.open(request, timeout=_WITHIN) as answer:
+        with _DIRECTLY.open(request, timeout=within) as answer:
             return json.loads(answer.read())
     except urllib.error.HTTPError as error:
         logger.error("Cortex has refused %s: %d", path.partition("?")[0], error.code)
@@ -155,22 +172,20 @@ def _ask(config: CortexConfig, path: str, what: object = None, *, method: str = 
     except (OSError, ValueError) as error:
         logger.error("Cortex has not answered %s: %s", path, type(error).__name__)
         nobody = isinstance(getattr(error, "reason", error), ConnectionRefusedError)
-        raise Refused(NOT_RUNNING if nobody else NO_ANSWER) from error
+        raise Refused(_NOT_RUNNING if nobody else _NO_ANSWER, begun=not nobody) from error
 
 
 def _refused(error: urllib.error.HTTPError) -> Refused:
     """With its reason, if it has given one."""
 
     if error.code == HTTPStatus.TOO_MANY_REQUESTS:
-        return Refused(_TOO_OFTEN)
+        return Refused(_TOO_OFTEN, begun=False)
     try:
-        detail = json.loads(error.read())["detail"]
+        reason = json.loads(error.read())["detail"]
     except (OSError, ValueError, KeyError, TypeError):
-        detail = None
-    went = detail.get("went") if isinstance(detail, dict) else None
-    reason = detail.get("reason") if isinstance(detail, dict) else detail
+        reason = None
     said = reason if isinstance(reason, str) and reason else _LOG
-    return Refused(said, went if isinstance(went, bool) else None)
+    return Refused(said, begun=error.code >= HTTPStatus.INTERNAL_SERVER_ERROR)
 
 
 __all__ = [

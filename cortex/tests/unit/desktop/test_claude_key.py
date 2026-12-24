@@ -16,12 +16,13 @@ from PySide6.QtWidgets import QLineEdit
 from cortex.apps.desktop_shell.theme.focus import ring_of
 from cortex.apps.desktop_shell.ui.ask import Ask
 from cortex.apps.desktop_shell.views.claude.key import KeyField, KeyRow
-from cortex.apps.desktop_shell.views.claude.keychain import Keychain
+from cortex.apps.desktop_shell.views.claude.keychain import Kept, Keychain
 from cortex.apps.desktop_shell.views.claude.model import READY, Provider, provider_of, whose
 from cortex.apps.desktop_shell.views.errands import Errands
 from cortex.apps.desktop_shell.views.settings.leaf import Told
-from cortex.libs.utils import secrets
-from cortex.libs.utils.secrets import KeychainSilent
+from cortex.libs.utils import keychain, secrets
+from cortex.libs.utils.keychain import State
+from cortex.libs.utils.secrets import KeychainSilent, NoKeychain
 from cortex.scripts.desktop_scenes.programs import AtOnce
 from cortex.tests.support.desktop import place, pump, shown, spoken, until
 from cortex.tests.unit.desktop.drawer import FOR_BEDROCK, FROM_ANTHROPIC, Drawer
@@ -89,6 +90,7 @@ def test_the_window_does_not_wait_for_the_keychain() -> None:
     made, told = field(drawer, Errands())
     paste(made, FROM_ANTHROPIC)
     made.keep()
+    made.button.notice()
     assert made.busy and spoken(made.button) == "Key, Keeping it…"
     QTest.keyClicks(made.line.line, "more")
     assert made.line.text == FROM_ANTHROPIC and made.window().focusWidget() is made.line.line
@@ -110,19 +112,33 @@ def test_what_cannot_be_a_key_never_gets_to_the_keychain() -> None:
         assert made.line.trouble.text() == made.line.line.whatsThis() != ""
 
 
-@pytest.mark.parametrize("broken", [False, True])
-def test_if_the_keychain_does_not_take_it_nothing_has_to_be_pasted_again(broken: bool) -> None:
+@pytest.mark.parametrize(("why", "says"), [
+    ("refused", "The Keychain did not take it. Try again, and allow it if macOS asks."),
+    (
+        "locked",
+        "The Keychain did not take it. Open Keychain Access, unlock “login” there, and try again.",
+    ),
+    (
+        "none",
+        "This account of the Mac has no Keychain, so there is nowhere to keep it. Keychain Access can"
+        " make one.",
+    ),
+    (None, "The Keychain did not take it. Try again, and allow it if macOS asks."),
+])
+def test_if_the_keychain_does_not_take_it_nothing_has_to_be_pasted_again(
+    why: Kept | None, says: str
+) -> None:
     class Broken(Drawer):
-        def keep(self, provider: Provider, key: str) -> bool:
+        def keep(self, provider: Provider, key: str) -> Kept:
             raise OSError("no keychain")
 
-    drawer = Broken() if broken else Drawer()
-    drawer.open = False
+    drawer = Drawer() if why else Broken()
+    drawer.open, drawer.why = False, why or "refused"
     made, told = field(drawer)
     paste(made, FROM_ANTHROPIC)
     made.keep()
     assert told == [] and made.line.text == FROM_ANTHROPIC and made.button.isEnabled()
-    assert made.line.trouble.text().startswith("The Keychain did not take it.")
+    assert made.line.trouble.text() == says
 
 
 def test_a_key_is_never_shown() -> None:
@@ -307,6 +323,7 @@ def test_while_the_keychain_is_at_it_the_same_cannot_be_asked_again() -> None:
     made, told = row(drawer, Errands())
     made.remove.open()
     made.remove.choices[0].click()
+    made.remove.button.notice()
     assert made.remove.button.busy and spoken(made.remove.button) == "Key, Removing it…"
     made.remove.button.click()
     assert not made.remove.is_open
@@ -342,23 +359,31 @@ def asked(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:
 def test_a_key_is_kept_and_forgotten_where_cortex_looks_for_it(
     asked: list[tuple[Any, ...]], provider: Provider, service: str, account: str
 ) -> None:
-    assert Keychain().keep(provider, "a key") and Keychain().forget(provider)
+    assert Keychain().keep(provider, "a key") == "kept" and Keychain().forget(provider)
     assert [entry[:-1] for entry in asked] == [
         ("keep", service, account, "a key"), ("forget", service, account)
     ]
     assert all(30 <= within <= 120 for *_, within in asked), "somebody may have to type a password first"
 
 
+@pytest.mark.parametrize(("why", "stands", "became"), [
+    (KeychainSilent("no answer"), "locked", "locked"),
+    (KeychainSilent("no answer"), "open", "refused"),
+    (NoKeychain("there is none"), "none", "none"),
+])
 def test_a_keychain_that_does_not_answer_has_neither_taken_it_nor_let_go_of_it(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, why: KeychainSilent,
+    stands: State, became: Kept,
 ) -> None:
     def silent(*_: Any, within: float) -> None:
-        raise KeychainSilent("no answer")
+        raise why
 
     monkeypatch.setattr(secrets, "keep", silent)
     monkeypatch.setattr(secrets, "forget", silent)
+    monkeypatch.setattr(keychain, "state", lambda: stands)
     with caplog.at_level(logging.DEBUG):
-        assert not Keychain().keep(DIRECT, FROM_ANTHROPIC) and not Keychain().forget(DIRECT)
+        assert Keychain().keep(DIRECT, FROM_ANTHROPIC) == became
+        assert not Keychain().forget(DIRECT)
     assert len(caplog.records) == 2 and FROM_ANTHROPIC not in caplog.text
 
 

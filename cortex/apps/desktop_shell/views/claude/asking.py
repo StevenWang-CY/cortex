@@ -1,185 +1,204 @@
-"""A request to Claude, from "show me" to what came of it.
+"""One request to Claude as a window knows it: what somebody has before them, and what they wait for.
 
-Cortex prepares it on this Mac and names it. The name is good for one sending within a
-short time, of exactly the words that were shown. This keeps the two together: nothing can
-be sent that is not on the screen, and whatever is not sent is given back.
+Cortex makes the requests, names them, and says how each stands. This keeps the two sides together:
+nothing can be sent that is not on the screen, and nothing that says something else than what was
+chosen.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, ClassVar, Literal, Protocol
+from typing import Any, ClassVar, Final, Literal, Protocol
 
-from cortex.apps.desktop_shell.views.claude.outcome import (
-    NO_ANSWER,
-    NOT_READABLE,
-    UNREADABLE,
-    Answer,
-    Trouble,
-    answer_in,
-    what_happened,
-    why_nothing,
-)
-from cortex.apps.desktop_shell.views.claude.what_goes import Choice, Prepared, read
+from cortex.apps.desktop_shell.views.claude.what_goes import Choice
+from cortex.libs.schemas.views import RequestView
 
-Phase = Literal["choosing", "preparing", "reading", "over", "sending", "answered", "failed"]
+NO_ANSWER: Final = "Cortex didn’t answer. Try again in a moment."
+_STAYED: Final = "It did not go."
+_WHO_KNOWS: Final = "Cortex can’t tell if it went."
+_NOTHING: Final = "There is nothing to read."
 
 
 class Cortex(Protocol):
-    """Who prepares and sends it. Everything here answers later, if at all."""
+    """Everything here answers later, with a document, if at all."""
 
     def prepare(self, letter: dict[str, Any]) -> None:
-        """Make a request of this, and name it."""
+        """Make a request of this, in the place of the one before."""
 
-    def give_back(self, name: str) -> None:
-        """This one will not be sent any more."""
+    def send(self, name: str) -> None:
+        """Let the one of this name go, once."""
 
-    def send(self, name: str, phrase: str) -> None:
-        """Send the one with this name, once."""
+    def agree(self, name: str) -> None:
+        """Somebody says "Go ahead" to the example of this name."""
+
+    def close(self, name: str) -> None:
+        """Nobody wants this one any more."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Asked:
+    letter: dict[str, Any]
+    instead_of: str
+    """The name of the request that was there last by then. There may still be something to hear of
+    it."""
 
 
 @dataclass
 class Asking:
-    """Where one request stands. ``now`` tells the time in Unix milliseconds."""
+    """``about`` names the suggestion that all of this is about, if there is one. ``now`` tells the
+    time in Unix milliseconds."""
 
     UNREAD_MS: ClassVar[int] = 1_000
-    """So soon after it has come nobody can have read any of it. A press by then was meant for
-    whatever stood in the same place before."""
+    """So soon after its words have come nobody can have read any of them. A press by then was
+    meant for whatever stood in the same place before."""
 
     cortex: Cortex
     now: Callable[[], int]
-    phase: Phase = "choosing"
+    about: str = ""
+    example: bool = False
+    """It is made to say "Go ahead" to, and never goes."""
     choice: Choice = field(default_factory=Choice)
-    prepared: Prepared | None = None
-    """What can be read. As long as it can also be sent, the phase is "reading"."""
+    view: RequestView | None = None
+    """What somebody has before them."""
     known: str = ""
-    """The words that somebody had before them when they asked to see the same anew."""
-    answer: Answer | None = None
-    trouble: Trouble | None = None
-    why_not: str = ""
-    """Why there is nothing to read."""
-    _asked: Choice | None = None
-    """What Cortex is preparing now. It takes one at a time and drops a second one."""
-    _overdue: bool = False
-    """It has not answered, and nobody waits any more. It still may."""
+    """The words that they had before them before these."""
+    waits: Literal["", "to read", "to send"] = ""
+    rev: int = -1
+    """The latest document that was heard of here."""
+    _asked: _Asked | None = None
+    """What Cortex makes a request of now. It is asked for one at a time, and still makes this one
+    after nobody wants it any more."""
+    _read: tuple[str, str] = "", ""
+    """The last request that came with its words: its name, and these."""
     _came: int = 0
+    _last: str = ""
+    """The name of the last one that was here."""
 
     # -- what somebody does --------------------------------------------------
 
-    def choose(self, choice: Choice) -> None:
+    def begin(self, about: str = "", *, example: bool = False) -> None:
+        """Another one from here on. Nothing of the one before stays."""
+
+        self.close()
+        self.about, self.example = about, example
+
+    def take(self, view: RequestView, choice: Choice) -> None:
+        """Somebody has asked for this one elsewhere, with this in it."""
+
+        self.begin(view.about)
+        self.choice, self.waits = choice, "to read"
+        self._asked = _Asked(self._letter, "")
+        self.hear(view)
+
+    def show(self, choice: Choice) -> None:
+        """Somebody wants to read a request with this in it."""
+
         self.choice = choice
-        self.why_not = ""
+        if self.waits == "to send":
+            return
+        self.waits = "to read"
+        if self._asked is None:
+            self._asked = _Asked(self._letter, self._last)
+            self.cortex.prepare(self._letter)
 
-    def show(self) -> None:
-        """Somebody wants to read it."""
-
-        self.known = self.prepared.words if self.prepared is not None else ""
-        self._put_away()
-        self.phase, self.why_not = "preparing", ""
-        self.prepare()
-
-    def prepare(self) -> None:
-        """Have Cortex make a request of what is chosen now, unless it is still at another one."""
-
-        if self.phase == "preparing" and self._asked is None:
-            self._asked = self.choice
-            self.cortex.prepare(self.choice.letter())
-
-    def back(self) -> None:
-        """Somebody wants to choose again, or has gone. Nothing stays ready to be sent."""
-
-        self._put_away()
-        self.phase, self.answer, self.trouble, self.why_not = "choosing", None, None, ""
+    @property
+    def _letter(self) -> dict[str, Any]:
+        return {**self.choice.letter(), "about": self.about, "example": self.example}
 
     def confirm(self) -> None:
-        """Somebody has read it and wants it sent. A second press finds nothing to send."""
+        """Somebody has read it and wants it sent, or says "Go ahead" to it. A second press finds
+        nothing to send, and neither does one that nobody can have meant."""
 
-        if self.phase != "reading" or self.prepared is None:
+        view = self.view
+        if view is None or not (view.words and view.send) or self.waits:
             return
-        now = self.now()
-        if now >= self.prepared.until:
-            self.expire()
-        elif not 0 <= now - self._came < self.UNREAD_MS:
-            self.phase = "sending"
-            self.cortex.send(self.prepared.id, self.prepared.phrase)
+        if 0 <= self.now() - self._came < self.UNREAD_MS:
+            return
+        self.waits = "to send"
+        if view.example:
+            self.cortex.agree(view.id)
+        else:
+            self.cortex.send(view.id)
 
-    def expire(self) -> None:
-        """Its time is over. It can still be read."""
+    def close(self) -> None:
+        """Somebody has seen enough. Whatever stands there can no longer be sent."""
 
-        if self.phase == "reading" and self.prepared is not None:
-            self.phase = "over"
-            self.cortex.give_back(self.prepared.id)
+        if self.view is not None and self.view.id:
+            self.cortex.close(self.view.id)
+        self.view, self.known, self.waits, self._read = None, "", "", ("", "")
 
     # -- what Cortex says ----------------------------------------------------
 
-    def hear_prepared(self, payload: Mapping[str, Any]) -> None:
-        """It counts only if it is what somebody is waiting for now.
+    @property
+    def expects(self) -> bool:
+        """Something that was asked for here is still to come."""
 
-        If they have chosen something else since, the phase is still "preparing", and
-        :meth:`prepare` asks once more. One that nobody has asked for here belongs to another
-        window, and to give it back would take it away from there.
+        return bool(self.waits) or self._asked is not None
+
+    def hear(self, view: RequestView) -> None:
+        """How it stands now. The same may come twice, and an older document is old. What nobody has
+        asked for here, and nobody looks at, is none of ours."""
+
+        if view.rev <= self.rev:
+            return
+        self.rev = view.rev
+        ours = view.about == self.about or self._is_here(view)
+        if not ours or (self.view is None and not self.expects):
+            return
+        if self._asked is not None and (not view.id or view.id != self._asked.instead_of):
+            if not self._hear_answer(self._asked, view):
+                return
+        elif self.waits == "to send" and view.phase not in ("shown", "sending"):
+            self.waits = ""
+        if view.words and view.id != self._read[0]:
+            self.known, self._read, self._came = self._read[1], (view.id, view.words), self.now()
+        self.view, self._last = None if view.phase == "gone" else view, view.id
+
+    def _is_here(self, view: RequestView) -> bool:
+        return self.view is not None and view.id == self.view.id
+
+    def _hear_answer(self, asked: _Asked, view: RequestView) -> bool:
+        """This is what was asked for. Says whether somebody is to have it before them."""
+
+        if not self.waits:
+            # They have closed it meanwhile.
+            self._asked = None
+            if view.phase != "gone":
+                self.cortex.close(view.id)
+            return False
+        if view.phase == "preparing":
+            # What they have before them stays until there is something to take its place.
+            return self.view is None
+        self._asked = None
+        if asked.letter != self._letter:
+            # They have chosen something else since. Nobody needs to read this one.
+            self._last = view.id
+            self.show(self.choice)
+            return False
+        self.waits = ""
+        return True
+
+    def hear_nothing(self, why: str = NO_ANSWER, *, begun: bool = True) -> None:
+        """Cortex has not answered, and nobody waits any more. It still may, and that counts.
+
+        ``begun``: it may have begun with what it was asked for.
         """
 
-        asked, self._asked = self._asked, None
-        if asked is None and not self._overdue:
+        waited, self.waits, self._asked = self.waits, "", None
+        if not waited:
             return
-        self._overdue = False
-        try:
-            prepared = read(payload)
-        except ValueError:
-            self._drop(str(payload.get("preview_id") or ""))
-            self.cannot_prepare(UNREADABLE)
-            return
-        if self.phase != "preparing" or asked != self.choice:
-            self._drop(prepared.id)
-        elif prepared.selection != self.choice.selection:
-            # The late answer to an older question. It may hold what was left out since.
-            self._drop(prepared.id)
-            self.cannot_prepare(NO_ANSWER)
-        else:
-            self.prepared, self.phase, self._came = prepared, "reading", self.now()
-            if self._came >= prepared.until:
-                self.expire()
-
-    def cannot_prepare(self, reason: str) -> None:
-        """Cortex has said why, or it has said nothing for too long: :data:`NO_ANSWER`."""
-
-        self._overdue = self._asked is not None and reason == NO_ANSWER
-        self._asked = None
-        if self.phase == "preparing":
-            self.phase, self.why_not = "choosing", why_nothing(reason)
-
-    def hear_answer(self, payload: Mapping[str, Any]) -> None:
-        """What Claude wrote. An answer to another request than the one that was sent is none."""
-
-        if self.phase != "sending" or self.prepared is None:
-            return
-        if payload.get("preview_id") != self.prepared.id:
-            return
-        try:
-            self.answer = answer_in(payload)
-        except ValueError:
-            self.hear_no_answer(NOT_READABLE)
-        else:
-            self.phase, self.trouble = "answered", None
-
-    def hear_no_answer(self, reason: str, went: bool | None = None) -> None:
-        """``went``: whether a request had left this Mac, if Cortex says so."""
-
-        if self.phase == "sending":
-            self.phase, self.answer, self.trouble = "failed", None, what_happened(reason, went)
-
-    # -- between them --------------------------------------------------------
-
-    def _put_away(self) -> None:
-        if self.phase == "reading" and self.prepared is not None:
-            self.cortex.give_back(self.prepared.id)
-        self.prepared = None
-
-    def _drop(self, name: str) -> None:
-        if name:
-            self.cortex.give_back(name)
+        stays = RequestView(
+            rev=max(0, self.rev), id=self.view.id if self.view is not None else "",
+            about=self.about, example=self.example, phase="nothing", title=_NOTHING, text=why,
+            again="Show it anew",
+        )  # fmt: skip
+        if waited == "to send" and not self.example and self.view is not None:
+            stays = self.view.model_copy(update={
+                "phase": "failed", "title": _WHO_KNOWS if begun else _STAYED, "text": why,
+                "send": "", "again": stays.again, "note": "",
+            })  # fmt: skip
+        self.view = stays
 
 
-__all__ = ["Asking", "Cortex", "Phase"]
+__all__ = ["NO_ANSWER", "Asking", "Cortex"]

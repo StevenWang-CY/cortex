@@ -14,8 +14,9 @@ from typing import Any, ClassVar
 
 import pytest
 
-from cortex.libs.utils import secrets
-from cortex.libs.utils.secrets import KeychainSilent
+from cortex.libs.utils import keychain, secrets
+from cortex.libs.utils.keychain import State
+from cortex.libs.utils.secrets import KeychainSilent, NoKeychain
 
 
 class Drawer:
@@ -47,6 +48,40 @@ class Drawer:
 
             raise PasswordDeleteError("no") from api.NotFound(-25300, "Item not found")
         del self.kept[service, account]
+
+
+class MacOS:
+    """Answers the two questions about the Keychain itself, as the library of macOS does."""
+
+    def __init__(self, default: int = 0, status: int = 0, bits: int = 7) -> None:
+        self._default, self._status, self._bits = default, status, bits
+        self.asked: list[str] = []
+
+    def SecKeychainCopyDefault(self, found: Any) -> int:  # noqa: N802
+        self.asked.append("which one")
+        if not self._default:
+            found._obj.value = 0xC0DE
+        return self._default
+
+    def SecKeychainGetStatus(self, keychain: Any, bits: Any) -> int:  # noqa: N802
+        assert keychain.value == 0xC0DE
+        self.asked.append("how it is")
+        if not self._status:
+            bits._obj.value = self._bits
+        return self._status
+
+    def CFRelease(self, keychain: Any) -> None:  # noqa: N802
+        assert keychain.value == 0xC0DE
+        self.asked.append("let go")
+
+
+@pytest.fixture(autouse=True)
+def macos(monkeypatch: pytest.MonkeyPatch) -> MacOS:
+    """The one of this Mac is never asked here: every home in these tests is made up."""
+
+    stand_in = MacOS()
+    monkeypatch.setattr(keychain, "_security", lambda: stand_in)
+    return stand_in
 
 
 @pytest.fixture(autouse=True)
@@ -123,19 +158,57 @@ def test_it_is_no_mistake_to_forget_what_is_not_there(drawer: type[Drawer]) -> N
 
 
 @pytest.mark.parametrize("sign", [None, "Preferences/com.apple.security.plist"])
-def test_in_a_home_without_a_keychain_nothing_is_written(tmp_path: Path, sign: str | None) -> None:
-    """macOS would ask whoever sits at this Mac whether to begin again without any password."""
+def test_in_a_home_without_a_keychain_nothing_is_written(
+    tmp_path: Path, macos: MacOS, sign: str | None
+) -> None:
+    """macOS would ask whoever sits at this Mac whether to begin again without any password. Of such
+    a home it is not even asked how things stand."""
 
     (tmp_path / "Library" / "Keychains" / "login.keychain-db").unlink()
     if sign is None:
-        Drawer.kept["cortex.test", "a"] = "one"
-        with pytest.raises(KeychainSilent, match="^FileNotFoundError$"):
-            secrets.keep("cortex.test", "a", "two")
-        secrets.forget("cortex.test", "a")
-        assert Drawer.kept == {("cortex.test", "a"): "one"}
+        assert_nothing_is_written()
+        assert macos.asked == []
     else:
         (tmp_path / "Library" / "Preferences").mkdir()
         (tmp_path / "Library" / sign).touch()
+        secrets.keep("cortex.test", "a", "two")
+        assert Drawer.kept == {("cortex.test", "a"): "two"}
+
+
+def assert_nothing_is_written() -> None:
+    Drawer.kept["cortex.test", "a"] = "one"
+    asked = Drawer.asked
+    with pytest.raises(NoKeychain):
+        secrets.keep("cortex.test", "a", "two")
+    secrets.forget("cortex.test", "a")
+    assert Drawer.kept == {("cortex.test", "a"): "one"} and Drawer.asked == asked
+
+
+@pytest.mark.parametrize(
+    ("default", "status", "bits", "state"),
+    [
+        (0, 0, 7, "open"),
+        (0, 0, 6, "locked"),
+        (-25307, 0, 0, "none"),  # errSecNoDefaultKeychain
+        (0, -25294, 0, "none"),  # errSecNoSuchKeychain: it is named, and its file is gone
+        (-25291, 0, 0, "open"),  # errSecNotAvailable, and anything else that nobody can explain
+        (0, -25295, 0, "open"),
+    ],
+)
+def test_before_anything_is_written_macos_says_whether_there_is_one(
+    monkeypatch: pytest.MonkeyPatch, default: int, status: int, bits: int, state: State
+) -> None:
+    """The login Keychain of an account can be gone, or be named and gone, while everything else of
+    that home is as usual. With a locked one macOS asks for the password when something is written."""
+
+    stand_in = MacOS(default, status, bits)
+    monkeypatch.setattr(keychain, "_security", lambda: stand_in)
+    assert keychain.state() == state
+    found = ["how it is", "let go"] if not default else []
+    assert stand_in.asked == ["which one", *found]
+    if state == "none":
+        assert_nothing_is_written()
+    else:
         secrets.keep("cortex.test", "a", "two")
         assert Drawer.kept == {("cortex.test", "a"): "two"}
 

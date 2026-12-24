@@ -117,7 +117,9 @@ async def test_an_error_holds_on_to_nothing(sit: Sit) -> None:
 
 async def test_no_message_between_window_and_daemon_prints_what_it_carries(sit: Sit) -> None:
     desk = await sit(Reply())
-    client = create_llm_client(desk.config, clock=desk.clock, spending=desk.money)
+    client = create_llm_client(
+        desk.config, clock=desk.clock, spending=desk.money, book=desk.paper
+    )
     assert isinstance(client, PrivacyAwarePlanner)
     asked = ContextPreviewRequest(task_context=WORK, selection=EVERYTHING, extra_context="a note")
     shown = await client.preview_external_request(asked, facts=FACTS)

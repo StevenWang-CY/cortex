@@ -168,9 +168,8 @@ PROVIDERS: Final[Mapping[ProviderId, Provider]] = MappingProxyType(
             ),
             says=(("requires data sharing", "retention_too_short"),),
             keeps="Google says that it keeps no record of what goes to Claude Sonnet and Haiku."
-            " What goes to Claude Opus 5.6 it keeps for up to 30 days, and Anthropic can read it."
-            " What your organization has agreed with Google goes before that, and Cortex can’t"
-            " see it.",
+            " What goes to Claude Opus 5.6 it keeps for up to 30 days, to look for abuse. What your"
+            " organization has agreed with Google goes before that, and Cortex can’t see it.",
             rules="https://docs.cloud.google.com/vertex-ai/generative-ai/docs/vertex-ai-zero-data-retention",
             read_on="2026-12-24",
         ),

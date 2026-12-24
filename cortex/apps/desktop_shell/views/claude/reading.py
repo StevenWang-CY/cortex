@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
@@ -15,63 +15,57 @@ from cortex.apps.desktop_shell.ui.group import Group
 from cortex.apps.desktop_shell.ui.quoted import Quoted
 from cortex.apps.desktop_shell.ui.rows import Row
 from cortex.apps.desktop_shell.ui.text import Text
-from cortex.apps.desktop_shell.views.claude.anew import compare
-from cortex.apps.desktop_shell.views.claude.outcome import Answer, Trouble, proves_whose_it_is
-from cortex.apps.desktop_shell.views.claude.what_goes import Prepared, first_line
+from cortex.apps.desktop_shell.views.claude.along import Along
+from cortex.apps.desktop_shell.views.claude.anew import THE_SAME, compare
 from cortex.apps.desktop_shell.views.settings.leaf import Leaf, Paragraph
+from cortex.libs.schemas.views import ReplyView, RequestView
+from cortex.services.presentation.request import proves_whose_it_is
 
 
 class Reading(Leaf):
     """One request, and in its place what came of it."""
 
-    def __init__(self) -> None:
+    def __init__(self, keep: Callable[[Mapping[str, bool]], None]) -> None:
         super().__init__()
+        self.along = Along(keep)
         self.words = Words()
-        self.answer = Reply()
+        self.reply = Reply()
+        self.add(self.along, BLOCK)
         self.add(self.words, BLOCK)
-        self.add(self.answer)
+        self.add(self.reply)
 
-    def show_request(self, prepared: Prepared, known: str) -> None:
-        """``known``: the words that were here before, if this is the same request anew."""
+    def show_view(self, view: RequestView, known: str) -> None:
+        """``known``: the words that somebody has read before these."""
 
-        self.words.show_request(prepared, known)
+        self.first_line.tell(view.title)
+        self.about.setText(view.text)
+        there = {
+            self.along: view.phase in ("shown", "over") and bool(view.words),
+            self.words: bool(view.words), self.reply: view.reply is not None,
+        }  # fmt: skip
+        if view.words:
+            self.along.tell(view.along, view.kinds)
+            self.words.show_words(view, known)
+        if view.reply is not None:
+            self.reply.show_reply(view.reply)
+        for part, shown in there.items():
+            self.have(part, shown)
+
+    def to_the_top(self) -> None:
         self.verticalScrollBar().setValue(0)
-
-    def tell_where_it_goes(self, prepared: Prepared, *, going: bool) -> None:
-        """``going``: it has just been sent."""
-
-        self._tell(*first_line(prepared, going=going), self.words)
-
-    def show_answer(self, answer: Answer) -> None:
-        self.answer.show_answer(answer)
-        self._tell(
-            "Claude has answered.", "This is what came back. Nothing on this Mac was changed by it.",
-            self.answer,
-        )
-        self.verticalScrollBar().setValue(0)
-
-    def show_trouble(self, trouble: Trouble) -> None:
-        self._tell(trouble.title, trouble.text, None)
-        self.verticalScrollBar().setValue(0)
-
-    def _tell(self, line: str, about: str, there: QWidget | None) -> None:
-        self.first_line.tell(line)
-        self.about.setText(about)
-        for part in (self.words, self.answer):
-            present(part, part is there)
 
 
 class Words(QWidget):
-    """The words, what became of each kind of thing, and who would keep them how long."""
+    """The words, and who would keep them how long."""
 
     def __init__(self) -> None:
         super().__init__()
+        self._shown: tuple[str, str, bool] = "", "", False
         self.news = Paragraph()
         self.quoted = Quoted()
         whole = Group("The request, word for word")
         Column(whole).put(self.quoted)
-        self._kinds = _Rows()
-        self._rules = Paragraph()
+        self._keeps = Paragraph()
         self._at = ""
         self.rules = Button("Read their rules")
         self.rules.clicked.connect(lambda: _open(self._at))
@@ -80,24 +74,23 @@ class Words(QWidget):
         column = Column(self)
         column.put(self.news)
         column.put(whole, SNUG)
-        column.put(Text("What you chose", "head"), SECTION)
-        column.put(self._kinds, HAIR)
         column.put(Text("How long they keep it", "head"), SECTION)
-        column.put(self._rules, HAIR)
+        column.put(self._keeps, HAIR)
         column.put(link, HAIR)
 
-    def show_request(self, prepared: Prepared, known: str = "") -> None:
-        """``known``: the words that were here before, if this is the same request anew."""
+    def show_words(self, view: RequestView, known: str) -> None:
+        """``known``: what somebody has read here before these. What they have read of the same
+        another time only Cortex knows."""
 
-        anew = compare(known, prepared.words) if known else None
-        self.news.setText(anew.line if anew is not None else "")
-        self.quoted.quote(prepared.words, anew.new if anew is not None and anew.new else None)
-        self._kinds.show_rows([
-            Row(kind.name, "", Text(kind.text, "body", "ink_3")) for kind in prepared.kinds
-        ])
-        self._rules.setText(prepared.rules)
-        self._at = prepared.rules_at if proves_whose_it_is(prepared.rules_at) else ""
+        self._keeps.setText(view.keeps)
+        self._at = view.rules if proves_whose_it_is(view.rules) else ""
         present(self.rules, bool(self._at))
+        if (view.words, known, view.same) == self._shown:
+            return
+        self._shown = view.words, known, view.same
+        anew = compare(known, view.words) if known else None
+        self.news.setText(anew.line if anew is not None else THE_SAME if view.same else "")
+        self.quoted.quote(view.words, anew.new if anew is not None and anew.new else None)
 
 
 class Reply(QWidget):
@@ -114,17 +107,17 @@ class Reply(QWidget):
         column.put(self._summary, 7)
         column.put(self._step, SNUG)
 
-    def show_answer(self, answer: Answer) -> None:
-        self._headline.setText(answer.headline)
-        self._summary.setText(answer.summary)
-        there = Button("Open it") if answer.address else None
+    def show_reply(self, reply: ReplyView) -> None:
+        self._headline.setText(reply.headline)
+        self._summary.setText(reply.summary)
+        there = Button("Open it") if proves_whose_it_is(reply.address) else None
         if there is not None:
-            there.clicked.connect(lambda: _open(answer.address))
-        self._step.show_rows([Row(answer.step, answer.where, there)] if answer.step else [])
+            there.clicked.connect(lambda: _open(reply.address))
+        self._step.show_rows([Row(reply.step, reply.where, there)] if reply.step else [])
 
 
 class _Rows(QWidget):
-    """Rows that are made anew for each request."""
+    """Rows that are made anew for each answer."""
 
     def __init__(self) -> None:
         super().__init__()

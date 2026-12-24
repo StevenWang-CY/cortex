@@ -12,11 +12,10 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
 from cortex.libs.config.settings import TERMS, ProviderId, Terms
 from cortex.libs.schemas.context import TaskContext
-from cortex.libs.schemas.intervention import InterventionPlan
 from cortex.libs.schemas.temporal import DualClockModel
 
 CONTEXT_DISCLOSURE_REVISION = TERMS
@@ -35,14 +34,6 @@ ContextOrigin = Literal[
     "user",
 ]
 DisclosureDisposition = Literal["included", "omitted", "redacted"]
-TransportState = Literal[
-    "ready",
-    "external_context_disabled",
-    "credentials_missing",
-    "keychain_silent",
-    "project_missing",
-]
-
 
 class ContextSourceSelection(BaseModel):
     """What the person lets go along with one request. Everything is off at first."""
@@ -54,6 +45,37 @@ class ContextSourceSelection(BaseModel):
     editor_content: bool = False
     browser_metadata: bool = False
     extra_context: bool = Field(False, description="The note they wrote themselves")
+
+
+class Standing(BaseModel):
+    """Somebody has said "Go ahead": Claude may be asked without showing them each request first.
+
+    They said it to a request that they had in front of them, and it covers what that one was: these
+    kinds, as the list defined them then, for whoever was to get it. What becomes of it is decided in
+    :mod:`cortex.services.llm_engine.standing`.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    given_at: int = Field(..., ge=0, description="Unix milliseconds")
+    kinds: ContextSourceSelection = Field(
+        ..., description="What may go along. Never a note: there is nobody to write one"
+    )
+    revision: str = Field(
+        ..., min_length=1, max_length=64,
+        description="Of the list that says what belongs to each kind",
+    )  # fmt: skip
+    receiver: str = Field(
+        ..., min_length=1, max_length=120,
+        description="Who gets it and where it is worked on, in the words that they have read",
+    )  # fmt: skip
+
+    @field_validator("kinds")
+    @classmethod
+    def _without_a_note(cls, kinds: ContextSourceSelection) -> ContextSourceSelection:
+        if kinds.extra_context:
+            raise ValueError("Nobody is there to write a note")
+        return kinds
 
 
 class ContextFieldDisclosure(BaseModel):
@@ -108,6 +130,13 @@ class CurrentContextPreviewRequest(BaseModel):
 
     selection: ContextSourceSelection = Field(default_factory=ContextSourceSelection)
     extra_context: str = Field(default="", max_length=2_000, repr=False)
+    about: str = Field(
+        default="", max_length=128,
+        description="The suggestion on the card that it is about. Empty: somebody asks of themselves",
+    )
+    example: bool = Field(
+        default=False, description="It is not to go. Somebody wants to say 'Go ahead' to it"
+    )
 
 
 class ContextPreviewResponse(DualClockModel):
@@ -142,39 +171,8 @@ class ContextPreviewResponse(DualClockModel):
     )
 
 
-class ContextPrivacyStatusResponse(DualClockModel):
-    """Whether anything could be sent now, through whom, and what they keep of it."""
-
-    planner_mode: Literal["no_llm", "external_redacted"]
-    network_allowed_by_configuration: bool = False
-    disclosure_revision: Terms = TERMS
-    pending_previews: int = Field(default=0, ge=0, le=64)
-    provider: ProviderId
-    retention: ProviderRetentionDisclosure
-    transport_state: TransportState = Field(
-        "external_context_disabled",
-        description="ready, or why nothing can be sent: nobody has switched Claude on, there is"
-        " no key or sign-in, the Keychain does not say whether there is one, or Google does not"
-        " know which project pays",
-    )
-
-
 class ContextPreviewConfirmationRequest(BaseModel):
     """Send what was shown under this name. The name is used up, whatever comes of it."""
 
     preview_id: str = Field(..., min_length=20, max_length=160, repr=False)
     confirmation_phrase: Literal["SEND PREVIEWED CONTEXT ONCE"]
-
-
-class ContextPreviewCancellationResponse(DualClockModel):
-    """What was shown under this name can no longer be sent."""
-
-    preview_id: str = Field(..., min_length=20, max_length=160, repr=False)
-    cancelled: bool
-
-
-class ContextPreviewConfirmationResponse(DualClockModel):
-    """What Claude wrote to one request that somebody has confirmed. It is a proposal."""
-
-    preview_id: str = Field(..., min_length=20, max_length=160, repr=False)
-    plan: InterventionPlan = Field(..., repr=False)

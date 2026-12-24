@@ -34,7 +34,7 @@ async def test_the_smallest_client_prints_how_the_day_stands(tmp_path: Path) -> 
         finally:
             client.kill()
             await client.wait()
-    assert said.decode().strip() == "Nothing yet today. Your day will draw itself here."
+    assert said.decode().strip() == "What are you working on? Your day will draw itself here."
 
 
 def test_the_page_names_every_command_of_the_native_host() -> None:
@@ -53,3 +53,10 @@ def test_a_message_that_nobody_says_is_noticed(monkeypatch: pytest.MonkeyPatch) 
     )
     with pytest.raises(ValueError, match="LOOK_VIEW"):
         sync_interfaces.directions()
+
+
+def test_an_answer_that_nobody_else_hears_goes_to_whoever_asked() -> None:
+    """It has a name of its own, and stands in no list of what a program hears by itself."""
+
+    assert not sync_interfaces.heard()[MessageType.WENT_VIEW]
+    assert sync_interfaces.directions()[MessageType.WENT_VIEW].split() == ["Cortex", "→", "desktop"]

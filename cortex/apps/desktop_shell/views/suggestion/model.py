@@ -5,15 +5,15 @@ There is no clock in here. Whoever asks says what time it is, in Unix millisecon
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from hashlib import sha256
 from types import MappingProxyType
 from typing import Final, Literal
 
-from cortex.libs.schemas.views import Choice, SuggestionAct, SuggestionView
+from cortex.libs.schemas.views import Choice, StepView, SuggestionAct, SuggestionView
 
-Act = Literal["do", "undo", "not_now", "why", "close", "breathe"]
+Act = Literal["do", "undo", "ask", "not_now", "why", "close", "breathe"]
 
 JUST_NOW_MS: Final = 400
 """So long a button that has just come cannot be pressed. The click was meant for the window
@@ -25,20 +25,21 @@ _LONGEST_MS: Final = 60_000
 _HELD_MS: Final = 500
 
 TOO_LATE: Final[Mapping[Act, str]] = MappingProxyType({
-    "do": "It is over.", "undo": "It can’t be undone any more.",
+    "do": "It is over.", "undo": "Too late to undo.",
 })
 """What stands where a button was, once nobody can press it any more."""
 NO_ANSWER: Final = "Cortex didn’t answer."
 """These the card knows better than the latest document."""
 
-SPOKEN: Final[Mapping[str, str]] = MappingProxyType({
-    "proposed": "", "working": "in progress", "done": "done", "undone": "undone",
-    "yours": "left in place", "failed": "did not work", "unsure": "uncertain",
-})
-"""How a step stands, for those who listen. The others see the ring."""
-_ASKS: Final = frozenset({"do", "undo"})
+SPOKEN: Final[Mapping[str, str]] = MappingProxyType({"working": "in progress", "done": "done"})
+"""How a step stands, for those who listen, where only the ring shows it. Whatever else became of
+one, its own words say."""
+WHERE_IT_IS: Final = "It is under Show the suggestion, in the menu of Cortex."
+"""A card never takes the keyboard by itself, so whoever listens has to know the way to it."""
+_CHANGES: Final = frozenset({"do", "undo"})
+ASKS: Final = _CHANGES | {"ask"}
 """What is pressed here has to be done elsewhere, and the next document says what came of it."""
-_AT_WORK: Final = ("working", "undoing")
+AT_WORK: Final = ("working", "undoing")
 """The phases in which it is being done."""
 
 
@@ -63,7 +64,11 @@ class Standing:
     def __init__(self) -> None:
         self.view: SuggestionView | None = None
         self.answer: Literal["", "awaited", "missing"] = ""
-        """That to "Do both" or "Undo", if one of them was pressed on this very document."""
+        """That to one of ``ASKS``, if it was pressed on this very document."""
+        self._agreed = False
+        """What was pressed changes something."""
+        self._elsewhere = ""
+        """The one that somebody has gone to a window of its own for."""
         self._rev = -1
         self._gone = False
         self._ends: int | None = None
@@ -110,11 +115,11 @@ class Standing:
 
         if self.view is None:
             raise ValueError("there is nothing to press")
-        if act in _ASKS:
-            self.answer = "awaited"
+        if act in ASKS:
+            self.answer, self._agreed = "awaited", act in _CHANGES
         else:
             self.put_away()
-            if self.answer:
+            if self.answer and self._agreed:
                 return None
         return _report(self.view, act)
 
@@ -130,12 +135,19 @@ class Standing:
         done is nothing else."""
 
         if self.view is not None:
-            self._away = self.view.id, {self.view.phase, *(_AT_WORK if self.answer else ())}
+            at_work = AT_WORK if self.answer and self._agreed else ()
+            self._away = self.view.id, {self.view.phase, *at_work}
+
+    def step_aside(self, name: str) -> None:
+        """Somebody reads in another window what is about this one, and it would lie over that.
+        Without a name they do not any more."""
+
+        self._elsewhere = name
 
     def ask_for(self) -> None:
         """The person wants to see it after all."""
 
-        self._away = "", set()
+        self._away, self._elsewhere = ("", set()), ""
 
     # -- questions ---------------------------------------------------------
 
@@ -157,7 +169,9 @@ class Standing:
         """
 
         name, phases = self._away
-        if self.view is None or (self.view.id == name and self.view.phase in phases):
+        if self.view is None or self.view.id == self._elsewhere:
+            return False
+        if self.view.id == name and self.view.phase in phases:
             return False
         if self.can_be_asked_for(now):
             return True
@@ -185,7 +199,7 @@ class Standing:
     def may_press(self, act: Act, now: int) -> bool:
         if 0 <= now - self._since < JUST_NOW_MS:
             return False
-        return act not in _ASKS or not (self.answer == "awaited" or self.over(now))
+        return act not in ASKS or not (self.answer == "awaited" or self.over(now))
 
 
 def way_out(view: SuggestionView | None) -> Act | None:
@@ -208,7 +222,7 @@ def news(before: Seen | None, now: Seen) -> str:
     view, line = now
     words = " ".join(part for part in (view.title, view.text, "" if line.main else line.note) if part)
     if before is None or before[0].id != view.id:
-        return f"Cortex suggests: {words}" if view.phase == "proposed" else words
+        return _offer(view, line) if view.phase == "proposed" else words
     was, stood = before
     if (was.title, was.text) != (view.title, view.text):
         return words
@@ -216,6 +230,21 @@ def news(before: Seen | None, now: Seen) -> str:
     another = (was.phase, stood.main) != (view.phase, line.main)
     note = line.note if another and line.note != stood.note else ""
     return f"{trouble} {note}".strip()
+
+
+def _offer(view: SuggestionView, line: Line) -> str:
+    """Why Cortex speaks, everything that it would do, each with its place, and how one gets there
+    without a mouse. Nobody agrees to what they have not heard."""
+
+    what = f"Cortex can {told(view.steps)}." if line.main and view.steps else view.text
+    return " ".join(part for part in (view.title, what, "" if line.main else line.note, WHERE_IT_IS) if part)
+
+
+def told(steps: Sequence[StepView]) -> str:
+    """"open re.match in the Python docs, docs.python.org, and show parser.py, line 88, VS Code"."""
+
+    each = [", ".join(part for part in (f"{step.text[:1].lower()}{step.text[1:]}", step.where) if part) for step in steps]
+    return ", and ".join([", ".join(each[:-1]), each[-1]] if each[1:] else each)
 
 
 def _buttons(view: SuggestionView) -> tuple[tuple[str, str], ...]:

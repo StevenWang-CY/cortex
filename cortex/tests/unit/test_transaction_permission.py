@@ -7,7 +7,7 @@ import asyncio
 import pytest
 
 from cortex.libs.schemas.intervention_transaction import InterventionApplyCommand
-from cortex.services.intervention_engine.manifest import PERMISSION_MS
+from cortex.services.intervention_engine.manifest import MANIFEST_MS, PERMISSION_MS, renewed
 from cortex.tests.unit.transaction_desk import BROWSER, EDITOR, MINUTE_MS, Desk
 
 OFFER_MS = 5 * MINUTE_MS - PERMISSION_MS
@@ -296,3 +296,63 @@ def test_senseless_limits_are_refused(options: dict[str, int]) -> None:
     with pytest.raises(ValueError):
         Desk(**options)  # type: ignore[arg-type]
     assert Desk(undo_minutes=2 * 24 * 60)
+
+
+# -- something else in its place ------------------------------------------------
+
+
+async def test_what_stood_there_before_can_no_longer_be_agreed_to() -> None:
+    """Somebody may press a button that was on the screen a moment ago."""
+
+    desk = await Desk.open("docs")
+    before = desk.manifest
+    better = desk.propose("int_1", "search", "file")
+    assert await desk.coordinator.offer_instead(better)
+    assert await desk.refused("docs", manifest_sha256=before.manifest_sha256) == "manifest_mismatch"
+    assert await desk.refused("docs", manifest_sha256=better.manifest_sha256) == "action_mismatch"
+    command = await desk.press("search", "file", manifest_sha256=better.manifest_sha256)
+    assert [step.action_id for step in command.actions] == ["search", "file"]
+    kept = (await desk.store.load()).transactions["int_1"]
+    assert kept.manifest == better
+
+
+async def test_the_same_changes_can_be_offered_for_longer() -> None:
+    desk = await Desk.open("docs")
+    desk.wait(OFFER_MS - 1)
+    longer = renewed(desk.manifest, desk.clock, lasts_ms=2 * MANIFEST_MS)
+    assert longer.manifest_sha256 == desk.manifest.manifest_sha256
+    assert await desk.coordinator.offer_instead(longer)
+    desk.wait(OFFER_MS + 1)
+    await desk.coordinator.close_what_is_over()
+    # What somebody has seen of it before still names it.
+    assert isinstance(await desk.press("docs"), InterventionApplyCommand)
+
+
+@pytest.mark.parametrize("then", ["agreed", "over", "turned down", "unknown"])
+async def test_once_it_is_decided_a_suggestion_stays_as_it_is(then: str) -> None:
+    desk = await Desk.open("docs")
+    if then == "agreed":
+        await desk.agree()
+    elif then == "over":
+        desk.wait(OFFER_MS)
+    elif then == "turned down":
+        await desk.coordinator.put_away("int_1")
+    name = "int_2" if then == "unknown" else "int_1"
+    before = (await desk.store.load()).transactions
+    assert not await desk.coordinator.offer_instead(desk.propose(name, "search"))
+    assert (await desk.store.load()).transactions == before
+
+
+async def test_nobody_can_offer_what_nobody_can_take_back() -> None:
+    from cortex.tests.unit.transaction_desk import STEPS
+
+    desk = await Desk.open("docs")
+    forged = desk.propose("int_1", STEPS["docs"]).body.actions[0].model_copy(
+        update={"reverse_capability": "none"}
+    )
+    manifest = type(desk.manifest).create(
+        intervention_id="int_1", actions=[forged], created_at_unix_ms=desk.clock.unix_ms(),
+        created_at_mono_ns=desk.clock.monotonic_ns(), boot_id=desk.clock.boot_id,
+    )  # fmt: skip
+    with pytest.raises(ValueError, match="invalid inverse"):
+        await desk.coordinator.offer_instead(manifest)

@@ -15,11 +15,14 @@ from cortex.apps.desktop_shell.ui.switch import Switch
 from cortex.apps.desktop_shell.views.claude.model import ON, TERMS
 from cortex.apps.desktop_shell.views.errands import Errands
 from cortex.apps.desktop_shell.views.programs.model import ABOUT, WORKS_WITH
+from cortex.apps.desktop_shell.views.programs.rows import ProgramRows
 from cortex.apps.desktop_shell.views.programs.this_mac import MISPLACED
+from cortex.apps.desktop_shell.views.waiting import Waiting
 from cortex.libs.llm.providers import Provider
 from cortex.libs.schemas.settings import Chosen, SettingsAct
+from cortex.scripts.desktop_scenes import STOPPED
 from cortex.scripts.desktop_scenes.programs import NOT_THERE, SET_UP, OneMac, talking
-from cortex.tests.support.desktop import parts, pump, spoken, until
+from cortex.tests.support.desktop import notice_the_wait, parts, pump, spoken, until
 from cortex.tests.unit.desktop.drawer import FOR_BEDROCK, FROM_ANTHROPIC, Drawer
 from cortex.tests.unit.desktop.first_day import Day
 
@@ -32,11 +35,9 @@ def test_what_is_estimated_is_said_beside_the_switch_and_it_is_on(tmp_path: Path
     said = " ".join(day.words)
     for words in (
         "Cortex can tell how long you stay with one thing.",
-        "From which program and page is in front, and whether anything goes on at the keyboard.",
-        "Never which keys, and never what you write.",
-        "It draws the line of your day heavier there, and it speaks when you save, when a run ends or"
-        " when your hands rest, not in the middle of a line.",
-        "It stays on this Mac.",
+        "The line of your day is heavier there, and Cortex speaks when your hands rest.",
+        "From which program and page is in front, and for how long. Never which keys, and never what you"
+        " write. It stays on this Mac.",
     ):
         assert words in said
     [switch] = [part for part in parts(day.window) if isinstance(part, Switch)]
@@ -63,8 +64,7 @@ def test_a_key_is_kept_and_claude_switched_on_with_one_press(
     assert "A key" in day.words and "Keep it" not in day.words, "one press does both"
     assert (
         "From the Claude Console, for a single workspace, or for Amazon Bedrock. It stays in the Keychain"
-        " of this Mac. If it is from Anthropic, Cortex asks there once whether it works. Nothing but the"
-        " key goes along."
+        " of this Mac. One from Anthropic is tried once."
     ) in day.words
     line = day.key_line
     line.setFocus()
@@ -77,9 +77,14 @@ def test_a_key_is_kept_and_claude_switched_on_with_one_press(
     assert changed == {"claude": True, "claude_terms": TERMS} | (
         {} if through == opens else {"claude_through": opens}
     )
+    if opens == "bedrock":
+        # Which region it opens nobody can see in it, so that question comes first.
+        assert day.here == "Claude" and "Region" in day.words and "Ohio, us-east-2" in day.words
+        day.press("Go on")
     assert day.here == "Browser and editor" and 2 in day.progress.done
     day.go_to("Claude")
     assert "Claude is switched on." in day.words and day.buttons() == ["Go on"]
+    assert ("Region" in day.words) is (opens == "bedrock")
     assert line.text() == "" and not line.isVisible() and "A key" not in day.words
     assert ON in " ".join(day.words)
     day.press("Go on")
@@ -98,8 +103,7 @@ def test_what_was_pasted_and_is_no_key_goes_nowhere(tmp_path: Path) -> None:
 def test_whoever_goes_through_google_hears_that_nothing_is_missing_here(tmp_path: Path) -> None:
     day = Day(tmp_path)
     day.go_to("Claude")
-    said = " ".join(day.words)
-    assert "through Google" in said and "It needs no key" in said and "in Settings, under Claude" in said
+    assert "Through Google it needs no key. You can choose that later, in Settings." in day.words
 
 
 @pytest.mark.parametrize(("chosen", "has", "found", "name"), [
@@ -164,45 +168,177 @@ def test_whoever_has_gone_on_is_not_carried_along_by_a_late_answer(tmp_path: Pat
     keys = Drawer()
     keys.gate = threading.Event()
     day = Day(tmp_path, keys=keys, errands=Errands())
+    day.says = ""
     day.go_to("Claude")
     day.key_line.setText(FROM_ANTHROPIC)
     day.press("Let Claude write")
-    assert day.window.main.busy and spoken(day.window.main) == "Keeping the key…"
     assert day.buttons() == [day.window.main.words], "the way past it would contradict the press"
+    notice_the_wait(day.window)
+    assert day.window.main.busy and spoken(day.window.main) == "Keeping the key…"
     day.go_to("What it does")
     assert not day.window.main.busy
     keys.gate.set()
     until(lambda: day.key_changed == 1)
+    assert day.here == "What it does" and 2 not in day.progress.done
+    day.window.claude.apply_answer("direct", "works")
     assert day.here == "What it does", "nobody has pressed anything here"
     assert day.store.now.claude and 2 in day.progress.done
     assert spoken(day.window.route.stops[2]) == "Claude, done"
 
 
+# -- whether the key works --------------------------------------------------
+
+
+def with_a_key(tmp_path: Path, says: str, key: str = FROM_ANTHROPIC) -> Day:
+    """Somebody has pasted one and pressed the button. ``says`` is what Anthropic says to it."""
+
+    day = Day(tmp_path)
+    day.says = says
+    day.go_to("Claude")
+    day.key_line.setFocus()
+    QTest.keyClicks(day.key_line, key)
+    day.press("Let Claude write")
+    return day
+
+
+def test_the_stop_waits_a_moment_for_what_anthropic_says_to_the_key(tmp_path: Path) -> None:
+    """What somebody else is told meanwhile, or what is no answer, is none to them."""
+
+    day = with_a_key(tmp_path, says="")
+    main = day.window.main
+    assert day.here == "Claude" and main.busy
+    notice_the_wait(day.window)
+    assert spoken(main) == "Asking Anthropic…"
+    assert day.buttons() == [] and "Claude is optional." in day.words
+    for through, key in (("direct", ""), ("bedrock", "works"), ("bedrock", "refused")):
+        day.window.claude.apply_answer(through, key)
+        assert day.here == "Claude" and main.busy
+    day.window.claude.apply_answer("direct", "works")
+    assert day.here == "Browser and editor" and 2 in day.progress.done and day.store.now.claude
+
+
+@pytest.mark.parametrize("says", ["no_answer", None])
+def test_whoever_gets_no_answer_about_the_key_goes_on(tmp_path: Path, says: str | None) -> None:
+    """This Mac may be offline. It shows with the first request then, and until that Claude is on."""
+
+    day = with_a_key(tmp_path, says="")
+    if says is not None:
+        day.window.claude.apply_answer("direct", says)
+    else:
+        assert day.window.claude._asked._lost.interval() == Waiting.LOST_MS
+        day.window.claude._asked.give_up()
+    assert day.here == "Browser and editor" and 2 in day.progress.done and day.store.now.claude
+
+
+def test_without_a_cortex_nobody_could_ask_and_nobody_waits(tmp_path: Path) -> None:
+    day = Day(tmp_path)
+    day.store.lose(STOPPED)
+    day.go_to("Claude")
+    day.key_line.setText(FROM_ANTHROPIC)
+    day.press("Let Claude write")
+    assert day.here == "Browser and editor" and day.store.now.claude
+
+
+@pytest.mark.parametrize(("says", "title", "text"), [
+    ("refused", "Anthropic does not take the key.", "Paste another one here."),
+    ("workspace_missing", "The key is for a whole organization.", "and paste that here."),
+])
+def test_if_nobody_takes_the_key_the_line_is_there_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, says: str, title: str, text: str
+) -> None:
+    """Whoever has just gone to a page of their browser for a key is still here. Claude is off
+    until there is one that works, and nobody is told to go on with this one."""
+
+    heard: list[str] = []
+    monkeypatch.setattr("cortex.apps.desktop_shell.views.setup.claude.say", lambda _, words: heard.append(words))
+    day = with_a_key(tmp_path, says)
+    assert day.here == "Claude" and 2 not in day.progress.done and not day.store.now.claude
+    assert title in day.words and text in " ".join(day.words)
+    assert heard == [f"{title} {day.window.claude.about.text()}"]
+    line = day.key_line
+    assert line.isVisible() and line.text() == "" and day.window.focusWidget() is line
+    assert day.buttons() == ["Go on without it"]
+    day.come_back()
+    assert line.isVisible() and title in day.words, "the one in the Keychain is the one nobody takes"
+    day.says = "works"
+    QTest.keyClicks(line, FROM_ANTHROPIC.replace("x1Y2", "Z3w4"))
+    QTest.keyClick(line, Qt.Key.Key_Return)
+    pump()
+    assert day.here == "Browser and editor" and day.store.now.claude
+    assert "Z3w4" in day.keys.kept["direct"]
+
+
+def test_whoever_goes_on_without_it_after_that_has_claude_switched_off(tmp_path: Path) -> None:
+    day = with_a_key(tmp_path, "refused")
+    day.press("Go on without it")
+    assert day.here == "Browser and editor" and not day.store.now.claude
+    changed = {name: value for letter in day.sent for name, value in letter["change"].items()}
+    assert changed["claude"] is False
+
+
+def test_what_is_put_right_elsewhere_is_right_here(tmp_path: Path) -> None:
+    """Somebody has given another key in Settings meanwhile."""
+
+    day = with_a_key(tmp_path, "refused")
+    for on in (False, True):
+        day.store.hear({"settings": {"claude": on}})
+    pump()
+    assert "Claude is switched on." in day.words and day.buttons() == ["Go on"]
+
+
+def test_the_region_of_a_key_for_amazon_can_be_chosen_where_it_was_given(tmp_path: Path) -> None:
+    """Such a key opens the region in which it was made, and no other."""
+
+    day = with_a_key(tmp_path, "", FOR_BEDROCK)
+    assert day.here == "Claude" and "Claude is switched on." in day.words
+    day.press("Ohio, us-east-2")
+    day.press("Frankfurt, eu-central-1")
+    assert day.sent[-1] == {"change": {"bedrock_region": "eu-central-1"}}
+    Chosen.model_validate(SettingsAct.model_validate(day.sent[-1]).change)
+    day.press("Go on")
+    assert day.here == "Browser and editor"
+
+
 # -- browser and editor -----------------------------------------------------
 
 
-def test_the_main_button_connects_the_first_one_and_then_leads_on(tmp_path: Path) -> None:
+def connect(day: Day, name: str) -> None:
+    """Press the button in its row."""
+
+    [rows] = day.window.findChildren(ProgramRows)
+    QTest.mouseClick(rows.rows[name].act, Qt.MouseButton.LeftButton)
+    pump()
+
+
+def main_words(day: Day) -> list[str]:
+    return [part.words for part in parts(day.window) if isinstance(part, Button) and part.kind == "main"]
+
+
+def test_what_there_is_to_connect_stands_in_the_rows_and_once_only(tmp_path: Path) -> None:
+    """The way on is there from the beginning. It is the main button once something is connected."""
+
     mac = OneMac({"edge": NOT_THERE, "vscode": NOT_THERE})
     day = Day(tmp_path, mac)
     day.go_to("Browser and editor")
-    assert day.buttons() == ["Connect Edge", "Go on without it"]
-    day.press("Connect Edge")
+    assert day.buttons() == ["Go on"] and main_words(day) == []
+    assert [part.words for part in parts(day.window) if isinstance(part, Button)].count("Connect") == 2
+    connect(day, "edge")
     assert day.here == "Browser and editor" and "Press “Load unpacked”" in day.words
-    assert day.buttons() == ["Go on"]
+    assert day.buttons() == ["Go on"] and main_words(day) == []
     mac.found["edge"] = SET_UP
     day.programs.hear(talking("edge"))
     pump()
-    assert "Edge is connected." in day.words
+    assert "Edge is connected." in day.words and main_words(day) == ["Go on"]
     day.press("Go on")
     assert day.here == "Another Mac"
 
 
 def test_after_one_that_did_not_work_nobody_is_held_up(tmp_path: Path) -> None:
-    """To try again is in its row. The main button leads on."""
+    """To try again is in its row, and the way on is there."""
 
     day = Day(tmp_path, OneMac({"vscode": NOT_THERE}, refuses="VS Code did not finish within a minute."))
     day.go_to("Browser and editor")
-    day.press("Connect VS Code")
+    connect(day, "vscode")
     assert "VS Code did not finish within a minute." in day.words and day.buttons() == ["Go on"]
     day.press("Try again")
     assert day.here == "Browser and editor"
@@ -221,8 +357,7 @@ def test_what_is_connected_or_cannot_be_needs_no_press(
     day.programs.hear(talking(*speaks))
     day.go_to("Browser and editor")
     assert line in day.words and (ABOUT if found or speaks else WORKS_WITH) in " ".join(day.words)
-    first = "Connect VS Code" if found == {"vscode": NOT_THERE} else "Go on"
-    assert day.buttons()[0] == first
+    assert day.buttons() == ["Go on"] == main_words(day)
 
 
 def test_until_somebody_has_looked_the_stop_only_asks(tmp_path: Path) -> None:
@@ -241,7 +376,7 @@ def test_whoever_has_just_installed_a_browser_finds_it_here(tmp_path: Path) -> N
     assert "Nothing here to connect." in day.words
     mac.found["chrome"] = NOT_THERE
     day.come_back()
-    assert "Connect what you work in." in day.words and day.buttons()[0] == "Connect Chrome"
+    assert "Connect what you work in." in day.words and "Connect" in day.words
 
 
 def test_from_the_wrong_folder_it_says_what_to_do_and_offers_nothing(tmp_path: Path) -> None:

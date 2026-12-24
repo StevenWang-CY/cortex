@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QWidget
 from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme import focus
 from cortex.apps.desktop_shell.theme.metrics import TIGHT
+from cortex.apps.desktop_shell.theme.motion import SLOW_MS
 from cortex.apps.desktop_shell.ui.arrange import present
 from cortex.apps.desktop_shell.ui.button import Button
 from cortex.apps.desktop_shell.ui.page import bring_into_view
@@ -24,15 +25,20 @@ from cortex.apps.desktop_shell.views.now import this_moment
 from cortex.apps.desktop_shell.views.suggestion.choices import Choices
 from cortex.apps.desktop_shell.views.suggestion.facts import Facts
 from cortex.apps.desktop_shell.views.suggestion.model import (
+    ASKS,
+    AT_WORK,
     SPOKEN,
     Act,
     Seen,
     Standing,
     news,
+    told,
     way_out,
 )
 from cortex.apps.desktop_shell.views.waiting import Waiting
 from cortex.libs.schemas.views import StepView, SuggestionView
+from cortex.services.keeping.quiet import NOT_NOW
+from cortex.services.presentation.words import number
 
 RINGS: Final[Mapping[str, Filling]] = MappingProxyType({
     "proposed": "open", "working": "half", "done": "full", "undone": "open", "yours": "full",
@@ -40,6 +46,8 @@ RINGS: Final[Mapping[str, Filling]] = MappingProxyType({
 })
 """How a step stands, for those who see it. The ring is full if the change is there, whoever it
 belongs to by now."""
+_KEPT: Final = "\u00a0"
+"""In the place of words that were there a moment ago."""
 
 
 class SuggestionCard(FloatingSheet):
@@ -49,6 +57,9 @@ class SuggestionCard(FloatingSheet):
     press it waits for the next document. It goes when its time is over, unless somebody is
     on it. Its owner calls ``apply`` for every document, ``forget`` when Cortex is gone, and
     ``hide_words`` while others can see the screen.
+
+    That something is being done is shown only once somebody would notice a wait. Mostly it is done
+    before. And within one suggestion nothing moves up: each part keeps the room it has needed.
     """
 
     pressed = Signal(object)
@@ -58,9 +69,6 @@ class SuggestionCard(FloatingSheet):
         """``now`` tells the time in Unix milliseconds."""
 
         super().__init__("Suggestion")
-        self.setWhatsThis(
-            "To reach it with the keyboard, choose “Show the suggestion” in the menu of Cortex."
-        )
         self._now = now
         self._standing = Standing()
         self._heard: Seen | None = None
@@ -68,19 +76,24 @@ class SuggestionCard(FloatingSheet):
         self._words_hidden = False
         self._asked_why = False
         self._apart = False
+        self._held: SuggestionView | None = None
+        """It says that something is being done, and nobody waits for that yet."""
+        self._slow = QTimer(self, singleShot=True, interval=SLOW_MS)
+        self._slow.timeout.connect(self._show_the_wait)
         self._before: object = None
         """The program that was in front, if this had to take its place."""
         self.title = Text("", "title")
         self.text = Text("", "body", "ink_2")
         self.stops = Stops("What it changes")
+        self._rooms = [_Room(part) for part in (self.title, self.text, self.stops)]
         self._air = QWidget()
         self._air.setFixedHeight(TIGHT)
         self.choices = Choices()
         self.trouble = Text("", "body", "ink_2")
         self.facts = Facts("Reasons")
-        self.column.put(self.title)
-        self.column.put(self.text, 7)
-        self.column.put(self.stops, 14)
+        for room, gap in zip(self._rooms, (0, 7, 14), strict=True):
+            self.column.put(room.part, gap)
+            self.column.put(room)
         self.column.put(self._air)
         self.column.put(self.choices, 12)
         self.column.put(self.trouble, 8)
@@ -99,6 +112,10 @@ class SuggestionCard(FloatingSheet):
         """Show the next document. One that is no newer than the last changes nothing."""
 
         before = self._standing.view
+        if self._is_at_work_only_now(view):
+            self._held = view
+            return
+        self._let_go()
         if not self._standing.hear(view, self._now()):
             return
         self._answer.end()
@@ -106,9 +123,29 @@ class SuggestionCard(FloatingSheet):
             self._draw(view, another=before is None or before.id != view.id)
         self._come_or_go()
 
+    def _is_at_work_only_now(self, view: SuggestionView) -> bool:
+        """What was on the card is being done, or taken back, since a moment ago."""
+
+        now = self._standing.view
+        if view.phase not in AT_WORK or now is None or now.id != view.id or now.phase in AT_WORK:
+            return False
+        if self._held is None and self._is_seen:
+            self._slow.start()
+        return self._slow.isActive()
+
+    def _show_the_wait(self) -> None:
+        held = self._held
+        if held is not None:
+            self.apply(held)
+
+    def _let_go(self) -> None:
+        self._held = None
+        self._slow.stop()
+
     def forget(self) -> None:
         """Cortex is gone: nobody would hear what is pressed. The next one counts anew."""
 
+        self._let_go()
         self._standing = Standing()
         self._answer.end()
         self._come_or_go()
@@ -119,6 +156,13 @@ class SuggestionCard(FloatingSheet):
         if hidden != self._words_hidden:
             self._words_hidden = hidden
             self._come_or_go()
+
+    def step_aside(self, name: str) -> None:
+        """Somebody reads what Claude would get about the suggestion of this name, in a window of
+        its own. The card comes back as soon as there is none any more."""
+
+        self._standing.step_aside(name)
+        self._come_or_go()
 
     @property
     def can_be_asked_for(self) -> bool:
@@ -131,7 +175,7 @@ class SuggestionCard(FloatingSheet):
         the keyboard. Says whether there is anything to show."""
 
         self._standing.ask_for()
-        # What it is about is said again. Else only the button would have a name.
+        # If there is no button, what it is about is said again.
         self._heard = None
         if not self._come_or_go(asked_for=True):
             return False
@@ -148,12 +192,15 @@ class SuggestionCard(FloatingSheet):
     # -- drawing -----------------------------------------------------------
 
     def _draw(self, view: SuggestionView, *, another: bool) -> None:
+        had_text = not self.text.isHidden() and not another
         self.title.setText(view.title)
-        self.text.setText(view.text)
+        self.text.setText(view.text or (_KEPT if had_text else ""))
         self.stops.set_stops([_stop(step) for step in view.steps])
         present(self.stops, bool(view.steps))
         # A step keeps some room under itself. Without any, the buttons would come too close.
         present(self._air, not view.steps)
+        for room in self._rooms:
+            room.keep(self.WIDTH - 2 * self.SIDE, anew=another)
         offered = any(choice.act == "why" for choice in view.asides)
         self._show_facts(self._asked_why and offered and not another)
         if another:
@@ -189,11 +236,14 @@ class SuggestionCard(FloatingSheet):
             if not (seen or asked_for):
                 self._standing.arrive(now)
             line = self._standing.line(now)
-            self.choices.tell(line, facts=self._asked_why)
+            # What is back already is not taken back again.
+            left = [step for step in view.steps if step.state != "undone"]
+            self.choices.tell(line, facts=self._asked_why, about=told(left))
             self.trouble.setText(line.trouble)
             self.appear()
             before, self._heard = self._heard, (view, line)
-            say(self.title, news(before, self._heard))
+            # Whoever comes with the keyboard hears from the button what it does.
+            say(self.title, "" if asked_for and line.main else news(before, self._heard))
         elif seen:
             self._heard = None
             self.choices.dismiss_keyboard()
@@ -263,8 +313,10 @@ class SuggestionCard(FloatingSheet):
 
     def _press(self, act: Act) -> None:
         said = self._standing.press(act)
-        if act in ("do", "undo"):
+        if act in ASKS:
             self._answer.begin()
+        elif act == "not_now" and said is not None:
+            say(self.title, f"Quiet for {number(NOT_NOW)} minutes.")
         self._come_or_go()
         if said is not None:
             self.pressed.emit(said)
@@ -274,5 +326,23 @@ class SuggestionCard(FloatingSheet):
         self._come_or_go()
 
 
+class _Room(QWidget):
+    """What a part leaves free below it once it is lower than it has been. So whoever has just
+    pressed "Undo" does not see everything go up and down again."""
+
+    def __init__(self, part: QWidget) -> None:
+        super().__init__()
+        self.part = part
+        self._most = 0
+
+    def keep(self, width: int, *, anew: bool) -> None:
+        now = 0 if self.part.isHidden() else self.part.heightForWidth(width)
+        if isinstance(self.part, Text):
+            now -= self.part.tail(width)
+        self._most = now if anew else max(self._most, now)
+        self.setFixedHeight(self._most - now)
+        present(self, self._most > now)
+
+
 def _stop(step: StepView) -> Stop:
-    return Stop(step.id, step.text, step.where, RINGS[step.state], SPOKEN[step.state])
+    return Stop(step.id, step.text, step.where, RINGS[step.state], SPOKEN.get(step.state, ""))

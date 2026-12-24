@@ -38,7 +38,9 @@ have never seen.
    gate has let the suggestion through. If the answer takes longer than eight seconds,
    or has no step that Cortex can take back, the card comes with the step of the rule.
 5. **What went is kept, on this Mac, for a week**: when, about what, to whom, every word,
-   what it cost and what came back. It is listed under the switch and is erased with it.
+   what it cost and what came back. It is listed under the switch, and one press there
+   erases it. Taking the permission back does not, because whoever does that may want to
+   read what went.
 6. **It is taken back with one press.** A request that has not left does not leave. One
    that is on its way is broken off, and its answer is thrown away.
 7. The permission belongs to one Mac, like the key. The other Macs do not learn of it.

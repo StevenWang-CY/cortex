@@ -39,11 +39,12 @@ from cortex.libs.schemas.intervention_transaction import (
 from cortex.libs.schemas.views import SuggestionAct, SuggestionView
 from cortex.services.consent.policy import ConsentPolicy
 from cortex.services.eval.helpfulness import BREAK, Became, Helpfulness, How, what_became_of
-from cortex.services.intervention_engine.manifest import build_action_manifest
+from cortex.services.intervention_engine.manifest import MANIFEST_MS, build_action_manifest, renewed
 from cortex.services.keeping.sessions import Ending
 from cortex.services.presentation.breaks import gone, tell_break
 from cortex.services.presentation.story import Program, read_story
-from cortex.services.presentation.suggestion import WAITS_MS, tell
+from cortex.services.presentation.suggestion import WAITS_MS, in_the_end, tell
+from cortex.services.presentation.words import Calendar
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +53,9 @@ PLACE_MS = 5 * 60_000
 days, and goes on without the card."""
 BREAK_MS = 10 * 60_000
 """So long a break is offered."""
+READING_MS = 12 * 60_000
+"""So long an offer stays once somebody reads what Claude would get. They have ten minutes for
+that, and then the answer takes a moment and is new to them."""
 SOON = 5.0
 """Seconds between two looks at what has to go on by itself, while something goes on."""
 REST = 60.0
@@ -103,6 +107,7 @@ class Desk(Protocol):
 
     async def register_proposal(self, manifest: ActionManifest) -> InterventionTransaction: ...
     async def mark_delivered(self, intervention_id: str) -> InterventionTransaction: ...
+    async def offer_instead(self, manifest: ActionManifest) -> bool: ...
     async def abandon(self, intervention_id: str, reason: str) -> bool: ...
     async def authorize_and_consume(
         self, request: InterventionAuthorizationRequest, *, source_client_id: str | None
@@ -144,12 +149,14 @@ class Card:
     it is closed, and ``has_screen`` says whether there is one. While others can see this
     screen, as ``watched`` says, there is no card on it. Whatever is still open by then is
     there again. ``idle`` says for how many seconds nobody has touched this Mac: nobody has
-    passed over a card that they never saw."""
+    passed over a card that they never saw. ``may_ask`` says whether Claude could be asked about
+    a suggestion, and ``ask`` shows somebody what it would get."""
 
     def __init__(
         self,
         *,
         clock: Clock,
+        calendar: Callable[[], Calendar],
         clients: Clients,
         desk: Desk,
         hands: Hands,
@@ -164,9 +171,12 @@ class Card:
         has_screen: Callable[[], bool],
         watched: Callable[[], bool],
         idle: Callable[[], float | None],
+        may_ask: Callable[[Suggestion], bool],
+        ask: Callable[[Suggestion], object],
         say: Callable[[SuggestionView], None],
     ) -> None:
         self._clock = clock
+        self._calendar = calendar
         self._clients = clients
         self._desk = desk
         self._hands = hands
@@ -181,6 +191,8 @@ class Card:
         self._has_screen = has_screen
         self._watched = watched
         self._idle = idle
+        self._may_ask = may_ask
+        self._ask = ask
         self._say = say
         self._current: Suggestion | None = None
         self._break: _Break | None = None
@@ -370,6 +382,8 @@ class Card:
                     await self._not_now()
                 case "close":
                     put_away = await self._leave(act.id)
+                case "ask":
+                    await self._ask_about(act.id)
                 case "not_now" | "why" | "breathe":
                     pass
             if self._is_current(act.id):
@@ -379,6 +393,68 @@ class Card:
             else:
                 # It was a last word that was still to be read somewhere.
                 self._over(act.id)
+
+    # -- asking Claude -----------------------------------------------------
+
+    async def _ask_about(self, name: str) -> None:
+        """Somebody wants to read what Claude would get. Until they have, the offer stays."""
+
+        current = self._current
+        if current is None or current.id != name or not self._could_be_better(current):
+            return
+        if await self._offer(replace(current, manifest=self._for_longer(current, READING_MS))):
+            self._ask(current)
+
+    async def read(self, name: str) -> None:
+        """They have read it, and nothing came of it. The offer has its usual time again."""
+
+        async with self._turn:
+            current = self._current
+            if current is not None and current.id == name:
+                await self._offer(replace(current, manifest=self._for_longer(current, MANIFEST_MS)))
+                await self._tell()
+
+    async def answer(self, name: str, plan: InterventionPlan, hands: Mapping[str, str]) -> bool:
+        """Claude has written something better for this suggestion. Says whether it is on the card
+        now. It is not if somebody has pressed meanwhile, or if nothing in it can be done.
+
+        The reasons stay those of the rule. They are what it went by.
+        """
+
+        async with self._turn:
+            current = self._current
+            if current is None or current.id != name or current.plan is None:
+                return False
+            plan = plan.model_copy(update={
+                "intervention_id": name, "causal_explanation": current.plan.causal_explanation,
+            })  # fmt: skip
+            manifest = build_action_manifest(plan, consent_policy=self._consent, clock=self._clock)
+            better = replace(current, manifest=manifest, plan=plan, hands=hands)
+            if not manifest.action_count or not await self._offer(better):
+                return False
+            self._refused = ""
+            await self._tell(anew=True)
+            return True
+
+    async def _offer(self, suggestion: Suggestion) -> bool:
+        """Put it in the place of the one that is on the card, if nobody has agreed to that yet.
+        What somebody still sees of the old one can no longer be agreed to."""
+
+        if not await self._desk.offer_instead(suggestion.manifest):
+            return False
+        self._current = suggestion
+        return True
+
+    def _could_be_better(self, current: Suggestion) -> bool:
+        """The rule speaks for itself on it, and Claude could be asked."""
+
+        rules = current.plan is not None and current.plan.metadata.get("source") == "rules"
+        return rules and self._may_ask(current)
+
+    def _for_longer(self, current: Suggestion, milliseconds: int) -> ActionManifest:
+        return renewed(current.manifest, self._clock, lasts_ms=milliseconds)
+
+    # -- inside a press ----------------------------------------------------
 
     async def _is_agreed_to(self, name: str) -> bool:
         """Then it cannot be turned down any more. Somebody has pressed that in the moment before
@@ -452,7 +528,7 @@ class Card:
                 await self._end_break(offered, "turned_down")
                 await self._no_break()
                 await self._not_now()
-            case "undo" | "why":
+            case "undo" | "why" | "ask":
                 pass
 
     async def _end_break(self, offered: _Break, became: Became | None) -> None:
@@ -581,11 +657,13 @@ class Card:
                 story = replace(story, reasons=(*story.reasons, *current.why_now))
             if not story.agreed and story.steps:
                 refused = self._refused or (_ONLY_SHOWN if self._only_shown() else "")
-                story = replace(story, obstacle=refused or story.obstacle)
+                story = replace(
+                    story, obstacle=refused or story.obstacle, may_ask=self._could_be_better(current)
+                )
             if over and known.stage not in CLOSED:
                 # It goes on, or stays, without the card.
                 story = replace(story, closed=True)
-            view = tell(story, now, rev=0)
+            view = tell(story, now, self._calendar(), rev=0)
             at_work = view.phase == "working"
             self._new_at = story.changed_at + WAITS_MS if at_work and not view.asides else None
             if self._aside == current.id and at_work:
@@ -689,14 +767,13 @@ class Card:
             self._diary.became(name, self._ending(known))
 
     def _ending(self, known: InterventionTransaction) -> Ending:
-        """What became of it, in the last words that a card would have for it."""
+        """What became of it, as a card would say it now."""
 
         said = ""
         if known.authorizations:
             now = self._clock.unix_ms()
             story = read_story(None, known, self._hands.places({}), now)
-            view = tell(replace(story, closed=False), now, rev=0)
-            said = f"{view.title} {view.text}".strip()
+            said = in_the_end(tell(replace(story, closed=False), now, self._calendar(), rev=0))
         over = known.stage in CLOSED or known.stage is State.RESTORE_FAILED
         return Ending(what_became_of(known), said, known.created_at_unix_ms, over)
 

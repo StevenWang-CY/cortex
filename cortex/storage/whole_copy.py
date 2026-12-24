@@ -47,6 +47,8 @@ WHAT: Mapping[str, str] = MappingProxyType(
         "session_aggregates": "When each session began and ended. The rest of it is among the files",
         "intervention_transactions": "Every suggestion: what it wanted to do, when you agreed, what"
         " was done and what was taken back",
+        "claude_requests": "What went to Claude in the last seven days, word for word, and what came"
+        " back",
         "estimate_fives": "How undivided each five minutes were, in hundredths, and whether most of"
         " them went to something beside your work",
         "estimate_pieces": "From when to when you were at one thing. Only a digest says at which",

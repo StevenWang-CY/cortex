@@ -11,7 +11,7 @@ from cortex.apps.desktop_shell.ui.arrange import Column
 from cortex.apps.desktop_shell.ui.window import AppWindow
 from cortex.apps.desktop_shell.views.settings.privacy import PrivacyPage
 from cortex.apps.desktop_shell.views.settings.store import Store
-from cortex.scripts.desktop_scenes import Scene
+from cortex.scripts.desktop_scenes import STOPPED, Scene
 
 
 def scenes() -> Iterator[Scene]:
@@ -20,6 +20,7 @@ def scenes() -> Iterator[Scene]:
         "linked": lambda: privacy_page(linked=True),
         "Claude is on": lambda: privacy_page(claude=True),
         "Claude is on, linked": lambda: privacy_page(claude=True, linked=True),
+        "Claude goes ahead": lambda: privacy_page(claude=True, ahead=True),
         "a copy is being saved": _saving,
         "a copy was saved": _saved,
         "a copy was not saved": lambda: _saved("There is no room left on the disk."),
@@ -32,9 +33,9 @@ def scenes() -> Iterator[Scene]:
         yield Scene(f"privacy, {name}", partial(_page, make), view=True)
 
 
-def privacy_page(*, claude: bool = False, linked: bool = False) -> PrivacyPage:
+def privacy_page(*, claude: bool = False, linked: bool = False, ahead: bool = False) -> PrivacyPage:
     store = Store()
-    store.hear({"settings": {"claude": claude}})
+    store.hear({"settings": {"claude": claude, "claude_ahead": {} if ahead else None}})
     page = PrivacyPage(store, where=lambda _, name: f"/somewhere/{name}")
     page.apply_linked(linked)
     return page
@@ -66,7 +67,7 @@ def _erased() -> PrivacyPage:
 
 def _not_running() -> PrivacyPage:
     page = privacy_page()
-    page._store.lose()
+    page._store.lose(STOPPED)
     page.kept_here.save.click()
     return page
 

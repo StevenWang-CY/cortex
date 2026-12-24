@@ -920,6 +920,7 @@ def test_source_release_smoke_covers_critical_resources() -> None:
     assert report.checks["migration_0003"] != ""
     assert report.checks["migration_0004"] != ""
     assert report.checks["migration_0005"] != ""
+    assert report.checks["migration_0006"] != ""
     assert report.checks["browser_source"] == "present"
     assert report.checks["daemon"] == "constructed"
     assert report.checks["link"] == "loaded"
@@ -934,6 +935,7 @@ def test_an_app_with_settings_of_its_own_is_refused(tmp_path: Path, name: str) -
         "cortex/storage/migrations/0003.sql",
         "cortex/storage/migrations/0004.sql",
         "cortex/storage/migrations/0005.sql",
+        "cortex/storage/migrations/0006.sql",
         "cortex/scripts/native_host.py",
         "cortex/scripts/install_native_host.py",
         "cortex/assets/fonts/YsabeauOffice[wght].ttf",

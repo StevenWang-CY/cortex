@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+from contextlib import suppress
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, get_args
 
@@ -12,8 +14,10 @@ import pytest
 
 from cortex.libs.config.settings import LLMConfig, LogicalModelId
 from cortex.libs.llm import providers, wire
+from cortex.libs.llm.google import SignIn
+from cortex.libs.llm.keys import Pass
 from cortex.services.llm_engine import anthropic_planner
-from cortex.services.llm_engine.client import FOR_A_CARD
+from cortex.services.llm_engine.client import FOR_A_CARD, PlannerError
 from cortex.services.llm_engine.prompts import SYSTEM_PROMPT
 from cortex.tests.support.claude import (
     KEY,
@@ -23,8 +27,10 @@ from cortex.tests.support.claude import (
     Server,
     Sit,
     certificate,
+    message,
     outbound,
     refused,
+    text,
 )
 from cortex.tests.support.google import TOKEN, signed_in
 
@@ -306,3 +312,62 @@ async def test_the_others_have_no_such_question(
         desk = await sit(provider=provider)
         assert await desk.planner.does_the_key_work() == "unknown"
         assert desk.server.seen == []
+
+
+NOT_NOW = Reply(refused("overloaded_error"), 529)
+
+
+@pytest.mark.parametrize(
+    ("replies", "said"),
+    [
+        ([Reply()], "works"),
+        ([Reply(message(text("not json")))] * 2, "works"),
+        ([Reply(refused("authentication_error"), 401)], "refused"),
+        ([Reply(refused("permission_error"), 403)], "refused"),
+        ([Reply(FOR_ALL_OF_IT, 400)], "workspace_missing"),
+        ([Reply(refused("billing_error"), 402)], "account_limit"),
+        ([Reply(refused("invalid_request_error"), 400)], None),
+        ([NOT_NOW, NOT_NOW], None),
+        ([Reply(cut=True)] * 2, None),
+    ],
+)
+async def test_every_request_says_something_about_the_key_as_well(
+    sit: Sit, replies: list[Reply], said: str | None
+) -> None:
+    desk = await sit(*replies)
+    assert desk.planner.key_answer is None, "it was not asked anything yet"
+    with suppress(PlannerError):
+        await desk.asks()
+    assert desk.planner.key_answer == said
+
+
+async def test_what_was_said_last_to_the_key_that_is_there_holds(sit: Sit) -> None:
+    refuses, does_not_answer = Reply(refused("authentication_error"), 401), Reply({}, 500)
+    desk = await sit(refuses, does_not_answer)
+    await desk.fails()
+    assert await desk.planner.does_the_key_work() == "no_answer"
+    assert desk.planner.reload_credentials() and desk.planner.key_answer == "refused", "the same one"
+    desk.server.replies = [Reply({"data": [], "has_more": False})]
+    assert await desk.planner.does_the_key_work() == desk.planner.key_answer == "works"
+    desk.keychain.keep("direct", f"{KEY}-another")
+    assert desk.planner.reload_credentials() and desk.planner.key_answer is None
+    # Somebody puts a third one in its place while the second is still on its way.
+    desk.server.replies = [replace(refuses, held=True)]
+    asking = asyncio.create_task(desk.fails())
+    while len(desk.server.seen) < 4:
+        await asyncio.sleep(0.005)
+    desk.keychain.keep("direct", f"{KEY}-the-third")
+    desk.planner.reload_credentials()
+    desk.server.let_go()
+    assert (await asking).reason == "auth_error"
+    assert desk.planner.key_answer is None
+
+
+async def test_of_a_sign_in_nothing_is_said_as_if_it_were_a_key(
+    sit: Sit, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    signed_in(monkeypatch, tmp_path)
+    monkeypatch.setattr(SignIn, "show", lambda self: Pass("a-pass"))
+    desk = await sit(Reply(refused("permission_error"), 403), provider="vertex")
+    assert (await desk.fails()).reason == "auth_error"
+    assert desk.planner.key_answer is None

@@ -41,10 +41,13 @@ a day, and asks for two minutes of patience."""
 _LARGEST: Final = 1_000_000
 """Bytes, as they are when they are unpacked. An answer has some thousand."""
 
-KeyAnswer = Literal["works", "refused", "workspace_missing", "no_answer", "unknown"]
+KeyAnswer = Literal[
+    "works", "refused", "workspace_missing", "account_limit", "no_answer", "unknown"
+]
 """``refused``: with this key nobody can ask Claude. ``workspace_missing``: neither with this one,
-because it is for a whole organization. ``no_answer``: the provider could not be asked. ``unknown``:
-it has no such question, and only the first request will show it."""
+because it is for a whole organization. ``account_limit``: the account behind it has no money left,
+or has reached a limit of its own. ``no_answer``: the provider could not be asked. ``unknown``: it
+has no such question, and only the first request will show it."""
 
 
 class Departure:
@@ -118,6 +121,18 @@ async def ask_about_the_key(route: Route, shown: Pass) -> KeyAnswer:
         turned_away = trouble.status in range(400, 500) and not trouble.temporary
         return "refused" if turned_away else "no_answer"
     return "works"
+
+
+def about_the_key(came: Heard | Trouble) -> KeyAnswer | None:
+    """What came back from a request, as an answer to the same question. Most trouble is none."""
+
+    if isinstance(came, Heard):
+        return "works"
+    said: dict[str, KeyAnswer] = {
+        "auth_error": "refused", "workspace_missing": "workspace_missing",
+        "account_limit": "account_limit",
+    }  # fmt: skip
+    return said.get(came.reason)
 
 
 def load() -> None:
@@ -271,4 +286,6 @@ def _seconds(wanted: str | None) -> float:
         return 0.0
 
 
-__all__ = ["Departure", "Heard", "KeyAnswer", "Trouble", "ask", "ask_about_the_key", "load"]
+__all__ = [
+    "Departure", "Heard", "KeyAnswer", "Trouble", "about_the_key", "ask", "ask_about_the_key", "load",
+]

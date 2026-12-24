@@ -12,7 +12,7 @@ import httpx
 import pytest
 import websockets
 
-from cortex.application.clock import SYSTEM_CLOCK
+from cortex.application.clock import SYSTEM_CLOCK, FakeClock
 from cortex.libs.auth import local_token
 from cortex.libs.config.settings import LLMConfig, LLMPrivacyConfig
 from cortex.libs.schemas.intervention import InterventionPlan
@@ -252,7 +252,7 @@ async def test_what_could_not_be_erased_is_said_in_a_sentence(
         patch.setattr(mac.daemon.home.database, "maintenance", fail)
         told = (await http.post("/storage/delete", json={"scopes": ["all"], **ERASE})).json()
     assert told["may_stay"] == [
-        "Two files could not be removed.",
+        "Two files could not be removed.", "Cortex tries again at its next start.",
         "Traces of it may still be in Cortex’s own file, which could not be written anew.",
     ]
     told = (await http.post("/storage/delete", json={"scopes": ["all"], **ERASE})).json()
@@ -320,6 +320,7 @@ async def test_what_is_wrong_is_said_and_never_what_was_sent(
 SELECTED = {"noticed": True, "editor_metadata": True, "editor_content": True}
 CONFIRMED = "SEND PREVIEWED CONTEXT ONCE"
 PREVIEW, CONFIRM = "/privacy/context/preview/current", "/privacy/context/confirm"
+THROWN_AWAY = "/privacy/context/preview"
 
 
 class Transport:
@@ -378,7 +379,9 @@ async def asked(tmp_path: Path) -> AsyncIterator[Asked]:
             consent_revision="context-disclosure-v1",
         ),
     )  # fmt: skip
-    mac = Mac(tmp_path, claude=PrivacyAwarePlanner(config, transport))  # type: ignore[arg-type]
+    clock = FakeClock(wall_unix_ms=1_900_000_000_000, mono_ns=10**12)
+    planner = PrivacyAwarePlanner(config, transport, clock=clock)  # type: ignore[arg-type]
+    mac = Mac(tmp_path, clock=clock, claude=planner)
     editor = Editor(mac.clock, "/Users/alice/private/auth.py")
     await mac.begins(editor)
     await mac.switches_claude_on()
@@ -388,24 +391,28 @@ async def asked(tmp_path: Path) -> AsyncIterator[Asked]:
 
 
 async def test_nobody_can_ask_claude_who_has_not_switched_it_on(http: httpx.AsyncClient) -> None:
-    status = (await http.get("/privacy/context/status")).json()
-    assert status["network_allowed_by_configuration"] is False
+    answer = (await http.post(PREVIEW, json={})).json()
+    assert (answer["phase"], answer["text"], answer["words"]) == (
+        "nothing", "Claude is switched off.", "",
+    )  # fmt: skip
     confirm = {"preview_id": "ctx_" + "x" * 40, "confirmation_phrase": CONFIRMED}
-    assert (await http.post(PREVIEW, json={})).status_code == 409
-    assert (await http.post(CONFIRM, json=confirm)).status_code == 409
+    answer = (await http.post(CONFIRM, json=confirm)).json()
+    assert (answer["phase"], answer["title"]) == ("failed", "It did not go.")
 
 
 async def test_it_is_shown_confirmed_and_sent_once(asked: Asked) -> None:
     shown = await asked.previews()
     assert shown.status_code == 200
-    assert "auth.py" in shown.text and "alice" not in shown.text
+    view = shown.json()
+    assert (view["phase"], view["send"]) == ("shown", "Send it once")
+    assert "auth.py" in view["words"] and "alice" not in shown.text
     assert asked.transport.sent == []
-    name = shown.json()["preview_id"]
+    name = view["id"]
     assert (await asked.http.post(CONFIRM, json={"preview_id": name})).status_code == 422
-    answer = await asked.confirms(name)
-    assert (answer.status_code, answer.json()["plan"]["headline"]) == (200, "From Claude")
-    assert (await asked.confirms(name)).status_code == 409
-    assert len(asked.transport.sent) == 1
+    answer = (await asked.confirms(name)).json()
+    assert (answer["phase"], answer["reply"]["headline"]) == ("answered", "From Claude")
+    assert (await asked.confirms(name)).json()["phase"] == "failed"
+    assert [sent.words for sent in asked.transport.sent] == [view["words"]]
 
 
 async def test_what_was_noticed_goes_along_if_it_was_selected(asked: Asked) -> None:
@@ -416,51 +423,69 @@ async def test_what_was_noticed_goes_along_if_it_was_selected(asked: Asked) -> N
     assert mac.window.card.title == "The same error for eight minutes."
     for selection, told in ({"noticed": True}, True), ({"editor_metadata": True}, False):
         shown = await asked.previews(**selection)
-        said = shown.json()["outbound_user_prompt"]
-        assert ("The same error for eight minutes." in said) is told
+        assert ("The same error for eight minutes." in shown.json()["words"]) is told
+
+
+async def test_an_example_can_be_read_and_never_sent(asked: Asked) -> None:
+    body = {"selection": {"noticed": True}, "example": True}
+    view = (await asked.http.post(PREVIEW, json=body)).json()
+    assert (view["example"], view["send"]) == (True, "Go ahead")
+    assert (await asked.confirms(view["id"])).json()["phase"] == "failed"
+    assert asked.transport.sent == []
 
 
 async def test_while_cortex_is_paused_nothing_is_prepared(asked: Asked) -> None:
     await asked.mac.pauses()
-    refused = await asked.previews()
-    assert (refused.status_code, refused.json()["detail"]) == (409, "Cortex is paused")
+    view = (await asked.previews()).json()
+    assert (view["phase"], view["words"]) == ("nothing", "")
+    assert view["text"] == "Cortex is paused, so it does not know what is in front of you."
 
 
 async def test_what_was_shown_can_be_thrown_away(asked: Asked) -> None:
-    name = (await asked.previews()).json()["preview_id"]
-    thrown_away = await asked.http.delete(f"/privacy/context/preview/{name}")
-    assert thrown_away.json()["cancelled"] is True
-    assert (await asked.confirms(name)).status_code == 409
+    name = (await asked.previews()).json()["id"]
+    thrown_away = await asked.http.delete(f"{THROWN_AWAY}/{name}")
+    assert thrown_away.json()["phase"] == "gone"
+    assert (await asked.confirms(name)).json()["phase"] == "failed"
     assert asked.transport.sent == []
+    assert (await asked.http.delete(f"{THROWN_AWAY}/anything-else-that-is-long-enough")).status_code == 422
 
 
 async def test_what_was_shown_before_everything_was_erased_is_never_sent(asked: Asked) -> None:
     """It holds what somebody had in front of them then."""
 
-    name = (await asked.previews()).json()["preview_id"]
+    name = (await asked.previews()).json()["id"]
     erased = await asked.http.post("/storage/delete", json={"scopes": ["all"], **ERASE})
     assert erased.status_code == 200
-    assert (await asked.confirms(name)).status_code == 409
+    view = (await asked.confirms(name)).json()
+    assert (view["phase"], view["title"]) == ("failed", "It did not go.")
     assert asked.transport.sent == []
 
 
 @pytest.mark.parametrize(
-    ("error", "why"),
+    ("error", "title", "text"),
     [
         (
-            PlannerError("budget_reached", "today's limit is reached"),
-            {"reason": "budget_reached", "went": False},
+            PlannerError("budget_reached", "today's limit is reached"), "It did not go.",
+            "There is no room for it below your limit for 24 hours.",
         ),
-        (PlannerError("out_of_time", went=True), {"reason": "out_of_time", "went": True}),
-        (RuntimeError("a private address"), "external planner request failed"),
+        (
+            PlannerError("out_of_time", went=True), "It went, and nothing came of it.",
+            "It took longer than Cortex waits.",
+        ),
+        (
+            RuntimeError("a private address"), "Cortex can’t tell if it went.",
+            "Something went wrong in Cortex itself.",
+        ),
     ],
 )
 async def test_a_failure_says_why_and_whether_it_went_and_no_more(
-    asked: Asked, error: Exception, why: object
+    asked: Asked, error: Exception, title: str, text: str
 ) -> None:
     asked.transport.fails = error
-    answer = await asked.confirms((await asked.previews()).json()["preview_id"])
-    assert (answer.status_code, answer.json()["detail"]) == (503, why)
+    answer = await asked.confirms((await asked.previews()).json()["id"])
+    view = answer.json()
+    assert (answer.status_code, view["phase"], view["title"]) == (200, "failed", title)
+    assert view["text"].startswith(text) and "a private address" not in answer.text
 
 
 async def test_at_the_end_nothing_is_on_its_way_to_claude_any_more(asked: Asked) -> None:

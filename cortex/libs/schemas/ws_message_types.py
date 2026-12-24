@@ -5,8 +5,9 @@ it or acts on it, and somebody at the other end does the same. The programs in T
 compile against this list, so a name that goes or comes is noticed there before anybody
 runs it.
 
-A question carries a ``correlation_id``. Its answer has the same one, and always comes, with
-an empty payload if nothing could be found out.
+A question carries a ``correlation_id``, and its answer has the same one. Everybody who is asked
+answers. A client that has nothing to tell says so with an empty payload. Cortex has always
+something to tell, and says ``ERROR`` if it could not find it out.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ class MessageType(str, Enum):  # noqa: UP042 — StrEnum is written differently 
     the day, the suggestion, and every undo that waits for it."""
 
     ERROR = "ERROR"
-    """A request could not be carried out: ``{code, detail}``."""
+    """The answer to a question that Cortex could not answer: ``{code, detail}``."""
 
     SHUTDOWN = "SHUTDOWN"
     """Quit Cortex. The key has to be in it once more."""
@@ -61,10 +62,22 @@ class MessageType(str, Enum):  # noqa: UP042 — StrEnum is written differently 
     SESSIONS = "SESSIONS"
     """The answer: ``SessionsReply``."""
 
+    REQUEST_VIEW = "REQUEST_VIEW"
+    """A request to Claude that somebody wants to read before it goes, and how it stands:
+    ``RequestView``. To the desktop alone, whoever has pressed "Ask Claude" and wherever. What
+    somebody does with it there goes over HTTP."""
+
+    REQUEST_WENT = "REQUEST_WENT"
+    """The desktop asks what went to Claude in the last seven days, and may want it forgotten
+    first: ``WentRequest``."""
+
+    WENT_VIEW = "WENT_VIEW"
+    """The answer: ``WentView``."""
+
     PAGE_WATCH = "PAGE_WATCH"
-    """Somebody looks at a page now, or does not any more: ``PageWatch``. While the day is seen,
-    Cortex looks more often whether others can see it too. The two pages below are only told while
-    they are seen."""
+    """Somebody looks at a page now, or does not any more: ``PageWatch``. While the day is seen, or
+    what went to Claude, Cortex looks more often whether others can see it too. The two pages below
+    are only told while they are seen."""
 
     FOCUS_VIEW = "FOCUS_VIEW"
     """The page "Focus and strain": ``FocusView``."""
@@ -80,7 +93,8 @@ class MessageType(str, Enum):  # noqa: UP042 — StrEnum is written differently 
 
     SUGGESTION_ACT = "SUGGESTION_ACT"
     """A button on the suggestion: ``SuggestionAct``. ``do`` names exactly what was on the
-    screen, and is the only thing in the product that lets anything be changed."""
+    screen, and is the only thing in the product that lets anything be changed. ``ask`` has the
+    desktop show what Claude would get, and sends nothing."""
 
     PICK_UP_ACT = "PICK_UP_ACT"
     """Rows to go on with: ``PickUpAct``. It is the permission to open exactly these."""

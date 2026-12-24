@@ -371,6 +371,8 @@ class Open:
     first: int = 1
     last: int = 40
     diagnostics: list[dict[str, Any]] = field(default_factory=list)
+    code: str = ""
+    """What can be seen of it."""
 
 
 class Editor(Program):
@@ -403,6 +405,7 @@ class Editor(Program):
                 "file_path": self.file.path,
                 "visible_range": [self.file.first, self.file.last],
                 "diagnostics": self.file.diagnostics,
+                "visible_code": self.file.code,
             },
             "used_at_unix_ms": self.used,
         }

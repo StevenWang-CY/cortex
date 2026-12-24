@@ -29,7 +29,7 @@ from cortex.services.intervention_engine import records
 from cortex.services.intervention_engine.manifest import searched_for
 from cortex.services.presentation import suggestion
 from cortex.services.presentation.suggestion import THINGS, Kind, Step, Story
-from cortex.services.presentation.words import count, listed, sentence
+from cortex.services.presentation.words import count, listed, sentence, sentences
 
 LONGEST = 160
 """Characters of a name or a reason that fit on a card."""
@@ -116,7 +116,7 @@ def read_story(
         headline=plan.headline if plan else next((_suggested(step)["label"] for step in steps), ""),
         summary=plan.situation_summary if plan else "",
         steps=tuple(_step(step, transaction, places, because) for step in steps),
-        reasons=_facts(plan.causal_explanation) if plan else (),
+        reasons=sentences(plan.causal_explanation) if plan else (),
         manifest_sha256=transaction.manifest.manifest_sha256,
         agreed=not offered,
         taking_back=stage is State.RESTORING,
@@ -422,12 +422,6 @@ def _site(step: ManifestAction) -> str:
         for part in host.split(".")
     )
     return f"{name}:{port}" if port else name
-
-
-def _facts(text: str) -> tuple[str, ...]:
-    """One sentence each. A stop inside a name has no space behind it."""
-
-    return tuple(part for part in re.split(r"(?<=[.!?])\s+(?=[^\sa-z])", text.strip()) if part)
 
 
 def _short(text: str) -> str:

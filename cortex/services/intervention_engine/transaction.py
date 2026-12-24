@@ -197,6 +197,25 @@ class InterventionTransactionCoordinator:
                 await self._commit(memory, draft, firm=False)
             return draft
 
+    async def offer_instead(self, manifest: ActionManifest) -> bool:
+        """The same suggestion with other changes, or with the same ones for longer.
+
+        Whoever has seen what stood there before names that with their press, and nothing comes of
+        it. Returns whether this was still possible: once somebody has agreed, or it is over, a
+        suggestion stays as it is.
+        """
+
+        check_manifest(manifest)
+        async with self._alone() as memory:
+            known = memory.get(manifest.intervention_id)
+            if known is None or (self._time_left(known) or 0) <= 0 or known.authorizations:
+                return False
+            draft = _copy(known)
+            draft.manifest = manifest
+            self._touch(draft)
+            await self._commit(memory, draft)
+            return True
+
     # -- agreeing ----------------------------------------------------------
 
     async def authorize_and_consume(

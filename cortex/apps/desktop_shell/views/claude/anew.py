@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from difflib import SequenceMatcher
+from typing import Final
 
 from cortex.services.presentation.words import count, sentence
+
+THE_SAME: Final = "The same words as before."
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,7 +25,7 @@ class Anew:
         """Whoever has read it once need not read it all again."""
 
         if not self.new and not self.gone:
-            return "The same words as before."
+            return THE_SAME
         gone = f"{count(self.gone, 'line')} {'is' if self.gone == 1 else 'are'} gone"
         if not self.new:
             return f"{sentence(gone)} The others are as you have read them."
@@ -47,4 +50,4 @@ def _differences(old: list[str], lines: list[str]) -> list[tuple[str, int, int, 
     return [one for one in matcher.get_opcodes() if one[0] != "equal"]
 
 
-__all__ = ["Anew", "compare"]
+__all__ = ["THE_SAME", "Anew", "compare"]

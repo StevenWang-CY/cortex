@@ -6,6 +6,7 @@ import json
 from collections.abc import Mapping
 from typing import Any
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from cortex.libs.schemas.intervention_transaction import (
     InterventionApplyCommand,
@@ -15,6 +16,7 @@ from cortex.libs.schemas.views import SuggestionAct, SuggestionView
 from cortex.services.eval.helpfulness import Helpfulness
 from cortex.services.intervention_engine.manifest import build_action_manifest
 from cortex.services.keeping.sessions import Ending
+from cortex.services.presentation.words import Calendar
 from cortex.services.suggesting.card import Card, Suggestion
 from cortex.services.suggesting.messenger import Messenger
 from cortex.tests.support.clients import FakeClient, FakeClients, browser, desktop, editor
@@ -22,6 +24,7 @@ from cortex.tests.support.shelf import Shelf
 from cortex.tests.unit.transaction_desk import Desk, plan
 
 MINUTE = 60_000
+BERLIN = Calendar(ZoneInfo("Europe/Berlin"))
 
 
 class Stage:
@@ -43,6 +46,9 @@ class Stage:
         """How each break that was taken up is spent, and which were not wanted."""
         self.diary: list[tuple[str, ...]] = []
         self.endings: list[Ending] = []
+        self.claude_can_be_asked = False
+        self.asked: list[Suggestion] = []
+        """The suggestions about which somebody wants to see what Claude would get."""
         self.why_not: str | None = None
         """What the last question before something is shown has against it."""
         self.begin()
@@ -56,12 +62,13 @@ class Stage:
             lambda name: self.card.heard(name),
         )  # fmt: skip
         self.card = Card(
-            clock=self.clock, clients=self.clients, desk=self.desk.coordinator,
+            clock=self.clock, calendar=lambda: BERLIN, clients=self.clients, desk=self.desk.coordinator,
             hands=self.messenger, consent=self.desk.policy, helpfulness=self.helpfulness,
             diary=self, only_shown=lambda: self.only_shown, not_now=self._not_now,
             rest=self._rest, no_break=self._no_break, breathe=self._breathe,
             has_screen=lambda: self.window in self.clients.there,
             watched=lambda: self.watched, idle=lambda: self.idle, say=self._say,
+            may_ask=lambda _: self.claude_can_be_asked, ask=self.asked.append,
         )  # fmt: skip
 
     # -- as those the card talks to --------------------------------------
@@ -106,11 +113,16 @@ class Stage:
     # -- the story -------------------------------------------------------
 
     async def offers(
-        self, *steps: str, hands: Mapping[str, str] | None = None, why_now: tuple[str, ...] = ()
-    ) -> str | None:
-        """Cortex has something to say, with these steps. Returns why it was not said."""
+        self, *steps: str, hands: Mapping[str, str] | None = None, why_now: tuple[str, ...] = (),
+        source: str = "",
+    ) -> str | None:  # fmt: skip
+        """Cortex has something to say, with these steps. Returns why it was not said. ``source``:
+        whose words these are, ``rules`` or ``claude``."""
 
         written = plan(*(steps or ("docs",)), name=f"int_{uuid4().hex[:8]}")
+        if source:
+            written.metadata = {"source": source}
+            written.causal_explanation = "It has been there for eight minutes. You worked beside it."
         manifest = build_action_manifest(
             written, consent_policy=self.desk.policy, clock=self.clock
         )

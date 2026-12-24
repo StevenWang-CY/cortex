@@ -8,12 +8,13 @@ from typing import Any
 
 import pytest
 
-from cortex.libs.schemas.intervention import SuggestedAction
+from cortex.libs.schemas.intervention import InterventionPlan, SuggestedAction
 from cortex.libs.schemas.views import SuggestionView
 from cortex.services.keeping.rows import Page
 from cortex.storage.database import StorageError
 from cortex.tests.support.clients import browser
-from cortex.tests.unit.suggestion_stage import MINUTE, Stage
+from cortex.tests.unit.suggestion_stage import BERLIN, MINUTE, Stage
+from cortex.tests.unit.transaction_desk import plan
 
 
 @pytest.fixture
@@ -79,24 +80,23 @@ async def test_nobody_can_press_twice(stage: Stage) -> None:
     assert len(stage.commands(stage.browser)) == 1
 
 
-async def test_the_undo_counts_down_once_a_minute_and_then_the_change_stays(stage: Stage) -> None:
+async def test_until_when_it_can_be_undone_is_said_once_and_then_the_change_stays(stage: Stage) -> None:
+    """Nothing on the card moves while time goes by."""
+
     await stage.offers("docs")
     await stage.press("do")
     await stage.says(stage.browser, docs="made")
-    notes = [stage.view.note]
+    ends, notes = stage.view.ends, [stage.view.note]
     for _ in range(12 * 6):
         stage.passes(5_000)
         await stage.desk.coordinator.close_what_is_over()
         await stage.card.look_again()
         if stage.view.note != notes[-1]:
             notes.append(stage.view.note)
-    assert notes == [
-        "for five more minutes", "for four more minutes", "for three more minutes", "for two more minutes",
-        "for one more minute", "for a few more seconds", "",
-    ]  # fmt: skip
+    assert ends is not None and notes == [f"until {BERLIN.clock(ends)}", ""]
     assert (stage.view.phase, stage.card.taken) == ("gone", False)
     said = [payload["phase"] for payload in stage.window.told("SUGGESTION_VIEW")]
-    assert said.count("done") == 6
+    assert said.count("done") == 1
     assert stage.diary[-1] == ("became", "kept")
 
 
@@ -207,13 +207,16 @@ async def _is_not_answered_in_time(stage: Stage) -> None:
         (_is_put_away, "kept", "One tab opened, one file shown."),
         (_is_undone, "undone", "Undone."),
         (_is_left_in_part, "undone", "Undone, except one tab."),
-        (_does_not_work, "failed", "Nothing changed."),
-        (_works_in_part, "failed", "The file is gone."),
-        (_was_so_before, "kept", "Nothing had to change."),
-        (_is_not_answered_in_time, "failed", "did not answer in time."),
+        (_does_not_work, "failed", "Nothing changed. The page did not open. The file is gone."),
+        (_works_in_part, "failed", "Nothing changed. The file is gone, so the rest was taken back."),
+        (_was_so_before, "kept", "It was all there already."),
+        (
+            _is_not_answered_in_time, "failed",
+            "Nothing changed. Chrome and VS Code did not answer in time, so the rest was taken back.",
+        ),
     ],
 )  # fmt: skip
-async def test_whoever_reads_of_it_later_reads_the_last_words_of_the_card(
+async def test_whoever_reads_of_it_later_reads_what_became_of_it(
     stage: Stage, ends: Callable[[Stage], Awaitable[None]], outcome: str, words: str
 ) -> None:
     await stage.offers("docs", "file")
@@ -221,10 +224,7 @@ async def test_whoever_reads_of_it_later_reads_the_last_words_of_the_card(
     assert not stage.card.taken
     ending = stage.endings[-1]
     assert (ending.outcome, ending.over) == (outcome, True)
-    agreed_to = [view for view in stage.views if view.phase not in ("proposed", "gone")]
-    last = f"{agreed_to[-1].title} {agreed_to[-1].text}" if agreed_to else ""
-    assert ending.said == last
-    assert words in ending.said
+    assert ending.said == words
 
 
 async def test_an_end_that_comes_when_the_card_has_gone_is_told_as_well(stage: Stage) -> None:
@@ -249,7 +249,7 @@ async def test_an_end_that_comes_when_the_card_has_gone_is_told_as_well(stage: S
     await stage.says(stage.editor, file="undone")
     last = stage.endings[-1]
     assert (last.outcome, last.said, last.over) == (
-        "undone", "Undone. Everything is back as it was.", True
+        "undone", "Undone.", True
     )  # fmt: skip
     assert last.since == first.since
 
@@ -758,7 +758,7 @@ async def test_a_break_is_offered_on_the_same_card(stage: Stage) -> None:
     view = stage.view
     assert (view.phase, view.title, view.text, view.note) == (
         "proposed", "Two hours ten without a break.",
-        "Ten minutes, best away from the desk. Everything here stays as it is.", "",
+        "Ten minutes, best away from the desk.", "",
     )  # fmt: skip
     assert view.main is not None
     assert [(choice.act, choice.label) for choice in (view.main, *view.asides)] == [
@@ -899,3 +899,125 @@ async def test_an_undo_that_waits_gives_the_place_back_also_if_the_clock_is_set_
     stage.passes(5 * MINUTE)
     await stage.card.look_again()
     assert (stage.card.taken, await stage.desk.state()) == (False, "restoring")
+
+
+# -- "Ask Claude" -----------------------------------------------------------
+
+
+def acts(view: SuggestionView) -> list[str]:
+    return [choice.act for choice in view.asides]
+
+
+async def about(stage: Stage) -> SuggestionView:
+    """A rule has said something, and Claude can be asked about it."""
+
+    stage.claude_can_be_asked = True
+    await stage.offers("docs", source="rules")
+    return stage.view
+
+
+async def test_claude_can_be_asked_about_what_a_rule_has_said(stage: Stage) -> None:
+    offered = await about(stage)
+    assert acts(offered) == ["not_now", "ask", "why"]
+    assert offered.asides[1].label == "Ask Claude"
+    # It is the same on every surface, and depends on whether there is a Claude.
+    assert stage.browser.told("SUGGESTION_VIEW") == stage.window.told("SUGGESTION_VIEW")
+    stage.claude_can_be_asked = False
+    await stage.card.look_again()
+    assert acts(stage.view) == ["not_now", "why"]
+
+
+async def test_what_claude_has_written_itself_is_not_asked_about(stage: Stage) -> None:
+    stage.claude_can_be_asked = True
+    await stage.offers("docs", source="claude")
+    assert "ask" not in acts(stage.view)
+
+
+async def test_that_press_shows_somebody_what_would_go_and_does_nothing_else(stage: Stage) -> None:
+    offered = await about(stage)
+    after = await stage.press("ask", on=stage.browser)
+    assert [suggestion.id for suggestion in stage.asked] == [offered.id]
+    assert (after.phase, after.main, after.manifest_sha256) == (
+        "proposed", offered.main, offered.manifest_sha256,
+    )  # fmt: skip
+    assert after.rev > offered.rev, "the button waits for a new document"
+    assert stage.commands(stage.browser) == []
+
+
+async def test_a_press_that_is_not_offered_any_more_asks_nobody(stage: Stage) -> None:
+    offered = await about(stage)
+    stage.claude_can_be_asked = False
+    assert (await stage.press("ask")).rev > offered.rev
+    stage.claude_can_be_asked = True
+    await stage.press("ask", id="int_of_yesterday")
+    await stage.press("do")
+    await stage.press("ask")
+    assert stage.asked == []
+
+
+async def test_the_offer_stays_while_somebody_reads_and_for_its_usual_time_afterwards(
+    stage: Stage,
+) -> None:
+    await about(stage)
+    name = stage.view.id
+    await stage.press("ask")
+    stage.passes(11 * MINUTE)
+    await stage.card.tend()
+    assert stage.view.phase == "proposed"
+    await stage.card.read(name)
+    stage.passes(4 * MINUTE)
+    await stage.card.tend()
+    assert stage.view.phase == "proposed"
+    stage.passes(MINUTE)
+    await stage.card.tend()
+    assert stage.view.phase == "gone"
+    await stage.card.read(name)
+
+
+def from_claude(*steps: str) -> InterventionPlan:
+    return plan(*steps, name="int_another", headline="A name hides the function str.",
+                metadata={"source": "claude", "rule": "adrift"})
+
+
+async def test_the_answer_stands_in_the_place_of_what_the_rule_had_said(stage: Stage) -> None:
+    before = await about(stage)
+    await stage.press("ask")
+    assert await stage.card.answer(before.id, from_claude("search"), {"browser": stage.browser.id})
+    after = stage.view
+    assert (after.id, after.title) == (before.id, "A name hides the function str.")
+    assert after.manifest_sha256 != before.manifest_sha256
+    assert after.why == before.why, "what the rule went by is still the reason"
+    assert acts(after) == ["not_now", "why"], "it was asked about this one"
+    # Whoever still has the old card before them agrees to nothing.
+    old = await stage.press("do", manifest_sha256=before.manifest_sha256, step_ids=before.step_ids)
+    assert old.phase == "proposed" and stage.commands(stage.browser) == []
+    await stage.press("do")
+    [command] = stage.commands(stage.browser)
+    assert [step.action_id for step in command.actions] == ["search"]
+    assert [entry for entry in stage.diary if entry[0] == "suggested"] == [
+        ("suggested", "Look at how split works")
+    ]
+
+
+async def test_an_answer_that_comes_after_a_press_changes_nothing(stage: Stage) -> None:
+    before = await about(stage)
+    await stage.press("ask")
+    await stage.press("do")
+    assert not await stage.card.answer(before.id, from_claude("search"), {})
+    assert stage.view.title == before.title
+    assert not await stage.card.answer("int_of_yesterday", from_claude("search"), {})
+
+
+async def test_an_answer_with_nothing_to_press_is_not_for_the_card(stage: Stage) -> None:
+    before = await about(stage)
+    await stage.desk.ladder.switch("search_error", on=False)
+    assert not await stage.card.answer(before.id, from_claude("search"), {})
+    assert stage.view.title == before.title
+
+
+async def test_nobody_is_asked_about_a_break(stage: Stage) -> None:
+    stage.claude_can_be_asked = True
+    await stage.card.offer_break(50 * MINUTE, stage.ask)
+    assert "ask" not in acts(stage.view)
+    await stage.press("ask")
+    assert stage.asked == [] and stage.view.phase == "proposed"

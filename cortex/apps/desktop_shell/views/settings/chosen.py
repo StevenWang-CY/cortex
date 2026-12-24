@@ -7,6 +7,12 @@ from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass, field, fields
 from typing import Any, Final
 
+from pydantic import ValidationError
+
+from cortex.libs.config.settings import US_EAST
+from cortex.libs.schemas import settings as daemons
+from cortex.libs.schemas.privacy import ContextSourceSelection
+
 Kept = MutableMapping[str, Any]
 _NOTE: Final = "settings"
 """Where this window keeps what the daemon said last, and what waits for it."""
@@ -22,12 +28,23 @@ class Chosen:
     """What Cortex is not to speak about, by the names its rules have."""
     quiet_hours: Mapping[str, tuple[tuple[int, int], ...]] = field(default_factory=dict)
     """For each day from which hour to which: ``week.py``."""
-    breaks: bool = False
+    offer_breaks: str = "now and then"
+    """Or "every", after so many minutes of work, or "never"."""
     break_after_minutes: int = 50
     keyboard_and_mouse: bool = True
+    """Focus and strain may be estimated: it takes no more than what these two and the front tell."""
+    look_if_there: bool = False
+    camera: str = ""
+    """By the name macOS has for it. Nothing is the one of this Mac."""
     claude: bool = False
     claude_terms: str = ""
     claude_through: str = "direct"
+    bedrock_region: str = US_EAST
+    claude_kinds: Mapping[str, bool] = field(default_factory=ContextSourceSelection().model_dump)
+    """What goes along with a request, unless somebody changes it there."""
+    claude_ahead: Mapping[str, Any] | None = None
+    """Set if Claude is asked without showing each request first. Nobody can set it here, because it
+    is said to an example. With ``None`` it is taken back."""
     dollars_a_day: float | None = 1.5
     new_tab_page: bool | None = None
     verbose: bool = False
@@ -49,10 +66,7 @@ def recall(kept: Kept) -> tuple[dict[str, Any], dict[str, Any]]:
         holds, waiting = dict(noted.get("holds", {})), dict(noted.get("waiting", {}))
     except (AttributeError, TypeError, ValueError):
         return {}, {}
-    return (
-        {name: value for name, value in holds.items() if _fits(name, value)},
-        {name: value for name, value in waiting.items() if _fits(name, value)},
-    )
+    return _sensible(holds), _sensible(waiting)
 
 
 def same(one: Any, other: Any) -> bool:
@@ -67,19 +81,21 @@ def _plain(value: Any) -> str:
     return json.dumps(value, sort_keys=True)
 
 
-def _fits(name: str, value: Any) -> bool:
-    """Whether something that was noted can be this setting at all."""
+def _sensible(noted: Mapping[str, Any]) -> dict[str, Any]:
+    """What can be a setting at all, by the rules of the daemon, and in the form that it has there:
+    a page must not find half a minute where it counts in whole ones."""
 
-    if name not in NAMES:
-        return False
-    usual = getattr(Chosen(), name)
-    if value is None:
-        return name in ("suggestions_an_hour", "dollars_a_day", "new_tab_page")
-    if usual is None or isinstance(usual, bool) or isinstance(value, bool):
-        return isinstance(value, bool) and (usual is None or isinstance(usual, bool))
-    if isinstance(usual, int | float):
-        return isinstance(value, int | float)
-    return isinstance(value, list if isinstance(usual, tuple) else dict if isinstance(usual, Mapping) else str)
+    found = {}
+    for name in NAMES & noted.keys():
+        try:
+            taken = daemons.Chosen.model_validate({name: noted[name]})
+        except ValidationError:
+            continue
+        value = taken.model_dump(mode="json")[name]
+        # It takes some words and figures for a yes. Whoever has written those was not this window.
+        if value == noted[name] and isinstance(value, bool) is isinstance(noted[name], bool):
+            found[name] = value
+    return found
 
 
 __all__ = ["NAMES", "Chosen", "Kept", "note", "recall", "same"]

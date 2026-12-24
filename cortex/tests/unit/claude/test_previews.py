@@ -277,8 +277,7 @@ async def test_without_a_key_it_is_looked_for_once_more_and_the_reason_is_said(
     world: World, state: str
 ) -> None:
     world.transport.state = world.transport.finds = state
-    status = world.planner.privacy_status()
-    assert (status.transport_state, status.network_allowed_by_configuration) == (state, False)
+    assert world.planner.transport_state == state
     with pytest.raises(ExternalContextDisabledError, match=f"^{state}$") as error:
         await world.shows()
     assert (error.value.went, world.transport.looked) == (False, 1)
@@ -307,7 +306,9 @@ async def test_whoever_is_not_asked_any_more_has_forgotten_everything(world: Wor
 
 async def test_from_the_settings_to_the_answer(sit: Sit, monkeypatch: pytest.MonkeyPatch) -> None:
     desk = await sit(Reply())
-    client = create_llm_client(desk.config, clock=desk.clock, spending=desk.money)
+    client = create_llm_client(
+        desk.config, clock=desk.clock, spending=desk.money, book=desk.paper
+    )
     assert isinstance(client, PrivacyAwarePlanner) and client.transport_state == "ready"
     shown = await client.preview_external_request(
         ContextPreviewRequest(task_context=WORK, selection=EVERYTHING), facts=FACTS

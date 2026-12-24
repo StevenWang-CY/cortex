@@ -13,9 +13,9 @@ from cortex.apps.desktop_shell.views.claude.keychain import Drawer
 from cortex.apps.desktop_shell.views.programs.connecting import Programs
 from cortex.apps.desktop_shell.views.settings.store import Store
 from cortex.apps.desktop_shell.views.setup.progress import STOPS, Progress
-from cortex.apps.desktop_shell.views.setup.stops import ClaudeStop
 from cortex.apps.desktop_shell.views.setup.window import SetupWindow
-from cortex.scripts.desktop_scenes import Scene
+from cortex.libs.config.settings import ProviderId
+from cortex.scripts.desktop_scenes import STOPPED, Scene
 from cortex.scripts.desktop_scenes.claude import NoKeys
 from cortex.scripts.desktop_scenes.programs import (
     NOT_THERE,
@@ -33,6 +33,10 @@ def scenes() -> Iterator[Scene]:
         "focus and strain": lambda: setup_at(1),
         "Claude": lambda: setup_at(2),
         "Claude, a key was pasted": _pasted,
+        "Claude, whether the key works is asked": _asked,
+        "Claude, nobody takes the key": lambda: _refused("refused"),
+        "Claude, the key of an organization": lambda: _refused("workspace_missing"),
+        "Claude, switched on through Amazon": lambda: setup_at(2, claude=True, through="bedrock"),
         "Claude, a key from before": lambda: setup_at(2, keys=NoKeys("direct")),
         "Claude, switched on": lambda: setup_at(2, claude=True),
         "browser and editor": lambda: setup_at(3, programs_on(OneMac(dict(apart)))),
@@ -53,7 +57,7 @@ def scenes() -> Iterator[Scene]:
         ),
         "large, what it does": lambda: _large(setup_at(0)),
         "large, focus and strain": lambda: _large(setup_at(1)),
-        "after an older version": lambda: setup_at(1, from_before=True),
+        "after an older version": lambda: setup_at(0, from_before=True),
     }
     for name, make in ways.items():
         yield Scene(f"setup, {name}", partial(_window, make), view=True, foreign="pasted" in name)
@@ -62,9 +66,15 @@ def scenes() -> Iterator[Scene]:
 class _Nobodys(Progress):
     """The first day of nobody. It is not written down."""
 
-    def __init__(self, done: int) -> None:
+    def __init__(self, done: int, *, from_before: bool) -> None:
         super().__init__(Path("/nowhere/state.json"), Path("/nowhere/over"))
         self._done = {name for name, _ in STOPS[:done]}
+        self.from_before = from_before
+        if from_before:
+            self._done |= {"what_it_does", "llm_backend", "extensions"}
+
+    def finish(self) -> None:
+        pass
 
     def _write(self) -> None:
         pass
@@ -72,15 +82,12 @@ class _Nobodys(Progress):
 
 def setup_at(
     place: int, programs: Programs | None = None, *, claude: bool = False, keys: Drawer | None = None,
-    from_before: bool = False,
+    from_before: bool = False, through: ProviderId = "direct",
 ) -> SetupWindow:
     store = Store()
-    store.hear({"settings": {"claude": claude}})
-    progress = _Nobodys(place)
-    if from_before:
-        progress._done |= {"llm_backend", "extensions"}
+    store.hear({"settings": {"claude": claude, "claude_through": through}})
     return SetupWindow(
-        progress, store,
+        _Nobodys(place, from_before=from_before), store,
         programs or programs_on(OneMac({"chrome": NOT_THERE})), keys or NoKeys(),
         errands=AtOnce(), first=FirstLook({FirstLook.KEY: "an example"}),
     )
@@ -88,8 +95,22 @@ def setup_at(
 
 def _pasted() -> SetupWindow:
     window = setup_at(2)
-    [claude] = [stop for stop in window.stops if isinstance(stop, ClaudeStop)]
-    claude.key.line.line.setText("sk-ant-api03-" + "x" * 95)
+    window.claude.key.line.line.setText("sk-ant-api03-" + "x" * 95)
+    return window
+
+
+def _asked() -> SetupWindow:
+    """Cortex asks Anthropic, and there is no answer yet."""
+
+    window = _pasted()
+    window.claude.answer()
+    window._show_foot()
+    return window
+
+
+def _refused(verdict: str) -> SetupWindow:
+    window = _asked()
+    window.claude.apply_answer("direct", verdict)
     return window
 
 
@@ -104,7 +125,7 @@ def _large(window: SetupWindow) -> SetupWindow:
 
 
 def _not_running(window: SetupWindow) -> SetupWindow:
-    window._store.lose()
+    window._store.lose(STOPPED)
     return window
 
 

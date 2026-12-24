@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from functools import partial
 from typing import Final
 
@@ -14,24 +14,34 @@ from cortex.apps.desktop_shell.ui.arrange import Beside, Column, present
 from cortex.apps.desktop_shell.ui.ask import Ask
 from cortex.apps.desktop_shell.ui.button import Button
 from cortex.apps.desktop_shell.ui.field import Field
-from cortex.apps.desktop_shell.views.claude.keychain import Drawer
+from cortex.apps.desktop_shell.views.claude.keychain import Drawer, Kept
 from cortex.apps.desktop_shell.views.claude.model import (
     FIRST,
     LACKS,
     LOCKED,
     NOT_GOOD,
+    REGIONS,
     Provider,
     about_the_key,
     needs,
     not_a_key,
+    region,
 )
 from cortex.apps.desktop_shell.views.errands import Errands
 from cortex.apps.desktop_shell.views.keyboard import deafen, give_keyboard, hand_on, is_by_key
-from cortex.apps.desktop_shell.views.settings.leaf import Told
+from cortex.apps.desktop_shell.views.settings.leaf import Setting, Told, one_of
+from cortex.apps.desktop_shell.views.settings.store import Store
 
-_LOCKED: Final = (
-    "The Keychain did not take it. Open Keychain Access, unlock “login” there, and try again."
-)
+_NOT_KEPT: Final[Mapping[Kept, str]] = {
+    "refused": "The Keychain did not take it. Try again, and allow it if macOS asks.",
+    "locked": (
+        "The Keychain did not take it. Open Keychain Access, unlock “login” there, and try again."
+    ),
+    "none": (
+        "This account of the Mac has no Keychain, so there is nowhere to keep it. Keychain Access can"
+        " make one."
+    ),
+}
 _STAYED: Final = "The Keychain did not let go of it. Open Keychain Access and delete it there."
 
 
@@ -89,7 +99,7 @@ class KeyField(QWidget):
         self._wait(True)
         self._errands.run(
             self, partial(self._keys.keep, provider, key), partial(self._answered, provider),
-            lambda _: self._answered(provider, False),
+            lambda _: self._answered(provider, "refused"),
         )
 
     def _wait(self, waiting: bool) -> None:
@@ -98,15 +108,15 @@ class KeyField(QWidget):
         self.line.line.setReadOnly(waiting)
         self.changed.emit()
 
-    def _answered(self, provider: Provider, there: bool) -> None:
+    def _answered(self, provider: Provider, became: Kept) -> None:
         self._wait(False)
-        if there:
+        if became == "kept":
             # First: whoever takes the keyboard on from here has to find it where it is.
             self.kept.emit(provider.id)
             self.line.commit()
             self.line.show_text("")
         else:
-            self.line.refuse(_LOCKED)
+            self.line.refuse(_NOT_KEPT[became])
 
 
 class KeyRow(QWidget):
@@ -191,4 +201,15 @@ class KeyRow(QWidget):
             self.row.tell(_STAYED)
 
 
-__all__ = ["KeyField", "KeyRow"]
+def region_of(store: Store) -> Setting:
+    """Which of Amazon's places a key opens. Nobody can see that in the key."""
+
+    return one_of(
+        store, "bedrock_region", "Region",
+        "Where you have made the key. In the United States a request is worked on there, and from"
+        " anywhere else wherever Amazon has room.",
+        question="Where Amazon is asked", answers=REGIONS, says=region,
+    )
+
+
+__all__ = ["KeyField", "KeyRow", "region_of"]

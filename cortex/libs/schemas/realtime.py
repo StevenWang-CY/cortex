@@ -49,6 +49,12 @@ class SessionsReply(BaseModel):
     )
 
 
+class WentRequest(BaseModel):
+    """``REQUEST_WENT``: what went to Claude."""
+
+    forget: bool = Field(False, description="Erase all of it first")
+
+
 class MacNews(BaseModel):
     """``MAC_NEWS``: something has happened to this Mac, or is about to."""
 
@@ -98,11 +104,16 @@ class TestProviderResult(BaseModel):
     provider: str
     ok: bool = Field(..., description="Claude could be asked now")
     error: str | None = Field(None, description="Why not, in one word")
-    key: Literal["works", "refused", "workspace_missing", "no_answer", "unknown"] | None = Field(
+    key: (
+        Literal["works", "refused", "workspace_missing", "account_limit", "no_answer", "unknown"]
+        | None
+    ) = Field(
         None,
-        description="What the provider said to a key that was kept a moment ago. Workspace missing:"
-        " it is for a whole organization, and works only for a single workspace. Unknown: the"
-        " provider has no such question, and the first request will show it",
+        description="What the provider has said last to the key that is there: to the key itself"
+        " after it was kept, or to a request. Workspace missing: it is for a whole organization, and"
+        " works only for a single workspace. Account limit: the account behind it has no money left,"
+        " or has reached a limit of its own. Unknown: the provider has no such question, and the"
+        " first request will show it. Nothing: it was not asked anything yet",
     )
 
 
@@ -182,15 +193,16 @@ class StateWatch(BaseModel):
     on: bool
 
 
-PageName = Literal["today", "days", "focus", "interruptions"]
+PageName = Literal["today", "days", "went", "focus", "interruptions"]
 
 
 class PageWatch(BaseModel):
     """``PAGE_WATCH``: somebody looks at this page now, or does not any more.
 
-    ``today`` is whatever shows the day, in a browser or an editor as well. The day goes to
-    everybody, seen or not. As long as it is seen, Cortex looks every five seconds whether others
-    can see it too. The other two are only told to the desktop, and only while they are seen.
+    ``today`` is whatever shows the day, in a browser or an editor as well, and ``went`` the list of
+    what went to Claude. As long as one of these or ``days`` is seen, Cortex looks every five seconds
+    whether others can see it too, and the document of the day says so. The other two are only told
+    to the desktop, and only while they are seen.
     """
 
     page: PageName
@@ -260,4 +272,5 @@ __all__ = [
     "StoreHealth",
     "TestProviderRequest",
     "TestProviderResult",
+    "WentRequest",
 ]

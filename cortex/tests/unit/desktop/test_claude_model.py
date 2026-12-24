@@ -7,6 +7,7 @@ from typing import get_args
 import pytest
 
 from cortex.apps.desktop_shell.views.claude.model import (
+    AHEAD,
     FIRST,
     LACKS,
     LOCKED,
@@ -16,6 +17,7 @@ from cortex.apps.desktop_shell.views.claude.model import (
     ON,
     PROVIDERS,
     READY,
+    REGIONS,
     TERMS,
     Facts,
     Money,
@@ -26,12 +28,16 @@ from cortex.apps.desktop_shell.views.claude.model import (
     needs,
     not_a_key,
     provider_of,
+    region,
     whose,
 )
+from cortex.libs.config.settings import US_EAST, LLMConfig, LLMPrivacyConfig
 from cortex.libs.llm.wire import KeyAnswer
-from cortex.libs.schemas.privacy import ContextPrivacyStatusResponse
+from cortex.libs.schemas.privacy import CONTEXT_DISCLOSURE_REVISION
 from cortex.libs.schemas.settings import Chosen
 from cortex.services.llm_engine import client
+from cortex.services.llm_engine.client import FOR_A_CARD
+from cortex.services.presentation.words import number
 from cortex.tests.unit.desktop.drawer import FOR_BEDROCK, FROM_ANTHROPIC
 
 BEDROCK, DIRECT, VERTEX = (provider_of(name) for name in ("bedrock", "direct", "vertex"))
@@ -52,7 +58,10 @@ def test_until_somebody_has_chosen_the_page_shows_what_cortex_would_use() -> Non
 
 
 def test_whoever_switches_it_on_agrees_to_the_terms_that_cortex_asks_for() -> None:
-    assert get_args(ContextPrivacyStatusResponse.model_fields["disclosure_revision"].annotation) == (TERMS,)
+    config = LLMConfig(privacy=LLMPrivacyConfig(
+        planner_mode="external_redacted", external_context_enabled=True, consent_revision=TERMS
+    ))
+    assert config.privacy.consent_revision == CONTEXT_DISCLOSURE_REVISION
 
 
 # -- a key ------------------------------------------------------------------
@@ -138,6 +147,10 @@ def test_before_a_key_is_kept_it_is_said_who_will_be_asked_about_it() -> None:
 @pytest.mark.parametrize(("answer", "said"), [
     ("works", "There is one in the Keychain, and it works."),
     ("refused", "There is one in the Keychain, and Anthropic does not take it. Paste another one here."),
+    ("account_limit", (
+        "There is one in the Keychain. The account behind it has no money left, or has reached a limit"
+        " of its own."
+    )),
     ("workspace_missing", (
         "There is one in the Keychain, and it is for a whole organization. Make one for a single workspace,"
         " and paste that here."
@@ -150,6 +163,13 @@ def test_what_anthropic_says_to_a_key_is_said_here(answer: str, said: str) -> No
     assert about_the_key(DIRECT, True, READY, answer) == said
     assert "can’t get at it" in about_the_key(DIRECT, True, LOCKED, answer), "nobody can ask about it then"
     assert answer in {*get_args(KeyAnswer), ""}
+
+
+def test_a_key_that_amazon_does_not_take_may_be_for_another_region() -> None:
+    assert about_the_key(PROVIDERS["bedrock"], True, READY, "refused") == (
+        "There is one in the Keychain, and Amazon does not take it in this region. Choose the one where"
+        " you have made it, or paste another one here."
+    )
 
 
 def test_there_are_words_for_everything_that_is_said_to_a_key() -> None:
@@ -223,6 +243,9 @@ def test_the_limit_says_how_much_of_it_is_gone(money: Money, said: str, used_up:
     (Facts(on=True, there=True, state=READY, answer="refused"), "Anthropic does not take the key.", (
         "Until there is one that works, Cortex writes by itself."
     )),
+    (Facts(on=True, there=True, state=READY, answer="account_limit", ahead=True), (
+        "The account at Anthropic is at its limit."
+    ), "Until there is room again, Cortex writes by itself."),
     (Facts(on=True, there=True, state=READY, answer="workspace_missing"), (
         "The key is for a whole organization."
     ), "Until there is one for a single workspace, Cortex writes by itself."),
@@ -230,6 +253,12 @@ def test_the_limit_says_how_much_of_it_is_gone(money: Money, said: str, used_up:
     (Facts(on=True, there=True, state=READY, answer="no_answer"), "Claude writes when you ask it.", ON),
     (Facts(on=True, state=NO_KEY, money=Money(1.6, 1.5)), "Claude needs a key.", (
         "Until there is one, Cortex writes by itself."
+    )),
+    (Facts(on=True, there=True, state=READY, ahead=True), "Claude writes each suggestion.", AHEAD),
+    (Facts(on=True, there=True, ahead=True), "Claude is switched on.", AHEAD),
+    (Facts(on=False, ahead=True), "Cortex writes by itself.", OFF),
+    (Facts(on=True, there=True, state=READY, money=Money(1.6, 1.5), ahead=True), "Claude is at its limit.", (
+        "Until there is room again, Cortex writes by itself."
     )),
 ])
 def test_the_first_line_says_who_writes(facts: Facts, line: str, meaning: str) -> None:
@@ -239,6 +268,16 @@ def test_the_first_line_says_who_writes(facts: Facts, line: str, meaning: str) -
 def test_who_notices_and_who_writes_are_never_mixed_up() -> None:
     """Claude is given what Cortex has noticed. It watches nothing by itself."""
 
-    for text in (OFF, ON):
+    for text in (OFF, ON, AHEAD):
         assert text.startswith("Cortex notices")
-        assert "Nothing of yours goes to it that you have not read and sent yourself." in text
+
+
+def test_whether_somebody_reads_it_before_it_goes_is_said_in_each_case() -> None:
+    assert "Nothing of yours goes to it that you have not read and sent yourself." in ON
+    assert "You read each request before it goes, unless you say that such ones may go ahead." in OFF
+    assert "you don’t see the request first" in AHEAD and f"within {number(round(FOR_A_CARD))} seconds" in AHEAD
+
+
+def test_a_region_is_called_by_its_place_and_by_its_name() -> None:
+    assert region("us-east-2") == "Ohio, us-east-2" and region("ca-central-1") == "ca-central-1"
+    assert ("Ohio, us-east-2", US_EAST) in REGIONS

@@ -15,7 +15,7 @@ import pytest
 from cortex.libs.schemas.views import MacsView, PickUp, Quieted
 from cortex.scripts import generate_view_contracts as states
 from cortex.services.presentation import words
-from cortex.services.presentation.day import compose_day, compose_days
+from cortex.services.presentation.day import QUESTION, compose_day, compose_days
 from cortex.services.presentation.facts import Begin, Facts, Reading, Stay, Stretch
 from cortex.services.presentation.findings import DeepestHours, tell_hours
 from cortex.services.presentation.focus import FocusFacts, compose_focus
@@ -125,7 +125,7 @@ def test_totals_never_count_a_minute_twice() -> None:
     at = states.at
     stays = [Stay("book", at(9), at(11)), Stay("studio", at(10), at(12))]
     view = compose_day(replace(states.ORDINARY, stays=stays, goal=""), BERLIN, rev=1)
-    assert view.detail == "Three hours today, on two Macs."
+    assert view.detail == "Three hours today."
 
 
 def test_a_past_day_shows_where_cortex_spoke_on_it_and_no_other_day_does() -> None:
@@ -263,19 +263,49 @@ def test_what_was_forgotten_is_not_told_by_its_underline() -> None:
     assert not nothing.underlined and "hard" not in nothing.spoken and "one piece" not in nothing.spoken
 
 
-def test_the_piece_they_are_in_is_told_once_it_is_long_and_nobody_can_watch_it() -> None:
-    def detail(minutes: int, **changed: Any) -> str:
-        now = states.at(12)
-        piece = Stretch(now - minutes * MINUTE_MS, now)
-        facts = worked(1.0, now=now, goal="the parser", goal_since=states.at(11), pieces=(piece,))
-        return compose_day(replace(facts, **changed), BERLIN, rev=1).detail
+def test_a_running_day_has_one_sentence() -> None:
+    """In how many pieces it was, and on how many Macs, is in the drawing."""
 
-    so_far = "One hour on it, since 11:00."
-    assert detail(24) == so_far
-    assert detail(25) == detail(29) == f"{so_far} Twenty-five minutes of it in one piece."
-    assert detail(80) == f"{so_far} One hour twenty in one piece.", "it began before the goal"
-    assert detail(50, pieces=(Stretch(states.at(11), states.at(11, 55)),)) == so_far, "it is over"
-    assert detail(50, goal="") == "Three hours today. Fifty minutes in one piece."
+    now, piece = states.at(12), (Stretch(states.at(10), states.at(12)),)
+    here = worked(1.0, now=now, goal="the parser", goal_since=states.at(11), pieces=piece)
+    assert compose_day(here, BERLIN, rev=1).detail == "One hour on it, since 11:00."
+    two = replace(
+        here, goal="", macs=(states.BOOK, states.STUDIO),
+        stays=[*here.stays, Stay("studio", states.at(8), states.at(9))],
+    )
+    view = compose_day(two, BERLIN, rev=1)
+    assert (view.title, view.detail) == ("Working since 8:00.", "Four hours today.")
+
+
+@pytest.mark.parametrize(("minutes", "passed", "title", "detail"), [
+    (0, 0, QUESTION, "You stopped yesterday at 18:00."),
+    (9, 0, QUESTION, "Working since 9:00."), (9, 30, QUESTION, "On a break since 9:09."),
+    (10, 0, "Working since 9:00.", "Ten minutes today."),
+    (10, 30, "On a break since 9:10.", "Ten minutes today."),
+])
+def test_without_a_goal_the_day_asks_for_one_until_there_is_something_to_say(
+    minutes: int, passed: int, title: str, detail: str
+) -> None:
+    begin, before = states.at(9), Stay("book", states.at(17, 0, 21), states.at(18, 0, 21))
+    end = begin + minutes * MINUTE_MS
+    facts = replace(worked(1.0), now=end + passed * MINUTE_MS, stays=[before, Stay("book", begin, end)])
+    view = compose_day(facts, BERLIN, rev=1)
+    assert (view.title, view.detail, view.asks) == (title, detail, title == QUESTION)
+
+
+def test_the_first_day_of_all_says_what_will_come() -> None:
+    view = compose_day(replace(worked(1.0), stays=()), BERLIN, rev=1)
+    assert (view.title, view.detail) == (QUESTION, "Your day will draw itself here.")
+
+
+@pytest.mark.parametrize("change", [
+    {"goal": "the parser"}, {"hide_words": True}, {"quieted": Quieted(kind="pause", title="Paused")},
+    {"quieted": Quieted(kind="day", title="Done for today")},
+])
+def test_nobody_is_asked_who_could_not_answer_or_has(change: Any) -> None:
+    asked = replace(worked(1.0), stays=(), goal="")
+    assert compose_day(asked, BERLIN, rev=1).asks
+    assert not compose_day(replace(asked, **change), BERLIN, rev=1).asks
 
 
 def test_an_ended_day_is_told_in_two_facts_at_most() -> None:
@@ -344,7 +374,7 @@ def test_a_finding_says_what_it_rests_on_and_offers_one_thing() -> None:
     )
     assert (told.act, told.label) == ("keep", "Keep it quiet")
     twelve = Calendar(BERLIN.zone, hours24=False)
-    assert tell_hours(DeepestHours(22, 24, 10, 10), twelve).title == "10 pm to 12 am is your deepest time."
+    assert tell_hours(DeepestHours(22, 24, 10, 10), twelve).title == "10 pm to midnight is your deepest time."
     assert "every one" in tell_hours(DeepestHours(22, 24, 10, 10), twelve).text
     kept, useless = (tell_hours(replace(found, state=state), BERLIN) for state in ("kept", "no better"))
     assert kept.act == useless.act == "let_go"
@@ -422,13 +452,15 @@ def test_nothing_is_claimed_that_did_not_happen() -> None:
 
 
 def test_undo_is_offered_only_while_it_works() -> None:
+    """And the time beside it says until when, however long it has been there."""
+
     now = states.at(15, 28)
     done = tuple(replace(step, state="done") for step in states.STORY.steps)
     story = replace(states.STORY, agreed=True, steps=done, ends=now + 90_000)
-    offers = [(tell(story, now + after, rev=1).main, tell(story, now + after, rev=1).note)
-              for after in (0, 45_000, 90_000)]
-    assert [note for _, note in offers] == ["for one more minute", "for a few more seconds", ""]
-    assert [main is not None for main, _ in offers] == [True, True, False]
+    offers = [tell(story, now + after, BERLIN, rev=1) for after in (0, 45_000, 90_000)]
+    assert [(view.main is not None, view.note) for view in offers] == [
+        (True, "until 15:29"), (True, "until 15:29"), (False, ""),
+    ]
 
 
 def test_the_place_is_shown_whatever_the_suggestion_calls_it() -> None:
@@ -439,11 +471,17 @@ def test_the_place_is_shown_whatever_the_suggestion_calls_it() -> None:
 # -- all of them ------------------------------------------------------------
 
 
+_QUOTED = {"words", "reply"}
+"""What went to Claude, or would, and what came back. It stands there letter for letter."""
+
+
 def _texts(value: Any) -> list[str]:
+    """All that Cortex says in its own words."""
+
     if isinstance(value, str):
         return [value]
     if isinstance(value, dict):
-        return [text for item in value.values() for text in _texts(item)]
+        return [text for name, item in value.items() if name not in _QUOTED for text in _texts(item)]
     return [text for item in value for text in _texts(item)] if isinstance(value, list) else []
 
 
@@ -487,6 +525,9 @@ def test_no_fact_stands_on_the_page_twice() -> None:
     open_ = views["nobody says what is open"]
     assert (open_.title, open_.connect) == ("Chrome doesn’t say what is in it.", "Connect Chrome")
     assert open_.silent == "", "the title says it, and the button belongs to that"
+    both = FocusFacts(now=states.at(15), unknown="not told", front="Chrome", silent=("VS Code", "Chrome"))
+    view = compose_focus(both, BERLIN, rev=1)
+    assert (view.silent, view.connect) == ("", "Connect Chrome"), "the one that the title names"
     said = views["said so"]
     assert said.text == "" and said.hard is not None and "14:32" in said.hard.text
     elsewhere = FocusFacts(

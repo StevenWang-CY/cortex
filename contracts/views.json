@@ -4,7 +4,8 @@
    "rev": 1,
    "title": "finish the failing parser test",
    "title_is_goal": true,
-   "detail": "One hour nineteen on it, since 14:08. One hour five of it in one piece.",
+   "asks": false,
+   "detail": "One hour nineteen on it, since 14:08.",
    "told": [],
    "begin": null,
    "day": "2026-12-22",
@@ -48,7 +49,7 @@
      },
      {
       "label": "Mac Studio",
-      "note": "away since 14:02",
+      "note": null,
       "here": false
      }
     ],
@@ -844,7 +845,8 @@
    "rev": 1,
    "title": "finish the failing parser test",
    "title_is_goal": true,
-   "detail": "One hour nineteen on it, since 14:08. One hour five of it in one piece.",
+   "asks": false,
+   "detail": "One hour nineteen on it, since 14:08.",
    "told": [],
    "begin": null,
    "day": "2026-12-22",
@@ -1541,7 +1543,8 @@
    "rev": 1,
    "title": "finish the failing parser test",
    "title_is_goal": true,
-   "detail": "One hour nineteen on it, since 14:08. One hour five of it in one piece.",
+   "asks": false,
+   "detail": "One hour nineteen on it, since 14:08.",
    "told": [],
    "begin": null,
    "day": "2026-12-22",
@@ -1590,7 +1593,7 @@
      },
      {
       "label": "Mac mini",
-      "note": "away since 9:40",
+      "note": null,
       "here": false
      }
     ],
@@ -2327,7 +2330,8 @@
    "rev": 1,
    "title": "Working since 13:58.",
    "title_is_goal": false,
-   "detail": "Five hours thirty-eight today, on two Macs. One hour five in one piece.",
+   "asks": false,
+   "detail": "Five hours thirty-eight today.",
    "told": [],
    "begin": null,
    "day": "2026-12-22",
@@ -2371,7 +2375,7 @@
      },
      {
       "label": "Mac Studio",
-      "note": "away since 14:02",
+      "note": null,
       "here": false
      }
     ],
@@ -3167,6 +3171,7 @@
    "rev": 1,
    "title": "finish the failing parser test",
    "title_is_goal": true,
+   "asks": false,
    "detail": "You left it at 15:27.",
    "told": [],
    "begin": null,
@@ -3211,7 +3216,7 @@
      },
      {
       "label": "Mac Studio",
-      "note": "away since 14:02",
+      "note": null,
       "here": false
      }
     ],
@@ -4007,6 +4012,7 @@
    "rev": 1,
    "title": "finish the failing parser test",
    "title_is_goal": true,
+   "asks": false,
    "detail": "Just begun.",
    "told": [],
    "begin": null,
@@ -4051,7 +4057,7 @@
      },
      {
       "label": "Mac Studio",
-      "note": "away since 14:02",
+      "note": null,
       "here": false
      }
     ],
@@ -4847,6 +4853,7 @@
    "rev": 1,
    "title": "finish the failing parser test",
    "title_is_goal": true,
+   "asks": false,
    "detail": "Last on it on Friday, for one hour ten.",
    "told": [],
    "begin": null,
@@ -4891,7 +4898,7 @@
      },
      {
       "label": "Mac Studio",
-      "note": "away since 14:02",
+      "note": null,
       "here": false
      }
     ],
@@ -5685,8 +5692,9 @@
   },
   "nothing yet": {
    "rev": 1,
-   "title": "Nothing yet today.",
+   "title": "What are you working on?",
    "title_is_goal": false,
+   "asks": true,
    "detail": "Your day will draw itself here.",
    "told": [],
    "begin": null,
@@ -5743,10 +5751,540 @@
    "hide_words": false,
    "recent_goals": []
   },
+  "the first minutes": {
+   "rev": 1,
+   "title": "What are you working on?",
+   "title_is_goal": false,
+   "asks": true,
+   "detail": "Working since 9:00.",
+   "told": [],
+   "begin": null,
+   "day": "2026-12-22",
+   "date": "Tuesday 22 December",
+   "hours24": true,
+   "table": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": 1797926760000,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "MacBook Pro",
+      "note": null,
+      "here": true
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797926400000,
+      "end": 1797926760000,
+      "weight": []
+     }
+    ],
+    "underlined": [],
+    "marks": [],
+    "parts": [
+     {
+      "start": 1797926400000,
+      "end": 1797926760000,
+      "said": "9:00 to 9:06.",
+      "told": false,
+      "words": [
+       {
+        "word": "hard",
+        "label": "It was hard going"
+       }
+      ]
+     }
+    ],
+    "spoken": "Six minutes of work: 9:00 to 9:06."
+   },
+   "pick_up": [
+    {
+     "id": "paper",
+     "title": "Time, Clocks, and the Ordering of Events in a Distributed System",
+     "detail": "page 8 of 24",
+     "href": "https://lamport.azurewebsites.net/pubs/time-clocks.pdf",
+     "note": null
+    },
+    {
+     "id": "talk",
+     "title": "A practical guide to distributed tracing",
+     "detail": "29 min left",
+     "href": "https://example.com/tracing",
+     "note": null
+    }
+   ],
+   "continue_from": "Mac Studio",
+   "week": [
+    {
+     "date": "2026-12-16",
+     "label": "Wed",
+     "detail": "16 Dec",
+     "total": "7 h 10",
+     "table": {
+      "start": 1797404400000,
+      "end": 1797440400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797404400000,
+        "label": "8"
+       },
+       {
+        "at": 1797411600000,
+        "label": "10"
+       },
+       {
+        "at": 1797418800000,
+        "label": "12"
+       },
+       {
+        "at": 1797426000000,
+        "label": "14"
+       },
+       {
+        "at": 1797433200000,
+        "label": "16"
+       },
+       {
+        "at": 1797440400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797406200000,
+        "end": 1797418200000,
+        "weight": [
+         4,
+         8,
+         14,
+         23,
+         34,
+         46,
+         57,
+         66,
+         74,
+         78,
+         80,
+         80,
+         79,
+         78,
+         78,
+         77,
+         76,
+         74,
+         73,
+         72,
+         72,
+         71,
+         70,
+         70,
+         69,
+         68,
+         65,
+         61,
+         56,
+         50,
+         44,
+         38,
+         31,
+         25,
+         19,
+         13,
+         8,
+         5,
+         2,
+         1,
+         0
+        ]
+       }
+      ],
+      "underlined": [],
+      "marks": [],
+      "parts": [],
+      "spoken": "Seven hours ten of work: 8:30 to 11:50 and 12:10 to 16:00."
+     }
+    },
+    {
+     "date": "2026-12-17",
+     "label": "Thu",
+     "detail": "17 Dec",
+     "total": "7 h 25",
+     "table": {
+      "start": 1797490800000,
+      "end": 1797526800000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797490800000,
+        "label": "8"
+       },
+       {
+        "at": 1797498000000,
+        "label": "10"
+       },
+       {
+        "at": 1797505200000,
+        "label": "12"
+       },
+       {
+        "at": 1797512400000,
+        "label": "14"
+       },
+       {
+        "at": 1797519600000,
+        "label": "16"
+       },
+       {
+        "at": 1797526800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       }
+      ],
+      "strokes": [],
+      "underlined": [],
+      "marks": [],
+      "parts": [],
+      "spoken": "Seven hours twenty-five of work: 9:10 to 12:55 and 13:20 to 17:00."
+     }
+    },
+    {
+     "date": "2026-12-18",
+     "label": "Fri",
+     "detail": "18 Dec",
+     "total": "7 h 01",
+     "table": {
+      "start": 1797577200000,
+      "end": 1797613200000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797577200000,
+        "label": "8"
+       },
+       {
+        "at": 1797584400000,
+        "label": "10"
+       },
+       {
+        "at": 1797591600000,
+        "label": "12"
+       },
+       {
+        "at": 1797598800000,
+        "label": "14"
+       },
+       {
+        "at": 1797606000000,
+        "label": "16"
+       },
+       {
+        "at": 1797613200000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797579900000,
+        "end": 1797586800000,
+        "weight": [
+         24,
+         27,
+         33,
+         42,
+         52,
+         62,
+         71,
+         78,
+         82,
+         83,
+         81,
+         78,
+         73,
+         68,
+         61,
+         55,
+         48,
+         41,
+         35,
+         30,
+         25,
+         19,
+         13,
+         7
+        ]
+       },
+       {
+        "lane": 0,
+        "start": 1797596400000,
+        "end": 1797607800000,
+        "weight": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         2,
+         4,
+         7,
+         10,
+         12,
+         15,
+         17,
+         18,
+         19,
+         20,
+         20,
+         19,
+         19,
+         18,
+         17,
+         15,
+         14,
+         12,
+         11,
+         9,
+         7,
+         6,
+         4,
+         3,
+         2,
+         1,
+         0,
+         0,
+         0
+        ]
+       }
+      ],
+      "underlined": [],
+      "marks": [],
+      "parts": [],
+      "spoken": "Seven hours one of work: 8:45 to 10:40, 11:02 to 12:58 and 13:20 to 16:30."
+     }
+    },
+    {
+     "date": "2026-12-21",
+     "label": "Mon",
+     "detail": "21 Dec",
+     "total": "5 h 50",
+     "table": {
+      "start": 1797836400000,
+      "end": 1797872400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797836400000,
+        "label": "8"
+       },
+       {
+        "at": 1797843600000,
+        "label": "10"
+       },
+       {
+        "at": 1797850800000,
+        "label": "12"
+       },
+       {
+        "at": 1797858000000,
+        "label": "14"
+       },
+       {
+        "at": 1797865200000,
+        "label": "16"
+       },
+       {
+        "at": 1797872400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797838800000,
+        "end": 1797849000000,
+        "weight": [
+         13,
+         15,
+         19,
+         25,
+         32,
+         41,
+         49,
+         58,
+         65,
+         71,
+         76,
+         79,
+         80,
+         80,
+         80,
+         79,
+         79,
+         79,
+         78,
+         78,
+         77,
+         77,
+         77,
+         76,
+         76,
+         76,
+         73,
+         67,
+         56,
+         43,
+         30,
+         17,
+         8,
+         3,
+         1
+        ]
+       },
+       {
+        "lane": 0,
+        "start": 1797850500000,
+        "end": 1797861300000,
+        "weight": []
+       }
+      ],
+      "underlined": [],
+      "marks": [],
+      "parts": [],
+      "spoken": "Five hours fifty of work: 8:40 to 11:30 and 11:55 to 14:55."
+     }
+    },
+    {
+     "date": "2026-12-22",
+     "label": "Today",
+     "detail": "22 Dec",
+     "total": "6 min",
+     "table": {
+      "start": 1797922800000,
+      "end": 1797958800000,
+      "now": 1797926760000,
+      "ticks": [
+       {
+        "at": 1797922800000,
+        "label": "8"
+       },
+       {
+        "at": 1797930000000,
+        "label": "10"
+       },
+       {
+        "at": 1797937200000,
+        "label": "12"
+       },
+       {
+        "at": 1797944400000,
+        "label": "14"
+       },
+       {
+        "at": 1797951600000,
+        "label": "16"
+       },
+       {
+        "at": 1797958800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797926400000,
+        "end": 1797926760000,
+        "weight": []
+       }
+      ],
+      "underlined": [],
+      "marks": [],
+      "parts": [],
+      "spoken": "Six minutes of work: 9:00 to 9:06."
+     }
+    }
+   ],
+   "quieted": null,
+   "hide_words": false,
+   "recent_goals": [
+    "finish the failing parser test",
+    "write chapter two",
+    "answer the reviewers"
+   ]
+  },
   "the day after": {
    "rev": 1,
-   "title": "Nothing yet today.",
+   "title": "What are you working on?",
    "title_is_goal": false,
+   "asks": true,
    "detail": "You stopped yesterday at 14:55.",
    "told": [],
    "begin": null,
@@ -6157,6 +6695,7 @@
    "rev": 1,
    "title": "finish the failing parser test",
    "title_is_goal": true,
+   "asks": false,
    "detail": "Just begun.",
    "told": [],
    "begin": null,
@@ -6336,6 +6875,7 @@
    "rev": 1,
    "title": "Paused until 16:32.",
    "title_is_goal": false,
+   "asks": false,
    "detail": "From Mac Studio, at 15:20. Nothing is measured or suggested.",
    "told": [],
    "begin": null,
@@ -6380,7 +6920,7 @@
      },
      {
       "label": "Mac Studio",
-      "note": "away since 14:02",
+      "note": null,
       "here": false
      }
     ],
@@ -7168,7 +7708,8 @@
     "kind": "pause",
     "until": 1797953520000,
     "title": "Paused until 16:32",
-    "detail": "From Mac Studio, at 15:20. Nothing is measured or suggested."
+    "detail": "From Mac Studio, at 15:20. Nothing is measured or suggested.",
+    "by_hand": false
    },
    "hide_words": false,
    "recent_goals": [
@@ -7181,7 +7722,8 @@
    "rev": 1,
    "title": "finish the failing parser test",
    "title_is_goal": true,
-   "detail": "One hour nineteen on it, since 14:08. One hour five of it in one piece.",
+   "asks": false,
+   "detail": "One hour nineteen on it, since 14:08.",
    "told": [],
    "begin": null,
    "day": "2026-12-22",
@@ -7225,7 +7767,7 @@
      },
      {
       "label": "Mac Studio",
-      "note": "away since 14:02",
+      "note": null,
       "here": false
      }
     ],
@@ -8013,7 +8555,855 @@
     "kind": "quiet",
     "until": 1797950700000,
     "title": "No suggestions until 15:45",
-    "detail": ""
+    "detail": "",
+    "by_hand": true
+   },
+   "hide_words": false,
+   "recent_goals": [
+    "finish the failing parser test",
+    "write chapter two",
+    "answer the reviewers"
+   ]
+  },
+  "a quiet hour": {
+   "rev": 1,
+   "title": "finish the failing parser test",
+   "title_is_goal": true,
+   "asks": false,
+   "detail": "One hour nineteen on it, since 14:08.",
+   "told": [],
+   "begin": null,
+   "day": "2026-12-22",
+   "date": "Tuesday 22 December",
+   "hours24": true,
+   "table": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": 1797949680000,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "MacBook Pro",
+      "note": null,
+      "here": true
+     },
+     {
+      "label": "Mac Studio",
+      "note": null,
+      "here": false
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924720000,
+      "end": 1797930900000,
+      "weight": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1,
+       6,
+       16,
+       31,
+       49,
+       64,
+       74,
+       79,
+       83,
+       85,
+       84,
+       78,
+       67,
+       50,
+       35,
+       22
+      ]
+     },
+     {
+      "lane": 0,
+      "start": 1797931680000,
+      "end": 1797933300000,
+      "weight": [
+       2,
+       3,
+       4,
+       6,
+       6,
+       5,
+       3
+      ]
+     },
+     {
+      "lane": 1,
+      "start": 1797934680000,
+      "end": 1797939720000,
+      "weight": []
+     },
+     {
+      "lane": 1,
+      "start": 1797940800000,
+      "end": 1797942900000,
+      "weight": []
+     },
+     {
+      "lane": 0,
+      "start": 1797944280000,
+      "end": 1797949620000,
+      "weight": [
+       0,
+       0,
+       2,
+       13,
+       33,
+       51,
+       61,
+       69,
+       78,
+       84,
+       85,
+       78,
+       57,
+       32,
+       11,
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    "underlined": [
+     {
+      "lane": 0,
+      "start": 1797925260000,
+      "end": 1797926880000,
+      "text": "the same error for 27 minutes"
+     }
+    ],
+    "marks": [
+     {
+      "lane": 0,
+      "at": 1797925740000
+     },
+     {
+      "lane": 1,
+      "at": 1797937080000
+     }
+    ],
+    "parts": [
+     {
+      "start": 1797925260000,
+      "end": 1797926880000,
+      "said": "8:41 to 9:08, the same error for 27 minutes.",
+      "told": true,
+      "words": [
+       {
+        "word": "easy",
+        "label": "It was easy"
+       }
+      ]
+     },
+     {
+      "start": 1797927240000,
+      "end": 1797930480000,
+      "said": "9:14 to 10:08, in one piece.",
+      "told": true,
+      "words": [
+       {
+        "word": "not one thing",
+        "label": "It wasn’t"
+       },
+       {
+        "word": "hard",
+        "label": "It was hard going"
+       }
+      ]
+     },
+     {
+      "start": 1797945600000,
+      "end": 1797949620000,
+      "said": "14:20 to 15:27, in one piece.",
+      "told": true,
+      "words": [
+       {
+        "word": "not one thing",
+        "label": "It wasn’t"
+       },
+       {
+        "word": "hard",
+        "label": "It was hard going"
+       }
+      ]
+     },
+     {
+      "start": 1797924720000,
+      "end": 1797930900000,
+      "said": "8:32 to 10:15.",
+      "told": false,
+      "words": [
+       {
+        "word": "hard",
+        "label": "It was hard going"
+       }
+      ]
+     },
+     {
+      "start": 1797931680000,
+      "end": 1797933300000,
+      "said": "10:28 to 10:55.",
+      "told": false,
+      "words": [
+       {
+        "word": "hard",
+        "label": "It was hard going"
+       }
+      ]
+     },
+     {
+      "start": 1797944280000,
+      "end": 1797949620000,
+      "said": "13:58 to 15:27.",
+      "told": false,
+      "words": [
+       {
+        "word": "hard",
+        "label": "It was hard going"
+       }
+      ]
+     }
+    ],
+    "spoken": "Five hours thirty-eight of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio and 13:58 to 15:27 on MacBook Pro. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for 27 minutes, from 8:41 to 9:08."
+   },
+   "pick_up": [
+    {
+     "id": "file",
+     "title": "test_parser.py, line 212",
+     "detail": "Mac Studio",
+     "href": null,
+     "note": null
+    },
+    {
+     "id": "paper",
+     "title": "Time, Clocks, and the Ordering of Events in a Distributed System",
+     "detail": "page 8 of 24",
+     "href": "https://lamport.azurewebsites.net/pubs/time-clocks.pdf",
+     "note": null
+    },
+    {
+     "id": "talk",
+     "title": "A practical guide to distributed tracing",
+     "detail": "29 min left",
+     "href": "https://example.com/tracing",
+     "note": null
+    }
+   ],
+   "continue_from": "Mac Studio",
+   "week": [
+    {
+     "date": "2026-12-16",
+     "label": "Wed",
+     "detail": "16 Dec",
+     "total": "7 h 10",
+     "table": {
+      "start": 1797404400000,
+      "end": 1797440400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797404400000,
+        "label": "8"
+       },
+       {
+        "at": 1797411600000,
+        "label": "10"
+       },
+       {
+        "at": 1797418800000,
+        "label": "12"
+       },
+       {
+        "at": 1797426000000,
+        "label": "14"
+       },
+       {
+        "at": 1797433200000,
+        "label": "16"
+       },
+       {
+        "at": 1797440400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797406200000,
+        "end": 1797418200000,
+        "weight": [
+         4,
+         8,
+         14,
+         23,
+         34,
+         46,
+         57,
+         66,
+         74,
+         78,
+         80,
+         80,
+         79,
+         78,
+         78,
+         77,
+         76,
+         74,
+         73,
+         72,
+         72,
+         71,
+         70,
+         70,
+         69,
+         68,
+         65,
+         61,
+         56,
+         50,
+         44,
+         38,
+         31,
+         25,
+         19,
+         13,
+         8,
+         5,
+         2,
+         1,
+         0
+        ]
+       },
+       {
+        "lane": 1,
+        "start": 1797419400000,
+        "end": 1797433200000,
+        "weight": []
+       }
+      ],
+      "underlined": [],
+      "marks": [],
+      "parts": [],
+      "spoken": "Seven hours ten of work: 8:30 to 11:50 on MacBook Pro and 12:10 to 16:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-17",
+     "label": "Thu",
+     "detail": "17 Dec",
+     "total": "7 h 25",
+     "table": {
+      "start": 1797490800000,
+      "end": 1797526800000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797490800000,
+        "label": "8"
+       },
+       {
+        "at": 1797498000000,
+        "label": "10"
+       },
+       {
+        "at": 1797505200000,
+        "label": "12"
+       },
+       {
+        "at": 1797512400000,
+        "label": "14"
+       },
+       {
+        "at": 1797519600000,
+        "label": "16"
+       },
+       {
+        "at": 1797526800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 1,
+        "start": 1797495000000,
+        "end": 1797508500000,
+        "weight": []
+       },
+       {
+        "lane": 1,
+        "start": 1797510000000,
+        "end": 1797523200000,
+        "weight": []
+       }
+      ],
+      "underlined": [],
+      "marks": [],
+      "parts": [],
+      "spoken": "Seven hours twenty-five of work: 9:10 to 12:55 on Mac Studio and 13:20 to 17:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-18",
+     "label": "Fri",
+     "detail": "18 Dec",
+     "total": "7 h 01",
+     "table": {
+      "start": 1797577200000,
+      "end": 1797613200000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797577200000,
+        "label": "8"
+       },
+       {
+        "at": 1797584400000,
+        "label": "10"
+       },
+       {
+        "at": 1797591600000,
+        "label": "12"
+       },
+       {
+        "at": 1797598800000,
+        "label": "14"
+       },
+       {
+        "at": 1797606000000,
+        "label": "16"
+       },
+       {
+        "at": 1797613200000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797579900000,
+        "end": 1797586800000,
+        "weight": [
+         24,
+         27,
+         33,
+         42,
+         52,
+         62,
+         71,
+         78,
+         82,
+         83,
+         81,
+         78,
+         73,
+         68,
+         61,
+         55,
+         48,
+         41,
+         35,
+         30,
+         25,
+         19,
+         13,
+         7
+        ]
+       },
+       {
+        "lane": 1,
+        "start": 1797588120000,
+        "end": 1797595080000,
+        "weight": []
+       },
+       {
+        "lane": 0,
+        "start": 1797596400000,
+        "end": 1797607800000,
+        "weight": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         2,
+         4,
+         7,
+         10,
+         12,
+         15,
+         17,
+         18,
+         19,
+         20,
+         20,
+         19,
+         19,
+         18,
+         17,
+         15,
+         14,
+         12,
+         11,
+         9,
+         7,
+         6,
+         4,
+         3,
+         2,
+         1,
+         0,
+         0,
+         0
+        ]
+       }
+      ],
+      "underlined": [],
+      "marks": [],
+      "parts": [],
+      "spoken": "Seven hours one of work: 8:45 to 10:40 on MacBook Pro, 11:02 to 12:58 on Mac Studio and 13:20 to 16:30 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-21",
+     "label": "Mon",
+     "detail": "21 Dec",
+     "total": "5 h 50",
+     "table": {
+      "start": 1797836400000,
+      "end": 1797872400000,
+      "now": null,
+      "ticks": [
+       {
+        "at": 1797836400000,
+        "label": "8"
+       },
+       {
+        "at": 1797843600000,
+        "label": "10"
+       },
+       {
+        "at": 1797850800000,
+        "label": "12"
+       },
+       {
+        "at": 1797858000000,
+        "label": "14"
+       },
+       {
+        "at": 1797865200000,
+        "label": "16"
+       },
+       {
+        "at": 1797872400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797838800000,
+        "end": 1797849000000,
+        "weight": [
+         13,
+         15,
+         19,
+         25,
+         32,
+         41,
+         49,
+         58,
+         65,
+         71,
+         76,
+         79,
+         80,
+         80,
+         80,
+         79,
+         79,
+         79,
+         78,
+         78,
+         77,
+         77,
+         77,
+         76,
+         76,
+         76,
+         73,
+         67,
+         56,
+         43,
+         30,
+         17,
+         8,
+         3,
+         1
+        ]
+       },
+       {
+        "lane": 0,
+        "start": 1797850500000,
+        "end": 1797861300000,
+        "weight": []
+       }
+      ],
+      "underlined": [],
+      "marks": [],
+      "parts": [],
+      "spoken": "Five hours fifty of work: 8:40 to 11:30 on MacBook Pro and 11:55 to 14:55 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-22",
+     "label": "Today",
+     "detail": "22 Dec",
+     "total": "5 h 38",
+     "table": {
+      "start": 1797922800000,
+      "end": 1797958800000,
+      "now": 1797949680000,
+      "ticks": [
+       {
+        "at": 1797922800000,
+        "label": "8"
+       },
+       {
+        "at": 1797930000000,
+        "label": "10"
+       },
+       {
+        "at": 1797937200000,
+        "label": "12"
+       },
+       {
+        "at": 1797944400000,
+        "label": "14"
+       },
+       {
+        "at": 1797951600000,
+        "label": "16"
+       },
+       {
+        "at": 1797958800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "note": null,
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "note": null,
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797924720000,
+        "end": 1797930900000,
+        "weight": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         1,
+         6,
+         16,
+         31,
+         49,
+         64,
+         74,
+         79,
+         83,
+         85,
+         84,
+         78,
+         67,
+         50,
+         35,
+         22
+        ]
+       },
+       {
+        "lane": 0,
+        "start": 1797931680000,
+        "end": 1797933300000,
+        "weight": [
+         2,
+         3,
+         4,
+         6,
+         6,
+         5,
+         3
+        ]
+       },
+       {
+        "lane": 1,
+        "start": 1797934680000,
+        "end": 1797939720000,
+        "weight": []
+       },
+       {
+        "lane": 1,
+        "start": 1797940800000,
+        "end": 1797942900000,
+        "weight": []
+       },
+       {
+        "lane": 0,
+        "start": 1797944280000,
+        "end": 1797949620000,
+        "weight": [
+         0,
+         0,
+         2,
+         13,
+         33,
+         51,
+         61,
+         69,
+         78,
+         84,
+         85,
+         78,
+         57,
+         32,
+         11,
+         0,
+         0,
+         0,
+         0
+        ]
+       }
+      ],
+      "underlined": [
+       {
+        "lane": 0,
+        "start": 1797925260000,
+        "end": 1797926880000,
+        "text": "the same error for 27 minutes"
+       }
+      ],
+      "marks": [
+       {
+        "lane": 0,
+        "at": 1797925740000
+       },
+       {
+        "lane": 1,
+        "at": 1797937080000
+       }
+      ],
+      "parts": [],
+      "spoken": "Five hours thirty-eight of work: 8:32 to 10:15 on MacBook Pro, 10:28 to 10:55 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio and 13:58 to 15:27 on MacBook Pro. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for 27 minutes, from 8:41 to 9:08."
+     }
+    }
+   ],
+   "quieted": {
+    "kind": "quiet",
+    "until": 1797951600000,
+    "title": "No suggestions until 16:00",
+    "detail": "",
+    "by_hand": false
    },
    "hide_words": false,
    "recent_goals": [
@@ -8026,6 +9416,7 @@
    "rev": 1,
    "title": "Done for today.",
    "title_is_goal": false,
+   "asks": false,
    "detail": "Eight hours thirty-six, from 8:32 to 18:40.",
    "told": [
     "The longest piece was one hour seven, from 14:20.",
@@ -8083,7 +9474,7 @@
      },
      {
       "label": "Mac Studio",
-      "note": "away since 14:02",
+      "note": null,
       "here": false
      }
     ],
@@ -8927,7 +10318,8 @@
     "kind": "day",
     "until": 1797994800000,
     "title": "Done for today",
-    "detail": ""
+    "detail": "",
+    "by_hand": false
    },
    "hide_words": false,
    "recent_goals": [
@@ -8940,6 +10332,7 @@
    "rev": 1,
    "title": "Done for today.",
    "title_is_goal": false,
+   "asks": false,
    "detail": "Eight hours thirty-six, from 8:32 to 18:40.",
    "told": [
     "The longest piece was one hour seven, from 14:20.",
@@ -8997,7 +10390,7 @@
      },
      {
       "label": "Mac Studio",
-      "note": "away since 14:02",
+      "note": null,
       "here": false
      }
     ],
@@ -9841,7 +11234,8 @@
     "kind": "day",
     "until": 1797994800000,
     "title": "Done for today",
-    "detail": ""
+    "detail": "",
+    "by_hand": false
    },
    "hide_words": false,
    "recent_goals": [
@@ -9854,7 +11248,8 @@
    "rev": 1,
    "title": "Rewrite the section on failure models so that a reader who has never seen a fencing token understands why it is needed",
    "title_is_goal": true,
-   "detail": "One hour nineteen on it, since 14:08. One hour five of it in one piece.",
+   "asks": false,
+   "detail": "One hour nineteen on it, since 14:08.",
    "told": [],
    "begin": null,
    "day": "2026-12-22",
@@ -9898,7 +11293,7 @@
      },
      {
       "label": "Mac Studio",
-      "note": "away since 14:02",
+      "note": null,
       "here": false
      }
     ],
@@ -10694,7 +12089,8 @@
    "rev": 1,
    "title": "把分布式系统那一章写完",
    "title_is_goal": true,
-   "detail": "One hour nineteen on it, since 14:08. One hour five of it in one piece.",
+   "asks": false,
+   "detail": "One hour nineteen on it, since 14:08.",
    "told": [],
    "begin": null,
    "day": "2026-12-22",
@@ -10738,7 +12134,7 @@
      },
      {
       "label": "Mac Studio",
-      "note": "away since 14:02",
+      "note": null,
       "here": false
      }
     ],
@@ -11534,7 +12930,8 @@
    "rev": 1,
    "title": "Others may see this screen.",
    "title_is_goal": false,
-   "detail": "What you were on is back once you are by yourself again.",
+   "asks": false,
+   "detail": "Your goal and your pages are hidden meanwhile.",
    "told": [],
    "begin": null,
    "day": "2026-12-22",
@@ -11578,7 +12975,7 @@
      },
      {
       "label": "another Mac",
-      "note": "away since 14:02",
+      "note": null,
       "here": false
      }
     ],
@@ -12008,6 +13405,7 @@
    "rev": 1,
    "title": "finish the failing parser test",
    "title_is_goal": true,
+   "asks": false,
    "detail": "One hour nineteen on it, since 14:08.",
    "told": [],
    "begin": null,
@@ -12052,7 +13450,7 @@
      },
      {
       "label": "Mac Studio",
-      "note": "away since 14:02",
+      "note": null,
       "here": false
      }
     ],
@@ -15894,8 +17292,55 @@
     }
    ],
    "why": [
-    "It appeared nine minutes ago, while you were working on parser.py.",
-    "You have worked with it in sight for eight minutes."
+    "It came up at 15:19 in parser.py and has been there since.",
+    "The Python docs have a page about re.match."
+   ],
+   "ends": 1797949980000
+  },
+  "Claude can be asked": {
+   "rev": 1,
+   "id": "int_example",
+   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+   "step_ids": [
+    "docs"
+   ],
+   "phase": "proposed",
+   "title": "The same error for eight minutes.",
+   "text": "parser.py, line 88: \"group\" is not a known attribute of \"None\".",
+   "steps": [
+    {
+     "id": "docs",
+     "text": "Open re.match in the Python docs",
+     "where": "docs.python.org",
+     "state": "proposed"
+    }
+   ],
+   "main": {
+    "act": "do",
+    "label": "Open it",
+    "marked": false
+   },
+   "note": "",
+   "asides": [
+    {
+     "act": "not_now",
+     "label": "Not now",
+     "marked": false
+    },
+    {
+     "act": "ask",
+     "label": "Ask Claude",
+     "marked": false
+    },
+    {
+     "act": "why",
+     "label": "Why this?",
+     "marked": false
+    }
+   ],
+   "why": [
+    "It came up at 15:19 in parser.py and has been there since.",
+    "The Python docs have a page about re.match."
    ],
    "ends": 1797949980000
   },
@@ -15932,8 +17377,8 @@
     }
    ],
    "why": [
-    "It appeared nine minutes ago, while you were working on parser.py.",
-    "You have worked with it in sight for eight minutes."
+    "It came up at 15:19 in parser.py and has been there since.",
+    "The Python docs have a page about re.match."
    ],
    "ends": 1797949980000
   },
@@ -16076,7 +17521,7 @@
     "label": "Undo both",
     "marked": true
    },
-   "note": "for four more minutes",
+   "note": "until 15:32",
    "asides": [
     {
      "act": "close",
@@ -16110,7 +17555,7 @@
     "label": "Undo",
     "marked": true
    },
-   "note": "for four more minutes",
+   "note": "until 15:32",
    "asides": [
     {
      "act": "close",
@@ -16119,8 +17564,8 @@
     }
    ],
    "why": [
-    "It appeared nine minutes ago, while you were working on parser.py.",
-    "You have worked with it in sight for eight minutes."
+    "It came up at 15:19 in parser.py and has been there since.",
+    "The Python docs have a page about re.match."
    ],
    "ends": 1797949940000
   },
@@ -16133,19 +17578,19 @@
     "file"
    ],
    "phase": "nothing",
-   "title": "Nothing had to change.",
-   "text": "Everything was there already.",
+   "title": "It was all there already.",
+   "text": "",
    "steps": [
     {
      "id": "docs",
-     "text": "re.match in the Python docs was open already",
-     "where": "docs.python.org",
+     "text": "re.match in the Python docs",
+     "where": "open already",
      "state": "done"
     },
     {
      "id": "file",
-     "text": "parser.py, line 88 was in front already",
-     "where": "VS Code",
+     "text": "parser.py, line 88",
+     "where": "in front already",
      "state": "done"
     }
    ],
@@ -16171,7 +17616,7 @@
    ],
    "phase": "undoing",
    "title": "Taking it back.",
-   "text": "",
+   "text": "One moment.",
    "steps": [
     {
      "id": "docs",
@@ -16181,13 +17626,13 @@
     },
     {
      "id": "file",
-     "text": "parser.py, line 88 is back where it was",
-     "where": "VS Code",
+     "text": "parser.py, line 88",
+     "where": "back as it was",
      "state": "undone"
     }
    ],
    "main": null,
-   "note": "One moment",
+   "note": "",
    "asides": [
     {
      "act": "close",
@@ -16218,13 +17663,13 @@
     },
     {
      "id": "file",
-     "text": "Show parser.py, line 88",
-     "where": "VS Code",
+     "text": "parser.py, line 88",
+     "where": "didn’t work",
      "state": "failed"
     }
    ],
    "main": null,
-   "note": "One moment",
+   "note": "",
    "asides": [
     {
      "act": "close",
@@ -16255,8 +17700,8 @@
     },
     {
      "id": "file",
-     "text": "parser.py, line 88 is back where it was",
-     "where": "VS Code",
+     "text": "parser.py, line 88",
+     "where": "back as it was",
      "state": "undone"
     }
    ],
@@ -16286,14 +17731,14 @@
    "steps": [
     {
      "id": "docs",
-     "text": "re.match in the Python docs is closed again",
-     "where": "docs.python.org",
+     "text": "re.match in the Python docs",
+     "where": "closed again",
      "state": "undone"
     },
     {
      "id": "file",
-     "text": "parser.py, line 88 is back where it was",
-     "where": "VS Code",
+     "text": "parser.py, line 88",
+     "where": "back as it was",
      "state": "undone"
     }
    ],
@@ -16319,18 +17764,18 @@
    ],
    "phase": "undone",
    "title": "Undone, except one tab.",
-   "text": "You have used it since, so Cortex left it alone. It is yours now.",
+   "text": "You have used it since, so it stays.",
    "steps": [
     {
      "id": "docs",
-     "text": "re.match in the Python docs stays open",
-     "where": "docs.python.org",
+     "text": "re.match in the Python docs",
+     "where": "stays open",
      "state": "yours"
     },
     {
      "id": "file",
-     "text": "parser.py, line 88 is back where it was",
-     "where": "VS Code",
+     "text": "parser.py, line 88",
+     "where": "back as it was",
      "state": "undone"
     }
    ],
@@ -16356,18 +17801,18 @@
    ],
    "phase": "undone",
    "title": "Not all of it worked.",
-   "text": "VS Code could not find parser.py. You have used this tab since. It is yours now.",
+   "text": "VS Code could not find parser.py. The tab stays, because you have used it since.",
    "steps": [
     {
      "id": "docs",
-     "text": "re.match in the Python docs stays open",
-     "where": "docs.python.org",
+     "text": "re.match in the Python docs",
+     "where": "stays open",
      "state": "yours"
     },
     {
      "id": "file",
-     "text": "Show parser.py, line 88",
-     "where": "VS Code",
+     "text": "parser.py, line 88",
+     "where": "didn’t work",
      "state": "failed"
     }
    ],
@@ -16393,18 +17838,18 @@
    ],
    "phase": "nothing",
    "title": "Nothing changed.",
-   "text": "VS Code could not find parser.py. So the rest was taken back.",
+   "text": "VS Code could not find parser.py, so the rest was taken back.",
    "steps": [
     {
      "id": "docs",
-     "text": "re.match in the Python docs is closed again",
-     "where": "docs.python.org",
+     "text": "re.match in the Python docs",
+     "where": "closed again",
      "state": "undone"
     },
     {
      "id": "file",
-     "text": "Show parser.py, line 88",
-     "where": "VS Code",
+     "text": "parser.py, line 88",
+     "where": "didn’t work",
      "state": "failed"
     }
    ],
@@ -16434,8 +17879,8 @@
    "steps": [
     {
      "id": "docs",
-     "text": "re.match in the Python docs is closed again",
-     "where": "docs.python.org",
+     "text": "re.match in the Python docs",
+     "where": "closed again",
      "state": "undone"
     },
     {
@@ -16481,8 +17926,8 @@
     },
     {
      "id": "file",
-     "text": "parser.py, line 88 is back where it was",
-     "where": "VS Code",
+     "text": "parser.py, line 88",
+     "where": "back as it was",
      "state": "undone"
     }
    ],
@@ -16518,14 +17963,14 @@
     },
     {
      "id": "file",
-     "text": "Show parser.py, line 88",
-     "where": "VS Code",
+     "text": "parser.py, line 88",
+     "where": "uncertain",
      "state": "unsure"
     }
    ],
    "main": {
     "act": "undo",
-    "label": "Undo what it can",
+    "label": "Undo",
     "marked": true
    },
    "note": "",
@@ -16590,8 +18035,8 @@
     }
    ],
    "why": [
-    "It appeared nine minutes ago, while you were working on parser.py.",
-    "You have worked with it in sight for eight minutes."
+    "It came up at 15:19 in parser.py and has been there since.",
+    "The Python docs have a page about re.match."
    ],
    "ends": 1797949980000
   },
@@ -16602,7 +18047,7 @@
    "step_ids": [],
    "phase": "proposed",
    "title": "Two hours ten without a break.",
-   "text": "Ten minutes, best away from the desk. Everything here stays as it is.",
+   "text": "Ten minutes, best away from the desk.",
    "steps": [],
    "main": {
     "act": "do",
@@ -18800,6 +20245,1014 @@
      "label": "Offer them again"
     }
    ]
+  }
+ },
+ "request": {
+  "being prepared": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "int_1",
+   "phase": "preparing",
+   "example": false,
+   "title": "One moment.",
+   "text": "Cortex puts together what Claude would get. Nothing goes yet.",
+   "words": "",
+   "same": false,
+   "kinds": [],
+   "along": "",
+   "keeps": "",
+   "rules": "",
+   "until": null,
+   "send": "",
+   "again": "",
+   "note": "",
+   "reply": null
+  },
+  "shown": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "int_1",
+   "phase": "shown",
+   "example": false,
+   "title": "This is what Claude would get.",
+   "text": "Every word about you and your work, and nothing has gone yet. Only Cortex’s own instructions go with it, the same for everybody. It would go to Anthropic, and Claude Sonnet 5.6 would read it.",
+   "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+   "same": false,
+   "kinds": [
+    {
+     "id": "noticed",
+     "name": "What Cortex noticed",
+     "note": ""
+    },
+    {
+     "id": "user_goal",
+     "name": "Your goal",
+     "note": ""
+    },
+    {
+     "id": "editor_metadata",
+     "name": "Where you are in a file",
+     "note": ""
+    },
+    {
+     "id": "editor_content",
+     "name": "Code and errors",
+     "note": ""
+    },
+    {
+     "id": "browser_metadata",
+     "name": "Open tabs",
+     "note": ""
+    }
+   ],
+   "along": "What Cortex noticed, your goal, where you are in a file, code and errors, open tabs.",
+   "keeps": "Anthropic deletes what it gets and what Claude answers within 30 days. It keeps for longer what breaks its rules, and what a law tells it to keep. What your organization has agreed with Anthropic goes before that, and Cortex can’t see it.",
+   "rules": "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
+   "until": 1797950280000,
+   "send": "Send it once",
+   "again": "",
+   "note": "It can cost five cents at most.",
+   "reply": null
+  },
+  "shown once more": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "int_1",
+   "phase": "shown",
+   "example": false,
+   "title": "This is what Claude would get.",
+   "text": "Every word about you and your work, and nothing has gone yet. Only Cortex’s own instructions go with it, the same for everybody. It would go to Anthropic, and Claude Sonnet 5.6 would read it.",
+   "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+   "same": true,
+   "kinds": [
+    {
+     "id": "noticed",
+     "name": "What Cortex noticed",
+     "note": ""
+    },
+    {
+     "id": "user_goal",
+     "name": "Your goal",
+     "note": ""
+    },
+    {
+     "id": "editor_metadata",
+     "name": "Where you are in a file",
+     "note": ""
+    },
+    {
+     "id": "editor_content",
+     "name": "Code and errors",
+     "note": ""
+    },
+    {
+     "id": "browser_metadata",
+     "name": "Open tabs",
+     "note": ""
+    }
+   ],
+   "along": "What Cortex noticed, your goal, where you are in a file, code and errors, open tabs.",
+   "keeps": "Anthropic deletes what it gets and what Claude answers within 30 days. It keeps for longer what breaks its rules, and what a law tells it to keep. What your organization has agreed with Anthropic goes before that, and Cortex can’t see it.",
+   "rules": "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
+   "until": 1797950280000,
+   "send": "Send it once",
+   "again": "",
+   "note": "It can cost five cents at most.",
+   "reply": null
+  },
+  "a minute is left": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "int_1",
+   "phase": "shown",
+   "example": false,
+   "title": "This is what Claude would get.",
+   "text": "Every word about you and your work, and nothing has gone yet. Only Cortex’s own instructions go with it, the same for everybody. It would go to Anthropic, and Claude Sonnet 5.6 would read it.",
+   "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+   "same": false,
+   "kinds": [
+    {
+     "id": "noticed",
+     "name": "What Cortex noticed",
+     "note": ""
+    },
+    {
+     "id": "user_goal",
+     "name": "Your goal",
+     "note": ""
+    },
+    {
+     "id": "editor_metadata",
+     "name": "Where you are in a file",
+     "note": ""
+    },
+    {
+     "id": "editor_content",
+     "name": "Code and errors",
+     "note": ""
+    },
+    {
+     "id": "browser_metadata",
+     "name": "Open tabs",
+     "note": ""
+    }
+   ],
+   "along": "What Cortex noticed, your goal, where you are in a file, code and errors, open tabs.",
+   "keeps": "Anthropic deletes what it gets and what Claude answers within 30 days. It keeps for longer what breaks its rules, and what a law tells it to keep. What your organization has agreed with Anthropic goes before that, and Cortex can’t see it.",
+   "rules": "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
+   "until": 1797949710000,
+   "send": "Send it once",
+   "again": "",
+   "note": "Less than a minute is left to send it.",
+   "reply": null
+  },
+  "seconds are left": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "int_1",
+   "phase": "shown",
+   "example": false,
+   "title": "This is what Claude would get.",
+   "text": "Every word about you and your work, and nothing has gone yet. Only Cortex’s own instructions go with it, the same for everybody. It would go to Anthropic, and Claude Sonnet 5.6 would read it.",
+   "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+   "same": false,
+   "kinds": [
+    {
+     "id": "noticed",
+     "name": "What Cortex noticed",
+     "note": ""
+    },
+    {
+     "id": "user_goal",
+     "name": "Your goal",
+     "note": ""
+    },
+    {
+     "id": "editor_metadata",
+     "name": "Where you are in a file",
+     "note": ""
+    },
+    {
+     "id": "editor_content",
+     "name": "Code and errors",
+     "note": ""
+    },
+    {
+     "id": "browser_metadata",
+     "name": "Open tabs",
+     "note": ""
+    }
+   ],
+   "along": "What Cortex noticed, your goal, where you are in a file, code and errors, open tabs.",
+   "keeps": "Anthropic deletes what it gets and what Claude answers within 30 days. It keeps for longer what breaks its rules, and what a law tells it to keep. What your organization has agreed with Anthropic goes before that, and Cortex can’t see it.",
+   "rules": "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
+   "until": 1797949686000,
+   "send": "Send it once",
+   "again": "",
+   "note": "A few seconds are left to send it.",
+   "reply": null
+  },
+  "too late": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "int_1",
+   "phase": "over",
+   "example": false,
+   "title": "This is what Claude would get.",
+   "text": "Every word about you and your work, and nothing has gone yet. Only Cortex’s own instructions go with it, the same for everybody. It would go to Anthropic, and Claude Sonnet 5.6 would read it.",
+   "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+   "same": false,
+   "kinds": [
+    {
+     "id": "noticed",
+     "name": "What Cortex noticed",
+     "note": ""
+    },
+    {
+     "id": "user_goal",
+     "name": "Your goal",
+     "note": ""
+    },
+    {
+     "id": "editor_metadata",
+     "name": "Where you are in a file",
+     "note": ""
+    },
+    {
+     "id": "editor_content",
+     "name": "Code and errors",
+     "note": ""
+    },
+    {
+     "id": "browser_metadata",
+     "name": "Open tabs",
+     "note": ""
+    }
+   ],
+   "along": "What Cortex noticed, your goal, where you are in a file, code and errors, open tabs.",
+   "keeps": "Anthropic deletes what it gets and what Claude answers within 30 days. It keeps for longer what breaks its rules, and what a law tells it to keep. What your organization has agreed with Anthropic goes before that, and Cortex can’t see it.",
+   "rules": "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
+   "until": null,
+   "send": "",
+   "again": "Show it anew",
+   "note": "Its time is over. Nothing was sent.",
+   "reply": null
+  },
+  "with a secret in it": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "int_1",
+   "phase": "shown",
+   "example": false,
+   "title": "This is what Claude would get.",
+   "text": "Every word about you and your work, and nothing has gone yet. Only Cortex’s own instructions go with it, the same for everybody. It would go to Anthropic, and Claude Sonnet 5.6 would read it.",
+   "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ntoken = [REDACTED:SECRET]\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+   "same": false,
+   "kinds": [
+    {
+     "id": "noticed",
+     "name": "What Cortex noticed",
+     "note": ""
+    },
+    {
+     "id": "user_goal",
+     "name": "Your goal",
+     "note": ""
+    },
+    {
+     "id": "editor_metadata",
+     "name": "Where you are in a file",
+     "note": ""
+    },
+    {
+     "id": "editor_content",
+     "name": "Code and errors",
+     "note": "One secret was taken out"
+    },
+    {
+     "id": "browser_metadata",
+     "name": "Open tabs",
+     "note": ""
+    }
+   ],
+   "along": "What Cortex noticed, your goal, where you are in a file, code and errors, open tabs. One secret was taken out.",
+   "keeps": "Anthropic deletes what it gets and what Claude answers within 30 days. It keeps for longer what breaks its rules, and what a law tells it to keep. What your organization has agreed with Anthropic goes before that, and Cortex can’t see it.",
+   "rules": "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
+   "until": 1797950280000,
+   "send": "Send it once",
+   "again": "",
+   "note": "It can cost five cents at most.",
+   "reply": null
+  },
+  "no money left": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "int_1",
+   "phase": "shown",
+   "example": false,
+   "title": "This is what Claude would get.",
+   "text": "Every word about you and your work, and nothing has gone yet. Only Cortex’s own instructions go with it, the same for everybody. It would go to Anthropic, and Claude Sonnet 5.6 would read it.",
+   "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+   "same": false,
+   "kinds": [
+    {
+     "id": "noticed",
+     "name": "What Cortex noticed",
+     "note": ""
+    },
+    {
+     "id": "user_goal",
+     "name": "Your goal",
+     "note": ""
+    },
+    {
+     "id": "editor_metadata",
+     "name": "Where you are in a file",
+     "note": ""
+    },
+    {
+     "id": "editor_content",
+     "name": "Code and errors",
+     "note": ""
+    },
+    {
+     "id": "browser_metadata",
+     "name": "Open tabs",
+     "note": ""
+    }
+   ],
+   "along": "What Cortex noticed, your goal, where you are in a file, code and errors, open tabs.",
+   "keeps": "Anthropic deletes what it gets and what Claude answers within 30 days. It keeps for longer what breaks its rules, and what a law tells it to keep. What your organization has agreed with Anthropic goes before that, and Cortex can’t see it.",
+   "rules": "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
+   "until": null,
+   "send": "",
+   "again": "",
+   "note": "There is no room for it below your limit for 24 hours.",
+   "reply": null
+  },
+  "through Amazon": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "int_1",
+   "phase": "shown",
+   "example": false,
+   "title": "This is what Claude would get.",
+   "text": "Every word about you and your work, and nothing has gone yet. Only Cortex’s own instructions go with it, the same for everybody. It would go to Amazon Bedrock, in the United States, and Claude Sonnet 5.6 would read it.",
+   "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+   "same": false,
+   "kinds": [
+    {
+     "id": "noticed",
+     "name": "What Cortex noticed",
+     "note": ""
+    },
+    {
+     "id": "user_goal",
+     "name": "Your goal",
+     "note": ""
+    },
+    {
+     "id": "editor_metadata",
+     "name": "Where you are in a file",
+     "note": ""
+    },
+    {
+     "id": "editor_content",
+     "name": "Code and errors",
+     "note": ""
+    },
+    {
+     "id": "browser_metadata",
+     "name": "Open tabs",
+     "note": ""
+    }
+   ],
+   "along": "What Cortex noticed, your goal, where you are in a file, code and errors, open tabs.",
+   "keeps": "Amazon passes nothing on to Anthropic. It names the models of which it keeps what it gets, and Claude Sonnet and Haiku are not among them. What goes to Claude Opus 5.6 it keeps for up to 30 days, and somebody there may read it. What your account at Amazon says goes before that, and Cortex can’t see it.",
+   "rules": "https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html",
+   "until": 1797950280000,
+   "send": "Send it once",
+   "again": "",
+   "note": "It can cost five cents at most.",
+   "reply": null
+  },
+  "long": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "int_1",
+   "phase": "shown",
+   "example": false,
+   "title": "This is what Claude would get.",
+   "text": "Every word about you and your work, and nothing has gone yet. Only Cortex’s own instructions go with it, the same for everybody. It would go to Anthropic, and Claude Sonnet 5.6 would read it.",
+   "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\n    x_0 = compute(0)\n    x_1 = compute(1)\n    x_2 = compute(2)\n    x_3 = compute(3)\n    x_4 = compute(4)\n    x_5 = compute(5)\n    x_6 = compute(6)\n    x_7 = compute(7)\n    x_8 = compute(8)\n    x_9 = compute(9)\n    x_10 = compute(10)\n    x_11 = compute(11)\n    x_12 = compute(12)\n    x_13 = compute(13)\n    x_14 = compute(14)\n    x_15 = compute(15)\n    x_16 = compute(16)\n    x_17 = compute(17)\n    x_18 = compute(18)\n    x_19 = compute(19)\n    x_20 = compute(20)\n    x_21 = compute(21)\n    x_22 = compute(22)\n    x_23 = compute(23)\n    x_24 = compute(24)\n    x_25 = compute(25)\n    x_26 = compute(26)\n    x_27 = compute(27)\n    x_28 = compute(28)\n    x_29 = compute(29)\n    x_30 = compute(30)\n    x_31 = compute(31)\n    x_32 = compute(32)\n    x_33 = compute(33)\n    x_34 = compute(34)\n    x_35 = compute(35)\n    x_36 = compute(36)\n    x_37 = compute(37)\n    x_38 = compute(38)\n    x_39 = compute(39)\n    x_40 = compute(40)\n    x_41 = compute(41)\n    x_42 = compute(42)\n    x_43 = compute(43)\n    x_44 = compute(44)\n    x_45 = compute(45)\n    x_46 = compute(46)\n    x_47 = compute(47)\n    x_48 = compute(48)\n    x_49 = compute(49)\n    x_50 = compute(50)\n    x_51 = compute(51)\n    x_52 = compute(52)\n    x_53 = compute(53)\n    x_54 = compute(54)\n    x_55 = compute(55)\n    x_56 = compute(56)\n    x_57 = compute(57)\n    x_58 = compute(58)\n    x_59 = compute(59)\n    x_60 = compute(60)\n    x_61 = compute(61)\n    x_62 = compute(62)\n    x_63 = compute(63)\n    x_64 = compute(64)\n    x_65 = compute(65)\n    x_66 = compute(66)\n    x_67 = compute(67)\n    x_68 = compute(68)\n    x_69 = compute(69)\n    x_70 = compute(70)\n    x_71 = compute(71)\n    x_72 = compute(72)\n    x_73 = compute(73)\n    x_74 = compute(74)\n    x_75 = compute(75)\n    x_76 = compute(76)\n    x_77 = compute(77)\n    x_78 = compute(78)\n    x_79 = compute(79)\n    x_80 = compute(80)\n    x_81 = compute(81)\n    x_82 = compute(82)\n    x_83 = compute(83)\n    x_84 = compute(84)\n    x_85 = compute(85)\n    x_86 = compute(86)\n    x_87 = compute(87)\n    x_88 = compute(88)\n    x_89 = compute(89)\n    x_90 = compute(90)\n    x_91 = compute(91)\n    x_92 = compute(92)\n    x_93 = compute(93)\n    x_94 = compute(94)\n    x_95 = compute(95)\n    x_96 = compute(96)\n    x_97 = compute(97)\n    x_98 = compute(98)\n    x_99 = compute(99)\n    x_100 = compute(100)\n    x_101 = compute(101)\n    x_102 = compute(102)\n    x_103 = compute(103)\n    x_104 = compute(104)\n    x_105 = compute(105)\n    x_106 = compute(106)\n    x_107 = compute(107)\n    x_108 = compute(108)\n    x_109 = compute(109)\n    x_110 = compute(110)\n    x_111 = compute(111)\n    x_112 = compute(112)\n    x_113 = compute(113)\n    x_114 = compute(114)\n    x_115 = compute(115)\n    x_116 = compute(116)\n    x_117 = compute(117)\n    x_118 = compute(118)\n    x_119 = compute(119)\n    x_120 = compute(120)\n    x_121 = compute(121)\n    x_122 = compute(122)\n    x_123 = compute(123)\n    x_124 = compute(124)\n    x_125 = compute(125)\n    x_126 = compute(126)\n    x_127 = compute(127)\n    x_128 = compute(\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+   "same": false,
+   "kinds": [
+    {
+     "id": "noticed",
+     "name": "What Cortex noticed",
+     "note": ""
+    },
+    {
+     "id": "user_goal",
+     "name": "Your goal",
+     "note": ""
+    },
+    {
+     "id": "editor_metadata",
+     "name": "Where you are in a file",
+     "note": ""
+    },
+    {
+     "id": "editor_content",
+     "name": "Code and errors",
+     "note": ""
+    },
+    {
+     "id": "browser_metadata",
+     "name": "Open tabs",
+     "note": ""
+    }
+   ],
+   "along": "What Cortex noticed, your goal, where you are in a file, code and errors, open tabs.",
+   "keeps": "Anthropic deletes what it gets and what Claude answers within 30 days. It keeps for longer what breaks its rules, and what a law tells it to keep. What your organization has agreed with Anthropic goes before that, and Cortex can’t see it.",
+   "rules": "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
+   "until": 1797950280000,
+   "send": "Send it once",
+   "again": "",
+   "note": "It can cost five cents at most.",
+   "reply": null
+  },
+  "in Chinese": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "int_1",
+   "phase": "shown",
+   "example": false,
+   "title": "This is what Claude would get.",
+   "text": "Every word about you and your work, and nothing has gone yet. Only Cortex’s own instructions go with it, the same for everybody. It would go to Anthropic, and Claude Sonnet 5.6 would read it.",
+   "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: 把分布式系统那一章写完\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+   "same": false,
+   "kinds": [
+    {
+     "id": "noticed",
+     "name": "What Cortex noticed",
+     "note": ""
+    },
+    {
+     "id": "user_goal",
+     "name": "Your goal",
+     "note": ""
+    },
+    {
+     "id": "editor_metadata",
+     "name": "Where you are in a file",
+     "note": ""
+    },
+    {
+     "id": "editor_content",
+     "name": "Code and errors",
+     "note": ""
+    },
+    {
+     "id": "browser_metadata",
+     "name": "Open tabs",
+     "note": ""
+    }
+   ],
+   "along": "What Cortex noticed, your goal, where you are in a file, code and errors, open tabs.",
+   "keeps": "Anthropic deletes what it gets and what Claude answers within 30 days. It keeps for longer what breaks its rules, and what a law tells it to keep. What your organization has agreed with Anthropic goes before that, and Cortex can’t see it.",
+   "rules": "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
+   "until": 1797950280000,
+   "send": "Send it once",
+   "again": "",
+   "note": "It can cost five cents at most.",
+   "reply": null
+  },
+  "on its way": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "int_1",
+   "phase": "sending",
+   "example": false,
+   "title": "This is on its way to Claude.",
+   "text": "Every word about you and your work. Only Cortex’s own instructions go with it, the same for everybody. It goes to Anthropic, and Claude Sonnet 5.6 reads it.",
+   "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+   "same": false,
+   "kinds": [
+    {
+     "id": "noticed",
+     "name": "What Cortex noticed",
+     "note": ""
+    },
+    {
+     "id": "user_goal",
+     "name": "Your goal",
+     "note": ""
+    },
+    {
+     "id": "editor_metadata",
+     "name": "Where you are in a file",
+     "note": ""
+    },
+    {
+     "id": "editor_content",
+     "name": "Code and errors",
+     "note": ""
+    },
+    {
+     "id": "browser_metadata",
+     "name": "Open tabs",
+     "note": ""
+    }
+   ],
+   "along": "What Cortex noticed, your goal, where you are in a file, code and errors, open tabs.",
+   "keeps": "Anthropic deletes what it gets and what Claude answers within 30 days. It keeps for longer what breaks its rules, and what a law tells it to keep. What your organization has agreed with Anthropic goes before that, and Cortex can’t see it.",
+   "rules": "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
+   "until": 1797950280000,
+   "send": "",
+   "again": "",
+   "note": "",
+   "reply": null
+  },
+  "answered": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "",
+   "phase": "answered",
+   "example": false,
+   "title": "Claude has answered.",
+   "text": "This is what came back. Nothing on this Mac was changed by it.",
+   "words": "",
+   "same": false,
+   "kinds": [],
+   "along": "",
+   "keeps": "",
+   "rules": "",
+   "until": null,
+   "send": "",
+   "again": "",
+   "note": "",
+   "reply": {
+    "headline": "HEADER did not match this line.",
+    "summary": "re.match returns None when nothing matches, so look at found before you ask it for a group.",
+    "step": "re.match in the Python docs",
+    "where": "docs.python.org",
+    "address": "https://docs.python.org/3/library/re.html"
+   }
+  },
+  "answered too late for the card": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "int_1",
+   "phase": "answered",
+   "example": false,
+   "title": "Claude has answered.",
+   "text": "The suggestion it was about is over by now. This is what came back. Nothing on this Mac was changed by it.",
+   "words": "",
+   "same": false,
+   "kinds": [],
+   "along": "",
+   "keeps": "",
+   "rules": "",
+   "until": null,
+   "send": "",
+   "again": "",
+   "note": "",
+   "reply": {
+    "headline": "HEADER did not match this line.",
+    "summary": "re.match returns None when nothing matches, so look at found before you ask it for a group.",
+    "step": "re.match in the Python docs",
+    "where": "docs.python.org",
+    "address": "https://docs.python.org/3/library/re.html"
+   }
+  },
+  "it did not go": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "int_1",
+   "phase": "failed",
+   "example": false,
+   "title": "It did not go.",
+   "text": "The other side could not be reached. This Mac may be offline. Each request can be sent once, so this one is used up.",
+   "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+   "same": false,
+   "kinds": [
+    {
+     "id": "noticed",
+     "name": "What Cortex noticed",
+     "note": ""
+    },
+    {
+     "id": "user_goal",
+     "name": "Your goal",
+     "note": ""
+    },
+    {
+     "id": "editor_metadata",
+     "name": "Where you are in a file",
+     "note": ""
+    },
+    {
+     "id": "editor_content",
+     "name": "Code and errors",
+     "note": ""
+    },
+    {
+     "id": "browser_metadata",
+     "name": "Open tabs",
+     "note": ""
+    }
+   ],
+   "along": "What Cortex noticed, your goal, where you are in a file, code and errors, open tabs.",
+   "keeps": "Anthropic deletes what it gets and what Claude answers within 30 days. It keeps for longer what breaks its rules, and what a law tells it to keep. What your organization has agreed with Anthropic goes before that, and Cortex can’t see it.",
+   "rules": "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
+   "until": 1797950280000,
+   "send": "",
+   "again": "Show it anew",
+   "note": "",
+   "reply": null
+  },
+  "it went for nothing": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "int_1",
+   "phase": "failed",
+   "example": false,
+   "title": "It went, and nothing came of it.",
+   "text": "The key was not accepted. Look at it in Settings, under Claude. Each request can be sent once, so this one is used up.",
+   "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+   "same": false,
+   "kinds": [
+    {
+     "id": "noticed",
+     "name": "What Cortex noticed",
+     "note": ""
+    },
+    {
+     "id": "user_goal",
+     "name": "Your goal",
+     "note": ""
+    },
+    {
+     "id": "editor_metadata",
+     "name": "Where you are in a file",
+     "note": ""
+    },
+    {
+     "id": "editor_content",
+     "name": "Code and errors",
+     "note": ""
+    },
+    {
+     "id": "browser_metadata",
+     "name": "Open tabs",
+     "note": ""
+    }
+   ],
+   "along": "What Cortex noticed, your goal, where you are in a file, code and errors, open tabs.",
+   "keeps": "Anthropic deletes what it gets and what Claude answers within 30 days. It keeps for longer what breaks its rules, and what a law tells it to keep. What your organization has agreed with Anthropic goes before that, and Cortex can’t see it.",
+   "rules": "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
+   "until": 1797950280000,
+   "send": "",
+   "again": "",
+   "note": "",
+   "reply": null
+  },
+  "nobody can tell if it went": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "int_1",
+   "phase": "failed",
+   "example": false,
+   "title": "Cortex can’t tell if it went.",
+   "text": "Something went wrong in Cortex itself. Each request can be sent once, so this one is used up.",
+   "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+   "same": false,
+   "kinds": [
+    {
+     "id": "noticed",
+     "name": "What Cortex noticed",
+     "note": ""
+    },
+    {
+     "id": "user_goal",
+     "name": "Your goal",
+     "note": ""
+    },
+    {
+     "id": "editor_metadata",
+     "name": "Where you are in a file",
+     "note": ""
+    },
+    {
+     "id": "editor_content",
+     "name": "Code and errors",
+     "note": ""
+    },
+    {
+     "id": "browser_metadata",
+     "name": "Open tabs",
+     "note": ""
+    }
+   ],
+   "along": "What Cortex noticed, your goal, where you are in a file, code and errors, open tabs.",
+   "keeps": "Anthropic deletes what it gets and what Claude answers within 30 days. It keeps for longer what breaks its rules, and what a law tells it to keep. What your organization has agreed with Anthropic goes before that, and Cortex can’t see it.",
+   "rules": "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
+   "until": 1797950280000,
+   "send": "",
+   "again": "Show it anew",
+   "note": "",
+   "reply": null
+  },
+  "nothing to read": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "int_1",
+   "phase": "nothing",
+   "example": false,
+   "title": "There is nothing to read.",
+   "text": "Cortex is paused, so it does not know what is in front of you.",
+   "words": "",
+   "same": false,
+   "kinds": [],
+   "along": "",
+   "keeps": "",
+   "rules": "",
+   "until": null,
+   "send": "",
+   "again": "Show it anew",
+   "note": "",
+   "reply": null
+  },
+  "an example": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "",
+   "phase": "shown",
+   "example": true,
+   "title": "Claude would get such things, unread.",
+   "text": "This is an example, made of what is open now, and it does not go. After “Go ahead” one like it goes to Anthropic for each suggestion, before you see it, with the same kinds of things in it. Nothing goes if anything in it looks like a secret, while others can see this screen, or while Cortex is paused.",
+   "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+   "same": false,
+   "kinds": [
+    {
+     "id": "noticed",
+     "name": "What Cortex noticed",
+     "note": ""
+    },
+    {
+     "id": "user_goal",
+     "name": "Your goal",
+     "note": ""
+    },
+    {
+     "id": "editor_metadata",
+     "name": "Where you are in a file",
+     "note": ""
+    },
+    {
+     "id": "editor_content",
+     "name": "Code and errors",
+     "note": ""
+    },
+    {
+     "id": "browser_metadata",
+     "name": "Open tabs",
+     "note": ""
+    }
+   ],
+   "along": "What Cortex noticed, your goal, where you are in a file, code and errors, open tabs.",
+   "keeps": "Anthropic deletes what it gets and what Claude answers within 30 days. It keeps for longer what breaks its rules, and what a law tells it to keep. What your organization has agreed with Anthropic goes before that, and Cortex can’t see it.",
+   "rules": "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
+   "until": 1797950280000,
+   "send": "Go ahead",
+   "again": "",
+   "note": "Each can cost five cents at most.",
+   "reply": null
+  },
+  "an example with a secret in it": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "",
+   "phase": "shown",
+   "example": true,
+   "title": "Claude would get such things, unread.",
+   "text": "This is an example, made of what is open now, and it does not go. After “Go ahead” one like it goes to Anthropic for each suggestion, before you see it, with the same kinds of things in it. Nothing goes if anything in it looks like a secret, while others can see this screen, or while Cortex is paused.",
+   "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ntoken = [REDACTED:SECRET]\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+   "same": false,
+   "kinds": [
+    {
+     "id": "noticed",
+     "name": "What Cortex noticed",
+     "note": ""
+    },
+    {
+     "id": "user_goal",
+     "name": "Your goal",
+     "note": ""
+    },
+    {
+     "id": "editor_metadata",
+     "name": "Where you are in a file",
+     "note": ""
+    },
+    {
+     "id": "editor_content",
+     "name": "Code and errors",
+     "note": "There is one secret in it, so a request like this would stay here"
+    },
+    {
+     "id": "browser_metadata",
+     "name": "Open tabs",
+     "note": ""
+    }
+   ],
+   "along": "What Cortex noticed, your goal, where you are in a file, code and errors, open tabs. There is one secret in it, so a request like this would stay here.",
+   "keeps": "Anthropic deletes what it gets and what Claude answers within 30 days. It keeps for longer what breaks its rules, and what a law tells it to keep. What your organization has agreed with Anthropic goes before that, and Cortex can’t see it.",
+   "rules": "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
+   "until": 1797950280000,
+   "send": "Go ahead",
+   "again": "",
+   "note": "Each can cost five cents at most.",
+   "reply": null
+  },
+  "an example, too late": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "",
+   "phase": "over",
+   "example": true,
+   "title": "Claude would get such things, unread.",
+   "text": "This is an example, made of what is open now, and it does not go. After “Go ahead” one like it goes to Anthropic for each suggestion, before you see it, with the same kinds of things in it. Nothing goes if anything in it looks like a secret, while others can see this screen, or while Cortex is paused.",
+   "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+   "same": false,
+   "kinds": [
+    {
+     "id": "noticed",
+     "name": "What Cortex noticed",
+     "note": ""
+    },
+    {
+     "id": "user_goal",
+     "name": "Your goal",
+     "note": ""
+    },
+    {
+     "id": "editor_metadata",
+     "name": "Where you are in a file",
+     "note": ""
+    },
+    {
+     "id": "editor_content",
+     "name": "Code and errors",
+     "note": ""
+    },
+    {
+     "id": "browser_metadata",
+     "name": "Open tabs",
+     "note": ""
+    }
+   ],
+   "along": "What Cortex noticed, your goal, where you are in a file, code and errors, open tabs.",
+   "keeps": "Anthropic deletes what it gets and what Claude answers within 30 days. It keeps for longer what breaks its rules, and what a law tells it to keep. What your organization has agreed with Anthropic goes before that, and Cortex can’t see it.",
+   "rules": "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
+   "until": null,
+   "send": "",
+   "again": "Show it anew",
+   "note": "Its time is over.",
+   "reply": null
+  },
+  "put away": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "int_1",
+   "phase": "gone",
+   "example": false,
+   "title": "",
+   "text": "",
+   "words": "",
+   "same": false,
+   "kinds": [],
+   "along": "",
+   "keeps": "",
+   "rules": "",
+   "until": null,
+   "send": "",
+   "again": "",
+   "note": "",
+   "reply": null
+  },
+  "others look on": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "int_1",
+   "phase": "shown",
+   "example": false,
+   "title": "Others may see this screen.",
+   "text": "Your goal and your pages are hidden meanwhile.",
+   "words": "",
+   "same": false,
+   "kinds": [],
+   "along": "",
+   "keeps": "",
+   "rules": "",
+   "until": null,
+   "send": "",
+   "again": "",
+   "note": "",
+   "reply": null
+  }
+ },
+ "went": {
+  "nothing went": {
+   "rows": [],
+   "withheld": false
+  },
+  "one": {
+   "rows": [
+    {
+     "id": "240000",
+     "title": "The same error",
+     "when": "Today at 15:24",
+     "line": "To Claude Sonnet 5.6 at Anthropic, for about one cent. You had not read it.",
+     "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+     "came": "This came back:",
+     "reply": "HEADER did not match this line.\nre.match returns None when nothing matches, so look at found before you ask it for a group.\nOpen re.match in the Python docs, https://docs.python.org/3/library/re.html"
+    }
+   ],
+   "withheld": false
+  },
+  "a week": {
+   "rows": [
+    {
+     "id": "240000",
+     "title": "The same error",
+     "when": "Today at 15:24",
+     "line": "To Claude Sonnet 5.6 at Anthropic, for about one cent. You had not read it.",
+     "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+     "came": "This came back:",
+     "reply": "HEADER did not match this line.\nre.match returns None when nothing matches, so look at found before you ask it for a group.\nOpen re.match in the Python docs, https://docs.python.org/3/library/re.html"
+    },
+    {
+     "id": "7200000",
+     "title": "A hard problem",
+     "when": "Today at 13:28",
+     "line": "To Claude Sonnet 5.6 at Anthropic, for about one cent. You had not read it.",
+     "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+     "came": "Claude knows nothing that would help here. This came back:",
+     "reply": "{\"step\": {\"kind\": \"nothing\"}}"
+    },
+    {
+     "id": "72000000",
+     "title": "Many pages",
+     "when": "Yesterday at 19:28",
+     "line": "To Claude Sonnet 5.6 at Anthropic, for five cents at most. You had not read it.",
+     "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+     "came": "It may have gone. Cortex ended before anybody could tell.",
+     "reply": ""
+    },
+    {
+     "id": "93600000",
+     "title": "Somewhere else",
+     "when": "Yesterday at 13:28",
+     "line": "To Claude Sonnet 5.6 at Anthropic, for about one cent. You had not read it.",
+     "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+     "came": "The answer came too late, and was thrown away.",
+     "reply": ""
+    },
+    {
+     "id": "180000000",
+     "title": "A question of yours",
+     "when": "On Sunday at 13:28",
+     "line": "To Claude Sonnet 5.6 at Anthropic, for about one cent. You had read it.",
+     "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+     "came": "This came back:",
+     "reply": "HEADER did not match this line.\nre.match returns None when nothing matches, so look at found before you ask it for a group.\nOpen re.match in the Python docs, https://docs.python.org/3/library/re.html"
+    },
+    {
+     "id": "270000000",
+     "title": "The same error",
+     "when": "On Saturday at 12:28",
+     "line": "To Claude Sonnet 5.6 at Anthropic, for five cents at most. You had not read it.",
+     "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+     "came": "It was broken off.",
+     "reply": ""
+    },
+    {
+     "id": "273600000",
+     "title": "The same error",
+     "when": "On Saturday at 11:28",
+     "line": "To Claude Sonnet 5.6 at Anthropic, for nothing. You had not read it.",
+     "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+     "came": "The key was not accepted. Look at it in Settings, under Claude.",
+     "reply": ""
+    }
+   ],
+   "withheld": false
+  },
+  "others look on": {
+   "rows": [],
+   "withheld": true
   }
  }
 }

@@ -37,6 +37,7 @@ from cortex.libs.schemas.realtime import (
     StateWatch,
     TestProviderRequest,
     TestProviderResult,
+    WentRequest,
 )
 from cortex.libs.schemas.settings import SettingsAct, SettingsReport
 from cortex.libs.schemas.views import (
@@ -46,12 +47,14 @@ from cortex.libs.schemas.views import (
     PauseAct,
     PickUpAct,
     SuggestionAct,
+    WentView,
 )
 from cortex.libs.schemas.ws_message import GoalSet, SettingsSync
 from cortex.libs.schemas.ws_message_types import MessageType
 from cortex.link.service import LinkService
 from cortex.services.api_gateway.letters import Anything, Letter, Table
 from cortex.services.api_gateway.websocket_server import WebSocketServer
+from cortex.services.asking import Asking
 from cortex.services.consent.ladder import ConsentLadder
 from cortex.services.context_engine import Attempts, Programs
 from cortex.services.diagnostics import Diagnostics
@@ -66,6 +69,7 @@ from cortex.services.keeping.settings import Settings
 from cortex.services.keeping.today import Today
 from cortex.services.looking import Looking
 from cortex.services.macs import Macs
+from cortex.services.presentation.request import why_over
 from cortex.services.suggesting.card import Card
 from cortex.services.suggesting.messenger import Messenger
 
@@ -74,6 +78,7 @@ logger = logging.getLogger(__name__)
 _OVER = 30.0
 """Seconds after its time in which the breathing screen is surely closed."""
 _NOT_KEPT = "What you choose now holds only until Cortex is started again: it cannot be written down"
+_TOO_LATE = "The example was no longer there. Read another one"
 
 
 class ShutdownRequest(BaseModel):
@@ -102,6 +107,7 @@ class Owners:
     messenger: Messenger
     looking: Looking
     diagnostics: Diagnostics
+    asking: Asking
     link: LinkService
     macs: Macs
     handoff: Handoff
@@ -113,12 +119,18 @@ class Requests:
 
     quit: Callable[[], None]
     use_new_key: Callable[[], Awaitable[KeyAnswer]]
+    key_answer: Callable[[], KeyAnswer | None]
+    """What was said last to the key that is there."""
     model: Callable[[], str]
     """Which Claude is asked."""
     claude: Callable[[], Awaitable[str]]
     """``ready`` if it could be asked now, or in a word why not."""
     one_more_fits: Callable[[], bool]
     """Whether another request to it can be paid."""
+    notes: Callable[[], dict[str, str]]
+    """What there is to say about settings that hold, by their names."""
+    what_went: Callable[[bool], Awaitable[WentView]]
+    """What went to it in the last seven days. ``True`` erases that first."""
 
 
 class Reception:
@@ -164,6 +176,9 @@ class Reception:
             MessageType.REQUEST_SESSIONS: Letter(
                 SessionsRequest, self._sessions, desktop, MessageType.SESSIONS
             ),
+            MessageType.REQUEST_WENT: Letter(
+                WentRequest, self._what_went, desktop, MessageType.WENT_VIEW
+            ),
             MessageType.COST_REQUEST: Letter(
                 Anything, self._cost, desktop, MessageType.COST_RESPONSE
             ),
@@ -199,6 +214,8 @@ class Reception:
         if client.kind == "desktop":
             self._tell_company_to(client)
             self._tell_macs(client, self._has.macs.greet())
+            for view in self._has.asking.documents():
+                client.say(MessageType.REQUEST_VIEW.value, view.model_dump(mode="json"))
         self._changed_company()
         if client.kind != "desktop":
             await self._has.forgetting.came(client)
@@ -209,6 +226,9 @@ class Reception:
         self._has.programs.gone(client)
         self._has.looking.gone(client)
         self._has.diagnostics.gone(client)
+        if client.kind == "desktop" and not self.has_window():
+            # Nobody can read a request without a window, and nobody can send what they cannot read.
+            self._has.asking.forget()
         self._has.about_focus.gone(client)
         self._has.today.gone(client)
         self._changed_company()
@@ -311,6 +331,12 @@ class Reception:
         if act.older is not None:
             await self._has.settings.take_over(act.older)
         refused = await self._has.settings.change(act.change) if act.change else {}
+        if act.go_ahead is not None:
+            standing = await self._has.asking.agree(act.go_ahead)
+            refused |= (
+                {"claude_ahead": _TOO_LATE} if standing is None
+                else await self._has.settings.go_ahead(standing)
+            )  # fmt: skip
         await self.tell_settings(refused)
         if act.new_key:
             if self._about_a_key is not None:
@@ -347,12 +373,15 @@ class Reception:
         if client.kind != "desktop":
             return concerns_all.model_dump(mode="json")
         troubles = {} if self._has.settings.written else {"settings": _NOT_KEPT}
+        if (over := self._has.settings.over) is not None:
+            troubles["claude_ahead"] = why_over(over.why, over.was_for, over.instead)
         return SettingsReport(
             **concerns_all.model_dump(),
             settings=now,
             nothing_chosen=self._has.settings.nothing_chosen,
             refused=dict(refused or {}),
             troubles=troubles,
+            notes=self._ask.notes(),
         ).model_dump(mode="json")
 
     # -- questions ---------------------------------------------------------
@@ -385,6 +414,9 @@ class Reception:
             model=self._ask.model(),
         )
 
+    async def _what_went(self, client: Client, asked: WentRequest) -> WentView:
+        return await self._ask.what_went(asked.forget)
+
     async def _provider(
         self, client: Client, request: TestProviderRequest
     ) -> TestProviderResult:
@@ -396,6 +428,8 @@ class Reception:
         state = await self._ask.claude()
         if provider != self._has.settings.now.claude_through:
             state = "another provider is chosen"
+        elif key is None:
+            key = self._ask.key_answer()
         ok = state == "ready"
         return TestProviderResult(provider=provider, ok=ok, error=None if ok else state, key=key)
 
@@ -405,7 +439,7 @@ class Reception:
         await self._has.looking.press(client, act)
 
     async def _page(self, client: Client, watch: PageWatch) -> None:
-        if watch.page in ("today", "days"):
+        if watch.page in ("today", "days", "went"):
             self._has.today.watch(client, watch.page, on=watch.on)
         elif client.kind == "desktop":
             self._has.about_focus.watch(client, watch)

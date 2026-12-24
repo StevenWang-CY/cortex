@@ -8,10 +8,8 @@ What the Keychain does not say is never taken for "there is none".
     last wish holds, also if the one before it was held up.
 *   **macOS asks the person once.** Whoever wants to read what is being read already waits for the
     same answer, and what comes too late, a yes or a no, is there for whoever reads next.
-
-A home that somebody has made up for a trial has no Keychain, and nothing is written there. macOS
-would put "Keychain Not Found" in front of whoever sits at this Mac, and the button under it takes
-all their passwords away.
+*   **Nothing is written where there is no Keychain.** What macOS makes of that is said in
+    :mod:`cortex.libs.utils.keychain`.
 """
 
 from __future__ import annotations
@@ -19,17 +17,20 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 from concurrent.futures import Future
-from pathlib import Path
 from typing import Any, Final
+
+from cortex.libs.utils import keychain as macos
 
 _WITHIN: Final = 5.0
 """Seconds. Without a person in between, the Keychain answers in a few hundredths of one."""
-_SIGNS_OF_ONE: Final = ("Keychains/login.keychain-db", "Preferences/com.apple.security.plist")
-"""In the Library of a home: the usual Keychain, or the note that another one is in use."""
 
 
 class KeychainSilent(Exception):
     """It did not answer in time, or it refused to. Nobody knows what is in it."""
+
+
+class NoKeychain(KeychainSilent):
+    """This account of the Mac has none, so nothing can be kept."""
 
 
 def read(service: str, account: str, *, within: float = _WITHIN) -> str | None:
@@ -48,8 +49,8 @@ def keep(service: str, account: str, secret: str, *, within: float = _WITHIN) ->
     as soon as the person has answered whatever macOS asks them."""
 
     def put(keychain: Any) -> None:
-        if not _is_there_one():
-            raise FileNotFoundError("this home has no Keychain")
+        if macos.state() == "none":
+            raise NoKeychain("this account has no Keychain")
         keychain.set_password(service, account, secret)
 
     with _TURN:
@@ -64,7 +65,7 @@ def forget(service: str, account: str, *, within: float = _WITHIN) -> None:
         from keyring.backends.macOS import api
         from keyring.errors import PasswordDeleteError
 
-        if not _is_there_one():
+        if macos.state() == "none":
             return
         try:
             keychain.delete_password(service, account)
@@ -75,11 +76,6 @@ def forget(service: str, account: str, *, within: float = _WITHIN) -> None:
     with _TURN:
         asked = _ask((service, account), take_away)
     asked.answer(within)
-
-
-def _is_there_one() -> bool:
-    library = Path.home() / "Library"
-    return any((library / sign).exists() for sign in _SIGNS_OF_ONE)
 
 
 # -- one question after the other -------------------------------------------
@@ -109,6 +105,8 @@ class _Question:
 
             store: Any = macOS
             answer = ask(store.Keyring())
+        except NoKeychain as none:
+            self._came.set_exception(NoKeychain(str(none)))
         except Exception as error:
             # What it says may name the account.
             self._came.set_exception(KeychainSilent(type(error).__name__))
@@ -128,7 +126,8 @@ class _Question:
                     del _OPEN[self._place]
             if refused is None:
                 return self._came.result()
-            raise KeychainSilent(str(refused))
+            why = NoKeychain if isinstance(refused, NoKeychain) else KeychainSilent
+            raise why(str(refused))
         raise KeychainSilent(f"no answer within {within:g} seconds")
 
 
@@ -142,4 +141,4 @@ def _ask(place: tuple[str, str], ask: Callable[[Any], Any], *, reads: bool = Fal
     return question
 
 
-__all__ = ["KeychainSilent", "forget", "keep", "read"]
+__all__ = ["KeychainSilent", "NoKeychain", "forget", "keep", "read"]

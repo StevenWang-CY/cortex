@@ -15,7 +15,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any, Final
 
-from cortex.apps.desktop_shell.views.now import Running, while_away
+from cortex.apps.desktop_shell.views.now import Away
 from cortex.apps.desktop_shell.views.settings.chosen import NAMES, Chosen, Kept, note, recall, same
 from cortex.apps.desktop_shell.views.settings.older import OLDER, older_choices
 from cortex.services.presentation.words import sentence
@@ -58,9 +58,9 @@ class Store:
         self._listeners: list[Callable[[], None]] = []
         self._refused: dict[str, str] = {}
         self._troubles: Mapping[str, str] = {}
+        self._notes: Mapping[str, str] = {}
         self._running: bool | None = None
-        self._stopped = False
-        self._away: tuple[str, str] | None = None
+        self._away: Away | None = None
         self._holds, waiting = recall(self._kept)
         """What the daemon said last."""
         self._asked = {name: _Asked((value,), 0.0) for name, value in waiting.items()}
@@ -101,6 +101,11 @@ class Store:
 
         return self._troubles
 
+    def note(self, name: str) -> str:
+        """What there is to say about a setting that holds: since when, and for what."""
+
+        return self._notes.get(name, "")
+
     @property
     def running(self) -> bool | None:
         """Whether Cortex can hear a change now. ``None`` until somebody knows."""
@@ -108,16 +113,10 @@ class Store:
         return self._running
 
     @property
-    def away(self) -> tuple[str, str] | None:
-        """A title and a text, in place of all that Cortex cannot say itself just now."""
+    def away(self) -> Away | None:
+        """In place of all that Cortex cannot say itself just now."""
 
         return self._away
-
-    @property
-    def stopped(self) -> bool:
-        """It is not running, and it can be started."""
-
-        return self._stopped
 
     def listen(self, heard: Callable[[], None]) -> Callable[[], None]:
         """``heard`` is called whenever something of all this may be different.
@@ -176,9 +175,10 @@ class Store:
         if begins:
             # What was said about changes that had to wait is over.
             self._refused.clear()
-        self._running, self._stopped, self._away = True, False, None
+        self._running, self._away = True, None
         self._holds = dict(report.get("settings", {}))
         self._troubles = dict(report.get("troubles", {}))
+        self._notes = dict(report.get("notes", {}))
         for name in [*self._refused]:
             # Something else holds now, so that is an old story.
             if not same(before.get(name), self._holds.get(name)):
@@ -215,14 +215,10 @@ class Store:
         elif answered:
             self._asked[name] = replace(asked, values=asked.values[answered:])
 
-    def lose(self, running: Running = "stopped", title: str = "", text: str = "") -> None:
-        """Cortex has stopped, or is just starting or stopping. What is changed now waits.
+    def lose(self, away: Away) -> None:
+        """Cortex is not there. What is changed now waits."""
 
-        ``title`` and ``text`` say it if that has failed.
-        """
-
-        self._running, self._stopped = False, running == "stopped"
-        self._away = while_away(running, title, text)
+        self._running, self._away = False, away
         self._tell()
 
     def _catch_up(self, *, nothing_chosen: bool) -> None:

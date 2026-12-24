@@ -12,7 +12,8 @@ from PySide6.QtWidgets import QApplication
 
 from cortex.apps.desktop_shell.window import Place
 from cortex.tests.support.app import App
-from cortex.tests.support.desktop import counted, passes, pump
+from cortex.tests.support.desktop import close_all, counted, passes, until
+from cortex.tests.support.settings import Glass
 
 LONG = 1.5
 """Seconds. Whatever moves by itself does so more often than that, except for the day's line, which
@@ -26,13 +27,15 @@ def app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[App]:
         app.reads("What are you working on?")
         yield app
         app.goes()
+        # It was there before the first of these tests, so none of them has taken it away.
+        close_all()
 
 
 @pytest.mark.parametrize(
     ("place", "page"),
     [
         ("today", None), ("days", None), ("settings", "general"), ("settings", "interruptions"),
-        ("settings", "programs"), ("settings", "claude"), ("settings", "privacy"),
+        ("settings", "programs"), ("settings", "focus"), ("settings", "claude"), ("settings", "privacy"),
     ],
 )
 def test_a_page_that_nobody_touches_does_nothing(app: App, place: Place, page: str | None) -> None:
@@ -54,6 +57,27 @@ def test_a_window_that_was_closed_does_nothing_whatever_it_showed(app: App) -> N
     assert (count.paints, count.timers, count.layouts) == (0, 0, 0), count.who
 
 
+@pytest.mark.parametrize(("place", "page"), [("today", None), ("settings", "diagnostics")])
+def test_a_window_in_the_dock_does_nothing_and_asks_for_nothing(
+    app: App, monkeypatch: pytest.MonkeyPatch, place: Place, page: str | None
+) -> None:
+    """Qt goes on calling it visible. macOS says that nobody sees it, and here the test does."""
+
+    app.window.show_place(place, page)
+    app.reads("Your day will draw itself here." if place == "today" else "Cortex can’t notice anything yet.")
+    glass = Glass(monkeypatch)
+    glass.cover(app.window, True)
+    assert app.mac is not None
+    parts = app.mac.parts
+    until(lambda: not parts.diagnostics._windows and not parts.today._seen)
+    passes(1.0)
+    with counted() as count:
+        passes(LONG)
+    glass.cover(app.window, False)
+    assert (count.paints, count.timers, count.layouts) == (0, 0, 0), count.who
+    until(lambda: bool(parts.today._seen if place == "today" else parts.diagnostics._windows))
+
+
 def test_the_same_day_again_is_not_drawn_again(app: App) -> None:
     """Cortex tells the day anew whenever something may be different. Mostly nothing is."""
 
@@ -70,18 +94,48 @@ def test_the_same_day_again_is_not_drawn_again(app: App) -> None:
     assert count.paints == 0, count.who
 
 
-def test_a_press_is_heard_and_answered_at_once(app: App) -> None:
-    """The median of twenty goals, from the press to the letters on the screen. On an idle Mac it
-    is a few milliseconds. A hundred is what nobody notices."""
+def test_a_press_is_heard_and_answered_at_once(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cortex hears it within 5 ms, and the answer is on the screen within 20.
 
+    That is so on an idle Mac, and nobody knows how busy this one is. So what counts is how much
+    work it is for the processor, and the fastest of forty: whatever else the Mac does only adds
+    to that, but if anybody here waited for anything, not even one would be fast.
+    """
+
+    assert app.mac is not None
+    goals, heard = app.mac.parts.goals, [Moment()]
+    keep = goals.set
+
+    async def set_it(title: str) -> None:
+        heard.append(Moment())
+        await keep(title)
+
+    monkeypatch.setattr(goals, "set", set_it)
     app.window.show_place("today")
-    pump()
-    took: list[float] = []
-    for number in range(20):
-        goal, began = f"Goal {number}", time.perf_counter()
+    passes(0.3)
+    to_cortex, to_the_screen = [], []
+    for number in range(40):
+        goal, pressed = f"Goal {number}", Moment()
         app.window.today.goal_set.emit(goal)
         while app.window.today.goal.headline.words != goal:
             QApplication.processEvents(QEventLoop.ProcessEventsFlag.WaitForMoreEvents, 1000)
-        took.append(1000 * (time.perf_counter() - began))
-    assert median(took) < 100, [round(one, 1) for one in took]
-    print("a press and its answer, in milliseconds:", round(median(took), 1), round(max(took), 1))
+        to_the_screen.append(Moment() - pressed)
+        to_cortex.append(heard[-1] - pressed)
+        passes(0.01)
+    for took, most in ((to_cortex, 5), (to_the_screen, 20)):
+        work, time_ = zip(*took, strict=True)
+        print(f"work {median(work):.1f} ms, the fastest {min(time_):.1f} ms, of {most}")
+        assert median(work) < most
+        assert min(time_) < most
+
+
+class Moment:
+    """What the processor has done for this process by now, and what time it is."""
+
+    def __init__(self) -> None:
+        self.work, self.time = time.process_time(), time.perf_counter()
+
+    def __sub__(self, other: Moment) -> tuple[float, float]:
+        """In milliseconds."""
+
+        return 1000 * (self.work - other.work), 1000 * (self.time - other.time)

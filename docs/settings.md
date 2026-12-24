@@ -30,7 +30,7 @@ has chosen in the window goes before both. All of it is read once, at the start.
 | `CORTEX_LLM__PRIVACY__PREVIEW_TTL_SECONDS` | `600` | So many seconds a request that was shown can be sent. From 15 to 600. |
 | `CORTEX_LLM__PRIVACY__PROVIDER_RETENTION_MODE` | `unverified` | What you have agreed with whoever receives the requests. Cortex can check none of it, and says so where it repeats it. One of `unverified`, `provider_default`, `zero_data_retention_contract`. |
 | `CORTEX_LLM__USE_KEYCHAIN` | `true` | Look for the key in the Keychain. Without it, only a key in the environment counts, which is meant for those who develop. |
-| `CORTEX_LLM__MODEL_DEFAULT` | `claude-sonnet-5-6` | The model that writes suggestions. `claude-opus-5-6` can be asked only where whatever is sent may be kept for 30 days: Anthropic refuses it to an organization that has agreed otherwise, and Amazon until the account allows `aws_review`. One of `claude-sonnet-5-6`, `claude-opus-5-6`, `claude-haiku-5-5`. |
+| `CORTEX_LLM__MODEL_DEFAULT` | `claude-sonnet-5-6` | The model that writes suggestions. `claude-opus-5-6` can be asked only where whatever is sent may be kept for 30 days: Anthropic refuses it to an organization that has agreed otherwise, Amazon until the account allows `aws_review`, and Google until the project shares it with Anthropic. One of `claude-sonnet-5-6`, `claude-opus-5-6`, `claude-haiku-5-5`. |
 | `CORTEX_LLM__DAILY_COST_BUDGET_USD` | `1.5` | What Claude may cost in any 24 hours. At this limit the rules write for themselves. 0 is no limit. |
 
 ## Suggestions
@@ -60,7 +60,7 @@ has chosen in the window goes before both. All of it is read once, at the start.
 | `CORTEX_STORAGE__SQLITE_FILENAME` | `cortex.sqlite3` | What the database is called. It is always in that folder. |
 | `CORTEX_STORAGE__SQLITE_BUSY_TIMEOUT_MS` | `5000` | So many milliseconds somebody waits who finds the database locked. From 1 to 60,000. |
 | `CORTEX_STORAGE__BACKUP_RETENTION_COUNT` | `3` | Copies of the database, one from before each change of its form. From 1 to 20. |
-| `CORTEX_STORAGE__SESSION_RETENTION_DAYS` | `180` | For how many days your days and sessions are kept. From 1 to 3,650. |
+| `CORTEX_STORAGE__SESSION_RETENTION_DAYS` | `180` | For how many days your days and sessions are kept, and any copy of them that Cortex has made before an update. From 1 to 3,650. |
 | `CORTEX_STORAGE__ERROR_RETENTION_DAYS` | `90` | The same for suggestions, and for what a study writes. From 1 to 3,650. |
 | `CORTEX_STORAGE__MAX_TOTAL_SIZE_MB` | `500` | So much all sessions may take. If a new one does not fit, the oldest go. |
 

@@ -19,6 +19,8 @@ class Facts:
     headline: str = field(repr=False)
     summary: str = field(repr=False)
     reasons: tuple[str, ...] = field(repr=False)
+    rule: str = ""
+    """Its name. It does not go: it says in the list of what went what a request was about."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +59,8 @@ class Outbound:
     context: TaskContext = field(repr=False)
     """What the words were made of. A tab or a line that Claude names has to be in here."""
     here: Here = field(default_factory=Here)
+    rule: str = ""
+    """What had noticed something, for the list. Empty: somebody asks of themselves."""
 
 
 __all__ = ["Facts", "Here", "OpenTab", "Outbound"]

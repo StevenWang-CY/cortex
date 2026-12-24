@@ -4,17 +4,21 @@ from __future__ import annotations
 
 import logging
 import subprocess
-from typing import Final, Protocol
+from typing import Final, Literal, Protocol
 
 from cortex.libs.llm.keys import Keys
 from cortex.libs.llm.providers import Provider
-from cortex.libs.utils import secrets
-from cortex.libs.utils.secrets import KeychainSilent
+from cortex.libs.utils import keychain, secrets
+from cortex.libs.utils.secrets import KeychainSilent, NoKeychain
 
 logger = logging.getLogger(__name__)
 
 _WITHIN: Final = 60.0
 """Seconds. macOS may ask for a password first, and somebody has to find and type it."""
+
+Kept = Literal["kept", "refused", "locked", "none"]
+"""What became of a key that was to go there. ``locked``: nobody has opened the Keychain for it.
+``none``: this account has no Keychain."""
 
 
 class Drawer(Protocol):
@@ -24,8 +28,8 @@ class Drawer(Protocol):
     def there(self, provider: Provider) -> bool:
         """Whether there is one. Nobody is asked anything for that. It outlives Cortex."""
 
-    def keep(self, provider: Provider, key: str) -> bool:
-        """Put it there, in place of the one before. Says whether it is there."""
+    def keep(self, provider: Provider, key: str) -> Kept:
+        """Put it there, in place of the one before."""
 
     def forget(self, provider: Provider) -> bool:
         """Take it away. Says whether it is gone."""
@@ -45,13 +49,16 @@ class Keychain:
             logger.warning("The Keychain does not answer: %s", type(error).__name__)
             return False
 
-    def keep(self, provider: Provider, key: str) -> bool:
+    def keep(self, provider: Provider, key: str) -> Kept:
         try:
             secrets.keep(*_place(provider), key, within=_WITHIN)
+        except NoKeychain:
+            logger.warning("This account has no Keychain, so a key was not kept")
+            return "none"
         except KeychainSilent as silent:
             logger.warning("The Keychain has not taken a key: %s", silent)
-            return False
-        return True
+            return "locked" if keychain.state() == "locked" else "refused"
+        return "kept"
 
     def forget(self, provider: Provider) -> bool:
         try:
@@ -68,4 +75,4 @@ def _place(provider: Provider) -> tuple[str, str]:
     return opens.service, opens.account
 
 
-__all__ = ["Drawer", "Keychain"]
+__all__ = ["Drawer", "Kept", "Keychain"]

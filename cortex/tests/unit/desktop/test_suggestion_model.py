@@ -11,6 +11,7 @@ import pytest
 from cortex.apps.desktop_shell.views.suggestion.model import (
     NO_ANSWER,
     SPOKEN,
+    WHERE_IT_IS,
     Standing,
     news,
     way_out,
@@ -258,6 +259,50 @@ def test_whoever_turned_away_sees_it_again_when_something_has_come_of_it(
     assert standing.there(LATER)
 
 
+# -- asking Claude ------------------------------------------------------------
+
+
+def test_whoever_asks_claude_has_agreed_to_nothing_and_can_still_turn_it_down() -> None:
+    """The next document says that Cortex has heard it. "Not now" before that is "not now"."""
+
+    standing = knowing("Claude can be asked", rev=1)
+    asked = standing.press("ask")
+    assert asked is not None and asked.act == "ask" and standing.line(LATER).waits
+    assert not standing.may_press("ask", LATER) and not standing.may_press("do", LATER)
+    said = standing.press("not_now")
+    assert said is not None and said.act == "not_now" and not standing.there(LATER)
+
+
+def test_while_somebody_reads_about_it_elsewhere_the_card_is_not_in_the_way() -> None:
+    standing = knowing("Claude can be asked", rev=1)
+    standing.press("ask")
+    standing.hear(view("Claude can be asked", rev=2), LATER)
+    assert standing.there(LATER) and standing.may_press("ask", LATER)
+    standing.step_aside(view("Claude can be asked").id)
+    assert not standing.there(LATER) and standing.can_be_asked_for(LATER)
+    standing.hear(view("Claude can be asked", rev=3, title="What Claude has written."), LATER)
+    assert not standing.there(LATER), "until that window is gone"
+    standing.step_aside("")
+    assert standing.there(LATER)
+
+
+def test_a_window_about_an_older_one_hides_no_other_suggestion() -> None:
+    standing = knowing("Claude can be asked", rev=1)
+    standing.step_aside(view("Claude can be asked").id)
+    standing.hear(view("proposed", rev=2, id="another"), NOW)
+    assert standing.there(NOW)
+
+
+def test_whoever_asks_for_the_card_meanwhile_gets_it() -> None:
+    standing = knowing("Claude can be asked", rev=1)
+    standing.step_aside(view("Claude can be asked").id)
+    standing.ask_for()
+    assert standing.there(NOW)
+
+
+# -- after that ---------------------------------------------------------------
+
+
 def test_whoever_was_there_when_it_began_sees_it_through() -> None:
     standing = knowing("proposed", rev=1)
     standing.put_away()
@@ -326,7 +371,7 @@ def test_the_last_line_offers_what_the_document_offers(name: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("name", "said"), [("proposed", "It is over."), ("done", "It can’t be undone any more.")]
+    ("name", "said"), [("proposed", "It is over."), ("done", "Too late to undo.")]
 )
 def test_a_button_that_nobody_can_press_any_more_gives_way_to_a_word(name: str, said: str) -> None:
     standing = knowing(name, ends=NOW + 1_000)
@@ -405,10 +450,14 @@ def test_there_is_no_way_out_of_nothing() -> None:
     assert way_out(None) is None
 
 
-def test_every_state_of_a_step_has_words_or_needs_none() -> None:
-    states = set(StepView.model_fields["state"].annotation.__args__)  # type: ignore[union-attr]
-    assert set(SPOKEN) == states
-    assert [state for state in states if not SPOKEN[state]] == ["proposed"]
+def test_what_becomes_of_a_step_is_said_once() -> None:
+    """The document has words for it, and where it still names the place, the card has one."""
+
+    states = StepView.model_fields["state"].annotation.__args__  # type: ignore[union-attr]
+    steps = [step for name in documents("suggestion") for step in view(name).steps]
+    names_its_place = {step.state for step in steps if step.where == "VS Code"}
+    assert {step.state for step in steps} == set(states)
+    assert names_its_place == {"proposed", *SPOKEN}
 
 
 class Listener:
@@ -432,12 +481,14 @@ class Listener:
 
 def test_those_who_listen_hear_what_is_new() -> None:
     listener, proposed = Listener(), view("proposed")
-    assert listener.after("proposed") == f"Cortex suggests: {proposed.title} {proposed.text}"
+    assert listener.after("proposed") == (
+        f"{proposed.title} Cortex can open re.match in the Python docs, docs.python.org. {WHERE_IT_IS}"
+    )
     same = {"title": proposed.title, "text": proposed.text}
     assert listener.after("working", **same) == "One moment"
     assert listener.after("done") == "Done. One tab opened, one file shown. Nothing else changed."
     assert listener.after("done", note="for three more minutes") == ""
-    assert listener.after("proposed", id="another").startswith("Cortex suggests: ")
+    assert listener.after("proposed", id="another").endswith(WHERE_IT_IS)
 
 
 def test_a_button_that_goes_or_cannot_be_there_has_a_reason() -> None:
@@ -445,8 +496,9 @@ def test_a_button_that_goes_or_cannot_be_there_has_a_reason() -> None:
     listener.after("proposed")
     assert listener.after("cannot act") == "Chrome isn’t connected."
     assert listener.after("proposed") == "", "it is there again, and the keyboard with it"
-    assert Listener().after("cannot act").endswith("Chrome isn’t connected.")
-    assert Listener().after("taking back") == "Taking it back. One moment", "no text, no loose space"
+    first = Listener().after("cannot act")
+    assert first.endswith(f"Chrome isn’t connected. {WHERE_IT_IS}") and "Cortex can" not in first
+    assert Listener().after("working") == "Going on where you left off. One moment", "no text, no loose space"
 
 
 def test_what_the_card_knows_better_than_the_document_is_heard_once() -> None:
@@ -463,7 +515,7 @@ def test_what_the_card_knows_better_than_the_document_is_heard_once() -> None:
     listener.standing.press("undo")
     listener.hears()
     listener.standing.nobody_answers()
-    assert listener.hears(NOW + 9_000) == "Cortex didn’t answer. It can’t be undone any more."
+    assert listener.hears(NOW + 9_000) == "Cortex didn’t answer. Too late to undo."
     listener = Listener()
     listener.after("proposed", ends=NOW + 9_000)
     assert [listener.hears(NOW + 9_000), listener.hears(NOW + 9_500)] == ["It is over.", ""]

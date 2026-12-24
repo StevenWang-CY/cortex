@@ -21,6 +21,7 @@ class Built(PrivacyAwarePlanner):
         super().__init__(config, None)
         self.reloads = 0
         self.forgotten = 0
+        self.broken_off = 0
         self.ended = False
 
     def reload_credentials(self) -> bool:
@@ -29,6 +30,9 @@ class Built(PrivacyAwarePlanner):
 
     def clear_previews(self) -> None:
         self.forgotten += 1
+
+    def break_off(self) -> None:
+        self.broken_off += 1
 
     async def close(self) -> None:
         self.ended = True
@@ -46,7 +50,10 @@ class World:
         self.built: list[Built] = []
         self.fails = False
         self.tasks: list[asyncio.Task[object]] = []
-        self.claude = Claude(lambda: self.config.model_copy(deep=True), FakeClock(), None, self.spawn, build=self.build)  # type: ignore[arg-type]
+        self.claude = Claude(
+            lambda: self.config.model_copy(deep=True), FakeClock(), None, self.spawn,
+            book=None, ahead=None, build=self.build,
+        )  # type: ignore[arg-type]  # fmt: skip
 
     def spawn(self, work: Coroutine[Any, Any, object], name: str) -> asyncio.Task[object]:
         self.tasks.append(asyncio.create_task(work, name=name))
@@ -137,6 +144,15 @@ async def test_whoever_is_replaced_ends_and_so_does_the_last_one() -> None:
     assert [one.ended for one in world.built] == [True, False]
     await world.claude.close()
     assert [one.ended for one in world.built] == [True, True]
+
+
+async def test_what_nobody_has_read_can_be_broken_off() -> None:
+    world = World()
+    world.claude.break_off()
+    world.switch_on()
+    await world.claude.ready()
+    world.claude.break_off()
+    assert [one.broken_off for one in world.built] == [1]
 
 
 async def test_a_new_key_is_used_by_the_one_that_is_there() -> None:

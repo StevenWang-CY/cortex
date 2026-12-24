@@ -36,6 +36,7 @@ from cortex.libs.schemas.views import (
     SuggestionView,
     View,
 )
+from cortex.scripts.request_contracts import requests, went
 from cortex.services.presentation.breaks import tell_break, tell_stopped
 from cortex.services.presentation.day import compose_day, compose_days
 from cortex.services.presentation.facts import Begin, Facts, MacLane, Reading, Stay, Stretch
@@ -129,7 +130,7 @@ ROWS = (
     ),
 )
 ORDINARY = Facts(
-    now=at(15, 28), macs=(BOOK, replace(STUDIO, away_since=at(14, 2))), stays=[*PAST, *TODAY],
+    now=at(15, 28), macs=(BOOK, STUDIO), stays=[*PAST, *TODAY],
     marks=[("book", at(8, 49)), ("studio", at(11, 58))], goal="finish the failing parser test",
     goal_since=at(14, 8), pick_up=ROWS, continue_from="Mac Studio",
     recent_goals=("finish the failing parser test", "write chapter two", "answer the reviewers"),
@@ -159,8 +160,7 @@ def days() -> dict[str, DayView]:
             continue_from=None,
         ),
         "three Macs": replace(
-            ORDINARY, macs=(BOOK, STUDIO, replace(MINI, away_since=at(9, 40))),
-            stays=[*PAST, *moving], marks=[],
+            ORDINARY, macs=(BOOK, STUDIO, MINI), stays=[*PAST, *moving], marks=[],
         ),
         "no goal": replace(ORDINARY, goal=""),
         "on a break": replace(ORDINARY, now=at(15, 50)),
@@ -169,6 +169,10 @@ def days() -> dict[str, DayView]:
             ORDINARY, goal_since=at(15, 26), goal_before=Stretch(at(13, 40, 18), at(14, 50, 18)),
         ),
         "nothing yet": replace(ORDINARY, macs=(BOOK,), stays=[], marks=[], goal="", pick_up=(), recent_goals=()),
+        "the first minutes": replace(
+            ORDINARY, now=at(9, 6), macs=(BOOK,), stays=[*PAST, *stays(22, ("book", (9, 0), (9, 6)))],
+            marks=[], goal="", pick_up=ROWS[1:], pieces=(), hard=(),
+        ),
         "the day after": replace(ORDINARY, macs=(BOOK,), stays=[s for s in PAST if s.mac == "book"], marks=[], goal=""),
         "past midnight": replace(ORDINARY, now=at(1, 41), macs=(BOOK,), stays=night, marks=[]),
         "paused": replace(
@@ -180,7 +184,13 @@ def days() -> dict[str, DayView]:
         ),
         "quiet": replace(
             ORDINARY,
-            quieted=Quieted(kind="quiet", until=at(15, 45), title="No suggestions until 15:45"),
+            quieted=Quieted(
+                kind="quiet", until=at(15, 45), title="No suggestions until 15:45", by_hand=True
+            ),
+        ),
+        "a quiet hour": replace(
+            ORDINARY,
+            quieted=Quieted(kind="quiet", until=at(16, 0), title="No suggestions until 16:00"),
         ),
         "day ended": ended,
         "tomorrow is set": replace(ended, begin=Begin("file", "parser.py, line 88", chosen=True)),
@@ -212,8 +222,8 @@ STORY = Story(
     summary='parser.py, line 88: "group" is not a known attribute of "None"',
     steps=(DOCS,),
     reasons=(
-        "It appeared nine minutes ago, while you were working on parser.py",
-        "You have worked with it in sight for eight minutes",
+        "It came up at 15:19 in parser.py and has been there since",
+        "The Python docs have a page about re.match",
     ),
     manifest_sha256="0" * 64, ends=at(15, 33), changed_at=at(15, 28),
 )
@@ -241,6 +251,7 @@ def suggestions() -> dict[str, SuggestionView]:
     )
     states = {
         "proposed": STORY,
+        "Claude can be asked": replace(STORY, may_ask=True),
         "cannot act": replace(STORY, obstacle="Chrome isn’t connected"),
         "two steps": GOING_ON,
         "working": replace(undoable, steps=steps("done", "working")),
@@ -281,7 +292,7 @@ def suggestions() -> dict[str, SuggestionView]:
         ),
     }
     return {
-        **{name: tell(story, now, rev=1) for name, story in states.items()},
+        **{name: tell(story, now, CALENDAR, rev=1) for name, story in states.items()},
         "a break": tell_break(
             "break", worked=130 * MINUTE_MS, ends=now + 10 * MINUTE_MS, screen=True, rev=1
         ),
@@ -405,7 +416,7 @@ def views() -> dict[str, Any]:
     }
     groups: dict[str, dict[str, Any]] = {
         "day": days(), "days": listed, "suggestion": suggestions(), "macs": macs(), "focus": focus(),
-        "spoken": spoken(),
+        "spoken": spoken(), "request": requests(at(15, 28)), "went": went(at(15, 28), CALENDAR),
     }
     return {
         group: {name: view.model_dump(mode="json") for name, view in documents.items()}

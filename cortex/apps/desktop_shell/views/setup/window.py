@@ -7,12 +7,13 @@ from functools import partial
 from typing import Final
 
 from PySide6.QtCore import QDeadlineTimer, Signal
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtGui import QCloseEvent, QShowEvent
 from PySide6.QtWidgets import QHBoxLayout, QStackedLayout, QVBoxLayout, QWidget
 
 from cortex.apps.desktop_shell.qt_calls import called_by_qt
-from cortex.apps.desktop_shell.theme.metrics import SNUG
+from cortex.apps.desktop_shell.theme.metrics import GUTTER, SNUG
 from cortex.apps.desktop_shell.theme.motion import FirstLook
+from cortex.apps.desktop_shell.theme.typeface import face
 from cortex.apps.desktop_shell.ui.arrange import Bar, Column, present
 from cortex.apps.desktop_shell.ui.ask import Ask
 from cortex.apps.desktop_shell.ui.button import Button
@@ -24,35 +25,39 @@ from cortex.apps.desktop_shell.views.claude.keychain import Drawer
 from cortex.apps.desktop_shell.views.edge import Edge
 from cortex.apps.desktop_shell.views.errands import Errands
 from cortex.apps.desktop_shell.views.keyboard import give_keyboard, hand_on, is_by_key
-from cortex.apps.desktop_shell.views.now import while_away
 from cortex.apps.desktop_shell.views.programs.connecting import Programs
+from cortex.apps.desktop_shell.views.remedies import Remedies
 from cortex.apps.desktop_shell.views.settings.leaf import SIDE, TOP, WIDEST
 from cortex.apps.desktop_shell.views.settings.store import Store
+from cortex.apps.desktop_shell.views.setup.claude import ClaudeStop
 from cortex.apps.desktop_shell.views.setup.progress import STOPS, Progress
 from cortex.apps.desktop_shell.views.setup.stops import (
     AnotherMac,
-    ClaudeStop,
     FocusAndStrain,
     ProgramsStop,
     SetupStop,
     WhatItDoes,
 )
 
-_LINE: Final = 226
+_EDGE: Final = 238
+"""Where all text of a page begins, beside the line with the stops."""
 
 
 class SetupWindow(AppWindow):
-    """Five questions, and any of them can be passed. Closing it answers none of them, except for
-    somebody who knows an older Cortex: they are shown what is new once.
+    """Five questions, and any of them can be passed. Closing it answers none of them. Somebody who
+    knows an older Cortex begins at what is new in this one, and once they have seen that, it is
+    over.
 
-    ``finished`` once somebody has been to the end, with the page of Settings they want to go
-    on to, or nothing. Right after that the window deletes itself, so whoever has made it lets
-    go of it then. ``key_changed``: a key was put into the Keychain just now.
+    ``finished`` once the window has been closed, with the page of Settings somebody wants to go on
+    to, or nothing. Right after that it deletes itself, so whoever has made it lets go of it then.
+    ``key_changed``: a key was put into the Keychain just now. What is said to it goes to ``claude``,
+    the stop that waits for that.
     """
 
     finished = Signal(str)
     key_changed = Signal()
-    start_wanted = Signal()
+    remedy_wanted = Signal(str)
+    """While Cortex is not there: a ``Remedy``."""
 
     def __init__(
         self, progress: Progress, store: Store, programs: Programs, keys: Drawer, *,
@@ -63,25 +68,31 @@ class SetupWindow(AppWindow):
         super().__init__("Cortex", (820, 560), (640, 480))
         self._progress = progress
         self._store = store
-        claude, another = ClaudeStop(store, keys, errands or Errands(self)), AnotherMac()
-        claude.key_changed.connect(self.key_changed)
+        self.claude, another = ClaudeStop(store, keys, errands or Errands(self)), AnotherMac()
+        self.claude.key_changed.connect(self.key_changed)
         another.link_wanted.connect(lambda: self._finish("macs"))
         self.stops: list[SetupStop] = [
-            WhatItDoes(first or FirstLook({})), FocusAndStrain(store), claude,
-            ProgramsStop(programs), another,
+            WhatItDoes(first or FirstLook({})), FocusAndStrain(store, is_new=progress.from_before),
+            self.claude, ProgramsStop(programs), another,
         ]
+        self._then = ""
+        """Where somebody goes on to."""
         self.route = Route([name for _, name in STOPS], "First steps")
         self.route.chosen.connect(self.go_to)
-        self.away = Notice()
-        self.away.acted.connect(self.start_wanted)
+        self.remedies = Remedies()
+        self.remedies.wanted.connect(self.remedy_wanted)
+        self.away = Notice(self.remedies)
         self.main = Button("", "main")
         self.main.clicked.connect(lambda: self._press(self.stops[self.here].answer))
         self.aside = Button("")
         self.aside.clicked.connect(lambda: self._press(partial(self._leave, self.here)))
 
         beside = QWidget()
-        beside.setFixedWidth(_LINE)
-        line = Column(beside, side=28, top=27, bottom=SNUG)
+        beside.setFixedWidth(_EDGE - SIDE)
+        # The first name stands on one line with the first words of the page.
+        line = Column(
+            beside, side=GUTTER, top=TOP + face("lead").baseline - self.route.baseline, bottom=SNUG
+        )
         line.put(self.route)
         # Qt puts the stop that is shown behind its neighbours, and macOS reads in that order. So
         # the stops have a place of their own, before the buttons.
@@ -94,7 +105,6 @@ class SetupWindow(AppWindow):
             stop.changed.connect(self._show_foot)
         right = QVBoxLayout()
         right.setSpacing(0)
-        right.addWidget(self._above())
         right.addWidget(pages, 1)
         right.addWidget(self._foot())
         whole = QHBoxLayout(self)
@@ -106,13 +116,9 @@ class SetupWindow(AppWindow):
         begins = progress.next_after()
         self.go_to(len(STOPS) - 1 if begins is None else begins)
 
-    def _above(self) -> QWidget:
-        above = QWidget()
-        above.setMaximumWidth(WIDEST)
-        Column(above, side=SIDE).put(self.away, SNUG)
-        return above
-
     def _foot(self) -> QWidget:
+        """The buttons keep their place, whatever is said over them."""
+
         foot, acts = QWidget(), Bar()
         foot.setMaximumWidth(WIDEST)
         acts.put(self.main)
@@ -120,6 +126,7 @@ class SetupWindow(AppWindow):
         under = Column(foot, side=SIDE, bottom=TOP)
         for edge in self._edges:
             under.put(edge)
+        under.put(self.away, SNUG)
         under.put(acts, SNUG)
         return foot
 
@@ -139,6 +146,13 @@ class SetupWindow(AppWindow):
         if self.isVisible():
             stop = self.stops[place]
             say(stop.first_line, f"{stop.first_line.text()} {stop.about.text()}")
+            self._note_what_was_seen()
+
+    def _note_what_was_seen(self) -> None:
+        """What is new was on the screen, and that is all somebody from before has to hear."""
+
+        if self._progress.from_before and isinstance(self.stops[self.here], FocusAndStrain):
+            self._progress.finish()
 
     def _mean_something_else(self) -> None:
         """The two buttons do, in the same place, and maybe with the same words. Whoever clicks or
@@ -151,17 +165,18 @@ class SetupWindow(AppWindow):
             act()
 
     def _follow(self) -> None:
-        away = self._store.away
-        if not self._store.stopped:
+        """That Cortex is not there is said where something waits for it, and if somebody can do
+        something about it. A few seconds in which it starts are neither."""
+
+        away, waits = self._store.away, self.stops[self.here].waits
+        remedies = away.remedies if away is not None and waits else ()
+        if remedies != self.remedies.offered:
             hand_on(self.away, self.main if self.main.isEnabled() else self.aside)
-        if away is None:
-            self.away.clear()
+        self.remedies.offer(remedies)
+        if away is not None and remedies:
+            self.away.tell(f"{away.title} {waits}")
         else:
-            title, text = away
-            if away == while_away("stopped"):
-                # It has kept nothing yet that could be safe.
-                text = self.stops[self.here].meanwhile
-            self.away.tell(f"{title} {text}", "Start Cortex" if self._store.stopped else "")
+            self.away.clear()
         self._show_foot()
 
     def _show_foot(self) -> None:
@@ -170,8 +185,10 @@ class SetupWindow(AppWindow):
         if self.main.words != stop.main:
             self._mean_something_else()
         self.main.set_busy(bool(stop.waiting), stop.waiting)
-        self.main.setText(stop.main)
+        # One that goes gives the keyboard to the other first, and one that comes is there to take it.
+        self.main.setText(stop.main or self.main.words)
         self._keep_the_keyboard(ready=stop.ready, past=past)
+        self.main.setText(stop.main)
         self.main.setEnabled(stop.ready)
         self.aside.setText(past)
 
@@ -203,15 +220,21 @@ class SetupWindow(AppWindow):
     def _finish(self, then: str) -> None:
         self._progress.leave(self.here)
         self._progress.finish()
+        self._then = then
         self.close()
-        self.finished.emit(then)
-        self.deleteLater()
+
+    @called_by_qt
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
+        super().showEvent(event)
+        self._note_what_was_seen()
 
     @called_by_qt
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
-        if self._progress.from_before:
-            self._progress.finish()
         super().closeEvent(event)
+        # The window that comes next is not to come beside this one.
+        self.hide()
+        self.finished.emit(self._then)
+        self.deleteLater()
 
 
 __all__ = ["SetupWindow"]

@@ -77,12 +77,17 @@ TERMS: Final[Terms] = "context-disclosure-v1"
 something is added to the list, it gets another name, and nobody has agreed to that one yet."""
 
 
+REGION: Final = r"^[a-z]{2}(-[a-z]+)+-[0-9]$"
+"""What Amazon's names for its regions look like."""
+US_EAST: Final = "us-east-2"
+
+
 class BedrockConfig(BaseModel):
     """Claude through Amazon Bedrock."""
 
     aws_region: str = Field(
-        "us-east-2",
-        pattern=r"^[a-z]{2}(-[a-z]+)+-[0-9]$",
+        US_EAST,
+        pattern=REGION,
         description="The region that is asked. If it is in the United States, a request is worked"
         " on there. From any other, Amazon works on it wherever there is room, all over the world",
     )
@@ -90,7 +95,7 @@ class BedrockConfig(BaseModel):
     @field_validator("aws_region", mode="before")
     @classmethod
     def _left_empty(cls, value: object) -> object:
-        return "us-east-2" if value == "" else value
+        return US_EAST if value == "" else value
 
 
 class LLMPrivacyConfig(BaseModel):
@@ -200,7 +205,8 @@ class LLMConfig(BaseModel):
         "claude-sonnet-5-6",
         description="The model that writes suggestions. `claude-opus-5-6` can be asked only where"
         " whatever is sent may be kept for 30 days: Anthropic refuses it to an organization that"
-        " has agreed otherwise, and Amazon until the account allows `aws_review`",
+        " has agreed otherwise, Amazon until the account allows `aws_review`, and Google until the"
+        " project shares it with Anthropic",
     )
 
     @field_validator("provider", mode="before")
@@ -458,7 +464,11 @@ class StorageConfig(BaseModel):
         3, ge=1, le=20, description="Copies of the database, one from before each change of its form"
     )
     session_retention_days: int = Field(
-        180, ge=1, le=3_650, description="For how many days your days and sessions are kept"
+        180,
+        ge=1,
+        le=3_650,
+        description="For how many days your days and sessions are kept, and any copy of them that"
+        " Cortex has made before an update",
     )
     error_retention_days: int = Field(
         90, ge=1, le=3_650, description="The same for suggestions, and for what a study writes"

@@ -7,13 +7,16 @@ for: somebody presses something or says something, and something else has to fol
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from cortex.libs.schemas.views import FocusView
 from cortex.services.context_engine import Programs
 from cortex.services.llm_engine import NoPlanner
 from cortex.services.runtime_daemon import CortexDaemon
@@ -66,6 +69,34 @@ def _in_front(programs: Programs, program: str) -> bool:
 # -- a pause ------------------------------------------------------------------
 
 
+async def test_a_pause_stands_on_the_day_at_once_and_so_does_its_end(begin: Begin) -> None:
+    mac = await begin()
+    await mac.pauses()
+    await until(lambda: mac.window.day.quieted is not None)
+    await mac.pauses("resume")
+    await until(lambda: mac.window.day.quieted is None)
+
+
+@pytest.mark.parametrize("how", ["a pause", "a switch"])
+async def test_nothing_is_estimated_from_the_moment_somebody_does_not_want_it(
+    begin: Begin, how: str
+) -> None:
+    """And not only from the next look on. The page about it says so, too."""
+
+    mac = await begin()
+    mac.window.say("PAGE_WATCH", page="focus", on=True)
+    await mac.window.hears("FOCUS_VIEW")
+    estimate = mac.parts.following.estimate
+    assert estimate.now().unknown != "paused"
+    if how == "a pause":
+        await mac.pauses()
+    else:
+        await mac.chooses(keyboard_and_mouse=False)
+    assert estimate.now().unknown == "paused"
+    after = FocusView.model_validate(await mac.window.hears("FOCUS_VIEW", 2))
+    assert after.on is (how == "a pause")
+
+
 async def test_what_programs_said_before_a_pause_counts_for_nothing_after_it(begin: Begin) -> None:
     browser: list[Browser] = []
 
@@ -93,7 +124,8 @@ async def test_an_attempt_from_before_a_pause_is_none_after_it(begin: Begin) -> 
     mac.played.front = CHROME
 
     async def is_at_it() -> bool:
-        return mac.parts.attempts.at(await mac.parts.programs.everything()) is not None
+        told = await mac.parts.programs.everything()
+        return mac.parts.attempts.at(told.context) is not None
 
     browser[0].say("LEETCODE_CONTEXT_UPDATE", problem_id="two-sum", wrong_answer_count=1)
     await until(lambda: mac.parts.attempts._heard is not None)
@@ -137,6 +169,24 @@ async def test_what_cortex_suggests_is_marked_on_the_day_kept_and_noted(begin: B
     assert [one.title for one in session.suggestions] == [mac.window.card.title]
 
 
+async def test_what_became_of_it_is_kept_and_noted_as_well(begin: Begin) -> None:
+    editor: list[Editor] = []
+
+    def two(mac: Mac) -> tuple[Surface, ...]:
+        editor.append(Editor(mac.clock, "/work/parser.py"))
+        return editor[0], Browser(mac.clock, DOCS)
+
+    mac = await begin(two)
+    await _an_error_stays(mac, editor[0])
+    await mac.window.press("do")
+    await mac.window.sees("done")
+    await mac.window.press("undo")
+    await mac.window.sees("undone")
+    await until(lambda: _notes(mac)[0] == "Something that was agreed to was taken back.")
+    [session] = await _sessions(mac)
+    assert [one.became for one in session.suggestions] == ["undone"]
+
+
 async def test_a_break_that_is_offered_is_too(begin: Begin) -> None:
     mac = await begin()
     await mac.chooses(offer_breaks="every", break_after_minutes=30)
@@ -145,6 +195,32 @@ async def test_a_break_that_is_offered_is_too(begin: Begin) -> None:
     assert _notes(mac)[0] == "Cortex has offered a break."
     [session] = await _sessions(mac)
     assert session.breaks_recommended == 1
+
+
+async def test_whoever_takes_ten_minutes_has_them_in_quiet(begin: Begin) -> None:
+    mac = await begin()
+    await mac.passes(100 * MINUTE)
+    await mac.window.press("do")
+    over = mac.clock.unix_ms() + round(10 * MINUTE * 1000)
+    await until(lambda: mac.parts.quiet.now is not None)
+    held = mac.parts.quiet.now
+    assert held is not None and (held.kind, held.until) == ("quiet", over)
+    learned = SQLiteKeyValueStore(mac.daemon.home.database, clock=mac.clock)
+    async with asyncio.timeout(5):
+        # Once they have got up before that, it was a break.
+        while (await _kept(learned, "breaks"))["offers"][0][1] != over:
+            await asyncio.sleep(0.01)
+
+
+async def test_whoever_has_breathed_along_has_had_a_break(begin: Begin) -> None:
+    mac = await begin()
+    await mac.passes(100 * MINUTE)
+    assert mac.parts.breaks.worked() >= 90 * MINUTE * 1000
+    mac.window.answers("BREATHING_SCREEN", elapsed_seconds=300.0, completed=True)
+    await mac.window.press("breathe")
+    await until(lambda: mac.parts.breaks.worked() == 0)
+    [session] = await _sessions(mac)
+    assert [taken.duration_seconds for taken in session.break_records] == [300]
 
 
 def _notes(mac: Mac) -> list[str]:
@@ -184,7 +260,7 @@ async def test_what_was_only_remembered_goes_with_everything_else(begin: Begin) 
 
     await mac.daemon.home.maintenance.erase(EVERYTHING)
     assert not _in_front(parts.programs, CHROME)
-    assert parts.attempts.at(await parts.programs.everything()) is None
+    assert parts.attempts.at((await parts.programs.everything()).context) is None
     assert _notes(mac) == []
     mac.window.say("CAMERA_ACT", what="look", on=True)
     await until(lambda: mac.eyes.is_open)
@@ -221,13 +297,15 @@ async def test_what_was_learned_of_somebody_goes_with_everything_else(begin: Beg
     found = {"asked": "", "found": {"first": 9, "last": 11, "on": 11, "of": 13}}
     await learned.set_json("findings", found)
     await parts.findings.load()
-    name = parts.following.digest("github.com/me/work")
+    name, consent = parts.following.digest("github.com/me/work"), mac.daemon.desk.consent
+    await consent.switch("open_url", on=False)
     assert parts.breaks.stopped is not None and parts.findings.told() is not None
     assert (await _kept(learned, "onward"))["goals"]
 
     await mac.daemon.home.maintenance.erase(EVERYTHING)
     assert parts.breaks.stopped is None and parts.findings.told() is None
     assert parts.following.digest("github.com/me/work") != name
+    assert all((await consent.kinds()).values()), "as for somebody new"
     await parts.onward.keep()
     assert (await _kept(learned, "onward"))["goals"] == {}, "nor is it written down again"
 
@@ -259,12 +337,16 @@ async def test_where_they_were_a_moment_ago_is_in_a_copy_and_there_after_the_end
 
     await mac.passes(2 * MINUTE)
     assert await ago() >= 2 * MINUTE * 1000
-    await mac.daemon.home.copy.make()
+    copy = json.loads((await mac.daemon.home.copy.make()).read_text("utf-8"))
     assert await ago() == 0
+    [session] = [file for name, file in copy["files"].items() if name.startswith("sessions/")]
+    assert session["duration_seconds"] > 41 * MINUTE
     await mac.passes(2 * MINUTE)
     assert await ago() >= 2 * MINUTE * 1000
     await mac.parts.write_down()
     assert await ago() == 0
+    await mac.passes(12 * MINUTE)
+    assert 0 < await ago() <= 5 * MINUTE * 1000
 
 
 async def test_what_is_too_old_to_count_goes_with_the_daily_round(begin: Begin) -> None:
@@ -339,6 +421,24 @@ async def test_a_row_says_at_once_that_cortex_only_shows_things(begin: Begin) ->
     assert mac.window.day.pick_up[0].note is None
     await mac.chooses(execution_mode="suggest_only")
     await until(lambda: mac.window.day.pick_up[0].note == "Cortex only shows things")
+
+
+async def test_once_cortex_only_shows_things_a_press_does_nothing(begin: Begin) -> None:
+    """The window may not have heard of it when somebody presses."""
+
+    editor: list[Editor] = []
+
+    def two(mac: Mac) -> tuple[Surface, ...]:
+        editor.append(Editor(mac.clock, "/work/parser.py"))
+        return editor[0], Browser(mac.clock, DOCS)
+
+    mac = await begin(two)
+    await _an_error_stays(mac, editor[0])
+    before = mac.window.card
+    assert before.main is not None and before.main.act == "do"
+    await mac.chooses(execution_mode="suggest_only")
+    after = await mac.window.press("do", before)
+    assert (after.phase, after.main) == ("proposed", None)
 
 
 async def test_whoever_ends_their_quiet_hours_is_not_told_that_cortex_keeps_them(
@@ -447,6 +547,44 @@ def test_a_changed_setting_is_on_the_card_at_once(tmp_path: Path) -> None:
     _at_work(tmp_path, story)
 
 
+# -- what is looked up and written down meanwhile ----------------------------------
+
+
+async def test_once_a_week_it_is_looked_up_what_the_weeks_have_in_common(begin: Begin) -> None:
+    mac = await begin()
+    await mac.passes(MINUTE)
+    today = date.fromisoformat(mac.window.day.day)
+    learned = SQLiteKeyValueStore(mac.daemon.home.database, clock=mac.clock)
+    monday = today - timedelta(days=today.weekday())
+    assert (await _kept(learned, "findings"))["asked"] == monday.isoformat()
+
+
+def test_a_session_is_written_down_while_it_goes_on_and_as_soon_as_it_is_over(
+    tmp_path: Path,
+) -> None:
+    """Whoever pulls the plug loses five minutes of it at most, and nothing of the one before."""
+
+    def kept() -> float:
+        """Minutes."""
+
+        [session] = (tmp_path / "sessions").glob("session_*.json")
+        return float(json.loads(session.read_text("utf-8"))["duration_seconds"]) / 60
+
+    async def story(they: AtWork) -> None:
+        def so_far() -> float:
+            stay = they.daemon.parts.day.stay
+            assert stay is not None
+            return (stay[1] - stay[0]) / 60_000
+
+        await they.time.passes(17 * MINUTE)
+        assert so_far() - 6 < kept() < so_far()
+        they.window.say("GOAL_SET", title="write to the landlord")
+        await they.time.passes(1)
+        assert so_far() - 0.5 < kept()
+
+    _at_work(tmp_path, story)
+
+
 # -- a program that does not answer ------------------------------------------------
 
 
@@ -482,6 +620,7 @@ def test_the_end_waits_for_nobody_who_is_not_there(tmp_path: Path) -> None:
         await they.window.press("do")
         await they.window.sees("done")
         await they.browser.goes()
+        await until(lambda: not they.daemon.server.connected("chrome"))
         await they.window.press("undo")
         await they.window.sees("undoing")
         before = they.time()

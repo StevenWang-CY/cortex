@@ -168,6 +168,17 @@ def _unusable(why: str) -> PlannerError:
     return PlannerError("invalid_response", why, went=True)
 
 
+def in_words(plan: InterventionPlan) -> str:
+    """The same as somebody would read it on a card. The last line says what its button does."""
+
+    [step] = plan.suggested_actions
+    does = {
+        "open_url": f"Open {step.label}, {step.target}", "highlight_tab": f"Go to {step.label}",
+        "resume_last_active_file": f"Show {step.label}",
+    }.get(step.action_type, step.label)  # fmt: skip
+    return f"{plan.headline}\n{plan.situation_summary}\n{does}"
+
+
 # -- the step ---------------------------------------------------------------
 
 
@@ -284,6 +295,7 @@ __all__ = [
     "DraftStep",
     "PlanDraft",
     "draft_to_plan",
+    "in_words",
     "read_answer",
     "structured_output_schema",
 ]

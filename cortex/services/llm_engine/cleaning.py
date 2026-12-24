@@ -82,7 +82,9 @@ def clean(
         sites=sites_in(words_for(noticed, work, own_words)),
     )
     return Cleaned(
-        Outbound(words_for(noticed, cleaned, own_words), cleaned, here),
+        Outbound(
+            words_for(noticed, cleaned, own_words), cleaned, here, facts.rule if facts else ""
+        ),
         ledger.disclosures(selection),
         sum(ledger.redactions.values()),
     )

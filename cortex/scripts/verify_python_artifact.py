@@ -29,6 +29,7 @@ REQUIRED_MEMBERS = frozenset(
         "cortex/storage/migrations/0003.sql",
         "cortex/storage/migrations/0004.sql",
         "cortex/storage/migrations/0005.sql",
+        "cortex/storage/migrations/0006.sql",
     }
 )
 FORBIDDEN_PREFIXES = (

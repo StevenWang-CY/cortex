@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager, nullcontext, suppress
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -30,7 +30,7 @@ from cortex.libs.schemas.context import TaskContext
 from cortex.libs.schemas.realtime import BreathingScreen, StoreHealth
 from cortex.libs.schemas.session_report import BreakRecord
 from cortex.libs.schemas.settings import MOST_AN_HOUR
-from cortex.libs.schemas.views import SuggestionView
+from cortex.libs.schemas.views import RequestView, SuggestionView, WentView
 from cortex.libs.schemas.ws_message_types import MessageType
 from cortex.link import shared_json
 from cortex.link.driver import Shut, Told
@@ -38,10 +38,12 @@ from cortex.link.outcome import LeftOff
 from cortex.link.service import Ended, LinkService
 from cortex.link.vault import Secrets
 from cortex.services.api_gateway.websocket_server import WebSocketServer
+from cortex.services.asking import Asking
 from cortex.services.claude import Claude
 from cortex.services.consent.ladder import ConsentLadder
 from cortex.services.consent.policy import ConsentPolicy
 from cortex.services.context_engine import Attempts, Programs
+from cortex.services.context_engine import Told as ToldByPrograms
 from cortex.services.diagnostics import Diagnostics
 from cortex.services.eval.helpfulness import BREAK, Helpfulness, Outcome
 from cortex.services.eval.study import RandomisedStudy
@@ -74,16 +76,19 @@ from cortex.services.keeping.spending import FILE as OLD_COSTS
 from cortex.services.keeping.spending import spent_before_the_update
 from cortex.services.keeping.today import Today
 from cortex.services.llm_engine import LLMClient, create_llm_client
+from cortex.services.llm_engine.client import TRANSPORT_READY
 from cortex.services.llm_engine.facts import Facts
 from cortex.services.llm_engine.request import one_more_fits
+from cortex.services.llm_engine.standing import OTHERS_CAN_SEE, PAUSED, Ahead
 from cortex.services.looking import Looking, MakeEyes
 from cortex.services.macs import Macs
 from cortex.services.presentation.hours import NIGHT_ENDS, at_hour, day_of
-from cortex.services.presentation.words import Calendar, count, listed
+from cortex.services.presentation.request import tell_ahead, tell_went, withheld
+from cortex.services.presentation.words import Calendar, count, listed, sentences
 from cortex.services.reception import Owners, Reception, Requests
 from cortex.services.sharing import OnAllMacs, Sharing
 from cortex.services.suggesting.breaks import BREATHING, TEN_MINUTES, Breaks
-from cortex.services.suggesting.card import Card
+from cortex.services.suggesting.card import Card, Suggestion
 from cortex.services.suggesting.gate import Gate, MacSurroundings
 from cortex.services.suggesting.messenger import Messenger
 from cortex.services.suggesting.moment import Moment
@@ -94,6 +99,7 @@ from cortex.storage.database import SQLiteDatabase, StorageError
 from cortex.storage.estimate_store import EstimateStore
 from cortex.storage.key_value_store import LASTING, Firmly, SQLiteKeyValueStore
 from cortex.storage.maintenance import Erased, StorageMaintenance
+from cortex.storage.went_store import WentStore
 from cortex.storage.whole_copy import WholeCopy
 
 logger = logging.getLogger(__name__)
@@ -102,7 +108,8 @@ _LINE = "line"
 """Under this name it is noted that the days from before the line were taken over. An erasing
 does not reach it, so what somebody has erased does not come back with the next start."""
 _OLD_PAUSE = "quiet_mode_history.json"
-_CLAUDE = {"claude", "claude_terms", "claude_through"}
+_CLAUDE = {"claude", "claude_terms", "claude_through", "bedrock_region"}
+"""Whoever asks Claude is another one after a change of these."""
 _CAME_OF_IT: dict[Outcome, str] = {
     "undone": "Something that was agreed to was taken back.",
     "failed": "Something that was agreed to could not be done.",
@@ -186,7 +193,7 @@ class Parts:
         self._spawn = spawn
         self._ending = False
         self.presence = Presence(clock, senses.mac)
-        surroundings = MacSurroundings(senses.mac, self.presence.since_hands)
+        self._surroundings = surroundings = MacSurroundings(senses.mac, self.presence.since_hands)
 
         self._lasting = lasting = SQLiteKeyValueStore(
             home.database, key_prefix=LASTING, clock=clock
@@ -204,7 +211,12 @@ class Parts:
             lasting, clock, calendar, self._quiet_changed, all_macs=OnAllMacs(self.link),
             older=home.settings / _OLD_PAUSE,
         )  # fmt: skip
-        self.claude = Claude(self._claude_as_chosen, clock, self.spending, spawn, build=planner)
+        self.went = WentStore(home.database, clock)
+        self.claude = Claude(
+            self._claude_as_chosen, clock, self.spending, spawn, build=planner, book=self.went,
+            ahead=Ahead(lambda: self.settings.now.claude_ahead, self._in_the_way_of_claude),
+        )  # fmt: skip
+        self.writer = ClaudeWriter(lambda: self.claude.client, clock)
         self.goals = Goals(learned, clock, calendar, self._goal_changed)
         self.day = Day(
             learned, clock, calendar, idle=self._idle,
@@ -271,13 +283,19 @@ class Parts:
             desk.coordinator, server, self.programs.used, lambda name: self.card.heard(name)
         )
         self.card = Card(
-            clock=clock, clients=server, desk=desk.coordinator, hands=self.messenger,
+            clock=clock, calendar=calendar, clients=server, desk=desk.coordinator,
+            hands=self.messenger,
             consent=desk.policy, helpfulness=desk.helpfulness, diary=self,
             only_shown=lambda: self.settings.now.execution_mode == "suggest_only",
             not_now=self.quiet.not_now, rest=self.rest,
             no_break=lambda: self.breaks.turned_down(), breathe=self.breathe,
             has_screen=lambda: self.reception.has_window(), watched=surroundings.watched,
-            idle=self._idle, say=self._say_suggestion,
+            idle=self._idle, may_ask=self._may_ask_claude, ask=self._ask_claude,
+            say=self._say_suggestion,
+        )  # fmt: skip
+        self.asking = Asking(
+            clock, self.claude, self.spending, self.card, context=self._told,
+            watched=surroundings.watched, spawn=spawn, say=self._say_request,
         )  # fmt: skip
         self.study = study(
             self.in_front_of_them, lambda: self.sessions.name or f"boot:{clock.boot_id}"
@@ -306,6 +324,7 @@ class Parts:
             clock, calendar, day=self.day, goals=self.goals, quiet=self.quiet,
             measured=self.following.of, before=self.last_on_it.of, onward=self.handoff,
             found=self.findings, watched=surroundings.watched, onlookers=self._onlookers,
+            beside=lambda: self.asking.stands_there,
             say=lambda day: self.reception.tell_day(day),
             elsewhere=self.macs.elsewhere,
         )  # fmt: skip
@@ -318,12 +337,12 @@ class Parts:
             surroundings=surroundings,
         )  # fmt: skip
         self.suggestions = Suggestions(
-            clock=clock, wanted=self._suggestions_wanted, off=lambda: self.settings.now.reasons_off,
-            idle=self._idle, hands=self.presence.since_hands,
+            clock=clock, calendar=calendar, wanted=self._suggestions_wanted,
+            off=lambda: self.settings.now.reasons_off, idle=self._idle, hands=self.presence.since_hands,
             goal=lambda: self.goals.title, programs=self.programs, attempt=self.attempts.at,
             following=self.following, moment=self.moment, gate=gate, card=self.card,
             consent=desk.policy, said=desk.helpfulness, breaks=self.breaks, looked=self._looked,
-            writer=ClaudeWriter(lambda: self.claude.client), study=self.study,
+            writer=self.writer, study=self.study,
         )  # fmt: skip
         focus = FocusPage(
             clock, calendar, following=self.following, findings=self.findings,
@@ -354,13 +373,14 @@ class Parts:
                 onward=self.onward, sessions=self.sessions, attempts=self.attempts,
                 programs=self.programs, following=self.following, about_focus=about_focus,
                 forgetting=self.forgetting, card=self.card, messenger=self.messenger,
-                looking=self.looking, diagnostics=self.diagnostics,
+                looking=self.looking, diagnostics=self.diagnostics, asking=self.asking,
                 link=self.link, macs=self.macs, handoff=self.handoff,
             ),
             Requests(
                 quit=quit, use_new_key=self.claude.use_new_key,
+                key_answer=lambda: self.claude.key_answer,
                 model=lambda: self.claude.config.model_default, claude=self.claude.state,
-                one_more_fits=lambda: one_more_fits(self.spending.spent(), self.claude.config),
+                one_more_fits=self._one_more_fits, what_went=self._what_went, notes=self._notes,
             ),
             spawn,
         )  # fmt: skip
@@ -381,9 +401,12 @@ class Parts:
             "derived", self.following.erased,
             before=lambda moment: self.following.estimate.forget(0, moment),
         )  # fmt: skip
+        # The rows themselves go with the rest. Nobody has another copy of them.
+        erased("derived", nullcontext, before=self.went.forget)
         erased("derived", self._forget_the_moment)
         for let_go in (
-            self.forgetting.tidy, desk.helpfulness.tidy, self.onward.tidy, self._forget_old_times
+            self.forgetting.tidy, desk.helpfulness.tidy, self.onward.tidy, self.link.tidy,
+            self._forget_old_times,
         ):  # fmt: skip
             home.maintenance.when_old(let_go)
         home.database.unwritten.changed = self._room_changed
@@ -467,13 +490,12 @@ class Parts:
         self._desk.coordinator.set_execution_mode("suggest_only")
 
     async def undo_what_is_open(self, within: float) -> None:
-        """Take back what nobody would see through any more.
+        """Take back what nobody would see through any more, once nothing new can begin.
 
         A program has so many seconds to answer. Whatever it does not answer is asked of it
         again after the next start.
         """
 
-        self.wind_down()
         await self.card.close()
         undos = await self._desk.coordinator.stop()
         await self.messenger.tell_all()
@@ -570,7 +592,9 @@ class Parts:
         self.programs.pause()
         self.attempts.forget()
         self.last_on_it.forget()
+        self.asking.forget()
         self.claude.forget()
+        self.writer.forget()
         self.looking.forget()
         self.diagnostics.forget()
 
@@ -607,7 +631,10 @@ class Parts:
             self.quiet.set_week(now.quiet_hours)
             self._spawn(self.findings.week_changed(), "cortex-quiet-hours")
         if names & _CLAUDE:
+            self.asking.forget()
             self.claude.choose()
+        if names & {*_CLAUDE, "claude_ahead"}:
+            self._nothing_unread()
         shown = self.card.current
         if ("suggestions" in names and not now.suggestions) or (
             "reasons_off" in names and shown is not None and shown.rule in now.reasons_off
@@ -621,6 +648,13 @@ class Parts:
         self.card.nudge()
         self.pages.tell()
 
+    def _nothing_unread(self) -> None:
+        """What goes to Claude without having been read has to stay now, and what came back of it is
+        thrown away."""
+
+        self.claude.break_off()
+        self.writer.forget()
+
     async def _hear_from_the_others(self, news: Told | Ended) -> None:
         await self.sharing.hear(news)
         if isinstance(news, LeftOff):
@@ -633,18 +667,29 @@ class Parts:
     def _quiet_changed(self) -> None:
         self.today.changed()
         if self.quiet.paused:
+            self._nothing_unread()
             self.looking.pause()
             self.programs.pause()
             self.attempts.forget()
-            self._spawn(self.card.withdraw("paused"), "cortex-withdraw")
+            self._spawn(self._put_away("paused"), "cortex-withdraw")
         self.following.changed()
         self.pages.tell()
+
+    async def _put_away(self, why: str) -> None:
+        """The card first, and then what Claude would get about it. A card whose request is gone
+        comes back to whoever has read that."""
+
+        try:
+            await self.card.withdraw(why)
+        finally:
+            self.asking.forget()
 
     def _onlookers(self) -> None:
         """Others have begun to look at this screen, or do not any more."""
 
         self.card.nudge()
         self.pages.tell()
+        self.asking.look_again()
 
     async def _looked(self) -> None:
         """What else goes by the looks at somebody who is there."""
@@ -676,25 +721,64 @@ class Parts:
     def _claude_as_chosen(self) -> LLMConfig:
         return claude_as_chosen(self.settings.now, self._config.llm)
 
+    def _in_the_way_of_claude(self) -> str:
+        """Why nothing may go to Claude at this moment that nobody has read."""
+
+        if self.quiet.paused:
+            return PAUSED
+        return OTHERS_CAN_SEE if self._surroundings.watched() else ""
+
+    def _one_more_fits(self) -> bool:
+        return one_more_fits(self.spending.spent(), self.claude.config)
+
     def _idle(self) -> float | None:
         """Seconds since somebody was known to be at this Mac."""
 
         return self.glances.idle(self.presence.idle())
 
-    async def in_front_of_them(self) -> TaskContext | None:
+    async def _told(self) -> ToldByPrograms | None:
         """What editors and browsers have in front of them now, or nothing while Cortex is
         paused."""
 
         return None if self.quiet.paused else await self.programs.everything(self.goals.title)
 
+    async def in_front_of_them(self) -> TaskContext | None:
+        told = await self._told()
+        return None if told is None else told.context
+
     def what_was_noticed(self) -> Facts | None:
         """What is on the card now, for whoever wants to ask Claude about it."""
 
-        current = self.card.current
-        if current is None or current.plan is None:
-            return None
-        plan = current.plan
-        return Facts(plan.headline, plan.situation_summary, (plan.causal_explanation,))
+        return None if self.card.current is None else _facts_of(self.card.current)
+
+    def _may_ask_claude(self, suggestion: Suggestion) -> bool:
+        """Somebody can be shown what Claude would get about it, and can send that. If Claude was
+        asked about it already, nothing else would come of it."""
+
+        return (
+            self.claude.client.transport_state == TRANSPORT_READY
+            and not self.writer.has_asked(suggestion.rule, suggestion.about)
+            and self.reception.has_window()
+            and self._one_more_fits()
+        )
+
+    def _ask_claude(self, suggestion: Suggestion) -> None:
+        facts = _facts_of(suggestion)
+        if facts is not None:
+            self.asking.about(suggestion.id, facts, self.settings.now.claude_kinds)
+
+    def _notes(self) -> dict[str, str]:
+        given = self.settings.now.claude_ahead
+        if given is None:
+            return {}
+        return {"claude_ahead": tell_ahead(given, self._clock.unix_ms(), self._calendar())}
+
+    async def _what_went(self, forget: bool) -> WentView:
+        if forget:
+            await self.went.forget()
+        if self._surroundings.watched():
+            return withheld()
+        return tell_went(await self.went.of_the_week(), self._clock.unix_ms(), self._calendar())
 
     def _suggestions_wanted(self) -> bool:
         return self.settings.now.suggestions and not self.quiet.paused and not self._ending
@@ -755,6 +839,23 @@ class Parts:
 
     def _say_suggestion(self, view: SuggestionView) -> None:
         self._server.say(MessageType.SUGGESTION_VIEW.value, view.model_dump(mode="json"))
+
+    def _say_request(self, view: RequestView) -> None:
+        """From now on it is looked after more often who sees it, or not any more."""
+
+        self._server.say(MessageType.REQUEST_VIEW.value, view.model_dump(mode="json"), "desktop")
+        self.today.look_now()
+
+
+def _facts_of(suggestion: Suggestion) -> Facts | None:
+    """What a rule has noticed, in the words that are on the card. They are not known any more if
+    Cortex was started again since."""
+
+    plan = suggestion.plan
+    if plan is None:
+        return None
+    reasons = sentences(plan.causal_explanation)
+    return Facts(plan.headline, plan.situation_summary, reasons, suggestion.rule)
 
 
 __all__ = ["Agreements", "Home", "Parts", "Senses"]

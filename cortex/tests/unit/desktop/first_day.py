@@ -17,7 +17,6 @@ from cortex.apps.desktop_shell.views.errands import Errands
 from cortex.apps.desktop_shell.views.programs.connecting import Programs
 from cortex.apps.desktop_shell.views.settings.store import Store
 from cortex.apps.desktop_shell.views.setup.progress import Progress
-from cortex.apps.desktop_shell.views.setup.stops import ClaudeStop
 from cortex.apps.desktop_shell.views.setup.window import SetupWindow
 from cortex.scripts.desktop_scenes.programs import NOT_THERE, AtOnce, OneMac
 from cortex.tests.support.desktop import parts, pump, shown
@@ -52,7 +51,10 @@ class Day:
     ) -> None:
         self.sent: list[dict[str, Any]] = []
         self.ended: list[str] = []
-        self.key_changed = self.starts = 0
+        self.key_changed = 0
+        self.remedies: list[str] = []
+        self.says = "works"
+        """What Anthropic says to a key, through a Cortex that runs. Nothing, if it takes longer."""
         self.store = Store(send=self.sent.append)
         self.store.hear({"settings": {"claude": False, **settings}})
         self.keys = keys or Drawer()
@@ -64,7 +66,7 @@ class Day:
         )
         self.window.finished.connect(self.ended.append)
         self.window.key_changed.connect(self._note_key)
-        self.window.start_wanted.connect(self._note_start)
+        self.window.remedy_wanted.connect(self.remedies.append)
         if show:
             self.window.show()
             self.window.activateWindow()
@@ -72,9 +74,8 @@ class Day:
 
     def _note_key(self) -> None:
         self.key_changed += 1
-
-    def _note_start(self) -> None:
-        self.starts += 1
+        if self.says and self.store.running:
+            self.window.claude.apply_answer(self.store.now.claude_through, self.says)
 
     @property
     def is_open(self) -> bool:
@@ -102,8 +103,7 @@ class Day:
 
     @property
     def key_line(self) -> QLineEdit:
-        [claude] = [stop for stop in self.window.stops if isinstance(stop, ClaudeStop)]
-        return claude.key.line.line
+        return self.window.claude.key.line.line
 
     def go_to(self, name: str) -> None:
         QTest.mouseClick(self.window.route.stops[NAMES.index(name)], Qt.MouseButton.LeftButton)

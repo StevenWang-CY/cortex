@@ -106,7 +106,8 @@ async def test_nobody_is_asked_while_something_else_is_in_front() -> None:
 
 async def test_for_whoever_wants_to_see_all_of_it_everybody_is_asked() -> None:
     code, chrome = says(editor(), {"editor_context": FILE}), says(browser(), {"browser_context": TABS})
-    context = await programs(code, chrome, front="com.cortex.daemon").everything("fix it")
+    told = await programs(code, chrome, front="com.cortex.daemon").everything("fix it")
+    context = told.context
     assert (context.active_app, context.goal) == ("other", "fix it")
     assert context.editor_context is not None and context.browser_context is not None
 
@@ -158,7 +159,7 @@ async def test_of_two_browsers_the_one_in_front_speaks_else_the_one_that_was_use
         says(browser("c", "chrome"), tabs("chrome", chrome)),
         says(browser("e", "edge"), tabs("edge", edge)),
     ]
-    context = await programs(*both, front=front).everything()
+    context = (await programs(*both, front=front).everything()).context
     assert context.browser_context is not None
     assert context.browser_context.active_tab_title == speaks
 
@@ -193,7 +194,7 @@ async def test_an_answer_nobody_can_read_is_none_and_the_other_program_still_cou
     answer: dict[str, Any],
 ) -> None:
     there = says(editor(), answer), says(browser(), {"browser_context": TABS})
-    context = await programs(*there).everything()
+    context = (await programs(*there).everything()).context
     assert context.editor_context is None
     assert context.browser_context is not None
 

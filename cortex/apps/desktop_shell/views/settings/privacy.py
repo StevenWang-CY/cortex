@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from datetime import date
+from functools import partial
 from pathlib import Path
 from typing import ClassVar, Final
 
@@ -14,6 +15,7 @@ from cortex.apps.desktop_shell.theme.metrics import SNUG
 from cortex.apps.desktop_shell.ui.arrange import Column, present
 from cortex.apps.desktop_shell.ui.ask import Ask
 from cortex.apps.desktop_shell.ui.button import Button
+from cortex.apps.desktop_shell.ui.group import Group
 from cortex.apps.desktop_shell.ui.rows import Row
 from cortex.apps.desktop_shell.views.settings.leaf import Leaf, Section, Told
 from cortex.apps.desktop_shell.views.settings.store import MOMENT, Store
@@ -22,10 +24,11 @@ from cortex.apps.desktop_shell.views.waiting import Waiting
 _PATIENCE_MS: Final = 60_000
 """A copy of a year takes a while. After this long there will be no answer."""
 _NOT_RUNNING: Final = "Cortex isn’t running on this Mac, so nothing has happened."
+_KEPT: Final = "Your days, your goals and every suggestion."
 _EVERYTHING: Final = (
-    "Your days and what Cortex has estimated of them, your goals and every suggestion, here and in"
-    " the browser and the editor. What you have set stays, and so does a copy you have put somewhere"
-    " else. This can’t be taken back."
+    "Your days and what Cortex has estimated of them, your goals, every suggestion and what went to"
+    " Claude, here and in the browser and the editor. What you have set stays, and so does a copy you"
+    " have put somewhere else. This can’t be taken back."
 )
 _LINKED: Final = (
     f"{_EVERYTHING} A Mac on which you erase it alone is no longer linked: the others keep what they"
@@ -44,23 +47,25 @@ def ask_where(over: QWidget, name: str) -> str:
     return path
 
 
-def first_line(*, claude: bool, linked: bool | None) -> tuple[str, str]:
-    """Whether anything leaves this Mac, and how. ``linked`` is ``None`` until somebody knows."""
+def first_line(*, claude: bool, linked: bool | None, ahead: bool = False) -> tuple[str, str]:
+    """Whether anything leaves this Mac, and how. ``linked`` is ``None`` until somebody knows, and
+    ``ahead`` says that Claude is asked without showing each request first."""
 
-    macs = (
-        "What passes between your Macs is locked on the one and opened on the other. The relay in"
-        " the middle can’t read it."
-    )
+    macs = "What passes between them is sealed. The relay can’t read it."
+    if ahead:
+        return "Some things go to Claude unread.", (
+            "You have chosen which, and can take that back on Claude’s page. What went there stands"
+            " on it for seven days."
+        )
     if claude:
-        about = "You choose what may go, read each request word for word, and send it yourself."
-        return "Nothing of yours goes to Claude unread.", f"{about} {macs}" if linked else about
+        return "Nothing of yours goes to Claude unread.", (
+            "You choose what may go, read each request word for word, and send it yourself."
+        )
     if linked:
         return "Only your own Macs hear of it.", macs
     if linked is None:
         return MOMENT, ""
-    return "Nothing leaves this Mac.", (
-        "What Cortex sees stays here. You can take a copy of it with you, and you can erase it."
-    )
+    return "Nothing leaves this Mac.", ""
 
 
 class PrivacyPage(Leaf):
@@ -111,17 +116,15 @@ class PrivacyPage(Leaf):
         self.kept_here.show_new_key(trouble)
 
     def _follow(self) -> None:
-        claude, linked = self._store.now.claude, self._linked
+        now, linked = self._store.now, self._linked
         if linked is None and self._store.running is False:
             # Without Cortex there is nobody who could send anything.
             linked = False
-        line, about = first_line(claude=claude, linked=linked)
+        ahead = now.claude_ahead is not None
+        line, about = first_line(claude=now.claude, linked=linked, ahead=ahead)
         self.first_line.tell(line)
         self.about.setText(about)
-        self._claude.set_help(
-            "Switched on. What may go there is chosen on its page."
-            if claude else "Switched off. Nothing can go there."
-        )
+        self._claude.set_help("Switched on." if now.claude else "Switched off.")
 
 
 class _Asked(Told):
@@ -177,7 +180,7 @@ class _Erase(Ask):
 
     def __init__(self, answers: Sequence[tuple[str, object]], help: str) -> None:
         super().__init__(
-            "Erase everything", "Erase everything Cortex has kept", answers, "Keep it", kind="stop"
+            "Erase everything", "Erase everything Cortex has kept", answers, kind="stop"
         )
         # Help is read out after the name. A description macOS may read in its place.
         self.button.setWhatsThis(help)
@@ -196,8 +199,7 @@ class KeptHere(Section):
         self.save = Button("Save a copy")
         self.save.clicked.connect(self._save)
         self.copy = _Asked(
-            store, "A copy for yourself",
-            "One file with everything Cortex has kept on this Mac, where you want it.",
+            store, "A copy for yourself", "Everything on this Mac, in one file.",
             self.save, buttons=[self.save], waiting="Saving it…",
             silence="Cortex didn’t answer, so there may be no copy. Try again in a moment.",
         )
@@ -205,33 +207,30 @@ class KeptHere(Section):
         self.erase_all = _Erase(
             [("Erase it on this Mac", False), ("Erase it on all my Macs", True)], _LINKED
         )
-        for ask in (self.erase_here, self.erase_all):
-            ask.answered.connect(self._erase)
-        erase = [self.erase_here.button, self.erase_all.button]
+        questions, erase = Group("Everything Cortex has kept"), [self.erase_here.button, self.erase_all.button]
+        both = Column(questions)
         self.erase = _Asked(
-            store, "Everything Cortex has kept", _EVERYTHING, buttons=erase, waiting="Erasing it…",
-            silence="Cortex can’t tell if it is gone. Try again in a moment.",
+            store, "Everything Cortex has kept", _KEPT, questions, buttons=erase,
+            waiting="Erasing it…", silence="Cortex can’t tell if it is gone. Try again in a moment.",
         )
+        for ask, meaning in ((self.erase_here, _EVERYTHING), (self.erase_all, _LINKED)):
+            both.put(ask)
+            ask.answered.connect(self._erase)
+            ask.opened.connect(partial(self._say_what_it_means, meaning))
         # Whoever erases in the middle of it would get a copy of nothing.
         self.copy.meanwhile, self.erase.meanwhile = erase, [self.save]
         self.renew = Button("Make a new one")
         self.key = _Asked(
             store, "The key of browser and editor",
-            "With it they prove that they may talk to Cortex. If somebody else may have seen it,"
-            " make a new one.",
+            "They use it to talk to Cortex. Make a new one if somebody else may have seen it.",
             self.renew, buttons=[self.renew], waiting="Making it…",
             silence="Cortex can’t tell if there is a new one. Try again in a moment.",
         )
         self.renew.clicked.connect(lambda: self.key.ask(self.new_key_wanted.emit))
-        questions = QWidget()
-        column = Column(questions, bottom=SNUG)
-        column.put(self.erase_here)
-        column.put(self.erase_all)
-        self.add(self.copy, self.erase, questions, self.key, gap=SNUG)
+        self.add(self.copy, self.erase, self.key, gap=SNUG)
         self.show_linked(False)
 
     def show_linked(self, linked: bool) -> None:
-        self.erase.set_help(_LINKED if linked else _EVERYTHING)
         present(self.erase_all, linked)
         present(self.erase_here, not linked)
 
@@ -243,6 +242,11 @@ class KeptHere(Section):
         file = self._where(self, f"Cortex {date.today().isoformat()}.json")
         if file:
             self.copy.ask(lambda: self.copy_wanted.emit(file))
+
+    def _say_what_it_means(self, meaning: str, asking: bool) -> None:
+        """In full to whoever is about to do it."""
+
+        self.erase.set_help(meaning if asking else _KEPT)
 
     def _erase(self, everywhere: object) -> None:
         self.erase.ask(lambda: self.erase_wanted.emit(bool(everywhere)))

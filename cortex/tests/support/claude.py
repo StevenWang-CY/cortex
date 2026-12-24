@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import ssl
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -28,6 +28,7 @@ from cortex.libs.config.settings import LLMConfig, LLMPrivacyConfig
 from cortex.libs.llm import providers
 from cortex.libs.llm.keys import Keys
 from cortex.libs.ports.spending import MICROS
+from cortex.libs.ports.went import Question, Went
 from cortex.libs.schemas.context import (
     BrowserContext,
     Diagnostic,
@@ -130,6 +131,8 @@ class Reply:
     headers: Mapping[str, str] = field(default_factory=dict)
     after: float = 0.0
     """Seconds until it comes."""
+    held: bool = False
+    """It comes when the test lets it go, with ``Server.let_go``."""
     cut: bool = False
     """The connection ends in the middle of it."""
     drips: bool = False
@@ -184,6 +187,7 @@ class Server:
         """Connections that the other side has closed."""
         self.port = 0
         self._tls = tls
+        self._may_go = asyncio.Event()
         self._server: asyncio.Server | None = None
         self._talking: set[asyncio.Task[Any]] = set()
 
@@ -203,6 +207,11 @@ class Server:
     def address(self) -> str:
         return f"https://localhost:{self.port}" if self._tls else f"http://127.0.0.1:{self.port}"
 
+    def let_go(self) -> None:
+        """Whoever waits for a reply that is held has it now."""
+
+        self._may_go.set()
+
     async def is_left(self, times: int = 1) -> None:
         """Wait until so many connections were closed by the other side. This side hears of it a
         moment later."""
@@ -220,13 +229,15 @@ class Server:
                 arrived = await self._read(head.decode("latin-1"), reader)
                 self.seen.append(arrived)
                 reply = self.replies.pop(0) if self.replies else Reply(refused("api_error"), 500)
-                if not await self._waited(reply.after, reader):
+                if reply.after and not await self._waited(asyncio.sleep(reply.after), reader):
+                    return
+                if reply.held and not await self._waited(self._may_go.wait(), reader):
                     return
                 if reply.last and self._server is not None:
                     self._server.close()
                 writer.write(_written(reply))
                 await writer.drain()
-                while reply.drips and await self._waited(0.05, reader):
+                while reply.drips and await self._waited(asyncio.sleep(0.05), reader):
                     writer.write(b" ")
                 if reply.cut or reply.drips:
                     return
@@ -236,19 +247,21 @@ class Server:
             writer.close()
             self._talking.discard(task)
 
-    async def _waited(self, seconds: float, reader: asyncio.StreamReader) -> bool:
+    async def _waited(
+        self, what: Coroutine[Any, Any, object], reader: asyncio.StreamReader
+    ) -> bool:
         """``False`` if the other side has gone meanwhile."""
 
-        if seconds == 0:
-            return True
-        gone = asyncio.ensure_future(reader.read(1))
-        done, _ = await asyncio.wait({gone}, timeout=None if seconds == float("inf") else seconds)
-        if done:
-            self.left += 1
-            return False
-        gone.cancel()
-        await asyncio.gather(gone, return_exceptions=True)
-        return True
+        gone, happened = asyncio.ensure_future(reader.read(1)), asyncio.ensure_future(what)
+        try:
+            await asyncio.wait({gone, happened}, return_when=asyncio.FIRST_COMPLETED)
+            left = gone.done()
+        finally:
+            for one in (gone, happened):
+                one.cancel()
+            await asyncio.gather(gone, happened, return_exceptions=True)
+        self.left += left
+        return not left
 
     async def _read(self, head: str, reader: asyncio.StreamReader) -> Arrived:
         first, *lines = head.split("\r\n")
@@ -321,6 +334,36 @@ def stand_in(patch: pytest.MonkeyPatch, address: str) -> None:
     patch.setattr(providers, "PROVIDERS", MappingProxyType(table))
 
 
+class Paper:
+    """What went, on a sheet of paper. ``full``: nothing can be written on it any more."""
+
+    def __init__(self) -> None:
+        self.went: dict[str, Went] = {}
+        self.full = False
+
+    async def goes(self, question: Question, micros: int) -> str:
+        self._can_be_written_on()
+        name = f"{len(self.went) + 1}"
+        self.went[name] = Went(name, 0, question, micros=micros, at_most=True)
+        return name
+
+    async def ends(
+        self, name: str, came: str, *, answer: str = "", micros: int = 0, at_most: bool = False
+    ) -> None:
+        self._can_be_written_on()
+        self.went[name] = replace(
+            self.went[name], came=came, answer=answer, micros=micros, at_most=at_most
+        )
+
+    async def stays(self, name: str) -> None:
+        self._can_be_written_on()
+        del self.went[name]
+
+    def _can_be_written_on(self) -> None:
+        if self.full:
+            raise OSError("the disk is full")
+
+
 class Desk:
     """A planner with a key, a server in the place of the provider, and some dollars."""
 
@@ -337,7 +380,8 @@ class Desk:
         self.config = LLMConfig(**{"privacy": AGREED, **config})
         if self.config.provider != "vertex":
             self.keychain.keep(self.config.provider, KEY)
-        self.planner = AnthropicPlanner(self.config, spending=self.money)
+        self.paper = Paper()
+        self.planner = AnthropicPlanner(self.config, spending=self.money, book=self.paper)
 
     def allow(self, dollars: float | None) -> None:
         micros = None if dollars is None else round(dollars * MICROS)

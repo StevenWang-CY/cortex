@@ -6,6 +6,7 @@
 :mod:`~.mac`                            Whether somebody is there, and what is in front.
 :mod:`~.spending`                       What may still be said and paid for.
 :mod:`~.store`                          Where anything small is written down.
+:mod:`~.went`                           Where stands what went to Claude.
 ======================================  ==================================================
 
 There is nothing in here that does something, and nothing that knows ``cortex.services``.
