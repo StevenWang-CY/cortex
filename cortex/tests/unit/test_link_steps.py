@@ -258,6 +258,36 @@ async def test_leaving(macs: Another, relay: str) -> None:
     await every_step(cut_at, least=10)
 
 
+async def test_whoever_ends_while_it_hangs_up_is_not_there_any_more(
+    macs: Another, relay: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """At every turn of the loop after it has left. The relay had no time to answer, so nothing but the
+    end of its connection tells the other one."""
+
+    monkeypatch.setattr("cortex.link.service.GOODBYE_WITHIN", 0.0)
+
+    async def cut_after(turns: int) -> None:
+        host, guest = await macs("host"), await macs("guest")
+        await let_in(host, guest, relay)
+        await until(lambda: guest.is_up and host.link.status().macs[1].connected)
+        driver, has_left = guest.link._driver, asyncio.Event()
+        assert driver is not None
+        stop = driver.stop
+        monkeypatch.setattr(driver, "stop", lambda: (stop(), has_left.set()))
+        leaving = asyncio.create_task(guest.link.leave())
+        await has_left.wait()
+        for _ in range(turns):
+            await asyncio.sleep(0)
+        leaving.cancel()
+        await guest.dies()
+        await asyncio.gather(leaving, return_exceptions=True)
+        await until(lambda: not any(mac.connected for mac in host.link.status().macs[1:]))
+        await host.dies()
+
+    for first in range(0, 3 * AT_ONCE, AT_ONCE):
+        await asyncio.gather(*(cut_after(turns) for turns in range(first, first + AT_ONCE)))
+
+
 async def test_unlinking_another(macs: Another, relay: str) -> None:
     async def cut_at(step: int) -> list[str]:
         host, guest = await macs("host"), await macs("guest")

@@ -111,11 +111,16 @@ class Line:
         return wire.unpack(said)
 
     async def end(self) -> None:
-        """Hang up, whatever still waits to be said."""
+        """Hang up, whatever still waits to be said. If whoever does it is ended meanwhile it is over
+        all the same: a connection that nobody holds goes on answering, and this Mac would seem to
+        be there for as long as Cortex runs."""
 
         self._writing.cancel()
-        await asyncio.gather(self._writing, return_exceptions=True)
-        await hang_up(self._connection, within=LETS_GO_WITHIN)
+        try:
+            await asyncio.gather(self._writing, return_exceptions=True)
+            await hang_up(self._connection, within=LETS_GO_WITHIN)
+        finally:
+            cut(self._connection)
 
     def cut(self) -> None:
         """The same at once and without a goodbye, because nobody hears it any more."""

@@ -14,10 +14,13 @@ async def hang_up(connection: Any, code: int = 1000, reason: str = "", *, within
     and to somebody who does not read it never does.
     """
 
-    with contextlib.suppress(Exception):
-        async with asyncio.timeout(within):
-            await connection.close(code, reason)
-    cut(connection)
+    try:
+        with contextlib.suppress(Exception):
+            async with asyncio.timeout(within):
+                await connection.close(code, reason)
+    finally:
+        # Whoever says it may be ended in the middle of it.
+        cut(connection)
 
 
 def cut(connection: Any) -> None:

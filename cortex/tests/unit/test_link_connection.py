@@ -403,6 +403,28 @@ async def test_a_transport_that_has_closed_by_itself_can_be_ended_again() -> Non
         await line.end()
 
 
+async def test_an_end_that_is_ended_itself_leaves_no_connection_behind() -> None:
+    """Somebody may leave a link while their Cortex is being ended. A connection that nobody holds any
+    more goes on answering the relay, and the Mac would be there for all others."""
+
+    there_now: set[ServerConnection] = set()
+
+    async def stays(line: ServerConnection) -> None:
+        there_now.add(line)
+        await line.wait_closed()
+        there_now.discard(line)
+
+    async with relay(stays) as there:
+        for turns in range(1, 8):
+            line = await dial(there, SPACE, door=DOOR)
+            ending = asyncio.create_task(line.end())
+            for _ in range(turns):
+                await asyncio.sleep(0)
+            ending.cancel()
+            await asyncio.gather(ending, return_exceptions=True)
+        await until(lambda: not there_now, within=3)
+
+
 async def speaks_into_the_void(line: Line) -> None:
     """Until nothing more goes out, because nobody reads at the other end."""
 
