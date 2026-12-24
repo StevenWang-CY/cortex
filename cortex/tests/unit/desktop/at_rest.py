@@ -27,11 +27,14 @@ def assert_at_rest_for_a_while(window: QWidget, seconds: float = 0.3) -> None:
 
 
 def _listen(seconds: float) -> Count:
-    end = time.monotonic() + seconds
+    """On a busy Mac so much time may go by in a single turn, and nobody would have heard anything."""
+
+    end, turns = time.monotonic() + seconds, round(seconds / 0.01)
     with counted() as count:
-        while time.monotonic() < end:
+        while turns > 0 or time.monotonic() < end:
             pump(1)
             time.sleep(0.005)
+            turns -= 1
     return count
 
 

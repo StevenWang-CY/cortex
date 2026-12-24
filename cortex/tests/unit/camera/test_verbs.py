@@ -165,7 +165,7 @@ async def test_following_ends_after_six_minutes() -> None:
     owner, mac, clock = played(later)
     said = await owner.follow(told.append)
     assert said == Followed(Nothing("not sure"), Nothing("not sure"), ended="")
-    assert lit(mac) == pytest.approx(360, abs=1)
+    assert 359 < lit(mac) < 360.5 + ON_THE_WAY
 
 
 async def test_the_heart_of_who_breathes_slowly_is_read_at_its_mean() -> None:

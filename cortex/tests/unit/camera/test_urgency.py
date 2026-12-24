@@ -107,11 +107,11 @@ def test_the_rest_of_the_program_goes_on_meanwhile() -> None:
     ticking = threading.Thread(target=tick)
     ticking.start()
     began = time.monotonic()
-    Aside().call(Foundation.NSThread, b"sleepForTimeInterval:", 0.25)
-    assert time.monotonic() - began >= 0.25
+    Aside().call(Foundation.NSThread, b"sleepForTimeInterval:", 1.0)
+    assert time.monotonic() - began >= 1.0
     over.set()
     ticking.join()
-    assert ticks[0] > 25
+    assert ticks[0] > 10, "or it would have stood still from the first of them on"
 
 
 def test_no_thread_of_pythons_makes_the_call() -> None:

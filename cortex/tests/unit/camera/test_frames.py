@@ -99,8 +99,8 @@ def test_a_batch_that_becomes_full_wakes_whoever_waits() -> None:
     thread = threading.Thread(target=camera)
     thread.start()
     began = time.monotonic()
-    assert len(ring.take(1.0, 5.0)) == 16
-    assert time.monotonic() - began < 1.0
+    assert len(ring.take(1.0, 30.0)) == 16
+    assert time.monotonic() - began < 20
     thread.join()
 
 

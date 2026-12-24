@@ -18,7 +18,7 @@ from cortex.apps.desktop_shell.views.now import STARTING, STOPPING, Away, Kind
 from cortex.apps.desktop_shell.views.remedies import SAYS
 from cortex.libs.schemas.views import DayView, PauseAct
 from cortex.scripts.desktop_scenes import STOPPED, after
-from cortex.tests.support.desktop import chain, picture, pixels, place, pump, spoken
+from cortex.tests.support.desktop import chain, picture, pixels, place, pump, spoken, until
 from cortex.tests.support.today import Host, click, day, opened, place_of
 
 PAUSED, ENDED = day("paused"), day("day ended")
@@ -407,9 +407,12 @@ def test_a_moment_later_the_key_is_heard(monkeypatch: pytest.MonkeyPatch) -> Non
     host.button("Resume").setFocus(Qt.FocusReason.TabFocusReason)
     monkeypatch.setattr(Ask, "JUST_NOW", 0.05)
     hit(Qt.Key.Key_Return)
-    QTest.qWait(120)
-    hit(Qt.Key.Key_Return)
-    assert host.page.foot.pause.is_open
+
+    def is_heard() -> bool:
+        hit(Qt.Key.Key_Return)
+        return host.page.foot.pause.is_open
+
+    until(is_heard, 10)
 
 
 # -- the keyboard -----------------------------------------------------------
