@@ -10,6 +10,7 @@ from PySide6.QtCore import QStandardPaths, Signal
 from PySide6.QtGui import QHideEvent
 from PySide6.QtWidgets import QFileDialog, QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import BLOCK, GUTTER, SNUG
 from cortex.apps.desktop_shell.ui.arrange import Bar, Column, present
 from cortex.apps.desktop_shell.ui.ask import Ask
@@ -126,6 +127,7 @@ class Foot(QWidget):
         present(self.export, bool(self._name))
         present(self, bool(self._name or self.said.text()))
 
+    @called_by_qt
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
         """What was said about a file is over with the visit."""
 

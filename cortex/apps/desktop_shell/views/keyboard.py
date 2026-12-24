@@ -10,6 +10,7 @@ from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme import focus
 from cortex.apps.desktop_shell.ui.ask import Ask
 
@@ -58,6 +59,7 @@ class _Deaf(QObject):
         part.installEventFilter(self)
         QTimer.singleShot(round(1000 * Ask.JUST_NOW), self, self.deleteLater)
 
+    @called_by_qt
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
         return isinstance(event, QKeyEvent) and event.type() is QEvent.Type.KeyPress and event.key() in (
             Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space,

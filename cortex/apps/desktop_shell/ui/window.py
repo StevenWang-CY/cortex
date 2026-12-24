@@ -21,6 +21,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from cortex.apps.desktop_shell import mac_native
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import SHEET_RADIUS
 from cortex.apps.desktop_shell.theme.motion import Slide
 from cortex.apps.desktop_shell.theme.palette import Ground, Kind, ground_of, palette_of, theme
@@ -54,6 +55,7 @@ class _Window(QWidget):
     def _dress_native(self) -> None:
         raise NotImplementedError
 
+    @called_by_qt
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
         if self.focusWidget() is None:
             # Qt would hand the keyboard to the first button. Nobody has asked for that,
@@ -64,9 +66,11 @@ class _Window(QWidget):
 
     # -- the keyboard -------------------------------------------------------
 
+    @called_by_qt
     def focusNextPrevChild(self, forward: bool) -> bool:  # noqa: N802
         return move_on(self, forward=forward)
 
+    @called_by_qt
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         """A key that nothing else wanted. If it moves pages, it moves the one there is."""
 
@@ -105,6 +109,7 @@ class AppWindow(_Window):
         if self._placed:
             self.move(_within(QRect(self.pos(), self.size()), room))
 
+    @called_by_qt
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
         if not self._placed:
             self._placed = True
@@ -116,10 +121,12 @@ class AppWindow(_Window):
     def _dress_native(self) -> None:
         mac_native.dress(self, ground_of(self).name(), dark=palette_of(self).kind == "night")
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         with QPainter(self) as painter:
             painter.fillRect(event.rect(), ground_of(self))
 
+    @called_by_qt
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         if event.key() == Qt.Key.Key_Escape:
             self.close()
@@ -222,6 +229,7 @@ class FloatingSheet(_Window):
     def _dress_native(self) -> None:
         mac_native.float_above(self)
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         palette = palette_of(self)
         with QPainter(self) as painter:
@@ -235,6 +243,7 @@ class FloatingSheet(_Window):
                 box.adjust(0.5, 0.5, -0.5, -0.5)
             painter.drawRoundedRect(box, SHEET_RADIUS, SHEET_RADIUS)
 
+    @called_by_qt
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         if event.key() == Qt.Key.Key_Escape:
             self.escaped.emit()

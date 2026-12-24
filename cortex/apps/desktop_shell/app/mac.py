@@ -1,4 +1,5 @@
-"""What macOS asks of the program itself: to come back, and to go.
+"""What macOS asks of the program itself: to come back, and to go. What it tells everybody is in
+``lid.py``.
 
 It asks one object, and Qt puts its own there. Whoever was there before is still asked first,
 and so this has to be there before Qt. Everything that ends a program on a Mac comes this way:
@@ -12,7 +13,9 @@ from typing import Any, Final, Protocol
 
 from AppKit import NSAppleEventManager, NSApplication, NSObject
 
+from cortex.apps.desktop_shell.app.lid import Lid
 from cortex.apps.desktop_shell.app.menus import menus
+from cortex.libs.schemas.realtime import MacNews
 
 _LATER: Final = 2
 """``NSTerminateLater``: macOS waits until it is told that everything has been put away."""
@@ -28,6 +31,9 @@ class Program(Protocol):
         """Somebody has pressed its mark in the Dock, or has opened it once more."""
 
     def show_settings(self) -> None: ...
+
+    def hear(self, news: MacNews, *, waits: bool) -> None:
+        """Something has happened to this Mac, or is about to. It ``waits`` for this to come back."""
 
     def quit(self) -> None:
         """It is to end. It has the time it needs, and says when it is done."""
@@ -72,6 +78,7 @@ class Mac:
 
         self._asked.program = program
         self._menus = menus(program.show_settings)
+        self._lid = Lid(program.hear)
 
     def may_go_on(self) -> None:
         """Everything has been put away. If macOS has waited for that, it ends the program now, and

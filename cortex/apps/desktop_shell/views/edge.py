@@ -6,6 +6,7 @@ from PySide6.QtCore import QSize
 from PySide6.QtGui import QPainter, QPaintEvent
 from PySide6.QtWidgets import QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.palette import palette_of
 from cortex.apps.desktop_shell.ui.page import Page
 
@@ -27,9 +28,11 @@ class Edge(QWidget):
             self._cut = cut
             self.update()
 
+    @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(1, 1)
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         if self._cut:
             with QPainter(self) as painter:

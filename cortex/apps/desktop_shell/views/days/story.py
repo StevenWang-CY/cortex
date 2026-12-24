@@ -1,4 +1,4 @@
-"""One day in words: what somebody was on at this Mac, what Cortex said, and the breaks. No Qt.
+"""One day in words: what somebody was on, what Cortex said at this Mac, and the breaks. No Qt.
 
 The line of the day is the frame. Every part of it is in here once: with what this Mac has
 kept of it, or as time at another Mac, or as time of which nothing else was kept.
@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Final
 
+from cortex.libs.schemas.realtime import GoalElsewhere
 from cortex.libs.schemas.session_report import BreakRecord, SessionReport, SuggestionRecord
 from cortex.libs.schemas.views import PastDay
 from cortex.link.shared import goal_key
@@ -30,6 +31,8 @@ UNREADABLE: Final = "Cortex couldn’t read what it kept of this time."
 ONE_OF_BOTH: Final = "This was not kept, or Cortex couldn’t read it."
 _NO_GAP_MS: Final = 5 * MINUTE_MS
 """A report is written every five minutes. If less is missing beside one, nothing is."""
+_TOO_SHORT_MS: Final = MINUTE_MS
+"""The clock on the wall would show the same time twice."""
 
 _BECAME: Final = {
     "kept": "You kept it.",
@@ -94,14 +97,16 @@ class _Part:
 
 
 def tell(
-    day: PastDay, reports: Sequence[SessionReport], calendar: Calendar, *, unreadable: int = 0
+    day: PastDay, reports: Sequence[SessionReport], calendar: Calendar, *,
+    unreadable: int = 0, elsewhere: Sequence[GoalElsewhere] = (),
 ) -> tuple[Chapter, ...]:
     """The day in the order in which it happened. So many reports are there as well and are
-    ``unreadable``; nobody can say of when they are."""
+    ``unreadable``; nobody can say of when they are. ``elsewhere`` is what the other Macs have
+    told of it, the first one first."""
 
     clock = _Clock(day.date, calendar)
     parts = [_session(report, clock) for report in reports]
-    parts += [*_elsewhere(day, clock), *_missing(day, reports, unreadable, clock)]
+    parts += [*_elsewhere(day, elsewhere, clock), *_missing(day, reports, unreadable, clock)]
     return tuple(_joined(sorted(parts, key=lambda part: part.start)))
 
 
@@ -182,14 +187,32 @@ def _only_counted(report: SessionReport) -> list[Moment]:
 # -- the rest of the line ---------------------------------------------------
 
 
-def _elsewhere(day: PastDay, clock: _Clock) -> list[_Part]:
-    return [
-        _Part(stroke.start, f"mac {stroke.lane}", Chapter(
-            (Stay(*clock.span(stroke.start, stroke.end)),),
-            note=f"Details are on {day.table.lanes[stroke.lane].label or 'your other Mac'}.",
-        ))
-        for stroke in day.table.strokes if not day.table.lanes[stroke.lane].here
-    ]
+def _elsewhere(day: PastDay, told: Sequence[GoalElsewhere], clock: _Clock) -> list[_Part]:
+    """Time at other Macs. The same goal is one chapter, wherever somebody sat for it."""
+
+    parts: list[_Part] = []
+    for stroke in day.table.strokes:
+        lane = day.table.lanes[stroke.lane]
+        if lane.here:
+            continue
+        where, at = lane.label or "your other Mac", stroke.start
+        known: list[tuple[int, int]] = []
+        for one in told:
+            # A Mac that was linked anew has told of its past once more.
+            start, end = max(one.start, at), min(one.end, stroke.end)
+            if one.mac == lane.label and end - start >= _TOO_SHORT_MS:
+                at = end
+                known.append((start, end))
+                stay = Stay(*clock.span(start, end), (Moment("", f"On {where}."),))
+                goal = " ".join(one.goal.split())
+                parts.append(_Part(start, f"goal {goal_key(goal)}", Chapter((stay,), goal)))
+        parts += [
+            _Part(start, f"mac {stroke.lane}", Chapter(
+                (Stay(*clock.span(start, end)),), note=f"Details are on {where}.",
+            ))
+            for start, end in _gaps(stroke.start, stroke.end, known)
+        ]
+    return parts
 
 
 def _missing(

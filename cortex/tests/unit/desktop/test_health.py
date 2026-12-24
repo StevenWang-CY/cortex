@@ -48,10 +48,10 @@ def macs(state: str, /, **changes: Any) -> MacsView:
     (Health(update=WELL), "Everything works."),
     (Health(update=WELL, macs=macs("linked")), "Everything works."),
     (Health(update=WELL, macs=macs("a copy")), "This Mac is a copy."),
-    (Health(update=WELL, macs=macs("out of touch")), "Cortex can’t reach the other."),
-    (Health(update=WELL, macs=macs("to be unlinked")), "Cortex can’t reach the other."),
-    (Health(update=told(), macs=macs("out of touch")), "Cortex can’t reach the other."),
-    (Health(macs=macs("out of touch")), "Cortex can’t reach the other."),
+    (Health(update=WELL, macs=macs("out of touch")), "Cortex can’t reach Mac Studio."),
+    (Health(update=WELL, macs=macs("to be unlinked")), "Cortex can’t reach Mac Studio."),
+    (Health(update=told(), macs=macs("out of touch")), "Cortex can’t reach Mac Studio."),
+    (Health(macs=macs("out of touch")), "Cortex can’t reach Mac Studio."),
     (Health(update=told()), "Cortex can’t notice anything yet."),
     (Health(update=told("edge")), "Everything works."),
     (Health(update=told("vscode")), "Everything works."),
@@ -71,7 +71,7 @@ def test_the_worst_is_said_first(health: Health, line: str) -> None:
 @pytest.mark.parametrize("state", documents("macs"))
 def test_that_everything_works_is_said_only_if_cortex_could_speak_now(state: str) -> None:
     view = macs(state)
-    reachable = view.trouble is None and view.state != "apart"
+    reachable = view.trouble is None and view.state not in ("apart", "connecting")
     for programs in ((), ("chrome",), ("vscode",)):
         said = first_line(Health(update=told(*programs), macs=view))
         assert (said.line == "Everything works.") is (reachable and bool(programs)), said
@@ -84,8 +84,7 @@ def test_that_everything_works_is_said_only_if_cortex_could_speak_now(state: str
         "Cortex can’t notice anything yet.", "Connect a browser or your editor.", "programs"
     )),
     (Health(update=WELL, macs=macs("out of touch")), Said(
-        "Cortex can’t reach the other.",
-        "It makes no suggestions until it can. Three changes wait here.", "macs",
+        "Cortex can’t reach Mac Studio.", "No suggestions until it can.", "macs",
     )),
     (Health(update=WELL, macs=macs("a copy")), Said(
         "This Mac is a copy.", str(documents("macs")["a copy"]["trouble"]["text"]), "macs"

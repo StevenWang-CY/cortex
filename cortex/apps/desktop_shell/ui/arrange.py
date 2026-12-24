@@ -13,6 +13,7 @@ from typing import Final
 from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtWidgets import QLayout, QLayoutItem, QWidget, QWidgetItem
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import TIGHT
 
 
@@ -41,6 +42,7 @@ def room_beside(words: float, width: float, between: float) -> float:
 class _Part(QWidgetItem):
     """It has its place from the moment it is added. Qt shows it, and would count it, one turn later."""
 
+    @called_by_qt
     def isEmpty(self) -> bool:  # noqa: N802
         part = self.widget()
         return part is None or (
@@ -84,6 +86,7 @@ class _Arrangement(QLayout):
         super().__init__(parent) if parent is not None else super().__init__()
         self.setContentsMargins(0, 0, 0, 0)
 
+    @called_by_qt
     def invalidate(self) -> None:
         """A part has changed. Qt tells the layouts around this one only later, one by one."""
 
@@ -113,33 +116,41 @@ class _Arrangement(QLayout):
     def _seen(self) -> list[_Cell]:
         return [cell for cell in self._cells if cell.takes_the_rest or not cell.item.isEmpty()]
 
+    @called_by_qt
     def addItem(self, item: QLayoutItem) -> None:  # noqa: N802
         self._cells.append(_Cell(item))
         self.invalidate()
 
+    @called_by_qt
     def count(self) -> int:
         return len(self._cells)
 
+    @called_by_qt
     def itemAt(self, index: int) -> QLayoutItem | None:  # noqa: N802
         return self._cells[index].item if 0 <= index < len(self._cells) else None
 
+    @called_by_qt
     def takeAt(self, index: int) -> QLayoutItem | None:  # noqa: N802
         return self._cells.pop(index).item if 0 <= index < len(self._cells) else None
 
+    @called_by_qt
     def hasHeightForWidth(self) -> bool:  # noqa: N802
         return True
 
+    @called_by_qt
     def expandingDirections(self) -> Qt.Orientation:  # noqa: N802
         """It can grow sideways if one of its parts can. Qt takes that for granted of any layout."""
 
         grows = any(cell.item.expandingDirections() & Qt.Orientation.Horizontal for cell in self._seen())
         return Qt.Orientation.Horizontal if grows else Qt.Orientation(0)
 
+    @called_by_qt
     def heightForWidth(self, width: int) -> int:  # noqa: N802
         if width not in self._heights:
             self._heights[width] = self._height(width)
         return self._heights[width]
 
+    @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
         """As wide as it is when nothing has to break."""
 
@@ -147,6 +158,7 @@ class _Arrangement(QLayout):
             self._natural = self._width()
         return QSize(self._natural, self.heightForWidth(self._natural))
 
+    @called_by_qt
     def minimumSize(self) -> QSize:  # noqa: N802
         if self._least is None:
             self._least = self._smallest()
@@ -222,6 +234,7 @@ class Column(_Arrangement):
         tail = cells[-1].tail(width - 2 * cells[-1].side) if cells else 0
         return margins.top() + y + max(tail, margins.bottom())
 
+    @called_by_qt
     def setGeometry(self, box: QRect) -> None:  # noqa: N802
         super().setGeometry(box)
         cells = self._seen()
@@ -273,6 +286,7 @@ class Bar(_Arrangement):
     def _height(self, width: int) -> int:
         return self._arrange(QRect(0, 0, width, 0), place=False)
 
+    @called_by_qt
     def setGeometry(self, box: QRect) -> None:  # noqa: N802
         super().setGeometry(box)
         self._arrange(box, place=True)
@@ -355,6 +369,7 @@ class Beside(_Arrangement):
         margins, places = self.contentsMargins(), self._places(width)
         return margins.top() + max((box.bottom() + 1 for box in places), default=0) + margins.bottom()
 
+    @called_by_qt
     def setGeometry(self, box: QRect) -> None:  # noqa: N802
         super().setGeometry(box)
         top = box.top() + self.contentsMargins().top()

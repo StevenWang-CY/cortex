@@ -9,6 +9,7 @@ from typing import Final
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize
 from PySide6.QtGui import QColor, QPainter, QPaintEvent
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.palette import mix, palette_of
 from cortex.apps.desktop_shell.theme.typeface import face
 from cortex.apps.desktop_shell.ui.group import Group
@@ -63,9 +64,11 @@ class WeekLines(Group):
 
     # -- layout -------------------------------------------------------------
 
+    @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(_NAMES + 440, _HEAD + len(DAYS) * ROW)
 
+    @called_by_qt
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return QSize(_NAMES + 8 * HOURS, self.sizeHint().height())
 
@@ -92,6 +95,7 @@ class WeekLines(Group):
 
     # -- drawing ------------------------------------------------------------
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         palette, bottom = palette_of(self), self.height()
         with QPainter(self) as painter:

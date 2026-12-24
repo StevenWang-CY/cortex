@@ -18,6 +18,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QApplication
 
 from cortex.application.clock import SYSTEM_CLOCK
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.ui.text import say
 from cortex.apps.desktop_shell.views import over_others
 from cortex.apps.desktop_shell.views.breathing.awake import display_on
@@ -106,6 +107,7 @@ class BreathingScreen(Picture):
         self._listen_elsewhere()
         self.showFullScreen()
 
+    @called_by_qt
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         """Every way out leads here: the last breath, the button, Escape, the end of Cortex."""
 
@@ -125,6 +127,7 @@ class BreathingScreen(Picture):
 
     # -- Escape ------------------------------------------------------------
 
+    @called_by_qt
     def changeEvent(self, event: QEvent) -> None:  # noqa: N802
         super().changeEvent(event)
         if event.type() is QEvent.Type.ActivationChange:
@@ -145,6 +148,7 @@ class BreathingScreen(Picture):
         else:
             running.removeEventFilter(self)
 
+    @called_by_qt
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
         if not isinstance(event, QKeyEvent) or event.key() != Qt.Key.Key_Escape:
             return False
@@ -181,6 +185,7 @@ class BreathingScreen(Picture):
             return math.ceil((1 - seconds % 1) * 1000)
         return _USUAL_MS if self.line.smooth_for * 1000 >= _USUAL_MS else _QUICK_MS
 
+    @called_by_qt
     def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         """Whoever looks for the way out sees the pointer, and nobody else does."""
 

@@ -26,6 +26,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QLabel, QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.motion import FirstLook, Slide
 from cortex.apps.desktop_shell.theme.palette import ground_of, palette_of
 from cortex.apps.desktop_shell.theme.typeface import face
@@ -137,6 +138,7 @@ class Timetable(QLabel):
         if self.isVisible():
             self._draw_if_first()
 
+    @called_by_qt
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
         super().showEvent(event)
         self._draw_if_first()
@@ -149,9 +151,11 @@ class Timetable(QLabel):
 
     # -- layout -------------------------------------------------------------
 
+    @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(112 if self._size == "small" else 400, height_of(self._size, len(self._table.lanes)))
 
+    @called_by_qt
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return QSize(40, self.sizeHint().height())
 
@@ -166,6 +170,7 @@ class Timetable(QLabel):
 
     # -- drawing ------------------------------------------------------------
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         with QPainter(self) as painter:
             if self._drawn.moving:
@@ -246,6 +251,7 @@ class Timetable(QLabel):
         cut = [part.whole for part in self._words(self.drawing()) if part.words.cut]
         show_whole(self, "; ".join(cut), cut=bool(cut))
 
+    @called_by_qt
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         super().resizeEvent(event)
         self._tell_the_rest()
@@ -348,9 +354,11 @@ class Hours(QWidget):
             self._table = table
             self.update()
 
+    @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(400, _HOUR.line)
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         drawing = lay_out(self._table, Frame(width=self.width(), top=0, gap=0))
         with QPainter(self) as painter:

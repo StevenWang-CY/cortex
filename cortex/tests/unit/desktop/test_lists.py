@@ -157,7 +157,7 @@ def test_a_setting_names_its_control_and_explains_it() -> None:
 def test_buttons_with_the_same_word_have_names_of_their_own() -> None:
     unlink = Button("Unlink")
     often = Ask("4 an hour", "How many in an hour", [("2", 2)], "Keep it")
-    shown(Row("Mac Studio", "Away, last here at 14:02", unlink, role="head"), Row("At most", "", often))
+    shown(Row("Mac Studio", "Last here at 14:02", unlink, role="head"), Row("At most", "", often))
     assert spoken(unlink) == "Mac Studio, Unlink" and spoken(often.button) == "At most, 4 an hour"
     often.button.setText("6 an hour")
     unlink.set_busy(True, "Unlinking…")
@@ -202,7 +202,7 @@ def test_a_rule_is_one_pixel_from_edge_to_edge(kind: Literal["edge", "row"], col
 
 
 def test_the_highlighter_is_behind_whole_words_on_the_line_of_the_title() -> None:
-    row = Row("MacBook Pro", "Speaks for Cortex", role="head", marked="you are here")
+    row = Row("MacBook Pro", "This Mac", role="head", marked="you are here")
     window = shown(row)
     here = row.findChild(Marked)
     assert here is not None and highlights(window) == [here]

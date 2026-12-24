@@ -9,6 +9,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QHideEvent
 from PySide6.QtWidgets import QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import SNUG, TIGHT
 from cortex.apps.desktop_shell.ui.arrange import Bar, Column, present
 from cortex.apps.desktop_shell.ui.button import Button
@@ -96,6 +97,7 @@ class LookNow(Section):
             self.show_now()
             self.wanted.emit(False)
 
+    @called_by_qt
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
         """Another page, or the window is closed. Whoever only puts it into the Dock may come back."""
 

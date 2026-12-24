@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Final
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFocusEvent, QKeyEvent, QPaintEvent
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.focus import ring_of
 from cortex.apps.desktop_shell.ui.pressable import Pressable
 from cortex.apps.desktop_shell.views.settings.week import Place, is_quiet
@@ -45,19 +46,23 @@ class Hour(Pressable):
         self.setAccessibleName(self._whole.name(self.place))
         self.setChecked(is_quiet(self._whole.week, self.place))
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         """The line under it is all there is to see."""
 
+    @called_by_qt
     def focusInEvent(self, event: QFocusEvent) -> None:  # noqa: N802
         super().focusInEvent(event)
         self._whole.follow_keyboard(seen=ring_of(self).around is self)
 
+    @called_by_qt
     def focusOutEvent(self, event: QFocusEvent) -> None:  # noqa: N802
         super().focusOutEvent(event)
         if self is self._whole.here:
             self._whole.lift()
             self._whole.follow_keyboard(seen=False)
 
+    @called_by_qt
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         way, key = _WAYS.get(event.key()), event.key()
         if key == Qt.Key.Key_Escape and self._whole.give_up():
@@ -73,6 +78,7 @@ class Hour(Pressable):
         drawing = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
         self._whole.go((day + way[0], hour + way[1]), drawing=drawing)
 
+    @called_by_qt
     def keyReleaseEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         if event.key() == Qt.Key.Key_Shift:
             self._whole.lift()

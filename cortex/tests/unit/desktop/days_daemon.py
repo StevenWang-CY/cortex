@@ -43,6 +43,7 @@ class Daemon:
     finding: Finding | None = None
     quiet: tuple[int, int] | None = None
     macs: tuple[MacLane, ...] = (MacLane("here", "MacBook Pro", here=True),)
+    worked_at: str = "here"
     eventful: bool = False
     """Every day has a deep hour, a stretch that was hard going, and a moment when Cortex spoke."""
     watched: bool = False
@@ -53,7 +54,9 @@ class Daemon:
         return cls({FIRST - timedelta(days=ago): 17 for ago in range(many)}, eventful=eventful)
 
     def _facts(self, now: int | None) -> Facts:
-        stays = [Stay("here", moment(day, 9), moment(day, until)) for day, until in self.days.items()]
+        stays = [
+            Stay(self.worked_at, moment(day, 9), moment(day, until)) for day, until in self.days.items()
+        ]
         some = list(self.days) if self.eventful else []
         return Facts(
             now=now or moment(FIRST, 17), macs=self.macs, stays=stays, hide_words=self.watched,

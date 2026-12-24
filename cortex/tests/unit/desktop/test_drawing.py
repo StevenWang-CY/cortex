@@ -102,8 +102,8 @@ TOLD: dict[str, tuple[Callable[[], QWidget], set[str]]] = {
         lambda: Row("Goals", "Shared with your other Macs.", Switch(True)),
         {"Goals", "Shared with your other Macs."}),
     "a Mac": (
-        lambda: Row("MacBook Pro", "Speaks for Cortex", Button("Rename"), role="head", marked="you are here"),
-        {"MacBook Pro", "you are here", "Speaks for Cortex", "Rename"}),
+        lambda: Row("MacBook Pro", "This Mac", Button("Rename"), role="head", marked="you are here"),
+        {"MacBook Pro", "you are here", "This Mac", "Rename"}),
     "a fact": (lambda: Row("Sends", "", Text("nothing")), {"Sends", "nothing"}),
     "a state": (
         lambda: StateView("Cortex isn’t running.", "Your day so far is safe.", "Start Cortex"),

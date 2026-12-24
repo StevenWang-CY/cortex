@@ -10,6 +10,7 @@ from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import QSizePolicy
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import BUTTON_HEIGHT, BUTTON_RADIUS, MARK_RADIUS
 from cortex.apps.desktop_shell.theme.palette import mix, palette_of
 from cortex.apps.desktop_shell.theme.typeface import face
@@ -92,6 +93,7 @@ class Button(Pressable):
         self.updateGeometry()
         self.update()
 
+    @called_by_qt
     def focusNextPrevChild(self, forward: bool) -> bool:  # noqa: N802
         return self._stays or super().focusNextPrevChild(forward)
 
@@ -106,22 +108,27 @@ class Button(Pressable):
 
         return (self._height - self._face.line) // 2 + self._face.baseline
 
+    @called_by_qt
     def hasHeightForWidth(self) -> bool:  # noqa: N802
         return True
 
+    @called_by_qt
     def heightForWidth(self, width: int) -> int:  # noqa: N802
         return self._height - self._face.line + self._set_in(width).height
 
+    @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
         width = natural_width(self._waiting or self.words, self._face)
         return QSize(math.ceil(width) + 2 * self._side, self._height)
 
+    @called_by_qt
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         whole = self.sizeHint()
         return QSize(min(whole.width(), 2 * self._side + 4 * self._face.size), whole.height())
 
     # -- drawing ------------------------------------------------------------
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         with QPainter(self) as painter:
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)

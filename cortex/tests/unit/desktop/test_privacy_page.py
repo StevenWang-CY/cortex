@@ -241,6 +241,16 @@ def test_what_goes_and_what_stays_is_said_before_anybody_presses() -> None:
     assert button.whatsThis() == said and button.accessibleDescription() == ""
 
 
+def test_whoever_erases_one_of_several_macs_knows_that_it_is_linked_no_longer() -> None:
+    desk, alone = Desk(linked=True), "A Mac on which you erase it alone is no longer linked"
+    [said] = [words for words in desk.words if "This can’t be taken back." in words]
+    assert alone in said and desk.button("Erase everything").whatsThis() == said
+    desk.page.apply_linked(False)
+    pump()
+    [said] = [words for words in desk.words if "This can’t be taken back." in words]
+    assert alone not in said and desk.button("Erase everything").whatsThis() == said
+
+
 # -- one after the other ----------------------------------------------------
 
 

@@ -205,12 +205,20 @@ def test_nobody_waits_who_has_not_asked() -> None:
     assert standing.line(NOW).trouble == ""
 
 
-@pytest.mark.parametrize("act", ["not_now", "close"])
-def test_a_way_out_waits_for_nobody(act: Any) -> None:
-    standing = knowing("proposed")
+@pytest.mark.parametrize(
+    ("name", "act"), [("proposed", "not_now"), ("proposed", "close"), ("a break", "breathe")]
+)
+def test_a_way_out_waits_for_nobody(name: str, act: Any) -> None:
+    """Whoever wants to breathe along gets another window for it, and the card is in its way."""
+
+    standing = knowing(name)
     said = standing.press(act)
     assert said is not None and said.act == act
     assert not standing.there(NOW)
+
+
+def test_escape_on_a_break_is_not_now_and_begins_nothing() -> None:
+    assert way_out(view("a break")) == "not_now"
 
 
 @pytest.mark.parametrize("answer", ["awaited", "missing"])

@@ -10,11 +10,12 @@ from pathlib import Path
 import pytest
 
 from cortex.apps import desktop_shell
+from cortex.tests.support.overrides import overrides
 
 SHELL = Path(desktop_shell.__file__).parent
 HERE = "cortex.apps.desktop_shell"
 
-THEME = {f"{HERE}.theme", f"{HERE}.mac_native"}
+THEME = {f"{HERE}.theme", f"{HERE}.mac_native", f"{HERE}.qt_calls"}
 """``mac_native`` says whether this person wants less motion."""
 UI = THEME | {
     f"{HERE}.ui", f"{HERE}.font_assets",
@@ -95,3 +96,12 @@ def test_every_colour_comes_from_the_design() -> None:
                 assert not all(isinstance(arg, ast.Constant) for arg in node.args), (
                     f"{path.name}: {ast.unparse(node)}"
                 )
+
+
+def test_no_error_of_ours_goes_into_qt() -> None:
+    """There it could end the program. See ``qt_calls.py``."""
+
+    found = {f"{owner.__qualname__}.{name}": does for owner, name, does in overrides()}
+    assert len(found) > 100, "they are found at all"
+    bare = [name for name, does in found.items() if not getattr(does, "is_called_by_qt", False)]
+    assert bare == [], "@called_by_qt is missing"

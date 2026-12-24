@@ -39,7 +39,6 @@ def scenes() -> Iterator[Scene]:
     yield Scene("suggestion, no answer to undo", partial(_card, done, press="undo", answered=False), view=True)
     yield Scene("suggestion, time over", partial(_card, done, over=True), view=True)
     yield Scene("suggestion, too late to agree", partial(_card, proposed, over=True), view=True)
-    yield Scene("suggestion, a break", partial(_card, BREAK), view=True)
     yield Scene("suggestion, only shown", partial(_card, proposed.model_copy(update=ONLY_SHOWN)), view=True)
     yield Scene("suggestion, in Chinese", partial(_card, HAN), view=True)
     yield Scene("suggestion, without end", partial(_card, ENDLESS, press="why"), view=True)
@@ -67,12 +66,6 @@ def _card(
     return card
 
 
-BREAK = SuggestionView(
-    rev=1, id="break", phase="proposed", title="Fifty minutes of work.",
-    text="You wanted to be told about a break.",
-    main=Choice(act="do", label="Breathe for five"), note="",
-    asides=(Choice(act="not_now", label="Not now"),),
-)
 ONLY_SHOWN = {
     "main": None, "note": "Cortex only shows this. Doing it is switched off in the settings.",
 }

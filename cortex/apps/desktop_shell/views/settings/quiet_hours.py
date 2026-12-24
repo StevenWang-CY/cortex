@@ -7,6 +7,7 @@ from collections.abc import Callable
 from PySide6.QtCore import QEvent, QPointF, Qt, Signal
 from PySide6.QtGui import QHideEvent, QMouseEvent, QResizeEvent
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.focus import ring_of
 from cortex.apps.desktop_shell.ui.page import bring_into_view
 from cortex.apps.desktop_shell.views.settings.hour import Hour
@@ -59,6 +60,7 @@ class QuietHours(WeekLines):
     def pointed_at(self) -> Place | None:
         return self._under or (self.here.place if self._by_key else None)
 
+    @called_by_qt
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         super().resizeEvent(event)
         self.here.stand_at(self.here.place)
@@ -95,6 +97,7 @@ class QuietHours(WeekLines):
         self.update()
         return True
 
+    @called_by_qt
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
         """Nobody can finish it any more."""
 
@@ -103,6 +106,7 @@ class QuietHours(WeekLines):
 
     # -- with the hand ------------------------------------------------------
 
+    @called_by_qt
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         place = self.at(event.position())
         if event.button() is not Qt.MouseButton.LeftButton or place is None:
@@ -117,6 +121,7 @@ class QuietHours(WeekLines):
         self.here.setFocus(Qt.FocusReason.MouseFocusReason)
         self._draw_to(event.position())
 
+    @called_by_qt
     def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         if self._pen is not None and not event.buttons() & Qt.MouseButton.LeftButton:
             # The hand was lifted where nobody could tell.
@@ -126,10 +131,12 @@ class QuietHours(WeekLines):
         else:
             self._draw_to(event.position())
 
+    @called_by_qt
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         if self._pen is not None and event.button() is Qt.MouseButton.LeftButton:
             self.finish()
 
+    @called_by_qt
     def leaveEvent(self, event: QEvent) -> None:  # noqa: N802
         super().leaveEvent(event)
         self._look_at(None)

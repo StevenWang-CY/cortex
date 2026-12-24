@@ -16,6 +16,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QHideEvent, QKeyEvent
 from PySide6.QtWidgets import QStackedLayout, QVBoxLayout, QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.ui.text import Text, say
 from cortex.apps.desktop_shell.views.claude.acts import Acts
 from cortex.apps.desktop_shell.views.claude.asking import Asking, Phase
@@ -142,6 +143,7 @@ class RequestView(QWidget):
         if self.asking.phase in ("choosing", "preparing", "reading", "over"):
             self.close_request()
 
+    @called_by_qt
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         """Escape goes one step back, and only from there does it put the window away."""
 
@@ -150,6 +152,7 @@ class RequestView(QWidget):
             return
         super().keyPressEvent(event)
 
+    @called_by_qt
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
         super().hideEvent(event)
         if not event.spontaneous():

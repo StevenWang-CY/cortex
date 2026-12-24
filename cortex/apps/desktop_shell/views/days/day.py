@@ -18,6 +18,7 @@ from cortex.apps.desktop_shell.views.days.missing import Missing
 from cortex.apps.desktop_shell.views.days.saying import Away, about_a_day
 from cortex.apps.desktop_shell.views.days.story import tell
 from cortex.apps.desktop_shell.views.waiting import Stage
+from cortex.libs.schemas.realtime import GoalElsewhere
 from cortex.libs.schemas.session_report import SessionReport
 from cortex.libs.schemas.views import PastDay
 from cortex.libs.schemas.views import Timetable as Table
@@ -65,15 +66,19 @@ class DayPage(Page):
         self.opened = day
         self._reports: tuple[SessionReport, ...] | None = None
         self._unreadable = 0
+        self._elsewhere: tuple[GoalElsewhere, ...] = ()
         self._failed = False
 
-    def hear(self, reports: tuple[SessionReport, ...] | None, unreadable: int) -> None:
-        """What this Mac has kept of it, or ``None`` if nobody could read that. What was told a
-        minute ago is better than nothing."""
+    def hear(
+        self, reports: tuple[SessionReport, ...] | None, unreadable: int,
+        elsewhere: tuple[GoalElsewhere, ...] = (),
+    ) -> None:
+        """What this Mac has kept of it, or ``None`` if nobody could read that, and what the
+        others have told. What was told a minute ago is better than nothing."""
 
         self._failed = reports is None
         if reports is not None:
-            self._reports, self._unreadable = reports, unreadable
+            self._reports, self._unreadable, self._elsewhere = reports, unreadable, elsewhere
 
     # -- drawing ------------------------------------------------------------
 
@@ -89,9 +94,9 @@ class DayPage(Page):
         self.total.setText(day.total)
         self.table.set_table(line, held=held)
         reports = self._reports
-        self.chapters.tell(
-            tell(day, reports, calendar, unreadable=self._unreadable) if reports is not None else ()
-        )
+        self.chapters.tell(() if reports is None else tell(
+            day, reports, calendar, unreadable=self._unreadable, elsewhere=self._elsewhere,
+        ))
         self.why.say(about_a_day(
             away, watched=watched, told=reports is not None, failed=self._failed,
             long=waits == "long", in_vain=waits == "lost",

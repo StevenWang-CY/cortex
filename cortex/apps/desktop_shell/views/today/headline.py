@@ -9,6 +9,7 @@ from PySide6.QtCore import QSize
 from PySide6.QtGui import QPainter, QPaintEvent, QResizeEvent
 from PySide6.QtWidgets import QSizePolicy
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.palette import palette_of
 from cortex.apps.desktop_shell.theme.typeface import Role, face
 from cortex.apps.desktop_shell.ui.pressable import Pressable
@@ -57,9 +58,11 @@ class Headline(Pressable):
 
     # -- layout -------------------------------------------------------------
 
+    @called_by_qt
     def hasHeightForWidth(self) -> bool:  # noqa: N802
         return True
 
+    @called_by_qt
     def heightForWidth(self, width: int) -> int:  # noqa: N802
         block = self.set_in(width)
         return block.height + block.tail
@@ -69,16 +72,20 @@ class Headline(Pressable):
 
         return self.set_in(width).tail
 
+    @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(math.ceil(natural_width(self.words, _LEAD)), _LEAD.line)
 
+    @called_by_qt
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return QSize(4 * _LEAD.size, _LEAD.line)
 
+    @called_by_qt
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         super().resizeEvent(event)
         self._tell_the_rest()
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         palette = palette_of(self)
         ink = palette.ink if self.goal or self.hovered else palette.ink_3

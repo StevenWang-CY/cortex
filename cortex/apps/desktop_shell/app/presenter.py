@@ -25,6 +25,9 @@ from cortex.libs.schemas.realtime import (
     CostResponse,
     DaysRequest,
     LookView,
+    MacNews,
+    PageName,
+    PageWatch,
     SessionsReply,
     SessionsRequest,
     StateUpdatePayload,
@@ -34,8 +37,14 @@ from cortex.libs.schemas.realtime import (
 from cortex.libs.schemas.views import (
     DaysView,
     DayView,
+    FindingAct,
+    FocusView,
+    MacsView,
     PauseAct,
     PickUpAct,
+    SaidAct,
+    SpeakAct,
+    SpokenView,
     SuggestionAct,
     SuggestionView,
 )
@@ -105,8 +114,13 @@ class Presenter(QObject):
         """A ``SettingsReport``. The store of the settings remembers it."""
         self.day: Latest[DayView] = Latest()
         self.suggestion: Latest[SuggestionView] = Latest()
+        self.macs: Latest[MacsView] = Latest()
         self.company: Latest[Connected] = Latest()
         self.look: Latest[LookView] = Latest()
+        self.focus: Latest[FocusView] = Latest()
+        """The page "Focus and strain", for as long as :meth:`watch_page` says that it is seen."""
+        self.spoken: Latest[SpokenView] = Latest()
+        """What the page "Interruptions" has besides the settings, on the same terms."""
         self.breath: News[Breath] = News()
         self.health: News[StateUpdatePayload] = News()
         self.days: News[DaysView] = News()
@@ -121,8 +135,11 @@ class Presenter(QObject):
             MessageType.SETTINGS_SYNC: self.settings.tell,
             MessageType.DAY_VIEW: _read(DayView, self.day.tell),
             MessageType.SUGGESTION_VIEW: _read(SuggestionView, self.suggestion.tell),
+            MessageType.MACS_VIEW: _read(MacsView, self.macs.tell),
             MessageType.CONNECTED: _read(Connected, self.company.tell),
             MessageType.LOOK_VIEW: _read(LookView, self.look.tell),
+            MessageType.FOCUS_VIEW: _read(FocusView, self.focus.tell),
+            MessageType.SPOKEN_VIEW: _read(SpokenView, self.spoken.tell),
             MessageType.BREATH: _read(Breath, self.breath.tell),
             MessageType.STATE_UPDATE: _read(StateUpdatePayload, self.health.tell),
             MessageType.DAYS_VIEW: _read(DaysView, self.days.tell),
@@ -141,6 +158,7 @@ class Presenter(QObject):
         if now.running != "running":
             # What it has said is about another time, and it counts its documents anew.
             self.day.now = self.suggestion.now = self.company.now = self.look.now = None
+            self.focus.now = self.spoken.now = self.macs.now = None
             for asked in [*self._asked.values()]:
                 asked({})
             self._asked.clear()
@@ -186,6 +204,36 @@ class Presenter(QObject):
     def watch(self, on: bool) -> None:
         self._say(MessageType.STATE_WATCH, StateWatch(on=on))
 
+    def tell_of_this_mac(self, news: MacNews, done: Callable[[], object] = lambda: None) -> None:
+        """``done`` once Cortex has done what is to be done about it, or is not there."""
+
+        self.ask(MessageType.MAC_NEWS, news, MacNews, lambda _: done())
+
+    def watch_page(self, page: PageName, *, on: bool) -> None:
+        """Somebody sees this page now, or does not any more. Cortex has forgotten that after it
+        was started again, so whoever is seen then says it once more."""
+
+        self._say(MessageType.PAGE_WATCH, PageWatch(page=page, on=on))
+
+    def say_how_it_was(self, act: SaidAct) -> None:
+        """A stretch of a day, or this moment. The day, the days and the page come anew."""
+
+        self._say(MessageType.SAID_ACT, act)
+
+    def act_on_finding(self, act: FindingAct) -> None:
+        self._say(MessageType.FINDING_ACT, act)
+
+    def speak_again(self, reason: str) -> None:
+        """About what Cortex has fallen silent: the ``reason`` of a ``Silence``."""
+
+        self._say(MessageType.SPEAK_ACT, SpeakAct(reason=reason))
+
+    def forget_focus(self, then: Callable[[bool], object]) -> None:
+        """Everything that is known of focus and strain on this Mac. ``then`` hears whether it is
+        gone."""
+
+        self._ask(MessageType.FORGET_FOCUS, {}, lambda said: then(said.get("forgotten") is True))
+
     # -- what is asked ------------------------------------------------------
 
     def ask_for_days(self, before: str = "") -> None:
@@ -206,13 +254,23 @@ class Presenter(QObject):
         """Ask for somebody who wants the answer alone. It is ``None`` if there was none, and
         always comes: Cortex answers everything, and once it is gone, nothing any more."""
 
-        name = self._name()
-        self._asked[name] = lambda said: then(shape.model_validate(said) if said else None)
-        if not self._say(about, asked, name=name):
-            del self._asked[name]
-            then(None)
+        self._ask(
+            about, asked.model_dump(mode="json"),
+            lambda said: then(shape.model_validate(said) if said else None),
+        )  # fmt: skip
 
     # -- the line -----------------------------------------------------------
+
+    def _ask(
+        self, about: MessageType, asked: Mapping[str, Any], then: Callable[[dict[str, Any]], object]
+    ) -> None:
+        """``then`` gets the answer, or nothing if there is none."""
+
+        name = self._name()
+        self._asked[name] = then
+        if not self._engine.say(about, asked, name=name):
+            del self._asked[name]
+            then({})
 
     def _name(self) -> str:
         return f"desktop_{next(self._numbers)}"

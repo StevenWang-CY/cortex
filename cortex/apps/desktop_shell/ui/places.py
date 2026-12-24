@@ -10,6 +10,7 @@ from typing import Final
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QPainter, QPaintEvent, QResizeEvent
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme import focus
 from cortex.apps.desktop_shell.theme.palette import palette_of
 from cortex.apps.desktop_shell.theme.typeface import Face, face
@@ -67,12 +68,15 @@ class Place(Pressable):
 
         return typeset(self.words, face, max(1, self.width() - self._before), most=1)
 
+    @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
         return self._size
 
+    @called_by_qt
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return self._least
 
+    @called_by_qt
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         super().resizeEvent(event)
         show_whole(self, self.words, cut=self.set_in(self._heaviest).cut)
@@ -86,6 +90,7 @@ class _Name(Place):
     def baseline(self) -> int:
         return (self.sizeHint().height() - _PLAIN.line) // 2 + _PLAIN.baseline
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         palette, here = palette_of(self), self.isChecked()
         with QPainter(self) as painter:

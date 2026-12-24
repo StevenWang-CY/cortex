@@ -19,6 +19,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QLineEdit, QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.palette import ground_of, palette_of
 from cortex.apps.desktop_shell.theme.typeface import Role, face, for_typing
 from cortex.apps.desktop_shell.ui.arrange import Bar, Column
@@ -98,6 +99,7 @@ class Field(QWidget):
             self._complain("")
             self.committed.emit(self.text)
 
+    @called_by_qt
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         """Escape takes back what is not in force. If there is no such thing, it is for the window."""
 
@@ -153,6 +155,7 @@ class _Line(QLineEdit):
         metrics = QFontMetrics(self.font())
         return (self.height() - metrics.height() + 1) // 2 + metrics.ascent()
 
+    @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(80, self.height())
 
@@ -187,10 +190,12 @@ class _Line(QLineEdit):
         if not self._secret:
             show_whole(self, self.text(), cut=self._at_rest().cut)
 
+    @called_by_qt
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         super().resizeEvent(event)
         self._tell_the_rest()
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         if self._changed:
             self._set_han()
@@ -204,10 +209,12 @@ class _Line(QLineEdit):
             painter.fillRect(self.rect(), ground_of(self))
             self._at_rest().draw(painter, 0, self.baseline - self._face.baseline, ink)
 
+    @called_by_qt
     def focusInEvent(self, event: QFocusEvent) -> None:  # noqa: N802
         super().focusInEvent(event)
         self.focus_changed.emit()
 
+    @called_by_qt
     def focusOutEvent(self, event: QFocusEvent) -> None:  # noqa: N802
         super().focusOutEvent(event)
         self._begin_at_the_beginning()
@@ -215,6 +222,7 @@ class _Line(QLineEdit):
 
     # -- Chinese and Japanese -----------------------------------------------
 
+    @called_by_qt
     def inputMethodEvent(self, event: QInputMethodEvent) -> None:  # noqa: N802
         super().inputMethodEvent(event)
         self._set_han(event.preeditString(), [
@@ -250,6 +258,7 @@ class _Underline(QWidget):
         self.setFixedHeight(2)
         line.focus_changed.connect(self.update)
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         palette, typing = palette_of(self), self._line.hasFocus()
         with QPainter(self) as painter:

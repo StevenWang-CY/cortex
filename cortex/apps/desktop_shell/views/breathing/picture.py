@@ -8,6 +8,7 @@ from typing import Any
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QResizeEvent
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme import motion
 from cortex.apps.desktop_shell.views.breathing.large import LargeButton, LargeText, share_of
 from cortex.apps.desktop_shell.views.breathing.line import Line
@@ -82,6 +83,7 @@ class Picture(Night):
 
     # -- where everything is -----------------------------------------------
 
+    @called_by_qt
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         super().resizeEvent(event)
         self._compose()

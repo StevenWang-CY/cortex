@@ -17,6 +17,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.focus import Ring
 from cortex.apps.desktop_shell.theme.metrics import SNUG
 from cortex.apps.desktop_shell.ui.arrange import present
@@ -83,20 +84,24 @@ class DayRow(Pressable):
             self._pointed_at = there
             self.update()
 
+    @called_by_qt
     def enterEvent(self, event: QEnterEvent) -> None:  # noqa: N802
         super().enterEvent(event)
         self.crossed.emit()
 
+    @called_by_qt
     def leaveEvent(self, event: QEvent) -> None:  # noqa: N802
         super().leaveEvent(event)
         self.crossed.emit()
 
     # -- the keyboard -------------------------------------------------------
 
+    @called_by_qt
     def focusInEvent(self, event: QFocusEvent) -> None:  # noqa: N802
         super().focusInEvent(event)
         self.reached.emit()
 
+    @called_by_qt
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         """Going to another day is for the list."""
 
@@ -107,6 +112,7 @@ class DayRow(Pressable):
 
     # -- drawing ------------------------------------------------------------
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         if self._row is None:
             return
@@ -226,18 +232,22 @@ class DayList(Group):
 
     # -- layout -------------------------------------------------------------
 
+    @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(400, self._high * len(self.rows))
 
+    @called_by_qt
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return QSize(drawing.LEAST, self.sizeHint().height())
 
+    @called_by_qt
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         super().resizeEvent(event)
         self._lay_out()
 
     # -- the keyboard -------------------------------------------------------
 
+    @called_by_qt
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         """From day to day. At either end a key is for the page."""
 

@@ -10,6 +10,7 @@ from PySide6.QtCore import QRectF, QSize, Signal
 from PySide6.QtGui import QPainter, QPaintEvent, QResizeEvent
 from PySide6.QtWidgets import QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import GUTTER, SNUG
 from cortex.apps.desktop_shell.theme.palette import palette_of
 from cortex.apps.desktop_shell.theme.typeface import face
@@ -126,14 +127,17 @@ class _Head(QWidget):
         inside = min(max(0.0, x), columns.wide - name.width)
         return QRectF(columns.line + inside - self._APART / 2, 0, name.width + self._APART, self._HEIGHT)
 
+    @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(400, self._HEIGHT)
 
+    @called_by_qt
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         columns, high = Columns.at(self.width()), self.hours.sizeHint().height()
         self.hours.setGeometry(columns.line, self._HEIGHT - high - SNUG, columns.wide, high)
         self._arrange()
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         columns, palette = Columns.at(self.width()), palette_of(self)
         with QPainter(self) as painter:

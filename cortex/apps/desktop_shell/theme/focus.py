@@ -9,6 +9,7 @@ from PySide6.QtCore import QEvent, QObject, QPoint, QRectF, Qt
 from PySide6.QtGui import QFocusEvent, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import QAbstractScrollArea, QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.palette import palette_of
 
 _BY_KEY: Final = {
@@ -73,6 +74,7 @@ class Ring(QWidget):
         self._around = None
         self.hide()
 
+    @called_by_qt
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
         if event.type() in _FOLLOWED:
             self.follow()
@@ -93,13 +95,14 @@ class Ring(QWidget):
         self.raise_()
         self.show()
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(palette_of(self).ink, self.THICK))
-        half = self.THICK / 2
-        radius = self.GAP + self.THICK + half
-        painter.drawRoundedRect(QRectF(self.rect()).adjusted(half, half, -half, -half), radius, radius)
+        with QPainter(self) as painter:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(QPen(palette_of(self).ink, self.THICK))
+            half = self.THICK / 2
+            radius = self.GAP + self.THICK + half
+            painter.drawRoundedRect(QRectF(self.rect()).adjusted(half, half, -half, -half), radius, radius)
 
 
 def arrived(widget: QWidget, event: QFocusEvent) -> None:

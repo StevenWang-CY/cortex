@@ -3,10 +3,21 @@
 from __future__ import annotations
 
 import time
+from typing import get_args
 
 import pytest
 
-from cortex.apps.desktop_shell.views.now import Running, marked, this_moment, while_away
+from cortex.apps.desktop_shell.views.now import (
+    STARTING,
+    STOPPING,
+    Kind,
+    Running,
+    Trouble,
+    away,
+    marked,
+    this_moment,
+    while_away,
+)
 from cortex.libs.schemas.views import Timetable
 from cortex.services.presentation.words import HOUR_MS, MINUTE_MS
 
@@ -45,6 +56,47 @@ def test_why_a_start_or_a_stop_failed_is_known_to_whoever_tried_it() -> None:
     said = while_away("stopped", "Cortex didn’t start.", "Something else uses its port.")
     assert said == ("Cortex didn’t start.", "Something else uses its port.")
     assert while_away("stopping", "Cortex may still be running.") == ("Cortex may still be running.", "")
+
+
+def test_there_is_nothing_to_say_while_it_is_there() -> None:
+    assert away("running") is None and away("running", Trouble("slow")) is None
+    assert (away("starting"), away("stopping"), away("stopped")) == (STARTING, STOPPING, STOPPING)
+
+
+@pytest.mark.parametrize("kind", get_args(Kind))
+def test_each_trouble_says_what_happened_and_what_helps(kind: Kind) -> None:
+    said = away("starting" if kind == "slow" else "stopped", Trouble(kind, "11:31"))
+    assert said is not None and said.title.startswith(("Cortex", "Your days", "The disk")), said
+    assert "{" not in said.text and said.title.endswith(".")
+    # Whether another Cortex answers is known in a moment. Until then there is nothing to press.
+    assert bool(said.remedies) is bool(said.text) is (kind != "already")
+    assert ("log" in said.text) <= ("log" in said.remedies)
+
+
+def test_a_day_that_somebody_was_in_is_kept_up_to_the_end() -> None:
+    said = away("stopped", Trouble("stopped", "11:31"))
+    assert said is not None
+    assert (said.title, said.text) == ("Cortex has stopped.", "Your day is kept up to 11:31. Start it to go on.")
+    assert said.remedies == ("start", "log")
+
+
+def test_what_another_program_has_taken_is_named() -> None:
+    port, database = away("stopped", Trouble("taken", "port 9472")), away("stopped", Trouble("taken"))
+    assert port is not None and database is not None
+    assert port.text == "Another program uses port 9472, which it needs."
+    assert database.text == "Another program uses its database, which it needs."
+
+
+@pytest.mark.parametrize("kind", ["newer", "unreadable"])
+def test_what_cannot_help_is_not_offered(kind: Kind) -> None:
+    said = away("stopped", Trouble(kind))
+    assert said is not None and not {"start", "again"} & {*said.remedies}
+
+
+@pytest.mark.parametrize("kind", get_args(Kind))
+def test_nobody_is_sent_to_a_log_that_is_not_there(kind: Kind) -> None:
+    said = away("starting" if kind == "slow" else "stopped", Trouble(kind, log=False))
+    assert said is not None and "log" not in said.remedies and "log" not in said.text
 
 
 def test_the_marker_stands_at_the_present_minute_however_old_the_document_is() -> None:

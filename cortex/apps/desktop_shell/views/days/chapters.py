@@ -11,6 +11,7 @@ from PySide6.QtCore import QPointF, QSize
 from PySide6.QtGui import QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import QLabel
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import HAIR
 from cortex.apps.desktop_shell.theme.palette import Ink, ground_of, palette_of
 from cortex.apps.desktop_shell.theme.typeface import Face, face
@@ -168,21 +169,26 @@ class Part(QLabel):
         room = min(_WIDEST, width - self._measure.words) - aside
         return typeset(text, how, max(1.0, room))
 
+    @called_by_qt
     def hasHeightForWidth(self) -> bool:  # noqa: N802
         return True
 
+    @called_by_qt
     def heightForWidth(self, width: int) -> int:  # noqa: N802
         return self._set_at(width).height
 
+    @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
         width = math.ceil(self._measure.words) + _WIDEST
         return QSize(width, self.heightForWidth(width))
 
+    @called_by_qt
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return QSize(math.ceil(self._measure.words) + 8 * _TIME.size, _RULE + 2 * _AIR + _TIME.line)
 
     # -- drawing ------------------------------------------------------------
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         palette, setting = palette_of(self), self._set_at(self.width())
         with QPainter(self) as painter:

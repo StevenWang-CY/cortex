@@ -15,9 +15,19 @@ from cortex.libs.schemas.realtime import (
     BreathingScreen,
     Connected,
     DaysRequest,
+    MacNews,
     Program,
 )
-from cortex.libs.schemas.views import DaysView, DayView, PauseAct, SuggestionAct
+from cortex.libs.schemas.views import (
+    DaysView,
+    DayView,
+    FindingAct,
+    FocusView,
+    PauseAct,
+    SaidAct,
+    SpokenView,
+    SuggestionAct,
+)
 from cortex.libs.schemas.ws_message_types import MessageType
 from cortex.scripts.desktop_scenes import documents
 
@@ -34,7 +44,6 @@ FOR_OTHERS = {
     ),
     "SHUTDOWN": "the app ends the daemon itself",
     "ERROR": "nobody sends it",
-    "MACS_VIEW": "comes with the link between Macs",
 }  # fmt: skip
 """What the app never hears and never says, and why."""
 
@@ -86,7 +95,9 @@ def test_every_letter_there_is_goes_somewhere(engine: Engine, cortex: Presenter)
         MessageType.GOAL_SET, MessageType.PAUSE_ACT, MessageType.PICK_UP_ACT,
         MessageType.SUGGESTION_ACT, MessageType.SETTINGS_SYNC, MessageType.REQUEST_DAYS,
         MessageType.REQUEST_SESSIONS, MessageType.COST_REQUEST, MessageType.TEST_PROVIDER,
-        MessageType.CAMERA_ACT, MessageType.STATE_WATCH,
+        MessageType.CAMERA_ACT, MessageType.STATE_WATCH, MessageType.PAGE_WATCH,
+        MessageType.SAID_ACT, MessageType.FINDING_ACT, MessageType.SPEAK_ACT,
+        MessageType.FORGET_FOCUS, MessageType.MAC_NEWS,
     }  # fmt: skip
     hears = set(cortex.letters)
     others = {MessageType(name) for name in FOR_OTHERS}
@@ -104,6 +115,12 @@ def test_every_letter_there_is_goes_somewhere(engine: Engine, cortex: Presenter)
     cortex.ask_whether_ready("direct")
     cortex.show_the_camera(on=True)
     cortex.watch(True)
+    cortex.tell_of_this_mac(MacNews(what="is awake"))
+    cortex.watch_page("focus", on=True)
+    cortex.say_how_it_was(SaidAct(word="hard"))
+    cortex.act_on_finding(FindingAct(id="hours:9-11:found", act="keep"))
+    cortex.speak_again("adrift")
+    cortex.forget_focus(lambda gone: None)
     assert {about for about, _ in engine.said} == {about.value for about in says}
 
 
@@ -143,13 +160,27 @@ def test_an_answer_is_not_told_to_who_comes_later(engine: Engine, cortex: Presen
     assert late == []
 
 
+def test_a_page_that_is_seen_later_shows_how_it_stands(engine: Engine, cortex: Presenter) -> None:
+    engine.heard.emit("FOCUS_VIEW", documents("focus")["said so"], None)
+    engine.heard.emit("SPOKEN_VIEW", documents("spoken")["silent about one"], None)
+    focus: list[FocusView] = []
+    spoken: list[SpokenView] = []
+    cortex.focus.follow(focus.append)
+    cortex.spoken.follow(spoken.append)
+    assert focus[0].hard is not None and focus[0].hard.said
+    assert [silence.reason for silence in spoken[0].silent] == ["adrift"]
+
+
 def test_nothing_of_a_cortex_that_has_gone_is_shown_again(engine: Engine, cortex: Presenter) -> None:
     engine.heard.emit("DAY_VIEW", day(), None)
+    engine.heard.emit("FOCUS_VIEW", documents("focus")["said so"], None)
+    engine.heard.emit("SPOKEN_VIEW", documents("spoken")["silent about one"], None)
+    engine.heard.emit("MACS_VIEW", documents("macs")["linked"], None)
     engine.heard.emit("CONNECTED", {"programs": [{"kind": "chrome"}]}, None)
     engine.stands.emit(Standing("stopping"))
     late: list[object] = []
-    cortex.day.follow(late.append)
-    cortex.company.follow(late.append)
+    for latest in (cortex.day, cortex.company, cortex.focus, cortex.spoken, cortex.macs):
+        latest.follow(late.append)
     assert late == []
     cortex.standing.follow(late.append)
     assert late == [Standing("stopping")]
@@ -225,6 +256,28 @@ def test_who_has_asked_always_hears_something(engine: Engine, cortex: Presenter)
     assert mine == [None, None, None], "it was not there in the first place"
     engine.heard.emit("DAYS_VIEW", {"quiet": [9, 11]}, engine.names[-1][0])
     assert len(mine) == 3, "once, and no more"
+
+
+def test_who_tells_of_this_mac_hears_when_all_is_done(engine: Engine, cortex: Presenter) -> None:
+    done: list[str] = []
+    cortex.tell_of_this_mac(MacNews(what="falls asleep"), lambda: done.append("asleep"))
+    assert engine.said == [("MAC_NEWS", {"what": "falls asleep"})] and done == []
+    engine.heard.emit("MAC_NEWS", {"what": "falls asleep"}, engine.names[0][0])
+    assert done == ["asleep"]
+    engine.there = False
+    cortex.tell_of_this_mac(MacNews(what="falls asleep"), lambda: done.append("nobody there"))
+    assert done == ["asleep", "nobody there"], "macOS does not wait for nobody"
+
+
+def test_whoever_wants_it_forgotten_hears_whether_it_is(engine: Engine, cortex: Presenter) -> None:
+    heard: list[bool] = []
+    cortex.forget_focus(heard.append)
+    engine.heard.emit("FORGET_FOCUS", {"forgotten": True}, engine.names[-1][0])
+    cortex.forget_focus(heard.append)
+    engine.heard.emit("FORGET_FOCUS", {}, engine.names[-1][0])
+    engine.there = False
+    cortex.forget_focus(heard.append)
+    assert heard == [True, False, False]
 
 
 def test_cortex_asks_for_the_breathing_screen(engine: Engine, cortex: Presenter) -> None:

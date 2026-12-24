@@ -9,6 +9,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut, QShowEvent
 from PySide6.QtWidgets import QStackedLayout, QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.ui.text import say
 from cortex.apps.desktop_shell.views.days.day import DayPage
 from cortex.apps.desktop_shell.views.days.foot import Where, ask_where
@@ -20,6 +21,7 @@ from cortex.apps.desktop_shell.views.keyboard import deafen, give_keyboard, is_b
 from cortex.apps.desktop_shell.views.now import Running, marked, this_moment
 from cortex.apps.desktop_shell.views.seen import Seen
 from cortex.apps.desktop_shell.views.waiting import Waiting
+from cortex.libs.schemas.realtime import GoalElsewhere
 from cortex.libs.schemas.session_report import SessionReport
 from cortex.libs.schemas.views import DaysView, DayView, FindingAct
 from cortex.services.presentation.hours import day_of
@@ -120,14 +122,14 @@ class DaysPage(QWidget):
 
     def apply_day_report(
         self, date: str, reports: tuple[SessionReport, ...] | None, error: str = "",
-        unreadable: int = 0,
+        unreadable: int = 0, elsewhere: tuple[GoalElsewhere, ...] = (),
     ) -> None:
-        """What this Mac has kept of one day, and how much of that it could not read. With
-        ``None`` or an ``error`` nobody could read any of it."""
+        """What this Mac has kept of one day, how much of that it could not read, and what the
+        other Macs have told of it. With ``None`` or an ``error`` nobody could read any of it."""
 
         if date == self.day.opened and not self._days.watched:
             self._for_report.end()
-            self.day.hear(None if error or reports is None else tuple(reports), unreadable)
+            self.day.hear(None if error else reports, unreadable, elsewhere)
             self._draw()
 
     def apply_export(self, path: str, trouble: str = "", incomplete: bool = False) -> None:
@@ -240,6 +242,7 @@ class DaysPage(QWidget):
     def _today(self) -> str:
         return day_of(self._now(), self._calendar()).isoformat()
 
+    @called_by_qt
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
         """The first look is right already, whoever is asked and whenever they answer."""
 

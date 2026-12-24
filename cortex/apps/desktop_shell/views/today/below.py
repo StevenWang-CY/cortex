@@ -8,6 +8,7 @@ from typing import Final
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QHideEvent
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import BUTTON_HEIGHT, HAIR, SNUG, TIGHT
 from cortex.apps.desktop_shell.theme.palette import Ink
 from cortex.apps.desktop_shell.theme.typeface import Role, face
@@ -76,6 +77,7 @@ class Evening(Group):
     def _nobody_answered(self) -> None:
         self.said.tell(_NOT_SET)
 
+    @called_by_qt
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
         if not event.spontaneous():
             self.said.tell("")

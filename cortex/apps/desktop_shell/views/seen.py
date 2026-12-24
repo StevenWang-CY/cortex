@@ -6,6 +6,8 @@ from PySide6.QtCore import QEvent, QObject, QTimer, Signal
 from PySide6.QtGui import QWindow
 from PySide6.QtWidgets import QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
+
 
 class Seen(QObject):
     """``changed`` tells when a part comes into sight, and when it is gone.
@@ -24,6 +26,7 @@ class Seen(QObject):
         self.now = False
         part.installEventFilter(self)
 
+    @called_by_qt
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
         if event.type() in (QEvent.Type.Show, QEvent.Type.Hide, QEvent.Type.Expose):
             # Qt tells before it is so.

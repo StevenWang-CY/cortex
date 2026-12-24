@@ -297,11 +297,9 @@ def test_nobody_waits_longer_than_they_said(stage: Stage) -> None:
 
 
 def test_the_words() -> None:
-    port = PortTaken.__new__(PortTaken)
-    port.port, port.cortex = 9472, 4711
-    assert why(port)[0] == "Cortex runs already."
-    port.cortex = None
-    assert why(port) == ("Cortex didn’t start.", "Another program uses port 9472, which it needs.")
+    assert why(PortTaken(9472, 4711))[0] == "Cortex runs already."
+    another = "Another program uses port 9472, which it needs."
+    assert why(PortTaken(9472, None)) == ("Cortex didn’t start.", another)
     for error in (StorageNewerError("x"), StorageCorruptionError("x"), StorageError("x"), OSError()):
         title, text = why(error)
         assert title == "Cortex didn’t start."

@@ -9,6 +9,7 @@ from PySide6.QtCore import QTimer, Signal
 from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import BLOCK, GUTTER, SECTION, SNUG, TIGHT
 from cortex.apps.desktop_shell.theme.motion import FirstLook
 from cortex.apps.desktop_shell.ui.arrange import Column, present
@@ -175,6 +176,7 @@ class TodayPage(QWidget):
             if table.strokes:
                 self.timetable.draw_itself(self._first_look, sight.day)
 
+    @called_by_qt
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
         self._draw()
         super().showEvent(event)

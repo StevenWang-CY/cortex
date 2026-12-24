@@ -14,6 +14,7 @@ from cortex.apps.desktop_shell.theme.palette import DAY
 from cortex.apps.desktop_shell.views.days.model import LATEST
 from cortex.apps.desktop_shell.views.days.page import DaysPage
 from cortex.apps.desktop_shell.views.now import Running
+from cortex.libs.schemas.realtime import GoalElsewhere
 from cortex.libs.schemas.session_report import SessionReport
 from cortex.services.presentation.facts import MacLane
 from cortex.services.presentation.words import HOUR_MS, LOOKED_ON, MINUTE_MS
@@ -202,6 +203,18 @@ def test_a_day_opens_and_its_report_is_asked_for(life: Life) -> None:
     assert "Monday / 21 Dec / 8 h 00" in life.words, "the line is there at once"
     life.page.apply_day_report(YESTERDAY, (report("write", day=YESTERDAY),))
     assert "write" in life.words
+
+
+def test_a_goal_that_another_mac_has_told_stands_beside_its_time(life: Life) -> None:
+    life.daemon.macs = (MacLane("here", "MacBook Pro", here=True), MacLane("studio", "Mac Studio"))
+    life.daemon.worked_at = "studio"
+    life.opened().click(YESTERDAY)
+    life.page.apply_day_report(YESTERDAY, ())
+    assert life.words.endswith("Details are on Mac Studio.")
+    day = FIRST - timedelta(days=1)
+    there = GoalElsewhere(mac="Mac Studio", start=moment(day, 9), end=moment(day, 17), goal="write")
+    life.page.apply_day_report(YESTERDAY, (), elsewhere=(there,))
+    assert life.words.endswith("write / On Mac Studio.")
 
 
 def test_the_total_of_an_open_day_is_its_own(life: Life) -> None:

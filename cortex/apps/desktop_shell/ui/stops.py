@@ -11,6 +11,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetricsF, QPainter, QPaintEvent, QPen, QResizeEvent
 from PySide6.QtWidgets import QLabel
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.motion import Slide
 from cortex.apps.desktop_shell.theme.palette import ground_of, palette_of
 from cortex.apps.desktop_shell.theme.typeface import face
@@ -138,20 +139,25 @@ class _Step(QLabel):
             self.stop.where, Qt.TextElideMode.ElideLeft, width - _COLUMN
         ), _WHERE)
 
+    @called_by_qt
     def hasHeightForWidth(self) -> bool:  # noqa: N802
         return True
 
+    @called_by_qt
     def heightForWidth(self, width: int) -> int:  # noqa: N802
         below = _WHERE.line if self.stop.where and not self._beside(width) else 0
         return self._text(width).height + below + 2 * _PAD
 
+    @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
         width = _COLUMN + natural_width(self.stop.text, _TEXT) + _APART + natural_width(self.stop.where, _WHERE)
         return QSize(math.ceil(width), _TEXT.line + 2 * _PAD)
 
+    @called_by_qt
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return QSize(_COLUMN + 4 * _TEXT.size, _TEXT.line + 2 * _PAD)
 
+    @called_by_qt
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         super().resizeEvent(event)
         self._tell_the_rest()
@@ -162,6 +168,7 @@ class _Step(QLabel):
 
     # -- drawing ------------------------------------------------------------
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         palette, stop, width = palette_of(self), self.stop, self.width()
         text = self._text(width)
@@ -265,6 +272,7 @@ class _Station(Place):
         self.setAccessibleName(f"{self.words}, done" if done else self.words)
         self.update()
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         palette, here = palette_of(self), self.isChecked()
         middle = _PITCH / 2

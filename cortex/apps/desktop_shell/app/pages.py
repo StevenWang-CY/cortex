@@ -14,6 +14,7 @@ from typing import Any
 from PySide6.QtWidgets import QWidget
 
 from cortex.apps.desktop_shell.app import at_login, elsewhere, over_http
+from cortex.apps.desktop_shell.app.engine import Standing
 from cortex.apps.desktop_shell.app.export import Export
 from cortex.apps.desktop_shell.app.presenter import Presenter
 from cortex.apps.desktop_shell.views.claude.keychain import Drawer
@@ -21,11 +22,14 @@ from cortex.apps.desktop_shell.views.days.page import DaysPage
 from cortex.apps.desktop_shell.views.errands import Errands
 from cortex.apps.desktop_shell.views.now import this_moment
 from cortex.apps.desktop_shell.views.programs.connecting import Programs
+from cortex.apps.desktop_shell.views.seen import Seen
 from cortex.apps.desktop_shell.views.settings.claude import ClaudePage
 from cortex.apps.desktop_shell.views.settings.diagnostics import DiagnosticsPage
 from cortex.apps.desktop_shell.views.settings.general import GeneralPage
 from cortex.apps.desktop_shell.views.settings.interruptions import InterruptionsPage
 from cortex.apps.desktop_shell.views.settings.kept import Preferences
+from cortex.apps.desktop_shell.views.settings.linking import Help, MacsPress
+from cortex.apps.desktop_shell.views.settings.macs import MacsPage
 from cortex.apps.desktop_shell.views.settings.page import SettingsPage
 from cortex.apps.desktop_shell.views.settings.privacy import PrivacyPage
 from cortex.apps.desktop_shell.views.settings.programs import ProgramsPage
@@ -33,8 +37,8 @@ from cortex.apps.desktop_shell.views.settings.store import Store
 from cortex.apps.desktop_shell.views.today.page import TodayPage
 from cortex.apps.desktop_shell.window import MainWindow
 from cortex.libs.config.settings import CortexConfig
-from cortex.libs.schemas.realtime import DaysRequest
-from cortex.libs.schemas.views import DaysView
+from cortex.libs.schemas.realtime import DaysRequest, PageName
+from cortex.libs.schemas.views import DaysView, FindingAct, MacsView
 from cortex.libs.schemas.ws_message_types import MessageType
 from cortex.services.keeping.local_time import this_mac
 
@@ -69,6 +73,7 @@ def today(shared: Shared) -> TodayPage:
     page.quit_wanted.connect(shared.quit)
     cortex.standing.follow(lambda now: page.apply_running(now.running, *now.words))
     cortex.day.follow(page.apply_day)
+    _say_when_it_is_seen(shared, page, "today")
     return page
 
 
@@ -76,6 +81,7 @@ def days(shared: Shared) -> DaysPage:
     cortex, page = shared.cortex, DaysPage(calendar=this_mac, now=shared.now)
     export = Export(cortex, shared.errands, this_mac, page)
     page.days_wanted.connect(cortex.ask_for_days)
+    page.finding_pressed.connect(cortex.act_on_finding)
     page.report_wanted.connect(cortex.ask_for_sessions)
     page.export_wanted.connect(export.save)
     page.start_wanted.connect(shared.start)
@@ -85,9 +91,24 @@ def days(shared: Shared) -> DaysPage:
     cortex.days.follow(page.apply_days)
     cortex.sessions.follow(lambda reply: page.apply_day_report(
         reply.day, None if reply.error else tuple(reply.sessions), reply.error or "",
-        unreadable=reply.unreadable,
+        unreadable=reply.unreadable, elsewhere=tuple(reply.elsewhere),
     ))
+    _say_when_it_is_seen(shared, page, "days")
     return page
+
+
+def _say_when_it_is_seen(shared: Shared, page: QWidget, name: PageName) -> None:
+    """Cortex looks more often whether others can see it too. When it was started again it knows
+    nothing of it any more."""
+
+    cortex, seen = shared.cortex, Seen(page)
+    seen.changed.connect(lambda now: cortex.watch_page(name, on=now))
+
+    def begins_again(standing: Standing) -> None:
+        if standing.running == "running" and seen.now:
+            cortex.watch_page(name, on=True)
+
+    cortex.standing.follow(begins_again)
 
 
 # -- Settings ---------------------------------------------------------------
@@ -97,6 +118,7 @@ def settings(shared: Shared) -> SettingsPage:
     pages: dict[str, QWidget] = {
         "general": general(shared),
         "interruptions": interruptions(shared),
+        "macs": macs(shared),
         "programs": ProgramsPage(shared.programs),
         "claude": claude(shared),
         "privacy": privacy(shared),
@@ -122,8 +144,53 @@ def interruptions(shared: Shared) -> InterruptionsPage:
         if view is not None:
             page.apply_quiet(view.quiet)
 
-    page.back.connect(lambda: cortex.ask(MessageType.REQUEST_DAYS, DaysRequest(before=None), DaysView, show))
+    def look() -> None:
+        cortex.ask(MessageType.REQUEST_DAYS, DaysRequest(before=None), DaysView, show)
+
+    def let_go(act: FindingAct) -> None:
+        cortex.act_on_finding(act)
+        look()
+
+    page.back.connect(look)
+    page.let_go.connect(let_go)
     return page
+
+
+def macs(shared: Shared) -> MacsPage:
+    page = MacsPage(shared.store, calendar=this_mac)
+
+    def press(what: MacsPress) -> None:
+        if what == Help("check_clock"):
+            elsewhere.show_the_clock()
+            return
+        shared.errands.run(
+            page, partial(over_http.press_about_macs, shared.config, what), lambda _: None,
+            lambda error: page.refuse(over_http.why(error), what),
+        )
+
+    page.pressed.connect(press)
+    page.page_wanted.connect(elsewhere.show_page)
+    _follow_macs(shared.cortex, page.apply)
+    return page
+
+
+def _follow_macs(cortex: Presenter, apply: Callable[..., None]) -> None:
+    """A page ignores a document that is older than the one it has. A Cortex that has just begun
+    may count from anywhere, so the first of its documents holds in any case."""
+
+    first = True
+
+    def stand(now: Standing) -> None:
+        nonlocal first
+        first = first or now.running != "running"
+
+    def show(view: MacsView) -> None:
+        nonlocal first
+        apply(view, anew=first)
+        first = False
+
+    cortex.standing.follow(stand)
+    cortex.macs.follow(show)
 
 
 def claude(shared: Shared) -> ClaudePage:
@@ -167,7 +234,8 @@ def privacy(shared: Shared) -> PrivacyPage:
 
     def erase(everywhere: bool) -> None:
         shared.errands.run(
-            page, partial(over_http.erase_everything, shared.config), page.apply_erased,
+            page, partial(over_http.erase_everything, shared.config, everywhere=everywhere),
+            page.apply_erased,
             lambda error: page.apply_erased((), over_http.why(error)),
         )
 
@@ -180,7 +248,7 @@ def privacy(shared: Shared) -> PrivacyPage:
     page.copy_wanted.connect(save)
     page.erase_wanted.connect(erase)
     page.new_key_wanted.connect(renew)
-    page.apply_linked(False)
+    shared.cortex.macs.follow(lambda view: page.apply_linked(len(view.macs) > 1))
     return page
 
 
@@ -195,6 +263,7 @@ def diagnostics(shared: Shared) -> DiagnosticsPage:
     cortex.health.follow(page.apply_state)
     cortex.look.follow(page.apply_look)
     cortex.day.follow(lambda day: page.apply_quieted(day.quieted))
+    _follow_macs(cortex, page.apply_macs)
     return page
 
 

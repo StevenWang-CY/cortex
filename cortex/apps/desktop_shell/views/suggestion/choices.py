@@ -7,6 +7,7 @@ from typing import Final
 from PySide6.QtCore import QRect, Qt, Signal
 from PySide6.QtWidgets import QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import BUTTON_HEIGHT
 from cortex.apps.desktop_shell.ui.arrange import Bar, present
 from cortex.apps.desktop_shell.ui.button import Button
@@ -141,6 +142,7 @@ class _Line(Bar):
     def _height(self, width: int) -> int:
         return max(BUTTON_HEIGHT, super()._height(width))
 
+    @called_by_qt
     def setGeometry(self, box: QRect) -> None:  # noqa: N802
         spare = max(0, BUTTON_HEIGHT - super()._height(box.width()))
         super().setGeometry(box.adjusted(0, spare // 2, 0, 0))

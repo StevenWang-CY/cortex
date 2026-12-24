@@ -8,6 +8,7 @@ from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtGui import QKeyEvent, QResizeEvent
 from PySide6.QtWidgets import QFrame, QScrollArea, QScrollBar, QSizePolicy, QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.ui.arrange import Column
 
 _BAR: Final = 10
@@ -62,12 +63,14 @@ class Page(QScrollArea):
         self.bar.setSingleStep(inner.singleStep())
         self.bar.setVisible(inner.maximum() > inner.minimum())
 
+    @called_by_qt
     def viewportEvent(self, event: QEvent) -> bool:  # noqa: N802
         done = super().viewportEvent(event)
         if event.type() is QEvent.Type.LayoutRequest:
             self.settled.emit()
         return done
 
+    @called_by_qt
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         super().resizeEvent(event)
         self.bar.setGeometry(self.width() - _BAR, self._round_by, _BAR, self.height() - 2 * self._round_by)
@@ -91,6 +94,7 @@ class Page(QScrollArea):
         bar.setValue(bar.value() + way)
         return True
 
+    @called_by_qt
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         """What no control on the page wanted."""
 

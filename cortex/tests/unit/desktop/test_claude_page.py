@@ -753,7 +753,7 @@ async def test_to_be_asked_how_it_stands_is_reason_enough_for_cortex_to_look_aga
         planner_mode="external_redacted", external_context_enabled=True, consent_revision=TERMS
     )
     claude = Claude(
-        LLMConfig(privacy=agreed, use_keychain=True), FakeClock(), cast(Any, None),
+        lambda: LLMConfig(privacy=agreed, use_keychain=True), FakeClock(), cast(Any, None),
         lambda work, name: asyncio.create_task(work, name=name),
     )
     claude.choose()

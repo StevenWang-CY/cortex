@@ -27,6 +27,11 @@ _EVERYTHING: Final = (
     " the browser and the editor. What you have set stays, and so does a copy you have put somewhere"
     " else. This can’t be taken back."
 )
+_LINKED: Final = (
+    f"{_EVERYTHING} A Mac on which you erase it alone is no longer linked: the others keep what they"
+    " had from it."
+)
+"""They would bring it all back to one that is."""
 
 Where = Callable[[QWidget, str], str]
 
@@ -170,12 +175,12 @@ class _Erase(Ask):
 
     JUST_NOW: ClassVar[float] = 1.0
 
-    def __init__(self, answers: Sequence[tuple[str, object]]) -> None:
+    def __init__(self, answers: Sequence[tuple[str, object]], help: str) -> None:
         super().__init__(
             "Erase everything", "Erase everything Cortex has kept", answers, "Keep it", kind="stop"
         )
         # Help is read out after the name. A description macOS may read in its place.
-        self.button.setWhatsThis(_EVERYTHING)
+        self.button.setWhatsThis(help)
 
 
 class KeptHere(Section):
@@ -196,8 +201,10 @@ class KeptHere(Section):
             self.save, buttons=[self.save], waiting="Saving it…",
             silence="Cortex didn’t answer, so there may be no copy. Try again in a moment.",
         )
-        self.erase_here = _Erase([("Erase it all", False)])
-        self.erase_all = _Erase([("Erase it on this Mac", False), ("Erase it on all my Macs", True)])
+        self.erase_here = _Erase([("Erase it all", False)], _EVERYTHING)
+        self.erase_all = _Erase(
+            [("Erase it on this Mac", False), ("Erase it on all my Macs", True)], _LINKED
+        )
         for ask in (self.erase_here, self.erase_all):
             ask.answered.connect(self._erase)
         erase = [self.erase_here.button, self.erase_all.button]
@@ -224,6 +231,7 @@ class KeptHere(Section):
         self.show_linked(False)
 
     def show_linked(self, linked: bool) -> None:
+        self.erase.set_help(_LINKED if linked else _EVERYTHING)
         present(self.erase_all, linked)
         present(self.erase_here, not linked)
 

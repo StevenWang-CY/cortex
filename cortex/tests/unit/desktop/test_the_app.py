@@ -19,6 +19,7 @@ from cortex.apps.desktop_shell.views.suggestion.card import SuggestionCard
 from cortex.libs.auth import load_token_or_none
 from cortex.libs.schemas.realtime import BreathingScreen
 from cortex.services.camera import Reading, Value
+from cortex.services.estimate import Estimate, Finding
 from cortex.services.runtime_daemon import CortexDaemon
 from cortex.storage.database import StorageCapacityError
 from cortex.tests.support.app import App
@@ -172,6 +173,26 @@ def test_nothing_is_exported_while_others_look_on(opens: Open, tmp_path: Path) -
     assert not (tmp_path / "days.json").exists()
 
 
+def test_two_hours_are_kept_quiet_on_days_and_given_back_in_the_settings(
+    opens: Open, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    found = Finding(9, 11, on=11, of=13)
+    monkeypatch.setattr(Estimate, "deepest_hours", lambda self, zone: found)
+    app = opens()
+    mac = mac_of(app)
+    works(app, "Finish the chapter", 20)
+    app.window.show_place("days")
+    app.reads("On eleven of the last thirteen working days.")
+    button(app.window, "Keep it quiet").click()
+    app.reads("Cortex says nothing then.")
+    assert mac.parts.settings.now.quiet_hours["monday"] == ((9, 11),)
+    app.window.show_place("settings", "interruptions")
+    app.reads("Cortex says nothing then.")
+    button(app.window.settings, "Undo").click()
+    until(lambda: mac.parts.settings.now.quiet_hours == {})
+    until(lambda: "Cortex says nothing then." not in app.words())
+
+
 # -- a suggestion ---------------------------------------------------------------
 
 
@@ -287,10 +308,10 @@ def test_a_full_disk_is_said_and_can_be_tried_again(opens: Open, monkeypatch: py
     app.reads("What are you working on?")
 
 
-def test_another_program_has_the_port(opens: Open, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_another_program_has_the_port(opens: Open) -> None:
+    """Whoever runs the tests may have a Cortex of their own running, and it has another one."""
+
     app = opens(begins=False)
-    # Whoever runs the tests may have a Cortex of their own running.
-    monkeypatch.setattr("cortex.libs.utils.daemon_process.DaemonProcess.find", lambda _: set())
     with socket.create_server(("127.0.0.1", app.api.port)):
         app.life.begins()
         app.reads(f"Another program uses port {app.api.port}, which it needs.")
@@ -305,7 +326,7 @@ def test_a_second_one_shows_the_window_of_the_first_and_goes(
     first.window.close()
     second = opens(begins=False)
     second.api.port, second.config.api.port = first.api.port, first.api.port
-    monkeypatch.setattr("cortex.libs.utils.daemon_process.DaemonProcess.find", lambda _: {4711})
+    monkeypatch.setattr("cortex.libs.utils.daemon_process.DaemonProcess.at", lambda *_: 4711)
     second.life.begins()
     until(lambda: second.is_over)
     until(lambda: first.window.isVisible())
@@ -348,6 +369,35 @@ def test_diagnostics_is_told_only_while_somebody_looks(opens: Open) -> None:
     until(lambda: bool(diagnostics._windows))
     app.window.close()
     until(lambda: not diagnostics._windows)
+
+
+def test_cortex_knows_while_somebody_sees_the_day(opens: Open) -> None:
+    """It looks more often then whether others see it, too. A new Cortex is told once more."""
+
+    app = opens()
+
+    def seen() -> set[str]:
+        assert app.mac is not None
+        return {page for _, page in app.mac.parts.today._seen}
+
+    app.window.show_place("today")
+    until(lambda: seen() == {"today"})
+    app.window.show_place("days")
+    until(lambda: seen() == {"days"})
+    app.window.show_place("settings", "general")
+    until(lambda: seen() == set())
+    app.window.show_place("today")
+    until(lambda: seen() == {"today"})
+
+    before = app.mac
+    app.life.engine.stop()
+    app.is_("stopped")
+    app.life.start()
+    app.is_("running")
+    assert app.mac is not before
+    until(lambda: seen() == {"today"})
+    app.window.close()
+    until(lambda: seen() == set())
 
 
 def test_a_look_with_the_camera(opens: Open) -> None:

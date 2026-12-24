@@ -10,6 +10,7 @@ from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtGui import QHideEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import SNUG
 from cortex.apps.desktop_shell.theme.typeface import Role, face
 from cortex.apps.desktop_shell.ui.arrange import Column, present
@@ -80,6 +81,7 @@ class _Writing(QWidget):
 
         self.line.setSelection(len(self.line.text()), -len(self.line.text()))
 
+    @called_by_qt
     def eventFilter(self, _line: QObject, event: QEvent) -> bool:  # noqa: N802
         """The second half of a double click on the headline would mark one word of it here, and
         whoever writes then would write into the old goal."""
@@ -234,6 +236,7 @@ class Goal(QWidget):
             self.headline.show_goal(goal)
             self.meant.emit(goal)
 
+    @called_by_qt
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
         if not event.spontaneous():
             self.finish()

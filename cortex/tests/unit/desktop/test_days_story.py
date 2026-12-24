@@ -20,6 +20,7 @@ from cortex.apps.desktop_shell.views.days.story import (
     Stay,
     tell,
 )
+from cortex.libs.schemas.realtime import GoalElsewhere
 from cortex.libs.schemas.session_report import BreakRecord, SessionReport, SuggestionRecord
 from cortex.libs.schemas.views import Lane, PastDay, Stroke, Timetable
 from cortex.services.presentation.words import Calendar
@@ -52,6 +53,10 @@ def session(start: datetime, end: datetime, goal: str | None = None, **more: obj
         "session_id": start.isoformat(), "start_time": start, "end_time": end,
         "duration_seconds": (end - start).total_seconds(), "goal_title": goal, **more,
     })
+
+
+def told_by(mac: str, start: datetime, end: datetime, goal: str) -> GoalElsewhere:
+    return GoalElsewhere(mac=mac, start=ms(start), end=ms(end), goal=goal)
 
 
 def suggested(when: datetime, title: str, became: str | None = None, said: str = "") -> SuggestionRecord:
@@ -96,6 +101,52 @@ def test_another_mac_between_two_stays_comes_between_them() -> None:
     assert said(chapters) == [
         "one", "Details are on Mac Studio.", "Details are on Mac mini.", "one", "Details are on Mac Studio.",
     ]
+
+
+def test_the_same_goal_is_one_chapter_wherever_somebody_sat_for_it() -> None:
+    day = the_day((0, at(8), at(9)), (1, at(9, 10), at(10)), (1, at(10, 30), at(12)), (2, at(13), at(14)))
+    chapters = tell(day, [session(at(8), at(9), "Write chapter two")], CALENDAR, elsewhere=[
+        told_by("Mac Studio", at(9, 10), at(10), " write  chapter two "),
+        told_by("Mac Studio", at(10, 30), at(11, 15), "answer the mail"),
+    ])
+    there = (Moment("", "On Mac Studio."),)
+    assert chapters == (
+        Chapter((Stay("8:00", "9:00"), Stay("9:10", "10:00", there)), "Write chapter two"),
+        Chapter((Stay("10:30", "11:15", there),), "answer the mail"),
+        Chapter((Stay("11:15", "12:00"),), note="Details are on Mac Studio."),
+        Chapter((Stay("13:00", "14:00"),), note="Details are on Mac mini."),
+    )
+    assert chapters[1].spoken == "10:30 to 11:15. Answer the mail. On Mac Studio."
+
+
+def test_what_another_mac_tells_fits_into_the_line() -> None:
+    """A session there may go on over a break, and was told of twice if the Mac was linked anew."""
+
+    day = the_day((1, at(9), at(10)), (1, at(11), at(12)), (2, at(13), at(14)))
+    whole = told_by("Mac Studio", at(8, 30), at(11, 58), "write")
+    barely = told_by("Mac mini", at(12), at(13) + timedelta(seconds=30), "write")
+    assert [chapter.stays for chapter in tell(day, [], CALENDAR, elsewhere=[whole, whole, barely])] == [
+        (Stay("9:00", "10:00", (Moment("", "On Mac Studio."),)), Stay("11:00", "11:58", (Moment("", "On Mac Studio."),))),
+        (Stay("13:00", "14:00"),),
+    ]
+
+
+@pytest.mark.parametrize("seed", range(60))
+def test_no_part_of_the_line_is_missing_or_told_twice_whatever_the_others_tell(seed: int) -> None:
+    random, now, strokes, told = Random(seed), at(8), [], []
+    for _ in range(random.randrange(1, 8)):
+        end = now + timedelta(minutes=random.randrange(1, 90))
+        strokes.append((random.randrange(1, 3), now, end))
+        now = end + timedelta(minutes=random.randrange(1, 30))
+    for _ in range(random.randrange(12)):
+        start = at(7, 30) + timedelta(minutes=random.randrange(600))
+        end = start + timedelta(minutes=random.randrange(1, 100))
+        told.append(told_by(random.choice(MACS), start, end, random.choice("ab")))
+    chapters = tell(the_day(*strokes), [], CALENDAR, elsewhere=sorted(told, key=lambda one: one.start))
+    said = [minute for chapter in chapters for stay in chapter.stays for minute in minutes(stay)]
+    line = {minute for _, start, end in strokes for minute in minutes(Stay(*clocks(start, end)))}
+    assert len(said) == len(set(said)) and set(said) <= line
+    assert all(len(run) < 5 for run in runs(sorted(line - set(said))))
 
 
 def test_a_mac_without_a_name_is_still_another_mac() -> None:

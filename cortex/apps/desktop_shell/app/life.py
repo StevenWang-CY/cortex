@@ -17,7 +17,7 @@ from functools import partial
 from pathlib import Path
 from typing import Final
 
-from PySide6.QtCore import QEvent, QObject, QSettings, QSocketNotifier, QTimer
+from PySide6.QtCore import QEvent, QEventLoop, QObject, QSettings, QSocketNotifier, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication
 
@@ -28,6 +28,7 @@ from cortex.apps.desktop_shell.app.pages import Shared
 from cortex.apps.desktop_shell.app.presenter import Presenter
 from cortex.apps.desktop_shell.app.windows import Windows
 from cortex.apps.desktop_shell.font_assets import install_application_fonts
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.typeface import face
 from cortex.apps.desktop_shell.views.claude.keychain import Drawer, Keychain
 from cortex.apps.desktop_shell.views.errands import Errands
@@ -37,6 +38,7 @@ from cortex.apps.desktop_shell.views.programs.this_mac import Mac as Installed
 from cortex.apps.desktop_shell.views.programs.this_mac import ThisMac
 from cortex.apps.desktop_shell.views.settings.kept import Preferences, open_store
 from cortex.libs.config.settings import CortexConfig, get_config
+from cortex.libs.schemas.realtime import MacNews
 from cortex.libs.utils.daemon_process import PortTaken
 from cortex.libs.utils.platform import is_own_home
 
@@ -45,6 +47,8 @@ logger = logging.getLogger(__name__)
 WITHIN: Final = 20.0
 """Seconds to put everything away. Cortex takes fifteen at most."""
 _A_MOMENT: Final = 2.0
+_BEFORE_SLEEP: Final = 2.5
+"""Seconds that the lid is held open. Cortex takes two at most."""
 _A_SECOND: Final = 1000
 
 
@@ -72,7 +76,8 @@ class Life(QObject):
         self._outside, self._end = outside, end
         self._begun = self._leaving = False
         self.engine = Engine(outside.daemon)
-        cortex, errands = Presenter(self.engine), Errands(self)
+        self._cortex = cortex = Presenter(self.engine)
+        errands = Errands(self)
         self._kept = Preferences(outside.settings)
         self._errands = errands
         self.windows = Windows(Shared(
@@ -85,6 +90,9 @@ class Life(QObject):
         self.engine.stands.connect(self._stand)
         self._too_long = QTimer(self, singleShot=True, interval=round(1000 * WITHIN))
         self._too_long.timeout.connect(self._go)
+        self._lid_is_open = QEventLoop(self)
+        self._for_so_long = QTimer(self, singleShot=True, interval=round(1000 * _BEFORE_SLEEP))
+        self._for_so_long.timeout.connect(self._lid_is_open.quit)
 
     # -- the beginning ------------------------------------------------------
 
@@ -129,6 +137,25 @@ class Life(QObject):
             lambda there: self.quit() if there else None, lambda _: None,
         )
 
+    # -- the Mac itself -----------------------------------------------------
+
+    def hear(self, news: MacNews, *, waits: bool) -> None:
+        """Something has happened to this Mac, or is about to. If macOS ``waits``, this comes back
+        once Cortex has done what it wanted to do before."""
+
+        done = False
+
+        def end() -> None:
+            nonlocal done
+            done = True
+            self._lid_is_open.quit()
+
+        self._cortex.tell_of_this_mac(news, end)
+        if waits and not done:
+            self._for_so_long.start()
+            self._lid_is_open.exec(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
+            self._for_so_long.stop()
+
     # -- the end ------------------------------------------------------------
 
     def quit(self) -> None:
@@ -170,6 +197,7 @@ class _Asks(QObject):
         super().__init__(parent)
         self._quit = quit
 
+    @called_by_qt
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
         if event.type() is QEvent.Type.Quit:
             self._quit()

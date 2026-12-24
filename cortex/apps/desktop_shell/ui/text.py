@@ -14,6 +14,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QLabel, QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import MARK_RADIUS
 from cortex.apps.desktop_shell.theme.palette import Ink, palette_of
 from cortex.apps.desktop_shell.theme.typeface import Role, face
@@ -83,25 +84,31 @@ class Text(QLabel):
 
     # -- layout -------------------------------------------------------------
 
+    @called_by_qt
     def hasHeightForWidth(self) -> bool:  # noqa: N802
         return True
 
+    @called_by_qt
     def heightForWidth(self, width: int) -> int:  # noqa: N802
         block = self._set(width)
         return block.height + block.tail + self._margins().height()
 
+    @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
         whole = typeset(self.text(), self._face, most=self._most)
         return QSize(int(whole.width) + 1, whole.height + whole.tail) + self._margins()
 
+    @called_by_qt
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         least = 4 * self._face.size + self._margins().width()
         return QSize(min(self.sizeHint().width(), least), self._face.line + self._margins().height())
 
+    @called_by_qt
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         super().resizeEvent(event)
         self._tell_the_rest()
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         room, block = self.contentsRect(), self.block
         to_the_right = bool(self.alignment() & Qt.AlignmentFlag.AlignRight)
@@ -117,6 +124,7 @@ class Marked(Text):
         super().__init__(text, "label", "on_mark", most=1)
         self.setContentsMargins(6, 1, 6, 1)
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         with QPainter(self) as painter:
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)

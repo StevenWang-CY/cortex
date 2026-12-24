@@ -208,7 +208,7 @@ def test_the_ring_scrolls_with_the_page() -> None:
 def test_what_is_deleted_takes_its_ring_along(gone: str) -> None:
     unlink, end = Button("Unlink", "stop"), Button("End the day")
     question = Ask("Pause", "Pause for how long", [("15 min", 15)], "Keep going", kind="main")
-    row = Row("Mac Studio", "Away, last here at 14:02", unlink, role="head")
+    row = Row("Mac Studio", "Last here at 14:02", unlink, role="head")
     heard: list[bool] = []
     end.clicked.connect(lambda on: heard.append(on))
     shown(row, bar(question, end))

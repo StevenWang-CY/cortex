@@ -10,6 +10,7 @@ from PySide6.QtCore import QTimer, Signal
 from PySide6.QtGui import QCursor, QHideEvent
 from PySide6.QtWidgets import QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme import focus
 from cortex.apps.desktop_shell.theme.metrics import TIGHT
 from cortex.apps.desktop_shell.ui.arrange import present
@@ -206,6 +207,7 @@ class SuggestionCard(FloatingSheet):
         with over_others.gone_quietly(before):
             super().hide()
 
+    @called_by_qt
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
         """Nothing rings for a card that is not there. One that somebody has closed from
         outside, as the app does when it ends, is as good as put away."""

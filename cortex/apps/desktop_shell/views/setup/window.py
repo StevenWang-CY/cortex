@@ -10,6 +10,7 @@ from PySide6.QtCore import QDeadlineTimer, Signal
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QHBoxLayout, QStackedLayout, QVBoxLayout, QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import SNUG
 from cortex.apps.desktop_shell.theme.motion import FirstLook
 from cortex.apps.desktop_shell.ui.arrange import Bar, Column, present
@@ -206,6 +207,7 @@ class SetupWindow(AppWindow):
         self.finished.emit(then)
         self.deleteLater()
 
+    @called_by_qt
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         if self._progress.from_before:
             self._progress.finish()

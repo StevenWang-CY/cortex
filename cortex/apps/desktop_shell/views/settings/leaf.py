@@ -9,6 +9,7 @@ from PySide6.QtCore import QEvent, QObject, QTimer, Signal
 from PySide6.QtGui import QGuiApplication, QShowEvent
 from PySide6.QtWidgets import QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import HAIR, SECTION, TIGHT
 from cortex.apps.desktop_shell.theme.typeface import Role
 from cortex.apps.desktop_shell.ui.arrange import Bar, Column, present
@@ -74,11 +75,13 @@ class Leaf(Page):
             hand_on(part, self.first_line)
         present(part, there)
 
+    @called_by_qt
     def event(self, event: QEvent) -> bool:
         if event.type() is QEvent.Type.WindowActivate and self.isVisible():
             self.back.emit()
         return super().event(event)
 
+    @called_by_qt
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
         super().showEvent(event)
         if not event.spontaneous() and self.isActiveWindow():

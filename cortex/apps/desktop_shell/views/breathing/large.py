@@ -9,6 +9,7 @@ from typing import Final
 from PySide6.QtCore import QPointF, QRectF, QSize
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import BUTTON_HEIGHT
 from cortex.apps.desktop_shell.theme.palette import Ink, mix, palette_of
 from cortex.apps.desktop_shell.theme.typeface import Face, Role, face
@@ -62,10 +63,12 @@ class LargeSwitch(Switch):
         self.updateGeometry()
         self.update()
 
+    @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
         usual = super().sizeHint()
         return QSize(math.ceil(usual.width() * self._share), math.ceil(usual.height() * self._share))
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         palette, at = palette_of(self), self._knob.at
         colour = mix(palette.ink, palette.ink_3, at)

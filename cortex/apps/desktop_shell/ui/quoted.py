@@ -9,6 +9,7 @@ from typing import Final
 from PySide6.QtGui import QPainter, QPaintEvent
 from PySide6.QtWidgets import QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import TIGHT
 from cortex.apps.desktop_shell.theme.palette import Ink, palette_of
 from cortex.apps.desktop_shell.theme.typeface import Face
@@ -49,6 +50,7 @@ class Quoted(QWidget):
                 self.pieces.append(piece)
         self._column.set_parts(self.pieces)
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         rule = palette_of(self).rule
         with QPainter(self) as painter:

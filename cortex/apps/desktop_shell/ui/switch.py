@@ -7,6 +7,7 @@ from typing import Final
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import round_ends
 from cortex.apps.desktop_shell.theme.motion import Slide
 from cortex.apps.desktop_shell.theme.palette import mix, palette_of
@@ -33,9 +34,11 @@ class Switch(Pressable):
         self.toggled.connect(lambda on: self._knob.settle(float(on)))
         self.setCursor(Qt.CursorShape.ArrowCursor)
 
+    @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(_WIDTH, _HEIGHT)
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         palette, at = palette_of(self), self._knob.at
         colour = mix(palette.ink, palette.ink_3, at) if self.isEnabled() else palette.lane

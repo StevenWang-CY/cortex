@@ -131,10 +131,10 @@ def _settings() -> QWidget:
     return board(
         _stack(
             Row(
-                "MacBook Pro", "Speaks for Cortex until you move", Button("Rename"),
+                "MacBook Pro", "This Mac", Button("Rename"),
                 role="head", marked="you are here",
             ),
-            Row("Mac Studio", "Away, last here at 14:02", Button("Unlink"), role="head"),
+            Row("Mac Studio", "Last here at 14:02", Button("Unlink"), role="head"),
         ),
         Text("What they share", "head"),
         _stack(

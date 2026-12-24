@@ -13,7 +13,7 @@ from typing import Final, Literal
 
 from cortex.libs.schemas.views import Choice, SuggestionAct, SuggestionView
 
-Act = Literal["do", "undo", "not_now", "why", "close"]
+Act = Literal["do", "undo", "not_now", "why", "close", "breathe"]
 
 JUST_NOW_MS: Final = 400
 """So long a button that has just come cannot be pressed. The click was meant for the window

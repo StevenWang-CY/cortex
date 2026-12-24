@@ -9,6 +9,7 @@ from PySide6.QtCore import QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import QPainter, QPainterPath, QPaintEvent, QPen
 from PySide6.QtWidgets import QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.palette import palette_of
 from cortex.apps.desktop_shell.views.breathing.line import Line
 from cortex.apps.desktop_shell.views.breathing.trail import OVER, Piece, Trail
@@ -72,6 +73,7 @@ class SecondLine(QWidget):
         reach, box = self._reach, QRectF(self._from(piece), self._to(piece)).normalized()
         return box.adjusted(-reach, -reach, reach, reach).toAlignedRect()
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         box, width, reach = event.rect(), max(1, self.width()), self._reach
         left, right = (box.left() - reach) / width, (box.right() + 1 + reach) / width

@@ -10,6 +10,7 @@ from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt
 from PySide6.QtGui import QGuiApplication, QHideEvent, QKeySequence, QShortcut, QShowEvent
 from PySide6.QtWidgets import QSizePolicy, QStackedLayout, QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import GUTTER, TIGHT
 from cortex.apps.desktop_shell.ui.arrange import Bar, Column
 from cortex.apps.desktop_shell.ui.mark import Brand
@@ -195,6 +196,7 @@ class MainWindow(AppWindow):
         }
         self._kept[_KEY] = json.dumps({"at": at.toTuple(), **sizes})
 
+    @called_by_qt
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
         super().showEvent(event)
         if event.spontaneous():
@@ -205,10 +207,12 @@ class MainWindow(AppWindow):
             self.move(at)
         self._take_size()
 
+    @called_by_qt
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
         self._keep()
         super().hideEvent(event)
 
+    @called_by_qt
     def event(self, event: QEvent) -> bool:
         if event.type() is QEvent.Type.WindowDeactivate:
             self._keep()

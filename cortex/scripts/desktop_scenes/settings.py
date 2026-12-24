@@ -262,7 +262,7 @@ def _eight(linked: dict[str, Any]) -> dict[str, Any]:
         "Mac mini", "iMac", "办公室", "Lecture hall", "Old one",
     )
     others = [
-        MacView(id=f"mac{at}", label=name, line="Away, last here on 3 Dec").model_dump()
+        MacView(id=f"mac{at}", label=name, line="Last here on 3 Dec").model_dump()
         for at, name in enumerate(names)
     ]
     return {**linked, "macs": [linked["macs"][0], *others]}

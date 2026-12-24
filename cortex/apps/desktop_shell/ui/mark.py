@@ -14,6 +14,7 @@ from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPaintEvent, QP
 from PySide6.QtWidgets import QLabel
 
 from cortex.apps.desktop_shell.font_assets import asset_root
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import TIGHT
 from cortex.apps.desktop_shell.theme.palette import palette_of
 from cortex.apps.desktop_shell.theme.typeface import face
@@ -90,11 +91,13 @@ class Brand(QLabel):
     def baseline(self) -> int:
         return self._face.baseline
 
+    @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(WIDTH + TIGHT + int(typeset(self.text(), self._face).width) + 1, self._face.line)
 
     minimumSizeHint = sizeHint  # noqa: N815
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         palette = palette_of(self)
         with QPainter(self) as painter:

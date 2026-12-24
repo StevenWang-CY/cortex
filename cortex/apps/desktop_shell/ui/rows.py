@@ -11,6 +11,7 @@ from PySide6.QtCore import QSize, Signal
 from PySide6.QtGui import QPainter, QPaintEvent, QResizeEvent
 from PySide6.QtWidgets import QLabel, QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.palette import palette_of
 from cortex.apps.desktop_shell.theme.typeface import Role, face
 from cortex.apps.desktop_shell.ui.arrange import Bar, Beside, Column, present, room_beside
@@ -65,17 +66,21 @@ class Entry(Pressable):
         left = wide - detail.width - _BETWEEN if self.item.detail else wide
         return typeset(title, _ROW, left, most=1), detail
 
+    @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
         width = natural_width(self.item.title, _ROW) + _BETWEEN + natural_width(self.item.detail, _SMALL)
         return QSize(math.ceil(width), _LINE + _ROW.line + 2 * _ABOVE)
 
+    @called_by_qt
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return QSize(8 * _ROW.size, self.sizeHint().height())
 
+    @called_by_qt
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         super().resizeEvent(event)
         show_whole(self, self._whole, cut=any(block.cut for block in self._set()))
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         palette, top = palette_of(self), _LINE + _ABOVE
         title, detail = self._set()
@@ -135,8 +140,9 @@ class Row(QWidget):
         self.title = Text(title, role, "ink")
         self.help = LiveText(help, "body", "ink_3")
         self._target = control.focusProxy() or control if control is not None else None
+        self.mark = Marked(marked) if marked else None
         words = Column()
-        words.put(_beside(self.title, Marked(marked)) if marked else self.title)
+        words.put(self.title if self.mark is None else _beside(self.title, self.mark))
         words.put(self.help)
         row = Beside(self, words, control, line=self.title.baseline if isinstance(control, Text) else None)
         row.setContentsMargins(0, _LINE + 10, 0, 10)
@@ -157,6 +163,7 @@ class Row(QWidget):
         if self.help.tell(text):
             self._explain(self.title.text(), text)
 
+    @called_by_qt
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         with QPainter(self) as painter:
             painter.fillRect(0, 0, self.width(), _LINE, palette_of(self).rule_2)

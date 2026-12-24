@@ -72,8 +72,9 @@ def pump(turns: int = 4) -> None:
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
 
 
-def until(condition: Callable[[], bool], seconds: float = 10) -> None:
-    """Let time pass until something is so. A busy machine may take its time."""
+def until(condition: Callable[[], bool], seconds: float = 30) -> None:
+    """Let time pass until something is so. A busy machine may take its time: only a test that
+    fails waits for so long."""
 
     end = time.monotonic() + seconds
     while not condition():
