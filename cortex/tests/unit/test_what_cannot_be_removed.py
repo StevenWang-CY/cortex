@@ -110,13 +110,15 @@ async def test_a_locked_file_brings_nothing_back_and_goes_once_it_can(
     (get_config_dir()).mkdir(parents=True, exist_ok=True)
     old = get_config_dir() / "goals.json"
     old.write_text('{"goals": [{"title": "an old goal", "last_used_at": "2026-01-01T10:00:00+00:00"}]}')
+    locks.lock(old)
     await mac.begins()
     await _hour_of_work(mac, "finish the parser")
     [session] = (tmp_path / "sessions").glob("session_*.json")
     [day] = await mac.parts.day.all()
-    for file in (session, old):
-        locks.lock(file)
-    assert await _everything_is_erased(mac) == ["Two files could not be removed."]
+    locks.lock(session)
+    assert await _everything_is_erased(mac) == [
+        "Two files could not be removed.", "Cortex tries again at its next start.",
+    ]  # fmt: skip
     copy = await _whole_copy(mac)
     assert "parser" not in copy and "old goal" not in copy
     await mac.ends()

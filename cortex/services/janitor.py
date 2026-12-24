@@ -37,10 +37,15 @@ class Copies(Protocol):
 
 
 def how_long(storage: StorageConfig) -> dict[str, int]:
-    """For each folder, after how many days a file in it goes."""
+    """For each folder, after how many days a file in it goes. A copy from before an update has days
+    in it, so it is kept for no longer than those. Nor are the notes about projects and about the
+    end of a day, which versions up to 0.6 wrote."""
 
     return {
-        "sessions": storage.session_retention_days,
+        **dict.fromkeys(
+            ("sessions", "migration-backups", "projects", "handovers"),
+            storage.session_retention_days,
+        ),
         "reports": storage.error_retention_days,
         "logs": storage.error_retention_days,
         **dict.fromkeys(("cache", "calibration", "baselines", "chronotype"), LEFT_OVER),

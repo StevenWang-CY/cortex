@@ -10,6 +10,7 @@ import pytest
 
 from cortex.libs.config.settings import CortexConfig, StorageConfig
 from cortex.libs.schemas.views import DaysView
+from cortex.libs.utils.platform import get_config_dir
 from cortex.services.runtime_daemon import CortexDaemon
 from cortex.tests.support.mac import Mac
 from cortex.tests.support.programs import until
@@ -63,6 +64,24 @@ async def test_the_days_are_there_and_what_they_were_about(mac: Mac) -> None:
     assert (session["goal_title"], session["interventions_triggered"]) == ("finish the parser", 3)
     assert kept["unreadable"] == 0
     await mac.ends()
+
+
+async def test_the_goals_are_there_and_the_file_they_were_in_goes(tmp_path: Path) -> None:
+    """A goal goes when newer ones take its place. In there it would stay for good."""
+
+    get_config_dir().mkdir(parents=True, exist_ok=True)
+    file = get_config_dir() / "goals.json"
+    file.write_text(
+        json.dumps({"goals": [{"title": "A thesis", "last_used_at": "2026-01-01T10:00:00+00:00"}]})
+    )
+    clock = None
+    for _ in range(2):
+        mac = Mac(tmp_path, clock=clock)
+        await mac.begins()
+        assert mac.window.day.recent_goals == ("A thesis",)
+        assert not file.exists()
+        await mac.ends()
+        clock = mac.clock
 
 
 async def test_whoever_comes_back_after_months_finds_their_days_too(tmp_path: Path) -> None:

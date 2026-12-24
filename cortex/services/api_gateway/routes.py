@@ -160,6 +160,7 @@ async def storage_delete(body: StorageDeleteRequest, reach: Asked) -> StorageDel
 def _not_quite_gone(erased: Erased) -> Iterator[str]:
     if left := erased.counts.get("files_not_removed"):
         yield f"{count(left, 'file').capitalize()} could not be removed."
+        yield "Cortex tries again at its next start."
     if not erased.vacuumed:
         yield "Traces of it may still be in Cortex’s own file, which could not be written anew."
 

@@ -30,6 +30,9 @@ from cortex.tests.unit.camera.double import (
 
 GOES_WELL = 3.0
 """Seconds of light, after which something goes wrong."""
+SEEN_LATE = 0.5
+"""By so many seconds a busy Mac may notice too late that the light is on. Then it seems to have
+been on for less than it was."""
 NOTHING = Nothing("not sure")
 
 
@@ -193,8 +196,8 @@ def test_work_that_stands_still_leaves_no_light_on(
 def test_a_camera_without_pictures_is_given_up(uses: dict[str, Use]) -> None:
     never, not_any_more = uses["no picture ever"], uses["no picture any more"]
     assert never.said == not_any_more.said == "The camera sends no picture."
-    assert 5.0 <= never.light_for < 7.0
-    assert GOES_WELL + 2.0 <= not_any_more.light_for < GOES_WELL + 4.0
+    assert 5.0 - SEEN_LATE <= never.light_for < 7.0
+    assert GOES_WELL + 2.0 - SEEN_LATE <= not_any_more.light_for < GOES_WELL + 4.0
 
 
 def test_what_becomes_of_the_camera_and_of_the_day_is_asked_every_second(
@@ -203,7 +206,7 @@ def test_what_becomes_of_the_camera_and_of_the_day_is_asked_every_second(
     assert uses["the lid"].said == "The lid was closed."
     assert uses["a pause"].said == "Cortex is paused."
     for use in (uses["the lid"], uses["a pause"]):
-        assert GOES_WELL <= use.light_for + 0.1 and use.light_for < GOES_WELL + 2.2
+        assert GOES_WELL - SEEN_LATE <= use.light_for < GOES_WELL + 2.2
     well = uses["a breath"]
     assert well.light_for >= 8.0
     for asked in well.asked.values():

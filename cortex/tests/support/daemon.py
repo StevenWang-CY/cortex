@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import socket as sockets
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -19,6 +19,7 @@ from cortex.libs.ports.clients import Kind
 from cortex.libs.ports.mac import Mac
 from cortex.services.api_gateway.line import Line
 from cortex.services.api_gateway.websocket_server import WebSocketServer
+from cortex.services.llm_engine import LLMClient, create_llm_client
 from cortex.services.looking import Eyes
 from cortex.services.runtime_daemon import CortexDaemon
 from cortex.tests.support.eyes import PlayedEyes
@@ -72,8 +73,9 @@ class Wire(WebSocketServer):
 
 
 def played(
-    folder: Path, *, clock: Clock = SYSTEM_CLOCK, mac: Mac | None = None, eyes: Eyes | None = None
-) -> CortexDaemon:
+    folder: Path, *, clock: Clock = SYSTEM_CLOCK, mac: Mac | None = None, eyes: Eyes | None = None,
+    planner: Callable[..., LLMClient] = create_llm_client,
+) -> CortexDaemon:  # fmt: skip
     """A daemon that nobody has started yet. Unless a test says otherwise, nobody is at its Mac."""
 
     if mac is None:
@@ -86,7 +88,7 @@ def played(
             storage=StorageConfig(path=str(folder)),
             api=APIConfig(port=a_free_port(), ws_port=a_free_port()),
         ),
-        clock=clock, mac=mac, camera=lambda *_: seeing,
+        clock=clock, mac=mac, camera=lambda *_: seeing, planner=planner,
     )  # fmt: skip
     daemon.parts.link._computer = the_computer
     return daemon
@@ -94,11 +96,12 @@ def played(
 
 @asynccontextmanager
 async def running(
-    folder: Path, *, clock: Clock = SYSTEM_CLOCK, mac: Mac | None = None, eyes: Eyes | None = None
-) -> AsyncIterator[CortexDaemon]:
+    folder: Path, *, clock: Clock = SYSTEM_CLOCK, mac: Mac | None = None, eyes: Eyes | None = None,
+    planner: Callable[..., LLMClient] = create_llm_client,
+) -> AsyncIterator[CortexDaemon]:  # fmt: skip
     """From the start until everything has ended. It fails if the daemon fails."""
 
-    daemon = played(folder, clock=clock, mac=mac, eyes=eyes)
+    daemon = played(folder, clock=clock, mac=mac, eyes=eyes, planner=planner)
     life = asyncio.create_task(daemon.run())
     try:
         await until(lambda: daemon.is_ready or life.done(), within=20)

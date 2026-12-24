@@ -62,11 +62,13 @@ class Goals:
     def current(self) -> Goal | None:
         """The goal of today, if there is one."""
 
-        if self._current is None:
+        # Taken once: the app asks from a thread of its own, and in between it may be erased.
+        goal = self._current
+        if goal is None:
             return None
         calendar = self._calendar()
         today = day_of(self._clock.unix_ms(), calendar)
-        return self._current if day_of(self._current.since, calendar) == today else None
+        return goal if day_of(goal.since, calendar) == today else None
 
     @property
     def title(self) -> str:

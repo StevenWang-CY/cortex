@@ -230,6 +230,8 @@ async def test_an_erased_day_is_not_written_down_again_a_moment_later(begin: Beg
     await mac.passes(20 * MINUTE)
     mac.parts.sessions.look()
     assert [report.goal_title for report in (await mac.parts.sessions.of(today)).reports] == ["a private goal"]
+    await mac.passes(2 * MINUTE)
+    mac.parts.sessions.look()
     before = mac.clock.unix_ms()
     await mac.daemon.home.maintenance.erase(("all",))
     await mac.passes(10 * MINUTE)

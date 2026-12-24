@@ -1,10 +1,11 @@
 """What versions up to 0.6 kept in files and is in the database now, taken over once.
 
-The file stays where it is. Before anything of it goes into the database it is copied as it is to
+Before anything of a file goes into the database it is copied as it is to
 ``migration-backups/legacy``. What was read of it and the note that it was read are written in one
-transaction, so however often Cortex starts and wherever that ends, it is taken over once. A file
-that nobody can read is noted too, and keeps nobody from starting. One that was erased and is still
-there counts as gone.
+transaction, so however often Cortex starts and wherever that ends, it is taken over once. Then the
+file goes: nobody reads it any more, and what is in it would stay for good. Its copy has an end.
+Only a session stays in its file, for that is where it is kept. A file that nobody can read is noted
+too, and keeps nobody from starting. One that was erased and is still there counts as gone.
 """
 
 from __future__ import annotations
@@ -40,6 +41,9 @@ from cortex.storage.session_rows import write_session
 logger = logging.getLogger(__name__)
 
 _NO_BOOT = str(UUID(int=0))
+_FOR_NOBODY = ("dismissal_model.json", "feedback/*.json")
+"""When somebody had sent versions up to 0.6 away, and what they had said about them. No version
+since then has read it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,33 +80,41 @@ class LegacyDataMigrator:
         await self._database.start()
         self._gone = await self._leftovers.there()
         if self._settings is not None:
-            await self._take_over("key_value_json", self._settings / OLD_STORE, self._consent)
-            await self._take_over("goals_json", self._settings / "goals.json", self._goals)
-        await self._take_over(
+            await self._move_in("key_value_json", self._settings / OLD_STORE, self._consent)
+            await self._move_in("goals_json", self._settings / "goals.json", self._goals)
+            for pattern in _FOR_NOBODY:
+                for path in self._settings.glob(pattern):
+                    _remove(path)
+        await self._move_in(
             "consent_overrides_json", self._storage / "consent_overrides.json", self._levels
         )
         await self._sessions()
         for path in sorted((self._storage / "policy_log").glob("*.jsonl")):
-            await self._take_over("legacy_amip_jsonl", path, self._decisions)
+            await self._move_in("legacy_amip_jsonl", path, self._decisions)
 
-    async def _take_over(self, kind: str, path: Path, read: Callable[[bytes], _Found]) -> None:
-        """``read`` raises ``ValueError`` if nobody can make anything of the file."""
+    async def _move_in(self, kind: str, path: Path, read: Callable[[bytes], _Found]) -> None:
+        if await self._take_over(kind, path, read):
+            _remove(path)
+
+    async def _take_over(self, kind: str, path: Path, read: Callable[[bytes], _Found]) -> bool:
+        """Says whether nobody needs the file any more, because it was taken over now or before.
+        ``read`` raises ``ValueError`` if nobody can make anything of it."""
 
         if not path.is_file() or path in self._gone:
-            return
+            return False
         try:
             raw = await asyncio.to_thread(path.read_bytes)
             digest = hashlib.sha256(raw).hexdigest()
             if await self._database.read(lambda connection: _is_known(connection, kind, digest)):
-                return
+                return True
             copy = self._database.backup_dir / "legacy" / f"{kind}.{digest}{path.suffix}"
             copied = await asyncio.to_thread(atomic_copy, path, copy)
         except OSError as error:
             logger.warning("%s is taken over at the next start: %s", path.name, error)
-            return
+            return False
         if copied != digest:
             logger.warning("%s was changed just now. It is taken over at the next start", path.name)
-            return
+            return False
         trouble = None
         try:
             found = read(raw)
@@ -127,6 +139,7 @@ class LegacyDataMigrator:
             )  # fmt: skip
 
         await self._database.transaction(write)
+        return True
 
     # -- consent -------------------------------------------------------------
 
@@ -280,6 +293,13 @@ class LegacyDataMigrator:
 
 
 # -- small things ------------------------------------------------------------
+
+
+def _remove(path: Path) -> None:
+    """If somebody has locked it, it stays, and nobody reads it."""
+
+    with suppress(OSError):
+        path.unlink()
 
 
 def _is_known(connection: sqlite3.Connection, kind: str, digest: str) -> bool:

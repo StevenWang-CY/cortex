@@ -8,6 +8,8 @@ from importlib import resources
 from pathlib import Path
 
 from cortex.application.clock import FakeClock
+from cortex.libs.config.settings import StorageConfig
+from cortex.services.janitor import DAY, how_long, sweep
 from cortex.storage.database import (
     CORTEX_APPLICATION_ID,
     CURRENT_SCHEMA_VERSION,
@@ -48,3 +50,7 @@ async def test_the_first_schema_is_brought_up_to_date_and_backed_up(tmp_path: Pa
         assert backup.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         assert backup.execute("PRAGMA user_version").fetchone()[0] == 1
     await database.close()
+
+    half_a_year = copy.stat().st_mtime + 181 * DAY
+    sweep(path.parent, how_long(StorageConfig()), half_a_year)
+    assert not copy.exists() and path.exists(), "the daily round finds it where it was put"

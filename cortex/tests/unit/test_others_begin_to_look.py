@@ -8,7 +8,11 @@ from pathlib import Path
 
 import pytest
 
+from cortex.libs.config.settings import LLMConfig
+from cortex.libs.schemas.privacy import ContextSourceSelection
 from cortex.services.keeping.today import IN_SIGHT
+from cortex.services.llm_engine.context_broker import PrivacyAwarePlanner
+from cortex.tests.support.claude import AGREED
 from cortex.tests.support.daemon import Wire, running
 from cortex.tests.support.played import PlayedMac
 from cortex.tests.support.played_time import PlayedTime, in_played_time
@@ -50,6 +54,60 @@ def test_the_words_are_gone_within_five_seconds_while_somebody_sees_the_page(
             await window.goes()
 
     in_played_time(story, within=40)
+
+
+class Nobody:
+    """Stands where Claude would be. Nothing goes in here."""
+
+    model, state = "Claude Sonnet 5.6", "ready"
+
+    def reload_credentials(self) -> bool:
+        return True
+
+    def break_off(self) -> None:
+        """Nothing is on its way."""
+
+    async def close(self) -> None:
+        """And nothing will be."""
+
+
+def test_a_request_to_claude_is_looked_after_like_the_day_for_as_long_as_it_stands_there(
+    tmp_path: Path,
+) -> None:
+    """Whoever reads it has their own words and files in front of them, and does not touch the Mac."""
+
+    async def story(time: PlayedTime) -> None:
+        mac, window = PlayedMac(time.clock), Window()
+        mac.was_left(20 * MINUTE)
+
+        def words() -> str:
+            return str(window.told("REQUEST_VIEW")[-1]["words"])
+
+        planner = PrivacyAwarePlanner(LLMConfig(privacy=AGREED), Nobody(), clock=time.clock)  # type: ignore[arg-type]
+        async with running(
+            tmp_path, clock=time.clock, mac=mac, planner=lambda *_, **__: planner
+        ) as daemon:
+            await window.comes(Wire(daemon))
+            terms = daemon.config.llm.privacy.required_consent_revision
+            window.say("SETTINGS_SYNC", change={"claude": True, "claude_terms": terms})
+            await time.passes(2 * MINUTE)
+            before = len(await time.passes(10 * MINUTE))
+            note = ContextSourceSelection(extra_context=True)
+            view = await daemon.parts.asking.show(note, note="a private note")
+            await time.passes(1)
+            for _ in range(5):
+                assert "a private note" in words()
+                mac.mirrored = True
+                await time.passes(IN_SIGHT + 0.1)
+                assert words() == ""
+                mac.mirrored = False
+                await time.passes(IN_SIGHT + 7)
+            await daemon.parts.asking.close(view.id)
+            await time.passes(1)
+            assert len(await time.passes(10 * MINUTE)) <= before + 1, "nobody wakes up for it now"
+            await window.goes()
+
+    in_played_time(story)
 
 
 def test_another_program_comes_to_the_front_and_that_is_looked_at_at_once(tmp_path: Path) -> None:

@@ -30,10 +30,37 @@ def test_a_file_goes_when_its_time_is_over_and_not_before(tmp_path: Path) -> Non
     assert (young.exists(), late.exists(), log.exists(), report.exists()) == (True, False, False, True)
 
 
+@pytest.mark.parametrize("name", ["projects/thesis.yaml", "handovers/2026-09-05.md"])
+def test_notes_of_older_versions_stay_as_long_as_the_days_they_are_about(
+    tmp_path: Path, name: str
+) -> None:
+    note = old(tmp_path / name, 179)
+    assert sweep(tmp_path, how_long(StorageConfig()), NOW) == 0
+    old(note, 181)
+    assert sweep(tmp_path, how_long(StorageConfig()), NOW) == 1
+
+
 def test_how_long_is_what_somebody_has_set(tmp_path: Path) -> None:
     path = old(tmp_path / "sessions/one.json", 10)
     assert sweep(tmp_path, how_long(StorageConfig(session_retention_days=11)), NOW) == 0
     assert sweep(tmp_path, how_long(StorageConfig(session_retention_days=9)), NOW) == 1
+    assert not path.exists()
+
+
+@pytest.mark.parametrize(
+    "copy",
+    ["cortex.pre-schema-4.1890000000000.sqlite3", "legacy/session_report_json.ab12.json"],
+)
+def test_a_copy_from_before_an_update_is_kept_no_longer_than_a_day(
+    tmp_path: Path, copy: str
+) -> None:
+    """What is in it would outlive its time in there."""
+
+    path = old(tmp_path / "migration-backups" / copy, 179)
+    assert sweep(tmp_path, how_long(StorageConfig()), NOW) == 0
+    assert path.exists()
+    old(path, 181)
+    assert sweep(tmp_path, how_long(StorageConfig()), NOW) == 1
     assert not path.exists()
 
 

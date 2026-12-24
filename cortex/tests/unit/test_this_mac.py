@@ -82,7 +82,7 @@ def test_on_another_system_nobody_is_there_and_nothing_is_against_anything(
 
 def test_a_mac_that_has_no_answer_is_no_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sys, "platform", "darwin")
-    for name in ("Quartz", "AppKit", "CoreAudio"):
+    for name in ("Quartz", "AppKit", "CoreAudio", "objc"):
         monkeypatch.setitem(sys.modules, name, None)
     assert answers(ThisMac()) == NO_ANSWER
 

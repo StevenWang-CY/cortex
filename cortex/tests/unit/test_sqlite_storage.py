@@ -378,7 +378,6 @@ async def test_a_file_that_cannot_be_removed_is_not_imported_again(tmp_path: Pat
         ).migrate_all()
         return await SQLiteKeyValueStore(database, clock=clock).get_json("consent_ladder_state")
 
-    assert await after_a_start() == {"revision": 4}
     maintenance = StorageMaintenance(
         database, storage_root=tmp_path, settings_root=tmp_path, clock=clock
     )
@@ -391,6 +390,7 @@ async def test_a_file_that_cannot_be_removed_is_not_imported_again(tmp_path: Pat
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(Path, "unlink", refuse_one)
+        assert await after_a_start() == {"revision": 4}
         erased = await maintenance.erase(("all",))
         assert (erased.counts["files_not_removed"], erased.vacuumed) == (1, True)
         await maintenance.finish_erasing()
@@ -500,35 +500,53 @@ async def test_what_was_switched_off_before_the_database_still_is(tmp_path: Path
     assert ledger == [("consent_overrides_json", 1, 0), ("key_value_json", 1, 1)]
 
     maintenance = StorageMaintenance(database, storage_root=tmp_path, settings_root=tmp_path)
+    assert not old_store.exists() and not overrides.exists(), "nobody reads them any more"
     erased = await maintenance.erase(("consent",))
     assert erased.counts["consent"] == 1
-    assert not overrides.exists()
-    assert json.loads(old_store.read_text()) == {
-        "data": {"cortex:api_token": {"token": "must-not-migrate"}},
-        "expiry": {"cortex:api_token": 9},
-    }
     assert await store.get_json("consent_ladder_state") is None
     await database.close()
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("scope", "left"),
-    [("consent", {"cortex:learned": 1, "other:x": 2}), ("derived", {"cortex:consent_ladder_state": {}})],
-)
-async def test_of_two_things_in_one_file_only_the_one_goes(
-    tmp_path: Path, scope: Any, left: dict[str, object]
+@pytest.mark.parametrize("scope", ["consent", "derived"])
+async def test_an_old_store_that_is_still_there_goes_with_either_of_the_two_in_it(
+    tmp_path: Path, scope: Any
 ) -> None:
     path = tmp_path / "store.json"
-    everything = {"cortex:learned": 1, "other:x": 2, "cortex:consent_ladder_state": {}}
-    path.write_text(json.dumps({"data": everything, "expiry": {}}))
+    path.write_text('{"data": {"cortex:learned": 1, "cortex:consent_ladder_state": {}}}')
     database = _database(tmp_path)
-    maintenance = StorageMaintenance(database, storage_root=tmp_path, settings_root=tmp_path)
-    await maintenance.erase((scope,))
-    assert json.loads(path.read_text()) == {"data": left, "expiry": {}}
-    path.write_text("nobody knows")
-    await maintenance.erase((scope,))
-    assert not path.exists(), "nobody can tell what is in it"
+    await StorageMaintenance(database, storage_root=tmp_path, settings_root=tmp_path).erase((scope,))
+    assert not path.exists()
+    await database.close()
+
+
+@pytest.mark.asyncio
+async def test_what_older_versions_have_kept_beside_the_database_does_not_stay_for_good(
+    tmp_path: Path,
+) -> None:
+    """What is taken over goes at once, for a copy of it is there. So does what nobody reads."""
+
+    storage, settings = tmp_path / "data", tmp_path / "settings"
+    goes = [
+        storage / "consent_overrides.json", storage / "policy_log/2026-09-05.jsonl",
+        settings / "store.json", settings / "goals.json",
+        settings / "dismissal_model.json", settings / "feedback/one.json",
+    ]  # fmt: skip
+    session = storage / "sessions/session_ab.json"
+    for path in (*goes, session):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{}")
+    database = _database(storage)
+    for _ in range(2):
+        await LegacyDataMigrator(
+            database, storage_root=storage, settings_root=settings
+        ).migrate_all()
+        assert [path.name for path in goes if path.exists()] == []
+        assert session.exists(), "a session is kept in its file"
+    copies = {path.name.split(".")[0] for path in (database.backup_dir / "legacy").iterdir()}
+    assert copies >= {
+        "consent_overrides_json", "legacy_amip_jsonl", "key_value_json", "goals_json",
+    }  # fmt: skip
     await database.close()
 
 
