@@ -35,6 +35,8 @@ class Button(Pressable):
 
     def __init__(self, text: str, kind: ButtonKind = "plain") -> None:
         self._waiting = self._about = ""
+        self._stays = False
+        """The keyboard goes nowhere from here just now."""
         super().__init__(text)
         self.kind: Final[ButtonKind] = kind
         self._side = {"main": 15, "marked": 9}.get(kind, 0)
@@ -74,18 +76,24 @@ class Button(Pressable):
     def set_busy(self, busy: bool, text: str = "") -> None:
         """Keep still until the answer is there. ``text`` says so meanwhile.
 
-        It stays where the keyboard is: a button that switched itself off would
-        send the focus to its neighbour.
+        Those who listen hear that it cannot be pressed. The keyboard waits here all the same: it
+        would go to the neighbour, and nobody has chosen that.
         """
 
         waiting = text if busy else ""
         if (busy, waiting) == (self.busy, self._waiting):
             return
         self.blockSignals(busy)
+        self._stays = True
+        self.setEnabled(not busy)
+        self._stays = False
         self._waiting = waiting
         self._name()
         self.updateGeometry()
         self.update()
+
+    def focusNextPrevChild(self, forward: bool) -> bool:  # noqa: N802
+        return self._stays or super().focusNextPrevChild(forward)
 
     # -- layout -------------------------------------------------------------
 

@@ -12,11 +12,11 @@ from cortex.apps.desktop_shell.theme.metrics import BLOCK, HAIR, SECTION, SNUG
 from cortex.apps.desktop_shell.ui.arrange import Bar, Column, present
 from cortex.apps.desktop_shell.ui.button import Button
 from cortex.apps.desktop_shell.ui.group import Group
+from cortex.apps.desktop_shell.ui.quoted import Quoted
 from cortex.apps.desktop_shell.ui.rows import Row
 from cortex.apps.desktop_shell.ui.text import Text
 from cortex.apps.desktop_shell.views.claude.anew import compare
 from cortex.apps.desktop_shell.views.claude.outcome import Answer, Trouble, proves_whose_it_is
-from cortex.apps.desktop_shell.views.claude.quoted import Quoted
 from cortex.apps.desktop_shell.views.claude.what_goes import Prepared, first_line
 from cortex.apps.desktop_shell.views.settings.leaf import Leaf, Paragraph
 

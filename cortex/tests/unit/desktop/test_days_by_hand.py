@@ -245,7 +245,7 @@ def test_a_screen_reader_hears_every_day_as_a_button_and_can_press_it(life: Life
         for name, date in (("Today", 22), ("Monday", 21), ("Sunday", 20), ("Saturday", 19), ("Friday", 18))
     ]
     assert {one.role() for one in heard} == {QAccessible.Role.Button}
-    assert {one.text(QAccessible.Text.Description) for one in heard} == {"Arrows go to other days."}
+    assert {one.text(QAccessible.Text.Help) for one in heard} == {"Arrows go to other days."}
     heard[1].actionInterface().doAction("Press")
     until(lambda: life.is_open)
     assert life.reports == [YESTERDAY]

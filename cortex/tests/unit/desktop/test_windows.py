@@ -117,15 +117,15 @@ def test_what_the_system_window_is_told(monkeypatch: pytest.MonkeyPatch) -> None
         NSAppearance, NSColor = Appearance, Colour
 
     window = SystemWindow()
-    monkeypatch.setattr(mac_native, "_appkit", lambda: AppKit)
-    monkeypatch.setattr(mac_native, "_ns_window_for", lambda _widget: window)
+    monkeypatch.setattr(mac_native, "appkit", lambda: AppKit)
+    monkeypatch.setattr(mac_native, "window_of", lambda _widget: window)
     assert mac_native.dress(object(), "#FF0000", dark=True)
     assert window.told == {
         "setAppearance_": "NSAppearanceNameDarkAqua", "setBackgroundColor_": (1.0, 0.0, 0.0, 1.0),
         "setTitlebarAppearsTransparent_": True, "setTitleVisibility_": 1,
     }
     sheet = SystemWindow()
-    monkeypatch.setattr(mac_native, "_ns_window_for", lambda _widget: sheet)
+    monkeypatch.setattr(mac_native, "window_of", lambda _widget: sheet)
     assert mac_native.float_above(object())
     assert sheet.told["setCollectionBehavior_"] == 1 | 256, "on every space, beside full screens"
 

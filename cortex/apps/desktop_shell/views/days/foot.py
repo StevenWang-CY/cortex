@@ -80,7 +80,7 @@ class Foot(QWidget):
             self.export.close_question()
         self._show()
 
-    def hear(self, path: str, trouble: str) -> None:
+    def hear(self, path: str, trouble: str, incomplete: bool = False) -> None:
         """The file is there, or it is not. ``trouble`` is a sentence for the person. Whatever
         is not about the last file comes too late."""
 
@@ -90,7 +90,8 @@ class Foot(QWidget):
         if trouble:
             self._say(f"Nothing was saved. {trouble}", _AGAIN)
         else:
-            self._say(f"Saved as {Path(path).name}.")
+            lacks = " Some of it couldn’t be read and is missing." if incomplete else ""
+            self._say(f"Saved as {Path(path).name}.{lacks}")
 
     def _ask_where(self, kind: str) -> None:
         path = self._where(self, self._folder / f"{self._name}.{kind}")

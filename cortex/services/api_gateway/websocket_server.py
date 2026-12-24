@@ -139,6 +139,14 @@ class WebSocketServer:
             await self._server.wait_closed()
             self._server = None
 
+    async def ask_for_the_key_again(self) -> int:
+        """There is another one. Whoever has shown the old one is sent away, and comes back with
+        that. Says how many they were."""
+
+        there = list(self._sockets)
+        await asyncio.gather(*(self._close(line, NO_KEY, "there is another key") for line in there))
+        return len(there)
+
     async def _serve(self, socket: Any) -> None:
         """One connection, from the first message to the last."""
 

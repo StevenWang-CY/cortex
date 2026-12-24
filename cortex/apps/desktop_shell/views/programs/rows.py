@@ -20,7 +20,7 @@ from cortex.apps.desktop_shell.views.programs.connecting import Programs
 from cortex.apps.desktop_shell.views.programs.known import Program
 from cortex.apps.desktop_shell.views.programs.model import Standing, Step, if_that_fails, steps
 from cortex.apps.desktop_shell.views.programs.this_mac import MISPLACED
-from cortex.apps.desktop_shell.views.settings.seen import Seen
+from cortex.apps.desktop_shell.views.seen import Seen
 
 _AGAIN_MS: Final = 2_000
 """How often to see whether somebody has got on with their steps, while they are at it."""

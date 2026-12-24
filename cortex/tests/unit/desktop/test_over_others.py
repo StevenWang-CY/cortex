@@ -65,8 +65,8 @@ class ObjC:
 
 
 def opened(monkeypatch: pytest.MonkeyPatch, window: Window) -> Window:
-    monkeypatch.setattr(mac_native, "_ns_window_for", lambda _widget: window)
-    monkeypatch.setattr(mac_native, "_objc", lambda: ObjC)
+    monkeypatch.setattr(mac_native, "window_of", lambda _widget: window)
+    monkeypatch.setattr(mac_native, "objective_c", lambda: ObjC)
     return window
 
 
@@ -190,8 +190,8 @@ def mac(monkeypatch: pytest.MonkeyPatch) -> Iterator[Mac]:
     class AppKit:
         NSWorkspace = NSApp = mac
 
-    monkeypatch.setattr(mac_native, "_appkit", lambda: AppKit)
-    monkeypatch.setattr(mac_native, "_qt_platform_is_cocoa", lambda: True)
+    monkeypatch.setattr(mac_native, "appkit", lambda: AppKit)
+    monkeypatch.setattr(mac_native, "qt_draws_through_appkit", lambda: True)
     yield mac
 
 
@@ -289,7 +289,7 @@ def test_without_the_macs_own_windows_nothing_is_done(monkeypatch: pytest.Monkey
         def __getattr__(self, name: str) -> Any:
             pytest.fail(f"asked for {name}")
 
-    monkeypatch.setattr(mac_native, "_appkit", AppKit)
+    monkeypatch.setattr(mac_native, "appkit", AppKit)
     window = shown(Text("Today"))
     assert not over_others.stand_apart(window)
     over_others.cover(window)

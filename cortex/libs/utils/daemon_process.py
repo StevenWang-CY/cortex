@@ -53,10 +53,9 @@ one it is in. ``CortexNativeHost`` lies beside it and is none, and neither is an
 one of these files open."""
 _LOOKED_FOR = (
     rf"^{re.escape(APP)}/Contents/MacOS/Cortex( |$)",
-    r"(^|/)python[0-9.]* -m cortex\.scripts\.run_dev( |$)",
+    r"(^|/)python[0-9.]* -m cortex\.(scripts\.run_dev|apps\.desktop_shell\.main)( |$)",
 )
-"""Those that can be only the daemon. A desktop app without a daemon of its own looks like one
-that has it, so that is found by its port or its number alone."""
+"""The app, which has the daemon in it, and the daemon by itself."""
 
 _DIRECTLY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 """A proxy, set in the environment or for the whole Mac, knows no way to this Mac's own ports."""
@@ -225,4 +224,15 @@ class DaemonProcess:
         return time.monotonic()
 
 
-__all__ = ["APP", "ENDS_WITHIN", "OBEYS_WITHIN", "DaemonProcess", "Stopped"]
+class PortTaken(RuntimeError):
+    """Somebody is where the daemon wants to be. ``cortex`` is their number if it is a daemon
+    itself, so that Cortex runs already."""
+
+    def __init__(self, port: int) -> None:
+        self.port = port
+        self.cortex = min(DaemonProcess().find(), default=None)
+        who = f"Cortex runs already, as {self.cortex}" if self.cortex else "another program has it"
+        super().__init__(f"Port {port} cannot be had: {who}")
+
+
+__all__ = ["APP", "ENDS_WITHIN", "OBEYS_WITHIN", "DaemonProcess", "PortTaken", "Stopped"]

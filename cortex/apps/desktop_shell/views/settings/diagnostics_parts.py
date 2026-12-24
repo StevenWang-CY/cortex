@@ -12,9 +12,9 @@ from PySide6.QtWidgets import QWidget
 from cortex.apps.desktop_shell.theme.metrics import BLOCK, SNUG
 from cortex.apps.desktop_shell.ui.arrange import Bar, Column, present
 from cortex.apps.desktop_shell.ui.button import Button
+from cortex.apps.desktop_shell.ui.quoted import Quoted
 from cortex.apps.desktop_shell.ui.rows import Row
 from cortex.apps.desktop_shell.ui.text import LiveText, Text
-from cortex.apps.desktop_shell.views.claude.quoted import Quoted
 from cortex.apps.desktop_shell.views.keyboard import give_keyboard, is_by_key
 from cortex.apps.desktop_shell.views.settings import health
 from cortex.apps.desktop_shell.views.settings.health import FORM, Health, System

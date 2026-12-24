@@ -16,9 +16,9 @@ from cortex.apps.desktop_shell.ui.notice import Notice
 from cortex.apps.desktop_shell.ui.rows import Row
 from cortex.apps.desktop_shell.ui.text import LiveText, say
 from cortex.apps.desktop_shell.views.keyboard import deafen
+from cortex.apps.desktop_shell.views.seen import Seen
 from cortex.apps.desktop_shell.views.settings import look
 from cortex.apps.desktop_shell.views.settings.leaf import Section
-from cortex.apps.desktop_shell.views.settings.seen import Seen
 from cortex.apps.desktop_shell.views.settings.store import MOMENT, as_said
 from cortex.apps.desktop_shell.views.waiting import Waiting
 from cortex.libs.schemas.realtime import LookView

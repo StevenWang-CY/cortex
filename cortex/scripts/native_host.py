@@ -187,7 +187,7 @@ def _checkout() -> str:
     root = Path(cortex.__file__).resolve().parents[1]
     python = os.path.abspath(sys.executable)
     return (
-        f"cd {shlex.quote(str(root))} && {shlex.quote(python)} -m cortex.scripts.run_dev"
+        f"cd {shlex.quote(str(root))} && {shlex.quote(python)} -m cortex.apps.desktop_shell.main"
         f" 2>&1 | tee -a {shlex.quote(str(root / 'cortex_daemon.log'))}"
     )
 
@@ -238,6 +238,10 @@ def raise_window(target: str) -> Answer:
         why = f"Cortex answered {code}"
     else:
         why = "" if _has_raised(said) else "Cortex has no window that could come to the front"
+        if not why and is_packaged():
+            # Its window is there now, but behind the browser: macOS lets a program come forward
+            # that somebody opens, and not one that wants to.
+            _start("open", APP)
     if why:
         return failure(why, of="raise_dashboard")
     return {"command": "raise_dashboard", "status": "ok", "http_status": code}

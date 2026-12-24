@@ -36,6 +36,4 @@ def _listen(seconds: float) -> Count:
 
 
 def _works(count: Count, typing: bool) -> bool:
-    # Qt itself looks through its fonts every ten seconds.
-    rings = count.timers - min(1, count.who.count("timer of QObject"))
-    return bool(count.layouts or not typing and (count.paints or rings))
+    return bool(count.layouts or not typing and (count.paints or count.timers))

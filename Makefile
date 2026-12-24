@@ -34,7 +34,10 @@ precommit: ## Install the checks that run before each commit
 
 # ─── Run ──────────────────────────────────────────────────────────────
 
-dev: ## Start the daemon (FastAPI :9472, WebSocket :9473)
+app: ## Start the desktop app, with the daemon in it
+	$(PY) -m cortex.apps.desktop_shell.main
+
+dev: ## Start the daemon by itself, in this terminal (HTTP :9472, WebSocket :9473)
 	$(PY) -m cortex.scripts.run_dev
 
 # ─── Tests / quality ──────────────────────────────────────────────────

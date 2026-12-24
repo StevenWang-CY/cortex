@@ -151,7 +151,7 @@ class Row(QWidget):
             self._target.set_about(title)
         elif not self._target.accessibleName():
             self._target.setAccessibleName(title)
-        self._target.setAccessibleDescription(help)
+        self._target.setWhatsThis(help)
 
     def set_help(self, text: str) -> None:
         if self.help.tell(text):

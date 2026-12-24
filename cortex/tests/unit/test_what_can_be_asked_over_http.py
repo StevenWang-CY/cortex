@@ -10,13 +10,18 @@ from typing import Any
 
 import httpx
 import pytest
+import websockets
 
+from cortex.application.clock import SYSTEM_CLOCK
+from cortex.libs.auth import local_token
 from cortex.libs.config.settings import LLMConfig, LLMPrivacyConfig
 from cortex.libs.schemas.intervention import InterventionPlan
+from cortex.libs.schemas.ws_message import WSMessage
 from cortex.services.llm_engine.client import PlannerError
 from cortex.services.llm_engine.context_broker import PrivacyAwarePlanner
 from cortex.services.llm_engine.facts import Outbound
 from cortex.storage.database import StorageCapacityError, StorageError
+from cortex.tests.support.daemon import running
 from cortex.tests.support.http import asking
 from cortex.tests.support.mac import Mac
 from cortex.tests.support.programs import Browser, Editor, Tab, until
@@ -99,6 +104,49 @@ async def test_the_window_is_brought_to_the_front_if_there_is_one(
     assert await mac.window.hears("RAISE_DASHBOARD") == {"target": "settings"}
     await mac.window.goes()
     assert (await http.post("/dashboard/raise")).json()["raised"] is False
+
+
+async def test_another_key_sends_away_whoever_has_shown_the_old_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Somebody else may have seen it. The window needs none, because it is in this process."""
+
+    monkeypatch.setattr(local_token, "auth_token_path", lambda: tmp_path / "auth.token")
+    async with running(tmp_path) as daemon:
+        old = local_token.load_token_or_none()
+        address = f"ws://127.0.0.1:{daemon.config.api.ws_port}"
+        said: list[str] = []
+        await daemon.join("desktop_1", lambda about, *_: said.append(about))
+        async with websockets.connect(address) as editor, asking(daemon, key=old or "") as http:
+            await editor.send(_shows(old))
+            assert json.loads(await editor.recv())["type"] == "AUTH_OK"
+            assert (await http.post("/key/another")).json()["sent_away"] == 1
+            with pytest.raises(websockets.ConnectionClosed):
+                while True:
+                    await editor.recv()
+            assert editor.close_code == 1011, "that is how it knows that it needs another one"
+            assert (await http.post("/key/another")).status_code == 401
+        assert daemon.server.connected("desktop")
+        async with websockets.connect(address) as editor:
+            await editor.send(_shows(local_token.load_token_or_none()))
+            assert json.loads(await editor.recv())["type"] == "AUTH_OK"
+
+
+def _shows(key: str | None) -> str:
+    message = WSMessage.from_clock(clock=SYSTEM_CLOCK, type="AUTH", payload={"auth_token": key})
+    return message.to_json()
+
+
+async def test_if_there_is_no_other_key_the_old_one_still_holds(
+    mac: Mac, http: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full() -> str:
+        raise OSError(errno.ENOSPC, "no room")
+
+    monkeypatch.setattr("cortex.services.api_gateway.routes.rotate_token", full)
+    refused = await http.post("/key/another")
+    assert (refused.status_code, refused.json()["detail"]) == (503, "It could not be written down.")
+    assert (await http.post("/dashboard/raise")).status_code == 200
 
 
 # -- what is stored ----------------------------------------------------------

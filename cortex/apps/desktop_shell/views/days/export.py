@@ -39,16 +39,21 @@ class Damaged(OSError):
 
 
 def save(path: Path, kind: Kind, reports: Sequence[SessionReport], calendar: Calendar) -> None:
-    """Write the file. Raises ``OSError`` if that fails, and then all is as it was before: no
-    half of it is there, and a file of that name has its old words.
+    """Write the file, as :func:`put` does."""
+
+    # At the beginning of a table this mark tells a spreadsheet that the text may be Chinese.
+    text = "\ufeff" + as_table(reports, calendar) if kind == "csv" else as_json(reports)
+    put(path, text.encode())
+
+
+def put(path: Path, data: bytes) -> None:
+    """Write a file. Raises ``OSError`` if that fails, and then all is as it was before: no half
+    of it is there, and a file of that name has its old words.
 
     It is written where the person said and nowhere else, not even for a moment: macOS lets
     Cortex into a folder only for the very file that was chosen there.
     """
 
-    # At the beginning of a table this mark tells a spreadsheet that the text may be Chinese.
-    text = "\ufeff" + as_table(reports, calendar) if kind == "csv" else as_json(reports)
-    data = text.encode()
     if path.exists():
         _write_over(path, data)
         return
@@ -159,4 +164,4 @@ def _minutes(seconds: float) -> int:
     return round(max(0.0, seconds) / 60)
 
 
-__all__ = ["COLUMNS", "Damaged", "Kind", "as_json", "as_table", "save", "why_not"]
+__all__ = ["COLUMNS", "Damaged", "Kind", "as_json", "as_table", "put", "save", "why_not"]

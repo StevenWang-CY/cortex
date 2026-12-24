@@ -197,7 +197,7 @@ async def test_whoever_finds_another_cortex_leaves_everything_as_it_is(tmp_path:
     async with running(tmp_path / "one") as first:
         second = played(tmp_path / "two")
         second.config.api.ws_port = first.config.api.ws_port
-        with pytest.raises(RuntimeError, match="runs already or another program has it"):
+        with pytest.raises(RuntimeError, match="another program has it"):
             await second.run()
         assert not (tmp_path / "two").exists(), "nothing was opened, and nothing written"
         assert DaemonProcess.written() == os.getpid(), "that is the first one's"

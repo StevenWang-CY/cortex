@@ -47,6 +47,28 @@ def test_a_part_stands_on_the_theme_and_on_nothing_above_it(path: Path) -> None:
             assert f"{name}.".startswith(allowed), f"{path.name} takes {name}"
 
 
+VIEWS = [SHELL / "window.py", *sorted((SHELL / "views").rglob("*.py"))]
+THE_DAEMON = ("runtime_daemon", "reception", "parts", "api_gateway", "suggesting", "intervention_engine")
+
+
+@pytest.mark.parametrize("path", VIEWS, ids=lambda path: str(path.relative_to(SHELL).with_suffix("")))
+def test_a_view_knows_neither_the_program_nor_the_daemon(path: Path) -> None:
+    """It draws documents and says what was pressed. Who brings them is not its business."""
+
+    not_theirs = (f"{HERE}.app.", "cortex.storage.", *(f"cortex.services.{part}." for part in THE_DAEMON))
+    assert [name for name in imported(path) if f"{name}.".startswith(not_theirs)] == []
+
+
+def test_one_module_of_the_program_talks_to_the_daemon() -> None:
+    talking = {
+        path.stem
+        for path in (SHELL / "app").glob("*.py")
+        for name in imported(path)
+        if f"{name}.".startswith(tuple(f"cortex.services.{part}." for part in THE_DAEMON))
+    }
+    assert talking == {"engine"}
+
+
 def test_one_place_writes_style_sheets_and_one_part_wears_them() -> None:
     wearing = {
         path.name

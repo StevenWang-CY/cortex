@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 from typing import Final
 
 from PySide6.QtCore import QPoint, QRect, QRectF, Qt, Signal
@@ -27,14 +28,21 @@ from cortex.apps.desktop_shell.theme.sheet import sheet
 from cortex.apps.desktop_shell.ui.keyboard import move_on
 from cortex.apps.desktop_shell.ui.page import Page
 
+_THERE: Final[set[QWidget]] = set()
+"""Every window until Qt has deleted it. If Python threw away one whose last name has gone, that
+could be in the middle of its own layout, and the program would end there."""
+
 
 class _Window(QWidget):
-    """Has a ground and a palette, and changes them with the day."""
+    """Has a ground and a palette, and changes them with the day. It is there until somebody
+    calls ``deleteLater``."""
 
     def __init__(self, ground: Ground, palette: Kind | None = None) -> None:
         super().__init__()
         self.setProperty("ground", ground)
         self.setProperty("own_palette", palette)
+        _THERE.add(self)
+        self.destroyed.connect(partial(_THERE.discard, self))
         theme().changed.connect(self._dress)
         self._dress()
 

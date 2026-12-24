@@ -74,7 +74,7 @@ def test_the_day_can_be_ended_until_it_is_over_and_only_then_be_left(state: str,
     assert buttons(host) == there
     host.said.clear()
     click(host.button(there[1]))
-    assert presses(host) == ([("paused", END)] if there[1] == "End the day" else [("quit_wanted", None)])
+    assert presses(host) == [("paused", END) if there[1] == "End the day" else ("quit_wanted", None)]
 
 
 def test_one_button_is_filled_and_it_stays_where_it_is(host: Host) -> None:

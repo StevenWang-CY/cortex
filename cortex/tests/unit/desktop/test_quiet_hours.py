@@ -522,7 +522,7 @@ def test_how_it_is_done_is_told_to_those_who_listen_and_to_the_view() -> None:
     for place in ((0, 9), (2, 14)):
         hours.go(place)
         found = QAccessible.queryAccessibleInterface(hours.here)
-        assert found.text(QAccessible.Text.Description) == HOW
+        assert found.text(QAccessible.Text.Help) == HOW
     for word in ("Arrows", "Space", "Shift"):
         assert word in HOW
     assert told == [True], "from one hour to the next it stays"

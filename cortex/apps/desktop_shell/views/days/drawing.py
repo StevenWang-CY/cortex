@@ -6,13 +6,14 @@ import math
 from dataclasses import dataclass
 from typing import Final
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt
-from PySide6.QtGui import QPainter, QPainterPath, QPolygonF
+from PySide6.QtCore import QRectF, QSize, Qt
+from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QWidget
 
 from cortex.apps.desktop_shell.theme.metrics import GUTTER, MARK_RADIUS
 from cortex.apps.desktop_shell.theme.palette import palette_of
 from cortex.apps.desktop_shell.theme.typeface import face
+from cortex.apps.desktop_shell.ui.timetable import shape_of
 from cortex.apps.desktop_shell.ui.typeset import typeset
 from cortex.apps.desktop_shell.views.days.line import Row
 from cortex.libs.design.timetable import Drawing, Frame, lay_out
@@ -98,7 +99,7 @@ def _draw_line(
             painter.fillRect(QRectF(math.floor(x), _AIR, 1, height - 2 * _AIR), palette.rule_2)
     for y in drawing.lanes:
         painter.fillRect(QRectF(begin, math.floor(y), columns.wide, 1), palette.rule)
-    painter.fillPath(_shape(drawing), palette.ink)
+    painter.fillPath(shape_of(drawing), palette.ink)
 
 
 def _drawing(line: Timetable, hours: Timetable, columns: Columns, height: int) -> Drawing:
@@ -112,15 +113,6 @@ def _drawing(line: Timetable, hours: Timetable, columns: Columns, height: int) -
         # In the middle of a pixel, as the line of the Mac is.
         top=math.floor((height - gap * (lanes - 1)) / 2) + 0.5, gap=gap, stroke=_STROKE,
     ))
-
-
-def _shape(drawing: Drawing) -> QPainterPath:
-    shape = QPainterPath()
-    shape.setFillRule(Qt.FillRule.WindingFill)
-    for body in drawing.bodies:
-        shape.addPolygon(QPolygonF([QPointF(*point) for point in body]))
-        shape.closeSubpath()
-    return shape
 
 
 __all__ = ["LEAST", "NAME_AND_LINE", "Columns", "draw_row", "height_of"]

@@ -1,0 +1,84 @@
+"""What macOS asks of the program itself: to come back, and to go.
+
+It asks one object, and Qt puts its own there. Whoever was there before is still asked first,
+and so this has to be there before Qt. Everything that ends a program on a Mac comes this way:
+Command-Q, the Dock, and somebody who logs out or shuts the Mac down. The last two are called
+off if a program says no, and wait if it asks for time.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Final, Protocol
+
+from AppKit import NSAppleEventManager, NSApplication, NSObject
+
+from cortex.apps.desktop_shell.app.menus import menus
+
+_LATER: Final = 2
+"""``NSTerminateLater``: macOS waits until it is told that everything has been put away."""
+_ABOUT_THE_START: Final = int.from_bytes(b"prdt", "big")
+_AT_LOGIN: Final = int.from_bytes(b"lgit", "big")
+
+
+class Program(Protocol):
+    def begins(self, *, at_login: bool) -> None:
+        """macOS has started it, for somebody who wants to see it or because they have logged in."""
+
+    def comes_back(self) -> None:
+        """Somebody has pressed its mark in the Dock, or has opened it once more."""
+
+    def show_settings(self) -> None: ...
+
+    def quit(self) -> None:
+        """It is to end. It has the time it needs, and says when it is done."""
+
+
+class _Asked(NSObject):  # type: ignore[misc]
+    """The names are AppKit's."""
+
+    program: Program | None = None
+    waits = False
+    """macOS has asked for the end, and has no answer yet."""
+
+    def applicationDidFinishLaunching_(self, notification: Any) -> None:  # noqa: N802
+        event = NSAppleEventManager.sharedAppleEventManager().currentAppleEvent()
+        why = event.paramDescriptorForKeyword_(_ABOUT_THE_START) if event is not None else None
+        if self.program is not None:
+            self.program.begins(at_login=why is not None and why.enumCodeValue() == _AT_LOGIN)
+
+    def applicationShouldHandleReopen_hasVisibleWindows_(  # noqa: N802
+        self, application: Any, visible: bool
+    ) -> bool:
+        if self.program is not None:
+            self.program.comes_back()
+        return False
+
+    def applicationShouldTerminate_(self, application: Any) -> int:  # noqa: N802
+        self.waits = True
+        if self.program is not None:
+            self.program.quit()
+        return _LATER
+
+
+class Mac:
+    """Has to be there before the ``QApplication``."""
+
+    def __init__(self) -> None:
+        self._asked = _Asked.alloc().init()
+        NSApplication.sharedApplication().setDelegate_(self._asked)
+
+    def asks(self, program: Program) -> None:
+        """This one, from now on. It has the menus of an app as well."""
+
+        self._asked.program = program
+        self._menus = menus(program.show_settings)
+
+    def may_go_on(self) -> None:
+        """Everything has been put away. If macOS has waited for that, it ends the program now, and
+        this does not come back."""
+
+        if self._asked.waits:
+            NSApplication.sharedApplication().replyToApplicationShouldTerminate_(True)
+
+
+__all__ = ["Mac", "Program"]

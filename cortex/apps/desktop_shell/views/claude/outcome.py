@@ -142,14 +142,13 @@ def what_happened(reason: str, went: bool | None = None) -> Trouble:
 # -- when there is nothing to read ------------------------------------------
 
 NO_ANSWER: Final = "Cortex didn’t answer. Try again in a moment."
+NOT_RUNNING: Final = "Cortex isn’t running on this Mac."
 UNREADABLE: Final = "Cortex prepared something that this window can’t read, so it can’t be sent."
 
 _BEFOREHAND: Final[Mapping[str, str]] = {
     "claude_is_off": _OFF, "external_context_disabled": _OFF, "external planning is not enabled": _OFF,
     "credentials_missing": _NO_KEY, "keychain_silent": _LOCKED, "project_missing": _NO_PROJECT,
-    "The Cortex daemon is not reachable yet. Start it and try again.": (
-        "Cortex isn’t running on this Mac."
-    ),
+    NOT_RUNNING: NOT_RUNNING,
     "Cortex is paused": "Cortex is paused, so it does not know what is in front of you.",
     "redacted outbound prompt exceeds the hard privacy bound": (
         "That would be more than Cortex sends at once. Leave something out."
@@ -165,6 +164,6 @@ def why_nothing(reason: str) -> str:
 
 
 __all__ = [
-    "NOT_READABLE", "NO_ANSWER", "UNREADABLE", "Answer", "Trouble", "answer_in",
+    "NOT_READABLE", "NOT_RUNNING", "NO_ANSWER", "UNREADABLE", "Answer", "Trouble", "answer_in",
     "proves_whose_it_is", "what_happened", "why_nothing",
 ]

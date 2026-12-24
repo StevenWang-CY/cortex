@@ -10,10 +10,8 @@ import pytest
 from cortex.scripts.generated import MADE, chosen
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-OTHERWISE = {
-    "generate_release_evidence",  # written for one release, not kept
-    "sync_design_tokens",  # the tokens of the surfaces that are being replaced
-}
+OTHERWISE = {"generate_release_evidence"}
+"""Written for one release, not kept."""
 
 
 def test_no_generator_is_left_out() -> None:

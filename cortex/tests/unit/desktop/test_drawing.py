@@ -15,7 +15,6 @@ from PySide6.QtWidgets import QWidget
 from cortex.apps.desktop_shell.theme.palette import DAY, theme
 from cortex.apps.desktop_shell.ui.arrange import Column
 from cortex.apps.desktop_shell.ui.ask import Ask
-from cortex.apps.desktop_shell.ui.breath import Breath, Phase
 from cortex.apps.desktop_shell.ui.button import Button
 from cortex.apps.desktop_shell.ui.field import Field
 from cortex.apps.desktop_shell.ui.mark import WIDTH, Brand
@@ -43,7 +42,6 @@ from cortex.tests.support.desktop import (
 from cortex.tests.support.reading import read
 
 VIEWS = json.loads((Path(__file__).resolve().parents[4] / "contracts" / "views.json").read_text(encoding="utf-8"))
-SLOW = [Phase("up", 4), Phase("down", 6)]
 
 
 def table(name: str) -> Table:
@@ -66,11 +64,6 @@ def ring_of_the_day(day: QWidget) -> QRect:
     assert isinstance(day, Timetable)
     x, y = day.drawing().marks[0]
     return QRect(round(x) - 8, round(y) - 22, 16, 16)
-
-
-def dot(breath: QWidget) -> QRect:
-    assert isinstance(breath, Breath)
-    return breath._around(breath._moment)
 
 
 def corner(_part: QWidget) -> QRect:
@@ -168,9 +161,7 @@ def test_the_mark_stands_in_the_middle_of_the_capital_beside_it() -> None:
     (lambda: stops("full"), lambda list_: QRect(0, 0, 11, list_.height())),
     (lambda: route(1), lambda _way: QRect(0, 46, 24, 46)),
     (lambda: Timetable(table("two Macs"), "window", margin=24), ring_of_the_day),
-    (lambda: Breath(SLOW, "One breath"), dot),
-    (lambda: Breath(SLOW, "One breath"), lambda breath: QRect(breath.width() // 5, 0, 12, breath.height())),
-], ids=["main", "marked", "highlighter", "switch", "mark", "stop", "route", "day", "dot", "breath"])
+], ids=["main", "marked", "highlighter", "switch", "mark", "stop", "route", "day"])
 def test_what_is_round_is_smooth(make: Callable[[], QWidget], where: Callable[[QWidget], QRect]) -> None:
     """On a screen with one pixel for each point it would look like stairs."""
 
@@ -186,8 +177,7 @@ def test_what_is_round_is_smooth(make: Callable[[], QWidget], where: Callable[[Q
     (lambda: Button("Undo", "marked"), lambda button: (button.width() // 2, range(0, 4))),
     (lambda: Marked("you are here"), lambda words: (words.width() // 2, range(0, 2))),
     (lambda: route(0), lambda _way: (12, range(8, 15))),
-    (lambda: Breath(SLOW, "One breath"), lambda breath: (dot(breath).center().x(), range(dot(breath).top(), dot(breath).center().y() - 4))),
-], ids=["button", "words", "route", "dot"])
+], ids=["button", "words", "route"])
 def test_the_highlighter_has_no_outline(
     make: Callable[[], QWidget], down: Callable[[QWidget], tuple[int, range]]
 ) -> None:
@@ -195,8 +185,6 @@ def test_the_highlighter_has_no_outline(
 
     part = make()
     shown(part, height=300)
-    if isinstance(part, Breath):
-        part.go_to(5.0)
     image, (x, rows) = picture(part), down(part)
     seen = [image.pixelColor(x, y) for y in rows]
     assert DAY.mark in seen and min(colour.lightness() for colour in seen) >= DAY.mark.lightness()

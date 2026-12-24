@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 from typing import Any
-from urllib.error import URLError
 
 import pytest
 
-from cortex.apps.desktop_shell.context_privacy_controller import ContextPrivacyController
 from cortex.apps.desktop_shell.views.claude.outcome import (
     NO_ANSWER,
+    NOT_RUNNING,
     answer_in,
     proves_whose_it_is,
     what_happened,
@@ -134,16 +133,11 @@ def test_why_there_is_nothing_to_read_is_said_in_words(reason: str, said: str) -
     assert why_nothing(reason).endswith(said)
 
 
-def test_the_words_of_whoever_carries_a_request_are_understood() -> None:
-    """``ContextPrivacyController`` gives its reasons as sentences."""
-
-    def said(operation: str, error: Exception) -> str:
-        return ContextPrivacyController._friendly_error(operation, error)
-
-    assert why_nothing(said("preview", URLError("connection refused"))) == "Cortex isn’t running on this Mac."
-    assert why_nothing(said("preview", TimeoutError())) == NO_ANSWER
-    for error in (URLError("reset"), TimeoutError(), ValueError()):
-        assert what_happened(said("confirm", error)).title == WHO_KNOWS
+def test_nobody_there_is_not_the_same_as_no_answer() -> None:
+    assert why_nothing(NOT_RUNNING) == "Cortex isn’t running on this Mac."
+    assert why_nothing(NO_ANSWER) == NO_ANSWER
+    for reason in (NOT_RUNNING, NO_ANSWER):
+        assert what_happened(reason).title == WHO_KNOWS
 
 
 # -- the answer -------------------------------------------------------------

@@ -800,13 +800,6 @@ sys.stdout.buffer.flush()
     assert evidence["returncode"] == 0
 
 
-def test_settings_slider_stylesheet_has_balanced_rule_boundaries() -> None:
-    from cortex.apps.desktop_shell.settings import _SLIDER_QSS
-
-    assert _SLIDER_QSS.count("{") == _SLIDER_QSS.count("}")
-    assert "}}" not in _SLIDER_QSS
-
-
 def _write_approved_release_record(
     root: Path,
     *,

@@ -14,6 +14,12 @@ class ShutdownResponse(DualClockModel):
     status: str = "shutting_down"
 
 
+class AnotherKeyResponse(DualClockModel):
+    """There is another key, and nobody can use the old one any more."""
+
+    sent_away: int = Field(..., ge=0, description="So many programs had shown the old one")
+
+
 class DashboardRaiseRequest(BaseModel):
     target: str | None = Field(None, description="May name a page")
 
@@ -38,6 +44,7 @@ class HealthResponse(DualClockModel):
 
 
 __all__ = [
+    "AnotherKeyResponse",
     "DashboardRaiseRequest",
     "DashboardRaiseResponse",
     "HealthResponse",

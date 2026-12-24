@@ -107,7 +107,7 @@ def test_what_cannot_be_a_key_never_gets_to_the_keychain() -> None:
         paste(made, pasted)
         made.keep()
         assert drawer.asked == [] and told == []
-        assert made.line.trouble.text() == made.line.line.accessibleDescription() != ""
+        assert made.line.trouble.text() == made.line.line.whatsThis() != ""
 
 
 @pytest.mark.parametrize("broken", [False, True])

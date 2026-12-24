@@ -24,7 +24,7 @@ from cortex.libs.utils.daemon_process import (
 APP = "/Applications/Cortex.app/Contents/MacOS/Cortex"
 MOVED = "/private/var/folders/x/AppTranslocation/y/d/Cortex.app/Contents/MacOS/Cortex"
 CHECKOUT = "/work/cortex/.venv/bin/python -m cortex.scripts.run_dev"
-IN_PROCESS = "/work/cortex/.venv/bin/python -m cortex.apps.desktop_shell.main --in-process"
+APP_OF_A_CHECKOUT = "/work/cortex/.venv/bin/python -m cortex.apps.desktop_shell.main"
 NATIVE_HOST = "/Applications/Cortex.app/Contents/MacOS/CortexNativeHost chrome-extension://abc/"
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --type=utility"
 VIM = "/usr/bin/vim cortex/scripts/run_dev.py"
@@ -114,23 +114,20 @@ class System(DaemonProcess):
 # -- who it is ---------------------------------------------------------------
 
 
-@pytest.mark.parametrize("line", [APP, f"{APP} -psn_0_1", CHECKOUT, f"{CHECKOUT} --instead"])
+@pytest.mark.parametrize(
+    "line", [APP, f"{APP} -psn_0_1", CHECKOUT, f"{CHECKOUT} --instead", APP_OF_A_CHECKOUT]
+)
 def test_it_is_found_by_how_it_was_started(line: str) -> None:
     """It may have lost its ports and still have the camera."""
 
     assert System({7: line, 8: CHROME, 9: VIM}).find() == {7}
 
 
-@pytest.mark.parametrize("line", [APP, MOVED, CHECKOUT, IN_PROCESS])
+@pytest.mark.parametrize("line", [APP, MOVED, CHECKOUT, APP_OF_A_CHECKOUT])
 def test_it_is_found_by_its_port_and_by_its_number(line: str) -> None:
     assert System({7: line}, listen={WEBSOCKET_PORT: {7}}).find() == {7}
     assert System({7: line}, listen={HTTP_API_PORT: {7}}).find() == {7}
     assert System({7: line}, number=7).find() == {7}
-
-
-def test_a_desktop_app_without_a_daemon_of_its_own_is_a_client() -> None:
-    shell = System({7: IN_PROCESS.replace(" --in-process", "")}, connected={WEBSOCKET_PORT: {7}})
-    assert shell.find() == set()
 
 
 def test_whoever_is_only_connected_to_it_is_nobody_to_stop() -> None:

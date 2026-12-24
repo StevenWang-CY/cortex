@@ -217,7 +217,7 @@ def test_what_went_wrong_stands_beside_the_button_to_try_again() -> None:
     code = made.rows.rows["vscode"]
     press(code)
     assert code.row.help.text() == "VS Code did not finish within a minute." and code.act.words == "Try again"
-    assert code.act.accessibleDescription() == "VS Code did not finish within a minute."
+    assert code.act.whatsThis() == "VS Code did not finish within a minute."
 
 
 def test_the_way_out_if_starting_again_does_not_help() -> None:

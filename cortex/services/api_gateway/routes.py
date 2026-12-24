@@ -6,6 +6,7 @@ fit one answer: whether Cortex is well, what is stored, and that it is to quit.
 
 from __future__ import annotations
 
+import asyncio
 import errno
 import logging
 from collections.abc import Iterator
@@ -13,7 +14,9 @@ from collections.abc import Iterator
 from fastapi import APIRouter, HTTPException, Request
 
 from cortex import __version__
+from cortex.libs.auth import rotate_token
 from cortex.libs.schemas.api import (
+    AnotherKeyResponse,
     DashboardRaiseRequest,
     DashboardRaiseResponse,
     HealthResponse,
@@ -81,6 +84,20 @@ async def raise_dashboard(
     for window in windows:
         window.say(MessageType.RAISE_DASHBOARD.value, {"target": target})
     return DashboardRaiseResponse.from_clock(reach.clock, raised=bool(windows), target=target)
+
+
+@router.post("/key/another")
+async def another_key(reach: Asked) -> AnotherKeyResponse:
+    """Make another key. Whoever is connected has shown the old one, and has to come back."""
+
+    try:
+        await asyncio.to_thread(rotate_token)
+    except OSError as error:
+        logger.error("There is no other key: %s", type(error).__name__)
+        raise HTTPException(status_code=503, detail="It could not be written down.") from error
+    return AnotherKeyResponse.from_clock(
+        reach.clock, sent_away=await reach.server.ask_for_the_key_again()
+    )
 
 
 # -- what is stored ---------------------------------------------------------

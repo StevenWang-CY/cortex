@@ -105,6 +105,7 @@ def test_a_busy_button_waits_and_keeps_the_keyboard() -> None:
     button.setFocus(Qt.FocusReason.TabFocusReason)
     button.set_busy(True, "Pausing…")
     assert spoken(button) == "Pausing…" and button.hasFocus()
+    assert QAccessible.queryAccessibleInterface(button).state().disabled, "those who listen hear it"
     QTest.mouseClick(button, Qt.MouseButton.LeftButton)
     QTest.keyClick(button, Qt.Key.Key_Return)
     press_as_voiceover_does(button)

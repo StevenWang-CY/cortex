@@ -129,7 +129,6 @@ only-include = [
     "application",
     "apps/__init__.py",
     "apps/desktop_shell",
-    "assets/audio",
     "assets/fonts",
     "assets/icons",
     "libs",
@@ -278,41 +277,9 @@ disallow_untyped_defs = false
 warn_return_any = false
 disable_error_code = ["type-arg", "no-untyped-call", "attr-defined"]
 
-# Desktop shell uses lazy Qt imports + a stub fallback path that
-# mypy cannot reconcile against the real PySide6 surface. Production
-# code is type-checked via test runs; here we accept the looser gate for
-# the Qt-stub-induced noise (bare generics, the try/except-import no-redef
-# pattern, stub-surface union/arg mismatches). ``name-defined`` and
-# ``attr-defined`` stay ENABLED so genuine missing-symbol bugs (e.g. the
-# AppKit.NSObject base-class references) are still caught.
+# The frameworks of macOS have no stubs, and are not there at all on another system.
 [[tool.mypy.overrides]]
-module = "cortex.apps.desktop_shell.*"
-disallow_untyped_defs = false
-warn_return_any = false
-disable_error_code = [
-    "type-arg", "no-untyped-call", "no-redef", "annotation-unchecked",
-    "union-attr", "arg-type", "misc", "call-overload", "override",
-    "assignment", "func-returns-value",
-]
-
-# The parts the new windows are made of have no such excuse.
-[[tool.mypy.overrides]]
-module = [
-    "cortex.apps.desktop_shell.theme.*", "cortex.apps.desktop_shell.ui.*",
-    "cortex.apps.desktop_shell.views.*", "cortex.apps.desktop_shell.window",
-]
-disallow_untyped_defs = true
-warn_return_any = true
-enable_error_code = [
-    "type-arg", "no-untyped-call", "no-redef", "annotation-unchecked",
-    "union-attr", "arg-type", "misc", "call-overload", "override",
-    "assignment", "func-returns-value",
-]
-
-# macOS-only frameworks (AVFoundation, ApplicationServices) have no
-# stubs available on the Ubuntu CI runner — let those imports flow.
-[[tool.mypy.overrides]]
-module = ["AVFoundation", "ApplicationServices", "Foundation", "AppKit", "yaml"]
+module = ["AVFoundation", "Foundation", "AppKit", "yaml"]
 ignore_missing_imports = true
 
 [tool.ruff]

@@ -24,7 +24,7 @@ from cortex.libs.auth import load_or_create_token
 from cortex.libs.config.settings import CortexConfig, get_config
 from cortex.libs.logging import configure_logging
 from cortex.libs.ports.mac import Mac
-from cortex.libs.utils.daemon_process import DaemonProcess
+from cortex.libs.utils.daemon_process import DaemonProcess, PortTaken
 from cortex.libs.utils.platform import get_config_dir
 from cortex.libs.utils.this_mac import ThisMac
 from cortex.services.api_gateway.app import create_app
@@ -70,7 +70,7 @@ class CortexDaemon:
 
     ``mac`` is asked for what macOS knows of the moment, ``camera`` makes the camera, once, and
     ``planner`` whoever asks Claude. A test brings its own of each, and of the clock. A desktop
-    app that runs in this process needs :meth:`run`, :meth:`stop`, :attr:`is_ready` and
+    app that runs in this process needs :meth:`run`, :meth:`stop`, :attr:`begun` and
     :meth:`join`, and nothing else.
     """
 
@@ -88,6 +88,8 @@ class CortexDaemon:
         self._tasks = TaskSupervisor(self._has_failed)
         self._over = asyncio.Event()
         self._ready = False
+        self.begun = asyncio.Event()
+        """Set once clients can connect."""
         self._ending: asyncio.Task[object] | None = None
         self._is_the_daemon = False
         self._doors: list[socket.socket] = []
@@ -203,6 +205,7 @@ class CortexDaemon:
         for name, loop in {**self.parts.loops(), "janitor": self._janitor.run}.items():
             self._begin(name, loop(), TaskGroupName.PARTS)
         self._ready = True
+        self.begun.set()
         logger.info("Cortex daemon started")
         await self._over.wait()
 
@@ -321,8 +324,7 @@ def _open(host: str, port: int) -> socket.socket:
     try:
         door = socket.create_server((host, port), backlog=100)
     except OSError as error:
-        why = f"Port {port} cannot be had, so Cortex runs already or another program has it"
-        raise RuntimeError(f"{why}: {error}") from error
+        raise PortTaken(port) from error
     door.setblocking(False)
     return door
 

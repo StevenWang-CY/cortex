@@ -34,6 +34,9 @@ class SessionsReply(BaseModel):
         0, ge=0, description="So many more were kept of this day, and their files are damaged"
     )
     error: str | None = Field(None, description="Why none of them could be read")
+    withheld: bool = Field(
+        False, description="Others can see the screen, so nobody is told what somebody was on"
+    )
 
 
 # -- the breathing screen ---------------------------------------------------

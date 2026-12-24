@@ -31,7 +31,7 @@ class Hour(Pressable):
         self.place: Place = (0, 0)
         self.setCheckable(True)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.setAccessibleDescription(HOW)
+        self.setWhatsThis(HOW)
         self.clicked.connect(whole.turn)
 
     def stand_at(self, place: Place) -> None:

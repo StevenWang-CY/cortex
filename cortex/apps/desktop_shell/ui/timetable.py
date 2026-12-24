@@ -195,7 +195,7 @@ class Timetable(QLabel):
         painter.save()
         if shown < 1:
             painter.setClipRect(QRectF(0, 0, self.width() * shown, height))
-        painter.fillPath(_shape(drawing), palette.ink)
+        painter.fillPath(shape_of(drawing), palette.ink)
         for begin, end, y, _ in drawing.underlined:
             painter.fillRect(QRectF(begin, math.floor(y), end - begin, 1), palette.ink)
         painter.restore()
@@ -359,7 +359,9 @@ class Hours(QWidget):
                 block.draw(painter, at, 0, palette_of(self).ink_3)
 
 
-def _shape(drawing: Drawing) -> QPainterPath:
+def shape_of(drawing: Drawing) -> QPainterPath:
+    """The day's line as one thing to fill, with its weight."""
+
     shape = QPainterPath()
     shape.setFillRule(Qt.FillRule.WindingFill)
     for body in drawing.bodies:

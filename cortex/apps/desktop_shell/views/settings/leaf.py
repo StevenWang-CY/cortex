@@ -21,7 +21,7 @@ from cortex.apps.desktop_shell.ui.switch import Switch
 from cortex.apps.desktop_shell.ui.text import LiveText, Text, say
 from cortex.apps.desktop_shell.ui.typeset import Block
 from cortex.apps.desktop_shell.views.keyboard import hand_on
-from cortex.apps.desktop_shell.views.settings.seen import Seen
+from cortex.apps.desktop_shell.views.seen import Seen
 from cortex.apps.desktop_shell.views.settings.store import MOMENT, Store, as_said
 from cortex.apps.desktop_shell.views.waiting import Waiting
 

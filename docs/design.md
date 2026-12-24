@@ -96,7 +96,9 @@ Things move along the lines or not at all.
   day, on the first look.
 - **Settle** (240 ms): a stop on a suggestion fills when its change is really
   there, one after the other, and empties in the opposite order when it is taken
-  back. The card itself comes in along a horizontal line, 24 px, and fades.
+  back. The card itself comes in along a horizontal line, 24 px, and fades. A change
+  that did not work has a stroke through its ring, and one of which nobody can tell a
+  broken ring.
 - **Leave** (140 ms): faster than arriving, and without a curve.
 - Only position and opacity change. Nothing scales, bounces, blurs or loops. At
   rest every surface draws zero frames.
@@ -104,7 +106,8 @@ Things move along the lines or not at all.
 
 The breathing screen is one line that rises and falls, four seconds up and six down,
 for five minutes; a dot runs along it. Only the dot is redrawn. If the camera may
-look, the person's own breath is a second, thin line through the same picture.
+look, the person's own breath is a second, thin line through the same picture. The
+camera and the sound of the breath are off until somebody switches them on, there.
 
 ## Words
 
@@ -141,7 +144,9 @@ something and *which* fact is worth a line. The facts are what it says.
   figures ("1 h 20").
 - An address or a file is always shown by its real name beside whatever the
   suggestion calls it: "Open re.match in the Python docs", *docs.python.org*.
-- Say what will happen before the button, and what did happen after it.
+- Say what will happen before the button, and what did happen after it. Whoever has
+  pressed something waits for five seconds at most. Then the surface says that Cortex
+  didn't answer, and it can be pressed again.
 - An error says what happened, what it means for the person's work, and what to
   press. No codes; those are in Diagnostics.
 

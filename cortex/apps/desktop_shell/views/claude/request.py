@@ -24,7 +24,7 @@ from cortex.apps.desktop_shell.views.claude.outcome import NO_ANSWER
 from cortex.apps.desktop_shell.views.claude.reading import Reading
 from cortex.apps.desktop_shell.views.claude.what_goes import Prepared, time_left
 from cortex.apps.desktop_shell.views.keyboard import deafen, give_keyboard
-from cortex.apps.desktop_shell.views.settings.seen import Seen
+from cortex.apps.desktop_shell.views.seen import Seen
 from cortex.apps.desktop_shell.views.waiting import Waiting
 
 logger = logging.getLogger(__name__)

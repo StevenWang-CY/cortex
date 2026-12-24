@@ -304,12 +304,12 @@ def test_hours_that_a_finding_keeps_quiet_can_be_let_go_of_here() -> None:
     finding = tell_hours(DeepestHours(9, 11, 5, 7, "kept"), calendar())
     row = row_of(page, finding.title)
     assert row.help.text() == finding.text and spoken(button(page, "Undo")) == f"{finding.title}, Undo"
+    button(page, "Undo").setFocus()
     button(page, "Undo").click()
     button(page, "Undo").click()
     assert acts == [FindingAct(id=finding.id, act="let_go")], "it waits for an answer"
     page.apply_quiet((9, 11))
     assert button(page, "Undo").busy, "the same again is none"
-    button(page, "Undo").setFocus()
     page.apply_quiet(None)
     pump()
     assert not page.found.isVisible() and page.window().focusWidget() is page.first_line

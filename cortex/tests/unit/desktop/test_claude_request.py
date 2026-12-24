@@ -203,7 +203,7 @@ def test_the_buttons_say_what_each_does_and_there_is_one_main_one() -> None:
     assert desk.buttons() == ["Read their rules", "Send it once", "Change what goes"]
     desk.press(desk.view.acts.send)
     assert desk.said[-1] == ("send", preview()["preview_id"], PHRASE)
-    assert desk.buttons() == ["Read their rules", "Send it once"] and desk.view.acts.send.busy
+    assert desk.buttons() == ["Read their rules"] and desk.view.acts.send.busy
     assert "Sending it…" in desk.words and "Change what goes" in desk.words
     desk.view.apply_confirmation(answer())
     pump()

@@ -18,7 +18,7 @@ from cortex.apps.desktop_shell.views.days.model import LATEST, Days
 from cortex.apps.desktop_shell.views.days.saying import about_days, away_while
 from cortex.apps.desktop_shell.views.keyboard import deafen, give_keyboard, is_by_key
 from cortex.apps.desktop_shell.views.now import Running, marked, this_moment
-from cortex.apps.desktop_shell.views.settings.seen import Seen
+from cortex.apps.desktop_shell.views.seen import Seen
 from cortex.apps.desktop_shell.views.waiting import Waiting
 from cortex.libs.schemas.session_report import SessionReport
 from cortex.libs.schemas.views import DaysView, DayView, FindingAct
@@ -130,10 +130,10 @@ class DaysPage(QWidget):
             self.day.hear(None if error or reports is None else tuple(reports), unreadable)
             self._draw()
 
-    def apply_export(self, path: str, trouble: str = "") -> None:
+    def apply_export(self, path: str, trouble: str = "", incomplete: bool = False) -> None:
         """The file is there, or it is not. ``trouble`` is a sentence for the person."""
 
-        self.list.foot.hear(path, trouble)
+        self.list.foot.hear(path, trouble, incomplete)
 
     def apply_running(self, running: Running, title: str = "", text: str = "") -> None:
         """When Cortex is back, everything is asked anew. ``title`` and ``text`` say why it could

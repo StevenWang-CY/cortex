@@ -200,6 +200,20 @@ def test_the_window_comes_forward_or_the_extension_hears_why_not(
     assert opened == ([] if opens is None else [("open", "/Applications/Cortex.app")])
 
 
+def test_the_window_of_the_app_comes_to_the_front_and_not_only_onto_the_screen(
+    asks: Asks, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """macOS lets a program come forward that somebody opens. One that wants to by itself stays
+    behind the browser."""
+
+    opened: list[tuple[str, ...]] = []
+    monkeypatch.setattr(DaemonProcess, "answer", lambda *_: (200, b'{"raised": true}'))
+    monkeypatch.setattr(native_host, "is_packaged", lambda: True)
+    monkeypatch.setattr(native_host, "_start", lambda *command: opened.append(command) or "")
+    assert asks(framed(b'{"command":"raise_dashboard","target":"dashboard"}'))["status"] == "ok"
+    assert opened == [("open", "/Applications/Cortex.app")]
+
+
 @pytest.mark.parametrize(
     ("came_of_it", "answer"),
     [
@@ -276,7 +290,7 @@ def test_a_checkout_is_started_in_terminal(monkeypatch: pytest.MonkeyPatch) -> N
     [(program, _, script)] = start.started
     assert program == "osascript"
     assert 'tell application "Terminal" to do script' in script
-    assert f"cd {ROOT}" in script and "-m cortex.scripts.run_dev" in script
+    assert f"cd {ROOT}" in script and "-m cortex.apps.desktop_shell.main" in script
 
 
 def test_nobody_starts_it_twice(monkeypatch: pytest.MonkeyPatch) -> None:

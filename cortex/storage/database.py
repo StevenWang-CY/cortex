@@ -57,6 +57,10 @@ class StorageCompatibilityError(StorageError):
     """The SQLite runtime or on-disk schema is unsupported."""
 
 
+class StorageNewerError(StorageCompatibilityError):
+    """The database was written by a later version."""
+
+
 class StorageCorruptionError(StorageError):
     """The database failed an integrity or checksum invariant."""
 
@@ -351,7 +355,7 @@ class SQLiteDatabase:
             connection.execute(f"PRAGMA application_id={CORTEX_APPLICATION_ID}")
         user_version = int(connection.execute("PRAGMA user_version").fetchone()[0])
         if user_version > CURRENT_SCHEMA_VERSION:
-            raise StorageCompatibilityError(
+            raise StorageNewerError(
                 f"database schema {user_version} is newer than supported "
                 f"schema {CURRENT_SCHEMA_VERSION}; refusing a down-migration"
             )
@@ -472,7 +476,7 @@ class SQLiteDatabase:
         for row in rows:
             version = int(row["version"])
             if version > CURRENT_SCHEMA_VERSION:
-                raise StorageCompatibilityError(
+                raise StorageNewerError(
                     f"schema migration ledger lists version {version}, newer than "
                     f"supported schema {CURRENT_SCHEMA_VERSION}; refusing a down-migration"
                 )

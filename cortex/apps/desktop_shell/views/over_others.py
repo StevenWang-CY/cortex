@@ -32,7 +32,7 @@ def stand_apart(sheet: QWidget) -> bool:
     back by itself when it goes. It is there also while Cortex is hidden.
     """
 
-    window, objc = mac_native._ns_window_for(sheet), mac_native._objc()
+    window, objc = mac_native.window_of(sheet), mac_native.objective_c()
     if window is None or objc is None:
         return False
     window.setCanHide_(False)
@@ -63,7 +63,7 @@ def cover(night: QWidget) -> None:
     """Have ``night`` lie over everything on its screen: the menu bar, the Dock and a program in
     full screen, on whichever space."""
 
-    window = mac_native._ns_window_for(night)
+    window = mac_native.window_of(night)
     if window is not None:
         window.setLevel_(_OVER_EVERYTHING)
         window.setCollectionBehavior_(_ON_EVERY_SPACE)
@@ -129,7 +129,7 @@ def given_back() -> Iterator[None]:
 def _appkit() -> Any | None:
     """If Qt draws through it. A test on a Mac must not touch what somebody is doing there."""
 
-    return mac_native._appkit() if mac_native._qt_platform_is_cocoa() else None
+    return mac_native.appkit() if mac_native.qt_draws_through_appkit() else None
 
 
 def _in_front(appkit: Any) -> Any | None:

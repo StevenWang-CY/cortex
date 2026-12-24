@@ -441,7 +441,7 @@ class _Counter(QObject):
         if kind is QEvent.Type.Paint and isinstance(watched, QWidget):
             self._count.paints += 1
             self._count.who.append(who)
-        elif kind is QEvent.Type.Timer and not _keeps_pixmaps(watched):
+        elif kind is QEvent.Type.Timer and not _is_a_cache_of_qt(watched):
             self._count.timers += 1
             self._count.who.append(f"timer of {who}")
         elif kind is QEvent.Type.LayoutRequest:
@@ -452,10 +452,15 @@ class _Counter(QObject):
         return False
 
 
-def _keeps_pixmaps(watched: QObject) -> bool:
-    """Qt itself looks twice a minute which pixmaps nobody uses, as long as there are any."""
+def _is_a_cache_of_qt(watched: QObject) -> bool:
+    """Qt itself looks now and then which pixmaps and fonts nobody uses, as long as there are any.
 
-    return watched.metaObject().className() == "QPMCache"
+    The cache for fonts has no name of its own: it is an object without a parent, and no class of
+    ours is as plain as that.
+    """
+
+    name = watched.metaObject().className()
+    return name == "QPMCache" or name == "QObject" and watched.parent() is None
 
 
 @contextmanager

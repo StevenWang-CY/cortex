@@ -17,7 +17,7 @@ from cortex.apps.desktop_shell.ui.text import LiveText, Text
 from cortex.apps.desktop_shell.ui.timetable import Timetable
 from cortex.apps.desktop_shell.views.edge import Edge
 from cortex.apps.desktop_shell.views.now import Running, marked, this_moment
-from cortex.apps.desktop_shell.views.settings.seen import Seen
+from cortex.apps.desktop_shell.views.seen import Seen
 from cortex.apps.desktop_shell.views.today.below import Evening, PickUps
 from cortex.apps.desktop_shell.views.today.foot import Foot
 from cortex.apps.desktop_shell.views.today.goal import ABOVE, Goal

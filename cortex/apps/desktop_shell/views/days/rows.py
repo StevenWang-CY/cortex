@@ -54,7 +54,7 @@ class DayRow(Pressable):
         self._hours = _NO_HOURS
         self._pointed_at = False
         # Whoever listens finds only those that can be seen. The keys go through all of them.
-        self.setAccessibleDescription("Arrows go to other days.")
+        self.setWhatsThis("Arrows go to other days.")
 
     @property
     def date(self) -> str:

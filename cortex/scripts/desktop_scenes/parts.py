@@ -20,7 +20,6 @@ from PySide6.QtWidgets import (
 from cortex.apps.desktop_shell.theme.typeface import Role
 from cortex.apps.desktop_shell.ui.arrange import Bar, Column
 from cortex.apps.desktop_shell.ui.ask import Ask
-from cortex.apps.desktop_shell.ui.breath import Breath, Phase
 from cortex.apps.desktop_shell.ui.button import Button, ButtonKind
 from cortex.apps.desktop_shell.ui.field import Field
 from cortex.apps.desktop_shell.ui.mark import Brand
@@ -32,7 +31,7 @@ from cortex.apps.desktop_shell.ui.rule import Rule
 from cortex.apps.desktop_shell.ui.state import StateView
 from cortex.apps.desktop_shell.ui.stops import Route
 from cortex.apps.desktop_shell.ui.switch import Switch
-from cortex.apps.desktop_shell.ui.text import LiveText, Text
+from cortex.apps.desktop_shell.ui.text import Text
 from cortex.apps.desktop_shell.ui.window import AppWindow, FloatingSheet
 from cortex.scripts.desktop_scenes import CHINESE, LONG, Scene, board
 
@@ -54,9 +53,6 @@ def scenes() -> Iterator[Scene]:
     yield Scene("sheet, too high", partial(_sheet, facts=60), view=True)
     for here in (0, 2, 4):
         yield Scene(f"route, stop {here + 1}", partial(_route, here), view=True)
-    for second in (0.0, 2.4, 9.0):
-        yield Scene(f"breath, {second:.0f} s", partial(_breath, second), view=True)
-    yield Scene("breath, by day too", partial(_breath, 6.0, by_night=False), view=True)
 
 
 def _stack(*parts: QWidget) -> QWidget:
@@ -238,15 +234,3 @@ def _route(here: int) -> QWidget:
     route = Route(names, "First steps")
     route.show_at(here, done=range(here))
     return board(route, width=280)
-
-
-def _breath(second: float, *, by_night: bool = True) -> QWidget:
-    window = AppWindow("Gallery", (720, 420), palette="night" if by_night else None)
-    column = Column(window, side=40, top=36, bottom=28)
-    column.put(Text("Breathe in as it rises.", "lead"))
-    column.put(Text("Three minutes. Both Macs are quiet.", "head", "ink_2"), 8)
-    breath = Breath([Phase("up", 4), Phase("level", 7), Phase("down", 8)], "One breath: in, hold, out")
-    column.put(breath, 24, side=0, takes_the_rest=True)
-    column.put(_bar(LiveText("2:14 left", "row", "ink_2"), far=Button("End early")), 24)
-    breath.go_to(second)
-    return window

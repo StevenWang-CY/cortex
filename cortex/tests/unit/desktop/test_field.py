@@ -177,10 +177,10 @@ def test_trouble_is_said_under_the_line_until_somebody_types() -> None:
     pump()
     assert goal.trouble.isVisible()
     found = QAccessible.queryAccessibleInterface(goal.line)
-    assert found.text(QAccessible.Text.Description) == "That is not an address."
+    assert found.text(QAccessible.Text.Help) == "That is not an address."
     QTest.keyClicks(goal.line, "x")
     assert not goal.trouble.isVisible()
-    assert found.text(QAccessible.Text.Description) == ""
+    assert found.text(QAccessible.Text.Help) == ""
 
 
 # -- how it looks -----------------------------------------------------------

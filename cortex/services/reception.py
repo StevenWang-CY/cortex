@@ -307,7 +307,7 @@ class Reception:
     async def _sessions(self, client: Client, request: SessionsRequest) -> SessionsReply:
         if self._has.today.watched():
             # What somebody worked on is not for others. The window asks again when they are gone.
-            return SessionsReply(day=request.day)
+            return SessionsReply(day=request.day, withheld=True)
         try:
             found = await self._has.sessions.of(date.fromisoformat(request.day))
         except Exception as error:

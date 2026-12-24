@@ -8,7 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import QSettings
 from PySide6.QtGui import QFont, QFontMetricsF, QGuiApplication
 
-from cortex.apps.desktop_shell import settings
+from cortex.apps.desktop_shell.app import life
 
 
 def test_a_pixel_in_a_test_is_a_pixel_in_the_app() -> None:
@@ -24,9 +24,9 @@ def test_a_pixel_in_a_test_is_a_pixel_in_the_app() -> None:
 
 
 def test_no_test_reads_or_writes_the_preferences_of_this_mac(tmp_path: Path) -> None:
-    """The window for settings asks for ``QSettings("Cortex", "Desktop")``, like the app."""
+    """The app asks for ``QSettings("Cortex", "Desktop")``."""
 
-    kept = settings.QSettings("Cortex", "Desktop")
+    kept = life.QSettings("Cortex", "Desktop")
     assert kept.format() is QSettings.Format.IniFormat
     assert Path(kept.fileName()).is_relative_to(os.environ["HOME"])
     kept.setValue("left_by_a_test", 1)

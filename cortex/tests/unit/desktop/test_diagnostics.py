@@ -21,11 +21,11 @@ from cortex.apps.desktop_shell.ui import text
 from cortex.apps.desktop_shell.ui.ask import Ask
 from cortex.apps.desktop_shell.ui.button import Button
 from cortex.apps.desktop_shell.ui.window import AppWindow
+from cortex.apps.desktop_shell.views.seen import Seen
 from cortex.apps.desktop_shell.views.settings import look_now
 from cortex.apps.desktop_shell.views.settings.diagnostics import DiagnosticsPage
 from cortex.apps.desktop_shell.views.settings.diagnostics_parts import Events
 from cortex.apps.desktop_shell.views.settings.health import FORM, System
-from cortex.apps.desktop_shell.views.settings.seen import Seen
 from cortex.apps.desktop_shell.views.settings.store import Store
 from cortex.libs.schemas.realtime import LookView, Measured, StateUpdatePayload
 from cortex.libs.schemas.views import MacsView, Quieted

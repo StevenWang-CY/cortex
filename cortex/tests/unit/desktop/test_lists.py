@@ -146,11 +146,11 @@ def test_a_setting_names_its_control_and_explains_it() -> None:
     window = shown(row)
     assert spoken(switch) == "Goals"
     found = QAccessible.queryAccessibleInterface(switch)
-    assert found.text(QAccessible.Text.Description) == "Shared with your other Macs."
+    assert found.text(QAccessible.Text.Help) == "Shared with your other Macs."
     row.set_help("Kept on this Mac, because the other one is out of touch and nobody knows for how long.")
     window.resize(400, window.layout().heightForWidth(400))
     pump()
-    assert found.text(QAccessible.Text.Description).startswith("Kept on this Mac")
+    assert found.text(QAccessible.Text.Help).startswith("Kept on this Mac")
     assert_nothing_clipped(window)
 
 

@@ -116,7 +116,7 @@ class Field(QWidget):
 
     def _complain(self, why: str) -> None:
         self.trouble.tell(why)
-        self.line.setAccessibleDescription(why)
+        self.line.setWhatsThis(why)
 
 
 class _Line(QLineEdit):
