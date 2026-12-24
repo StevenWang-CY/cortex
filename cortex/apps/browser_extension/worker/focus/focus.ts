@@ -14,6 +14,7 @@
  * right behind our page in the tab's history: one step back is the site, and two
  * are the page the person came from. Our page never goes on by itself.
  */
+import type { Span } from "@shared/wire/forget";
 import { onTheWeb } from "../address";
 import * as disk from "../disk";
 import { once } from "../once";
@@ -22,6 +23,8 @@ import { meant, NAMES, siteOf } from "./sites";
 
 /** What is remembered while somebody stays. */
 export interface Staying {
+    /** Unknown if it began before this was written down. */
+    readonly since?: number;
     /** Null: until they let go. */
     readonly ends: number | null;
     /** Sites they went to anyway, this time. */
@@ -105,7 +108,7 @@ export class Focus {
         return this.next(async () => {
             const ends = minutes > 0 ? this.ports.now() + minutes * 60_000 : null;
             await this.letGoOfOwn();
-            await this.keep({ ends, opened: [], ...await whereTheyAre(this.stance.own) });
+            await this.keep({ since: this.ports.now(), ends, opened: [], ...await whereTheyAre(this.stance.own) });
             await this.ring(ends);
         });
     }
@@ -208,9 +211,19 @@ export class Focus {
         return true;
     }
 
-    /** They let go, and the sites they always let through are forgotten as well, and those they have named. */
-    forget(): Promise<void> {
+    /**
+     * They let go, and the sites they always let through are forgotten as well, and those they have named. If it is
+     * about some days only, a stay that goes on begins anew: where they went anyway is forgotten. What they have
+     * named they have chosen, and that has no date.
+     */
+    forget(days: readonly Span[] | null = null): Promise<void> {
         return this.turns.surely(async () => {
+            if (days !== null) {
+                await this.open();
+                const { staying } = this.stance, now = this.ports.now();
+                if (staying && days.some(([first, until]) => (staying.since ?? 0) < until && first <= now)) await this.keep({ ...staying, since: now, opened: [] });
+                return;
+            }
             await this.open().catch(() => undefined);
             this.stance = { staying: null, always: [], own: [] };
             this.ports.changed(this.stance);

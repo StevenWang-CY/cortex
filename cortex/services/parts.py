@@ -319,7 +319,7 @@ class Parts:
         )  # fmt: skip
         self.erasing = Erasing(
             home.maintenance, self.link, self.sharing, self.forgetting, self.handoff.forget,
-            Firmly(lasting), clock,
+            Firmly(lasting), clock, edges=lambda day: self.today.edges(day), goals=self.goals,
         )  # fmt: skip
         self.today = Today(
             clock, calendar, day=self.day, goals=self.goals, quiet=self.quiet,
@@ -379,7 +379,7 @@ class Parts:
                 about_focus=about_focus,
                 forgetting=self.forgetting, card=self.card, messenger=self.messenger,
                 looking=self.looking, diagnostics=self.diagnostics, asking=self.asking,
-                link=self.link, macs=self.macs, handoff=self.handoff,
+                link=self.link, macs=self.macs, handoff=self.handoff, erasing=self.erasing,
             ),
             Requests(
                 quit=quit, use_new_key=self.claude.use_new_key, claude=about_claude.look_again,

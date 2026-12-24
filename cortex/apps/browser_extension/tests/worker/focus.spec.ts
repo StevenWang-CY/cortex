@@ -92,7 +92,7 @@ describe("a site that waits", () => {
         await extension.press({ type: "stay", minutes: 0 });
         expect(shows(secret)).toBe("https://www.reddit.com/");
         const { staying: kept } = await extension.chrome.local.get("staying");
-        expect(kept).toEqual({ ends: null, opened: [], there: {}, held: {} });
+        expect(kept).toEqual({ since: Date.now(), ends: null, opened: [], there: {}, held: {} });
     });
 });
 
@@ -480,6 +480,31 @@ it("does not hold up what Cortex does", async () => {
     await extension.settles();
     expect(extension.receipts).toMatchObject([{ status: "succeeded" }]);
     expect(extension.chrome.urls().sort()).toEqual([away(ANOTHER), LETTER, LECTURE].sort());
+});
+
+describe("a day that is erased", () => {
+    const erases = (extension: Extension, first: number, until: number) =>
+        extension.says("FORGET_DAYS", { between: [[first, until]] }, { correlation_id: "ask_1" });
+    const waits = async (extension: Extension) => (await extension.shown()).sites.find(({ name }) => name === "YouTube")?.waits;
+
+    it("takes with it where they went although they wanted to stay. The stay itself goes on", async () => {
+        const { extension } = await staying(25), began = Date.now();
+        await extension.press({ type: "anyway", url: LECTURE });
+        await erases(extension, began - 60 * MINUTE, began - 30 * MINUTE);
+        expect(await waits(extension)).toBe("once");
+        await erases(extension, began - 60 * MINUTE, Date.now() + 1);
+        expect([await waits(extension), (await extension.shown()).stay?.ends]).toEqual(["yes", began + 25 * MINUTE]);
+    });
+
+    it("sends nobody away from the page they are on, also if they had gone there anyway", async () => {
+        const { extension, tab } = await staying();
+        await extension.press({ type: "anyway", url: LECTURE });
+        expect(await extension.goes(tab, LECTURE)).toBe(LECTURE);
+        await erases(extension, Date.now() - 60 * MINUTE, Date.now() + 1);
+        await extension.says("DAY_VIEW", { ...dayNamed("two Macs"), rev: 1e7 });
+        expect(await extension.goes(tab, ANOTHER)).toBe(ANOTHER);
+        expect(shows(await opens(extension, LECTURE)), "from anywhere else it waits again").toBe(away(LECTURE));
+    });
 });
 
 describe("which site an address belongs to", () => {

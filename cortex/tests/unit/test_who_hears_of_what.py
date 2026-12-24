@@ -392,7 +392,7 @@ async def test_nobody_remembers_when_they_were_on_a_goal_that_is_erased(begin: B
     if what == "everything":
         await mac.daemon.home.maintenance.erase(EVERYTHING)
     else:
-        await mac.parts.erasing.day(*await mac.parts.today.edges(day))
+        await mac.parts.erasing.day(day)
     assert before.of("finish the parser", now) is None
     await settled(50)
     assert before.of("finish the parser", now) is None, "nor does anybody find it again"

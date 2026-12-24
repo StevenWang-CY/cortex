@@ -10,6 +10,7 @@
  */
 import type { ActivitySummary } from "@shared/generated/cortex_schemas";
 import { fieldsOf } from "@shared/wire/envelope";
+import { isIn, type Span } from "@shared/wire/forget";
 import type { Place, Reading } from "../../between/messages";
 import { nameOf, onTheWeb, parse } from "../address";
 import * as disk from "../disk";
@@ -115,12 +116,19 @@ export class Readings {
         return true;
     }
 
-    /** Know nothing of it any more. */
-    forget(): Promise<void> {
+    /** Know nothing of it any more, or of no page that they were on last on one of these days. */
+    forget(days: readonly Span[] | null = null): Promise<void> {
         return this.turns.surely(async () => {
-            // Whoever is reading it at this moment would bring it back.
-            await this.open().catch(() => undefined);
-            this.pages = {};
+            if (days === null) {
+                // Whoever is reading it at this moment would bring it back.
+                await this.open().catch(() => undefined);
+                this.pages = {};
+                return;
+            }
+            await this.open();
+            const left = Object.fromEntries(Object.entries(this.pages).filter(([, { last }]) => !isIn(days, last)));
+            await disk.write({ [READINGS]: left });
+            this.pages = left;
         });
     }
 

@@ -151,6 +151,22 @@ class Ask(QWidget):
         super().keyPressEvent(event)
 
 
+class Erase(Ask):
+    """For what is gone afterwards. The first answer stands where this button stood, and nobody can take
+    it back, so the question takes none for a whole second."""
+
+    JUST_NOW: ClassVar[float] = 1.0
+
+    def __init__(self, label: str, question: str, answers: Sequence[Answer], help: str = "") -> None:
+        super().__init__(label, question, answers, kind="stop")
+        self.explain(help)
+
+    def explain(self, help: str) -> None:
+        """What goes. Help is read out after the name. A description macOS may read in its place."""
+
+        self.button.setWhatsThis(help)
+
+
 def _with(holds: Answer | None, answers: tuple[Answer, ...]) -> tuple[tuple[Answer, ...], int | None]:
     """All that can be chosen, and which of it is so already."""
 

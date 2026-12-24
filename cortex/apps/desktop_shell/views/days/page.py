@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from datetime import date
 from typing import Final
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -56,6 +57,8 @@ class DaysPage(QWidget):
     """Where to, and "csv" or "json"."""
     said = Signal(object)
     """How a stretch of the day was: a ``SaidAct``. The days are told anew after it."""
+    erase_wanted = Signal(str)
+    """The day of this date, for good."""
     remedy_wanted = Signal(str)
     """While Cortex is not there: a ``Remedy``."""
 
@@ -89,6 +92,7 @@ class DaysPage(QWidget):
         self.day.left.connect(self.close_day)
         self.day.how_it_was.said.connect(self.said)
         self.day.why.acted.connect(self._act)
+        self.day.erase.wanted.connect(lambda: self.erase_wanted.emit(self.day.opened))
         for why in (self.list.why, self.day.why):
             why.remedy_wanted.connect(self.remedy_wanted)
 
@@ -140,15 +144,35 @@ class DaysPage(QWidget):
 
     def apply_day_report(
         self, date: str, reports: tuple[SessionReport, ...] | None, error: str = "",
-        unreadable: int = 0, elsewhere: tuple[GoalElsewhere, ...] = (),
+        unreadable: int = 0, elsewhere: tuple[GoalElsewhere, ...] = (), erasing: str = "",
     ) -> None:
-        """What this Mac has kept of one day, how much of that it could not read, and what the
-        other Macs have told of it. With ``None`` or an ``error`` nobody could read any of it."""
+        """What this Mac has kept of one day, how much of that it could not read, what the other Macs
+        have told of it, and what goes if somebody erases it. With ``None`` or an ``error`` nobody
+        could read any of it."""
 
         if date == self.day.opened and not self._days.watched:
             self._for_report.end()
-            self.day.hear(None if error else reports, unreadable, elsewhere)
+            self.day.hear(None if error else reports, unreadable, elsewhere, erasing)
             self._draw()
+
+    def apply_erased(self, day: str, stays: Sequence[str] = (), trouble: str = "") -> None:
+        """This day is gone, except for what ``stays``, in sentences. Or it is not, and why. Whoever has
+        gone back to all days meanwhile reads it there."""
+
+        is_open = day == self.day.opened
+        if not trouble:
+            self._days.erase(day)
+            if is_open:
+                self._for_report.end()
+                self.day.empty()
+            self._ask(LATEST)
+        if is_open:
+            self.day.erase.hear(trouble or " ".join(["It is gone.", *stays]))
+        else:
+            name = self._calendar().long_date(date.fromisoformat(day))
+            said = [f"{name} is still there.", trouble] if trouble else [f"{name} is gone.", *stays]
+            self.list.foot.tell(" ".join(said))
+        self._draw()
 
     def apply_export(self, path: str, trouble: str = "", incomplete: bool = False) -> None:
         """The file is there, or it is not. ``trouble`` is a sentence for the person."""
@@ -177,6 +201,8 @@ class DaysPage(QWidget):
         else:
             self._minute.stop()
             self._stop_waiting()
+            # A day that was erased stays there for as long as somebody reads that it is gone.
+            self.day.was_erased = False
         self._ask_for_all()
 
     def _ask_for_all(self) -> None:
@@ -232,7 +258,7 @@ class DaysPage(QWidget):
             self._away, any_days=bool(days.rows), more=days.before is not None, missing=days.missing,
             long=self._for_days.stage == "long", in_vain=days.in_vain,
         ))
-        opened = days.day(self.day.opened)
+        opened = days.day(self.day.opened) or self.day.last_seen
         if opened is not None:
             line = (
                 unheard(opened.table) if self._away is not None
@@ -281,9 +307,10 @@ class DaysPage(QWidget):
         self._ask_for_report()
 
     def _go_back(self) -> None:
-        """One step: from what is said about a stretch to the day, and from there to all days."""
+        """One step: from a question, or from what is said about a stretch, to the day, and from there
+        to all days."""
 
-        if not self.day.how_it_was.close_it():
+        if not (self.day.erase.close_question() or self.day.how_it_was.close_it()):
             self.close_day()
 
     def close_day(self) -> None:

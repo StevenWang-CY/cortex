@@ -110,6 +110,7 @@ export type MessageType =
   | "CONTEXT_RESPONSE"
   | "WORKSPACE_REPORT"
   | "FORGET_EVERYTHING"
+  | "FORGET_DAYS"
   | "FORGET_FOCUS"
   | "BREATHING_SCREEN"
   | "ACTIVITY_SYNC"
@@ -904,16 +905,16 @@ export interface LookRow {
   cameras?: CameraChoice[];
 }
 /**
- * What of it ``FORGET_EVERYTHING`` is about.
+ * What ``FORGET_DAYS`` is about.
  */
-export interface Forget {
+export interface ForgetDays {
   /**
-   * Only what was between two moments, for each of these: from when, until when, in Unix milliseconds. Without any it is everything
+   * From when, until when, for each of them. Unix milliseconds
    */
-  between?: [number, number][];
+  between: [number, number][];
 }
 /**
- * The answer to ``FORGET_EVERYTHING``, and to ``FORGET_FOCUS``.
+ * The answer to ``FORGET_EVERYTHING``, ``FORGET_DAYS`` and ``FORGET_FOCUS``.
  */
 export interface Forgotten {
   /**

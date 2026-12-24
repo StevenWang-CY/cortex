@@ -29,7 +29,6 @@ from cortex.apps.desktop_shell.views.breathing.sound import BreathSound
 from cortex.apps.desktop_shell.views.now import Trouble
 from cortex.apps.desktop_shell.views.programs.connecting import Programs
 from cortex.apps.desktop_shell.views.programs.this_mac import Installed
-from cortex.apps.desktop_shell.views.settings import privacy
 from cortex.apps.desktop_shell.views.settings.store import Store
 from cortex.apps.desktop_shell.views.setup import progress
 from cortex.apps.desktop_shell.views.setup.progress import STOPS
@@ -85,7 +84,6 @@ class Hand:
         (folder / "first day.json").unlink(missing_ok=True)
         if not first:
             over.write_text("completed 2\n")
-        patch.setattr(privacy._Erase, "JUST_NOW", 0.0)
         # The hours of the week are called as they are written here, on every Mac.
         patch.setattr(local_time, "_hours24", lambda: True)
         patch.setattr(BreathSound, "play_from", lambda *_: note("a breath to be heard"))
@@ -99,7 +97,9 @@ class Hand:
         patch.setattr(at_login, "now", lambda: "off")
         patch.setattr(at_login, "wish", lambda on: (note(f"at login: {on}"), ("on" if on else "off", ""))[1])
         patch.setattr(at_login, "show_the_list", lambda: note("the list of what opens at login"))
-        for name in ("save_copy", "erase_everything", "make_another_key", "press_about_macs"):
+        for name in (
+            "save_copy", "erase_everything", "erase_a_day", "make_another_key", "press_about_macs",
+        ):  # fmt: skip
             patch.setattr(over_http, name, self._over_http(name))
 
     def _over_http(self, name: str) -> Callable[..., Any]:
@@ -116,10 +116,11 @@ class Hand:
         self.engine.tells(about, {**documents(kind)[state], **change})
         pump()
 
-    def answers(self, about: str, said: dict[str, Any]) -> None:
-        """To everybody who has asked."""
+    def answers(self, about: str, said: dict[str, Any], *, to: str = "") -> None:
+        """To everybody who has asked, or only to those who have asked for this."""
 
-        for question in [name for name, _ in self.engine.names if name]:
+        asked = [*zip(self.engine.said, self.engine.names, strict=True)]
+        for question in [name for (what, _), (name, _) in asked if name and to in ("", what)]:
             self.engine.tells(about, said, question)
         pump()
 

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import AsyncIterator
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -104,6 +106,31 @@ async def test_a_day_of_work_can_be_listed_and_opened_while_it_goes_on(mac: Mac)
     assert host.words.endswith(
         "18:46 / – / 19:01 / finish the parser / 19:01 / – / 19:07 / answer the mail"
     )
+
+
+async def test_cortex_says_what_goes_with_a_day_except_while_others_look_on(mac: Mac) -> None:
+    await mac.passes(MINUTE)
+    await works(mac, "finish the parser", 14)
+    host = Host(mac)
+    today = await host._ask("REQUEST_SESSIONS", "SESSIONS", day="2030-03-17")
+    assert today["erasing"].endswith("are erased for good, on this Mac. The goal you have now stays.")
+    assert today["erasing"].startswith("Its hours until now, its goals, every suggestion,")
+    earlier = await host._ask("REQUEST_SESSIONS", "SESSIONS", day="2030-03-16")
+    assert earlier["erasing"].startswith("Its hours, ") and "stays" not in earlier["erasing"]
+    # A copy that was made on that day has it, and none of what came after it.
+    copy = mac.daemon.home.database.backup_dir / "cortex.pre-schema-1.1.sqlite3"
+    copy.parent.mkdir(exist_ok=True)
+    copy.write_bytes(b"")
+    noon = datetime(2030, 3, 16, 12).timestamp()
+    os.utime(copy, (noon, noon))
+    said = [
+        (await host._ask("REQUEST_SESSIONS", "SESSIONS", day=f"2030-03-{day}"))["erasing"] for day in (15, 16, 17)
+    ]
+    assert ["Copies from before an update go with it: they hold this day, too." in one for one in said] == [
+        True, True, False,
+    ]  # fmt: skip
+    mac.played.mirrored = True
+    assert (await host._ask("REQUEST_SESSIONS", "SESSIONS", day="2030-03-17"))["erasing"] == ""
 
 
 async def test_what_was_erased_is_missing_from_then_on_and_said_to_be(mac: Mac) -> None:

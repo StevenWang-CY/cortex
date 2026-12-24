@@ -417,6 +417,21 @@ describe("everything", () => {
         await soon(() => expect(reported()).toEqual(["apply succeeded"]));
     });
 
+    it("can be forgotten of some days only, and nothing goes if nobody can tell which", async () => {
+        const now = Date.now(), DAY_MS = 86_400_000, [mine = ""] = readdirSync(journals());
+        const closed = path.join(journals(), "vscode_closed.1-0ld57a27..json");
+        writeFileSync(closed, readFileSync(path.join(journals(), mine)));
+        const asks = async (between: unknown, question: string): Promise<readonly unknown[]> => {
+            says("FORGET_DAYS", { between }, { correlation_id: question });
+            const answer = () => said("FORGET_DAYS").find(({ correlation_id: to }) => to === question);
+            await soon(() => expect(answer()).toBeDefined());
+            return [answer()?.payload, ...[mine, closed].map((file) => readFileSync(path.resolve(journals(), file), "utf8").includes(folder))];
+        };
+        expect(await asks([[now - 3 * DAY_MS, now - DAY_MS]], "one")).toEqual([{ forgotten: true }, true, true]);
+        expect(await asks([["yesterday", "today"]], "two")).toEqual([{}, true, true]);
+        expect(await asks([[now - 3 * DAY_MS, now - DAY_MS], [now - DAY_MS, now + DAY_MS]], "three")).toEqual([{ forgotten: true }, false, false]);
+    });
+
     it("can be forgotten, also what windows did that are closed. Cortex then begins to tell anew", async () => {
         const closed = path.join(journals(), `vscode_closed.1-0ld57a27..json`), [mine = ""] = readdirSync(journals());
         writeFileSync(closed, readFileSync(path.join(journals(), mine)));

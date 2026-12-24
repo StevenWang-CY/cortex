@@ -193,7 +193,8 @@ is sent to whoever is slow.
 | `CONTEXT_REQUEST` | Cortex → browser, editor | What do you have in front of you? To an editor window or a browser, while the person works and wants suggestions. |
 | `CONTEXT_RESPONSE` | browser, editor → Cortex | The answer: `{browser_context}`, or `{editor_context, used_at_unix_ms}`. |
 | `WORKSPACE_REPORT` | Cortex → browser, editor, and back | What is open that could be gone on with elsewhere? The answer has the same name: [`WorkspaceReport`](../cortex/libs/schemas/views.py). |
-| `FORGET_EVERYTHING` | Cortex → browser, editor, and back | The person wants everything erased, or one day: [`Forget`](../cortex/libs/schemas/ws_message.py). A browser and an editor erase what they keep of it, and then answer by the same name: [`Forgotten`](../cortex/libs/schemas/ws_message.py). |
+| `FORGET_EVERYTHING` | Cortex → browser, editor, and back | The person wants everything erased. A browser and an editor erase what they keep of it, and then answer by the same name: [`Forgotten`](../cortex/libs/schemas/ws_message.py). |
+| `FORGET_DAYS` | Cortex → browser, editor, and back | The same for what was on some days: [`ForgetDays`](../cortex/libs/schemas/ws_message.py). Whoever is too old to know it does nothing, and is asked again once it is a newer one. By the name above it would erase everything. |
 | `FORGET_FOCUS` | desktop → Cortex, and back | The desktop wants everything forgotten that is known of focus and strain on this Mac: what was estimated, found and said, and what Cortex is silent about. The days stay. The answer comes by the same name: [`Forgotten`](../cortex/libs/schemas/ws_message.py). |
 | `BREATHING_SCREEN` | Cortex → desktop, and back | Open the breathing screen: [`BreathingScreen`](../cortex/libs/schemas/realtime.py), to the desktop. Its answer comes by the same name when the screen is closed: [`BreathingDone`](../cortex/libs/schemas/realtime.py). |
 
@@ -278,6 +279,7 @@ where the version does. [`calling.py`](../cortex/libs/auth/calling.py) does that
 | `GET /storage/status` | How the database is doing, looked at just now, and how long what is in it is kept. |
 | `POST /storage/copy` | Make a copy of everything, for whoever asks to move it to where the person wants it. |
 | `POST /storage/delete` | Erase what was asked for, and say what may be left outside. It wants [`StorageDeleteRequest`](../cortex/libs/schemas/storage.py). |
+| `POST /storage/delete/day` | Erase one day, on this Mac and on all that are linked with it, and say what may be left. Of today that is what has happened until now. It wants [`DayDeleteRequest`](../cortex/libs/schemas/storage.py). |
 | `POST /link/…` | One route for each thing that can be pressed on the page "Your Macs". The answer only says that it was done or has begun: how it looks then comes as `MACS_VIEW`, to every window. What came to nothing is answered with `409` and a sentence for the person. They end in `code`, `code/hide`, `answer`, `join`, `join/stop`, `name`, `unlink`, `leave`, `share`, `apart`, `door`, `retry`, and what they want is in [`link.py`](../cortex/libs/schemas/link.py). |
 | `POST /policy/diagnostics` | Write down what was decided on one day and what followed. It says nothing about causes. It wants [`PolicyDiagnosticsRequest`](../cortex/libs/schemas/policy.py). |
 | `POST /research/mrt/export` | Write the draws of the study that runs now into a file. What it is to show was written down before it began, and only that study is exported. It wants [`MRTExportRequest`](../cortex/libs/schemas/policy.py). |

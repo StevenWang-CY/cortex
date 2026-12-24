@@ -392,10 +392,11 @@ class Journal:
             self._write(Change(self.epoch, self._kept.forgotten, drop=gone))
         return gone
 
-    def forget(self) -> None:
-        """Forget every step, whatever came of it. What was said about them so far is over."""
+    def forget(self, which: Callable[[Entry], bool] = lambda entry: True) -> None:
+        """Forget every step, whatever came of it, or only those of ``which`` this is true. What was
+        said about them so far is over."""
 
-        if steps := tuple(entry.step for entry in self):
+        if steps := tuple(entry.step for entry in self if which(entry)):
             self._write(Change(self.epoch, self._kept.forgotten, drop=steps))
 
     def turn(self, epoch: str) -> None:

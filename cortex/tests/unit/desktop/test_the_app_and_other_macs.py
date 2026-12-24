@@ -265,6 +265,36 @@ def test_everything_can_be_erased_on_all_of_them(two: Two, relay: str) -> None:
     assert book.link.belongs
 
 
+def test_a_day_goes_on_all_of_them_and_its_page_says_so_before(two: Two, relay: str) -> None:
+    two.links(relay)
+    app, book, here = two.app, two.book, two.app.mac
+    assert here is not None
+
+    async def works_there() -> None:
+        await book.mac.passes(2 * 60)
+        book.mac.played.locked = True
+        book.parts.day.look()
+
+    # All of it within the few minutes by which a clock may be ahead of that of the relay.
+    app.works("Finish the chapter", 2)
+    book.clock.passes(2 * 60)
+    app.there(works_there())
+    two.clock.passes(2 * 60)
+    until(lambda: here.parts.link.state.stretches)
+    day = here.parts.today.view().day
+    app.window.show_place("days")
+    page = app.window.days
+    until(lambda: page.list.days.rows)
+    page.open_day(day)
+    app.reads("Erase this day")
+    page.day.erase.ask.open()
+    app.reads(f"on this Mac and on {book.name}.")
+    page.day.erase.ask.answered.emit(True)
+    app.reads("It is gone.")
+    assert here.parts.day.pages() == {}
+    until(lambda: book.parts.day.pages() == {} and not book.link.state.stretches)
+
+
 def test_a_clock_is_set_where_macos_keeps_it(two: Two, monkeypatch: pytest.MonkeyPatch) -> None:
     opened: list[str] = []
     monkeypatch.setattr(elsewhere, "show_page", opened.append)

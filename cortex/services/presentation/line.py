@@ -37,6 +37,7 @@ line tells how it was, and nobody can watch it. A day that is over has all of it
 _CLOSE_MS = 10 * MINUTE_MS
 _READ_ALOUD = 4
 """For those who listen."""
+NOTHING_RECORDED = "No work recorded."
 
 
 # -- where somebody was -----------------------------------------------------
@@ -332,7 +333,7 @@ def _spoken(
     """What the drawing shows, for those who listen."""
 
     if not stays:
-        return "No work recorded."
+        return NOTHING_RECORDED
     labels = {mac.id: mac.label for mac in macs}
     where = [labels.get(stay.mac, "another Mac") if len(macs) > 1 else "" for stay in stays]
     said = [when_there(duration(total(stays)), zip(stays, where, strict=True), calendar)]

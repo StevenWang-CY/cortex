@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
+from functools import partial
 from typing import Any
 
 import pytest
@@ -17,7 +18,7 @@ from cortex.tests.support.shelf import Shelf
 from cortex.tests.support.socket import settled
 from cortex.tests.unit.keeping.conftest import Time
 
-FORGET = "FORGET_EVERYTHING"
+FORGET, SOME_DAYS = "FORGET_EVERYTHING", "FORGET_DAYS"
 DAYS = 24 * 60
 """In minutes."""
 
@@ -48,18 +49,20 @@ class Desk:
         await self.forgetting.load()
 
     async def comes(
-        self, client: FakeClient, answer: Callable[[], Mapping[str, Any]] | None = None
+        self, client: FakeClient, answer: Callable[[], Mapping[str, Any]] | None = None,
+        knows: tuple[str, ...] = (FORGET, SOME_DAYS),
     ) -> FakeClient:
         """It connects, on a line of its own each time. Without an ``answer`` it does whatever is
-        asked of it."""
+        asked of it, if it ``knows`` the question."""
 
         line = replace(client, asked=[], heard=[], answers=dict(client.answers))
 
-        def forgets(what: Mapping[str, Any]) -> Mapping[str, Any]:
-            line.say(FORGET, what)
+        def forgets(question: str, what: Mapping[str, Any]) -> Mapping[str, Any]:
+            line.say(question, what)
             return answer() if answer else {"forgotten": True}
 
-        line.answers.setdefault(FORGET, forgets)
+        for question in knows:
+            line.answers.setdefault(question, partial(forgets, question))
         self.there.comes(line)
         await self.forgetting.came(line)
         await settled()
@@ -132,15 +135,15 @@ async def test_of_one_day_they_forget_what_was_on_it_and_no_more(desk: Desk) -> 
     here = await desk.comes(browser())
     await desk.goes(await desk.comes(edge()))
     assert await desk.forgetting.day(1_000, 2_000) == ("Edge was not open.", "It follows as soon as it is.")
-    assert here.told(FORGET) == [{"between": [[1_000, 2_000]]}]
+    assert here.told(SOME_DAYS) == [{"between": [[1_000, 2_000]]}] and here.told(FORGET) == []
     assert desk.notes == ["Chrome has erased that day, too."]
     await desk.starts_again()
     await desk.forgetting.day(5_000, 6_000)
     await desk.forgetting.day(2_000, 3_000)
     missed = [{"between": [[1_000, 3_000], [5_000, 6_000]]}]
-    assert (await desk.comes(edge())).told(FORGET) == missed
-    assert (await desk.comes(cursor())).told(FORGET) == missed
-    assert (await desk.comes(browser())).told(FORGET) == [{"between": [[2_000, 3_000], [5_000, 6_000]]}]
+    assert (await desk.comes(edge())).told(SOME_DAYS) == missed
+    assert (await desk.comes(cursor())).told(SOME_DAYS) == missed
+    assert (await desk.comes(browser())).told(SOME_DAYS) == [{"between": [[2_000, 3_000], [5_000, 6_000]]}]
     assert desk.forgetting.since == 0, "they still tell what is from another day"
     await desk.starts_again()
     for client in (edge(), cursor(), browser()):
@@ -154,10 +157,24 @@ async def test_who_has_to_forget_everything_is_not_asked_for_a_day(desk: Desk) -
     await desk.forgetting.day(1_000, 2_000)
     await desk.forgetting.everything()
     line = await desk.comes(edge())
-    assert line.told(FORGET) == [{"between": []}]
+    assert line.asked == [FORGET]
     await desk.forgetting.day(3_000, 4_000)
-    assert line.told(FORGET)[1:] == [{"between": [[3_000, 4_000]]}]
-    assert (await desk.comes(browser())).told(FORGET) == [{"between": []}]
+    assert line.asked == [FORGET, SOME_DAYS] and line.told(SOME_DAYS) == [{"between": [[3_000, 4_000]]}]
+    assert (await desk.comes(browser())).asked == [FORGET]
+    assert (await desk.comes(browser())).asked == []
+
+
+async def test_one_that_is_too_old_for_the_question_keeps_all_and_is_asked_again(desk: Desk) -> None:
+    """After an update a browser goes on with the old extension until somebody starts it anew. It must
+    not take one day for everything."""
+
+    old = await desk.comes(browser(), knows=(FORGET,))
+    assert await desk.forgetting.day(1_000, 2_000) == (
+        "Chrome has not said that it has erased that day. Cortex asks it again.",
+    )
+    assert old.asked == [SOME_DAYS] and old.heard == []
+    await desk.goes(old)
+    assert (await desk.comes(browser())).told(SOME_DAYS) == [{"between": [[1_000, 2_000]]}]
     assert (await desk.comes(browser())).asked == []
 
 
@@ -167,7 +184,7 @@ async def test_a_day_that_nobody_has_forgotten_is_asked_for_again(desk: Desk) ->
         "Chrome has not said that it has erased that day. Cortex asks it again.",
     )
     await desk.goes(line)
-    assert (await desk.comes(browser())).asked == [FORGET]
+    assert (await desk.comes(browser())).asked == [SOME_DAYS]
     await desk.goes(await desk.comes(edge()))
     await desk.forgetting.day(desk.clock.unix_ms(), desk.clock.unix_ms() + 1)
     desk.clock.passes(KEEPS_MS / 60_000 + 1)

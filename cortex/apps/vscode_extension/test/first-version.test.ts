@@ -1,12 +1,12 @@
 /** Moving from the first version, with a row that the first version wrote. */
-import { mkdtempSync, realpathSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActionReceipt } from "@shared/generated/cortex_schemas";
 import times from "../../../../contracts/participant/times.json";
 import { EditorParticipant } from "../src/participant/participant";
-import { journalOf } from "../src/participant/window";
+import { forgetClosed, journalOf } from "../src/participant/window";
 import { commandsIn, DAEMON, LINE, SHOWN, WALL, WINDOW } from "./editor/commands";
 import { contextOf, Memento } from "./editor/extension";
 import FIRST from "./editor/first-row.json";
@@ -197,6 +197,24 @@ describe("the row", () => {
         expect(mementos.all.keys()).toEqual([]);
         await participant.undo({ ...command("undo").payload, requested_at_unix_ms: Date.now() });
         expect([told(), editor.looks]).toEqual([["restore already_complete 100"], looks]);
+    });
+
+    it("loses what was on a day that is erased, and so does whoever has taken it over", async () => {
+        const DAY = 86_400_000, { "iv-1:act-1": one, "iv-2:act:2": other } = row.operations, first = Number(one?.updated_at_unix_ms);
+        row.operations["iv-2:act:2"] = { ...other, updated_at_unix_ms: first + DAY };
+        vi.setSystemTime(first + 2 * DAY);
+        const mementos = kept(), participant = await start(mementos), journals = path.join(folder, "storage", "journals");
+        const erased = async (from: number): Promise<string[][]> => {
+            const days = [[from, from + DAY / 2]] as const;
+            await participant.forget(days);
+            await forgetClosed(contextOf(folder, mementos.window, mementos.all), WINDOW, days);
+            const own = readdirSync(journals).map((file) => readFileSync(path.join(journals, file), "utf8")).join("");
+            return [JSON.stringify(mementos.all.get(FIRST_ROW)), own].map((text) => ["iv-1", "iv-2"].filter((name) => text.includes(name)));
+        };
+        expect(await erased(first - DAY)).toEqual([["iv-1", "iv-2"], ["iv-1", "iv-2"]]);
+        expect(await erased(first + 0.75 * DAY)).toEqual([["iv-1"], ["iv-1"]]);
+        await participant.undo({ ...command("undo").payload, requested_at_unix_ms: Date.now() });
+        expect(told()).toEqual(["restore succeeded 2"]);
     });
 
     it.each([undefined, null, 7, "row", {}, { operations: null }, { operations: {} }, { operations: { a: null, b: { state: 3 } } }])("may be %j", async (strange) => {

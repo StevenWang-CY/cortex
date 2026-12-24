@@ -658,9 +658,9 @@ async def test_of_one_day_goes_what_was_offered_on_it_and_every_file_that_may_be
         file.write_text("{}")
         os.utime(file, times=2 * ((began + written * day + MINUTE_MS) / 1000,))
 
-    assert await maintenance.erase_between(first, until) == (
-        "One tab in Chrome may stay open.",
-    )
+    erased = await maintenance.erase_between(first, until)
+    assert (erased.may_stay, erased.vacuumed) == (("One tab in Chrome may stay open.",), True)
+    assert erased.counts == {"projection_files": 5}
     assert set((await desk.store.load()).transactions) == {"int_1", "int_3"}
     assert {name for name in files if not (tmp_path / "data" / name).exists()} == {
         f"policy_log/{dates[1]}.jsonl",

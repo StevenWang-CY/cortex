@@ -47,6 +47,9 @@ class SessionsReply(BaseModel):
     withheld: bool = Field(
         False, description="Others can see the screen, so nobody is told what somebody was on"
     )
+    erasing: str = Field(
+        "", description="What goes, and where, if somebody erases this day. For them to read before"
+    )
 
 
 class WentRequest(BaseModel):

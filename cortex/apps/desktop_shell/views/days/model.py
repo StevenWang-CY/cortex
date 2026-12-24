@@ -151,6 +151,11 @@ class Days:
         known = [_outline(row.day) for row in self.rows if row.day.date >= since]
         return known == [_outline(day) for day in latest]
 
+    def erase(self, date: str) -> None:
+        """This one is gone. Whoever has it in a document that comes after this knows better."""
+
+        self.rows = tuple(row for row in self.rows if row.day.date != date)
+
     def turn_to(self, today: str, calendar: Calendar) -> None:
         """Nobody has told anything since yesterday, maybe. It is not called today any more."""
 

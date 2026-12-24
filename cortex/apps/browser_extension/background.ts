@@ -19,6 +19,7 @@
  */
 import type { Forgotten } from "@shared/generated/cortex_schemas";
 import type { Frame, Said } from "@shared/wire/envelope";
+import { daysIn, type Span } from "@shared/wire/forget";
 import { isPaused } from "@shared/wire/front";
 import { Seen } from "@shared/wire/seen";
 import { RENEWED } from "./between/build";
@@ -135,15 +136,19 @@ const frames: Frames = {
     INTERVENTION_RECEIPT_REJECTED: ({ payload }) => participant.rejected(payload),
     CONTEXT_REQUEST: (question) => answer(question, "CONTEXT_RESPONSE", async () => ({ browser_context: await context(now(), (address) => focus.draws(address)) })),
     WORKSPACE_REPORT: (question) => answer(question, "WORKSPACE_REPORT", () => workspace.report()),
-    FORGET_EVERYTHING: (question) => answer(question, "FORGET_EVERYTHING", forget),
+    FORGET_EVERYTHING: (question) => answer(question, "FORGET_EVERYTHING", () => forget(null)),
+    FORGET_DAYS: (question) => answer(question, "FORGET_DAYS", async () => forget(daysIn(question.payload))),
 };
 
-/** Everything about the person. First nobody knows it any more, so that nobody writes it down again. */
-async function forget(): Promise<Forgotten> {
+/**
+ * Everything about the person, or what is from some days. First nobody knows it any more, so that nobody writes it
+ * down again. Whatever Cortex has said of the day goes in any case: there may be a goal in it from any of them.
+ */
+async function forget(days: readonly Span[] | null): Promise<Forgotten> {
     // Cortex has forgotten it as well. With the next day it hears anew what is in front, and pages begin new visits.
     measures(false);
-    await Promise.all([participant, focus, readings, view].map((owner) => owner.forget()));
-    await disk.erase(STAYS);
+    await Promise.all([participant, focus, readings, view].map((owner) => owner.forget(days)));
+    await (days === null ? disk.erase(STAYS) : disk.anew());
     // It hears once more who we are, and says everything once more, as if it was only met now.
     void view.met();
     connection.again();

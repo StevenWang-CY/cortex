@@ -12,7 +12,8 @@ export type Heard =
     | "INTERVENTION_RECEIPT_REJECTED"
     | "CONTEXT_REQUEST"
     | "WORKSPACE_REPORT"
-    | "FORGET_EVERYTHING";
+    | "FORGET_EVERYTHING"
+    | "FORGET_DAYS";
 
 export type Frames = Readonly<Record<Heard, (frame: Frame) => unknown>>;
 

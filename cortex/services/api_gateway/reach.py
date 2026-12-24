@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import date
 from typing import Annotated
 
 from fastapi import Depends, Request
@@ -33,6 +34,8 @@ class Reach:
     macs: Macs
     erase_everything: Callable[[bool], Awaitable[Erased]]
     """Here, in browsers and editors, and on every linked Mac if that is asked for."""
+    erase_a_day: Callable[[date], Awaitable[Erased]]
+    """The same for one day, and always on all of them."""
     decisions: PolicyRepository
     """What a study has drawn, and what came of it."""
 

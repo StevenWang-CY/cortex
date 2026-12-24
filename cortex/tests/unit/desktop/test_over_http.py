@@ -221,6 +221,13 @@ def test_everything_is_erased_with_the_words_it_takes(cortex: Cortex) -> None:
     ]
 
 
+def test_a_day_is_erased_by_its_date(cortex: Cortex) -> None:
+    cortex.answers = 200, {**MOMENT, "deleted_counts": {}, "vacuumed": True, "may_stay": ["Edge was not open."]}
+    assert over_http.erase_a_day(cortex.config, "2026-12-21") == ("Edge was not open.",)
+    asked = {"day": "2026-12-21", "confirmation": "DELETE CORTEX DATA"}
+    assert cortex.asked == [("POST", "/storage/delete/day", asked)]
+
+
 ABOUT_MACS: list[tuple[MacsPress, str, Any]] = [
     (ShowCode("relay.example.org", DOOR), "code", {"relay": "relay.example.org", "door_key": DOOR}),
     (ShowCode(), "code", {}), (HideCode(), "code/hide", None), (LetIn(True), "answer", {"yes": True}),

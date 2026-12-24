@@ -49,6 +49,7 @@ class Life:
         self.reports: list[str] = []
         self.files: list[tuple[str, str]] = []
         self.remedies: list[str] = []
+        self.erased: list[str] = []
         self.where: Callable[[Path], str] = str
         """What somebody answers who is asked for a place and is offered one."""
         self.window = AppWindow("Test", size, (1, 1))
@@ -66,6 +67,7 @@ class Life:
         self.page.report_wanted.connect(self.reports.append)
         self.page.export_wanted.connect(lambda path, kind: self.files.append((path, kind)))
         self.page.remedy_wanted.connect(self.remedies.append)
+        self.page.erase_wanted.connect(self.erased.append)
 
     # -- Cortex ----------------------------------------------------------------
 

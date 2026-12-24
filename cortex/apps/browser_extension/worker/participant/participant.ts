@@ -10,6 +10,7 @@
  */
 import type { ManifestAction } from "@shared/generated/cortex_schemas";
 import type { Payload, Said } from "@shared/wire/envelope";
+import { type Span, wasAgreedIn } from "@shared/wire/forget";
 import type { Self } from "@shared/wire/manifest";
 import { batchOf, confirmed, readDo, readUndo, released, turnedDown, wordReceipt } from "@shared/wire/receipts";
 import { Journal } from "@countermand/journal";
@@ -94,9 +95,9 @@ export class BrowserParticipant {
         });
     }
 
-    /** Erase what is remembered of every change. None of them can be undone after that. Throws if it could not be erased. */
-    forget(): Promise<void> {
-        return this.turns.surely(async () => (await this.begun()).participant.forget());
+    /** Erase what is remembered of every change, or of those of some days. None of them can be undone after that. Throws if it could not be erased. */
+    forget(days: readonly Span[] | null = null): Promise<void> {
+        return this.turns.surely(async () => (await this.begun()).participant.forget(days === null ? undefined : wasAgreedIn(days, Date.now())));
     }
 
     // -- what becomes of a tab ----------------------------------------------------

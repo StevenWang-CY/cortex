@@ -212,6 +212,9 @@ something and *which* fact is worth a line. The facts are what it says.
   it, for a minute at most.
 - The way out of a question is "Never mind", whatever was asked. "Got it" takes away what
   only had to be read.
+- Whatever goes for good is *erased*, on every page. The question says in one sentence what goes and on
+  which Macs, before anybody can answer, and one sentence says afterwards that it is gone. A day that
+  was erased then looks like one on which nothing was kept, and not like an error.
 - What Cortex cannot do yet it says where somebody would wait for it. As long as no browser and no
   editor was ever connected, Today says "No suggestions yet.", and beside it is what changes that.
 - An error says what happened, what it means for the person's work, and what to

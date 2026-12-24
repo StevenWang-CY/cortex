@@ -52,6 +52,7 @@ from cortex.services.asking import Asking
 from cortex.services.consent.ladder import ConsentLadder
 from cortex.services.context_engine import Attempts, Programs
 from cortex.services.diagnostics import Diagnostics
+from cortex.services.erasing import Erasing
 from cortex.services.following import AboutFocus, Following, Onward
 from cortex.services.handoff import Handoff
 from cortex.services.keeping.forgetting import Forgetting
@@ -102,6 +103,7 @@ class Owners:
     link: LinkService
     macs: Macs
     handoff: Handoff
+    erasing: Erasing
 
 
 @dataclass(frozen=True, slots=True)
@@ -380,13 +382,13 @@ class Reception:
             return SessionsReply(day=request.day, withheld=True)
         try:
             day = date.fromisoformat(request.day)
-            found = await self._has.sessions.of(day)
+            found, erasing = await self._has.sessions.of(day), await self._has.erasing.about(day)
         except Exception as error:
             logger.exception("The sessions of a day could not be read")
             return SessionsReply(day=request.day, error=type(error).__name__)
         return SessionsReply(
             day=request.day, sessions=list(found.reports), unreadable=found.unreadable,
-            elsewhere=self._has.macs.goals_of(day),
+            elsewhere=self._has.macs.goals_of(day), erasing=erasing,
         )  # fmt: skip
 
     async def _claude(self, client: Client, said: Anything) -> ClaudeView:

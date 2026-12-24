@@ -6,14 +6,14 @@ from collections.abc import Callable, Sequence
 from datetime import date
 from functools import partial
 from pathlib import Path
-from typing import ClassVar, Final
+from typing import Final
 
 from PySide6.QtCore import QStandardPaths, Signal
 from PySide6.QtWidgets import QFileDialog, QWidget
 
 from cortex.apps.desktop_shell.theme.metrics import SNUG
 from cortex.apps.desktop_shell.ui.arrange import Column, present
-from cortex.apps.desktop_shell.ui.ask import Ask
+from cortex.apps.desktop_shell.ui.ask import Erase
 from cortex.apps.desktop_shell.ui.button import Button
 from cortex.apps.desktop_shell.ui.group import Group
 from cortex.apps.desktop_shell.ui.rows import Row
@@ -180,19 +180,6 @@ class _Asked(Told):
             button.set_busy(waiting)
 
 
-class _Erase(Ask):
-    """The first answer stands where this button stood, and nobody can take it back."""
-
-    JUST_NOW: ClassVar[float] = 1.0
-
-    def __init__(self, answers: Sequence[tuple[str, object]], help: str) -> None:
-        super().__init__(
-            "Erase everything", "Erase everything Cortex has kept", answers, kind="stop"
-        )
-        # Help is read out after the name. A description macOS may read in its place.
-        self.button.setWhatsThis(help)
-
-
 class KeptHere(Section):
     """What Cortex keeps on this Mac: to take along, or to be rid of."""
 
@@ -210,9 +197,10 @@ class KeptHere(Section):
             self.save, buttons=[self.save], waiting="Saving it…",
             silence="Cortex didn’t answer, so there may be no copy. Try again in a moment.",
         )
-        self.erase_here = _Erase([("Erase it all", False)], _EVERYTHING)
-        self.erase_all = _Erase(
-            [("Erase it on this Mac", False), ("Erase it on all my Macs", True)], _LINKED
+        asks = "Erase everything", "Erase everything Cortex has kept"
+        self.erase_here = Erase(*asks, [("Erase it all", False)], _EVERYTHING)
+        self.erase_all = Erase(
+            *asks, [("Erase it on this Mac", False), ("Erase it on all my Macs", True)], _LINKED
         )
         questions, erase = Group("Everything Cortex has kept"), [self.erase_here.button, self.erase_all.button]
         both = Column(questions)

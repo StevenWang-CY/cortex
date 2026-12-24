@@ -239,10 +239,10 @@ class StorageMaintenance:
         await self._clear_up(selected, counts)
         return Erased(counts, await self.write_anew(), may_stay)
 
-    async def erase_between(self, first: int, until: int) -> tuple[str, ...]:
+    async def erase_between(self, first: int, until: int) -> Erased:
         """Erase what was between these two moments: one day, or everything from before the second if
         the first is 0. Then somebody had everything erased on another of their Macs, and what they
-        did here since is theirs to keep. Says what may stay outside.
+        did here since is theirs to keep.
 
         What may not be offered on this Mac stays as it is: nobody allows anything here from
         elsewhere. Raises as :meth:`erase` does. Then all of it is to be asked for again.
@@ -274,9 +274,14 @@ class StorageMaintenance:
 
         async with self._held(selected, first, until, owners=False) as may_stay:
             await self._database.transaction(erase, firm=True)
-        await self._clear_up(selected, {})
-        await self.write_anew()
-        return may_stay
+        counts: dict[str, int] = {}
+        await self._clear_up(selected, counts)
+        return Erased(counts, await self.write_anew(), may_stay)
+
+    def has_copies_since(self, moment: int) -> bool:
+        """Some that were made of everything before an update, and what was then is in them, too."""
+
+        return any(_written(path) >= moment for path in self._database.backup_dir.rglob("*") if path.is_file())
 
     async def _erase_rows(self, selected: set[str]) -> dict[str, int]:
         """Returns how many went from where. With the rows goes the note that older files were taken

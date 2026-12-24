@@ -60,14 +60,19 @@ class _Cell:
 
     def height(self, width: int) -> int:
         if self.item.hasHeightForWidth():
-            return self.item.heightForWidth(width)
+            return self.item.heightForWidth(self._of(width))
         return self.item.sizeHint().height()
 
     def tail(self, width: int) -> int:
         """What hangs below the last line of a text. It may reach into the gap."""
 
         tail = getattr(self.item.widget(), "tail", None)
-        return tail(width) if callable(tail) else 0
+        return tail(self._of(width)) if callable(tail) else 0
+
+    def _of(self, width: int) -> int:
+        """So much of it a part takes that may not be wider than somebody has said."""
+
+        return min(width, self.item.maximumSize().width())
 
 
 class _Arrangement(QLayout):

@@ -345,9 +345,9 @@ export class Journal {
         return gone;
     }
 
-    /** Forget every step, whatever came of it. What was said about them so far is over. */
-    async forget(): Promise<void> {
-        const steps = this.all().map(({ step }) => step);
+    /** Forget every step, whatever came of it, or only those of `which` this is true. What was said about them so far is over. */
+    async forget(which: (entry: Entry) => boolean = () => true): Promise<void> {
+        const steps = this.all().filter(which).map(({ step }) => step);
         if (steps.length > 0) await this.write({ epoch: this.epoch, forgotten: this.kept.forgotten, put: null, drop: steps });
     }
 

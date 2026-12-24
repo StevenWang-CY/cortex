@@ -154,7 +154,7 @@ export class View {
         return this.turns.surely(() => this.show(async () => {
             this.day = null;
             this.suggestion = null;
-        }));
+        }, () => disk.write({ [DAY]: undefined })));
     }
 
     /** Whether a new tab shows the day, or what the browser itself would show. */

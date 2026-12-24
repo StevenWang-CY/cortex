@@ -10,7 +10,7 @@ from PySide6.QtGui import QGuiApplication, QShowEvent
 from PySide6.QtWidgets import QWidget
 
 from cortex.apps.desktop_shell.qt_calls import called_by_qt
-from cortex.apps.desktop_shell.theme.metrics import GUTTER, HAIR, SECTION, TIGHT
+from cortex.apps.desktop_shell.theme.metrics import GUTTER, HAIR, MEASURE, SECTION, TIGHT
 from cortex.apps.desktop_shell.theme.typeface import Role
 from cortex.apps.desktop_shell.ui.arrange import Bar, Column, present
 from cortex.apps.desktop_shell.ui.ask import Answer, Ask
@@ -33,8 +33,6 @@ it was."""
 WIDEST: Final = 640 + 2 * SIDE
 """A control that is further away from its words than this belongs to nothing any more."""
 _BOTTOM: Final = 44
-_MEASURE: Final = 440
-"""A line of running text longer than this makes the eye lose its place."""
 _IN_A_ROW: Final = 590
 """The words of a row are so wide beside a switch, and mostly they are one sentence. So may be what
 stands above the rows."""
@@ -129,7 +127,7 @@ class Section(Group):
 class Paragraph(Text):
     """Running text, never wider than somebody likes to read."""
 
-    def __init__(self, text: str = "", *, widest: int = _MEASURE) -> None:
+    def __init__(self, text: str = "", *, widest: int = MEASURE) -> None:
         self._widest = widest
         super().__init__(text, "body", "ink_2")
 

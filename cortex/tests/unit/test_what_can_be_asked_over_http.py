@@ -6,6 +6,7 @@ import asyncio
 import errno
 import json
 from collections.abc import AsyncIterator
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -261,6 +262,64 @@ async def test_what_could_not_be_erased_is_said_in_a_sentence(
     assert (told["may_stay"], list((tmp_path / "sessions").iterdir())) == ([], [])
 
 
+async def test_one_day_is_erased_by_its_date(mac: Mac, http: httpx.AsyncClient) -> None:
+    editor = Editor(mac.clock, "/a.py")
+    await mac.comes(editor)
+    await mac.passes(5 * MINUTE)
+    day = mac.window.day.day
+    assert mac.window.day.table.strokes
+    for body in ({"day": day}, {"day": "yesterday", **ERASE}, {"day": day, "scopes": ["all"], **ERASE}, ERASE):
+        assert (await http.post("/storage/delete/day", json=body)).status_code == 422, body
+    editor.answers("FORGET_DAYS")
+    erased = await http.post("/storage/delete/day", json={"day": day, **ERASE})
+    assert (erased.status_code, erased.json()["may_stay"]) == (200, [
+        "VS Code has not said that it has erased that day. Cortex asks it again."
+    ])  # fmt: skip
+    [asked] = editor.told("FORGET_DAYS")
+    [[first, until]] = asked["between"]
+    assert first < until == mac.clock.unix_ms() + 1
+    assert not (await mac.parts.day.all())
+
+
+@pytest.mark.parametrize(
+    ("step", "why"),
+    [
+        (1, "Nothing was erased, because nothing can be written down now."),
+        (2, "Some of it is still there. Cortex tries again at its next start."),
+    ],
+)
+async def test_a_day_that_could_not_be_erased_is_not_said_to_be_gone(
+    mac: Mac, http: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, step: int, why: str
+) -> None:
+    """The disk takes nothing any more, from the first write on or from the second."""
+
+    await mac.passes(5 * MINUTE)
+    await mac.parts.day.keep(now=True)
+    database, left = mac.daemon.home.database, step
+    writes = database.transaction
+
+    async def transaction(*what: Any, **how: Any) -> Any:
+        nonlocal left
+        left -= 1
+        if left <= 0:
+            raise StorageError("the disk is gone")
+        return await writes(*what, **how)
+
+    asked = {"day": mac.window.day.day, **ERASE}
+    with monkeypatch.context() as patch:
+        patch.setattr(database, "transaction", transaction)
+        refused = await http.post("/storage/delete/day", json=asked)
+    assert (refused.status_code, refused.json()["detail"]) == (503, why)
+    if step == 1:
+        # And it does not go some other time, after they have read that nothing was erased.
+        before = (date.fromisoformat(asked["day"]) - timedelta(days=1)).isoformat()
+        assert (await http.post("/storage/delete/day", json={**asked, "day": before})).status_code == 200
+        await mac.parts.erasing.load()
+        assert await mac.parts.day.all()
+    assert (await http.post("/storage/delete/day", json=asked)).status_code == 200
+    assert not (await mac.parts.day.all())
+
+
 async def test_consent_withdrawn_a_moment_before_it_is_erased_is_not_forgotten(
     mac: Mac, http: httpx.AsyncClient
 ) -> None:
@@ -294,6 +353,8 @@ async def test_nothing_is_erased_while_something_is_just_being_done(
     await mac.window.sees("working")
     refused = await http.post("/storage/delete", json={"scopes": ["all"], **ERASE})
     assert refused.status_code == 409
+    day = {"day": mac.window.day.day, **ERASE}
+    assert (await http.post("/storage/delete/day", json=day)).status_code == 409
     browser.go_on()
     await mac.window.sees("done")
     assert (await http.post("/storage/delete", json={"scopes": ["all"], **ERASE})).status_code == 200

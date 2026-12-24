@@ -608,7 +608,7 @@ async def test_a_goal_that_was_kept_back_stays_so_when_today_is_erased(
         book.clock.passes(MINUTE)
         studio.clock.passes(11 * MINUTE)
         parts = (book if where == "here" else studio).parts
-        await parts.erasing.day(*await parts.today.edges(date.fromisoformat(parts.today.view().day)))
+        await parts.erasing.day(date.fromisoformat(parts.today.view().day))
         await until(lambda: not book.parts.day.pages())
         for _ in range(2):
             await works(book, 10)
@@ -1124,10 +1124,14 @@ async def test_everything_goes_although_this_mac_cannot_take_part(
         how_it_was(studio, how)
         await studio.begins(link={"enabled": how != "it is switched off"})
         await until(lambda: studio.link.status().trouble)
+        # Whoever is about to erase one day reads beforehand on which Macs it goes.
+        about = await studio.parts.erasing.about(date.fromisoformat(studio.parts.today.view().day))
+        assert ("on this Mac and on MacBook." in about) is (how == "the keychain is locked"), about
+        assert ("Erase it there, too." in about) is (how != "the keychain is locked"), about
         said = (await studio.parts.erasing.everything(everywhere)).may_stay
         assert said[0] == {
             (True, "the keychain is locked"): "MacBook erases it once the keychain of this Mac is unlocked.",
-            (True, "the keys are lost"): "Your other Macs could not be told. Erase it there, too.",
+            (True, "the keys are lost"): "Your other Macs can’t be told. Erase it there, too.",
             (True, "it is switched off"): (
                 "Your other Macs hear of it only when linking is switched on again. Erase it there, too."
             ),
@@ -1187,10 +1191,10 @@ async def test_nobody_is_told_to_erase_what_cannot_be_erased_here_now(
     async with two_whole(tmp_path, relay) as (studio, book):
         await lives(studio, book)
         monkeypatch.setattr("cortex.storage.maintenance._something_is_being_made", lambda *_, **__: True)
-        erasing, now = studio.parts.erasing, studio.clock.unix_ms()
+        erasing, today = studio.parts.erasing, date.fromisoformat(studio.parts.today.view().day)
         for erase in (
             lambda: erasing.everything(True), lambda: erasing.everything(False),
-            lambda: erasing.day(now - 3_600_000, now),
+            lambda: erasing.day(today),
         ):  # fmt: skip
             with pytest.raises(ActiveInterventionDataError):
                 await erase()

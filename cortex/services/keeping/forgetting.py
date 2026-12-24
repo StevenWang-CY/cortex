@@ -17,7 +17,7 @@ from typing import Any
 from cortex.application.clock import Clock
 from cortex.libs.ports.clients import BROWSERS, EDITORS, Client, Clients, Kind, called
 from cortex.libs.ports.store import Store
-from cortex.libs.schemas.ws_message import Forget
+from cortex.libs.schemas.ws_message import ForgetDays
 from cortex.libs.schemas.ws_message_types import MessageType
 from cortex.link.strokes import joined
 from cortex.services.keeping.record import Record
@@ -142,10 +142,11 @@ class Forgetting:
         """Ask for everything, or for these days, and write down that it was done. Only an answer that
         says so counts, and only for what it was asked."""
 
-        asked = Forget(between=days or ()).model_dump(mode="json")
-        answer = await client.ask(
-            MessageType.FORGET_EVERYTHING.value, asked, within=_AT_THE_LATEST
-        )
+        if days is None:
+            answer = await client.ask(MessageType.FORGET_EVERYTHING.value, within=_AT_THE_LATEST)
+        else:
+            asked = ForgetDays(between=days).model_dump(mode="json")
+            answer = await client.ask(MessageType.FORGET_DAYS.value, asked, within=_AT_THE_LATEST)
         if answer.get("forgotten") is not True or erased != self._erased:
             return
         known = self._programs[client.id]

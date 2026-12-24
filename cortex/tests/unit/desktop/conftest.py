@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication
 from cortex.apps.desktop_shell import mac_native, mistakes
 from cortex.apps.desktop_shell.theme.palette import DAY, for_qt, theme
 from cortex.apps.desktop_shell.theme.typeface import face
-from cortex.apps.desktop_shell.ui.ask import Ask
+from cortex.apps.desktop_shell.ui.ask import Ask, Erase
 from cortex.tests.support import desktop
 from cortex.tests.support.app import App
 
@@ -27,6 +27,7 @@ def qt(monkeypatch: pytest.MonkeyPatch) -> Iterator[QApplication]:
     monkeypatch.setattr(mac_native, "prefers_reduced_motion", lambda: False)
     # A test answers faster than anybody can read. Those about that set it themselves.
     monkeypatch.setattr(Ask, "JUST_NOW", 0.0)
+    monkeypatch.setattr(Erase, "JUST_NOW", 0.0)
     # Qt prints what goes wrong while it paints or answers a press, and carries on.
     wrong: list[BaseException] = []
     monkeypatch.setattr(sys, "excepthook", lambda _kind, error, _trace: wrong.append(error))

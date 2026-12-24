@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from functools import partial
 
+from cortex.apps.desktop_shell.app import over_http
 from cortex.apps.desktop_shell.app.export import Export
 from cortex.apps.desktop_shell.app.pages import Shared, say_when_it_is_seen
 from cortex.apps.desktop_shell.app.presenter import NoAnswer
@@ -29,13 +30,21 @@ def days(shared: Shared) -> DaysPage:
             page.apply_day_report(day, None)
         elif isinstance(answer, SessionsReply):
             page.apply_day_report(
-                day, tuple(answer.sessions), unreadable=answer.unreadable, elsewhere=tuple(answer.elsewhere)
-            )
+                day, tuple(answer.sessions), unreadable=answer.unreadable,
+                elsewhere=tuple(answer.elsewhere), erasing=answer.erasing,
+            )  # fmt: skip
+
+    def erase(day: str) -> None:
+        shared.errands.run(
+            page, partial(over_http.erase_a_day, shared.config, day), partial(page.apply_erased, day),
+            lambda error: page.apply_erased(day, trouble=over_http.why(error)),
+        )
 
     page.days_wanted.connect(lambda before: cortex.ask_for_days(before, take_days))
     page.said.connect(cortex.say_how_it_was)
     page.report_wanted.connect(lambda day: cortex.ask_for_sessions(day, partial(take_report, day)))
     page.export_wanted.connect(export.save)
+    page.erase_wanted.connect(erase)
     page.remedy_wanted.connect(shared.remedy)
     export.done.connect(page.apply_export)
     cortex.standing.follow(lambda now: page.apply_away(now.away))

@@ -6,7 +6,7 @@ import re
 from datetime import timedelta
 
 import pytest
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QExposeEvent, QRegion, QWindow
 from PySide6.QtWidgets import QApplication
 
@@ -397,9 +397,10 @@ def test_the_first_work_of_a_new_day_brings_a_new_row(life: Life) -> None:
 
 
 def minute(life: Life) -> QTimer:
-    """The one clock there is."""
+    """The one clock that the page itself has."""
 
-    (clock,) = [timer for timer in life.page.findChildren(QTimer) if timer.interval() == MINUTE_MS]
+    its_own = life.page.findChildren(QTimer, options=Qt.FindChildOption.FindDirectChildrenOnly)
+    (clock,) = [timer for timer in its_own if timer.interval() == MINUTE_MS]
     return clock
 
 

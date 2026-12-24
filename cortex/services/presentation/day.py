@@ -20,6 +20,7 @@ from cortex.link.strokes import BREAK_MS
 from cortex.services.presentation.facts import Facts, Stay, Stretch
 from cortex.services.presentation.hours import day_of
 from cortex.services.presentation.line import (
+    NOTHING_RECORDED,
     TheirDay,
     hard_going,
     longest,
@@ -220,6 +221,14 @@ def for_all_to_see(day: PastDay, calendar: Calendar) -> PastDay:
         ),
         spoken=when_there(whole, zip(table.strokes, where, strict=True), calendar),
     )})
+
+
+def emptied(day: PastDay) -> PastDay:
+    """The same day once it is erased, for a window that has it open: one on which nothing was kept."""
+
+    nothing = dict.fromkeys(("strokes", "underlined", "marks", "parts"), ())
+    table = day.table.model_copy(update={**nothing, "spoken": NOTHING_RECORDED})
+    return day.model_copy(update={"total": "", "table": table})
 
 
 def _past_day(

@@ -9,6 +9,7 @@ import { type Entry, type Inverse, Journal } from "@countermand/journal";
 import { type Do, type Moment, Participant, type Refused } from "@countermand/participant";
 import type { InterventionReceiptBatch, ManifestAction } from "@shared/generated/cortex_schemas";
 import type { Payload } from "@shared/wire/envelope";
+import { type Span, wasAgreedIn } from "@shared/wire/forget";
 import type { Self } from "@shared/wire/manifest";
 import { batchOf, confirmed, readDo, readUndo, released, turnedDown, wordReceipt } from "@shared/wire/receipts";
 import { Allowed } from "./allowed";
@@ -98,9 +99,10 @@ export class EditorParticipant implements vscode.Disposable {
         return this.inTurn("rejection", () => this.participant.heard(turnedDown(payload, this.journal.all())));
     }
 
-    /** Erase what this window remembers of every change. Whatever stands stays. It fails if it cannot be erased. */
-    forget(): Promise<void> {
-        const erased = this.queue.then(() => this.participant.forget());
+    /** Erase what this window remembers of every change, or of those of some days. Whatever stands stays. It fails if it cannot be erased. */
+    forget(days: readonly Span[] | null = null): Promise<void> {
+        const which = days === null ? undefined : wasAgreedIn(days, Date.now());
+        const erased = this.queue.then(() => this.participant.forget(which));
         this.queue = erased.catch(() => undefined);
         return erased;
     }

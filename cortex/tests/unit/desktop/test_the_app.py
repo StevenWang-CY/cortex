@@ -667,6 +667,40 @@ def test_a_copy_of_everything_and_then_nothing_is_left(opens: Open, tmp_path: Pa
     app.reads("What are you working on?")
 
 
+def test_a_day_is_erased_from_its_own_page_and_goes_on(
+    opens: Open, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = opens()
+    app.works("Finish the chapter", 20)
+    app.window.show_place("days")
+    page, today = app.window.days, mac_of(app).parts.today.view().day
+    until(lambda: page.list.days.rows)
+    page.open_day(today)
+    app.reads("Erase this day")
+
+    def refuses(*_: object) -> None:
+        raise over_http.Refused("Something is just being changed.")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(over_http, "erase_a_day", refuses)
+        page.day.erase.ask.answered.emit(True)
+        app.reads("Something is just being changed.")
+    assert "gone" not in app.words(page) and page.list.days.rows
+
+    page.day.erase.ask.open()
+    app.reads("on this Mac. The goal you have now stays.")
+    page.day.erase.ask.answered.emit(True)
+    app.reads("It is gone.")
+    assert page.day.opened == today and "Finish the chapter" not in app.words(page)
+    left = [stay for page in mac_of(app).parts.day.pages().values() for stay in page.stays]
+    assert all(start == end for start, end in left), "they are still there, and it begins anew"
+    app.window.show_place("today")
+    app.reads("Finish the chapter")
+    app.works("Finish the chapter", 6)
+    app.window.show_place("days")
+    until(lambda: [row.day.total for row in page.list.days.rows] == ["6 min"])
+
+
 def test_another_key(opens: Open) -> None:
     app = opens()
     before = load_token_or_none()

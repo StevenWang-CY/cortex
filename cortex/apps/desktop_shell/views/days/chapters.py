@@ -12,7 +12,7 @@ from PySide6.QtGui import QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import QLabel
 
 from cortex.apps.desktop_shell.qt_calls import called_by_qt
-from cortex.apps.desktop_shell.theme.metrics import HAIR
+from cortex.apps.desktop_shell.theme.metrics import HAIR, MEASURE
 from cortex.apps.desktop_shell.theme.palette import Ink, ground_of, palette_of
 from cortex.apps.desktop_shell.theme.typeface import Face, face
 from cortex.apps.desktop_shell.ui.arrange import Column, present
@@ -29,8 +29,6 @@ _AIR: Final = 11
 _DASH: Final = "–"
 _AROUND_DASH: Final = 5
 _AFTER_AT: Final = 10
-_WIDEST: Final = 440
-"""A line longer than this makes the eye lose its place."""
 _RING: Final = 3.2
 """As in the timetable of a window."""
 _BEFORE: Final = 12
@@ -166,7 +164,7 @@ class Part(QLabel):
         return y + text.height
 
     def _broken(self, text: str, how: Face, width: int, aside: float = 0.0) -> Block:
-        room = min(_WIDEST, width - self._measure.words) - aside
+        room = min(MEASURE, width - self._measure.words) - aside
         return typeset(text, how, max(1.0, room))
 
     @called_by_qt
@@ -179,7 +177,7 @@ class Part(QLabel):
 
     @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
-        width = math.ceil(self._measure.words) + _WIDEST
+        width = math.ceil(self._measure.words) + MEASURE
         return QSize(width, self.heightForWidth(width))
 
     @called_by_qt

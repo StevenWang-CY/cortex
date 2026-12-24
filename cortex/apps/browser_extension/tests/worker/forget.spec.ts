@@ -25,9 +25,10 @@ async function used() {
     return command;
 }
 
-async function forgets(question = "ask_1"): Promise<object | undefined> {
-    await extension.says("FORGET_EVERYTHING", {}, { correlation_id: question });
-    return extension.heard("FORGET_EVERYTHING").findLast(({ correlation_id: to }) => to === question)?.payload;
+async function forgets(question = "ask_1", between?: unknown): Promise<object | undefined> {
+    const what = between === undefined ? "FORGET_EVERYTHING" : "FORGET_DAYS";
+    await extension.says(what, { between }, { correlation_id: question });
+    return extension.heard(what).findLast(({ correlation_id: to }) => to === question)?.payload;
 }
 
 const kept = (area: "local" | "session") => extension.chrome[area].get(null);
@@ -141,6 +142,52 @@ describe("a worker that ends while it does that", () => {
             if (PERSONAL.test(JSON.stringify(await kept("local")))) bad.push(`${point}: ${JSON.stringify(await kept("local"))}`);
         }
         expect(bad).toEqual([]);
+    });
+});
+
+describe("some days", () => {
+    const HOUR = 3_600_000, PAPER = "https://www.youtube.com/watch?v=another";
+
+    /** They have used it on one day, and read another page on the next. Returns when the first use was. */
+    async function twoDays(): Promise<number> {
+        await used();
+        const then = Date.now();
+        await extension.passes(24 * HOUR);
+        const page = extension.chrome.open(PAPER);
+        await extension.reports({ type: "reading", reading: { ...READ, url: PAPER, title: "Another page", since: Date.now() } }, page);
+        return then;
+    }
+    const read = async () => Object.keys((await kept("local")).readings as object);
+    const steps = async () => ((await kept("local")).journal as { readonly entries: readonly { readonly step: string }[] }).entries.length;
+
+    it("lose what was read and changed on them. The others stay whole, and so does what somebody has chosen", async () => {
+        const then = await twoDays(), { own_sites: own, let_through: through } = await kept("local"), { stays: before } = await others();
+        expect([(await read()).length, await steps()]).toEqual([2, 1]);
+        expect(await forgets("ask_1", [[then - 3 * HOUR, then - 2 * HOUR], [then + 2 * HOUR, then + 3 * HOUR]])).toEqual({ forgotten: true });
+        expect([(await read()).length, await steps()]).toEqual([2, 1]);
+        expect(await forgets("ask_2", [[then - HOUR, then + HOUR]])).toEqual({ forgotten: true });
+        expect([await read(), await steps()]).toEqual([["https://youtube.com/watch?v=another"], 0]);
+        expect(await kept("local")).toMatchObject({ own_sites: own, let_through: through });
+        expect((await others()).stays).toEqual({ ...before, over: 1 });
+        // Whatever Cortex had said until then may have a goal of any day in it.
+        expect(await kept("local")).not.toHaveProperty("day");
+    });
+
+    it("can be read in Chrome's files no longer either", async () => {
+        const then = await twoDays(), calls: string[] = [];
+        extension.chrome.around = (call, work, [values]) => {
+            if (call.startsWith("storage.local.")) calls.push(`${call.split(".")[2] ?? ""} ${JSON.stringify(values ?? "").includes("v=talk") ? "of that day" : ""}`.trim());
+            return work();
+        };
+        await forgets("ask_1", [[then - HOUR, then + HOUR]]);
+        expect(calls.slice(calls.lastIndexOf("clear")).filter((call) => call !== "set")).toEqual(["clear"]);
+    });
+
+    it.each([["yesterday"], [null], [[[5, 1]]], [[["a", "b"]]], [[[1]]]])("are not guessed: %j", async (between) => {
+        await used();
+        const before = await kept("local");
+        expect(await forgets("ask_1", between)).toEqual({});
+        expect(await kept("local")).toEqual(before);
     });
 });
 

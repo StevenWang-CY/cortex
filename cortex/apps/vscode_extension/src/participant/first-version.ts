@@ -7,6 +7,7 @@
  */
 import { type Entry, type Inverse, type Kept, type Phase, readKept } from "@countermand/journal";
 import { fieldsOf, isObject, type Payload } from "@shared/wire/envelope";
+import { isIn, type Span } from "@shared/wire/forget";
 import { LONGEST_PERMISSION_MS } from "@shared/wire/manifest";
 import { LET_GO_AFTER_MS, stepOf } from "@shared/wire/receipts";
 
@@ -39,6 +40,12 @@ export function inherited(row: unknown, now: number): Kept {
     const counters = partOf(row, "attempt_counters");
     const entries = operationsIn(row).map((one) => (isOperation(one) ? entryOf(one, counters) : null));
     return readKept({ entries, forgotten: 0 }, now, LONGEST_PERMISSION_MS);
+}
+
+/** The row without what was done on one of these days. What nobody reads in it goes in any case: it names the same files once more. */
+export function without(row: unknown, days: readonly Span[]): unknown {
+    const left = Object.entries(partOf(row, "operations")).filter(([, one]) => isOperation(one) && !isIn(days, one.updated_at_unix_ms));
+    return { operations: Object.fromEntries(left), attempt_counters: partOf(row, "attempt_counters") };
 }
 
 function operationsIn(row: unknown): unknown[] {

@@ -433,6 +433,20 @@ describe("everything", () => {
         expect(room.says()).toEqual(["made"]);
     });
 
+    it("can be forgotten in part, and the rest can still be undone", async () => {
+        const room = new Room();
+        await room.participant.do(doing([step("lamp"), step("chair")]));
+        room.says();
+        await room.participant.forget((entry) => entry.step === "lamp");
+        expect([room.journal.all().map((entry) => entry.step), JSON.stringify(room.kept).includes("lamp")]).toEqual([["chair"], false]);
+        await room.participant.connected("A");
+        expect(room.says(), "nobody has said yet that they know of the chair").toEqual(["made"]);
+        await room.participant.do(doing([step("lamp")]));
+        expect([room.says(), room.things.size]).toEqual([[], 2]);
+        await room.participant.undo(undoing([step("chair")]));
+        expect([room.says(), [...room.things.keys()]]).toEqual([["undone"], ["lamp 0"]]);
+    });
+
     it("is forgotten in turn", async () => {
         const room = new Room();
         let forgetting = Promise.resolve();

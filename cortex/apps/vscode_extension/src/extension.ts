@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import * as vscode from "vscode";
 import type { Forgotten, MessageType } from "@shared/generated/cortex_schemas";
 import type { Frame } from "@shared/wire/envelope";
+import { daysIn, type Span } from "@shared/wire/forget";
 import { Front, isPaused } from "@shared/wire/front";
 import { Seen } from "@shared/wire/seen";
 import { openApp, RELEASES } from "./app";
@@ -117,7 +118,8 @@ function join(journal: WindowJournal, extension: vscode.ExtensionContext, shown:
         ["INTERVENTION_RECEIPT_REJECTED", ({ payload }) => void participant.rejected(payload)],
         ["CONTEXT_REQUEST", (frame) => void answer(frame, "CONTEXT_RESPONSE", async () => ({ ...await editorContext(), used_at_unix_ms: lastUse.at }))],
         ["WORKSPACE_REPORT", (frame) => void answer(frame, "WORKSPACE_REPORT", workspaceReport)],
-        ["FORGET_EVERYTHING", (frame) => void answer(frame, "FORGET_EVERYTHING", forget)],
+        ["FORGET_EVERYTHING", (frame) => void answer(frame, "FORGET_EVERYTHING", () => forget(null))],
+        ["FORGET_DAYS", (frame) => void answer(frame, "FORGET_DAYS", async () => forget(daysIn(frame.payload)))],
     ]);
 
     /** Cortex waits for an answer, so there is one also if nothing could be found out. */
@@ -129,9 +131,12 @@ function join(journal: WindowJournal, extension: vscode.ExtensionContext, shown:
         connection.say(type, found, correlation);
     }
 
-    /** Everything about the person, also in windows that are closed. Which window this is, and what Cortex may do here, stays. */
-    async function forget(): Promise<Forgotten> {
-        const parts = await Promise.allSettled([participant.forget(), forgetClosed(extension, journal.name)]);
+    /**
+     * Everything about the person, or what is from some days, also in windows that are closed. Which window this is, and
+     * what Cortex may do here, stays.
+     */
+    async function forget(days: readonly Span[] | null): Promise<Forgotten> {
+        const parts = await Promise.allSettled([participant.forget(days), forgetClosed(extension, journal.name, days)]);
         log.clear();
         for (const part of parts) if (part.status === "rejected") log.error(`Not everything could be erased: ${String(part.reason)}`);
         // Cortex has forgotten what is in front here, so it is told again as soon as it listens.

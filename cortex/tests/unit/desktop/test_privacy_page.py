@@ -14,9 +14,9 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QWidget
 
 from cortex.application.clock import FakeClock
+from cortex.apps.desktop_shell.ui.ask import Erase
 from cortex.apps.desktop_shell.ui.button import Button
 from cortex.apps.desktop_shell.ui.window import AppWindow
-from cortex.apps.desktop_shell.views.settings import privacy
 from cortex.apps.desktop_shell.views.settings.privacy import PrivacyPage, ask_where
 from cortex.apps.desktop_shell.views.settings.store import Store
 from cortex.libs.schemas.storage import StorageDeleteScope
@@ -29,16 +29,9 @@ from cortex.tests.support.reading import read
 from cortex.tests.unit.desktop.at_rest import assert_at_rest_for_a_while
 
 LEFT, NONE = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
-AS_BUILT = privacy._Erase.JUST_NOW
+AS_BUILT = Erase.JUST_NOW
 """So many seconds a question that has just come takes no answer that erases something."""
 HERE = "/some/where/my copy.json"
-
-
-@pytest.fixture(autouse=True)
-def quick(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A test has read the question before it is there. Those about that take the time."""
-
-    monkeypatch.setattr(privacy._Erase, "JUST_NOW", 0.0)
 
 
 class Desk:
@@ -211,7 +204,7 @@ def test_everything_is_erased_only_after_one_question(
 def test_quick_clicks_erase_nothing(monkeypatch: pytest.MonkeyPatch, clicks: int, linked: bool) -> None:
     """Whatever stands under the pointer by then."""
 
-    monkeypatch.setattr(privacy._Erase, "JUST_NOW", AS_BUILT)
+    monkeypatch.setattr(Erase, "JUST_NOW", AS_BUILT)
     assert AS_BUILT >= 2 * QApplication.doubleClickInterval() / 1000, "a Mac may be set to a slow one"
     desk = Desk(linked=linked)
     button = desk.button("Erase everything")

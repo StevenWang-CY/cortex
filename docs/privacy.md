@@ -1,8 +1,9 @@
 # Privacy
 
 Cortex watches how you work, and what it sees stays on your Mac. Two things let some of it
-out, and both are off until you switch them on: Claude, and a link to another Mac of yours.
-There is no account and no server of ours, and nobody counts how you use it.
+out, and both are off until you switch them on: Claude, and a link to another Mac of yours. If
+you open a search that Cortex offers, its words go to the search engine, as they always do. There
+is no account and no server of ours, and nobody counts how you use it.
 
 ## What it reads
 
@@ -17,14 +18,14 @@ no permission. So it has to be said here.
 | Chrome or Edge, once connected | Title, site and kind of each tab, when it was in front, and a fingerprint of its address. A site that you have named yourself for *Stay on this* is of the kind that distracts. Of a page that has to do with letters, money, health or passwords, going by its address, only that there is one. Of a private window nothing. | To notice when you go round in circles, and to find a tab again | Nothing |
 | Thirteen sites to learn on, such as YouTube, Coursera and MDN | Address and title of the page, and how far you are | To offer it again later | 200 pages, in the browser, for 90 days |
 | LeetCode | Which problem it is, its topics, how many attempts failed, and how the last one was judged. Not your code. | To offer a page about the method | Title and address of the problem, among those 200 pages |
-| VS Code or an editor made from it, once connected | Path and repository of the file in front, the lines in sight, the function you are in, errors and warnings. Also that something was saved, has ended or has failed. Of a file that Git ignores only its path and lines, and of one you never saved nothing. | To notice an error that stays, and to lead you back to the place | Nothing |
+| VS Code or an editor made from it, once connected | Path, repository and branch of the file in front, the lines in sight, the function you are in, errors and warnings. Also that something was saved, has ended or has failed. Of a file that Git ignores only its path and lines, and of one you never saved nothing. | To notice an error that stays, and to lead you back to the place | Nothing |
 | The same editor | The code in sight, unless you switch off *Share Editor Content* in its settings | For a request to Claude, and for nothing else | Nothing |
 | The camera | Your breath and pulse, or only whether somebody is there | [See below](#the-camera) | Nothing |
 
 What you write into Cortex itself it keeps: your goals, and what you say about a stretch of the
 day. And in three cases it writes down the name of something you worked on:
 
-- **With a goal** stands where you were with it last: the file with its path and line, or the
+- **With a goal** stands where you were with it last: the file with its repository, path and line, or the
   title and address of a page on one of the sites to learn on.
 - **With a suggestion** stands its first sentence, which can name a site or a problem, and what
   it offered: the address of a page, the words of a search made from the error, the title of a
@@ -151,7 +152,7 @@ text of a page, the folders on your disk, your keys, and permission to change an
 - The camera can be taken away in System Settings, *Privacy & Security*, *Camera*.
 - Without its extension a browser or an editor tells nothing. Remove it there.
 
-## Forgetting it
+## Erasing it
 
 *Erase everything*, in Settings, *Privacy*, erases your days and what was estimated of them, your
 goals, sessions and suggestions, what went to Claude, and the copies Cortex had made for itself.
@@ -171,18 +172,29 @@ request, and the log. Some things it cannot reach:
 - what Anthropic, Amazon or Google still has of a request to Claude
 - your browser's history, and what a site or a search engine knows of your visit
 
+*Erase this day*, at the foot of its page in *Days*, takes what was kept of one day: its hours and
+what was estimated of them, its goals, sessions and suggestions, and what went to Claude. Browsers and
+editors erase the pages that you were on last on that day, and how to take back what was changed on
+it. A day ends at four in the morning, or once you have stopped after that. Of today it takes what
+was until now. A goal that you were at on another day too stays with that one, and the one you have
+now goes on. If your Macs are linked, the day goes on all of them. Copies from before an update hold
+it as well. Nobody can take one day out of them, so they go whole.
+
+A few times and numbers of that day stay, and they do not say what you did: when Cortex was paused, what
+Claude cost in each hour, and for half a year from when to when you have had something erased, so
+that a Mac which comes back late hears of it.
+
 *Erase what it knows*, on the page *Focus and strain*, takes the estimates and leaves the days.
 *Erase it*, below what went to Claude, takes that. A suggestion that Claude has written keeps its
-words, like any other. There is no button for a single day. A session is a file of its own, and you
-can delete it like any other.
+words, like any other. A session is a file of its own, and you can delete it like any other.
 
 ## Where it is
 
 Nearly all of it is in `~/Library/Application Support/Cortex/Data`: the database `cortex.sqlite3`,
 the folder `sessions` with a readable file for each session, and the copies in `migration-backups`.
 If the database was ever damaged and you have begun with an empty one, the old one lies there too,
-until you erase everything. Other accounts of this Mac cannot open that folder, unless they are an
-administrator's. Cortex does not encrypt it: that is for FileVault, in System Settings,
+for 180 days, or until you erase everything. Other accounts of this Mac cannot open that folder, unless
+they are an administrator's. Cortex does not encrypt it: that is for FileVault, in System Settings,
 *Privacy & Security*.
 
 Your key for Claude and those of the link are in the Keychain, under `cortex.anthropic`,
@@ -190,6 +202,9 @@ Your key for Claude and those of the link are in the Keychain, under `cortex.ant
 [removing Cortex](setup.md#removing-it). *Save a copy*, on the page *Privacy*, puts all that is kept
 into one file that you can read.
 
-To check this page, a day was played with planted words, and they were then looked for in the files,
-the log and a request to Claude. What protects all this, and against whom, is in
+To check this page, days were played on two linked Macs, with the app, both extensions and a relay as
+they are, and a small server in the place of Claude. Each goal, page, file, error and answer had a word
+of its own. Then every file of both Macs was searched for them, the log, what browser and editor keep,
+what the relay had, what had gone over each connection, and what had reached Claude; and once more after
+one day was erased, and after everything was. What protects all this, and against whom, is in
 [Security](../SECURITY.md).

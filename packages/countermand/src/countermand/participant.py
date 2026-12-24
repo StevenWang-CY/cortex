@@ -369,11 +369,11 @@ class Participant:
 
         self._in_turn(work)
 
-    def forget(self) -> None:
-        """Remember nothing of any step. Whatever stands stays, and what was asked for until
-        now is not done if it comes once more."""
+    def forget(self, which: Callable[[Entry], bool] = lambda entry: True) -> None:
+        """Remember nothing of any step, or of those of ``which`` this is true. Whatever stands
+        stays, and what was asked for until now is not done if it comes once more."""
 
-        self._in_turn(self._journal.forget)
+        self._in_turn(lambda: self._journal.forget(which))
 
     # -- doing -------------------------------------------------------------
 

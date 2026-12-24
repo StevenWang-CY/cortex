@@ -2,7 +2,8 @@
 import path from "node:path";
 import type * as vscode from "vscode";
 import { NOTHING_KEPT } from "@countermand/journal";
-import { FIRST_NAME, FIRST_ROW, inherited, isOver } from "./first-version";
+import { type Span, wasAgreedIn } from "@shared/wire/forget";
+import { FIRST_NAME, FIRST_ROW, inherited, isOver, without } from "./first-version";
 import { type Known, WindowJournal } from "./window-journal";
 
 const KEPT = "cortex.journal";
@@ -35,8 +36,14 @@ export async function journalOf(
     }
 }
 
-/** Forget what windows have done that are closed now. Those that are open look after themselves, and so does this one, which is called `mine`. */
-export async function forgetClosed({ globalState, globalStorageUri }: vscode.ExtensionContext, mine: string): Promise<void> {
-    await globalState.update(FIRST_ROW, undefined);
-    await WindowJournal.emptyClosed(path.join(globalStorageUri.fsPath, JOURNALS), mine, Date.now());
+/**
+ * Forget what windows have done that are closed now, all of it or that of some days. Those that are open look after
+ * themselves, and so does this one, which is called `mine`.
+ */
+export async function forgetClosed(
+    { globalState, globalStorageUri }: vscode.ExtensionContext, mine: string, days: readonly Span[] | null = null,
+): Promise<void> {
+    const row = globalState.get(FIRST_ROW), now = Date.now();
+    if (row !== undefined) await globalState.update(FIRST_ROW, days === null ? undefined : without(row, days));
+    await WindowJournal.emptyClosed(path.join(globalStorageUri.fsPath, JOURNALS), mine, now, days === null ? null : wasAgreedIn(days, now));
 }

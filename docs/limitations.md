@@ -110,6 +110,9 @@ A link is for the Macs of one person. What can go wrong and what holds anyway is
 speak or spend more than a limit allows: a Mac that was restored from a backup while it was
 out of touch, and a relay that was restored from an old copy.
 
+A day that you erase, or everything, goes on a Mac that is away only when it is back. On one that
+was unlinked it stays.
+
 All of that was tried on one Mac, in a simulator and with separate programs that were killed
 at any moment. Nobody has linked two real Macs, closed a real lid in the middle of it, or put
 a relay on Cloudflare. The [relay's guide](../relay/README.md#what-was-tried-and-what-was-not)

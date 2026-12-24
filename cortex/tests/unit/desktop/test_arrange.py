@@ -55,6 +55,21 @@ def test_letters_that_hang_below_the_line_push_nothing_down() -> None:
     assert places[0] == places[1] and first.height() > 38
 
 
+def test_a_part_that_may_not_be_wider_has_the_height_that_it_needs_then() -> None:
+    window, below = column(width=800)
+    words, narrow = Text("a sentence of some length " * 6), QWidget()
+    Column(narrow).put(words)
+    narrow.setMaximumWidth(200)
+    follows = Text("what follows")
+    below.put(narrow)
+    below.put(follows, 12)
+    window.show()
+    pump()
+    assert narrow.width() == 200 and narrow.x() == 0
+    assert words.height() == words.heightForWidth(200) and follows.y() > words.height()
+    assert_nothing_clipped(window)
+
+
 def test_a_part_may_run_to_the_edge() -> None:
     window, below = column(side=24)
     inside, across = Text("inside"), QWidget()

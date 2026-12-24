@@ -20,6 +20,7 @@ from cortex.libs.schemas.views import DaysView, DayView, Lane, Mark, PastDay, St
 from cortex.scripts.desktop_scenes import CHINESE, LONG, STOPPED, Scene, documents
 from cortex.scripts.generate_view_contracts import ORDINARY
 from cortex.services.presentation.day import compose_days
+from cortex.services.presentation.erasing import about_a_day
 from cortex.services.presentation.facts import Stay
 from cortex.services.presentation.words import Calendar
 
@@ -77,6 +78,20 @@ def scenes() -> Iterator[Scene]:
         for size, how in ((DaysPage.SIZE, ""), (NARROW, ", narrow")):
             yield _view(f"one day, {language} words{how}", _day, week, monday, _saying(words), size)
     yield _view("one day, unreadable", _day, week, monday, None)
+
+    yield _view("one day, before it is erased", _erased, week, monday, EVENTFUL[1:])
+    yield _view("one day, before it is erased, narrow", _erased, week, monday, EVENTFUL, NARROW)
+    yield _view("one day, being erased", _erased, week, monday, EVENTFUL[1:], came="nothing yet")
+    yield _view("one day, erased", _erased, week, monday, EVENTFUL, came=_BACK)
+    yield _view("one day, erased, narrow", _erased, week, monday, EVENTFUL, NARROW, came=_BACK)
+    yield _view("one day, not erased", _erased, week, monday, EVENTFUL[1:], came="trouble")
+    yield _view("today, erased", _erased, week, today, TODAY, came="")
+
+
+_BACK = "Mac Studio erases it as soon as it is back."
+_ERASING = about_a_day(
+    is_today=False, goal_stays=False, others=["Mac Studio"], copies=True, then=[_BACK]
+)
 
 
 def _view(name: str, build: Callable[..., QWidget], *args: object, **more: object) -> Scene:
@@ -297,5 +312,32 @@ def _day(
 
     window, page = _window(_with_rings(days, date, reports or ()), size, told, calendar)
     page.open_day(date)
-    page.apply_day_report(date, reports, unreadable=unreadable)
+    page.apply_day_report(date, reports, unreadable=unreadable, erasing=_ERASING)
+    return window
+
+
+def _erased(
+    days: DaysView, date: str, reports: Reports, size: tuple[int, int] = DaysPage.SIZE,
+    *, came: str | None = None,
+) -> QWidget:  # fmt: skip
+    """Somebody wants it gone. Unless something ``came`` of that, the question is still open."""
+
+    window = _day(days, date, reports, size)
+    page = window.findChild(DaysPage)
+    assert isinstance(page, DaysPage)
+    asked = page.day.erase.ask
+    asked.open()
+    _look()
+    if came is None:
+        return window
+    asked.close_question()
+    asked.answered.emit(True)
+    asked.button.notice()
+    if came == "trouble":
+        page.apply_erased(date, trouble="Something is just being changed. Try again in a moment.")
+    elif came != "nothing yet":
+        left = days.model_copy(update={"days": tuple(day for day in days.days if day.date != date)})
+        page.days_wanted.disconnect()
+        page.days_wanted.connect(lambda _: page.apply_days(left))
+        page.apply_erased(date, [came] if came else [])
     return window

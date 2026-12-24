@@ -260,7 +260,7 @@ class CortexDaemon:
             quit=self._quit_soon, server=self.server, database=self.home.database,
             maintenance=self.home.maintenance, copy=self.home.copy,
             macs=self.parts.macs, erase_everything=self.parts.erasing.everything,
-            decisions=self._decisions,
+            erase_a_day=self.parts.erasing.day, decisions=self._decisions,
         )  # fmt: skip
 
     def _begin(

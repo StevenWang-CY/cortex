@@ -24,7 +24,7 @@ PAGES = {"newtab": 46_000, "popup": 47_500, "setup": 47_500, "away": 45_500}
 """What a page may run, in bytes of script: its own and what it shares with the others."""
 
 FILES = {
-    ("background.js",): 75_500,
+    ("background.js",): 76_500,
     ("reading.js", "leetcode.js"): 10_000,
     ("assets/voice.woff2",): 25_000,
     # Loaded only if one of its letters is on the page.

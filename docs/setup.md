@@ -165,6 +165,10 @@ Finder, Shift-Command-G leads to each of these places:
 | `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.cortex.launcher.json` | where Chrome finds Cortex |
 | `~/Library/Application Support/Microsoft Edge/NativeMessagingHosts/com.cortex.launcher.json` | where Edge finds it |
 
+macOS may keep something of its own about every app that has run. For Cortex that is called
+`com.cortex.daemon`, in `~/Library/Caches`, `~/Library/HTTPStorages` and
+`~/Library/Saved Application State`. A report of a crash is in `~/Library/Logs/DiagnosticReports`.
+
 If you could not do the first two steps, look for `cortex` in the app Keychain Access and
 delete what you find. A relay goes on until you stop it.
 

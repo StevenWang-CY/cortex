@@ -41,8 +41,17 @@ export function write(values: Values): Promise<void> {
 
 /** Throw everything away but what has one of these names. */
 export function erase(names: readonly string[]): Promise<void> {
+    return only([...names]);
+}
+
+/** Keep all there is, and throw away what was there before it: whatever was removed or replaced can still be read in the files. */
+export function anew(): Promise<void> {
+    return only(null);
+}
+
+function only(names: string[] | null): Promise<void> {
     return alone(async () => {
-        const found: Values = await chrome.storage.local.get([...names]);
+        const found: Values = await chrome.storage.local.get(names);
         await chrome.storage.session.set({ [ERASING]: found });
         stays = found;
         await finish();

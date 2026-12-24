@@ -39,6 +39,9 @@ export interface Known {
     readonly session: string;
 }
 
+/** Which entries are meant. Null is all of them. */
+type Which = ((entry: Entry) => boolean) | null;
+
 interface Found {
     readonly name: string;
     /** The process that has it, and in which window that was. */
@@ -92,15 +95,16 @@ export class WindowJournal {
     }
 
     /**
-     * Empty the journals of all windows that are closed. If one of them cannot be written, the
-     * others are emptied all the same, and this fails. `mine` is the name of the window that asks.
+     * Empty the journals of all windows that are closed, or take out of them those entries of
+     * `which` this is true. If one of them cannot be written, the others are emptied all the same,
+     * and this fails. `mine` is the name of the window that asks.
      */
-    static async emptyClosed(directory: string, mine: string, now: number): Promise<void> {
+    static async emptyClosed(directory: string, mine: string, now: number, which: Which = null): Promise<void> {
         const holder = await thisProcess(), failed: unknown[] = [];
         for (const one of await found(directory)) {
             // Another one that this process has is left over from an emptying that failed.
             const isOpen = one.holder === holder ? one.name === mine : await isAlive(one.holder);
-            if (!isOpen) await WindowJournal.empty(one, now).catch((error: unknown) => { failed.push(error); });
+            if (!isOpen) await WindowJournal.empty(one, now, which).catch((error: unknown) => { failed.push(error); });
         }
         if (failed.length > 0) throw failed[0];
     }
@@ -147,14 +151,17 @@ export class WindowJournal {
      * lost its memory. And it still says how far Cortex had come, so nothing that was asked for
      * before is done after this.
      */
-    private static async empty(one: Found, now: number): Promise<void> {
+    private static async empty(one: Found, now: number, which: Which): Promise<void> {
         const journal = await WindowJournal.claim(one, one.session, now);
         // If another window was faster, it does the same.
         if (!journal?.file) return;
         try {
             const { epoch, forgotten, entries } = journal.kept;
-            const steps = entries.map(({ step }) => step);
-            await journal.write({ ...after(journal.kept, { epoch, forgotten, put: null, drop: steps }), damaged: false });
+            const steps = entries.filter(which ?? (() => true)).map(({ step }) => step);
+            const left = after(journal.kept, { epoch, forgotten, put: null, drop: steps });
+            await journal.write(which === null ? { ...left, damaged: false } : left);
+            // What is left is no younger than it was.
+            if (which !== null) await fs.utimes(journal.file, one.since / 1_000, one.since / 1_000);
         } finally {
             // Its window looks for it under the name of the process that had it.
             await fs.rename(journal.file, one.file);

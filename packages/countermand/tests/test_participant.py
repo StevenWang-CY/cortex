@@ -636,6 +636,20 @@ def test_everything_can_be_forgotten_and_nothing_is_done_again() -> None:
     assert room.says() == ["Made"]
 
 
+def test_some_of_it_can_be_forgotten_and_the_rest_can_still_be_undone() -> None:
+    room = Room()
+    room.participant.do(do(step("lamp"), step("chair")))
+    room.says()
+    room.participant.forget(lambda entry: entry.step == "lamp")
+    assert [entry.step for entry in room.journal] == ["chair"] and "lamp" not in repr(room.kept)
+    room.participant.connected("A")
+    assert room.says() == ["Made"], "nobody has said yet that they know of the chair"
+    room.participant.do(do(step("lamp")))
+    assert room.says() == [] and len(room.things) == 2, "nor is it done again"
+    room.participant.undo(undo(step("chair")))
+    assert room.says() == ["Undone"] and list(room.things) == ["lamp 0"]
+
+
 def test_forgetting_waits_its_turn() -> None:
     room = Room()
     room.during["made"] = lambda: room.participant.forget()

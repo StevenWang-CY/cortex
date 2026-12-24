@@ -14,6 +14,7 @@ from cortex.apps.desktop_shell.ui.day_line import DayLine
 from cortex.apps.desktop_shell.ui.page import Page
 from cortex.apps.desktop_shell.ui.text import Text
 from cortex.apps.desktop_shell.views.days.chapters import Chapters
+from cortex.apps.desktop_shell.views.days.erase import EraseDay
 from cortex.apps.desktop_shell.views.days.missing import Missing
 from cortex.apps.desktop_shell.views.days.saying import about_a_day
 from cortex.apps.desktop_shell.views.days.story import tell
@@ -24,6 +25,7 @@ from cortex.libs.schemas.realtime import GoalElsewhere
 from cortex.libs.schemas.session_report import SessionReport
 from cortex.libs.schemas.views import PastDay
 from cortex.libs.schemas.views import Timetable as Table
+from cortex.services.presentation.day import emptied
 from cortex.services.presentation.words import Calendar
 
 _NONE_YET: Final = Table(start=0, end=1, spoken="")
@@ -47,6 +49,7 @@ class DayPage(Page):
         self.chapters = Chapters()
         self.why = Missing(then=self)
         """Why there are no chapters."""
+        self.erase = EraseDay(then=self.back)
         self.open("")
 
         above = Bar()
@@ -61,6 +64,7 @@ class DayPage(Page):
         self.column.put(self.how_it_was, side=0)
         self.column.put(self.chapters, SNUG)
         self.column.put(self.why, BLOCK)
+        self.column.put(self.erase, BLOCK)
 
     # -- what is known ------------------------------------------------------
 
@@ -68,22 +72,43 @@ class DayPage(Page):
         """A day by its date, or none. Nobody has said anything about it yet."""
 
         self.how_it_was.close_it()
+        self.erase.begin_anew()
         self.opened = day
+        self.was_erased = False
+        """From here. It stays open, and is one on which nothing was kept."""
+        self._shown: PastDay | None = None
         self._reports: tuple[SessionReport, ...] | None = None
         self._unreadable = 0
         self._elsewhere: tuple[GoalElsewhere, ...] = ()
+        self._erasing = ""
         self._failed = False
 
     def hear(
         self, reports: tuple[SessionReport, ...] | None, unreadable: int,
-        elsewhere: tuple[GoalElsewhere, ...] = (),
+        elsewhere: tuple[GoalElsewhere, ...] = (), erasing: str = "",
     ) -> None:
-        """What this Mac has kept of it, or ``None`` if nobody could read that, and what the
-        others have told. What was told a minute ago is better than nothing."""
+        """What this Mac has kept of it, or ``None`` if nobody could read that, what the others have
+        told, and what goes if somebody erases it. What was told a minute ago is better than nothing."""
 
         self._failed = reports is None
         if reports is not None:
             self._reports, self._unreadable, self._elsewhere = reports, unreadable, elsewhere
+            self._erasing = erasing
+
+    def empty(self) -> None:
+        """The day that is open was erased."""
+
+        shown = self._shown
+        self.open(self.opened)
+        if shown is not None:
+            self._shown, self._reports, self.was_erased = emptied(shown), (), True
+
+    @property
+    def last_seen(self) -> PastDay | None:
+        """The day that is open, if it is in no list any more because somebody erases it here. Cortex
+        tells the others of it before it answers whoever has pressed."""
+
+        return self._shown if self.was_erased or self.erase.waits else None
 
     # -- drawing ------------------------------------------------------------
 
@@ -94,6 +119,9 @@ class DayPage(Page):
         """``line`` is that of the day at this moment. ``held``: Cortex is paused. ``watched``:
         others may see the screen. ``waits``: how it stands with the question for the reports."""
 
+        self._shown = day
+        # The day of somebody who has not begun yet has nothing in it to erase.
+        self.erase.offer(self._erasing if away is None and day.table.strokes else "")
         self.name.setText(day.label)
         self.date.setText(day.detail)
         self.total.setText(day.total)

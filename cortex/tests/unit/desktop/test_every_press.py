@@ -74,6 +74,7 @@ def days(*, day: str = "", answer: bool = True) -> Scene:
             hand.windows.main.days.apply_no_days()
         if day:
             hand.windows.main.days.open_day(day)
+            hand.answers("SESSIONS", {"day": day, "erasing": "All of it goes."}, to="REQUEST_SESSIONS")
         pump()
         return hand.windows.main.days
 
@@ -401,6 +402,9 @@ PRESSES: dict[str, dict[str, str]] = {
             "SAID_ACT word=hard start=1797838800000 end=1797849000000"
         ),
         "a stretch (It was hard going) / Never mind": "as before",
+        "Erase this day": "asks",
+        "Erase this day / Erase it": "REQUEST_DAYS; erase_a_day 2026-12-21",
+        "Erase this day / Never mind": "as before",
     },
     "Settings": {
         "General": IN_VAIN,

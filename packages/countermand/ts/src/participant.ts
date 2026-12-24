@@ -279,11 +279,12 @@ export class Participant<Act> {
     }
 
     /**
-     * Remember nothing of any step. Whatever stands stays, and what was asked for until
-     * now is not done if it comes once more. It throws if that could not be written down.
+     * Remember nothing of any step, or of those of `which` this is true. Whatever stands
+     * stays, and what was asked for until now is not done if it comes once more. It throws
+     * if that could not be written down.
      */
-    forget(): Promise<void> {
-        const mine = this.queue.then(() => this.journal.forget());
+    forget(which?: (entry: Entry) => boolean): Promise<void> {
+        const mine = this.queue.then(() => this.journal.forget(which));
         this.queue = mine.catch(() => undefined);
         return mine;
     }

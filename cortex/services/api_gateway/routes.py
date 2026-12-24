@@ -26,18 +26,22 @@ from cortex.libs.schemas.api import (
     ShutdownResponse,
 )
 from cortex.libs.schemas.storage import (
+    DayDeleteRequest,
     StorageCopyResponse,
     StorageDeleteRequest,
     StorageDeleteResponse,
     StorageStatusResponse,
 )
 from cortex.libs.schemas.ws_message_types import MessageType
-from cortex.services.api_gateway.reach import Asked
+from cortex.services.api_gateway.reach import Asked, Reach
+from cortex.services.erasing import StillThere
 from cortex.services.presentation.words import count
 from cortex.storage.database import StorageCapacityError, StorageError
 from cortex.storage.maintenance import ActiveInterventionDataError, Erased
 
 logger = logging.getLogger(__name__)
+
+_SOME_OF_IT = "Some of it is still there. Cortex tries again at its next start."
 
 # Whatever is defined on ``router`` needs the key of this Mac, by the way app.py mounts it.
 # Only what anybody may ask is on ``health_router``.
@@ -172,6 +176,27 @@ async def storage_delete(body: StorageDeleteRequest, reach: Asked) -> StorageDel
             erased = await reach.maintenance.erase(body.scopes)
     except ActiveInterventionDataError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
+    return _what_became_of_it(erased, reach)
+
+
+@router.post("/storage/delete/day")
+async def storage_delete_day(body: DayDeleteRequest, reach: Asked) -> StorageDeleteResponse:
+    """Erase one day, on this Mac and on all that are linked with it, and say what may be left. Of
+    today that is what has happened until now."""
+
+    try:
+        erased = await reach.erase_a_day(body.day)
+    except ActiveInterventionDataError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except StorageError as error:
+        logger.error("A day could not be erased: %s", type(error).__name__)
+        some_of_it = isinstance(error, StillThere)
+        why = _SOME_OF_IT if some_of_it else "Nothing was erased, because nothing can be written down now."
+        raise HTTPException(status_code=503, detail=why) from error
+    return _what_became_of_it(erased, reach)
+
+
+def _what_became_of_it(erased: Erased, reach: Reach) -> StorageDeleteResponse:
     may_stay = (*erased.may_stay, *_not_quite_gone(erased))
     return StorageDeleteResponse.from_clock(
         reach.clock, deleted_counts=erased.counts, vacuumed=erased.vacuumed, may_stay=may_stay

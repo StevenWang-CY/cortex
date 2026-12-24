@@ -81,6 +81,12 @@ class Foot(QWidget):
             self.export.close_question()
         self._show()
 
+    def tell(self, text: str) -> None:
+        """Something about one of the days, for whoever is back at all of them."""
+
+        if not self._answer.on:
+            self._say(text)
+
     def hear(self, path: str, trouble: str, incomplete: bool = False) -> None:
         """The file is there, or it is not. ``trouble`` is a sentence for the person. Whatever
         is not about the last file comes too late."""

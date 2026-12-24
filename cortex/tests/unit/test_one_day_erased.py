@@ -223,7 +223,7 @@ def happened(mac: WholeMac) -> list[str]:
 
 
 async def erases(mac: WholeMac, day: date) -> tuple[str, ...]:
-    return await mac.parts.erasing.day(*await mac.parts.today.edges(day))
+    return (await mac.parts.erasing.day(day)).may_stay
 
 
 @pytest.mark.parametrize("how", ["both are there", "the other one is away", "linking is switched off"])

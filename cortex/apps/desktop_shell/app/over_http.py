@@ -65,6 +65,13 @@ def erase_everything(config: CortexConfig, *, everywhere: bool = False) -> tuple
     return StorageDeleteResponse.model_validate(_ask(config, "/storage/delete", asked)).may_stay
 
 
+def erase_a_day(config: CortexConfig, day: str) -> tuple[str, ...]:
+    """The same for the day of this date, and on every Mac that is linked."""
+
+    asked = {"day": day, "confirmation": "DELETE CORTEX DATA"}
+    return StorageDeleteResponse.model_validate(_ask(config, "/storage/delete/day", asked)).may_stay
+
+
 def make_another_key(config: CortexConfig) -> None:
     """Whoever has the old one can do nothing with it any more. Browser and editor get the new
     one by themselves."""
@@ -180,6 +187,6 @@ def _refused(code: int, said: bytes) -> Refused:
 
 
 __all__ = [
-    "Refused", "WhyNot", "end_the_other", "erase_everything", "make_another_key", "press_about_macs",
-    "save_copy", "show_the_window", "why",
+    "Refused", "WhyNot", "end_the_other", "erase_a_day", "erase_everything", "make_another_key",
+    "press_about_macs", "save_copy", "show_the_window", "why",
 ]

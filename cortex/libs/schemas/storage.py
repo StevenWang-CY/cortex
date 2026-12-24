@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -74,6 +75,13 @@ class StorageDeleteRequest(BaseModel):
         return value
 
 
+class DayDeleteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    day: date = Field(description="As it is called on the page Days: it ends at four in the morning")
+    confirmation: Literal["DELETE CORTEX DATA"]
+
+
 class StorageDeleteResponse(DualClockModel):
     deleted_counts: dict[str, int]
     vacuumed: bool
@@ -83,6 +91,7 @@ class StorageDeleteResponse(DualClockModel):
 
 
 __all__ = [
+    "DayDeleteRequest",
     "StorageCopyResponse",
     "StorageDeleteRequest",
     "StorageDeleteResponse",

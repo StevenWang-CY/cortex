@@ -74,7 +74,8 @@ on your other Macs, stands in `erasing.py`.
 | `asking.py` | the requests to Claude that you read before they go | memory |
 | `cortex/storage/went_store.py` | what went to Claude in the last seven days, and what came back | database |
 | `cortex/link/service.py`, with `limits.py` | what your Macs share, and both limits, also on a single Mac | database and Keychain |
-| `keeping/forgetting.py` | that everything was erased, and who has still to do the same | database |
+| `erasing.py` | which day is to go, until it has gone from everywhere | database |
+| `keeping/forgetting.py` | what was erased, and which browsers and editors have still to do the same | database |
 | `diagnostics.py` | the last hundred things that happened | memory |
 
 ## Changes that can be taken back
@@ -129,8 +130,12 @@ need that, and may lose its last minutes.
 
 If the disk is full, Cortex goes on, says so, and writes later what is missing
 (`cortex/storage/unwritten.py`). Only a change that nobody would know of after a crash is not made,
-and none is taken back, before there is room, and the card says why. To erase, each owner holds still, the rows go, the owner forgets, and
-the file is written anew (`cortex/storage/maintenance.py`).
+and none is taken back, before there is room, and the card says why.
+
+To erase everything, each owner holds still, the rows go, the owner forgets, and the file is written
+anew (`cortex/storage/maintenance.py`). Of a single day each owner takes out what was then, one after the
+other. So that the day is to go is written down first, and the next start brings it to an end
+(`cortex/services/erasing.py`).
 
 What is kept, and for how long, is in [Privacy](privacy.md).
 

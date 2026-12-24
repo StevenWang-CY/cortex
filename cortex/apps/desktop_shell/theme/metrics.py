@@ -20,6 +20,8 @@ from cortex.apps.desktop_shell.theme.tokens import (
 ROOM: Final = (860, 640)
 """What the window offers a place that is more than one column, until somebody makes it another
 size."""
+MEASURE: Final = 440
+"""A line of running text longer than this makes the eye lose its place."""
 
 
 def round_ends(height: int) -> int:
@@ -32,6 +34,6 @@ def round_ends(height: int) -> int:
 
 
 __all__ = [
-    "BLOCK", "BUTTON_HEIGHT", "BUTTON_RADIUS", "GUTTER", "HAIR", "MARK_RADIUS", "ROOM", "SECTION",
-    "SHEET_RADIUS", "SNUG", "TIGHT", "round_ends",
+    "BLOCK", "BUTTON_HEIGHT", "BUTTON_RADIUS", "GUTTER", "HAIR", "MARK_RADIUS", "MEASURE", "ROOM",
+    "SECTION", "SHEET_RADIUS", "SNUG", "TIGHT", "round_ends",
 ]

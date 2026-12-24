@@ -324,6 +324,19 @@ describe("everything that closed windows have done", () => {
         expect(steps(await back(mine))).toEqual(["mine"]);
     });
 
+    it("can be erased in part. The rest can still be undone, and is remembered no longer than before", async () => {
+        const [mixed, untouched] = [await take(), await take()];
+        await mixed.keep({ ...put("private"), put: { ...entry("private"), place } });
+        await mixed.keep(put("ordinary"));
+        await untouched.keep(put("ordinary, too"));
+        const before = [heldBy(ENDED, mixed, DAY), heldBy(ENDED, untouched, DAY)];
+        const written = () => files().map((file) => Math.round(statSync(path.join(directory, file)).mtimeMs));
+        const then = written();
+        await WindowJournal.emptyClosed(directory, "", NOW, ({ step }) => step === "private");
+        expect([everything().includes("private"), written()]).toEqual([false, then]);
+        for (const [index, left] of ["ordinary", "ordinary, too"].entries()) expect(steps(await take({ before: before[index] ?? null }))).toEqual([left]);
+    });
+
     it("can be erased although nobody can read it, and nothing unfinished stays behind", async () => {
         const closed = await take();
         await closed.keep(put("theirs"));
