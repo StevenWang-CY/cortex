@@ -36,7 +36,7 @@ class Stretch:
     start: int
     end: int
     what: str = ""
-    """If it was hard going, the fact that says so: 'the same error for 29 minutes'."""
+    """If it was hard going, the fact that says so: 'the same error for twenty-nine minutes'."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,7 +69,8 @@ class Facts:
     goal: str = ""
     goal_since: int = 0
     goal_before: Stretch | None = None
-    """When they last worked on the same goal on an earlier day."""
+    """When they were last on the same goal, earlier today or on an earlier day. It is as long as
+    that was all in all, and ends when that did."""
     goal_written: bool = True
     """Otherwise it holds only as long as Cortex runs."""
     quieted: Quieted | None = None
@@ -83,3 +84,7 @@ class Facts:
     pieces: Sequence[Stretch] = ()
     """Time with one thing, from a quarter of an hour on. The last may still go on."""
     hard: Sequence[Stretch] = ()
+    asides: Sequence[Stretch] = ()
+    """Films, chat, mail and news. They were at the Mac, and not on their goal."""
+    estimated: bool = True
+    """Otherwise nobody can say that a stretch was different."""

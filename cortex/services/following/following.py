@@ -10,7 +10,6 @@ Whatever is told here is kept as a digest and as stretches of time, on this Mac 
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
@@ -18,12 +17,19 @@ from typing import Protocol
 
 from cortex.application.clock import Clock
 from cortex.libs.ports.clients import Client
-from cortex.libs.ports.store import Store
 from cortex.libs.schemas.context import InFront
 from cortex.libs.schemas.views import SaidAct
 from cortex.services.context_engine.known import name_of, what_is, who_answers
-from cortex.services.estimate import Estimate, FailedAttempts, Piece, Rows, Said, SameError, words
-from cortex.services.estimate.fronts import ABSENCE
+from cortex.services.estimate import (
+    Estimate,
+    FailedAttempts,
+    Five,
+    Piece,
+    Rows,
+    Said,
+    SameError,
+    words,
+)
 from cortex.services.estimate.hard import HOLDS_MS, their_word
 from cortex.services.following.in_front import (
     SOMETHING,
@@ -38,20 +44,25 @@ from cortex.services.following.places import Places
 from cortex.services.keeping.today import Measured
 from cortex.services.noticing import Going, HardGoing, Look
 from cortex.services.presentation.facts import Reading, Stretch
-from cortex.services.suggesting.moment import Moment
+from cortex.services.presentation.focus import FocusFacts
 from cortex.storage.database import StorageError
 from cortex.storage.estimate_store import FOREVER
 
 logger = logging.getLogger(__name__)
 
 SAYS_WITHIN = 2.0
-"""Seconds in which a browser or an editor says what it shows, if it does at all."""
+"""Seconds in which a browser or an editor says what it shows, if it does at all. After that, the
+next look takes it for something of which nobody can tell what it is."""
 _THE_SAME = 0.5
 """Seconds. Two looks see the same touch if they find it closer together."""
 JUST_NOW = 10 * 60_000
 """Milliseconds. Whoever says that it is hard going means the last minutes."""
+A_WHILE = 5 * 60
+"""Seconds with one thing, and it is worth saying since when. Before that it is only said of
+somebody who was with nothing else at all."""
 _AS_THEY_SAID = "hard going, as you said"
 """Under a stretch of the day in which there was no fact that says so."""
+_NOTHING_KNOWN = FocusFacts(0, unknown="too little seen")
 
 
 class Words(Protocol):
@@ -64,9 +75,12 @@ class Words(Protocol):
 class Following:
     """The only one who tells the estimate anything, and ``places`` where somebody is.
 
-    ``in_front`` names the program that has the keyboard, and ``calling`` says whether somebody is
-    on a call. ``wanted`` is whether there is to be an estimate, and while ``paused`` says so
-    nobody looks at anything.
+    ``in_front`` names the program that has the keyboard, ``goal`` is what they have named, and
+    ``calling`` says whether somebody is on a call. ``wanted`` is whether there is to be an estimate,
+    and while ``paused`` says so nobody looks at anything.
+
+    Films, mail, chat and news are no work. The estimate is told of them like of everything else,
+    but they are no piece of the day, no place to go back to and no time on a goal.
     """
 
     def __init__(
@@ -74,23 +88,23 @@ class Following:
         clock: Clock,
         *,
         rows: Rows,
-        store: Store,
-        moment: Moment,
+        names: Names,
         places: Places,
         words: Words,
         in_front: Callable[[], str],
+        goal: Callable[[], str],
         calling: Callable[[], bool],
         wanted: Callable[[], bool],
         paused: Callable[[], bool],
     ) -> None:
         self._clock = clock
         self._rows = rows
-        self._names = Names(store)
-        self.estimate = Estimate(rows, clock, self._names.digest)
-        self._moment = moment
+        self._names = names
+        self.estimate = Estimate(rows, clock, names.digest)
         self._places = places
         self._words = words
         self._in_front = in_front
+        self._goal = goal
         self._calling = calling
         self._wanted = wanted
         self._paused = paused
@@ -101,12 +115,14 @@ class Following:
         """When somebody touched this Mac last, as far as a look has seen it."""
         self._with: With | None = None
         """What the estimate was told last."""
-        self._failed: float | None = None
-        """When something they had started failed last."""
+        self._since = 0
+        """When that came to the front, or when they were on a call last. Unix milliseconds."""
         self._silent: tuple[str, float] | None = None
         """A program in front that does not say what it shows, and since when."""
         self._unheard: dict[str, int] = {}
         """When which program was in front last that is not connected. Unix milliseconds."""
+        self._stood = _NOTHING_KNOWN
+        """How it stood when somebody was there last."""
 
     async def load(self) -> None:
         """Before anybody tells or asks anything. What cannot be read any more is not known."""
@@ -136,8 +152,8 @@ class Following:
 
         if not self.on:
             return Going()
-        deep, hard = self.estimate.now().deep, self.their_word() is not None
-        return Going(deep=deep, hard=hard, failed=self._failed)
+        deep = self.estimate.now().deep and not self.aside
+        return Going(deep=deep, hard=self.their_word() is not None)
 
     def their_word(self) -> Said | None:
         """That it is hard going, if they said so and it still holds."""
@@ -146,37 +162,69 @@ class Following:
         rows = self._rows.said(now - HOLDS_MS, now + HOLDS_MS)
         return their_word((Said(*row) for row in rows), now)  # type: ignore[arg-type]
 
+    @property
+    def aside(self) -> bool:
+        """What is in front of them is no work, as far as anybody can tell."""
+
+        return self._with is not None and self._with.role == "aside"
+
     def of(self, start: int, end: int) -> Measured:
         """What can be told of this time, for whoever draws it. Unix milliseconds."""
 
         if not self._wanted():
-            return Measured()
+            return Measured(estimated=False)
         told = self.estimate.day(start, end)
         return Measured(
-            [Reading(five.end_ms, five.undivided) for five in told.fives],
-            [Stretch(piece.start_ms, piece.end_ms) for piece in told.pieces],
+            [Reading(five.end_ms, five.undivided) for five in told.fives if not five.aside],
+            [Stretch(piece.start_ms, piece.end_ms) for piece in _at_work(told.pieces, told.fives)],
             [
                 Stretch(hard.start_ms, hard.end_ms, words(hard.fact) if hard.fact else _AS_THEY_SAID)
                 for hard in told.hard
             ],
+            self._asides(told.fives, end),
         )
+
+    def asides(self, start: int, end: int) -> Sequence[Stretch]:
+        """Films, mail, chat and news within this time."""
+
+        fives = self.estimate.day(start, end).fives if self._wanted() else ()
+        return self._asides(fives, end)
 
     def pieces(self, start: int, end: int) -> Sequence[Piece]:
         """The pieces of time with one thing that reach into this."""
 
-        return self.estimate.day(start, end).pieces if self._wanted() else ()
+        if not self._wanted():
+            return ()
+        told = self.estimate.day(start, end)
+        return _at_work(told.pieces, told.fives)
 
     @property
     def piece(self) -> Piece | None:
         """The time with one thing that they are in the middle of."""
 
-        return self.estimate.now().piece if self.on else None
+        piece = self.estimate.now().piece if self.on and not self.aside else None
+        if piece is None:
+            return None
+        fives = self.estimate.day(piece.start_ms, piece.end_ms).fives
+        return next(iter(_at_work([piece], fives)), None)
 
-    @property
-    def name_in_front(self) -> str:
-        """What a person calls the editor or the browser in front, if there is one."""
+    def stands(self) -> FocusFacts:
+        """How it stands, for the page that says so. While nobody is there it stays as it was:
+        somebody who comes back to this page wants to read of the time before, and not that they
+        were away."""
 
-        return name_of(self._in_front())
+        now = self.estimate.now()
+        if now.unknown == "nobody there":
+            return self._stood
+        piece, long = now.piece, now.piece is not None and now.piece.seconds >= A_WHILE
+        self._stood = FocusFacts(
+            0,
+            unknown=now.unknown,
+            front=name_of(self._in_front()),
+            since=piece.start_ms if piece is not None and (long or now.undivided == 1.0) else None,
+            hard=words(now.why) if now.why is not None and not isinstance(now.why, Said) else "",
+        )
+        return self._stood
 
     def unheard(self) -> dict[str, int]:
         """Browsers and editors by name that could say what is in them, and are not connected. And
@@ -188,15 +236,11 @@ class Following:
         }  # fmt: skip
 
     @property
-    def reads(self) -> bool:
-        """They were with one thing, and have something to read in front of them."""
+    def waits(self) -> bool:
+        """They are in the middle of a piece, and have something in front of them that needs no
+        touch: a page they read, or an editor or a terminal in which an agent works for them."""
 
-        return self._with is not None and self._with.reading and self.piece is not None
-
-    def digest(self, name: str) -> str:
-        """What stands for this name wherever it is kept."""
-
-        return self._names.digest(name)
+        return self.piece is not None
 
     # -- what happens ------------------------------------------------------
 
@@ -226,15 +270,12 @@ class Following:
             if self.on:
                 self.estimate.gone()
             return
-        at = self._now()
-        self._hear_of_calls(at)
-        touched, before = at - idle, self._touched
+        self._hear_of_calls()
+        touched, before = self._now() - idle, self._touched
         if before is not None and touched <= before + _THE_SAME:
             self.front()
             return
         self._touched = touched
-        if before is not None and touched - before >= ABSENCE:
-            self._moment.finished(at)
         self.front()
         self._places.here()
         if self.on:
@@ -259,19 +300,10 @@ class Following:
 
         if self._paused() or passes_by(program := self._in_front()):
             return
-        thing, name = self._what_is_in(program)
-        self._moment.in_front(name, self._now())
+        thing = self._what_is_in(program)
         if self.on and thing is not None and thing != self._with:
-            self._with = thing
+            self._with, self._since = thing, self._clock.unix_ms()
             self.estimate.turn(thing.thing, thing.role, reading=thing.reading)
-
-    def step(self, *, failed: bool = False) -> None:
-        """A step of the task is over: they have saved, something has run or was judged.
-        ``failed`` is something that they had started, a test for example."""
-
-        self._moment.step(at := self._now())
-        if failed:
-            self._failed = at
 
     def saw(self, look: Look, hard: Sequence[HardGoing]) -> None:
         """This was there to be seen at a look, and this is getting nowhere."""
@@ -284,10 +316,12 @@ class Following:
             fact = SameError(one.minutes) if one.minutes else FailedAttempts(one.failed)
             self.estimate.struggling(one.about, one.since, fact)
 
-    def say(self, act: SaidAct) -> int | None:
+    def hear(self, act: SaidAct) -> int | None:
         """What the person says of a stretch of their day, or of this moment. Returns when that
         was, in Unix milliseconds, or ``None`` if nothing is another now."""
 
+        if not self._wanted():
+            return None
         now, word = self._clock.unix_ms(), self.their_word()
         if act.start is not None and act.end is not None:
             start, end = act.start, act.end
@@ -314,8 +348,15 @@ class Following:
 
         await self.estimate.forget(0, FOREVER)
         await self._names.anew()
-        self._with = None
+        self._know_nothing()
         self.front()
+
+    async def forget_before(self, moment: int) -> None:
+        """Somebody had everything erased at that moment, on another of their Macs."""
+
+        await self.estimate.forget(0, moment)
+        self._know_nothing()
+        self._places.forget()
 
     @asynccontextmanager
     async def erased(self) -> AsyncIterator[None]:
@@ -323,54 +364,76 @@ class Following:
 
         async with self.estimate.erased(), self._names.erased():
             yield
-        self._with = None
+        self._know_nothing()
         self._places.forget()
 
     # -- inside ------------------------------------------------------------
 
-    def _hear_of_calls(self, at: float) -> None:
+    def _hear_of_calls(self) -> None:
         calling = self._calling()
         if calling is self._call:
             return
-        self._call = calling
-        if not calling:
-            self._moment.finished(at)
+        # Of a call nobody can tell what it was about, also if it is in the program for chats.
+        self._call, self._since = calling, self._clock.unix_ms()
         if self.on:
             if calling:
                 self.estimate.gone("on a call")
             else:
                 self.estimate.back()
 
-    def _what_is_in(self, program: str) -> tuple[With | None, str]:
-        """What to tell of it, or ``None`` as long as its own word may still come. And a name for
-        what is in front, for the moment."""
+    def _know_nothing(self) -> None:
+        self._with = self._silent = None
+        self._unheard.clear()
+        self._stood = _NOTHING_KNOWN
+
+    def _what_is_in(self, program: str) -> With | None:
+        """What to tell of it, or ``None`` as long as its own word may still come."""
 
         silent, self._silent = self._silent, None
-        word = None if what_is(program) == "other" else self._words.word(program)
-        self._places.turn(word and word[1])
         if what_is(program) == "other":
-            return a_program(program), program
-        if word is not None:
+            self._places.turn(None)
+            return a_program(program, self._goal())
+        if (word := self._words.word(program)) is not None:
             window, front = word
             if front.tab is not None:
-                return a_page(front.tab), front.tab.page or program
+                page = a_page(front.tab, self._goal())
+                self._places.turn(None if page.role == "aside" else front)
+                return page
             if front.file is not None:
-                thing = a_file(front.file, window.id)
-                return thing, str(thing.thing)
+                self._places.turn(front)
+                return a_file(front.file, window.id)
+        self._places.turn(None)
         if not self._words.could_say(program):
             if who_answers(program):
                 self._unheard[program] = self._clock.unix_ms()
-            return SOMETHING, program
-        if silent is None or silent[0] != program:
-            silent = program, self._now()
-            asyncio.get_running_loop().call_later(SAYS_WITHIN + 0.05, self.front)
-        self._silent = silent
-        return (SOMETHING if self._now() - silent[1] >= SAYS_WITHIN else None), program
+            return SOMETHING
+        self._silent = silent if silent is not None and silent[0] == program else (program, self._now())
+        return SOMETHING if self._now() - self._silent[1] >= SAYS_WITHIN else None
+
+    def _asides(self, fives: Sequence[Five], until: int) -> list[Stretch]:
+        """Where most of five minutes was no work. The last of them are not told yet, so what is in
+        front now counts from when it came."""
+
+        found = [Stretch(five.start_ms, five.end_ms) for five in fives if five.aside]
+        since, now = max([self._since, *(five.end_ms for five in fives[-1:])]), self._clock.unix_ms()
+        if self.aside and not self._call and since < now <= until:
+            found.append(Stretch(since, now))
+        return found
 
     def _now(self) -> float:
         """Seconds on a clock that is never set and goes on while the Mac sleeps."""
 
         return self._clock.continuous_ns() / 1_000_000_000
+
+
+def _at_work(pieces: Sequence[Piece], fives: Sequence[Five]) -> list[Piece]:
+    """Without those of which most was none."""
+
+    def is_aside(piece: Piece) -> bool:
+        of_it = [five.aside for five in fives if piece.start_ms <= five.start_ms < piece.end_ms]
+        return 2 * sum(of_it) > len(of_it)
+
+    return [piece for piece in pieces if not is_aside(piece)]
 
 
 __all__ = ["SAYS_WITHIN", "Following", "Words"]

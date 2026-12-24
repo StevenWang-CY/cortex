@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator, Callable
 
 import pytest
 
-from cortex.libs.schemas.views import DayView, Finding, PickUp
+from cortex.libs.schemas.views import DayView, PickUp
 from cortex.services.keeping.day import Day
 from cortex.services.keeping.goals import Goals
 from cortex.services.keeping.quiet import Quiet
@@ -38,8 +38,6 @@ class World:
         """For which time the estimate was asked."""
         self.before: Stretch | None = None
         self.place: Begin | None = None
-        self.finding: Finding | None = None
-        self.quiet_hours: tuple[int, int] | None = None
         self.others = Elsewhere()
         changed = later(lambda: self.today.changed())
         self.quiet = Quiet(shelf, clock, lambda: HERE, changed)
@@ -50,8 +48,8 @@ class World:
         )  # fmt: skip
         self.today = Today(
             clock, lambda: HERE, day=self.day, goals=self.goals, quiet=self.quiet,
-            measured=self._measured, before=lambda goal: self.before, onward=self,
-            found=Found(self), watched=lambda: self.watched,
+            measured=self._measured, before=self._before, onward=self,
+            watched=lambda: self.watched,
             onlookers=lambda: self.onlookers.append(self.watched), say=self.told.append,
             elsewhere=lambda since: self.others,
         )  # fmt: skip
@@ -60,23 +58,15 @@ class World:
         self.asked.append((start, end))
         return self.known
 
+    def _before(self, goal: str, since: int) -> Stretch | None:
+        assert goal == self.goals.title and since == self.goals.current.since  # type: ignore[union-attr]
+        return self.before
+
     def rows(self, now: int) -> tuple[tuple[PickUp, ...], str | None]:
         return tuple(PickUp(id=page.title, title=page.title) for page in self.pages.latest(now)), None
 
     def begin(self) -> Begin | None:
         return self.place
-
-
-class Found:
-    def __init__(self, world: World) -> None:
-        self._world = world
-
-    def told(self) -> Finding | None:
-        return self._world.finding
-
-    @property
-    def quiet(self) -> tuple[int, int] | None:
-        return self._world.quiet_hours
 
 
 @pytest.fixture
@@ -323,7 +313,7 @@ async def works_on_the_thesis(world: World) -> None:
     world.known = Measured(
         [Reading(at(14, minute), 1.0) for minute in range(5, 60, 5)],
         [Stretch(at(14), at(15))],
-        [Stretch(at(14, 10), at(14, 40), "the same error for 29 minutes")],
+        [Stretch(at(14, 10), at(14, 40), "the same error for twenty-nine minutes")],
     )
 
 
@@ -334,7 +324,7 @@ async def test_what_is_known_of_the_time_is_drawn_and_said(world: World) -> None
     assert view.detail == "One hour on it, since 14:00."
     [stroke] = view.table.strokes
     assert max(stroke.weight) == 100
-    assert [line.text for line in view.table.underlined] == ["the same error for 29 minutes"]
+    assert [line.text for line in view.table.underlined] == ["the same error for twenty-nine minutes"]
     assert [part.told for part in view.table.parts].count(True) >= 1
 
 
@@ -345,16 +335,21 @@ async def test_one_document_asks_for_its_days_once(world: World) -> None:
     assert world.asked == [(at(4), at(4) + 86_400_000)]
 
 
+async def test_without_an_estimate_nothing_can_be_said_about_a_stretch(world: World) -> None:
+    await works_on_the_thesis(world)
+    world.known = Measured(estimated=False)
+    parts = world.today.view().table.parts
+    assert parts and not any(part.words for part in parts)
+
+
 async def test_nothing_of_it_is_there_while_others_look(world: World) -> None:
     await works_on_the_thesis(world)
-    world.watched, world.quiet_hours = True, (9, 11)
-    world.finding = Finding(id="hours:9-11:found", title="9 to 11 is your deepest time.")
+    world.watched = True
     view = world.today.view()
     assert (view.table.underlined, view.table.parts) == ((), ())
     assert not any(stroke.weight for stroke in view.table.strokes)
     assert "piece" not in view.model_dump_json() and "error" not in view.model_dump_json()
     past = await world.today.past(None)
-    assert (past.finding, past.quiet) == (None, None)
     assert not any(stroke.weight for day in past.days for stroke in day.table.strokes)
 
 
@@ -367,7 +362,7 @@ async def test_where_tomorrow_could_begin_is_told_once_the_day_is_over(world: Wo
     assert begin is not None and begin.title == "parser.py, line 88"
 
 
-async def test_a_finding_stands_above_the_latest_days_and_its_hours_above_all_of_them(
+async def test_a_page_of_days_asks_the_estimate_once_for_all_of_them(
     world: World, shelf: Shelf
 ) -> None:
     for day in range(40):
@@ -375,13 +370,9 @@ async def test_a_finding_stands_above_the_latest_days_and_its_hours_above_all_of
         name = HERE.moment(start).date().isoformat()
         await shelf.set_json(f"day:{name}", {"stays": [[start, start + 3_600_000]], "marks": []})
     await world.day.load()
-    world.finding = Finding(id="hours:9-11:found", title="9 to 11 is your deepest time.")
-    world.quiet_hours = 9, 11
     world.asked.clear()
     first = await world.today.past(None)
-    assert (first.finding, first.quiet) == (world.finding, (9, 11))
-    second = await world.today.past(first.before)
-    assert (second.finding, second.quiet) == (None, (9, 11))
+    await world.today.past(first.before)
     day = 86_400_000
     assert world.asked == [(at(4) - 13 * day, at(4) + day), (at(4) - 27 * day, at(4) - 13 * day)]
 
@@ -398,7 +389,7 @@ async def test_what_they_did_at_another_of_their_macs_is_of_the_day_as_well(worl
     )
     assert world.today.worked() == 60 * 60_000
     assert world.today.since_spoke() == 60
-    assert world.today.stays() == await world.today.every_stay() == [*world.others.stays]
+    assert world.today.stays() == [*world.others.stays]
     assert [lane.label for lane in world.today.view().table.lanes] == ["This Mac", "Mac Studio"]
     past = await world.today.past(None)
     assert [day.date for day in past.days] == ["2026-12-22", "2026-12-19"]

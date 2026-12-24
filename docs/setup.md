@@ -83,7 +83,7 @@ All of it is in Settings, *Claude*:
 
 Cortex estimates how long you stay with one thing. It goes by the program and the page in front and by
 whether anything happens at the keyboard, and never by what you type. The line of your day is heavier
-there, and a suggestion waits a few minutes for a moment when you save or your hands rest. All of it is
+there, and a suggestion waits for a moment when you have saved or your hands rest. All of it is
 in Settings, *Focus and strain*:
 
 - *Estimate focus and strain* can be switched off.

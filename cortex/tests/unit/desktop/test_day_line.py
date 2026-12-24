@@ -31,7 +31,7 @@ from cortex.tests.support.desktop import (
 
 MINUTE = 60_000
 ERROR, MORNING, AFTERNOON = (
-    "8:41 to 9:08, the same error for 27 minutes.", "9:14 to 10:08, in one piece.", "14:20 to 15:27, in one piece.",
+    "8:41 to 9:08, the same error for twenty-seven minutes.", "9:14 to 10:08, in one piece.", "14:20 to 15:27, in one piece.",
 )
 
 
@@ -252,7 +252,7 @@ def test_each_stretch_is_a_button_with_its_sentence() -> None:
         "8:32 to 10:15.", ERROR, MORNING, "10:28 to 10:55.", "13:58 to 15:27.", AFTERNOON,
     ], "in the order of time"
     assert {one.role() for one in heard} == {QAccessible.Role.Button}
-    assert role(line) is QAccessible.Role.Graphic and spoken(line).startswith("Five hours thirty-eight of work")
+    assert role(line) is QAccessible.Role.Graphic and spoken(line).startswith("Five hours forty at two Macs")
 
 
 # -- the highlighter ------------------------------------------------------------

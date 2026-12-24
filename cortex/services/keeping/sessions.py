@@ -221,15 +221,25 @@ class Sessions:
         calendar = self._calendar()
         start, end = _morning(day, calendar), _morning(day + timedelta(days=1), calendar)
         found = await self._archive.between(start, end + DAY_MS)
-        kept = {report.session_id: report for report in found.reports}
+        here = (report for report in self._as_they_are(found) if _day(report, calendar) == day)
+        return DayOfSessions(
+            tuple(here), unreadable=sum(start <= began < end for began in found.damaged)
+        )
+
+    async def between(self, start: int, end: int) -> list[SessionReport]:
+        """All that began in this time, the one that goes on included."""
+
+        found = self._as_they_are(await self._archive.between(start, end))
+        return [report for report in found if start <= _unix_ms(report.start_time) < end]
+
+    def _as_they_are(self, found: Found) -> list[SessionReport]:
+        """With what is not on the disk yet, in the order of time."""
+
+        known = {report.session_id: report for report in found.reports}
         for session in (*self._over, self._now):
             if session and self._counts(session):
-                kept[session.id] = session.report()
-        here = [report for report in kept.values() if _day(report, calendar) == day]
-        return DayOfSessions(
-            tuple(sorted(here, key=lambda report: report.start_time)),
-            unreadable=sum(start <= began < end for began in found.damaged),
-        )
+                known[session.id] = session.report()
+        return sorted(known.values(), key=lambda report: report.start_time)
 
     async def ended_since(self, moment: int) -> list[SessionReport]:
         """All that began since then and are over."""

@@ -106,3 +106,16 @@ async def test_what_was_erased_is_not_offered_any_more() -> None:
     async with rows.forget():
         pass
     assert titles(rows) == []
+
+
+def test_under_a_goal_there_is_no_film_that_has_nothing_to_do_with_it() -> None:
+    goal = ["Write the parser"]
+    rows = Rows(goal=lambda: goal[0])
+    rows.hear([
+        visit("film", title="Slow Horses: the ten best scenes"),
+        visit("talk", 1, title="How a parser reads"),
+        visit("paper", 2, title="Expression grammars", content_type="pdf"),
+    ])  # fmt: skip
+    assert titles(rows) == ["How a parser reads", "Expression grammars"]
+    goal[0] = ""
+    assert len(titles(rows)) == 3, "without a goal nobody can say what has nothing to do with it"

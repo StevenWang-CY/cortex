@@ -12,6 +12,7 @@ from typing import NamedTuple
 from cortex.libs.schemas.context import FileInFront, TabInfo
 from cortex.services.estimate import is_read, role_of_page, role_of_program
 from cortex.services.estimate.fronts import Role
+from cortex.services.noticing.about import is_about
 
 _PASS_BY = frozenset(
     {
@@ -52,19 +53,27 @@ def passes_by(program: str) -> bool:
     return program in _PASS_BY
 
 
-def a_program(program: str) -> With:
+def a_program(program: str, goal: str) -> With:
     """``program`` is empty if macOS cannot tell."""
 
-    return With(program or None, role_of_program(program), is_read(program))
+    role = _for_them(role_of_program(program), program.rpartition(".")[2], goal)
+    return With(program or None, role, is_read(program))
 
 
-def a_page(tab: TabInfo) -> With:
+def a_page(tab: TabInfo, goal: str) -> With:
     """The site is the thing, and never the title: that changes with every message. A new tab, a
     local file and a page of the browser itself have none, and nobody can tell what they are."""
 
     if not tab.url:
         return SOMETHING
-    return With(tab.url, role_of_page(tab.tab_type, tab.url), reading=True)
+    return With(tab.url, _for_them(role_of_page(tab.tab_type, tab.url), tab.title, goal), reading=True)
+
+
+def _for_them(role: Role, name: str, goal: str) -> Role:
+    """A lecture about their goal is no aside, and neither is Mail for whoever wants to answer
+    mails."""
+
+    return "work" if role == "aside" and is_about(name, goal) else role
 
 
 def a_file(file: FileInFront, window: str) -> With:

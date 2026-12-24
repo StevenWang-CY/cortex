@@ -31,7 +31,7 @@ from cortex.services.estimate.hard import (
 )
 from cortex.services.estimate.rows import FiveRow, HardRow, PieceRow, Rows
 from cortex.services.estimate.told import FIVE_MS, Five, Hard, Piece, Told, tell
-from cortex.services.estimate.weeks import Finding, Usual
+from cortex.services.estimate.weeks import Usual
 
 if TYPE_CHECKING:
     from cortex.application.clock import Clock
@@ -269,13 +269,6 @@ class Estimate:
             self._said(start_ms, end_ms),
         )
 
-    def deepest_hours(self, zone: tzinfo) -> Finding | None:
-        """The two hours of the day in which they are deepest, if that can be said at all."""
-
-        self._catch_up()
-        today = weeks.day_of(self._wall_ms, zone)
-        return weeks.find(self._days(zone), today)
-
     def usual_day(self, zone: tzinfo) -> tuple[Usual, ...]:
         """How undivided every half hour of their days usually is. It is made once a day, and
         again when something was forgotten or said, or in another time zone."""
@@ -359,9 +352,10 @@ class Estimate:
 
     def _five_minutes_are_over(self, at: float, start_ms: int) -> None:
         sitting = self._until(at)
-        undivided = sitting.undivided(at)
-        fives = [] if undivided is None else [
-            (start_ms, round(100 * undivided), sitting.is_aside(at))
+        undivided, aside = sitting.undivided(at), sitting.is_aside(at)
+        # Somebody who watches a film may touch nothing for minutes. It was a film all the same.
+        fives = [] if undivided is None and not aside else [
+            (start_ms, round(100 * (undivided or 0.01)), aside)
         ]
         self._write_down(at, fives)
         self._are_over(self._watch.cut(self._sitting.home))

@@ -15,8 +15,8 @@ import pytest
 
 from cortex.application.clock import FakeClock
 from cortex.libs.schemas.views import DaysView, FocusView, SpokenView
-from cortex.services.estimate import Finding
 from cortex.services.presentation.words import LOOKED_ON, Calendar
+from cortex.storage.key_value_store import SQLiteKeyValueStore
 from cortex.tests.support.mac import Mac
 from cortex.tests.support.played import CHROME, CODE, TERMINAL
 from cortex.tests.support.programs import Browser, Editor, Tab, until
@@ -45,8 +45,14 @@ class Desk(Mac):
 
     async def works(self, minutes: float) -> None:
         self.editor.comes_to_the_front()
+        await self.is_heard()
         await self.passes(minutes * MINUTE)
         await self.is_told()
+
+    async def is_heard(self) -> None:
+        """What is in front has said so."""
+
+        await until(lambda: self.parts.programs.word(self.played.front) is not None)
 
     async def is_told(self) -> None:
         """A few seconds later the pages are looked at again."""
@@ -198,6 +204,14 @@ async def test_it_is_hard_going_and_everybody_hears_it_at_once(desk: Desk) -> No
     assert not desk.parts.following.going().hard
 
 
+async def test_whoever_says_that_it_is_hard_going_is_offered_a_break_sooner(desk: Desk) -> None:
+    await desk.works(52)
+    assert desk.window.views == []
+    await desk.says("hard")
+    await desk.works(1)
+    assert desk.window.card.title == "Fifty-two minutes without a break."
+
+
 async def test_a_stretch_was_not_one_thing_after_all(desk: Desk) -> None:
     await desk.works(40)
     desk.played.front = TERMINAL
@@ -220,29 +234,6 @@ async def test_nobody_can_say_how_tomorrow_was(desk: Desk) -> None:
     assert desk.parts.following.estimate.day(0, now + 10**9).hard == ()
 
 
-# -- a finding --------------------------------------------------------------
-
-
-async def test_a_finding_is_kept_and_taken_back(
-    desk: Desk, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    found = Finding(9, 11, 11, 13)
-    monkeypatch.setattr(desk.parts.following.estimate, "deepest_hours", lambda zone: found)
-    await desk.passes(10)
-    await desk.opens()
-    assert desk.page.finding is not None and desk.page.finding.label == "Keep it quiet"
-    desk.window.say("FINDING_ACT", id=desk.page.finding.id, act="keep")
-    await until(lambda: "monday" in desk.settings["settings"]["quiet_hours"])
-    await until(lambda: desk.page.finding is not None and desk.page.finding.label == "Undo")
-    desk.window.say("REQUEST_DAYS")
-    days = DaysView.model_validate(await desk.window.hears("DAYS_VIEW"))
-    assert (days.quiet, days.finding) == ((9, 11), desk.page.finding)
-    assert desk.page.finding is not None
-    desk.window.say("FINDING_ACT", id=desk.page.finding.id, act="let_go")
-    await until(lambda: desk.settings["settings"]["quiet_hours"] == {})
-    await until(lambda: desk.page.finding is None)
-
-
 # -- what became of what was said -------------------------------------------
 
 
@@ -254,7 +245,7 @@ async def test_a_silent_reason_is_named_and_speaks_again_when_somebody_wants_it(
         await helpfulness.shown(f"int_{number}", "adrift")
         await helpfulness.ended(f"int_{number}", "turned_down")
     await desk.opens("interruptions")
-    assert desk.spoken.text == "In the last four weeks Cortex spoke three times. You took none of it up."
+    assert desk.spoken.text == "In the last four weeks Cortex spoke three times."
     [silence] = desk.spoken.silent
     assert (silence.reason, silence.label) == ("adrift", "Speak again")
     await desk.chooses(reasons_off=["adrift"])
@@ -263,21 +254,6 @@ async def test_a_silent_reason_is_named_and_speaks_again_when_somebody_wants_it(
     desk.window.say("SPEAK_ACT", reason="adrift")
     await until(lambda: desk.spoken.silent == ())
     assert helpfulness.may_say("adrift")
-
-
-async def test_breaks_that_nobody_took_are_offered_again_when_somebody_wants_them(
-    desk: Desk,
-) -> None:
-    for _ in range(10):
-        await desk.parts.breaks.offered()
-        await desk.parts.breaks.turned_down()
-    await desk.opens("interruptions")
-    [silence] = desk.spoken.silent
-    assert silence.line == "Cortex has stopped offering them. You took none of the last ten."
-    assert (silence.reason, silence.label) == ("break", "Offer them again")
-    desk.window.say("SPEAK_ACT", reason="break")
-    await until(lambda: desk.spoken.silent == ())
-    assert desk.parts.breaks.stopped is None
 
 
 async def test_of_the_minutes_before_the_end_none_is_missing(desk: Desk, tmp_path: Path) -> None:
@@ -319,15 +295,18 @@ async def test_forget_what_it_knows_takes_all_of_it_and_leaves_the_days(desk: De
     for number in range(3):
         await desk.daemon.desk.helpfulness.shown(f"int_{number}", "adrift")
         await desk.daemon.desk.helpfulness.ended(f"int_{number}", "turned_down")
+    await desk.parts.breaks.offered()
     stays = desk.parts.today.view().table.strokes
-    name = desk.parts.following.digest("github.com/a/shop")
+    name = desk.parts.names.digest("github.com/a/shop")
     desk.window.say("FORGET_FOCUS", "question_1")
     assert await desk.window.hears("FORGET_FOCUS") == {"forgotten": True}
     told = desk.parts.following.estimate.day(0, desk.clock.unix_ms() + 1)
     assert (told.fives, told.pieces, told.hard) == ((), (), ())
     assert desk.parts.following.their_word() is None
-    assert desk.parts.following.digest("github.com/a/shop") != name
+    assert desk.parts.names.digest("github.com/a/shop") != name
     assert desk.daemon.desk.helpfulness.may_say("adrift")
+    learned = SQLiteKeyValueStore(desk.daemon.home.database, clock=desk.clock)
+    assert await learned.get_json("breaks") == {"offers": [], "rested": 0}
     after = desk.parts.today.view().table.strokes
     assert [(s.start, s.end) for s in after] == [(s.start, s.end) for s in stays]
     assert not any(stroke.weight for stroke in after)
@@ -350,8 +329,6 @@ async def test_a_browser_has_no_business_with_any_of_this(desk: Desk) -> None:
     assert desk.parts.following.their_word() is None
 
 
-
-
 # -- whether somebody is there --------------------------------------------------
 
 
@@ -362,12 +339,12 @@ async def test_a_glance_keeps_whoever_reads_from_being_taken_for_an_empty_chair(
     await desk.comes(browser)
     desk.played.front = CHROME
     browser.comes_to_the_front("A paper")
-    await settled()
+    await desk.is_heard()
     desk.touched = 5.0
     await desk.passes(12 * MINUTE)
     await desk.chooses(look_if_there=True)
     desk.touched = None
-    await desk.passes(8 * MINUTE)
+    await desk.passes(10 * MINUTE)
     assert desk.eyes.uses == ["glance", "glance"]
     assert desk.parts.following.estimate.now().deep, "they have read all the while"
     [stay] = desk.parts.today.stays()
@@ -375,31 +352,14 @@ async def test_a_glance_keeps_whoever_reads_from_being_taken_for_an_empty_chair(
 
     desk.eyes.somebody = "away"
     desk.parts.glances._times.clear()
-    await desk.passes(8 * MINUTE)
-    assert desk.eyes.uses == ["glance"] * 2, "after ten minutes nobody is looked after any more"
+    await desk.passes(20 * MINUTE)
+    assert desk.eyes.uses == ["glance"] * 3, "nobody looks at an empty chair twice"
 
-
-async def test_what_waits_waits_until_they_are_back(desk: Desk) -> None:
-    await desk.chooses(look_if_there=True)
-    video = Browser(desk.clock, Tab(1, "Ten hours of rain", "https://www.youtube.com/watch?v=1", "video"))
-    await desk.comes(video)
-    desk.window.say("GOAL_SET", title="finish the parser")
-    await until(lambda: desk.parts.goals.title)
-    await desk.works(5)
-    desk.played.front = CHROME
-    video.comes_to_the_front("Ten hours of rain")
-    await settled()
-    await desk.passes(11 * MINUTE)
-    assert desk.parts.suggestions.has_something_to_say
-    desk.eyes.somebody = "away"
-    desk.touched = None
-    await desk.passes(9 * MINUTE)
-    assert desk.eyes.uses == ["glance"]
-    assert desk.window.cards == [], "nobody would have seen it"
-    desk.touched = 4.0
-    await desk.passes(5 * MINUTE)
-    [card] = desk.window.cards
-    assert card.title.endswith("minutes on youtube.com.")
+    await desk.opens()
+    assert desk.page.look is not None and "three times" in desk.page.look.note
+    await desk.daemon.home.maintenance.erase(("all",))
+    await desk.is_told()
+    assert desk.page.look is not None and desk.page.look.note == ""
 
 
 async def test_the_page_says_what_macos_says_of_the_camera(desk: Desk) -> None:

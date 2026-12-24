@@ -49,11 +49,11 @@ from cortex.services.eval.helpfulness import BREAK, Helpfulness, Outcome
 from cortex.services.eval.study import RandomisedStudy
 from cortex.services.following import (
     AboutFocus,
-    Findings,
     FocusPage,
     Following,
     Glances,
     LastOnIt,
+    Names,
     Onward,
     Pages,
     Places,
@@ -74,7 +74,7 @@ from cortex.services.keeping.sessions import Ending, Sessions
 from cortex.services.keeping.settings import Settings, claude_as_chosen
 from cortex.services.keeping.spending import FILE as OLD_COSTS
 from cortex.services.keeping.spending import spent_before_the_update
-from cortex.services.keeping.today import Today
+from cortex.services.keeping.today import HERE, Today
 from cortex.services.llm_engine import LLMClient, create_llm_client
 from cortex.services.llm_engine.client import TRANSPORT_READY
 from cortex.services.llm_engine.facts import Facts
@@ -160,7 +160,7 @@ def _no_study(context: Context, session: Callable[[], str]) -> None:
 
 class Parts:
     """``quit`` ends Cortex, and ``planner`` makes whoever asks Claude, each time somebody has
-    chosen another way."""
+    chosen another way. ``names`` stand for what somebody was with, wherever that is kept."""
 
     # These are spoken of before they are there.
     sharing: Sharing
@@ -174,6 +174,7 @@ class Parts:
         clock: Clock,
         *,
         home: Home,
+        names: Names,
         desk: Agreements,
         server: WebSocketServer,
         senses: Senses,
@@ -187,6 +188,7 @@ class Parts:
         self._config = config
         self._clock = clock
         self._calendar = calendar
+        self.names = names
         self._desk = desk
         self._home = home
         self._server = server
@@ -231,14 +233,14 @@ class Parts:
             stay=lambda: self.day.stay, goal=lambda: self.goals.title,
             over=lambda report: self.sharing.session_over(report),
         )  # fmt: skip
-        self.rows = Rows(lambda: self.forgetting.since)
+        self.rows = Rows(lambda: self.forgetting.since, lambda: self.goals.title)
         self.attempts = Attempts(clock)
         self.programs = Programs(server, self.presence.in_front, clock)
-        self.moment = Moment()
+        self.moment = Moment(clock)
         places = Places(clock, self.rows.known)
         self.following = Following(
-            clock, rows=EstimateStore(home.database), store=learned, moment=self.moment,
-            places=places, words=self.programs, in_front=self.presence.in_front,
+            clock, rows=EstimateStore(home.database), names=names, places=places,
+            words=self.programs, in_front=self.presence.in_front, goal=lambda: self.goals.title,
             calling=surroundings.on_a_call, paused=lambda: self.quiet.paused,
             wanted=lambda: self.settings.now.keyboard_and_mouse and not self._ending,
         )  # fmt: skip
@@ -249,15 +251,9 @@ class Parts:
             why_not=self._why_not,
         )  # fmt: skip
         self.last_on_it = LastOnIt(
-            self._archive, clock, calendar, spawn=spawn, changed=lambda: self.today.changed()
+            self.sessions.between, self.following.asides, calendar, spawn=spawn,
+            changed=lambda: self.today.changed(),
         )
-        self.findings = Findings(
-            learned, clock, calendar, estimate=self.following.estimate,
-            wanted=lambda: self.settings.now.keyboard_and_mouse,
-            week=lambda: self.settings.now.quiet_hours,
-            set_week=lambda week: self.settings.change({"quiet_hours": week}),
-            stays=lambda: self.today.every_stay(),
-        )  # fmt: skip
         self.diagnostics = Diagnostics(clock, server, self._how_the_store_is)
         self.forgetting = Forgetting(
             Firmly(lasting), clock, server, spawn, note=self.diagnostics.note
@@ -274,7 +270,7 @@ class Parts:
             clock, calendar, self.looking,
             wanted=lambda: self.settings.now.look_if_there and not self.quiet.paused,
             chosen=lambda: self.settings.now.camera,
-            worth_it=lambda: self.following.reads or self.suggestions.has_something_to_say,
+            worth_it=lambda: self.following.waits,
             plays=senses.mac.something_plays, is_there=self.following.seen,
             has_left=self.following.has_left, spawn=spawn,
         )  # fmt: skip
@@ -323,14 +319,15 @@ class Parts:
         self.today = Today(
             clock, calendar, day=self.day, goals=self.goals, quiet=self.quiet,
             measured=self.following.of, before=self.last_on_it.of, onward=self.handoff,
-            found=self.findings, watched=surroundings.watched, onlookers=self._onlookers,
+            watched=surroundings.watched, onlookers=self._onlookers,
             beside=lambda: self.asking.stands_there,
             say=lambda day: self.reception.tell_day(day),
             elsewhere=self.macs.elsewhere,
         )  # fmt: skip
         self.breaks = Breaks(
-            learned, clock, calendar, line=self.today, chosen=lambda: self.settings.now,
-            was_taken=lambda: desk.helpfulness.speak_again(BREAK),
+            learned, clock, calendar, line=self.today, here=HERE.id,
+            chosen=lambda: self.settings.now, hard=self._said_that_it_is_hard,
+            was_taken=self._break_was_taken,
         )  # fmt: skip
         gate = Gate(
             clock, quiet=self.quiet, spending=self.spending, spoke=self.today.since_spoke,
@@ -339,17 +336,19 @@ class Parts:
         self.suggestions = Suggestions(
             clock=clock, calendar=calendar, wanted=self._suggestions_wanted,
             off=lambda: self.settings.now.reasons_off, idle=self._idle, hands=self.presence.since_hands,
+            watches=lambda: self.following.aside and senses.mac.something_plays(),
             goal=lambda: self.goals.title, programs=self.programs, attempt=self.attempts.at,
             following=self.following, moment=self.moment, gate=gate, card=self.card,
-            consent=desk.policy, said=desk.helpfulness, breaks=self.breaks, looked=self._looked,
+            consent=desk.policy, spoken=desk.helpfulness, breaks=self.breaks, looked=self._looked,
             writer=self.writer, study=self.study,
         )  # fmt: skip
         focus = FocusPage(
-            clock, calendar, following=self.following, findings=self.findings,
-            look=self.glances.told, watched=surroundings.watched, chosen=lambda: self.settings.now,
+            clock, calendar, following=self.following,
+            look=self.glances.told, other_macs=lambda: self.link.belongs,
+            watched=surroundings.watched, chosen=lambda: self.settings.now,
         )  # fmt: skip
         spoken = SpokenPage(
-            clock, calendar, said=desk.helpfulness, breaks=self.breaks,
+            clock, calendar, spoken=desk.helpfulness,
             watched=surroundings.watched, chosen=lambda: self.settings.now,
         )  # fmt: skip
         self.pages = Pages(
@@ -361,9 +360,8 @@ class Parts:
             self.glances.look_up,
         )
         about_focus = AboutFocus(
-            server, following=self.following, findings=self.findings, said=desk.helpfulness,
-            breaks=self.breaks, pages=self.pages, today=self.today,
-            tell_settings=lambda: self.reception.tell_settings(),
+            server, following=self.following, spoken=desk.helpfulness, breaks=self.breaks,
+            pages=self.pages, today=self.today,
         )  # fmt: skip
         self.reception = Reception(
             server, clock,
@@ -371,7 +369,8 @@ class Parts:
                 settings=self.settings, consent=desk.consent, quiet=self.quiet,
                 goals=self.goals, spending=self.spending, today=self.today, rows=self.rows,
                 onward=self.onward, sessions=self.sessions, attempts=self.attempts,
-                programs=self.programs, following=self.following, about_focus=about_focus,
+                programs=self.programs, following=self.following, moment=self.moment,
+                about_focus=about_focus,
                 forgetting=self.forgetting, card=self.card, messenger=self.messenger,
                 looking=self.looking, diagnostics=self.diagnostics, asking=self.asking,
                 link=self.link, macs=self.macs, handoff=self.handoff,
@@ -394,13 +393,10 @@ class Parts:
         erased("derived", self.day.forget, before=self.day.forget_before)
         erased("derived", self.goals.forget, before=self.goals.forget_before)
         for owner in (
-            self.rows, desk.helpfulness, self.breaks, self.onward, self.findings,
+            self.rows, desk.helpfulness, self.breaks, self.onward,
         ):  # fmt: skip
             erased("derived", owner.forget)
-        erased(
-            "derived", self.following.erased,
-            before=lambda moment: self.following.estimate.forget(0, moment),
-        )  # fmt: skip
+        erased("derived", self.following.erased, before=self.following.forget_before)
         # The rows themselves go with the rest. Nobody has another copy of them.
         erased("derived", nullcontext, before=self.went.forget)
         erased("derived", self._forget_the_moment)
@@ -433,7 +429,6 @@ class Parts:
         await self.sessions.load()
         await self.breaks.load()
         await self.onward.load()
-        await self.findings.load()
         if self.study is not None:
             await self.study.start()
         await self._desk.coordinator.begin_again()
@@ -592,6 +587,8 @@ class Parts:
         self._nothing_unread()
         yield
         self._nothing_unread()
+        self.suggestions.forget()
+        self.glances.forget()
         self.programs.pause()
         self.attempts.forget()
         self.last_on_it.forget()
@@ -631,7 +628,6 @@ class Parts:
             write_more(now.verbose)
         if "quiet_hours" in names:
             self.quiet.set_week(now.quiet_hours)
-            self._spawn(self.findings.week_changed(), "cortex-quiet-hours")
         if names & _CLAUDE:
             self.asking.forget()
             self.claude.choose()
@@ -698,7 +694,6 @@ class Parts:
 
         if self.onward.saw():
             await self.onward.keep()
-        await self.findings.look()
         if (idle := self.presence.idle()) is not None:
             self.glances.look(idle)
 
@@ -784,6 +779,10 @@ class Parts:
             return withheld()
         return tell_went(await self.went.of_the_week(), self._clock.unix_ms(), self._calendar())
 
+    def _said_that_it_is_hard(self) -> int | None:
+        word = self.following.their_word()
+        return None if word is None else word.at_ms
+
     def _suggestions_wanted(self) -> bool:
         return self.settings.now.suggestions and not self.quiet.paused and not self._ending
 
@@ -804,8 +803,9 @@ class Parts:
 
     # -- the diary of the card ---------------------------------------------
 
-    def suggested(self, suggestion: str, title: str) -> None:
+    async def suggested(self, suggestion: str, title: str) -> None:
         self.day.spoke()
+        await self.day.keep(now=True)
         self.sessions.suggested(suggestion, title)
         self.diagnostics.note("Cortex has suggested something.")
 
@@ -814,9 +814,12 @@ class Parts:
         if ending.over and ending.outcome and (what := _CAME_OF_IT.get(ending.outcome)):
             self.diagnostics.note(what)
 
-    def break_offered(self) -> None:
+    async def break_offered(self, *, asked_for: bool) -> None:
         self.day.spoke()
-        self.sharing.spoke()
+        await self.day.keep(now=True)
+        if asked_for:
+            # It has taken nothing from the limit, so the other Macs have not heard of it.
+            self.sharing.spoke()
         self.sessions.break_offered()
         self.diagnostics.note("Cortex has offered a break.")
 
@@ -827,6 +830,12 @@ class Parts:
 
         await self.quiet.hold("quiet", TEN_MINUTES)
         await self.breaks.agreed()
+
+    async def _break_was_taken(self) -> None:
+        """Whoever has had one need not read any more that it is time for one."""
+
+        await self.card.rested()
+        await self._desk.helpfulness.taken_up(BREAK)
 
     async def breathe(self) -> None:
         """Open the breathing screen, and note for how long it was open."""

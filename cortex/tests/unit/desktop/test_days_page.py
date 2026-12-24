@@ -558,7 +558,7 @@ def test_nothing_private_is_left_from_the_moment_others_may_see_the_screen(event
     life.others_look_on(rev=2)
     said = everything_said(life)
     assert not [word for word in PRIVATE if word in said]
-    assert not any(weighty(life)) and "Eight hours of work: 9:00 to 17:00 on this Mac." in said
+    assert not any(weighty(life)) and "Eight hours at this Mac: 9:00 to 17:00." in said
     assert all(line in said for line in LOOKED_ON) == bool(opened)
     reports = len(life.reports)
     if opened:
@@ -589,7 +589,7 @@ def test_everything_is_back_as_soon_as_nobody_looks_on(eventful: Life, opened: s
     life.answer()
     assert all(weighty(life)) and len(life.dates) == 40
     said = everything_said(life)
-    assert "Mac Studio" in said and "The same error for 27 minutes" in said
+    assert "Mac Studio" in said and "The same error for twenty-seven minutes" in said
     assert LOOKED_ON[0] not in said
     if opened:
         assert life.reports and life.reports[-1] == opened

@@ -18,7 +18,6 @@ from cortex.services.estimate import (
     Away,
     Estimate,
     FailedAttempts,
-    Finding,
     Five,
     Hard,
     Now,
@@ -348,6 +347,21 @@ def test_five_minutes_know_whether_they_were_an_aside() -> None:
     desk.at("film", 300, "aside", reading=True)
     assert desk.rows.by_five == {NINE: (100, False), NINE + FIVE: (100, True)}
     assert desk.estimate.day(*EVER).fives == (Five(NINE, 1.0), Five(NINE + FIVE, 1.0, True))
+
+
+def test_a_film_is_known_as_one_however_rarely_they_touch_the_mac() -> None:
+    """Of how undivided that was nobody can tell, and nobody asks. A browser that does not say what
+    is in it may show anything."""
+
+    desk = Desk()
+    desk.estimate.turn("film", "aside", reading=True)
+    desk.work(20)
+    desk.pass_by(400)
+    desk.work(20)
+    assert desk.rows.by_five == {NINE: (1, True)}
+    desk.estimate.turn(None, reading=True)
+    desk.work(600)
+    assert [at for at, (_, aside) in desk.rows.by_five.items() if aside] == [NINE]
 
 
 def test_a_piece_of_a_quarter_of_an_hour_is_kept_and_a_shorter_one_is_not() -> None:
@@ -1064,40 +1078,14 @@ def weeks_of_work(desk: Desk) -> None:
             desk.rows.by_five[monday + day * 24 * HOUR + place * FIVE] = row
 
 
-def test_the_deepest_hours_are_those_of_the_clock_on_the_wall() -> None:
-    desk = Desk()
-    weeks_of_work(desk)
-    assert desk.estimate.deepest_hours(ZoneInfo("UTC")) == Finding(9, 11, 20, 20)
-    assert desk.estimate.deepest_hours(ZoneInfo("Asia/Shanghai")) == Finding(17, 19, 20, 20)
-    desk.estimate.said("not one thing", 0, desk.wall_ms)
-    assert desk.estimate.deepest_hours(ZoneInfo("UTC")) is None
-
-
-def test_the_deepest_hours_are_asked_of_the_weeks_before_today() -> None:
-    desk = Desk()
-    weeks_of_work(desk)
-    # Somebody asks again months later, and nobody has worked here since.
-    for _ in range(3):
-        desk.pass_by(30 * 24 * 3600)
-        assert desk.estimate.deepest_hours(ZoneInfo("UTC")) == Finding(9, 11, 20, 20)
-    early = Desk(wall_ms=NINE - 35 * 24 * HOUR)
-    early.rows.by_five = desk.rows.by_five
-    assert early.estimate.deepest_hours(ZoneInfo("UTC")) is None
-    early.pass_by(35 * 24 * 3600)
-    assert early.estimate.deepest_hours(ZoneInfo("UTC")) == Finding(9, 11, 20, 20)
-
-
-def test_films_in_the_evening_are_neither_usual_nor_the_deepest_time() -> None:
+def test_films_in_the_evening_are_told_and_belong_to_no_usual_day() -> None:
     desk, utc = Desk(), ZoneInfo("UTC")
     weeks_of_work(desk)
     usual = desk.estimate.usual_day(utc)
-    deepest = desk.estimate.deepest_hours(utc)
     evenings = [at + 11 * HOUR for at in desk.rows.by_five if at % (24 * HOUR) < 11 * HOUR]
     desk.rows.by_five |= dict.fromkeys(evenings, (100, True))
     desk.estimate.unsaid("hard", 0, 1)
     assert desk.estimate.usual_day(utc) == usual and usual[-1].minute == 16 * 60 + 30
-    assert desk.estimate.deepest_hours(utc) == deepest == Finding(9, 11, 20, 20)
-    # On the line of a day they are as heavy as anything else that was undivided.
     evening = desk.estimate.day(min(evenings), min(evenings) + HOUR).fives
     assert len(evening) == 12 and all(five.undivided == 1.0 and five.aside for five in evening)
 

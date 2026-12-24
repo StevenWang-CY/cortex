@@ -72,6 +72,7 @@ from cortex.services.macs import Macs
 from cortex.services.presentation.request import why_over
 from cortex.services.suggesting.card import Card
 from cortex.services.suggesting.messenger import Messenger
+from cortex.services.suggesting.moment import Moment
 
 logger = logging.getLogger(__name__)
 
@@ -101,6 +102,7 @@ class Owners:
     attempts: Attempts
     programs: Programs
     following: Following
+    moment: Moment
     about_focus: AboutFocus
     forgetting: Forgetting
     card: Card
@@ -313,7 +315,7 @@ class Reception:
 
     async def _attempt(self, client: Client, said: Anything) -> None:
         if not self._has.quiet.paused and self._has.attempts.hear(said.said):
-            self._has.following.step()
+            self._has.moment.step()
 
     async def _in_front(self, client: Client, front: InFront) -> None:
         self._has.today.look_now()
@@ -323,7 +325,7 @@ class Reception:
 
     async def _step(self, client: Client, step: StepOver) -> None:
         if not self._has.quiet.paused:
-            self._has.following.step(failed=step.what == "failed")
+            self._has.moment.step(failed=step.what == "failed")
 
     # -- settings ----------------------------------------------------------
 

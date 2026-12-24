@@ -9,12 +9,14 @@ import pytest
 
 from cortex.application.clock import FakeClock
 from cortex.libs.schemas.context import FileInFront, InFront, TabInfo
+from cortex.libs.schemas.views import SaidAct
 from cortex.services.context_engine import Programs
 from cortex.services.estimate import FailedAttempts, SameError
-from cortex.services.following import Following, Places
+from cortex.services.following import Following, Names, Places
 from cortex.services.keeping.presence import Presence
 from cortex.services.noticing import Going, HardGoing, Look
-from cortex.services.suggesting.moment import Moment
+from cortex.services.presentation.facts import Stay, Stretch
+from cortex.services.presentation.line import without
 from cortex.storage.database import SQLiteDatabase
 from cortex.storage.estimate_store import EstimateStore
 from cortex.storage.key_value_store import SQLiteKeyValueStore
@@ -41,16 +43,16 @@ class Somebody:
 
     def __init__(self, database: SQLiteDatabase, clock: FakeClock) -> None:
         self.clock, self.mac = clock, PlayedMac(clock)
-        self.wanted, self.paused = True, False
+        self.wanted, self.paused, self.goal = True, False, ""
         self.browser, self.editor = browser(), editor()
         self.clients = FakeClients(self.browser, self.editor)
         self.presence = Presence(clock, self.mac)
         self.programs = Programs(self.clients, self.mac.in_front, clock)
-        self.moment = Moment()
+        self.names = Names(SQLiteKeyValueStore(database, clock=clock))
+        self.places = Places(clock, lambda tab: None)
         self.following = Following(
-            clock, rows=EstimateStore(database), store=SQLiteKeyValueStore(database, clock=clock),
-            moment=self.moment, places=Places(clock, lambda tab: None),
-            words=self.programs, in_front=self.mac.in_front,
+            clock, rows=EstimateStore(database), names=self.names, places=self.places,
+            words=self.programs, in_front=self.mac.in_front, goal=lambda: self.goal,
             calling=self.mac.microphone_in_use, wanted=lambda: self.wanted,
             paused=lambda: self.paused,
         )  # fmt: skip
@@ -93,12 +95,6 @@ class Somebody:
     @property
     def at(self) -> float:
         return self.clock.continuous_ns() / 1e9
-
-    @property
-    def finished(self) -> bool:
-        """This would be the moment for something that has nothing to do with the task."""
-
-        return self.moment.good(self.at, "the rest", waits_since=self.at, hands=60.0) is not None
 
 
 @pytest.fixture
@@ -308,57 +304,146 @@ async def test_their_own_word_counts_for_the_rules_for_two_hours(somebody: Someb
     assert not somebody.following.going().hard
 
 
-# -- the moment -------------------------------------------------------------
+# -- what is no work -------------------------------------------------------
+
+FILM = page("https://www.youtube.com", "Slow Horses: the ten best scenes", "video")
 
 
-@pytest.mark.parametrize("wanted", [True, False])
-async def test_the_moment_hears_of_what_is_finished_with_or_without_the_estimate(
-    somebody: Somebody, wanted: bool
-) -> None:
-    somebody.wanted = wanted
-    somebody.turns_to(CHROME, page("https://a.org", "One"))
-    somebody.works(1)
-    assert not somebody.finished
-    somebody.says(somebody.browser, page("https://a.org", "Another"))
-    assert somebody.finished, "they have left the page"
-    somebody.mac.wait(11)
-    assert not somebody.finished
-
-    somebody.mac.on_a_call = True
-    somebody.works(3)
-    assert not somebody.finished
-    somebody.mac.on_a_call = False
-    somebody.looks()
-    assert somebody.finished, "the call has ended"
-    somebody.mac.wait(11)
-
-    somebody.rests(4)
-    somebody.works(0.2)
-    assert not somebody.finished, "that was no break"
-    somebody.rests(6)
-    somebody.works(0.2)
-    assert somebody.finished, "they are back"
-
-
-async def test_files_of_the_same_repository_are_the_same_thing_for_the_moment(
+async def test_a_film_is_no_piece_of_the_day_and_makes_the_line_no_heavier(
     somebody: Somebody,
 ) -> None:
+    """An hour of work, and then two of a film with the goal of the morning."""
+
+    began = somebody.clock.unix_ms()
+    somebody.goal = "Write the parser"
     somebody.turns_to(CODE, file())
-    somebody.works(5)
-    somebody.says(somebody.editor, file(path="lexer.py"))
-    assert not somebody.finished
-    somebody.turns_to(MAIL)
-    somebody.looks()
-    assert somebody.finished
+    somebody.works(60)
+    turned = somebody.clock.unix_ms()
+    assert somebody.following.piece is not None
+    somebody.turns_to(CHROME, FILM)
+    somebody.works(120)
+    now = somebody.clock.unix_ms()
+    assert somebody.following.aside
+    assert (somebody.following.piece, somebody.following.going()) == (None, Going())
+
+    told = somebody.following.of(began, now)
+    [piece] = told.pieces
+    assert piece.end <= turned and [piece] == [
+        Stretch(one.start_ms, one.end_ms) for one in somebody.following.pieces(began, now)
+    ]
+    assert max(reading.at for reading in told.readings) <= turned + 5 * 60_000
+    film = sum(part.end - part.start for part in told.asides)
+    assert abs(film - (now - turned)) <= 5 * 60_000
+    assert max(part.end for part in told.asides) == now, "also what the last five minutes were"
+
+    somebody.turns_to(CODE, file())
+    somebody.works(0.5)
+    assert not somebody.following.aside and somebody.following.piece is None, "a look is no return"
+    somebody.works(2)
+    assert somebody.following.piece is not None and somebody.following.piece.start_ms >= now
 
 
-async def test_in_a_pause_nothing_is_a_moment(somebody: Somebody) -> None:
+async def test_whoever_watches_a_film_hardly_touches_anything(somebody: Somebody) -> None:
+    """Whenever they do, it is known that it was the film."""
+
     somebody.turns_to(CODE, file())
-    somebody.works(5)
-    somebody.paused = True
-    somebody.turns_to(MAIL)
-    somebody.looks()
-    assert not somebody.finished
+    somebody.works(10)
+    came = somebody.clock.unix_ms()
+    somebody.turns_to(CHROME, FILM)
+    for _ in range(8):
+        somebody.works(0.5)
+        there = Stay("here", somebody.clock.unix_ms() - 30_000, somebody.clock.unix_ms())
+        asides = somebody.following.asides(0, there.end)
+        assert without([there], asides) == []
+        somebody.rests(6.5)
+    assert 0 <= min(part.start for part in asides) - came <= 5 * 60_000
+
+
+async def test_a_call_in_the_program_for_chats_is_no_chat(somebody: Somebody) -> None:
+    """Nobody can tell what it was about."""
+
+    slack = "com.tinyspeck.slackmacgap"
+    somebody.turns_to(slack)
+    somebody.works(10)
+    called = somebody.clock.unix_ms()
+    somebody.mac.on_a_call = True
+    somebody.works(30)
+    during = somebody.following.asides(0, somebody.clock.unix_ms())
+    somebody.mac.on_a_call = False
+    somebody.works(2)
+    after = somebody.following.asides(0, now := somebody.clock.unix_ms())
+    assert sum(part.end - part.start for part in during) <= 15 * 60_000
+    assert max(part.end for part in during) <= called + 5 * 60_000
+    [since] = after[len(during) :]
+    assert since.end == now and 0 <= 2 * 60_000 - (since.end - since.start) <= 10_000
+
+
+async def test_the_first_minutes_of_a_film_count_from_when_it_came(somebody: Somebody) -> None:
+    somebody.turns_to(CODE, file())
+    somebody.works(12)
+    came = somebody.clock.unix_ms()
+    somebody.turns_to(CHROME, FILM)
+    somebody.works(2)
+    now = somebody.clock.unix_ms()
+    assert somebody.following.asides(0, now) == [Stretch(max(came, now // 300_000 * 300_000), now)]
+
+
+@pytest.mark.parametrize(
+    ("goal", "program", "title"),
+    [
+        ("写解析器", CHROME, "编译原理第三讲：解析器怎么写"),
+        ("Learn SQL", CHROME, "SQL Tutorial - Full Database Course for Beginners"),
+        ("Answer the mails", MAIL, ""),
+    ],
+)
+async def test_what_is_about_the_goal_is_work_wherever_it_is(
+    somebody: Somebody, goal: str, program: str, title: str
+) -> None:
+    shows = page("https://www.youtube.com", title, "video") if title else None
+    somebody.goal = goal
+    somebody.turns_to(program, shows)
+    somebody.works(20)
+    assert not somebody.following.aside
+    assert somebody.following.piece is not None
+    assert somebody.following.asides(0, somebody.clock.unix_ms()) == []
+    somebody.goal = "Clean up the kitchen plans"
+    somebody.works(20)
+    assert somebody.following.aside
+
+
+# -- the last word -----------------------------------------------------------
+
+
+async def test_without_an_estimate_nobody_can_say_that_it_was_different(
+    somebody: Somebody, database: SQLiteDatabase
+) -> None:
+    somebody.turns_to(CODE, file())
+    somebody.works(20)
+    now = somebody.clock.unix_ms()
+    assert somebody.following.of(0, now).estimated
+    somebody.wanted = False
+    somebody.following.changed()
+    assert not somebody.following.of(0, now).estimated
+    assert somebody.following.hear(SaidAct(word="hard")) is None
+    assert somebody.following.hear(SaidAct(word="hard", start=now - 60_000, end=now)) is None
+    await somebody.following.close()
+    rows = await database.read(lambda c: c.execute("SELECT COUNT(*) FROM estimate_said").fetchone())
+    assert rows[0] == 0
+
+
+# -- which programs say nothing ----------------------------------------------
+
+
+async def test_a_browser_that_is_connected_by_now_is_not_called_unconnected(
+    somebody: Somebody,
+) -> None:
+    there = list(somebody.clients.there)
+    somebody.clients.there.clear()
+    somebody.turns_to(CHROME)
+    somebody.works(1)
+    assert list(somebody.following.unheard()) == ["Chrome"]
+    somebody.clients.there.extend(there)
+    assert somebody.following.unheard() == {}
 
 
 # -- what is kept -----------------------------------------------------------
@@ -378,7 +463,7 @@ async def test_no_name_is_in_the_file_and_nobody_can_guess_one(
     digests = await database.read(
         lambda c: {row[0] for row in c.execute("SELECT thing_digest FROM estimate_pieces")}
     )  # fmt: skip
-    assert somebody.following.digest("github.com/somebody/secretproject") in digests
+    assert somebody.names.digest("github.com/somebody/secretproject") in digests
 
 
 async def test_a_piece_goes_on_after_a_restart(
@@ -399,15 +484,49 @@ async def test_once_everything_is_erased_everything_has_another_name(
 ) -> None:
     somebody.turns_to(CODE, file())
     somebody.works(20)
-    before = somebody.following.digest("github.com/a/parser")
+    before = somebody.names.digest("github.com/a/parser")
     maintenance = StorageMaintenance(database, storage_root=tmp_path, clock=somebody.clock)
     maintenance.when_erased("derived", somebody.following.erased)
     await maintenance.erase(("derived",))
     told = somebody.following.estimate.day(0, somebody.clock.unix_ms() + 1)
     assert (told.fives, told.pieces) == ((), ())
-    assert somebody.following.digest("github.com/a/parser") != before
+    assert somebody.names.digest("github.com/a/parser") != before
     somebody.works(12)
     assert somebody.following.going().deep, "it goes on with what is in front"
     await somebody.following.close()
     again = await Somebody(database, somebody.clock).begins()
-    assert again.following.digest("x") == somebody.following.digest("x"), "the key was kept"
+    assert again.names.digest("x") == somebody.names.digest("x"), "the key was kept"
+
+
+@pytest.mark.parametrize("how", ["forgotten", "erased", "erased elsewhere"])
+async def test_what_is_in_front_is_told_under_its_new_name_at_once(
+    somebody: Somebody, database: SQLiteDatabase, tmp_path: Path, how: str
+) -> None:
+    """And nothing is left of what was in front, or was silent, or was a place to go back to."""
+
+    somebody.turns_to(SAFARI)
+    somebody.works(1)
+    somebody.turns_to(CODE, file())
+    somebody.works(20)
+    before = somebody.names.digest("github.com/a/parser")
+    assert somebody.following.stands().since is not None and somebody.places.now is not None
+    forgotten = somebody.clock.unix_ms()
+    match how:
+        case "forgotten":
+            await somebody.following.begin_anew()
+        case "erased":
+            async with somebody.following.erased():
+                await database.transaction(lambda c: c.execute("DELETE FROM estimate_pieces"))
+        case "erased elsewhere":
+            await somebody.following.forget_before(forgotten)
+    assert somebody.following.unheard() == {}
+    if how != "forgotten":
+        assert somebody.places.last(lambda start, end: []) is None
+    somebody.mac.locked = True
+    somebody.looks()
+    assert somebody.following.stands().since is None, "the page does not remember it either"
+    somebody.mac.locked = False
+    somebody.works(17)
+    piece = somebody.following.piece
+    assert piece is not None and piece.start_ms >= forgotten
+    assert (somebody.names.digest("github.com/a/parser") == before) is (how == "erased elsewhere")

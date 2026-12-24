@@ -74,31 +74,24 @@ async def reader() -> AsyncIterator[Reader]:
     assert not reader.eyes.is_open and not reader.tasks
 
 
-async def test_after_a_minute_without_a_touch_there_is_a_glance_and_then_a_long_time_none(
+async def test_there_is_a_glance_before_nobody_would_be_there_and_not_sooner(
     reader: Reader,
 ) -> None:
-    await reader.is_still(0.9)
+    """Whoever reads a page for two minutes has no light in their face: until the fifth minute nothing
+    depends on it."""
+
+    await reader.is_still(4.5)
     assert reader.eyes.uses == []
-    await reader.is_still(0.1)
+    await reader.is_still(0.2)
     assert reader.heard == ["there"]
     await reader.is_still(4.5)
     assert reader.heard == ["there"]
-    await reader.is_still(0.3)
-    assert reader.heard == ["there"] * 2, "before the five minutes are over after which nobody is"
-    await reader.is_still(55)
+    await reader.is_still(0.2)
+    assert reader.heard == ["there"] * 2, "before the next five minutes are over"
+    await reader.is_still(54)
     assert reader.heard == ["there"] * 2, "twice an hour is enough"
-    await reader.is_still(0.5)
+    await reader.is_still(3)
     assert reader.heard == ["there"] * 3
-
-
-async def test_the_third_one_comes_a_quarter_of_an_hour_after_the_second(reader: Reader) -> None:
-    await reader.is_still(6)
-    assert len(reader.heard) == 2
-    reader.glances._times.clear()
-    await reader.is_still(14.5)
-    assert len(reader.heard) == 2
-    await reader.is_still(0.5)
-    assert len(reader.heard) == 3
 
 
 @pytest.mark.parametrize("why", ["not wanted", "nothing depends on it", "a film", "paused"])
@@ -117,19 +110,19 @@ async def test_the_camera_stays_closed(reader: Reader, why: str) -> None:
 
 
 async def test_whoever_works_is_never_looked_at(reader: Reader) -> None:
-    for _ in range(200):
+    for _ in range(60):
         reader.touches()
-        await reader.is_still(0.5)
+        await reader.is_still(4.5)
     assert reader.eyes.uses == []
 
 
 async def test_who_was_seen_is_there_and_who_was_not_is_gone_until_the_next_touch(
     reader: Reader,
 ) -> None:
-    await reader.is_still(3)
-    assert reader.idle == 120, "two minutes since the glance"
+    await reader.is_still(6)
+    assert reader.idle == 80, "seconds since the glance"
     reader.eyes.somebody = "away"
-    await reader.is_still(3)
+    await reader.is_still(4)
     assert (reader.heard, reader.idle) == (["there", "away"], None)
     await reader.is_still(60)
     assert reader.heard == ["there", "away"], "nobody looks at an empty chair again"
@@ -141,10 +134,10 @@ async def test_who_was_seen_is_there_and_who_was_not_is_gone_until_the_next_touc
 
 async def test_if_it_cannot_tell_nobody_asks_again_right_away(reader: Reader) -> None:
     reader.eyes.somebody = "cannot tell"
-    await reader.is_still(6)
+    await reader.is_still(10)
     assert (len(reader.eyes.uses), reader.heard) == (2, [])
     assert len(reader.notes) == 2, "nothing came of it, and the light was on all the same"
-    assert reader.idle == 360 and reader.glances.told().times == 2
+    assert reader.idle == 600 and reader.glances.told().times == 2
     await reader.is_still(50)
     assert len(reader.eyes.uses) == 2, "twice an hour is enough, also in a dark room"
 
@@ -156,14 +149,25 @@ async def test_a_camera_that_stays_closed_does_not_count(reader: Reader) -> None
 
 
 async def test_the_page_says_how_often_it_has_looked_today(reader: Reader) -> None:
-    await reader.is_still(6)
+    await reader.is_still(10)
     told = reader.glances.told()
-    assert (told.on, told.times, told.last) == (True, 2, TWO + 340_000)
+    assert (told.on, told.times, told.last) == (True, 2, TWO + 560_000)
     assert reader.notes == [
         "The camera was open for one second: Cortex wanted to know whether you are there."
     ] * 2  # fmt: skip
     reader.clock.advance(wall_ms=24 * 3_600_000)
     assert (reader.glances.told().times, reader.glances.told().last) == (0, None)
+
+
+async def test_once_everything_is_erased_nobody_reads_how_often_it_has_looked(
+    reader: Reader,
+) -> None:
+    await reader.is_still(10)
+    reader.glances.forget()
+    assert (reader.glances.told().times, reader.glances.told().last) == (0, None)
+    reader.touches()
+    await reader.is_still(10)
+    assert len(reader.eyes.uses) == 2, "and it may not look more often because of that"
 
 
 async def test_it_knows_which_cameras_there_are_and_what_macos_allows(reader: Reader) -> None:

@@ -85,7 +85,7 @@ def hostile() -> TaskContext:
 FACTS = Facts(
     "The same error for eight minutes.",
     "auth.py, line 22: Failure in /Users/alice/auth.py api_key=super_secret_value_123456",
-    ("It appeared eight minutes ago.",),
+    ("The error came up at 15:19 in parser.py.",),
 )
 NOTE = "Trace /home/alice/private/run.log password=note_secret_987654 eyJabcdefgh.ijklmnop.qrstuvwx"
 

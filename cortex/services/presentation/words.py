@@ -42,28 +42,15 @@ def count(value: int, one: str, many: str | None = None) -> str:
 
 
 def duration(milliseconds: int) -> str:
-    """For sentences: "one hour twenty", "twelve minutes"."""
-
-    minutes = max(0, milliseconds) // MINUTE_MS
-    hours, minutes = divmod(minutes, 60)
-    if not hours:
-        return count(minutes, "minute") if minutes else "less than a minute"
-    spoken = count(hours, "hour")
-    return f"{spoken} {number(minutes)}" if minutes else spoken
-
-
-def ago(milliseconds: int) -> str:
-    """For sentences: "a moment ago", "twelve minutes ago". From an hour on nobody counts the
-    minutes: "an hour ago", "two and a half hours ago"."""
+    """For sentences: "twelve minutes", "one hour twenty". From an hour on they go by fives, because
+    nobody says "two hours one"."""
 
     minutes = max(0, milliseconds) // MINUTE_MS
     if minutes < 60:
-        return f"{count(minutes, 'minute')} ago" if minutes else "a moment ago"
-    halves = (minutes + 15) // 30
-    hours, half = divmod(halves, 2)
-    if hours == 1:
-        return "an hour and a half ago" if half else "an hour ago"
-    return f"{number(hours)}{' and a half' if half else ''} hours ago"
+        return count(minutes, "minute") if minutes else "less than a minute"
+    hours, minutes = divmod((minutes + 2) // 5 * 5, 60)
+    spoken = count(hours, "hour")
+    return f"{spoken} {number(minutes)}" if minutes else spoken
 
 
 def short_duration(milliseconds: int) -> str:
@@ -167,8 +154,12 @@ class Calendar:
     def which_day(self, unix_ms: int, now: int) -> str:
         """"today", "yesterday", "on Monday", "on 3 Dec"."""
 
-        day = self.moment(unix_ms).date()
-        apart = (self.moment(now).date() - day).days
+        return self.seen_from(self.moment(unix_ms).date(), self.moment(now).date())
+
+    def seen_from(self, day: date, today: date) -> str:
+        """The same for two days, whenever they begin."""
+
+        apart = (today - day).days
         if apart < 2:
             return "yesterday" if apart == 1 else "today"
         return f"on {self.weekday(day) if apart < 7 else self.short_date(day)}"

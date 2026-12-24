@@ -56,7 +56,7 @@ class Stage:
     def begin(self) -> None:
         """A new process begins, with what was stored."""
 
-        self.helpfulness = Helpfulness(self.shelf, self.clock)
+        self.helpfulness = Helpfulness(self.shelf, self.clock, lambda name: f"<{name}>")
         self.messenger = Messenger(
             self.desk.coordinator, self.clients, lambda client: self.used.get(client.id, 0),
             lambda name: self.card.heard(name),
@@ -90,14 +90,14 @@ class Stage:
         self.breaks.append("on the breathing screen")
         return None
 
-    def suggested(self, suggestion: str, title: str) -> None:
+    async def suggested(self, suggestion: str, title: str) -> None:
         self.diary.append(("suggested", title))
 
     def became(self, suggestion: str, ending: Ending) -> None:
         self.diary.append(("became", str(ending.outcome)))
         self.endings.append(ending)
 
-    def break_offered(self) -> None:
+    async def break_offered(self, *, asked_for: bool) -> None:
         self.diary.append(("break",))
 
     async def ask(self) -> str | None:
@@ -114,7 +114,7 @@ class Stage:
 
     async def offers(
         self, *steps: str, hands: Mapping[str, str] | None = None, why_now: tuple[str, ...] = (),
-        source: str = "",
+        source: str = "", over_it: bool = False,
     ) -> str | None:  # fmt: skip
         """Cortex has something to say, with these steps. Returns why it was not said. ``source``:
         whose words these are, ``rules`` or ``claude``."""
@@ -127,7 +127,9 @@ class Stage:
             written, consent_policy=self.desk.policy, clock=self.clock
         )
         self.desk.name, self.desk.manifest = manifest.intervention_id, manifest
-        suggestion = Suggestion("adrift", manifest, written, hands or {}, why_now=why_now)
+        suggestion = Suggestion(
+            "adrift", manifest, written, hands or {}, why_now=why_now, over_it=over_it
+        )
         return await self.card.offer(suggestion, self.ask)
 
     @property

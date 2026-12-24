@@ -1,9 +1,18 @@
-"""When something is offered, and what.
+"""When Cortex says something, and what.
 
-Somebody who is at their Mac is looked after every ten seconds. What has happened that is worth
-saying waits for a good moment: it goes onto the card once nothing speaks against it and they
-are not in the middle of something. Whether that is so is asked every second, and no program is
-asked for it. What is no longer so by then is not said.
+Every ten seconds somebody looks at whoever is at this Mac. The rules of
+:mod:`cortex.services.noticing` and the :mod:`~cortex.services.suggesting.breaks` say what there is
+to say. It goes onto the card once
+
+1. its reason is not silent, and nothing was said about just this within the last four hours
+   (:mod:`cortex.services.eval.helpfulness`),
+2. nothing speaks against it: a pause, a quiet hour, a card a while ago, a call, others who see the
+   screen (:mod:`~cortex.services.suggesting.gate`),
+3. they are not in the middle of a line (:mod:`~cortex.services.suggesting.moment`), and
+4. it is still so when the programs are asked once more.
+
+Until then it waits, and what is no longer so is not said. While something waits, it is asked again
+every few seconds whether it may be said, and no program is asked for that.
 
 The looks also tell what somebody is with and what is hard going for them. So they go on while
 no suggestions are wanted, as long as that is. Whoever is away or has paused Cortex is not looked
@@ -14,8 +23,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable, Collection, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
+from math import inf
 from typing import NoReturn, Protocol
 
 from cortex.application.clock import Clock
@@ -34,7 +44,7 @@ from cortex.services.presentation.words import Calendar, duration
 from cortex.services.suggesting.breaks import Breaks
 from cortex.services.suggesting.card import Card, Suggestion
 from cortex.services.suggesting.gate import Gate
-from cortex.services.suggesting.moment import Good, Moment
+from cortex.services.suggesting.moment import AT_REST, Good, Moment
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +58,9 @@ LONG_WAIT = 120
 """Seconds. Whoever asks why is told of a wait from then on."""
 _THE_TASK = ("same error", "hard problem")
 """What is about the thing they are at. It helps while they are still at it."""
+_WAITED: Mapping[str, str] = {
+    "hands at rest": "until your hands rested", "a step was over": "until you had finished a step",
+}
 
 
 class Programs(Protocol):
@@ -59,8 +72,8 @@ class Programs(Protocol):
         """Nobody looks any more. Forget what they said."""
 
 
-class Following(Protocol):
-    """Knows what somebody is with, and tells the moment what they have finished."""
+class Estimated(Protocol):
+    """Knows what somebody is with."""
 
     @property
     def on(self) -> bool:
@@ -70,13 +83,10 @@ class Following(Protocol):
         """Nobody has touched this Mac for so many seconds, or nobody can be there. Comes first
         at every look."""
 
-    def front(self) -> None:
-        """Something else may be in front now."""
-
     def saw(self, look: Look, hard: Sequence[HardGoing]) -> None: ...
 
     def going(self) -> Going:
-        """How it goes for them. How long they have worked is not its to say."""
+        """How deep they are in something, and whether they have said that it is hard going."""
 
 
 class Writer(Protocol):
@@ -111,14 +121,19 @@ class _Waiting:
     def name(self) -> tuple[str, str]:
         return _name(self.noticed)
 
+    @property
+    def is_about_the_task(self) -> bool:
+        return self.noticed is not None and self.noticed.rule in _THE_TASK
+
 
 class Suggestions:
     """The only one who offers anything.
 
     ``wanted`` says whether there may be suggestions at all, and ``off`` which rules are not to
     speak. ``idle`` says for how long nobody has touched this Mac, or ``None`` if nobody can be
-    there, and ``hands`` the same without the pointer. ``looked`` is called after each look at
-    somebody who is there.
+    there, and ``hands`` the same without the pointer. ``watches`` says that they are in the middle
+    of a film: that is no work, and nobody needs a break from it. ``spoken`` knows what was said
+    before. ``looked`` is called after each look at somebody who is there.
     """
 
     def __init__(
@@ -130,15 +145,16 @@ class Suggestions:
         off: Callable[[], Collection[str]],
         idle: Callable[[], float | None],
         hands: Callable[[], float | None],
+        watches: Callable[[], bool],
         goal: Callable[[], str],
         programs: Programs,
         attempt: Callable[[TaskContext], LeetCodeContext | None],
-        following: Following,
+        following: Estimated,
         moment: Moment,
         gate: Gate,
         card: Card,
         consent: ConsentPolicy,
-        said: Helpfulness,
+        spoken: Helpfulness,
         breaks: Breaks,
         looked: Callable[[], Awaitable[None]],
         writer: Writer | None = None,
@@ -149,6 +165,7 @@ class Suggestions:
         self._wanted = wanted
         self._idle = idle
         self._hands = hands
+        self._watches = watches
         self._goal = goal
         self._programs = programs
         self._attempt = attempt
@@ -157,13 +174,13 @@ class Suggestions:
         self._gate = gate
         self._card = card
         self._consent = consent
-        self._said = said
+        self._spoken = spoken
         self._breaks = breaks
         self._looked = looked
         self._writer = writer
         self._study = study
         self._noticing = Noticing(
-            off=off, may_say=lambda noticed: said.may_say(noticed.rule, noticed.about)
+            off=off, may_say=lambda noticed: spoken.may_say(noticed.rule, noticed.about)
         )
         self._going = Going()
         self._waiting: tuple[_Waiting, ...] = ()
@@ -171,14 +188,12 @@ class Suggestions:
         self._soon: float | None = None
         """In so many seconds it may be said. ``None``: not before the next look."""
 
-    @property
-    def has_something_to_say(self) -> bool:
-        """It waits for a good moment, and for nothing else."""
+    def forget(self) -> None:
+        """Everything was erased. Nobody speaks of what was noticed before."""
 
-        if self._card.taken:
-            return False
-        closed = [self._gate.closed(a_break=one.noticed is None) for one in self._waiting]
-        return any(one is None or not one.held for one in closed)
+        self._noticing.forget()
+        self._moment.forget()
+        self._waiting, self._going = (), Going()
 
     # -- time --------------------------------------------------------------
 
@@ -211,6 +226,8 @@ class Suggestions:
         # In a pause this Mac is asked for nothing that says anything about the person.
         idle = self._idle() if self._wanted() or self._following.on else None
         self._soon = None
+        if self._card.taken:
+            self._gate.is_shown()
         self._following.look(idle)
         if idle is None or idle >= PRESENT:
             self._waiting = ()
@@ -228,7 +245,11 @@ class Suggestions:
 
         goal = self._goal()
         told = await self._programs.look(goal, anew=anew)
-        self._going = replace(self._following.going(), worked=self._breaks.worked() / 1000)
+        lately = self._breaks.lately()
+        self._going = replace(
+            self._following.going(), failed=self._moment.failed,
+            worked=lately.worked / 1000, rested=lately.rested / 1000,
+        )  # fmt: skip
         seen = look_at(
             told.context, at=self._now(), idle=idle, goal=goal,
             attempt=self._attempt(told.context), going=self._going, time=self._time,
@@ -242,8 +263,10 @@ class Suggestions:
         return told
 
     async def _is_break_due(self) -> bool:
-        due = await self._breaks.due(deep=self._going.deep, hard=self._going.hard)
-        return due and (self._breaks.asked_for or self._said.may_say(BREAK))
+        due = await self._breaks.due(deep=self._going.deep)
+        if self._breaks.asked_for:
+            return due
+        return due and self._spoken.may_say(BREAK) and not self._watches()
 
     def _wait_with(self, found: Sequence[Noticed | None]) -> None:
         """This is there to be said now. What was there at the last look waits since then."""
@@ -273,12 +296,11 @@ class Suggestions:
         if self._card.taken:
             self._wait_from_now(*self._waiting)
             return
-        self._following.front()
         soon: list[float] = []
         for waiting in self._waiting:
             a_break = waiting.noticed is None
             asked_for = a_break and self._breaks.asked_for
-            if (closed := self._gate.closed(asked_for=asked_for, a_break=a_break)) is not None:
+            if (closed := self._gate.closed(asked_for=asked_for)) is not None:
                 soon += [] if closed.soon is None else [closed.soon]
                 if closed.held:
                     self._wait_from_now(waiting)
@@ -289,19 +311,17 @@ class Suggestions:
                 how = self._how(waiting, good)
                 await (self._offer_a_break(how) if a_break else self._offer(waiting, how))
                 return
-            else:
+            elif waiting.is_about_the_task:
+                # A step may be over at any time.
                 soon.append(SOON)
+            else:
+                soon.append(max(SOON, AT_REST - (self._hands() or 0.0)))
         self._soon = min(soon, default=None)
 
     def _is_good(self, waiting: _Waiting) -> Good | None:
         hands = self._hands()
-        about_the_task = waiting.noticed is not None and waiting.noticed.rule in _THE_TASK
         return self._moment.good(
-            self._now(),
-            "the task" if about_the_task else "the rest",
-            waits_since=waiting.since,
-            hands=float("inf") if hands is None else hands,
-            hard=self._going.hard,
+            hands=inf if hands is None else hands, the_task=waiting.is_about_the_task
         )
 
     def _how(self, waiting: _Waiting, good: Good) -> How:
@@ -309,12 +329,15 @@ class Suggestions:
         return How(waited, good, deep=self._going.deep, hard=self._going.hard)
 
     async def _offer_a_break(self, how: How) -> None:
-        worked, asked_for = self._breaks.worked(), self._breaks.asked_for
-        why = await self._card.offer_break(
-            worked, lambda: self._ask(BREAK, asked_for), asked_for=asked_for, how=how
-        )
-        if why is None:
-            await self._breaks.offered()
+        worked, asked_for = self._breaks.lately().worked, self._breaks.asked_for
+
+        async def ask() -> str | None:
+            why = await self._ask(BREAK, asked_for)
+            if why is None:
+                await self._breaks.offered()
+            return why
+
+        if await self._card.offer_break(worked, ask, asked_for=asked_for, how=how) is None:
             self._waiting = tuple(w for w in self._waiting if w.noticed is not None)
 
     async def _offer(self, waiting: _Waiting, how: How) -> None:
@@ -328,14 +351,15 @@ class Suggestions:
         if drawn is not None and not drawn.speak:
             # It counts as said, so that the next one is as far away as after the others.
             await self._gate.speak(noticed.rule)
-            await self._said.left_unsaid(noticed.rule, noticed.about)
+            await self._spoken.left_unsaid(noticed.rule, noticed.about)
             return
         plan, manifest = await self._write(noticed, told.context)
         why = "there is nothing to press" if not manifest.action_count else None
         if why is None:
             suggestion = Suggestion(
                 noticed.rule, manifest, plan, told.named_by,
-                about=noticed.about, why_now=(*noticed.why_now, *_waited(how)), how=how,
+                about=noticed.about, over_it=noticed.rule == "adrift",
+                why_now=(*noticed.why_now, *_waited(how)), how=how,
             )  # fmt: skip
             why = await self._card.offer(suggestion, lambda: self._ask(noticed.rule))
         if why is None:
@@ -370,7 +394,7 @@ class Suggestions:
 
         if not self._wanted():
             return "no suggestions are wanted"
-        return await self._gate.speak(kind, asked_for=asked_for, a_break=kind == BREAK)
+        return await self._gate.speak(kind, asked_for=asked_for)
 
     def _what_can_be_done(self, plan: InterventionPlan) -> ActionManifest:
         return build_action_manifest(plan, consent_policy=self._consent, clock=self._clock)
@@ -392,8 +416,9 @@ def _name(noticed: Noticed | None) -> tuple[str, str]:
 
 
 def _waited(how: How) -> tuple[str, ...]:
-    long = how.waited >= LONG_WAIT
-    return (f"It waited {duration(how.waited * 1000)} for a good moment.",) if long else ()
+    if how.waited < LONG_WAIT:
+        return ()
+    return (f"Cortex waited {duration(how.waited * 1000)} {_WAITED[how.moment]}.",)
 
 
 __all__ = ["LOOK", "REST", "Suggestions"]

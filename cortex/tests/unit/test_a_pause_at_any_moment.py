@@ -59,7 +59,7 @@ async def _something_waits(desk: Desk) -> None:
     desk.touched = 4.0
     desk.editor.finds("Expected 1 positional argument", 44, source="Pyright", code="reportCallIssue")
     await desk.writes(21)
-    assert desk.parts.suggestions.has_something_to_say
+    assert desk.window.cards == [], "their hands have not rested yet"
 
 
 async def _a_card(desk: Desk) -> None:
@@ -124,7 +124,7 @@ async def _a_glance(desk: Desk) -> None:
     desk.browser.comes_to_the_front(PAPER.title)
     await desk.passes(12 * MINUTE)
     desk.touched, desk.eyes.somebody = None, None
-    await desk.passes(MINUTE)
+    await desk.passes(4.7 * MINUTE)
     await until(lambda: desk.eyes.is_open)
 
 
@@ -160,7 +160,6 @@ async def test_it_ends_there_and_goes_on_afterwards(
     await desk.passes(25 * MINUTE)
     assert set(desk.played.asked) <= NOT_ABOUT_THEM
     assert (desk.editor.asked, desk.browser.asked) == asked
-    assert not desk.parts.suggestions.has_something_to_say
     assert len(desk.window.day.table.marks) == marks, "nothing was said"
     assert desk.window.card.phase in ("done", "gone") if desk.window.views else True
 

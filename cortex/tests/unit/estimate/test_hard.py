@@ -15,9 +15,9 @@ HOUR = 3_600_000
 # -- what can be pointed at -----------------------------------------------------------
 
 
-def test_the_words_are_those_of_the_drawing() -> None:
-    assert words(SameError(27)) == "the same error for 27 minutes"
-    assert words(SameError(1)) == "the same error for 1 minute"
+def test_it_is_said_as_everything_else_is() -> None:
+    assert words(SameError(27)) == "the same error for twenty-seven minutes"
+    assert words(SameError(83)) == "the same error for one hour twenty-five"
     assert words(FailedAttempts(4)) == "four failed attempts"
     assert words(FailedAttempts(1)) == "one failed attempt"
 

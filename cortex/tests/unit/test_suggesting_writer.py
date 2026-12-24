@@ -28,7 +28,7 @@ NOTICED = Noticed(
     headline="The same error for eight minutes.",
     summary="parser.py, line 88: 'str' object is not callable",
     step=SuggestedAction(action_type="search_error", target="words", label="Search for words"),
-    reasons=("It appeared eight minutes ago.", "You have worked with it in sight."),
+    reasons=("The error came up at 15:19.", "Cortex knows no page about it."),
 )
 TABS = TaskContext(
     active_app="vscode",

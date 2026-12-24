@@ -46,7 +46,7 @@ OF_THEIR_OWN: Final = ""
 EXAMPLE: Final = Facts(
     "Here stands what Cortex has noticed, for example: The same error for eight minutes.",
     "Then what exactly it was: parser.py, line 88: 'str' object is not callable",
-    ("And why it speaks of it: It appeared eight minutes ago, while you were working on parser.py.",),
+    ("And why it speaks of it: The error came up at 15:19 in parser.py, and has been there since.",),
 )
 """If nothing is noticed at the moment."""
 

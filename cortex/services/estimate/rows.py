@@ -7,7 +7,8 @@ from contextlib import AbstractAsyncContextManager
 from typing import Protocol
 
 FiveRow = tuple[int, int, bool]
-"""From when, how undivided in hundredths, and whether most of it was an aside."""
+"""From when, how undivided in hundredths, and whether most of it was an aside. If that is all that
+is known of it, the number is 1, and nobody asks for it."""
 PieceRow = tuple[int, int, int, str, int, str]
 """From, until, how many seconds of it are known, and a digest of the thing. If it still goes
 on: until when they may come back to it, and a digest of the work that tools belong to."""

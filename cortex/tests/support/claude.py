@@ -56,7 +56,7 @@ AGREED = LLMPrivacyConfig(
 FACTS = Facts(
     "The same error for eight minutes.",
     "parser.py, line 88: 'str' object is not callable",
-    ("It appeared eight minutes ago, while you were working on parser.py.",),
+    ("The error came up at 15:19 in parser.py, and has been there since.",),
 )
 WORK = TaskContext(
     active_app="vscode",

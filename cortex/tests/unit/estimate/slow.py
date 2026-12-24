@@ -71,9 +71,10 @@ def as_of(events: list[Event], now: int, later: int | None = None) -> AsOf:
         over += pieces
     if now - touches[-1] >= 300:
         return AsOf(there, over=over)
-    seen = [s for s in range(max(begins[-1], now - 300), now) if counts.get(s)]
+    known_of = [s for s in range(max(begins[-1], now - 300), now) if s in counts]
+    seen = [s for s in known_of if counts[s]]
     result = AsOf(there, _undivided([counts[s] for s in seen]), over=over)
-    result.aside = 2 * len(asides.intersection(seen)) > len(seen)
+    result.aside = 2 * len(asides.intersection(seen)) > len(known_of)
     if pieces:
         result.piece = over.pop()
         with_it = there and max(counts) < result.piece.end

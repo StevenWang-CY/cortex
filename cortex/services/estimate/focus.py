@@ -162,12 +162,11 @@ class Sitting:
         return undivided(self.recent, now)
 
     def is_aside(self, now: float) -> bool:
-        """Most of the last five minutes went to mail, chat, a film or a game, as far as
-        anybody knows."""
+        """Most of the last five minutes, for as long as somebody was there, went to mail, chat, a
+        film or a game. What does not say what it is may have been anything."""
 
         def seconds(aside: bool) -> float:
-            return sum(
-                spent((s for s in self.recent if s.thing and s.aside is aside), now).values()
-            )
+            these = (span for span in self.recent if (bool(span.thing) and span.aside) is aside)
+            return sum(spent(these, now).values())
 
         return seconds(True) > seconds(False)

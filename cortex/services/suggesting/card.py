@@ -83,6 +83,9 @@ class Suggestion:
     """The programs that named the tabs and files in it, by what they carry out."""
     about: str = ""
     """What exactly the rule has noticed."""
+    over_it: bool = False
+    """It is about what is in front of them, and stands over that. Whoever watches a film touches
+    nothing, and sees the card all the same."""
     why_now: tuple[str, ...] = ()
     """What has moved the moment. The card says it after the reasons, and nobody else hears it."""
     how: How = How()
@@ -131,11 +134,12 @@ class Hands(Protocol):
 class Diary(Protocol):
     """Whoever wants to know that something was said, and what became of it."""
 
-    def suggested(self, suggestion: str, title: str) -> None: ...
+    async def suggested(self, suggestion: str, title: str) -> None:
+        """It is about to be shown. Once this comes back, that is written down."""
+
+    async def break_offered(self, *, asked_for: bool) -> None: ...
     def became(self, suggestion: str, ending: Ending) -> None:
         """It has left the card. Said once more when it ends without the card."""
-
-    def break_offered(self) -> None: ...
 
 
 Question = Callable[[], Awaitable[str | None]]
@@ -263,19 +267,20 @@ class Card:
                     await self._desk.abandon(suggestion.id, why)
             if why is not None:
                 return why
+            await self._helpfulness.shown(
+                suggestion.id, suggestion.rule, about=suggestion.about, how=suggestion.how
+            )
+            title = suggestion.plan.headline if suggestion.plan else suggestion.rule
+            await self._diary.suggested(suggestion.id, title)
             self._take(suggestion)
             await self._tell()
-        await self._helpfulness.shown(
-            suggestion.id, suggestion.rule, about=suggestion.about, how=suggestion.how
-        )
-        title = suggestion.plan.headline if suggestion.plan else suggestion.rule
-        self._diary.suggested(suggestion.id, title)
         return None
 
     async def offer_break(
         self, worked: int, ask: Question, *, asked_for: bool = False, how: How = How()
     ) -> str | None:
-        """Offer a break, after so many milliseconds of work."""
+        """Offer a break, after so many milliseconds of work. This is written down first as well, or
+        whoever starts Cortex again would be offered the same one twice."""
 
         async with self._turn:
             if self.taken:
@@ -284,15 +289,14 @@ class Card:
                 return "nobody could see it"
             if (why := await ask()) is not None:
                 return why
+            name = f"break_{uuid4().hex}"
+            await self._helpfulness.shown(name, BREAK, how=how, asked_for=asked_for)
+            await self._diary.break_offered(asked_for=asked_for)
             self._shown_at, self._asked_at = self._steady(), None
             self._break = _Break(
-                f"break_{uuid4().hex}", worked, self._clock.unix_ms() + BREAK_MS,
-                self._shown_at + BREAK_MS,
-            )  # fmt: skip
-            name = self._break.id
+                name, worked, self._clock.unix_ms() + BREAK_MS, self._shown_at + BREAK_MS
+            )
             await self._tell()
-        await self._helpfulness.shown(name, "" if asked_for else BREAK, how=how)
-        self._diary.break_offered()
         return None
 
     async def pick_up(
@@ -333,6 +337,13 @@ class Card:
                 await self._end_break(self._break, None)
             if self._current is not None and await self._desk.abandon(self._current.id, why):
                 await self._tell()
+
+    async def rested(self) -> None:
+        """They have had a break since it was offered, without a press."""
+
+        async with self._turn:
+            if self._break is not None:
+                await self._end_break(self._break, "taken_up")
 
     async def step_back(self) -> None:
         """Another Mac speaks now, or nobody can tell which one does. What nobody has touched goes.
@@ -534,7 +545,7 @@ class Card:
     async def _end_break(self, offered: _Break, became: Became | None) -> None:
         self._over(offered.id)
         self._break = None
-        await self._helpfulness.ended(offered.id, became, seen=self._was_seen(became))
+        await self._helpfulness.ended(offered.id, became, seen=self._was_seen(became, None))
 
     async def _breathes(self) -> object:
         try:
@@ -721,16 +732,18 @@ class Card:
     def _is_current(self, name: str) -> bool:
         return self._current is not None and self._current.id == name
 
-    def _was_seen(self, became: Became | None) -> bool:
-        """Somebody has pressed something on it. Or they have touched this Mac since the card came,
-        and nobody else was looking on. In a pause nobody is to ask for that, and then no card runs
-        out."""
+    def _was_seen(self, became: Became | None, suggestion: Suggestion | None) -> bool:
+        """Somebody has pressed something on it. Or it stood over what they were looking at, or they
+        have touched this Mac since it came, and nobody else was looking on. In a pause nobody is to
+        ask for that, and then no card runs out."""
 
         if became != "run_out":
             return True
         idle = self._idle()
-        since = (self._steady() - self._shown_at) / 1000
-        return idle is not None and idle < since and not self._watched()
+        if idle is None or self._watched():
+            return False
+        over_it = suggestion is not None and suggestion.over_it
+        return over_it or idle < (self._steady() - self._shown_at) / 1000
 
     def _is_over(self, known: InterventionTransaction) -> bool:
         """Whether there is nothing left to decide about it here."""
@@ -756,7 +769,7 @@ class Card:
         if known is not None and known.stage is State.APPLIED:
             # Somebody has seen what was done, and has put the card away with that in place.
             outcome = "kept"
-        await self._helpfulness.ended(name, outcome, seen=self._was_seen(outcome))
+        await self._helpfulness.ended(name, outcome, seen=self._was_seen(outcome, suggestion))
         self._diary.became(name, self._ending(known) if known else Ending(None))
 
     async def _end_without_the_card(self, name: str) -> None:

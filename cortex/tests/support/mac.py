@@ -81,7 +81,7 @@ class Mac:
 
     async def passes(self, seconds: float) -> None:
         """Let time pass, with a look every ten seconds. Whatever somebody has said before is heard
-        first."""
+        first, and in the end everybody has heard what Cortex says."""
 
         await settled()
         for _ in range(max(1, round(seconds / LOOK))):
@@ -91,6 +91,7 @@ class Mac:
             self.parts.day.look()
             await self.parts.suggestions.look()
             await self.parts.card.tend()
+        await settled()
 
     async def waits(self, seconds: float) -> None:
         """Let time pass while nobody looks at what is on the screen."""
@@ -99,10 +100,12 @@ class Mac:
         await self.parts.card.tend()
 
     async def pauses(self, kind: str = "pause", minutes: int | None = None) -> None:
-        """The buttons for quiet and pause in the window, and the one that ends them."""
+        """The buttons for quiet and pause in the window, and the one that ends them. After it
+        everybody has heard of it."""
 
         self.window.say("PAUSE_ACT", kind=kind, minutes=minutes)
         await until(lambda: (self.parts.quiet.now is None) is (kind == "resume"))
+        await settled()
 
     async def switches_claude_on(self) -> None:
         terms = self.daemon.config.llm.privacy.required_consent_revision

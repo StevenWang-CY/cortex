@@ -26,7 +26,7 @@ from cortex.tests.support.programs import Browser, Editor, until
 from cortex.tests.support.somebody import DOCS, HERE, MINUTE, PAPER, SHOP
 
 MORNING = round(datetime(2026, 12, 21, 9, tzinfo=UTC).timestamp() * 1000)
-IN_WORDS = ("hard going", "one piece", "deepest", "sooner", "good moment", "undivided")
+IN_WORDS = ("hard going", "one piece", "sooner", "hands rested", "undivided")
 
 
 class Desk(Mac):
@@ -54,13 +54,15 @@ class Desk(Mac):
         await self.passes(20 * MINUTE)
         self.touched = 4.0
         self.editor.finds("Expected 1 argument", 44, source="Pyright", code="reportCallIssue")
-        await self.passes(8 * MINUTE)
+        await self.passes(7.5 * MINUTE)
+        self.touched = 12.0
+        await self.passes(MINUTE / 6)
 
     @property
     def digests(self) -> list[str]:
         """What stands for each thing in the rows of the estimate."""
 
-        names = [self.parts.following.digest(name) for name in (SHOP, PAPER.site)]
+        names = [self.parts.names.digest(name) for name in (SHOP, PAPER.site)]
         kept = self.kept_in("estimate")
         assert names[0] in kept and SHOP not in kept, "that is what this test looks for"
         return names
@@ -78,7 +80,8 @@ class Desk(Mac):
 async def test_claude_is_told_of_the_error_and_not_of_them(tmp_path: Path) -> None:
     desk = Desk(tmp_path)
     await desk.works()
-    assert "It is said sooner than usual" in " ".join(desk.window.card.why)
+    why = " ".join(desk.window.card.why)
+    assert "Sooner than usual" in why and "until your hands rested" in why
     facts, context = desk.parts.what_was_noticed(), await desk.parts.in_front_of_them()
     assert facts is not None and context is not None
     words = clean(context, EVERYTHING, facts=facts, note="").outbound.words

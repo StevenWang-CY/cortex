@@ -121,8 +121,8 @@ class History:
         for ago in range(self.now - self.sure_until - 1, -1, -1):
             if (wall - ago) % FIVE == 0:
                 slow = as_of(self.events, self.now - ago, self.now)
-                if slow.undivided is not None:
-                    row = round(100 * slow.undivided), slow.aside
+                if slow.undivided is not None or slow.aside:
+                    row = round(100 * (slow.undivided or 0.01)), slow.aside
                     self.fives[(wall - ago - FIVE) * 1000] = row
         self.sure_until = self.now
 

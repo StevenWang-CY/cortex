@@ -17,7 +17,7 @@ from cortex.application.clock import Clock
 from cortex.application.pace import look_again
 from cortex.libs.ports.clients import Client
 from cortex.libs.schemas.realtime import PageName
-from cortex.libs.schemas.views import DaysView, DayView, Finding, PickUp, Quieted
+from cortex.libs.schemas.views import DaysView, DayView, PickUp, Quieted
 from cortex.link.shared import DAY_MS
 from cortex.services.keeping.day import AT_HAND, AWAY, Day, Page
 from cortex.services.keeping.goals import Goals
@@ -60,6 +60,9 @@ class Measured(NamedTuple):
     readings: Sequence[Reading] = ()
     pieces: Sequence[Stretch] = ()
     hard: Sequence[Stretch] = ()
+    asides: Sequence[Stretch] = ()
+    estimated: bool = True
+    """Otherwise nobody can say either that something was different."""
 
 
 class Onward(Protocol):
@@ -71,21 +74,11 @@ class Onward(Protocol):
     def begin(self) -> Begin | None: ...
 
 
-class Found(Protocol):
-    """Who knows what the last weeks have in common."""
-
-    def told(self) -> Finding | None: ...
-
-    @property
-    def quiet(self) -> tuple[int, int] | None:
-        """The hours that are kept quiet because of it."""
-
-
 class Today:
     """Tells everybody how the day looks. ``say`` hands the document to every surface.
 
     ``measured`` tells what the estimate knows of the time between two moments, and ``before``
-    when somebody was last on this goal on an earlier day. ``elsewhere`` tells from a moment on
+    when somebody was on this goal before they named it now. ``elsewhere`` tells from a moment on
     what happened at other Macs. ``watched`` says whether others can see this screen. Then the
     words are left out. That is asked for every document, and at every look, also while Cortex is
     paused: it is about the Mac, not about the person. ``onlookers`` is called when some have come
@@ -101,9 +94,8 @@ class Today:
         goals: Goals,
         quiet: Quiet,
         measured: Callable[[int, int], Measured],
-        before: Callable[[str], Stretch | None],
+        before: Callable[[str, int], Stretch | None],
         onward: Onward,
-        found: Found,
         watched: Callable[[], bool],
         onlookers: Callable[[], None],
         say: Callable[[DayView], None],
@@ -118,7 +110,6 @@ class Today:
         self._measured = measured
         self._before = before
         self._onward = onward
-        self._found = found
         self.watched = watched
         self._onlookers = onlookers
         self._beside = beside
@@ -158,9 +149,8 @@ class Today:
         page = sorted((d for d in there if before is None or d.isoformat() < before), reverse=True)
         facts = self._facts(pages, others, page[:A_PAGE])
         return await asyncio.to_thread(
-            compose_days, facts, calendar, before=before, limit=A_PAGE,
-            finding=self._found.told(), quiet=self._found.quiet,
-        )  # fmt: skip
+            compose_days, facts, calendar, before=before, limit=A_PAGE
+        )
 
     async def days_with(self, at: int | None) -> DaysView:
         """The fourteen days that end with the one of this moment, or the latest if it is among
@@ -198,7 +188,7 @@ class Today:
             marks=[*((HERE.id, at) for at in _marks(pages)), *others.marks],
             goal=goal.title if goal else "",
             goal_since=goal.since if goal else 0,
-            goal_before=self._before(goal.title) if goal else None,
+            goal_before=self._before(goal.title, goal.since) if goal else None,
             goal_written=self._goals.written,
             quieted=(
                 tell_quiet(
@@ -213,6 +203,8 @@ class Today:
             readings=measured.readings,
             pieces=measured.pieces,
             hard=measured.hard,
+            asides=measured.asides,
+            estimated=measured.estimated,
         )
 
     # -- the line ----------------------------------------------------------
@@ -221,11 +213,6 @@ class Today:
         """The line of today and the week before it, on all Macs of this person."""
 
         return [*_stays(self._day.pages()), *self._elsewhere(self._since).stays]
-
-    async def every_stay(self) -> list[Stay]:
-        """The line of every day that is kept, on all of them."""
-
-        return [*_stays(await self._day.all()), *self._elsewhere(0).stays]
 
     def worked(self) -> int:
         """Milliseconds of work today."""

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import replace
+from datetime import UTC
 
 import pytest
 
@@ -22,6 +23,7 @@ from cortex.services.noticing import Going, HardGoing, Look, Noticed, Noticing, 
 from cortex.services.noticing.look import Fault, File, Page
 from cortex.services.noticing.pages import page_about_error, page_about_topic, search_for
 from cortex.services.noticing.rules import AWAY
+from cortex.services.presentation.words import Calendar
 
 TICK = 10.0
 MINUTE = 60.0
@@ -30,6 +32,13 @@ WRONG = Fault("Type 'string' is not assignable to type 'number'.", 88, "ts", "23
 PARSER = File("/work/shop/parser.ts", 70, 110)
 SPEC = Page(3, "aaaa000000000003", "RFC 9110: HTTP Semantics", "https://www.rfc-editor.org", "documentation")
 VIDEO = Page(9, "aaaa000000000009", "Ten hours of rain", "https://www.youtube.com", "video")
+NEWS = Page(8, "aaaa000000000008", "Front page", "https://www.reddit.com", "social")
+
+
+def on_the_wall(at: float) -> str:
+    """The clock of the looks begins at midnight."""
+
+    return Calendar(UTC).clock(round(at * 1000))
 
 
 class Desk:
@@ -43,7 +52,9 @@ class Desk:
         )
         self.now = 1_000.0
         half_an_hour = Going(worked=30 * MINUTE)
-        self.look = Look(at=self.now, working=True, present=True, going=half_an_hour)
+        self.look = Look(
+            at=self.now, working=True, present=True, going=half_an_hour, time=on_the_wall
+        )
 
     def sees(self, seconds: float, **change: object) -> Noticed | None:
         """Let this much time pass with these things in front. The last word counts."""
@@ -94,7 +105,7 @@ def test_an_error_that_stays_in_sight_for_eight_minutes_of_work() -> None:
     assert noticed.step.action_type == "search_error"
     assert noticed.step.target == "TypeScript error TS2322"
     assert noticed.reasons == (
-        "It came up in parser.ts and has been there since.",
+        "The error came up at 0:17 in parser.ts, and has been there since.",
         "Cortex knows no page about it, so it offers a search.",
     )
 
@@ -111,16 +122,6 @@ def test_an_error_with_a_page_of_its_own_opens_that_page() -> None:
     rule = Fault("'x' is assigned a value but never used.", 90, "eslint", "no-unused-vars")
     noticed = at_work().sees(9 * MINUTE, file=with_faults(rule))
     assert noticed is not None and noticed.reasons[1] == "The ESLint rules have a page about no-unused-vars."
-
-
-def test_when_it_came_up_is_the_time_on_the_wall() -> None:
-    """However long the card has been there by the time somebody asks."""
-
-    desk = at_work()
-    came_up = desk.now
-    noticed = desk.sees(9 * MINUTE, file=with_faults(WRONG), time=lambda at: f"{at - came_up:.0f} s")
-    assert noticed is not None
-    assert noticed.reasons[0] == f"It came up at {TICK:.0f} s in parser.ts and has been there since."
 
 
 def test_what_was_there_when_the_file_was_opened_may_well_be_known() -> None:
@@ -145,8 +146,13 @@ def test_what_happened_while_nobody_looked_does_not_count() -> None:
     desk = at_work()
     desk.sees(4 * MINUTE, file=with_faults(WRONG))
     desk.now += 20 * MINUTE
-    waited, _ = desk.waits_for(20 * MINUTE) or (0, None)
+    waited, noticed = desk.waits_for(20 * MINUTE) or (0, None)
     assert waited == pytest.approx(4 * MINUTE, abs=2 * TICK)
+    assert noticed is not None and noticed.reasons == (
+        "The error came up at 0:17 in parser.ts, and has been there since.",
+        "You have worked with it in sight for eight minutes of that time.",
+        "Cortex knows no page about it, so it offers a search.",
+    )
 
 
 def test_errors_that_come_and_go_while_a_line_is_written_say_nothing() -> None:
@@ -156,12 +162,30 @@ def test_errors_that_come_and_go_while_a_line_is_written_say_nothing() -> None:
         assert desk.sees(20, file=with_faults(passing)) is None
 
 
-def test_a_name_in_the_message_may_change_and_it_is_still_the_same_error() -> None:
+def test_five_errors_that_differ_in_a_name_are_five_errors() -> None:
+    """Whoever writes new code from the top down has one after the other, each for a minute or two.
+    Nobody is told that this was one error, that it stayed, or that it came back."""
+
     desk = at_work()
-    for name in ("a", "b", "c", "d"):
+    for line, name in enumerate(("cart", "total", "discount", "customer", "address"), 86):
+        fault = Fault(f"Cannot find name '{name}'.", line, "ts", "2304")
+        assert desk.sees(2 * MINUTE, file=with_faults(fault)) is None
+        assert desk.sees(1.5 * MINUTE, file=PARSER) is None
+        assert desk.noticing.hard == ()
+    waited, noticed = desk.waits_for(20 * MINUTE, file=with_faults(fault)) or (0, None)
+    assert waited == pytest.approx(6 * MINUTE, abs=2 * TICK)
+    assert noticed is not None
+    assert noticed.reasons[0] == "The error came up at 0:31 in parser.ts, went once, and is back."
+
+
+def test_what_differs_only_in_a_name_is_not_said_a_second_time() -> None:
+    desk = at_work()
+    for name in ("cart", "total"):
         fault = Fault(f"Cannot find name '{name}'.", 88, "ts", "2304")
-        noticed = desk.sees(2.2 * MINUTE, file=with_faults(fault))
-    assert noticed is not None and noticed.rule == "same error"
+        noticed = desk.sees(9 * MINUTE, file=with_faults(fault))
+        assert (noticed is not None) is (name == "cart")
+        if noticed is not None:
+            desk.says(noticed)
 
 
 def test_an_error_that_came_back_is_told_so() -> None:
@@ -169,9 +193,18 @@ def test_an_error_that_came_back_is_told_so() -> None:
     for _ in range(2):
         assert desk.sees(2 * MINUTE, file=with_faults(WRONG)) is None
         assert desk.sees(3 * MINUTE, file=PARSER) is None
-    noticed = desk.sees(5 * MINUTE, file=with_faults(WRONG))
+    waited, noticed = desk.waits_for(20 * MINUTE, file=with_faults(WRONG)) or (0, None)
+    assert waited == pytest.approx(4 * MINUTE, abs=4 * TICK), "four of the eight were before"
     assert noticed is not None
-    assert noticed.reasons[0] == "It came up in parser.ts, went twice, and is back."
+    assert noticed.reasons[0] == "The error came up at 0:17 in parser.ts, went twice, and is back."
+
+
+def test_an_error_was_not_gone_because_they_looked_at_another_file() -> None:
+    desk, other = at_work(), File("/work/shop/cart.ts", 1, 40)
+    desk.sees(5 * MINUTE, file=with_faults(WRONG))
+    desk.sees(4 * MINUTE, file=other)
+    noticed = desk.sees(4 * MINUTE, file=with_faults(WRONG))
+    assert noticed is not None and not any("is back" in reason for reason in noticed.reasons)
 
 
 def test_a_flicker_between_two_looks_is_no_coming_back() -> None:
@@ -181,7 +214,7 @@ def test_a_flicker_between_two_looks_is_no_coming_back() -> None:
         noticed = desk.sees(TICK, file=PARSER)
     noticed = desk.sees(MINUTE, file=with_faults(WRONG))
     assert noticed is not None
-    assert not any("came back" in reason for reason in noticed.reasons)
+    assert not any("back" in reason for reason in noticed.reasons)
 
 
 def test_a_file_full_of_errors_is_broken_in_some_other_way() -> None:
@@ -206,9 +239,9 @@ def test_how_it_goes_for_them_only_moves_the_moment(going: Going, minutes: int, 
     waited, noticed = desk.waits_for(30 * MINUTE, file=with_faults(WRONG), going=going) or (0, None)
     assert noticed is not None
     assert waited == pytest.approx(minutes * MINUTE, abs=TICK)
-    said = ("It is said sooner than usual, because you said that it is hard going.",)
+    said = ("Sooner than usual, because you said that it is hard going.",)
     assert noticed.why_now == said * sooner
-    assert "sooner" not in as_plan(noticed).causal_explanation, "Claude is told of no such thing"
+    assert "ooner" not in as_plan(noticed).causal_explanation, "Claude is told of no such thing"
     # Without an error there is nothing to say, however it goes.
     assert at_work().waits_for(60 * MINUTE, going=going) is None
 
@@ -228,16 +261,6 @@ def test_whoever_runs_into_it_does_not_write_past_it(failed: float, minutes: flo
         waited += TICK
     assert noticed is not None and noticed.why_now == ()
     assert waited == pytest.approx(minutes * MINUTE, abs=2 * TICK)
-
-
-def test_an_error_that_came_back_twice_is_told_after_five_minutes() -> None:
-    desk = at_work()
-    for _ in range(2):
-        desk.sees(MINUTE, file=with_faults(WRONG))
-        desk.sees(2 * MINUTE, file=PARSER)
-    waited, noticed = desk.waits_for(20 * MINUTE, file=with_faults(WRONG)) or (0, None)
-    assert waited == pytest.approx(3 * MINUTE, abs=4 * TICK), "two of the five were before"
-    assert noticed is not None and noticed.why_now == ()
 
 
 def test_a_word_that_was_taken_back_does_not_hurry_anybody() -> None:
@@ -351,14 +374,23 @@ def set_out(goal: str = "Finish the parser") -> Desk:
 
 def test_ten_minutes_elsewhere_and_one_press_back() -> None:
     desk = set_out()
-    waited, noticed = desk.waits_for(30 * MINUTE, front="browser", page=VIDEO, working=False) or (0, None)
+    waited, noticed = desk.waits_for(30 * MINUTE, front="browser", page=NEWS, working=False) or (0, None)
     assert noticed is not None
     assert waited == pytest.approx(10 * MINUTE, abs=TICK)
-    assert noticed.headline == "Ten minutes on youtube.com."
+    assert noticed.headline == "Ten minutes on reddit.com."
     assert noticed.summary == "On now: Finish the parser"
     assert noticed.step.action_type == "resume_last_active_file"
     assert noticed.step.target == "/work/shop/parser.ts:90"
     assert noticed.step.label == "parser.ts, line 90"
+    assert noticed.reasons == ("You were last at work in parser.ts at 0:21.",)
+
+
+def test_the_title_of_a_video_proves_nothing_so_it_has_twenty() -> None:
+    desk = set_out("Study for the linear algebra exam")
+    lecture = replace(VIDEO, title="Eigenvectors and eigenvalues")
+    desk.sees(6 * MINUTE, front="browser", page=NEWS, working=False)
+    waited, _ = desk.waits_for(60 * MINUTE, page=lecture) or (0, None)
+    assert waited == pytest.approx(14 * MINUTE, abs=2 * TICK)
 
 
 @pytest.mark.parametrize(
@@ -367,24 +399,55 @@ def test_ten_minutes_elsewhere_and_one_press_back() -> None:
 )  # fmt: skip
 def test_a_break_has_time_whether_it_begins_or_goes_on(worked: int, minutes: int) -> None:
     desk = set_out()
-    away = {"front": "browser", "page": VIDEO, "working": False}
+    away = {"front": "browser", "page": NEWS, "working": False}
     desk.sees(TICK, going=Going(worked=worked * MINUTE), **away)
     # What counts is how it was when they came there, not what the time there makes of it.
     waited, _ = desk.waits_for(60 * MINUTE, going=Going(worked=30 * MINUTE)) or (0, None)
     assert waited == pytest.approx(minutes * MINUTE, abs=2 * TICK)
 
 
+@pytest.mark.parametrize(("away", "adrift"), [(29, True), (31, False)])
+def test_after_half_an_hour_away_nobody_drifts_until_they_have_begun_again(
+    away: int, adrift: bool
+) -> None:
+    desk = set_out()
+    desk.now += away * MINUTE
+    film = {"front": "browser", "page": VIDEO, "working": False}
+    desk.sees(TICK, going=Going(worked=0.0, rested=away * MINUTE), **film)
+    evening = Going(worked=40 * MINUTE, rested=away * MINUTE)
+    assert (desk.waits_for(80 * MINUTE, going=evening) is not None) is adrift
+    # Some minutes at work, and it holds for them like for everybody.
+    desk.sees(3.5 * MINUTE, front="editor", file=PARSER, working=True)
+    assert desk.waits_for(30 * MINUTE, **film) is not None
+
+
+def test_whoever_has_not_begun_is_not_adrift() -> None:
+    desk = Desk()
+    pages = (SPEC, VIDEO, NEWS)
+    desk.sees(2.5 * MINUTE, front="browser", page=SPEC, pages=pages, goal="Read about caching")
+    assert desk.waits_for(60 * MINUTE, page=NEWS, working=False) is None
+
+
 def test_back_to_the_page_they_worked_with_if_that_was_no_file() -> None:
     desk = Desk()
-    pages = (SPEC, VIDEO)
+    pages = (SPEC, NEWS)
     desk.sees(5 * MINUTE, front="browser", page=SPEC, pages=pages, goal="Read about caching")
-    noticed = desk.sees(11 * MINUTE, page=VIDEO, working=False)
+    noticed = desk.sees(11 * MINUTE, page=NEWS, working=False)
     assert noticed is not None
     assert noticed.step.action_type == "highlight_tab"
     assert noticed.step.metadata == {
         "tab_id": 3, "page": "aaaa000000000003",
         "tab_title": "RFC 9110: HTTP Semantics", "site": "https://www.rfc-editor.org",
     }
+    assert noticed.reasons == ("You were last at work on that page at 0:21.",)
+
+
+def test_the_way_back_leads_to_no_chat() -> None:
+    desk = set_out()
+    chat = Page(7, "aaaa000000000007", "general", "https://mail.google.com", "other")
+    desk.sees(5 * MINUTE, front="browser", page=chat, pages=(chat, NEWS))
+    noticed = desk.sees(11 * MINUTE, page=NEWS, working=False)
+    assert noticed is not None and noticed.step.label == "parser.ts, line 90"
 
 
 def test_a_tab_that_is_closed_is_no_way_back() -> None:
@@ -402,6 +465,8 @@ def test_without_a_goal_nobody_is_adrift() -> None:
     [
         ("Learn the violin concerto", "Violin concerto, second movement"),
         ("看完分布式系统课程", "看完分布式系统课程 第三讲"),
+        ("Learn SQL", "SQL Tutorial - Full Database Course for Beginners"),
+        ("写解析器", "编译原理第三讲：解析器怎么写"),
     ],
 )
 def test_a_video_about_the_goal_is_the_goal(goal: str, title: str) -> None:
@@ -426,11 +491,10 @@ def test_a_look_at_a_chat_now_and_then_is_no_drifting() -> None:
 
 def test_several_sites_are_named() -> None:
     desk = set_out()
-    other = Page(8, "aaaa000000000008", "Front page", "https://www.reddit.com", "social")
-    desk.sees(6 * MINUTE, front="browser", page=VIDEO)
-    noticed = desk.sees(5 * MINUTE, page=other)
+    desk.sees(12 * MINUTE, front="browser", page=VIDEO)
+    noticed = desk.sees(9 * MINUTE, page=NEWS)
     assert noticed is not None
-    assert noticed.headline == "Ten minutes on youtube.com and reddit.com."
+    assert noticed.headline == "Twenty minutes on youtube.com and reddit.com."
 
 
 # -- scattered --------------------------------------------------------------
@@ -454,6 +518,17 @@ def test_eight_tabs_in_four_minutes_and_the_one_they_had_stayed_with() -> None:
     assert noticed.headline == "Eight pages in four minutes."
     assert noticed.summary == "There is one you had stayed with for six minutes."
     assert noticed.step.label == "RFC 9110: HTTP Semantics"
+    assert noticed.reasons == ("You were last on it at 0:23.",)
+
+
+def test_the_way_back_from_many_tabs_leads_to_no_calendar() -> None:
+    desk, others = Desk(), tabs(9)
+    calendar = Page(4, "aaaa000000000004", "Calendar", "https://calendar.google.com", "other")
+    desk.sees(20 * MINUTE, front="browser", page=calendar, pages=(SPEC, calendar, *others))
+    assert all(desk.sees(20, page=page) is None for page in others)
+    desk.sees(5 * MINUTE, page=SPEC)
+    noticed = [desk.sees(20, page=page) for page in others][-1]
+    assert noticed is not None and noticed.step.label == "RFC 9110: HTTP Semantics"
 
 
 def test_the_page_of_yesterday_is_not_where_they_had_stayed() -> None:
@@ -667,7 +742,7 @@ def every_kind() -> Sequence[Noticed]:
     found = [
         error.sees(9 * MINUTE, file=with_faults(WRONG)),
         Desk().sees(TICK, front="browser", attempt=attempt(3)),
-        drift.sees(11 * MINUTE, front="browser", page=VIDEO, working=False),
+        drift.sees(11 * MINUTE, front="browser", page=NEWS, working=False),
         [scattered.sees(20, page=page) for page in others][-1],
     ]
     assert all(found)

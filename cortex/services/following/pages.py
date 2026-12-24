@@ -20,23 +20,16 @@ from cortex.libs.schemas.realtime import PageName
 from cortex.libs.schemas.settings import Chosen
 from cortex.libs.schemas.views import FocusView, SpokenView
 from cortex.libs.schemas.ws_message_types import MessageType
-from cortex.services.estimate import Said, words
 from cortex.services.estimate.hard import HOLDS_MS
 from cortex.services.eval.helpfulness import BREAK, Helpfulness
-from cortex.services.following.findings import Findings
 from cortex.services.following.following import Following
-from cortex.services.presentation.breaks import tell_stopped
 from cortex.services.presentation.focus import FocusFacts, Look, compose_focus
 from cortex.services.presentation.hours import day_of
 from cortex.services.presentation.spoken import tell_spoken
 from cortex.services.presentation.words import LOOKED_ON, Calendar
-from cortex.services.suggesting.breaks import Breaks
 
 EVERY = 5.0
 """Seconds between two looks at a page that somebody has in front of them."""
-A_WHILE = 5 * 60
-"""Seconds with one thing, and it is worth saying since when. Before that it is only said of
-somebody who was with nothing else at all."""
 
 View = FocusView | SpokenView
 
@@ -101,8 +94,8 @@ class Pages:
 
 
 class FocusPage:
-    """``watched`` says whether others may see the screen, and ``look`` what there is to say of the
-    camera."""
+    """``watched`` says whether others may see the screen, ``look`` what there is to say of the
+    camera, and ``other_macs`` whether they have some."""
 
     def __init__(
         self,
@@ -110,20 +103,18 @@ class FocusPage:
         calendar: Callable[[], Calendar],
         *,
         following: Following,
-        findings: Findings,
         look: Callable[[], Look],
+        other_macs: Callable[[], bool],
         watched: Callable[[], bool],
         chosen: Callable[[], Chosen],
     ) -> None:
         self._clock = clock
         self._calendar = calendar
         self._following = following
-        self._findings = findings
         self._look = look
+        self._other_macs = other_macs
         self._watched = watched
         self._chosen = chosen
-        self._before = FocusFacts(0, unknown="too little seen")
-        """How it stood when somebody was there last."""
 
     def view(self, rev: int) -> FocusView:
         now, calendar = self._clock.unix_ms(), self._calendar()
@@ -133,12 +124,12 @@ class FocusPage:
             return compose_focus(FocusFacts(now, on=False), calendar, rev=rev)
         word = self._following.their_word()
         facts = replace(
-            self._how_it_stands(),
+            self._following.stands(),
             now=now,
             said=None if word is None else word.at_ms,
             holds=0 if word is None else word.end_ms + HOLDS_MS,
+            other_macs=self._other_macs(),
             usual=self._following.estimate.usual_day(calendar.zone),
-            finding=self._findings.told(),
             silent=[
                 name for name, at in self._following.unheard().items()
                 if day_of(at, calendar) == day_of(now, calendar)
@@ -147,23 +138,6 @@ class FocusPage:
         )
         return compose_focus(facts, calendar, rev=rev)
 
-    def _how_it_stands(self) -> FocusFacts:
-        """While nobody is there it stays as it was: somebody who comes back to this page wants to
-        read of the time before, and not that they were away."""
-
-        now = self._following.estimate.now()
-        if now.unknown == "nobody there":
-            return self._before
-        piece, long = now.piece, now.piece is not None and now.piece.seconds >= A_WHILE
-        self._before = FocusFacts(
-            0,
-            unknown=now.unknown,
-            front=self._following.name_in_front,
-            since=piece.start_ms if piece is not None and (long or now.undivided == 1.0) else None,
-            hard=words(now.why) if now.why is not None and not isinstance(now.why, Said) else "",
-        )
-        return self._before
-
 
 class SpokenPage:
     def __init__(
@@ -171,30 +145,28 @@ class SpokenPage:
         clock: Clock,
         calendar: Callable[[], Calendar],
         *,
-        said: Helpfulness,
-        breaks: Breaks,
+        spoken: Helpfulness,
         watched: Callable[[], bool],
         chosen: Callable[[], Chosen],
     ) -> None:
         self._clock = clock
         self._calendar = calendar
-        self._said = said
-        self._breaks = breaks
+        self._spoken = spoken
         self._watched = watched
         self._chosen = chosen
 
     def view(self, rev: int) -> SpokenView:
-        """A silence about something that is switched off is none."""
+        """A silence about something that is switched off is none, and neither is one about breaks
+        for whoever has asked to be told of them."""
 
         if self._watched():
             return SpokenView(rev=rev)
-        chosen, stopped = self._chosen(), self._breaks.stopped
-        view = tell_spoken(self._said.spoken(), self._clock.unix_ms(), self._calendar(), rev=rev)
+        chosen, spoken = self._chosen(), self._spoken.spoken()
         off = {*chosen.reasons_off, *([] if chosen.offer_breaks == "now and then" else [BREAK])}
-        silent = [one for one in view.silent if one.reason not in off]
-        if stopped is not None and BREAK not in off:
-            silent = [*(one for one in silent if one.reason != BREAK), tell_stopped(*stopped)]
-        return view.model_copy(update={"silent": tuple(silent)})
+        silent = [one for one in spoken.silent if one.reason not in off]
+        return tell_spoken(
+            replace(spoken, silent=silent), self._clock.unix_ms(), self._calendar(), rev=rev
+        )
 
 
 __all__ = ["EVERY", "FocusPage", "Pages", "SpokenPage"]

@@ -3,13 +3,12 @@
 Two things follow from that about what it says next. Nothing is said twice within four hours
 about the same thing, also after a restart. And a reason that somebody lets pass again and again
 falls silent, for longer each time, until they take it up once or want it back. For that, each
-reason stands for itself.
+reason stands for itself. No reason is ever silent for any other cause.
 """
 
 from __future__ import annotations
 
-import hashlib
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
 from typing import Any, Literal, NamedTuple
@@ -36,13 +35,15 @@ LONGEST = 32
 """Days. The first silence is of two, and each is twice as long as the one before."""
 
 BREAK = "break"
-"""The reason of a break that nobody had asked for. The rules have names of their own."""
+"""The reason of a break. The rules have names of their own."""
 
 Outcome = Literal["kept", "undone", "failed", "turned_down", "run_out"]
 """``failed``: it was agreed to and did not work, so nothing of it is left."""
 Became = Outcome | Literal["taken_up"]
-"""A break was ``taken_up`` by whoever pressed to have one."""
+"""A break was ``taken_up`` by whoever has had one, with a press or without."""
 
+_TAKEN_UP: frozenset[str | None] = frozenset({"kept", "undone", "failed", "taken_up"})
+"""Somebody wanted it, whatever they think of it now."""
 _FAILED = InterventionLifecycleState.FAILED
 _ABANDONED: dict[str, Outcome] = {"timed_out": "run_out", "turned_down": "turned_down"}
 """Why an offer was given up that nobody had agreed to. For any other reason, somebody
@@ -87,15 +88,19 @@ class How:
 
 
 @dataclass(slots=True)
-class _Said:
+class _Remark:
+    """Something that Cortex has said."""
+
     name: str
     """Empty if a study has drawn that it stays unsaid."""
     reason: str
-    """Empty if somebody asked for it."""
+    """Empty if somebody has opened something themselves."""
     at: int
     about: str
     """Only a digest. It is compared, and never read."""
     how: How
+    asked_for: bool = False
+    """They want to be told so after so many minutes. Nobody lets that pass, and it goes on."""
     became: str | None = None
     open: bool = True
 
@@ -109,19 +114,20 @@ class _Missed(NamedTuple):
 
 class Helpfulness:
     """Remembers what was said until four weeks later, and what is open until it is over, also
-    across a restart. What somebody asked for is remembered too, and counts neither for nor
-    against anybody."""
+    across a restart. ``digest`` makes a name of a path or a goal that tells nothing to anybody
+    without the key."""
 
-    def __init__(self, store: Store, clock: Clock) -> None:
+    def __init__(self, store: Store, clock: Clock, digest: Callable[[str], str]) -> None:
         self._clock = clock
+        self._digest = digest
         self._record = Record(store, "what_was_said", self._to_json)
-        self._said: list[_Said] = []
+        self._spoken: list[_Remark] = []
         self._missed: dict[str, _Missed] = {}
 
     async def load(self) -> None:
         kept = await self._record.read()
-        self._said = [
-            _Said(**{**said, "how": How(**said["how"])}) for said in kept.get("said", ())
+        self._spoken = [
+            _Remark(**{**one, "how": How(**one["how"])}) for one in kept.get("said", ())
         ]
         self._missed = {why: _Missed(*missed) for why, missed in kept.get("missed", {}).items()}
 
@@ -131,53 +137,58 @@ class Helpfulness:
     def open(self) -> Mapping[str, str]:
         """What is not over yet, each with its reason."""
 
-        return {said.name: said.reason for said in self._said if said.open}
+        return {one.name: one.reason for one in self._spoken if one.open}
 
     def may_say(self, reason: str, about: str = "") -> bool:
         """Whether this reason is not silent, and nothing was said about just this a while ago."""
 
         if self._silent_until(reason) is not None:
             return False
-        now, name = self._clock.unix_ms(), _digest(about)
+        now, name = self._clock.unix_ms(), self._digest(about)
         return not about or not any(
-            said.about == name and said.reason == reason and abs(now - said.at) < ONCE
-            for said in self._said
+            one.about == name and one.reason == reason and abs(now - one.at) < ONCE
+            for one in self._spoken
         )
 
     def spoken(self) -> Spoken:
-        """The sum of the last four weeks. A break is not among them."""
+        """The sum of the last four weeks: as many as there are rings on the line at this Mac."""
 
-        them = [
-            said for said in self._said
-            if said.name and said.reason not in ("", BREAK) and self._is_recent(said)
-        ]
+        them = [one for one in self._spoken if one.name and one.reason and self._is_recent(one)]
         return Spoken(
-            times=len(them),
-            taken=sum(said.became in ("kept", "undone", "failed") for said in them),
+            times=len(them), taken=sum(one.became in _TAKEN_UP for one in them),
             silent=tuple(
-                Silent(reason, until, missed.times)
-                for reason, missed in self._missed.items()
+                Silent(reason, until)
+                for reason in self._missed
                 if (until := self._silent_until(reason)) is not None
             ),
-        )
+        )  # fmt: skip
 
     # -- what happens ------------------------------------------------------
 
     async def shown(
-        self, name: str, reason: str, *, about: str = "", how: How | None = None
+        self,
+        name: str,
+        reason: str,
+        *,
+        about: str = "",
+        how: How | None = None,
+        asked_for: bool = False,
     ) -> None:
-        """It has the place on the card. ``reason`` is empty if somebody asked for it."""
+        """It is about to have the place on the card."""
 
-        self._said.append(
-            _Said(name, reason, self._clock.unix_ms(), _digest(about), how or How())
+        self._spoken.append(
+            _Remark(
+                name, reason, self._clock.unix_ms(), self._digest(about) if about else "",
+                how or How(), asked_for,
+            )
         )
         await self._record.write()
 
     async def left_unsaid(self, reason: str, about: str) -> None:
         """A study has drawn that nobody hears of it. The next one is as far away as if they had."""
 
-        self._said.append(
-            _Said("", reason, self._clock.unix_ms(), _digest(about), How(), open=False)
+        self._spoken.append(
+            _Remark("", reason, self._clock.unix_ms(), self._digest(about), How(), open=False)
         )
         await self._record.write()
 
@@ -185,16 +196,25 @@ class Helpfulness:
         """What became of it counts once, however often it is said. Nobody has let pass what
         they never saw."""
 
-        said = next((said for said in self._said if said.open and said.name == name), None)
-        if said is None:
+        one = next((one for one in self._spoken if one.open and one.name == name), None)
+        if one is None:
             return
-        said.open, said.became = False, became
-        if said.reason and became is not None:
-            if became not in ("turned_down", "run_out"):
-                self._missed.pop(said.reason, None)
-            elif seen or became == "turned_down":
-                times = self._missed.get(said.reason, _Missed(0, 0)).times + 1
-                self._missed[said.reason] = _Missed(times, self._clock.unix_ms())
+        one.open, one.became = False, became
+        if one.reason and became in _TAKEN_UP:
+            self._missed.pop(one.reason, None)
+        elif one.reason and became is not None and not one.asked_for:
+            if seen or became == "turned_down":
+                times = self._missed.get(one.reason, _Missed(0, 0)).times + 1
+                self._missed[one.reason] = _Missed(times, self._clock.unix_ms())
+        await self._record.write()
+
+    async def taken_up(self, reason: str) -> None:
+        """They did what was said last about this, without a press."""
+
+        one = next((one for one in reversed(self._spoken) if one.reason == reason), None)
+        if one is not None:
+            one.became = "taken_up"
+        self._missed.pop(reason, None)
         await self._record.write()
 
     async def speak_again(self, reason: str) -> None:
@@ -207,17 +227,17 @@ class Helpfulness:
         """Nothing is silent any more, and nobody knows how it was for them when it was said."""
 
         self._missed.clear()
-        for said in self._said:
-            said.how = How(said.how.waited, said.how.moment)
+        for one in self._spoken:
+            one.how = How(one.how.waited, one.how.moment)
         await self._record.write()
 
     async def tidy(self) -> None:
         """Let go of what was said too long ago to count. Comes once a day, when it is sure which
         day that is."""
 
-        kept = [said for said in self._said if said.open or self._is_recent(said)]
-        if len(kept) < len(self._said):
-            self._said = kept
+        kept = [one for one in self._spoken if one.open or self._is_recent(one)]
+        if len(kept) < len(self._spoken):
+            self._spoken = kept
             await self._record.write()
 
     @asynccontextmanager
@@ -226,14 +246,14 @@ class Helpfulness:
 
         async with self._record.held():
             yield
-            self._said, self._missed = [], {}
+            self._spoken, self._missed = [], {}
 
     # -- inside ------------------------------------------------------------
 
-    def _is_recent(self, said: _Said) -> bool:
+    def _is_recent(self, one: _Remark) -> bool:
         """It belongs to the last four weeks."""
 
-        return abs(self._clock.unix_ms() - said.at) < KEPT_FOR
+        return abs(self._clock.unix_ms() - one.at) < KEPT_FOR
 
     def _silent_until(self, reason: str) -> int | None:
         missed = self._missed.get(reason)
@@ -245,13 +265,9 @@ class Helpfulness:
 
     def _to_json(self) -> dict[str, Any]:
         return {
-            "said": [asdict(said) for said in self._said],
+            "said": [asdict(one) for one in self._spoken],
             "missed": {reason: list(missed) for reason, missed in self._missed.items()},
         }
-
-
-def _digest(about: str) -> str:
-    return hashlib.sha256(about.encode()).hexdigest()[:16] if about else ""
 
 
 __all__ = ["BREAK", "Became", "Helpfulness", "How", "Outcome", "what_became_of"]

@@ -11,16 +11,15 @@ from cortex.services.presentation.words import Calendar, count
 
 @dataclass(frozen=True, slots=True)
 class Silent:
-    """Nobody took it up so often in a row, so nothing is said about it for a while."""
+    """Nobody took it up several times in a row, so nothing is said about it for a while."""
 
     reason: str
     until: int
-    passed: int
 
 
 @dataclass(frozen=True, slots=True)
 class Spoken:
-    """The last four weeks. A break that was offered is not among them."""
+    """The last four weeks: whatever Cortex has said of itself, breaks included."""
 
     times: int = 0
     taken: int = 0
@@ -31,28 +30,27 @@ def tell_spoken(spoken: Spoken, now: int, calendar: Calendar, *, rev: int) -> Sp
     return SpokenView(
         rev=rev, text=_sum(spoken),
         silent=tuple(
-            Silence(reason=one.reason, line=_silence(one, now, calendar), label="Speak again")
+            Silence(
+                reason=one.reason, line=f"Silent until {calendar.until_day(one.until, now)}.",
+                label="Speak again",
+            )
             for one in spoken.silent
         ),
-    )
+    )  # fmt: skip
 
 
 def _sum(spoken: Spoken) -> str:
-    """A fact, and no praise: neither many nor few of them are good."""
+    """A fact. Neither many nor few of them are good, and nobody is told what they let pass."""
 
     if not spoken.times:
         return ""
     said = f"In the last four weeks Cortex spoke {_often(spoken.times)}"
-    if spoken.times == 1:
-        return f"{said}, and you {'took it up' if spoken.taken else 'let it pass'}."
     if not spoken.taken:
-        return f"{said}. You took none of it up."
-    often = "each time" if spoken.taken == spoken.times else _often(spoken.taken)
-    return f"{said}, and you took it up {often}."
-
-
-def _silence(one: Silent, now: int, calendar: Calendar) -> str:
-    return f"Silent until {calendar.until_day(one.until, now)}. You let it pass {_often(one.passed)} in a row."
+        return f"{said}."
+    often = "" if spoken.times == 1 else _often(spoken.taken)
+    if spoken.taken == spoken.times > 1:
+        often = "each time"
+    return f"{said}, and you took it up {often}".rstrip() + "."
 
 
 def _often(times: int) -> str:

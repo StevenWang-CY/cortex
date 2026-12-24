@@ -79,8 +79,8 @@ class Moment:
             surroundings=self.room,
         )  # fmt: skip
 
-    def why(self, *, asked_for: bool = False, a_break: bool = False) -> str | None:
-        closed = self.gate.closed(asked_for=asked_for, a_break=a_break)
+    def why(self, *, asked_for: bool = False) -> str | None:
+        closed = self.gate.closed(asked_for=asked_for)
         return None if closed is None else closed.why
 
     def wait(self, seconds: float) -> None:
@@ -94,7 +94,7 @@ def moment() -> Moment:
 
 async def test_nothing_speaks_against_it_at_first(moment: Moment) -> None:
     assert moment.gate.closed() is None
-    assert moment.gate.closed(asked_for=True, a_break=True) is None
+    assert moment.gate.closed(asked_for=True) is None
     assert await moment.gate.speak("error") is None
 
 
@@ -119,8 +119,7 @@ def test_what_goes_on_around_them_closes_it_for_everything(
 ) -> None:
     for what, value in change.items():
         setattr(moment.room, what, value)
-    assert moment.why() == moment.why(a_break=True) == why
-    assert moment.why(asked_for=True, a_break=True) == why
+    assert moment.why() == moment.why(asked_for=True) == why
 
 
 def test_it_says_when_it_may_be_open_again_if_it_knows(moment: Moment) -> None:
@@ -156,14 +155,14 @@ def test_what_holds_for_long_is_said_before_what_is_over_in_a_moment(
 async def test_after_something_was_said_there_is_silence_for_a_while(moment: Moment) -> None:
     assert await moment.gate.speak("error") is None
     moment.wait(599)
-    assert moment.why() == moment.why(a_break=True) == "something was said a moment ago"
+    assert moment.why() == "something was said a moment ago"
     moment.wait(1)
     assert moment.why() is None
 
 
 def test_what_was_said_on_another_mac_or_before_a_restart_counts_as_well(moment: Moment) -> None:
     moment.spoke = 599.0
-    assert moment.why() == moment.why(a_break=True) == "something was said a moment ago"
+    assert moment.why() == "something was said a moment ago"
     moment.spoke = 600.0
     assert moment.why() is None
 
@@ -177,17 +176,42 @@ async def test_only_so_often_in_any_hour(moment: Moment) -> None:
     assert moment.limit.kinds == ["error"]
 
 
-async def test_a_break_waits_for_no_limit_of_the_hour_and_uses_none_up(moment: Moment) -> None:
+async def test_a_break_that_cortex_offers_counts_like_everything_it_says_of_itself(
+    moment: Moment,
+) -> None:
+    """The page says how often it speaks at most, and that is true."""
+
+    moment.limit.left = 1
+    assert await moment.gate.speak("break") is None
+    assert moment.limit.kinds == ["break"]
+    moment.wait(600)
+    for kind in ("break", "error"):
+        assert await moment.gate.speak(kind) == "enough was said in the last hour"
+
+
+async def test_a_break_that_somebody_has_asked_for_waits_for_nothing_and_takes_nothing(
+    moment: Moment,
+) -> None:
     moment.limit.left = 1
     assert await moment.gate.speak("error") is None
-    assert moment.why(a_break=True) == "something was said a moment ago"
-    assert moment.why(asked_for=True, a_break=True) is None, "they want to be told just then"
-    moment.wait(600)
-    assert moment.why() == "enough was said in the last hour"
-    assert await moment.gate.speak("break", a_break=True) is None
+    assert moment.why(asked_for=True) is None, "they want to be told just then"
+    assert await moment.gate.speak("break", asked_for=True) is None
     assert moment.limit.kinds == ["error"]
     moment.limit.left = 1
+    assert moment.why() == "something was said a moment ago", "but the next one keeps its distance"
+    moment.limit.left, moment.limit.why = 0, "elsewhere"
+    assert moment.why(asked_for=True) == "they are at another of their Macs"
+
+
+async def test_the_next_card_does_not_come_as_soon_as_the_last_has_gone(moment: Moment) -> None:
+    assert await moment.gate.speak("error") is None
+    for _ in range(9):
+        moment.wait(60)
+        moment.gate.is_shown()
+    moment.wait(599)
     assert moment.why() == "something was said a moment ago"
+    moment.wait(1)
+    assert moment.why() is None
 
 
 def test_asking_whether_it_is_closed_takes_nothing(moment: Moment) -> None:

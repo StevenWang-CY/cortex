@@ -181,7 +181,7 @@ async def test_a_step_is_over_once_something_is_saved_has_run_or_was_judged(
         program.say(about, **said)
         program.say("GOAL_SET", title=f"what comes after {at}")
         await until(lambda: mac.parts.goals.title == f"what comes after {at}")
-        return mac.parts.moment.good(at, "the task", waits_since=at, hands=3.0) is not None
+        return mac.parts.moment.good(hands=3.0, the_task=True) is not None
 
     async def is_judged(wrong: int) -> bool:
         said = {"problem_id": "two-sum", "wrong_answer_count": wrong}
@@ -189,9 +189,9 @@ async def test_a_step_is_over_once_something_is_saved_has_run_or_was_judged(
 
     assert await is_over(editor, "STEP", what="saved")
     assert [await is_judged(wrong) for wrong in (1, 1, 2)] == [False, False, True]
-    assert mac.parts.following.going().failed is None
+    assert mac.parts.moment.failed is None
     assert await is_over(editor, "STEP", what="failed")
-    assert mac.parts.following.going().failed == mac.clock.continuous_ns() / 1e9
+    assert mac.parts.moment.failed == mac.clock.continuous_ns() / 1e9
     await mac.pauses()
     assert not await is_over(editor, "STEP", what="failed")
     assert not await is_judged(3)

@@ -59,6 +59,12 @@ class Noticing:
             (noticed for noticed in found if noticed.rule not in off and self._may_say(noticed)), None
         )
 
+    def forget(self) -> None:
+        """Everything was erased. Every rule begins anew, and knows of nothing it has seen."""
+
+        self._rules.clear()
+        self._last = None
+
     @property
     def hard(self) -> tuple[HardGoing, ...]:
         """What was hard going at the last look."""

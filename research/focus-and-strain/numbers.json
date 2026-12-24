@@ -14,12 +14,6 @@
       "of each": [ 0.428, 0.287, 0.245, 0.379, 0.369 ]
     }
   },
-  "deepest hours": {
-    "data": "RLKWiC",
-    "days on which the same two hours were known, of each": [ 10, 12, 4, 7, 2 ],
-    "days it needs": 10,
-    "Mondays on which something was found": 0
-  },
   "said": {
     "data": "Freihaut and Göritz",
     "people": 133,
@@ -60,10 +54,6 @@
       "as Cortex is told": 0.588,
       "with programs alone": 0.351
     },
-    "fives": {
-      "spread": 0.287,
-      "one goes with the next": 0.266,
-      "exactly one thing": 0.286
-    }
+    "exactly one thing": 0.286
   }
 }

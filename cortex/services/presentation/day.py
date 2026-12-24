@@ -9,25 +9,25 @@ from datetime import date, timedelta
 from cortex.libs.schemas.views import (
     DaysView,
     DayView,
-    Finding,
     Lane,
     PastDay,
     PickUp,
     Stroke,
     Timetable,
 )
-from cortex.services.presentation.facts import Facts, Stay
+from cortex.link.strokes import BREAK_MS
+from cortex.services.presentation.facts import Facts, Stay, Stretch
 from cortex.services.presentation.hours import day_of
 from cortex.services.presentation.line import (
-    BREAK_MS,
     longest,
     on_the_line,
     scale,
     table,
     tidy,
     total,
-    work,
-    working_since,
+    when_there,
+    without,
+    without_breaks,
 )
 from cortex.services.presentation.words import (
     LOOKED_ON,
@@ -75,12 +75,20 @@ def _headline(facts: Facts, today: Sequence[Stay], before: Sequence[Stay], calen
         if before:
             detail = f"You stopped {calendar.when(before[-1].end, now)}."
         return _Head(QUESTION, detail, asks=True)
-    how = f"Working since {calendar.clock(working_since(today))}."
+    how = _at_it_since(without_breaks(today)[-1], facts, calendar)
     if now - today[-1].end >= BREAK_MS:
         how = f"On a break since {calendar.clock(today[-1].end)}."
     if total(today) < _SOMETHING_MS:
         return _Head(QUESTION, how, asks=True)
     return _Head(how, sentence(f"{duration(total(today))} today"))
+
+
+def _at_it_since(stretch: Sequence[Stay], facts: Facts, calendar: Calendar) -> str:
+    """Whoever has watched a film for most of the time since their last break is no less there, but
+    nobody would call that working."""
+
+    works = 2 * total(without(stretch, facts.asides)) >= total(stretch)
+    return f"{'Working' if works else 'Here'} since {calendar.clock(stretch[0].start)}."
 
 
 def _about_the_goal(facts: Facts, today: Sequence[Stay], calendar: Calendar) -> str:
@@ -91,10 +99,12 @@ def _about_the_goal(facts: Facts, today: Sequence[Stay], calendar: Calendar) -> 
     if facts.now - today[-1].end >= BREAK_MS:
         return f"You left it at {calendar.clock(today[-1].end)}."
     since = max(facts.goal_since, today[0].start)
-    worked = total(replace(stay, start=max(stay.start, since)) for stay in today if stay.end > since)
-    if worked < BREAK_MS:
-        return _last_on_it(facts, calendar) or "Just begun."
-    return sentence(f"{duration(worked)} on it, since {calendar.clock(since)}")
+    worked = total(without(today, [Stretch(0, since), *facts.asides]))
+    if worked >= BREAK_MS:
+        return sentence(f"{duration(worked)} on it, since {calendar.clock(since)}")
+    # Whoever has chatted ever since they named it has not begun, or it is just that.
+    begun = "Just begun." if facts.now - since < BREAK_MS else f"Since {calendar.clock(since)}."
+    return _last_on_it(facts, calendar) or begun
 
 
 def _is_over(facts: Facts) -> bool:
@@ -110,7 +120,11 @@ def _last_on_it(facts: Facts, calendar: Calendar) -> str:
     if before is None or before.end - before.start < _SOMETHING_MS:
         return ""
     long = duration(before.end - before.start)
-    return sentence(f"last on it {calendar.which_day(before.end, facts.now)}, for {long}")
+    day, today = day_of(before.end, calendar), day_of(facts.now, calendar)
+    if day == today:
+        morning = calendar.moment(before.end).hour < 12 <= calendar.moment(facts.now).hour
+        return sentence(f"{long} on it {'this morning' if morning else 'earlier today'}")
+    return sentence(f"last on it {calendar.seen_from(day, today)}, for {long}")
 
 
 def _told(facts: Facts, today: Sequence[Stay], calendar: Calendar) -> tuple[str, ...]:
@@ -151,7 +165,7 @@ def _for_all_to_see(facts: Facts) -> Facts:
         return facts
     return replace(
         facts, goal="", goal_before=None, pick_up=(), continue_from=None, begin=None,
-        recent_goals=(), readings=(), pieces=(), hard=(),
+        recent_goals=(), readings=(), pieces=(), hard=(), asides=(),
         macs=[replace(mac, label="this Mac" if mac.here else "another Mac") for mac in facts.macs],
         quieted=facts.quieted and facts.quieted.model_copy(update={"detail": ""}),
     )
@@ -182,7 +196,7 @@ def for_all_to_see(day: PastDay, calendar: Calendar) -> PastDay:
         strokes=tuple(
             Stroke(lane=stroke.lane, start=stroke.start, end=stroke.end) for stroke in table.strokes
         ),
-        spoken=work(whole, zip(table.strokes, where, strict=True), calendar),
+        spoken=when_there(whole, zip(table.strokes, where, strict=True), calendar),
     )})
 
 
@@ -240,14 +254,9 @@ def compose_day(facts: Facts, calendar: Calendar, *, rev: int) -> DayView:
 
 
 def compose_days(
-    facts: Facts, calendar: Calendar, *,
-    before: str | None = None, limit: int = 14,
-    finding: Finding | None = None, quiet: tuple[int, int] | None = None,
+    facts: Facts, calendar: Calendar, *, before: str | None = None, limit: int = 14
 ) -> DaysView:
-    """Past days for the page that lists them, all on one scale.
-
-    ``quiet`` are the hours that a finding keeps free, whether or not it is still told.
-    """
+    """Past days for the page that lists them, all on one scale."""
 
     facts = _for_all_to_see(facts)
     days = _by_day(facts, calendar)
@@ -259,7 +268,5 @@ def compose_days(
             _past_day(day, calendar.weekday(day), days[day], facts, hours, calendar, pressed=True)
             for day in page
         ),
-        finding=finding if before is None and not facts.hide_words else None,
-        quiet=None if facts.hide_words else quiet,
         before=page[-1].isoformat() if len(wanted) > limit else None,
     )

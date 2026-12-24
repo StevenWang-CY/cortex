@@ -124,7 +124,6 @@ is sent to whoever is slow.
 | `PICK_UP_ACT` | client → Cortex | Rows to go on with: [`PickUpAct`](../cortex/libs/schemas/views.py). It is the permission to open exactly these. |
 | `PAUSE_ACT` | client → Cortex | Quiet, or its end: [`PauseAct`](../cortex/libs/schemas/views.py). |
 | `SAID_ACT` | desktop → Cortex | How a stretch of the day was, in the person's word: [`SaidAct`](../cortex/libs/schemas/views.py). From the desktop. |
-| `FINDING_ACT` | desktop → Cortex | What is to follow from something the last weeks have in common: [`FindingAct`](../cortex/libs/schemas/views.py). From the desktop, and the settings come after it, because quiet hours are among them. |
 | `SPEAK_ACT` | desktop → Cortex | Cortex may speak about something again: [`SpeakAct`](../cortex/libs/schemas/views.py). From the desktop. |
 | `GOAL_SET` | client → Cortex | What the person works on: [`GoalSet`](../cortex/libs/schemas/ws_message.py). |
 | `SETTINGS_SYNC` | desktop → Cortex; Cortex → client | To Cortex, from the desktop alone: [`SettingsAct`](../cortex/libs/schemas/settings.py). To every client, after IDENTIFY and after every change: [`SettingsSync`](../cortex/libs/schemas/ws_message.py), and to the desktop [`SettingsReport`](../cortex/libs/schemas/settings.py). |
@@ -187,8 +186,8 @@ example of every state there is.
 | --- | --- | --- |
 | `DayView` | the goal, the line of the day, what can be picked up, a pause | `GOAL_SET`, `PAUSE_ACT`, `PICK_UP_ACT` |
 | `SuggestionView` | the one suggestion, from the offer to the undo | `SUGGESTION_ACT` |
-| `DaysView`, `SessionsReply` | earlier days, and what one was made of | `SAID_ACT`, `FINDING_ACT` |
-| `FocusView`, `SpokenView` | two pages of Settings | `SAID_ACT`, `FINDING_ACT`, `SPEAK_ACT` |
+| `DaysView`, `SessionsReply` | earlier days, and what one was made of | `SAID_ACT` |
+| `FocusView`, `SpokenView` | two pages of Settings | `SAID_ACT`, `SPEAK_ACT` |
 | `MacsView` | the page *Your Macs* | the routes below `/link` |
 | `RequestView` | one request to Claude, word for word, and what came of it. For the desktop alone | the routes below `/privacy/context`, and `SETTINGS_SYNC` for *Go ahead* |
 | `WentView` | what went to Claude in the last seven days. For the desktop alone | `REQUEST_WENT` |

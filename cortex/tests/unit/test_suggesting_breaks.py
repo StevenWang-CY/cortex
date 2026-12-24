@@ -13,7 +13,7 @@ from cortex.application.clock import FakeClock
 from cortex.libs.schemas.settings import Chosen
 from cortex.services.presentation.facts import Stay
 from cortex.services.presentation.words import HOUR_MS, MINUTE_MS, Calendar
-from cortex.services.suggesting.breaks import Breaks, usual_end
+from cortex.services.suggesting.breaks import Breaks
 from cortex.tests.support.shelf import Shelf
 
 MORNING = round(datetime(2026, 12, 21, 9, tzinfo=UTC).timestamp() * 1000)
@@ -30,7 +30,8 @@ class Person:
         self.line: list[Stay] = []
         self.said_there: list[int] = []
         """When Cortex has spoken at the other Mac."""
-        self.read_all = 0
+        self.hard: int | None = None
+        """When they have said last that it is hard going, if that still holds."""
         self.taken = 0
         """So many times somebody heard that one was taken."""
         self.breaks = self.begins()
@@ -39,8 +40,8 @@ class Person:
         """A process, with what was written down before."""
 
         self.breaks = Breaks(
-            self.shelf, self.clock, lambda: Calendar(UTC), line=self, chosen=lambda: self.chosen,
-            was_taken=self._was_taken,
+            self.shelf, self.clock, lambda: Calendar(UTC), line=self, here="here",
+            chosen=lambda: self.chosen, hard=lambda: self.hard, was_taken=self._was_taken,
         )  # fmt: skip
         return self.breaks
 
@@ -53,10 +54,6 @@ class Person:
     # -- as the line -----------------------------------------------------
 
     def stays(self) -> Sequence[Stay]:
-        return self.line
-
-    async def every_stay(self) -> Sequence[Stay]:
-        self.read_all += 1
         return self.line
 
     def spoke_elsewhere(self) -> Sequence[int]:
@@ -82,17 +79,34 @@ class Person:
             wall_ms=round(minutes * MINUTE_MS), monotonic_ns=round(minutes * MINUTE_MS) * 1_000_000
         )
 
-    async def works_until_due(self, *, deep: bool = False, hard: bool = False, most: int = 400) -> int:
+    async def works_until_due(self, *, deep: bool = False, most: int = 400) -> int:
         """After how many minutes one is due that was not before."""
 
         for minutes in range(1, most):
             self.works(1)
-            if await self.breaks.due(deep=deep, hard=hard):
+            if await self.is_due(deep=deep):
                 return minutes
         raise AssertionError("nobody was ever offered one")
 
-    async def is_due(self, *, deep: bool = False, hard: bool = False) -> bool:
-        return await self.breaks.due(deep=deep, hard=hard)
+    async def is_due(self, *, deep: bool = False) -> bool:
+        return await self.breaks.due(deep=deep)
+
+    async def is_offered(self, *, taken: bool = False) -> None:
+        """One comes now. Whoever takes it goes away for ten minutes."""
+
+        await self.breaks.offered()
+        if taken:
+            await self.breaks.agreed()
+            self.rests(10)
+
+    def says_that_it_is_hard(self) -> None:
+        self.hard = self.now
+
+    @property
+    def worked(self) -> int:
+        """Minutes since the last break."""
+
+        return self.breaks.lately().worked // MINUTE_MS
 
 
 @pytest.fixture
@@ -112,7 +126,9 @@ async def test_it_is_due_after_long_work_and_sooner_if_it_is_hard_going(
 ) -> None:
     """Whoever is stuck is with one thing for long as well. Their own word goes before that."""
 
-    assert await person.works_until_due(deep=deep, hard=hard) == minutes
+    if hard:
+        person.says_that_it_is_hard()
+    assert await person.works_until_due(deep=deep) == minutes
 
 
 async def test_five_minutes_away_are_a_break_and_four_are_none(person: Person) -> None:
@@ -121,7 +137,7 @@ async def test_five_minutes_away_are_a_break_and_four_are_none(person: Person) -
     assert await person.works_until_due() == 10, "the four minutes do not count as work"
     person.rests(5.1)
     assert not await person.is_due()
-    assert person.breaks.worked() == 0
+    assert person.worked == 0
     assert await person.works_until_due() == 90
 
 
@@ -131,13 +147,39 @@ async def test_whoever_goes_to_the_other_mac_has_had_no_break(person: Person) ->
     assert not await person.is_due()
     person.works(1, on="the other one")
     assert await person.is_due()
-    assert person.breaks.worked() == 90 * MINUTE_MS
+    assert person.worked == 90
+
+
+@pytest.mark.parametrize(("walk", "taken"), [(6, False), (9.9, False), (10, True)])
+async def test_the_way_to_the_other_mac_is_no_break_for_the_count_or_for_the_offer(
+    person: Person, walk: float, taken: bool
+) -> None:
+    """There is one answer to what a break is, or the second card would say that they have had none
+    after the first one had been taken for a break."""
+
+    person.works(100, on="the other one")
+    await person.breaks.offered()
+    person.works(3, on="the other one")
+    person.rests(walk)
+    person.works(1)
+    await person.is_due()
+    assert (person.taken, person.worked) == ((1, 1) if taken else (0, 104))
 
 
 async def test_both_macs_at_once_are_no_more_work_than_one(person: Person) -> None:
     person.works(60)
     person.line.append(Stay("the other one", person.now - 30 * MINUTE_MS, person.now))
-    assert person.breaks.worked() == 60 * MINUTE_MS
+    assert person.worked == 60
+
+
+async def test_how_long_they_had_rested_before_is_known(person: Person) -> None:
+    assert person.breaks.lately().rested == 0
+    person.works(60)
+    assert person.breaks.lately().rested == 0, "nobody knows of a break"
+    person.rests(45)
+    assert person.breaks.lately() == (0, 45 * MINUTE_MS), "in the moment in which they are back"
+    person.works(20)
+    assert person.breaks.lately() == (20 * MINUTE_MS, 45 * MINUTE_MS)
 
 
 async def test_one_a_day_for_whoever_did_not_take_it(person: Person) -> None:
@@ -150,21 +192,38 @@ async def test_one_a_day_for_whoever_did_not_take_it(person: Person) -> None:
     assert await person.works_until_due() == 90
 
 
-async def test_a_second_one_two_hours_after_one_that_was_taken_and_no_third(
-    person: Person,
-) -> None:
+async def test_another_one_two_hours_after_each_that_was_taken(person: Person) -> None:
     await person.works_until_due()
-    await person.breaks.offered()
-    await person.breaks.agreed()
-    person.rests(10)
-    # Ninety minutes of work are over sooner, but the first one was only a while ago.
-    assert await person.works_until_due() == 110
-    await person.breaks.offered()
-    await person.breaks.agreed()
-    person.rests(10)
-    for _ in range(200):
+    for _ in range(3):
+        await person.is_offered(taken=True)
+        # Ninety minutes of work are over sooner, but the last one was only a while ago.
+        assert await person.works_until_due() == 110
+    await person.is_offered()
+    for _ in range(300):
         person.works(1)
         assert not await person.is_due()
+
+
+async def test_their_own_word_makes_room_for_one_more_whatever_was_offered_before(
+    person: Person,
+) -> None:
+    """The page promises it: "and offers a break earlier"."""
+
+    await person.works_until_due()
+    await person.is_offered()
+    person.works(20)
+    person.rests(30)
+    person.works(40)
+    assert not await person.is_due()
+    person.says_that_it_is_hard()
+    assert not await person.is_due(deep=True)
+    assert await person.works_until_due(deep=True) == 10, "after fifty minutes without one"
+    await person.is_offered()
+    for _ in range(100):
+        person.works(1)
+        assert not await person.is_due(), "and one is enough"
+    person.says_that_it_is_hard()
+    assert await person.is_due(), "but whoever says it once more reads the same promise"
 
 
 async def test_whoever_was_offered_one_at_the_other_mac_is_not_offered_it_here_again(
@@ -253,60 +312,25 @@ async def test_a_break_on_the_breathing_screen_is_one_if_they_stayed(person: Per
     await person.breaks.offered()
     person.works(4.9)
     await person.breaks.breathed(294)
-    assert (person.breaks.worked(), person.taken) == (0, 1)
+    assert (person.worked, person.taken) == (0, 1)
     assert await person.works_until_due() == 116, "two hours after the first"
 
     await person.breaks.offered()
     person.works(2)
     await person.breaks.breathed(120)
-    assert person.breaks.worked() > 90 * MINUTE_MS, "whoever closed it at once has had none"
+    assert person.worked > 90, "whoever closed it at once has had none"
 
 
-# -- when they stop ---------------------------------------------------------
-
-
-def works_for_days(person: Person, *ends: float) -> None:
-    """Days of work before this one, each from nine until then."""
-
-    for ago, end in enumerate(reversed(ends), start=1):
-        morning = MORNING - ago * 24 * HOUR_MS
-        person.line.append(Stay("here", morning, morning + round((end - 9) * HOUR_MS)))
-    person.line.sort(key=lambda stay: stay.start)
-
-
-async def test_nobody_is_offered_one_shortly_before_they_usually_stop(person: Person) -> None:
-    works_for_days(person, 17, 18, 18, 18, 23)
-    person.rests(6.75 * 60)
-    # It is a quarter to four. At a quarter past five they have worked for ninety minutes.
-    for _ in range(150):
-        person.works(1)
-        at = datetime.fromtimestamp(person.now / 1000, UTC)
-        due = await person.is_due()
-        assert due == ((at.hour, at.minute) == (17, 15) or (at.hour, at.minute) >= (18, 45)), at
-        if (at.hour, at.minute) == (17, 15):
-            person.line[-1] = Stay("here", person.line[-1].start + MINUTE_MS, person.now)
-
-
-async def test_four_days_do_not_say_when_somebody_stops(person: Person) -> None:
-    works_for_days(person, 11, 11, 11, 11)
-    assert await person.works_until_due() == 90
-
-
-def test_the_last_ten_days_say_it_and_only_those_with_work() -> None:
-    person = Person()
-    works_for_days(person, *[12] * 10, *[18] * 6, *[17] * 4)
-    today = datetime.fromtimestamp(MORNING / 1000, UTC).date()
-    assert usual_end(person.line, today, Calendar(UTC)) == 18 * HOUR_MS
-    short = [Stay("here", stay.start, stay.start + 30 * MINUTE_MS) for stay in person.line]
-    assert usual_end(short, today, Calendar(UTC)) is None
-
-
-async def test_the_whole_line_is_read_once_a_day(person: Person) -> None:
+async def test_whoever_breathes_of_themselves_in_the_evening_has_not_taken_the_one_of_the_morning(
+    person: Person,
+) -> None:
     await person.works_until_due()
-    assert person.read_all == 1
-    person.rests(24 * 60)
-    await person.is_due()
-    assert person.read_all == 2
+    await person.is_offered()
+    for _ in range(60):
+        person.works(1)
+        await person.is_due()
+    await person.breaks.breathed(300)
+    assert (person.worked, person.taken) == (0, 0)
 
 
 # -- the other two answers --------------------------------------------------
@@ -318,7 +342,6 @@ async def test_whoever_has_asked_for_it_is_told_every_so_many_minutes() -> None:
         assert await person.works_until_due(deep=True) == 50
         await person.breaks.offered()
         assert not await person.is_due(), "once is enough, whatever they do"
-    assert person.breaks.stopped is None
 
 
 async def test_a_break_of_their_own_puts_it_off() -> None:
@@ -339,49 +362,12 @@ async def test_a_break_on_the_breathing_screen_does_so_too() -> None:
 
 async def test_whoever_wants_none_is_never_offered_one() -> None:
     person = Person(offer_breaks="never")
+    person.says_that_it_is_hard()
     for _ in range(500):
         person.works(1)
-        assert not await person.is_due(hard=True)
+        assert not await person.is_due()
     person.chosen = Chosen()
     assert await person.is_due()
-
-
-# -- ten that nobody took ---------------------------------------------------
-
-
-async def offer_one_a_day(person: Person, *taken: bool) -> None:
-    for takes in taken:
-        await person.works_until_due()
-        await person.breaks.offered()
-        if takes:
-            await person.breaks.agreed()
-            person.rests(10)
-            person.works(1)
-            await person.is_due()
-        else:
-            person.works(30)
-        person.rests(20 * 60)
-
-
-async def test_after_ten_that_hardly_anybody_took_no_more_are_offered(person: Person) -> None:
-    await offer_one_a_day(person, True, True, *[False] * 7)
-    assert person.breaks.stopped is None
-    await offer_one_a_day(person, False)
-    assert person.breaks.stopped == (2, 10)
-    for _ in range(300):
-        person.works(1)
-        assert not await person.is_due()
-    await person.starts_again()
-    assert person.breaks.stopped == (2, 10)
-    await person.breaks.begin_anew()
-    assert person.breaks.stopped is None
-    person.rests(20 * 60)
-    assert await person.works_until_due() == 90
-
-
-async def test_three_of_ten_are_enough(person: Person) -> None:
-    await offer_one_a_day(person, True, *[False] * 7, True, True)
-    assert person.breaks.stopped is None
 
 
 # -- what goes on around it -------------------------------------------------
@@ -402,13 +388,14 @@ async def test_a_clock_that_is_set_back_makes_nobody_work_for_longer(person: Per
     person.works(60)
     person.clock.jump_wall(-2 * HOUR_MS)
     # The line knows of a time that has yet to come.
-    assert person.breaks.worked() == 0
+    assert person.worked == 0
     person.line.clear()
     assert await person.works_until_due() == 90
 
 
 async def test_whoever_has_everything_erased_begins_anew(person: Person) -> None:
-    await offer_one_a_day(person, *[False] * 10)
+    await person.works_until_due()
+    await person.breaks.offered()
     async with person.breaks.forget():
         person.shelf.written.clear()
         person.line.clear()
@@ -417,5 +404,13 @@ async def test_whoever_has_everything_erased_begins_anew(person: Person) -> None
         assert person.shelf.written == {}, "whoever writes something waits until it is over"
     await offering
     assert json.loads(person.shelf.written["breaks"])["offers"] == []
-    assert person.breaks.stopped is None
     assert await person.works_until_due() == 90
+
+
+async def test_whoever_wants_it_forgotten_what_became_of_them_begins_anew(person: Person) -> None:
+    person.works(60)
+    await person.breaks.offered()
+    await person.breaks.breathed(300)
+    await person.breaks.begin_anew()
+    assert json.loads(person.shelf.written["breaks"]) == {"offers": [], "rested": 0}
+    assert await person.works_until_due() == 30, "the days stay"

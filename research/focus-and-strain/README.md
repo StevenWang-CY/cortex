@@ -59,7 +59,6 @@ For the 133 people of the mouse study the brackets hold in 95 of 100 draws of th
 | Was the next quarter of an hour then one of their most undivided quarter? | in 34 %, from 24 to 43 | 25 % |
 | Of two moments, one with a single task of theirs and one with several, how often is the first the more undivided one? | 0.72, from 0.60 to 0.80 | 0.66 |
 | How well does a moment go with how the half hour turned out? (r) | 0.59; knowing only the program 0.35 | |
-| In which two hours of the day were they deepest? | nothing to say about any of them | |
 | Is an answer after a "hard" one hard again? | within two hours in 44 % [40, 47], two to four hours later in 37 % [34, 41], four to eight in 31 % [28, 35], the next day in 30 % [28, 33] | 25 % |
 
 ## What it does not say
@@ -78,7 +77,5 @@ For the 133 people of the mouse study the brackets hold in 95 of 100 draws of th
   tasks that are moved along the notes, and say nothing about them any more, are told apart
   at 0.66. For four people the real ones do better than that, by 0.07 to 0.12, and for the
   fifth worse. All of it rests on 260 minutes with several tasks.
-- **Ten days are needed** for the two hours of the day. The five people had 10, 12, 4, 7
-  and 2 on which enough was known of the same two hours.
 - **The answers of the mouse study are about calm and pleasant**, not about effort. That
   the quarter with least of both stands for "hard" is our reading.

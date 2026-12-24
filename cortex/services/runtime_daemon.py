@@ -38,6 +38,7 @@ from cortex.services.consent.policy import ConsentPolicy
 from cortex.services.eval.helpfulness import Helpfulness
 from cortex.services.eval.policy_repository import PolicyRepository
 from cortex.services.eval.study import build_study
+from cortex.services.following import Names
 from cortex.services.intervention_engine.transaction import InterventionTransactionCoordinator
 from cortex.services.intervention_engine.transaction_store import (
     SQLiteInterventionTransactionStore,
@@ -146,12 +147,14 @@ class CortexDaemon:
             execution_mode=config.intervention.execution_mode,
             undo_minutes=config.intervention.undo_minutes,
         )
-        self.desk = Agreements(coordinator, consent, policy, Helpfulness(store, clock))
+        names = Names(store)
+        spoken = Helpfulness(store, clock, names.digest)
+        self.desk = Agreements(coordinator, consent, policy, spoken)
         self._decisions = PolicyRepository(database, clock=clock)
 
         self.parts = Parts(
             config, clock,
-            home=self.home, desk=self.desk, server=self.server,
+            home=self.home, names=names, desk=self.desk, server=self.server,
             senses=Senses(mac or ThisMac(), camera), planner=planner, calendar=calendar,
             quit=self._quit_soon, spawn=self._spawn, secrets=secrets,
             study=lambda context, session: build_study(

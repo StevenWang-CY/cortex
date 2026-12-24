@@ -8,7 +8,7 @@
 :mod:`~.hard`          What can be pointed at, and for how long somebody's own word holds.
 :mod:`~.told`          What was measured and what the person said, read together.
 :mod:`~.rows`          What is kept of it.
-:mod:`~.weeks`         What somebody's days have in common, and their deepest two hours.
+:mod:`~.weeks`         What somebody's days have in common.
 :mod:`~.numbers`       What was measured, and in which data.
 =====================  =================================================================
 
@@ -21,7 +21,7 @@ from cortex.services.estimate.hard import Answer, Fact, FailedAttempts, Said, Sa
 from cortex.services.estimate.roles import is_read, role_of_page, role_of_program
 from cortex.services.estimate.rows import Rows
 from cortex.services.estimate.told import Five, Hard, Piece, Told
-from cortex.services.estimate.weeks import Finding, Usual
+from cortex.services.estimate.weeks import Usual
 
 __all__ = [
     "Answer",
@@ -29,7 +29,6 @@ __all__ = [
     "Estimate",
     "Fact",
     "FailedAttempts",
-    "Finding",
     "Five",
     "Hard",
     "Now",

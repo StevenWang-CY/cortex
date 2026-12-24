@@ -12,7 +12,6 @@ from typing import Literal
 
 from cortex.libs.schemas.views import (
     CameraChoice,
-    Finding,
     FocusView,
     HardRow,
     Lane,
@@ -75,9 +74,10 @@ class FocusFacts:
     """When they said themselves that it is hard going."""
     holds: int = 0
     """Until when that counts."""
+    other_macs: bool = False
+    """They have some, and what they say here counts for this one alone."""
     usual: Sequence[tuple[int, float]] = ()
     """Half hours that are usual, by the minute of the day they begin in, and how undivided."""
-    finding: Finding | None = None
     silent: Sequence[str] = ()
     """Browsers and editors that were in front today and are not connected."""
     look: Look = Look()
@@ -99,7 +99,6 @@ def compose_focus(facts: FocusFacts, calendar: Calendar, *, rev: int) -> FocusVi
         usual=_usual_day(facts, calendar),
         usual_note="Your usual day, heavier where you stay with one thing." if facts.usual
         else "Your usual day will draw itself here, after five days of work.",
-        finding=facts.finding,
         silent=_silent(silent), connect=_connect(silent or missed),
         hard=_hard(facts, calendar), look=_look(facts.look, facts.now, calendar),
     )
@@ -129,13 +128,16 @@ def _connect(programs: Sequence[str]) -> str:
 
 
 def _hard(facts: FocusFacts, calendar: Calendar) -> HardRow:
+    here = " on this Mac" if facts.other_macs else ""
     if facts.said is None:
         return HardRow(
-            text="For the next two hours Cortex helps sooner, and offers a break earlier.",
+            text=f"For the next two hours Cortex helps sooner{here}, and offers a break earlier.",
             label="Say so",
         )
     said, holds = calendar.when(facts.said, facts.now), calendar.clock(_about(facts.holds))
-    return HardRow(text=f"Said {said}, holds until about {holds}.", said=True, label="Take it back")
+    return HardRow(
+        text=f"Said {said}, holds{here} until about {holds}.", said=True, label="Take it back"
+    )
 
 
 def _about(unix_ms: int) -> int:

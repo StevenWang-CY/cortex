@@ -88,7 +88,6 @@ export type MessageType =
   | "PICK_UP_ACT"
   | "PAUSE_ACT"
   | "SAID_ACT"
-  | "FINDING_ACT"
   | "SPEAK_ACT"
   | "GOAL_SET"
   | "SETTINGS_SYNC"
@@ -586,7 +585,7 @@ export interface Underline {
   start: number;
   end: number;
   /**
-   * A fact: 'the same error for 29 minutes'.
+   * A fact: 'the same error for twenty-nine minutes'.
    */
   text: string;
 }
@@ -673,39 +672,9 @@ export interface Quieted {
 export interface DaysView {
   days?: PastDay[];
   /**
-   * Above the days, with the first of them.
-   */
-  finding?: Finding | null;
-  /**
-   * Hours of the day, from 0 to 24, in which Cortex says nothing because of a finding, also once there is nothing more to tell about it. Set in ink above the days.
-   */
-  quiet?: [number, number] | null;
-  /**
    * Ask again with this date for more.
    */
   before?: string | null;
-}
-/**
- * One thing the last weeks have in common, and what can be done with it.
- */
-export interface Finding {
-  id: string;
-  /**
-   * 'Nine to eleven is your deepest time.'
-   */
-  title: string;
-  /**
-   * 'On eleven of the last thirteen days.'
-   */
-  text?: string;
-  /**
-   * 'keep' does what the label says from now on, 'let_go' ends it.
-   */
-  act?: ("keep" | "let_go") | null;
-  /**
-   * 'Keep it quiet'.
-   */
-  label?: string;
 }
 /**
  * Code diagnostic (error, warning, info) from editor.
@@ -794,13 +763,6 @@ export interface FileInFront {
   path: string;
 }
 /**
- * A person pressed the button of a finding, or put it away.
- */
-export interface FindingAct {
-  id: string;
-  act: "keep" | "let_go" | "close";
-}
-/**
  * The page 'Focus and strain'. Goes to the desktop app alone, while it is seen.
  */
 export interface FocusView {
@@ -819,7 +781,6 @@ export interface FocusView {
    */
   usual?: Timetable | null;
   usual_note?: string;
-  finding?: Finding | null;
   /**
    * Which browser or editor does not say what is in it. Empty if the title says it.
    */
@@ -1557,7 +1518,7 @@ export interface Silence {
    */
   reason: string;
   /**
-   * 'Silent until Monday. You let it pass three times in a row.'
+   * 'Silent until Monday.'
    */
   line: string;
   /**

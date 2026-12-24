@@ -53,7 +53,7 @@ class Underline(View):
     lane: int = Field(ge=0)
     start: int = Field(ge=0)
     end: int = Field(ge=0)
-    text: str = Field(description="A fact: 'the same error for 29 minutes'.")
+    text: str = Field(description="A fact: 'the same error for twenty-nine minutes'.")
 
 
 class Word(View):
@@ -179,28 +179,10 @@ class DayView(View):
     recent_goals: tuple[str, ...] = Field(default=(), max_length=12)
 
 
-class Finding(View):
-    """One thing the last weeks have in common, and what can be done with it."""
-
-    id: str
-    title: str = Field(description="'Nine to eleven is your deepest time.'")
-    text: str = Field(default="", description="'On eleven of the last thirteen days.'")
-    act: Literal["keep", "let_go"] | None = Field(
-        default=None, description="'keep' does what the label says from now on, 'let_go' ends it."
-    )
-    label: str = Field(default="", description="'Keep it quiet'.")
-
-
 class DaysView(View):
     """Reply to a request for past days, the latest first."""
 
     days: tuple[PastDay, ...] = ()
-    finding: Finding | None = Field(default=None, description="Above the days, with the first of them.")
-    quiet: tuple[int, int] | None = Field(
-        default=None,
-        description="Hours of the day, from 0 to 24, in which Cortex says nothing because of a "
-        "finding, also once there is nothing more to tell about it. Set in ink above the days.",
-    )
     before: str | None = Field(default=None, description="Ask again with this date for more.")
 
 
@@ -247,7 +229,6 @@ class FocusView(View):
     text: str
     usual: Timetable | None = Field(default=None, description="A day like most of theirs, as one line.")
     usual_note: str = ""
-    finding: Finding | None = None
     silent: str = Field(
         default="",
         description="Which browser or editor does not say what is in it. Empty if the title says it.",
@@ -268,7 +249,7 @@ class Silence(View):
     """Cortex has stopped speaking about something, because nobody took it up."""
 
     reason: str = Field(description="The rule's name, or 'break'.")
-    line: str = Field(description="'Silent until Monday. You let it pass three times in a row.'")
+    line: str = Field(description="'Silent until Monday.'")
     label: str = Field(description="'Speak again'.")
 
 
@@ -500,13 +481,6 @@ class PickUpAct(View):
     request_id: str
 
 
-class FindingAct(View):
-    """A person pressed the button of a finding, or put it away."""
-
-    id: str
-    act: Literal["keep", "let_go", "close"]
-
-
 class SpeakAct(View):
     """Cortex may speak about something again, although it was silent about it."""
 
@@ -563,7 +537,7 @@ class WorkspaceReport(View):
 
 
 __all__ = [
-    "ArrivalView", "CameraChoice", "Choice", "DayView", "DaysView", "Finding", "FindingAct",
+    "ArrivalView", "CameraChoice", "Choice", "DayView", "DaysView",
     "FocusView", "HardRow", "InvitationView", "KindView", "Lane", "LookRow", "MacView", "MacsView",
     "Mark", "OpenFile", "OpenPage", "Part", "PastDay", "PauseAct", "PickUp", "PickUpAct", "Quieted",
     "ReplyView", "RequestView", "SaidAct", "Silence", "SpeakAct", "SpokenView", "StepView", "Stroke",

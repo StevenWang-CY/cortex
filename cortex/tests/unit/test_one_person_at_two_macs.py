@@ -16,12 +16,12 @@ import pytest
 from cortex.services.presentation.words import MINUTE_MS
 from cortex.tests.link.driver import until
 from cortex.tests.support.linked import Patient, WholeMac, two_whole
-from cortex.tests.support.played import CODE, TERMINAL
 from cortex.tests.support.programs import Editor
+from cortex.tests.support.socket import settled
 
 MINUTE = 60.0
 SHOP = "github.com/mira/shop"
-SAYS = (b"hard going", b'"hard"', b"one piece", b"deepest", SHOP.encode(), b"parser.py")
+SAYS = (b"hard going", b'"hard"', b"one piece", SHOP.encode(), b"parser.py")
 """In these words the estimate and what it was told would be told on."""
 
 
@@ -42,21 +42,22 @@ def the_relay_may_have_another_clock(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 async def works(at: WholeMac, other: WholeMac, minutes: int, presses: str = "") -> None:
-    """In the editor of this Mac, while nobody touches the other. Then something else comes to the
-    front, and that is a good moment for whatever has waited: the card on which they press. In the
-    end they lock the screen, and this Mac falls asleep."""
+    """In the editor of this Mac, while nobody touches the other. Only in the end do their hands
+    rest, and that is a good moment for whatever has waited: the card on which they press. Then they
+    lock the screen, and this Mac falls asleep."""
 
     editor = Editor(at.clock, "/work/shop/src/parser.py", repository=SHOP, folder="/work/shop")
-    at.mac.touched, other.mac.touched = 12.0, None
+    at.mac.touched, other.mac.touched = 4.0, None
     await at.mac.comes(editor)
     editor.comes_to_the_front()
     await at.mac.passes(minutes * MINUTE)
     other.clock.passes(minutes * MINUTE)
-    # The other Mac and the relay go by the real time, and hear now that they are still at this one.
-    at.mac.played.front = TERMINAL
+    # The other Mac and the relay go by the real time. They hear now that they are still at this one,
+    # and that it needs its share of the hour.
     await at.is_used(12.0)
+    await until(lambda: at.parts.spending.may_speak().may)
     await at.parts.suggestions.look()
-    at.mac.played.front = CODE
+    await settled()
     if presses:
         await at.window.press(presses)
     editor.comes_to_the_front(gone=True)
@@ -75,7 +76,7 @@ async def test_whoever_goes_to_the_other_mac_has_had_no_break(tmp_path: Path, re
     async with two_whole(tmp_path, relay) as (studio, book):
         await works(studio, book, 60)
         assert studio.window.views == [], "they have worked for an hour"
-        await until(lambda: book.parts.breaks.worked() > 59 * MINUTE_MS)
+        await until(lambda: book.parts.breaks.lately().worked > 59 * MINUTE_MS)
         book.window.say("SAID_ACT", word="hard")
         await works(book, studio, 11)
         assert said(book) == ["One hour ten without a break."], "fifty minutes are enough now"
@@ -89,10 +90,10 @@ async def test_whoever_goes_to_the_other_mac_has_had_no_break(tmp_path: Path, re
 async def test_not_now_holds_for_the_day_at_both_of_them(tmp_path: Path, relay: str) -> None:
     async with two_whole(tmp_path, relay) as (studio, book):
         await works(studio, book, 155, presses="not_now")
-        assert said(studio) == ["Two hours thirty-four without a break."]
-        await until(lambda: book.link.state.marks and book.parts.breaks.worked() > 150 * MINUTE_MS)
+        assert said(studio) == ["Two hours thirty-five without a break."]
+        await until(lambda: book.link.state.marks and book.parts.breaks.lately().worked > 150 * MINUTE_MS)
         await works(book, studio, 30)
-        assert not book.parts.quiet.on and book.parts.breaks.worked() > 180 * MINUTE_MS
+        assert not book.parts.quiet.on and book.parts.breaks.lately().worked > 180 * MINUTE_MS
         assert book.window.views == [], "it was offered today, and they have said what they think of it"
 
 
@@ -109,9 +110,9 @@ async def test_what_the_estimate_knows_of_them_does_not_come_along(tmp_path: Pat
         assert there.of(0, now).pieces and there.their_word() is not None
         assert here.of(0, now).pieces == [] and here.their_word() is None
         assert not any("Last on it" in day.detail for day in book.window.days)
-        digests = [there.digest(name).encode() for name in (SHOP, TERMINAL)]
+        digest = studio.parts.names.digest(SHOP).encode()
         kept = b"".join(file.read_bytes() for file in book.folder.rglob("*") if file.is_file())
         told = str(book.window.heard).encode()
         assert b"Write a book" in kept and b"Write a book" in told
-        for word in (*SAYS, *digests):
+        for word in (*SAYS, digest):
             assert word not in kept and word not in told, word

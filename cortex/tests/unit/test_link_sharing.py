@@ -220,12 +220,13 @@ async def test_only_whoever_has_to_be_quiet_takes_back_what_it_shows(
         await until(lambda: "Mac Studio" in took_back)
 
 
-async def test_a_break_that_one_has_offered_is_known_to_the_other(tmp_path: Path, relay: str) -> None:
-    """It takes nothing from the limit. But nothing else is said for a while, wherever they go."""
+async def test_a_break_that_one_has_told_of_is_known_to_the_other(tmp_path: Path, relay: str) -> None:
+    """Somebody has asked for it, so it takes nothing from the limit. But nothing else is said for a
+    while, wherever they go."""
 
     async with two_whole(tmp_path, relay) as (studio, book):
         assert book.parts.today.since_spoke() is None
-        studio.parts.break_offered()
+        await studio.parts.break_offered(asked_for=True)
         await until(lambda: book.parts.today.since_spoke() is not None)
         assert not book.link.state.spent
 

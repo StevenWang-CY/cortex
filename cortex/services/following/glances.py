@@ -1,9 +1,9 @@
 """When a glance of the camera is worth it, for whoever has switched that on.
 
-Hands that are still tell nothing: somebody reads, or the chair is empty. The camera could say which
-of the two it is. But its light comes on, so it is only asked when the answer changes something:
-somebody was with one thing and has something to read in front of them, or there is something to say
-to them. And not more than twice an hour.
+Hands that are still tell nothing: somebody reads or waits for an agent, or the chair is empty. The
+camera could say which of the two it is. But its light comes on, so it is only asked when the answer
+changes something. That is shortly before the five minutes are over after which nobody counts as
+being there, if they were in the middle of a piece. And not more than twice an hour.
 """
 
 from __future__ import annotations
@@ -23,12 +23,9 @@ from cortex.services.presentation.words import Calendar
 
 logger = logging.getLogger(__name__)
 
-STILL = 60.0
-"""Seconds without a touch."""
+STILL = 280.0
+"""Seconds without a touch, or since the last glance. Until then nothing depends on the answer."""
 AN_HOUR, TWICE = 60 * 60.0, 2
-SOON, LATER = 280.0, 15 * 60.0
-"""Seconds until it is asked again after it has seen somebody, the first time and from then on. The
-first is a little less than the five minutes after which a piece of time would be over."""
 _THE_SAME = 0.5
 
 
@@ -67,9 +64,8 @@ class Glances:
         """When it has looked within the last hour, on the clock that nobody sets."""
         self._today: list[int] = []
         """The same today, in Unix milliseconds."""
-        self._seen = 0
-        """How often it has seen somebody since they touched this Mac last."""
         self._seen_at = -inf
+        """When it has seen somebody last."""
         self._not_before = 0.0
         self._empty: float | None = None
         """The last touch, if nobody was there any more after it."""
@@ -116,6 +112,11 @@ class Glances:
         except Exception as error:
             logger.warning("macOS says nothing about the camera: %s", type(error).__name__)
 
+    def forget(self) -> None:
+        """Nobody reads any more how often it has looked. What it may do within an hour stays."""
+
+        self._today.clear()
+
     # -- looking -----------------------------------------------------------
 
     def look(self, idle: float) -> None:
@@ -123,7 +124,7 @@ class Glances:
 
         now = self._now()
         if idle < STILL:
-            self._seen, self._not_before, self._empty = 0, 0.0, None
+            self._not_before, self._empty = 0.0, None
             return
         self._times = [at for at in self._times if now - at < AN_HOUR]
         if (
@@ -152,18 +153,15 @@ class Glances:
         finally:
             self._goes_on = False
         now = self._now()
+        self._not_before = now + STILL
         if said is not None:
             # The light was on, whatever has come of it.
             self._times.append(now)
             self._today = [*self._today[-50:], self._clock.unix_ms()]
-        if said is None or said == "cannot tell":
-            # Nothing is won by asking again in ten seconds.
-            self._not_before = now + SOON
-        elif said == "there":
-            self._seen, self._seen_at = self._seen + 1, now
-            self._not_before = now + (SOON if self._seen == 1 else LATER)
+        if said == "there":
+            self._seen_at = now
             self._is_there()
-        else:
+        elif said == "away":
             self._empty = touched
             self._has_left()
 

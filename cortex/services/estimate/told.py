@@ -20,7 +20,8 @@ class Five(NamedTuple):
     start_ms: int
     undivided: float
     aside: bool = False
-    """Most of it went to mail, chat, a film or a game. What is usual at work leaves it out."""
+    """Most of it went to mail, chat, a film or a game. Nobody asks how undivided that was, and it
+    may not be known."""
 
     @property
     def end_ms(self) -> int:

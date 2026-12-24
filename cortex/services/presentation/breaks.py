@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from cortex.libs.schemas.views import Choice, Silence, SuggestionView
-from cortex.services.presentation.words import duration, number, sentence
+from cortex.libs.schemas.views import Choice, SuggestionView
+from cortex.services.presentation.words import duration, sentence
 
 
 def tell_break(name: str, *, worked: int, ends: int, screen: bool, rev: int) -> SuggestionView:
@@ -23,20 +23,10 @@ def tell_break(name: str, *, worked: int, ends: int, screen: bool, rev: int) -> 
     )  # fmt: skip
 
 
-def tell_stopped(taken: int, of: int) -> Silence:
-    """So few were taken that none are offered any more, until they say otherwise."""
-
-    some = "none" if not taken else number(taken)
-    return Silence(
-        reason="break", line=f"Cortex has stopped offering them. You took {some} of the last {number(of)}.",
-        label="Offer them again",
-    )
-
-
 def gone(name: str, rev: int) -> SuggestionView:
     """Whatever had this name is to be put away."""
 
     return SuggestionView(rev=rev, id=name, phase="gone", title="")
 
 
-__all__ = ["gone", "tell_break", "tell_stopped"]
+__all__ = ["gone", "tell_break"]

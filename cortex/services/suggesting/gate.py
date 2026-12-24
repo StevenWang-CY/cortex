@@ -21,8 +21,7 @@ AT_WORK = 3.0
 """Seconds since the last key, click or turn of the wheel. For less than that somebody is in
 the middle of something. The pointer says nothing about it."""
 APART = 10 * 60.0
-"""Seconds between two suggestions at least. A break that somebody has asked for waits for
-nothing."""
+"""Seconds between two cards at least, from when the first has gone."""
 
 
 class Surroundings(Protocol):
@@ -91,6 +90,10 @@ class Gate:
 
     ``spoke`` says how many seconds ago Cortex has said something last, on any of the person's
     Macs, or ``None`` if nobody knows of anything.
+
+    ``asked_for`` is a break after so many minutes, which somebody has chosen to be told of. It
+    keeps no distance to anything, and takes nothing from the limit of the hour. Whatever Cortex
+    says of itself does both, a break that it offers now and then like everything else.
     """
 
     def __init__(
@@ -108,15 +111,17 @@ class Gate:
         self._spoke = spoke
         self._surroundings = surroundings
         self._counted = -inf
-        """When something counted as said last. A study can draw that nobody hears of it."""
+        """When something counted as said last, or was still on the card. A study can draw that nobody
+        hears of it."""
 
-    def closed(self, *, asked_for: bool = False, a_break: bool = False) -> Closed | None:
-        """Why not now, or ``None``. Asking takes nothing from any limit.
+    def is_shown(self) -> None:
+        """There is a card now, and the next one is not to come as soon as that goes."""
 
-        The limit of the hour is for suggestions, and ``a_break`` is none. But of several Macs
-        only the one that somebody is at says anything. ``asked_for`` is what they have chosen to
-        be told, a break after so many minutes. That does not keep its distance to anything either.
-        """
+        self._counted = self._now()
+
+    def closed(self, *, asked_for: bool = False) -> Closed | None:
+        """Why not now, or ``None``. Asking takes nothing from any limit. Of several Macs only the one
+        that somebody is at says anything, whoever has asked for it."""
 
         # What holds for long comes first. Whoever waits for the hands alone asks again soon.
         if self._quiet.on:
@@ -124,26 +129,24 @@ class Gate:
         if not asked_for and self._since_spoke() < APART:
             return Closed("something was said a moment ago", held=True)
         verdict = self._spending.may_speak()
-        if not verdict.may and not (a_break and verdict.why == "enough"):
+        if not verdict.may and not (asked_for and verdict.why == "enough"):
             return Closed(_WHY.get(verdict.why, verdict.why), held=True)
         hands = self._surroundings.hands()
         if hands < AT_WORK:
             return Closed("their hands are at work", soon=AT_WORK - hands)
         if self._surroundings.on_a_call():
-            return Closed("they are on a call")
+            return Closed("they are on a call", held=True)
         if self._surroundings.presenting():
-            return Closed("others see the display, or another program covers it")
+            return Closed("others see the display, or another program covers it", held=True)
         return None
 
-    async def speak(
-        self, kind: str, *, asked_for: bool = False, a_break: bool = False
-    ) -> str | None:
+    async def speak(self, kind: str, *, asked_for: bool = False) -> str | None:
         """The last question, directly before something is shown. After ``None`` it counts
         as said."""
 
-        closed = self.closed(asked_for=asked_for, a_break=a_break)
+        closed = self.closed(asked_for=asked_for)
         why = closed.why if closed is not None else None
-        if why is None and not a_break:
+        if why is None and not asked_for:
             if not (verdict := await self._spending.speak(kind)).may:
                 why = _WHY.get(verdict.why, verdict.why)
         # It took a moment to write that down. A pause that was pressed meanwhile holds.

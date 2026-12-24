@@ -8,18 +8,20 @@ from datetime import date
 from math import ceil
 
 from cortex.libs.schemas.views import Lane, Mark, Part, Stroke, Timetable, Underline, Word
+from cortex.link.strokes import BREAK_MS
 from cortex.services.presentation.facts import Facts, MacLane, Stay, Stretch
 from cortex.services.presentation.hours import at_hour, day_of, ticks
 from cortex.services.presentation.words import (
     HOUR_MS,
     MINUTE_MS,
     Calendar,
+    count,
     duration,
     listed,
+    number,
     sentence,
 )
 
-BREAK_MS = 5 * MINUTE_MS
 WALK_MS = 10 * MINUTE_MS
 """Getting from one Mac to another within this time is not a break."""
 
@@ -32,6 +34,9 @@ _FRESH_MS = 15 * MINUTE_MS
 _SETTLES_MS = 25 * MINUTE_MS
 """The last quarter of an hour has no weight yet, and before that it comes slowly. So the
 line tells how it was, and nobody can watch it."""
+_CLOSE_MS = 10 * MINUTE_MS
+_READ_ALOUD = 4
+"""For those who listen."""
 
 
 # -- where somebody was -----------------------------------------------------
@@ -64,15 +69,37 @@ def total(stays: Iterable[Stay]) -> int:
     return sum(stay.end - stay.start for stay in stays)
 
 
-def working_since(stays: Sequence[Stay]) -> int:
-    """Where the present stretch of work began, across Macs."""
+def is_a_break(last: Stay, mac: str, back: int) -> bool:
+    """Between a stay and the moment in which they are back at this or another Mac. Nobody else
+    decides what a break is."""
 
-    start = stays[-1].start
-    for earlier, later in zip(reversed(stays[:-1]), reversed(stays), strict=False):
-        if later.start - earlier.end > (WALK_MS if earlier.mac != later.mac else BREAK_MS):
-            break
-        start = earlier.start
-    return start
+    return back - last.end >= (BREAK_MS if mac == last.mac else WALK_MS)
+
+
+def without_breaks(stays: Iterable[Stay]) -> list[list[Stay]]:
+    """The stays between which there was no break, together."""
+
+    found: list[list[Stay]] = []
+    for stay in tidy(stays):
+        if not found or is_a_break(found[-1][-1], stay.mac, stay.start):
+            found.append([])
+        found[-1].append(stay)
+    return found
+
+
+def without(stays: Iterable[Stay], parts: Iterable[Stretch]) -> list[Stay]:
+    """What is left of the stays once these parts are cut out."""
+
+    left = list(stays)
+    for part in parts:
+        left = [
+            piece for stay in left
+            for piece in (
+                replace(stay, end=min(stay.end, part.start)), replace(stay, start=max(stay.start, part.end)),
+            )
+            if piece.end > piece.start
+        ]  # fmt: skip
+    return left
 
 
 # -- the drawing ------------------------------------------------------------
@@ -159,7 +186,10 @@ def _parts(here: Sequence[Stay], facts: Facts, calendar: Calendar) -> tuple[Part
 
     def part(over: Stretch | Stay, what: str, *words: Word) -> Part:
         said = f"{calendar.span(over.start, over.end)}{what and f', {what}'}"
-        return Part(start=over.start, end=over.end, said=sentence(said), told=bool(what), words=words)
+        return Part(
+            start=over.start, end=over.end, said=sentence(said), told=bool(what),
+            words=words if facts.estimated else (),
+        )
 
     return (
         *(part(hard, hard.what, _EASY) for hard in on_the_line(facts.hard, here)),
@@ -219,7 +249,7 @@ def _spoken(
         return "No work recorded."
     labels = {mac.id: mac.label for mac in macs}
     where = [labels.get(stay.mac, "another Mac") if len(macs) > 1 else "" for stay in stays]
-    said = [work(duration(total(stays)), zip(stays, where, strict=True), calendar)]
+    said = [when_there(duration(total(stays)), zip(stays, where, strict=True), calendar)]
     if pieces:
         parts = [calendar.span(part.start, part.end) for part in pieces]
         said.append(sentence(f"in one piece from {listed(parts)}"))
@@ -227,10 +257,25 @@ def _spoken(
     return " ".join(said)
 
 
-def work(whole: str, stays: Iterable[tuple[Stay | Stroke, str]], calendar: Calendar) -> str:
-    """"One hour forty-three of work: 8:32 to 10:15 on Mac Studio.", each stay with the name of its Mac, if that says anything."""
+def when_there(
+    whole: str, stays: Iterable[tuple[Stay | Stroke, str]], calendar: Calendar
+) -> str:
+    """"One hour forty-three at the Mac: 8:32 to 10:15.", each stay with the name of its Mac, if that
+    says anything. Whoever listens cannot skip a line, so what lies close together is read as one,
+    and only the longest are read."""
 
+    read: list[tuple[int, int, str]] = []
+    for stay, mac in stays:
+        if read and read[-1][2] == mac and stay.start - read[-1][1] < _CLOSE_MS:
+            read[-1] = read[-1][0], stay.end, mac
+        else:
+            read.append((stay.start, stay.end, mac))
+    long = sorted(sorted(read, key=lambda part: part[0] - part[1])[:_READ_ALOUD])
+    names = {mac for *_, mac in read if mac}
+    where = f"{number(len(names))} Macs" if len(names) > 1 else "".join(names) or "the Mac"
     parts = [
-        calendar.span(stay.start, stay.end) + (f" on {mac}" if mac else "") for stay, mac in stays
+        calendar.span(start, end) + (f" on {mac}" if len(names) > 1 else "") for start, end, mac in long
     ]
-    return sentence(f"{whole} of work: {listed(parts)}")
+    if rest := len(read) - len(long):
+        parts.append(count(rest, "shorter one"))
+    return sentence(f"{whole} at {where}: {listed(parts)}")

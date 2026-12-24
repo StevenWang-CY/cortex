@@ -36,7 +36,7 @@ CHOSEN: Final = ("noticed", "user_goal", "editor_metadata", "editor_content", "b
 NOTICED: Final = Facts(
     "The same error for eight minutes.",
     'parser.py, line 88: "group" is not a known attribute of "None".',
-    ("It appeared nine minutes ago, while you were working on parser.py.",),
+    ("The error came up at 15:19 in parser.py, and has been there since.",),
     "same error",
 )
 CODE: Final = """\

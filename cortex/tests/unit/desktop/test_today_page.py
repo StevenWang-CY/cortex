@@ -267,7 +267,7 @@ def test_a_document_brings_the_keyboard_nowhere(host: Host) -> None:
 
 def test_tab_goes_down_the_page(host: Host) -> None:
     assert [spoken(stop) for stop in chain(host.window)] == [
-        "finish the failing parser test", "8:41 to 9:08, the same error for 27 minutes.",
+        "finish the failing parser test", "8:41 to 9:08, the same error for twenty-seven minutes.",
         "Mac Studio, Continue here", "test_parser.py, line 212, Mac Studio",
         "Time, Clocks, and the Ordering of Events in a Distributed System, page 8 of 24",
         "A practical guide to distributed tracing, 29 min left", "Pause", "End the day",
@@ -403,7 +403,7 @@ def test_another_place_to_begin_at_is_another_offer(host: Host) -> None:
 
 
 def test_a_fact_needs_no_offer_beside_it_and_an_offer_no_fact(host: Host) -> None:
-    fact = "The longest piece was one hour seven, from 14:20."
+    fact = "The longest piece was one hour five, from 14:20."
     for rev, (told, begin) in enumerate((((fact,), None), ((), ENDED.begin)), start=2):
         host.tells(ENDED.model_copy(update={"rev": rev, "told": told, "begin": begin}))
         assert [words for words in (fact, OFFER) if words in host.words()] == [fact if told else OFFER]
@@ -411,7 +411,7 @@ def test_a_fact_needs_no_offer_beside_it_and_an_offer_no_fact(host: Host) -> Non
 
 def test_the_facts_go_when_the_day_goes_on(host: Host) -> None:
     host.tells(ENDED)
-    assert "The longest piece was one hour seven, from 14:20." in host.words()
+    assert "The longest piece was one hour five, from 14:20." in host.words()
     host.tells(day(rev=2))
     assert not [words for words in host.words() if "longest" in words or "tomorrow" in words]
 

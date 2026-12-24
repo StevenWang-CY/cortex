@@ -56,7 +56,7 @@ reaches the camera, the card and the drawing of the day is written in one place,
 | `keeping/sessions.py` | the session that goes on, and those that are over | a file for each |
 | `keeping/today.py` | nothing: it makes the document of the day out of the others | |
 | `context_engine/programs.py` | which window is in front, and what it shows | memory |
-| `following/`, with `estimate/` | how long you stay with one thing, where you were with a goal, and what your weeks have in common | database, tables of their own |
+| `following/`, with `estimate/` | how long you stay with one thing, where you were with a goal, and what a usual day of yours is like | database, tables of their own |
 | `keeping/rows.py`, `handoff.py` | what you could pick up, here and from your other Macs | memory |
 | `looking.py`, with `camera/` | who has the camera, and for how long | memory |
 | `eval/helpfulness.py`, `suggesting/breaks.py` | what was said, what became of it, and when a break is due | database |
@@ -135,12 +135,14 @@ undone. Only now are the browser and the editor let in, and the loops begin. Not
 network, the Keychain or the camera.
 
 **Resting.** The Mac is asked and never listened to, so nothing of Cortex wakes up when you type.
-Whoever has to look does it every ten seconds, or every thirty while nobody is there, and all of them
-at the same moment (`cortex/application/pace.py`). On 24 December 2026, on a Mac with Apple silicon
-and macOS 15.6, the whole app took 0.04 % of one core and woke the processor less than once a second
-while somebody typed, with a browser and an editor connected. The app by itself, with nobody there,
-took 0.002 % and woke it once in eight seconds. That was measured with `proc_pid_rusage`.
-`cortex/tests/integration/test_rest_is_rest.py` counts the timers, so that it stays like that.
+Whoever has to look does it every ten seconds, or every thirty while nobody is there, and all of
+them at the same moment (`cortex/application/pace.py`). While something private is to be seen, the
+day, a card or a request to Claude, Cortex looks every five seconds whether others can see it too.
+On 24 December 2026, on a Mac with Apple silicon and macOS 15.6, the whole app took 0.04 % of one
+core and woke the processor less than once a second while somebody typed, with a browser and an
+editor connected. The app by itself, with nobody there, took 0.002 % and woke it once in eight
+seconds. That was measured with `proc_pid_rusage`. `cortex/tests/integration/test_rest_is_rest.py`
+counts the timers, so that it stays like that.
 
 **Falling asleep.** macOS waits for two seconds, in which a linked Mac tells the others how long you
 were here and what is open, and gives back the right to speak.

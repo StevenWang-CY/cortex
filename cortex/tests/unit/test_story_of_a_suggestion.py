@@ -375,10 +375,10 @@ async def test_switched_off_suggestions_end_at_once(begin: Begin) -> None:
     assert (day.editor.asked, day.browser.asked) == asked, "nobody wants to know it any more"
 
 
-# -- a goal, and ten minutes of videos --------------------------------------
+# -- a goal, and twenty minutes of videos -----------------------------------
 
 
-async def test_a_goal_and_ten_minutes_of_videos(begin: Begin) -> None:
+async def test_a_goal_and_twenty_minutes_of_videos(begin: Begin) -> None:
     day = await begin()
     day.window.say("GOAL_SET", title="finish the parser")
     await until(lambda: day.window.day.title == "finish the parser")
@@ -386,13 +386,14 @@ async def test_a_goal_and_ten_minutes_of_videos(begin: Begin) -> None:
     day.played.front = CHROME
     day.browser.shows(VIDEO.title)
     day.touched = 400.0  # a video takes no key
-    await day.passes(13.8 * MINUTE)
-    assert day.cards == [], "ten minutes, and nobody interrupts a film right then"
+    await day.passes(19.8 * MINUTE)
+    assert day.cards == [], "its title may just not say that it is about the goal"
     await day.passes(MINUTE / 2)
     [card] = day.cards
-    assert card.title == "Fourteen minutes on youtube.com."
+    assert card.title == "Twenty minutes on youtube.com."
     assert card.text == "On now: finish the parser."
-    assert card.why[-1] == "It waited four minutes for a good moment."
+    [why] = card.why
+    assert why.startswith("You were last at work in parser.py at ")
 
     day.editor.file.path = "/work/shop/notes.md"
     await day.window.press("do")
@@ -404,24 +405,21 @@ async def test_a_goal_and_ten_minutes_of_videos(begin: Begin) -> None:
     await until(lambda: day.spoken == (1, 1))
 
 
-async def test_what_waits_is_said_when_they_go_on_to_something_else(begin: Begin) -> None:
+async def test_what_waits_is_said_once_their_hands_rest(begin: Begin) -> None:
     day = await begin()
     day.window.say("GOAL_SET", title="finish the parser")
     await until(lambda: day.window.day.title == "finish the parser")
     await day.passes(5 * MINUTE)
     day.played.front = CHROME
     day.browser.comes_to_the_front(VIDEO.title)
-    day.touched = 400.0
-    await day.passes(11 * MINUTE)
+    day.touched = 4.0  # they write what they think of it
+    await day.passes(24 * MINUTE)
     assert day.cards == []
-    another = Tab(3, "Eleven hours of rain", "https://www.youtube.com/watch?v=2", "video")
-    day.browser.tabs.append(another)
-    day.touched = 4.0  # they have picked the next one
-    day.browser.comes_to_the_front(another.title)
+    day.touched = 10.0
     await day.passes(LOOK)
     [card] = day.cards
-    assert card.title == "Eleven minutes on youtube.com."
-    assert "waited" not in " ".join(card.why)
+    assert card.title == "Twenty-four minutes on youtube.com."
+    assert card.why[-1] == "Cortex waited four minutes until your hands rested."
 
 
 async def test_without_a_goal_nobody_minds(begin: Begin) -> None:

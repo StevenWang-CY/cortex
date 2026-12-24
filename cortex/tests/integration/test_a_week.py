@@ -64,7 +64,7 @@ async def monday(her: Somebody) -> None:
     await her.reads(25)
     her.presses = lambda card: "do" if "youtube" in card.title else None
     her.goes_to(CHROME, RAIN)
-    await her.watches(13)
+    await her.watches(22)
     her.opens("src/parser.py", 131)
     await her.writes(65)
 
@@ -79,14 +79,14 @@ def test_a_day_and_the_morning_after_it(tmp_path: Path, estimate: bool) -> None:
 
         error, a_break, film = her.said
         assert (error.text, error.label) == ("parser.py, line 44: Expected 1 positional argument.", "Open it")
-        assert (a_break.text, a_break.why) == (
-            "Ten minutes, best away from the desk. Everything here stays as it is.", ()
-        )  # fmt: skip
+        assert (a_break.text, a_break.why) == ("Ten minutes, best away from the desk.", ())
         assert (film.text, film.label) == ("On now: Write the parser.", "Go there")
-        assert film.title in ("Ten minutes on youtube.com.", "Eleven minutes on youtube.com.")
-        assert film.why[-1] in ("You were last at work here ten minutes ago.", "You were last at work here eleven minutes ago.")
+        assert film.title in ("Twenty minutes on youtube.com.", "Twenty-one minutes on youtube.com.")
+        [why] = film.why
+        assert why.startswith("You were last at work on that page at 12:2")
         assert her.browser.front == PAPER, "one press, and she was back at it"
-        # With one thing in front she may be writing past it, and a break waits until that is over.
+        # With one thing in front she may be writing past it, and is offered a break later: here as
+        # soon as her call is over.
         first, last = ("9:40", "9:45") if estimate else ("9:28", "9:33")
         assert is_between(first, error, last) and error.title.startswith("The same error for ")
         first, last = ("11:10", "11:11") if estimate else ("10:30", "10:35")
@@ -116,16 +116,47 @@ def test_a_day_and_the_morning_after_it(tmp_path: Path, estimate: bool) -> None:
         await her.writes(2)
         assert her.day.pick_up == ()
         her.window.say("GOAL_SET", title="write the  parser")
-        await until(lambda: her.day.detail.startswith("Last on it yesterday, for three hours"))
+        # Without the estimate nobody can tell the film from the rest.
+        long = "three hours forty" if estimate else "four hours"
+        await until(lambda: her.day.detail.startswith(f"Last on it yesterday, for {long}"))
         assert her.day.pick_up == (), "she is there already"
         assert len(her.said) == 3
 
         her.window.say("PAGE_WATCH", page="focus", on=True)
         page = FocusView.model_validate(await her.window.hears("FOCUS_VIEW"))
-        assert page.title == ("With one thing since 7:49." if estimate else "Switched off.")
+        assert page.title == ("With one thing since 7:58." if estimate else "Switched off.")
         await her.ends()
 
     in_played_time(story, within=100)
+
+
+def test_a_film_in_the_evening_is_no_work_on_the_goal(tmp_path: Path) -> None:
+    async def story(time: PlayedTime) -> None:
+        her = Somebody(tmp_path, time, MONDAY.replace(hour=19))
+        await her.begins()
+        her.window.say("GOAL_SET", title="Write the parser")
+        her.opens("src/parser.py", 40)
+        await her.writes(40)
+        her.goes_to(CHROME, RAIN)
+        her.mac.plays = True
+        await her.watches(110)
+        assert her.day.title == "Write the parser"
+        assert her.day.detail in (
+            "Thirty-nine minutes on it, since 19:00.", "Forty minutes on it, since 19:00.",
+        )  # fmt: skip
+        work, *film = her.day.table.strokes
+        assert sum(stroke.end - stroke.start for stroke in film) > 30 * MINUTE_MS
+        assert any(work.weight) and not any(stroke.weight for stroke in film), "a film weighs nothing"
+        [piece] = [part.said for part in her.day.table.parts if part.told]
+        assert piece.startswith("19:00 to 19:") and piece.endswith(", in one piece.")
+        assert not any("without a break" in card.title for card in her.said)
+
+        her.window.say("PAUSE_ACT", kind="day")
+        await until(lambda: her.day.begin is not None)
+        assert her.day.begin is not None and her.day.begin.title == "parser.py, line 40"
+        await her.ends()
+
+    in_played_time(story, within=60)
 
 
 # -- killed at any moment ------------------------------------------------------
@@ -185,7 +216,7 @@ def test_whoever_is_killed_at_any_moment_of_the_day_repeats_nothing(tmp_path: Pa
         now, breaks = mac.clock.unix_ms(), mac.parts.breaks
         marks = sorted(at for page in mac.parts.day.pages().values() for at in page.marks)
         assert all(after - before >= 10 * MINUTE_MS for before, after in pairwise(marks))
-        said = [(one.reason, one.about) for one in mac.daemon.desk.helpfulness._said if one.about]
+        said = [(one.reason, one.about) for one in mac.daemon.desk.helpfulness._spoken if one.about]
         assert len(said) == len(set(said)), "nothing is said twice within four hours"
         assert len(breaks._offers) <= 1 + breaks._offers[0].taken if breaks._offers else True
         told: Measured = mac.parts.following.of(0, now + 1)

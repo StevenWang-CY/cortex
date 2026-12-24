@@ -37,10 +37,9 @@ from cortex.libs.schemas.views import (
     View,
 )
 from cortex.scripts.request_contracts import requests, went
-from cortex.services.presentation.breaks import tell_break, tell_stopped
+from cortex.services.presentation.breaks import tell_break
 from cortex.services.presentation.day import compose_day, compose_days
 from cortex.services.presentation.facts import Begin, Facts, MacLane, Reading, Stay, Stretch
-from cortex.services.presentation.findings import DeepestHours, tell_hours
 from cortex.services.presentation.focus import FocusFacts, Look, compose_focus
 from cortex.services.presentation.macs import (
     LinkFacts,
@@ -136,7 +135,7 @@ ORDINARY = Facts(
     recent_goals=("finish the failing parser test", "write chapter two", "answer the reviewers"),
     readings=readings([*DEPTH_BEFORE, *DEPTH]),
     pieces=(Stretch(at(9, 14), at(10, 8)), Stretch(at(14, 20), at(15, 27))),
-    hard=(Stretch(at(8, 41), at(9, 8), "the same error for 27 minutes"),),
+    hard=(Stretch(at(8, 41), at(9, 8), "the same error for twenty-seven minutes"),),
 )
 
 
@@ -167,6 +166,9 @@ def days() -> dict[str, DayView]:
         "just begun": replace(ORDINARY, goal_since=at(15, 26)),
         "a goal from before": replace(
             ORDINARY, goal_since=at(15, 26), goal_before=Stretch(at(13, 40, 18), at(14, 50, 18)),
+        ),
+        "a goal from this morning": replace(
+            ORDINARY, goal_since=at(15, 26), goal_before=Stretch(at(8, 50), at(10, 10)),
         ),
         "nothing yet": replace(ORDINARY, macs=(BOOK,), stays=[], marks=[], goal="", pick_up=(), recent_goals=()),
         "the first minutes": replace(
@@ -206,7 +208,7 @@ def days() -> dict[str, DayView]:
             readings=[Reading(one.at, 0.5 + 0.35 * (one.undivided - 0.5)) for one in ORDINARY.readings],
             hard=(
                 Stretch(at(10, 30), at(10, 53), "four failed attempts"),
-                Stretch(at(14, 21), at(14, 58), "the same error for 37 minutes"),
+                Stretch(at(14, 21), at(14, 58), "the same error for thirty-seven minutes"),
             ),
         ),
     }
@@ -222,7 +224,7 @@ STORY = Story(
     summary='parser.py, line 88: "group" is not a known attribute of "None"',
     steps=(DOCS,),
     reasons=(
-        "It came up at 15:19 in parser.py and has been there since",
+        "The error came up at 15:19 in parser.py, and has been there since",
         "The Python docs have a page about re.match",
     ),
     manifest_sha256="0" * 64, ends=at(15, 33), changed_at=at(15, 28),
@@ -314,13 +316,13 @@ USUAL = tuple(
 
 def focus() -> dict[str, FocusView]:
     ordinary = FocusFacts(now=at(15, 28), since=at(14, 20), usual=USUAL)
-    found = DeepestHours(9, 11, on=11, of=13)
     ours, other = ("built-in", "MacBook Pro Camera"), ("desk", "Studio Display Camera")
     states = {
         "with one thing": ordinary,
         "with several things": replace(ordinary, since=None),
-        "hard going": replace(ordinary, hard="the same error for 37 minutes"),
+        "hard going": replace(ordinary, hard="the same error for thirty-seven minutes"),
         "said so": replace(ordinary, said=at(14, 32), holds=at(16, 32)),
+        "one of several Macs": replace(ordinary, other_macs=True),
         "nothing yet": FocusFacts(now=at(9, 4), unknown="too little seen", look=Look(asked=False)),
         "nobody says what is open": replace(
             ordinary, since=None, unknown="not told", front="Chrome", silent=("Chrome",),
@@ -329,10 +331,6 @@ def focus() -> dict[str, FocusView]:
         "on a call": replace(ordinary, since=None, unknown="on a call"),
         "paused": replace(ordinary, since=None, unknown="paused"),
         "switched off": replace(ordinary, on=False),
-        "a finding": replace(ordinary, finding=tell_hours(found, CALENDAR)),
-        "a finding that is kept": replace(
-            ordinary, finding=tell_hours(replace(found, state="kept"), CALENDAR),
-        ),
         "it has looked": replace(ordinary, look=Look(on=True, times=2, last=at(14, 20))),
         "the camera is forbidden": replace(ordinary, look=Look(allowed=False)),
         "two cameras": replace(ordinary, look=Look(on=True, cameras=(ours, other), used=ours[0])),
@@ -347,13 +345,10 @@ def spoken() -> dict[str, SpokenView]:
     states = {
         "nothing said yet": Spoken(),
         "taken up now and then": Spoken(11, 6),
-        "silent about one": Spoken(11, 6, (Silent("adrift", at(9, day=24), 3),)),
-        "silent about two": Spoken(9, 0, (Silent("adrift", at(9, day=28), 4), Silent("break", at(9, day=30), 5))),
+        "silent about one": Spoken(11, 6, (Silent("adrift", at(9, day=24)),)),
+        "silent about two": Spoken(9, 0, (Silent("adrift", at(9, day=28)), Silent("break", at(9, day=30)))),
     }
-    told = {name: tell_spoken(facts, now, CALENDAR, rev=1) for name, facts in states.items()}
-    ordinary = told["taken up now and then"]
-    no_breaks = ordinary.model_copy(update={"silent": (tell_stopped(1, 10),)})
-    return {**told, "no breaks are offered any more": no_breaks}
+    return {name: tell_spoken(facts, now, CALENDAR, rev=1) for name, facts in states.items()}
 
 
 # -- the Macs ---------------------------------------------------------------
@@ -400,22 +395,8 @@ def macs() -> dict[str, View]:
 
 
 def views() -> dict[str, Any]:
-    found = DeepestHours(9, 11, on=11, of=13)
-    listed = {
-        name: compose_days(
-            ORDINARY, CALENDAR, limit=4, quiet=quiet,
-            finding=tell_hours(hours, CALENDAR) if hours else None,
-        )
-        for name, (hours, quiet) in {
-            "some days": (None, None),
-            "a finding": (found, None),
-            "a finding that is kept": (replace(found, state="kept"), (9, 11)),
-            "a finding that is kept and put away": (None, (9, 11)),
-            "a finding that was no use": (replace(found, state="no better"), (9, 11)),
-        }.items()
-    }
     groups: dict[str, dict[str, Any]] = {
-        "day": days(), "days": listed, "suggestion": suggestions(), "macs": macs(), "focus": focus(),
+        "day": days(), "days": {"some days": compose_days(ORDINARY, CALENDAR, limit=4)}, "suggestion": suggestions(), "macs": macs(), "focus": focus(),
         "spoken": spoken(), "request": requests(at(15, 28)), "went": went(at(15, 28), CALENDAR),
     }
     return {

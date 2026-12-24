@@ -84,6 +84,8 @@ class Going:
     """When something they had started failed last, a test or a build, on the clock of the looks."""
     worked: float = 0.0
     """Seconds of work since they last had a break."""
+    rested: float = 0.0
+    """Seconds for which that break had lasted. 0 if nobody knows of one."""
 
 
 @dataclass(frozen=True, slots=True)

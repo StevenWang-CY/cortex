@@ -147,13 +147,14 @@ def test_only_five_minutes_of_what_was_in_front_are_remembered() -> None:
         assert len(sitting.pieces[-1].looks) <= 20
 
 
-def test_five_minutes_are_an_aside_if_most_of_what_is_known_of_them_was_one() -> None:
+def test_five_minutes_are_an_aside_if_that_is_known_of_most_of_them() -> None:
     for parts, aside in (
         ([("parser", "work", 150), ("mail", "aside", 150)], False),
         ([("parser", "work", 149), ("mail", "aside", 151)], True),
         # With what does not say what it is nobody can tell.
-        ([("parser", "work", 100), ("", "aside", 101), ("mail", "aside", 99)], False),
-        ([("parser", "work", 99), ("", "aside", 101), ("mail", "aside", 100)], True),
+        ([("parser", "work", 50), ("", "aside", 100), ("mail", "aside", 150)], False),
+        ([("parser", "work", 50), ("", "aside", 99), ("mail", "aside", 151)], True),
+        ([("", "aside", 20), ("film", "aside", 21)], True),
         # One site has pages of both kinds: a chat, and the documentation of it.
         ([("chat.com", "aside", 149), ("chat.com", "help", 151)], False),
         ([("chat.com", "help", 149), ("chat.com", "aside", 151)], True),

@@ -10,15 +10,16 @@ It speaks for four reasons. The numbers in them are judgement, not results.
 
 | Reason | What it goes by | What it misses or gets wrong |
 | --- | --- | --- |
-| The same error for eight minutes of work, or twenty if you write past it | errors that VS Code, or an editor made from it, marks in the lines in sight | What a terminal or another editor shows. An error that was there when you opened the file, and all of them in a file with more than five. One that you leave there on purpose counts like any other. |
+| The same error for eight minutes of work, or twenty if you stay with one thing and nothing you ran has failed | errors that VS Code, or an editor made from it, marks in the lines in sight | What a terminal or another editor shows. An error that was there when you opened the file, and all of them in a file with more than five. One that you leave there on purpose counts like any other. |
 | A third failed attempt, or a second one twenty minutes after the first | a problem on LeetCode, and how it is judged after you have submitted: a wrong answer, an error, or too much time, memory or output | What does not compile counts for nothing, and after a pause the count begins again. For some topics Cortex has no page. LeetCode lets no program look at its pages, so nobody has seen this work on the real site. |
-| Ten minutes somewhere else, or twenty after a break or fifty minutes of work | a goal you have written down, and fifteen sites it knows by name, such as YouTube, Reddit and Slack | If no word of your goal is in the title of the page, the video that explains your problem counts as somewhere else, and so does a colleague who needs you. Any other site never counts. |
+| Ten minutes somewhere else. Twenty if it is videos, after a break or after fifty minutes of work | a goal you have written down, and fifteen sites it knows by name, such as YouTube, Reddit and Slack | If no word of your goal is in the title of the page, the video that explains your problem counts as somewhere else, and so does a colleague who needs you. Any other site never counts. Once you were away for half an hour, nothing counts until you have begun again. |
 | Eight pages in four minutes | the tabs of Chrome or Edge, and one among them that you had stayed with | Whoever goes through what a search has found does the same, and nothing is wrong. |
 
 Once a day it may also offer a break: after ninety minutes without one, or after a hundred and
-fifty if you stay with one thing. That is judgement too. For Cortex a break is five minutes
-without your hands. A talk in the kitchen counts, and so does a paper that you read on the
-screen without touching anything.
+fifty if you stay with one thing. If you took it, there may be another two hours later. It counts
+as one of the hour's suggestions, and all of that is judgement too. For Cortex a break is five
+minutes without your hands. A talk in the kitchen counts, and so does a paper that you read on
+the screen without touching anything.
 
 If you say that it is hard going, it speaks of an error after five minutes and of a problem
 after the second attempt, and offers the break after fifty minutes.
@@ -39,8 +40,9 @@ with several it picks the right ones in 68 of 100 cases, where guessing gives 50
 measured on 24 people who wrote reports in a laboratory; with others like them it would lie
 between 63 and 73. Nobody has measured it on a Mac, on people who write programs, in
 Chinese, or beside an agent that writes for them. Whether it is the right thing Cortex
-cannot tell: a film is undivided too. The [model card](model-cards/focus-and-strain.md) has
-the rest.
+cannot tell: a film is undivided too. So films, mail, chat and news do not count to your goal,
+unless a word of it is in their name. The [model card](model-cards/focus-and-strain.md) has the
+rest.
 
 Strain it does not estimate. Keys, pointer, pulse and face say too little about it. Cortex
 goes by errors that stay, attempts that fail, and your own word.

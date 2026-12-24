@@ -25,18 +25,16 @@ import sys
 import zipfile
 from bisect import bisect_left, bisect_right
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator
-from datetime import timedelta
+from collections.abc import Callable, Iterator
 from io import BytesIO
 from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import urlsplit
-from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
 
-from cortex.services.estimate import Estimate, role_of_page, weeks
+from cortex.services.estimate import Estimate, role_of_page
 from cortex.services.estimate.numbers import MIDDLE
 
 QUIET = 900.0
@@ -230,11 +228,9 @@ class Tasks:
 
 
 class ByHand:
-    """A clock that stands where it was put, and rows that somebody else keeps."""
+    """A clock that stands where it was put, and rows that nobody keeps."""
 
-    def __init__(self, fives: dict[int, tuple[int, bool]]) -> None:
-        self.at = 0.0
-        self.fives = fives
+    at = 0.0
 
     def continuous_ns(self) -> int:
         return round(self.at * 1e9)
@@ -244,8 +240,8 @@ class ByHand:
     def unix_ms(self) -> int:
         return round(self.at * 1000)
 
-    def keep(self, fives: Iterable[tuple[int, int, bool]], *others: object) -> None:
-        self.fives.update({at: (percent, aside) for at, percent, aside in fives})
+    def keep(self, *rows: object) -> None:
+        pass
 
     def said(self, *span: int) -> list[tuple[int, int, str, int]]:
         return []
@@ -255,12 +251,12 @@ Told = Callable[[Front], tuple[str, str]]
 
 
 def play(
-    sitting: list[Front], fives: dict[int, tuple[int, bool]], told: Told, there: bool
+    sitting: list[Front], told: Told, there: bool
 ) -> Iterator[tuple[int, float, float, bool]]:
     """For every minute from the fifth on, how undivided the last five were, and whether they had
     been with one thing for ten. If not ``there``, only a change of the window shows somebody."""
 
-    clock = ByHand(fives)
+    clock = ByHand()
     begin, minute, on_a_call = sitting[0].start, 1, False
     clock.at = begin
     estimate = Estimate(clock, clock, str)  # type: ignore[arg-type]
@@ -304,10 +300,7 @@ class Person(NamedTuple):
     tasks: Tasks
 
 
-def minutes(
-    people: list[Person], fives: dict[int, dict[int, tuple[int, bool]]],
-    told: Told = as_told, *, there: bool = True,
-) -> pd.DataFrame:
+def minutes(people: list[Person], told: Told = as_told, *, there: bool = True) -> pd.DataFrame:
     """A row for every minute that something is known of."""
 
     table = pd.DataFrame(
@@ -315,7 +308,7 @@ def minutes(
             (person.number, number, *row)
             for person in people
             for number, sitting in enumerate(person.sittings)
-            for row in play(sitting, fives.setdefault(person.number, {}), told, there)
+            for row in play(sitting, told, there)
         ],
         columns=["person", "sitting", "minute", "at", "undivided", "deep"],
     )
@@ -402,35 +395,6 @@ def goes_with(table: pd.DataFrame, column: str, other: str) -> float:
     return float(np.mean([rows[column].corr(rows[other]) for _, rows in table.groupby("person")]))
 
 
-def spread(table: pd.DataFrame) -> dict[str, float]:
-    """How the values of five minutes each lie, for months that are made up in tests."""
-
-    own = table[table.minute % 5 == 0].dropna(subset="undivided")
-    value = own.undivided - own.groupby("person").undivided.transform("mean")
-    place = own.assign(value=value).set_index(["person", "sitting", "minute"]).value
-    next_one = place.reindex([(p, s, m + 5) for p, s, m in place.index]).to_numpy()
-    both = np.isfinite(next_one)
-    alone = (own.undivided > 0.999).groupby(own.person).mean()
-    return {
-        "spread": float(value.std()),
-        "one goes with the next": float(np.corrcoef(place[both], next_one[both])[0, 1]),
-        "exactly one thing": float(alone.mean()),
-    }
-
-
-def deepest_hours(fives: dict[int, tuple[int, bool]]) -> tuple[int, int]:
-    """On how many days enough was known of the same two hours, and on how many Mondays the
-    estimate that ships found something."""
-
-    at_work = ((at, percent / 100) for at, (percent, aside) in fives.items() if not aside)
-    days = weeks.by_day(at_work, ZoneInfo("Europe/Berlin"))
-    known = max(
-        sum(weeks.deeper(day, hour) is not None for day in days.values()) for hour in weeks.BLOCKS
-    )
-    asked = [min(days) + timedelta(weeks=n) for n in range((max(days) - min(days)).days // 7 + 2)]
-    return known, sum(weeks.find(days, day) is not None for day in asked)
-
-
 def main() -> None:
     archive = zipfile.ZipFile(Path(sys.argv[1]) / "RLKWiC.zip")
     people = []
@@ -441,15 +405,15 @@ def main() -> None:
         )
         events = events.assign(at=events.timestamp_received / 1000).sort_values("at", kind="stable")
         people.append(Person(number, [*sittings(events)], Tasks.told(sessions, events)))
-    fives: dict[int, dict[int, tuple[int, bool]]] = {}
-    table = minutes(people, fives)
+    table = minutes(people)
     enough = table.groupby("person").undivided.count() >= ENOUGH
     people = [person for person in people if enough.get(person.number)]
     table = table[table.person.isin([person.number for person in people])]
     table = table.assign(after=is_best(table), half=after(table, (-10, -5, 0, 5, 10, 15)))
     known = table.dropna(subset="undivided")
-    only_changes = minutes(people, {}, there=False)
-    alone = table.assign(undivided=minutes(people, {}, programs_alone).undivided.to_numpy())
+    fives = known[known.minute % 5 == 0]
+    only_changes = minutes(people, there=False)
+    alone = table.assign(undivided=minutes(people, programs_alone).undivided.to_numpy())
 
     note("undivided", {
         "data": "RLKWiC",
@@ -467,7 +431,7 @@ def main() -> None:
             "as Cortex is told": goes_with(table, "undivided", "half"),
             "with programs alone": goes_with(alone, "undivided", "half"),
         },
-        "fives": spread(table),
+        "exactly one thing": float((fives.undivided > 0.999).groupby(fives.person).mean().mean()),
     })
     note("deep", {
         "data": "RLKWiC",
@@ -496,13 +460,6 @@ def main() -> None:
         "the same with tasks that say nothing": {
             "mean": float(np.nanmean(nothing)), "of each": np.nanmean(nothing, axis=0).tolist(),
         },
-    })
-    hours = [deepest_hours(fives[person.number]) for person in people]
-    note("deepest hours", {
-        "data": "RLKWiC",
-        "days on which the same two hours were known, of each": [days for days, _ in hours],
-        "days it needs": weeks.AT_LEAST,
-        "Mondays on which something was found": sum(found for _, found in hours),
     })
 
 

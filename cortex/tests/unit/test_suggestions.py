@@ -32,7 +32,7 @@ from cortex.services.presentation.facts import Stay
 from cortex.services.presentation.words import Calendar
 from cortex.services.suggesting import Breaks, Gate, Suggestion, Suggestions
 from cortex.services.suggesting.gate import APART
-from cortex.services.suggesting.moment import AT_REST, PATIENCE, Moment
+from cortex.services.suggesting.moment import AT_REST, Moment
 from cortex.services.suggesting.suggestions import LOOK, REST
 from cortex.tests.support.limits import Limits
 from cortex.tests.support.played_time import PlayedTime, in_played_time
@@ -92,6 +92,9 @@ class Scene(Stage):
         self.named_by: Mapping[str, str] = {}
         self.still: float = 60.0
         """Seconds since somebody typed."""
+        self.films = False
+        """They are in the middle of one."""
+        self.said_hard: int | None = None
         self.began: int | None = None
         """When they began to work."""
         self.writer: Any = None
@@ -105,10 +108,11 @@ class Scene(Stage):
         self.quiet = Quiet(Shelf(), self.clock, lambda: Calendar(UTC), lambda: None)
         self.limits = Limits(self.clock)
         self.limits.set_limits(an_hour=self.chosen.suggestions_an_hour, micros=0)
-        self.moment = Moment()
+        self.moment = Moment(self.clock)
         self.breaks_due = Breaks(
-            self.shelf, self.clock, lambda: Calendar(UTC), line=self, chosen=lambda: self.chosen,
-            was_taken=lambda: self.helpfulness.speak_again(BREAK),
+            self.shelf, self.clock, lambda: Calendar(UTC), line=self, here="here",
+            chosen=lambda: self.chosen, hard=lambda: self.said_hard,
+            was_taken=lambda: self.helpfulness.taken_up(BREAK),
         )  # fmt: skip
         self.suggestions = Suggestions(
             clock=self.clock, calendar=lambda: Calendar(UTC),
@@ -116,6 +120,7 @@ class Scene(Stage):
             off=lambda: self.chosen.reasons_off,
             idle=lambda: self.idle,
             hands=lambda: self.still,
+            watches=lambda: self.films,
             goal=lambda: "",
             programs=self,
             attempt=lambda context: self.problem,
@@ -127,7 +132,7 @@ class Scene(Stage):
             ),
             card=self.card,
             consent=self.desk.policy,
-            said=self.helpfulness,
+            spoken=self.helpfulness,
             breaks=self.breaks_due,
             looked=self._looked,
             writer=self if self.writer is not None else None,
@@ -176,9 +181,6 @@ class Scene(Stage):
         now = self.clock.unix_ms()
         return [Stay("here", now if self.began is None else self.began, now)]
 
-    async def every_stay(self) -> Sequence[Stay]:
-        return self.stays()
-
     def spoke_elsewhere(self) -> Sequence[int]:
         return ()
 
@@ -220,7 +222,6 @@ class Followed:
 
     def __init__(self, scene: Scene) -> None:
         self.scene = scene
-        self.fronts = 0
 
     @property
     def on(self) -> bool:
@@ -229,9 +230,6 @@ class Followed:
     def look(self, idle: float | None) -> None:
         wanted = self.scene.wanted or self.scene.on
         assert idle == (self.scene.idle if wanted else None), "nobody asks for it needlessly"
-
-    def front(self) -> None:
-        self.fronts += 1
 
     def saw(self, look: Look, hard: Sequence[HardGoing]) -> None:
         self.scene.seen.append(look)
@@ -325,7 +323,7 @@ def test_what_has_to_wait_is_said_within_a_second_after_a_step_is_over(scene: Sc
         await time.passes(60)
         assert scene.shown == [], "their hands rest between two lines, and nothing is over"
         looks, anew = scene.looks, scene.looked_anew
-        scene.moment.step(time())
+        scene.moment.step()
         while not scene.shown:
             await time.passes(0.5)
         assert scene.looks - looks <= 1, "the programs are not asked for it every second"
@@ -396,17 +394,27 @@ async def test_what_is_no_longer_so_in_the_last_moment_is_not_said(scene: Scene)
     assert (scene.looked_anew, scene.shown, scene.how) == (1, [], [])
 
 
-async def test_what_nobody_has_a_good_moment_for_is_said_after_four_minutes_and_says_so(
+async def test_nobody_is_spoken_to_in_the_middle_of_a_line_however_long_it_waits(
     scene: Scene,
 ) -> None:
-    scene.still = 4.0
+    scene.still = 9.0
     await scene.tries("two-sum")
-    await scene.goes_by(PATIENCE - LOOK)
+    await scene.goes_by(20 * MINUTE)
     assert scene.shown == []
+    scene.still = AT_REST
     await scene.goes_by(LOOK)
     assert len(scene.shown) == 1
-    assert scene.view.why[-1] == "It waited four minutes for a good moment."
-    assert scene.how == [How(waited=240, moment="waited long enough")]
+    assert scene.view.why[-1] == "Cortex waited twenty minutes until your hands rested."
+    assert scene.how == [How(waited=1210, moment="hands at rest")]
+
+
+async def test_a_wait_that_a_step_has_ended_is_told_so(scene: Scene) -> None:
+    scene.still = 4.0
+    await scene.tries("two-sum")
+    await scene.goes_by(3 * MINUTE)
+    scene.moment.step()
+    await scene.goes_by(1, every=1)
+    assert scene.view.why[-1] == "Cortex waited three minutes until you had finished a step."
 
 
 async def test_it_does_not_come_in_the_second_in_which_a_quiet_hour_is_over(scene: Scene) -> None:
@@ -415,30 +423,30 @@ async def test_it_does_not_come_in_the_second_in_which_a_quiet_hour_is_over(scen
     scene.still = 4.0
     await scene.quiet.hold("quiet", 60)
     await scene.tries("two-sum")
-    assert not scene.suggestions.has_something_to_say, "nobody has to look whether they are there"
     await scene.goes_by(60 * MINUTE)
     assert scene.shown == []
     await scene.goes_by(90)
     assert scene.shown == [], "they are in the middle of something"
-    assert scene.suggestions.has_something_to_say
     scene.still = AT_REST
     await scene.goes_by(1, every=1)
     assert len(scene.shown) == 1
     assert "waited" not in " ".join(scene.view.why)
 
 
-async def test_what_was_noticed_beside_a_card_does_not_come_as_soon_as_that_goes(
-    scene: Scene,
+@pytest.mark.parametrize("why", ["on_a_call", "presenting"])
+async def test_a_call_is_no_wait_for_their_hands(
+    scene: Scene, monkeypatch: pytest.MonkeyPatch, why: str
 ) -> None:
-    scene.still = 4.0
-    await scene.card.offer_break(90 * 60_000, scene.ask)
-    await scene.tries("two-sum")
-    await scene.goes_by(10 * MINUTE)
-    assert not scene.card.taken
-    await scene.goes_by(PATIENCE - 3 * LOOK)
-    assert scene.shown == []
-    await scene.goes_by(4 * LOOK)
+    """Cortex says nothing in it whatever they do. So nobody reads that it waited for an hour."""
+
+    with monkeypatch.context() as call:
+        call.setattr(scene, why, lambda: True)
+        await scene.tries("two-sum")
+        await scene.goes_by(40 * MINUTE)
+        assert scene.shown == []
+    await scene.goes_by(LOOK)
     assert len(scene.shown) == 1
+    assert "waited" not in " ".join(scene.view.why)
 
 
 async def test_a_short_wait_is_not_worth_a_word(scene: Scene) -> None:
@@ -458,19 +466,34 @@ async def test_nothing_is_kept_of_what_was_gone_before_its_moment_came(scene: Sc
     scene.problem = None
     await scene.goes_by(LOOK)
     scene.problem = attempt()
-    await scene.goes_by(PATIENCE)
-    assert scene.shown == [], "it begins to wait anew"
+    await scene.goes_by(MINUTE)
+    scene.still = AT_REST
     await scene.goes_by(LOOK)
-    assert scene.how == [How(waited=240, moment="waited long enough")]
+    assert scene.how == [How(waited=60, moment="hands at rest")], "it begins to wait anew"
 
 
-async def test_whoever_says_that_it_is_hard_going_waits_less_and_reads_why(scene: Scene) -> None:
-    scene.still, scene.how_it_goes = 4.0, Going(hard=True)
+async def test_whoever_says_that_it_is_hard_going_hears_of_it_sooner_and_reads_why(
+    scene: Scene,
+) -> None:
     scene.problem = attempt().model_copy(update={"wrong_answer_count": 2})
-    await scene.goes_by(100)
+    await scene.goes_by(MINUTE)
+    assert scene.shown == []
+    scene.how_it_goes = Going(hard=True)
+    await scene.goes_by(LOOK)
     assert scene.shown == ["Two failed attempts at Two Sum."]
-    assert scene.view.why[-1] == "It is said sooner than usual, because you said that it is hard going."
-    assert scene.how == [How(waited=90, moment="waited long enough", hard=True)]
+    assert scene.view.why[-1] == "Sooner than usual, because you said that it is hard going."
+    assert scene.how == [How(waited=0, moment="hands at rest", hard=True)]
+
+
+async def test_once_everything_is_erased_nothing_is_known_of_what_waited(scene: Scene) -> None:
+    scene.still = 4.0
+    scene.moment.step(failed=True)
+    await scene.tries("two-sum")
+    await scene.goes_by(MINUTE)
+    scene.suggestions.forget()
+    scene.problem, scene.still = None, 60.0
+    await scene.suggestions.say()
+    assert (scene.shown, scene.moment.failed) == ([], None)
 
 
 async def test_a_reason_that_is_switched_off_is_none(scene: Scene) -> None:
@@ -531,13 +554,26 @@ async def test_one_thing_at_a_time_and_nothing_twice(scene: Scene) -> None:
     await scene.goes_by(MINUTE)
     assert len(scene.shown) == 1
     await scene.press("close")
-    await scene.goes_by(APART - MINUTE - 2 * LOOK)
+    await scene.goes_by(APART - LOOK)
     assert len(scene.shown) == 1, "ten minutes are between two"
     await scene.goes_by(LOOK)
     assert len(scene.shown) == 2
     await scene.press("close")
     await scene.goes_by(20 * MINUTE)
     assert len(scene.shown) == 2
+
+
+async def test_what_was_noticed_beside_a_card_does_not_come_as_soon_as_that_goes(
+    scene: Scene,
+) -> None:
+    await scene.card.offer_break(90 * 60_000, scene.ask)
+    await scene.tries("two-sum")
+    await scene.goes_by(10 * MINUTE)
+    assert not scene.card.taken
+    await scene.goes_by(APART - 3 * LOOK)
+    assert scene.shown == []
+    await scene.goes_by(3 * LOOK)
+    assert len(scene.shown) == 1
 
 
 async def test_what_may_not_be_said_now_is_noticed_again_later(scene: Scene) -> None:
@@ -586,7 +622,7 @@ async def test_what_was_done_keeps_the_place_until_it_cannot_be_undone(scene: Sc
     assert (len(scene.shown), scene.view.phase) == (1, "done")
     await scene.goes_by(MINUTE + LOOK)
     assert (scene.card.taken, scene.remembered) == (False, [("hard problem", "kept")])
-    await scene.goes_by(5 * MINUTE)
+    await scene.goes_by(APART)
     assert len(scene.shown) == 2
 
 
@@ -685,7 +721,7 @@ async def test_whoever_asked_for_it_is_told_every_so_many_minutes_without_a_wait
     await scene.goes_by(14 * MINUTE + 50)
     assert scene.breaks_offered == 1
     await scene.goes_by(LOOK)
-    assert (scene.breaks_offered, scene.remembered) == (2, [("", "run_out"), ("", None)])
+    assert (scene.breaks_offered, scene.remembered) == (2, [(BREAK, "run_out"), (BREAK, None)])
 
 
 async def test_nobody_is_offered_one_who_wants_none(scene: Scene) -> None:
@@ -693,23 +729,50 @@ async def test_nobody_is_offered_one_who_wants_none(scene: Scene) -> None:
     assert scene.breaks_offered == 0
 
 
-async def test_now_and_then_one_comes_when_they_have_finished_with_something() -> None:
+async def test_now_and_then_one_comes_when_their_hands_rest() -> None:
     scene = Scene(offer_breaks="now and then")
-    await scene.goes_by(90 * MINUTE)
-    await scene.goes_by(3 * MINUTE)
-    assert scene.breaks_offered == 0, "hands that rest are no moment for a break"
-    scene.moment.finished(scene.clock.continuous_ns() / 1e9)
+    scene.still = 4.0
+    await scene.goes_by(93 * MINUTE)
+    scene.moment.step()
     await scene.goes_by(1, every=1)
-    assert (scene.breaks_offered, scene.view.title) == (1, "One hour thirty-three without a break.")
+    assert scene.breaks_offered == 0, "that a step is over is no moment for a break"
+    scene.still = AT_REST
+    await scene.goes_by(1, every=1)
+    assert (scene.breaks_offered, scene.view.title) == (1, "One hour thirty-five without a break.")
     assert scene.view.why == ()
-    assert scene.how == [How(waited=181, moment="something was finished")]
+    assert scene.how == [How(waited=182, moment="hands at rest")]
+
+
+async def test_nobody_needs_a_break_from_a_film() -> None:
+    scene = Scene(offer_breaks="now and then")
+    scene.films = True
+    await scene.goes_by(130 * MINUTE)
+    assert scene.breaks_offered == 0
+    scene.films = False
+    await scene.goes_by(LOOK)
+    assert scene.breaks_offered == 1
+
+
+async def test_a_break_is_known_as_offered_before_anybody_sees_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Whoever starts Cortex again in that moment is not offered the same one once more."""
+
+    scene = Scene(offer_breaks="now and then")
+    known: list[int] = []
+    monkeypatch.setattr(
+        scene.card, "_say",
+        lambda view: known.append(len(json.loads(scene.shelf.written["breaks"])["offers"])),
+    )  # fmt: skip
+    await scene.goes_by(90 * MINUTE)
+    assert known == [1]
 
 
 async def test_nobody_is_offered_a_break_who_may_have_left() -> None:
     """It would be the only one of the day, and nobody would see it."""
 
     scene = Scene(offer_breaks="now and then")
-    await scene.goes_by(90 * MINUTE)
+    await scene.goes_by(89 * MINUTE)
     scene.idle = 61.0
     await scene.goes_by(4 * MINUTE)
     assert scene.breaks_offered == 0
@@ -720,9 +783,7 @@ async def test_a_break_comes_before_the_rest_and_keeps_its_distance_as_well() ->
     await scene.quiet.hold("quiet", 100)
     await scene.goes_by(99 * MINUTE)
     scene.problem = attempt()
-    await scene.goes_by(MINUTE - LOOK)
-    scene.moment.finished(scene.clock.continuous_ns() / 1e9)
-    await scene.goes_by(LOOK)
+    await scene.goes_by(MINUTE)
     assert (scene.breaks_offered, scene.shown) == (1, []), "it is a good moment for both"
     await scene.press("close")
     await scene.goes_by(APART - LOOK)
@@ -733,7 +794,8 @@ async def test_a_break_comes_before_the_rest_and_keeps_its_distance_as_well() ->
 
 @pytest.mark.parametrize("against", ["elsewhere", "out of touch", "not here"])
 async def test_of_several_macs_only_one_says_anything(against: str) -> None:
-    """Neither a suggestion nor a break, although a break takes nothing from the limit."""
+    """Neither a suggestion nor a break that somebody has asked for, although that takes nothing from
+    the limit."""
 
     scene = Scene(offer_breaks="every", break_after_minutes=15)
     scene.limits.against = against
@@ -743,6 +805,24 @@ async def test_of_several_macs_only_one_says_anything(against: str) -> None:
     scene.limits.against = ""
     await scene.goes_by(LOOK)
     assert scene.breaks_offered == 1
+
+
+async def test_a_break_takes_one_of_the_suggestions_of_the_hour_and_waits_for_one() -> None:
+    scene = Scene(offer_breaks="now and then", suggestions_an_hour=1)
+    await scene.goes_by(80 * MINUTE)
+    await scene.tries("two-sum")
+    await scene.press("close")
+    scene.problem = None
+    await scene.goes_by(50 * MINUTE)
+    assert (len(scene.shown), scene.breaks_offered) == (1, 0), "it is due, and enough was said"
+    await scene.goes_by(20 * MINUTE)
+    assert scene.breaks_offered == 1
+    await scene.press("close")
+    scene.problem = attempt("three-sum")
+    await scene.goes_by(50 * MINUTE)
+    assert len(scene.shown) == 1
+    await scene.goes_by(20 * MINUTE)
+    assert len(scene.shown) == 2
 
 
 async def test_a_break_nobody_could_see_stays_due() -> None:

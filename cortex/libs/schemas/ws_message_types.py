@@ -105,10 +105,6 @@ class MessageType(str, Enum):  # noqa: UP042 — StrEnum is written differently 
     SAID_ACT = "SAID_ACT"
     """How a stretch of the day was, in the person's word: ``SaidAct``. From the desktop."""
 
-    FINDING_ACT = "FINDING_ACT"
-    """What is to follow from something the last weeks have in common: ``FindingAct``. From the
-    desktop, and the settings come after it, because quiet hours are among them."""
-
     SPEAK_ACT = "SPEAK_ACT"
     """Cortex may speak about something again: ``SpeakAct``. From the desktop."""
 

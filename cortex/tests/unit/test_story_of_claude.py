@@ -163,7 +163,7 @@ async def test_with_go_ahead_the_card_comes_with_what_claude_wrote(begin: Begin)
     assert (card.title, card.text) == (CLAUDE, ANSWER["summary"])
     assert (card.main and card.main.label, card.steps[0].where) == ("Open it", "docs.python.org")
     assert "ask" not in [choice.act for choice in card.asides]
-    assert card.why[0].startswith("It came up"), "the reasons are those of the rule"
+    assert card.why[0].startswith("The error came up at "), "the reasons are those of the rule"
     [words] = day.words
     assert RULE in words and "File: parser.py" in words and "/work/shop" not in words
 

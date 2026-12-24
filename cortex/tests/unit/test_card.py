@@ -805,10 +805,41 @@ async def test_a_clock_that_is_set_back_holds_no_break_on_the_card(stage: Stage)
     assert (stage.view.phase, stage.card.taken) == ("gone", False)
 
 
-async def test_a_break_that_somebody_has_asked_for_counts_for_nobody(stage: Stage) -> None:
-    await stage.card.offer_break(TWO_HOURS_TEN, stage.ask, asked_for=True)
-    await stage.press("not_now")
-    assert stage.remembered == [("", "turned_down")]
+async def test_whoever_has_asked_to_be_told_lets_nothing_pass(stage: Stage) -> None:
+    for _ in range(5):
+        await stage.card.offer_break(TWO_HOURS_TEN, stage.ask, asked_for=True)
+        await stage.press("not_now")
+    assert stage.helpfulness.may_say("break")
+    assert stage.helpfulness.spoken().times == 5, "but it was said"
+
+
+async def test_a_break_they_have_had_is_not_on_the_card_any_more(stage: Stage) -> None:
+    await stage.card.offer_break(TWO_HOURS_TEN, stage.ask)
+    await stage.card.rested()
+    assert (stage.view.phase, stage.card.taken) == ("gone", False)
+    assert stage.remembered == [("break", "taken_up")]
+    await stage.offers("docs")
+    await stage.card.rested()
+    assert stage.view.phase == "proposed", "that has nothing to do with it"
+
+
+@pytest.mark.parametrize("what", ["a break", "a suggestion"])
+async def test_everything_is_written_down_before_anybody_sees_it(
+    stage: Stage, monkeypatch: pytest.MonkeyPatch, what: str
+) -> None:
+    """Whoever kills Cortex in the moment in which the card comes is not offered the same again."""
+
+    known: list[tuple[int, list[tuple[str, ...]]]] = []
+
+    def say(view: SuggestionView) -> None:
+        known.append((len(stage.remembered), list(stage.diary)))
+
+    monkeypatch.setattr(stage.card, "_say", say)
+    if what == "a break":
+        await stage.card.offer_break(TWO_HOURS_TEN, stage.ask)
+    else:
+        await stage.offers("docs")
+    assert known[0][0] == 1 and len(known[0][1]) == 1
 
 
 async def test_a_pause_takes_a_break_away_and_nobody_has_turned_it_down(stage: Stage) -> None:
@@ -871,14 +902,34 @@ async def test_nobody_has_let_pass_what_they_could_not_see(
     assert stage.helpfulness.may_say("adrift") is not seen
 
 
+@pytest.mark.parametrize(
+    ("idle", "watched", "over_it", "seen"),
+    [
+        (500.0, False, True, True), (500.0, False, False, False),
+        (None, False, True, False), (500.0, True, True, False),
+    ],
+    ids=["over the film", "beside the work", "the screen is locked", "others look on"],
+)  # fmt: skip
+async def test_a_card_over_what_they_watch_was_seen_without_a_touch(
+    stage: Stage, idle: float | None, watched: bool, over_it: bool, seen: bool
+) -> None:
+    for _ in range(3):
+        await stage.offers("docs", over_it=over_it)
+        stage.idle, stage.watched = idle, watched
+        stage.passes(6 * MINUTE)
+        await stage.card.tend()
+        stage.idle, stage.watched = 2.0, False
+    assert stage.helpfulness.may_say("adrift") is not seen
+
+
 # -- why now ------------------------------------------------------------------
 
 
 async def test_what_moved_the_moment_is_told_after_the_reasons_and_to_nobody_else(
     stage: Stage,
 ) -> None:
-    await stage.offers("docs", why_now=("It waited six minutes for a good moment.",))
-    assert stage.view.why[-1] == "It waited six minutes for a good moment."
+    await stage.offers("docs", why_now=("Cortex waited six minutes until your hands rested.",))
+    assert stage.view.why[-1] == "Cortex waited six minutes until your hands rested."
     current = stage.card.current
     assert current is not None and current.plan is not None
     assert "waited" not in current.plan.causal_explanation

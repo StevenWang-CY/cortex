@@ -24,8 +24,8 @@ five, even a long piece held more than one task.
   second failed attempt, or the person's own word, which holds for two hours.
 - **Nothing**, where nobody can tell: away, on a call, paused, less than three of the five
   minutes known, or a browser or editor that does not say what it shows.
-- **What is usual** in each half hour of their day, and their deepest two hours between six
-  in the morning and ten at night, if any. Mail, films and games do not count for that.
+- **What is usual** in each half hour of their day. Mail, films and games do not count for
+  that, and neither do they for a goal.
 
 It chooses when Cortex speaks, how heavy the line of the day is, and which fact stands
 under it. It starts nothing.
@@ -66,11 +66,7 @@ change of the window shows somebody, it is 0.64 and 4 %.
 - **Safari, and every browser or editor that is not connected.** A minute there ends a piece.
 - **Work made of several things**, such as a table and the mails that fill it, and sites
   that nobody has sorted yet. That counts as divided.
-- **The first weeks.** What is usual needs five days, and the deepest hours ten, on two
-  Mondays in a row. On the real days of the five it found none, and three of them never
-  had enough. In made-up months of full days it finds a difference of 0.16 in 95 of 100. Put
-  into the days of the five, which are short and have gaps, it found that in one month of
-  three for three of them and never for the others. For most people it will say nothing.
+- **The first week.** What is usual needs five days.
 
 ## What it must not be used for
 
@@ -92,6 +88,7 @@ This does neither, and must not begin to.
 | A filter over the windows | 0.66, 0.70 and 0.71 over 5, 15 and 30 minutes, instead of 0.71, 0.69 and 0.72 |
 | Trouble at the pointer in the last half minute (DUX) | 0.70, but the place in the form that people filled in gives 0.75 alone, and this adds 0.018 [−0.004, +0.040] |
 | How a person's word fades, as a model | an error of 0.180, where always saying one in four has 0.182 |
+| The two hours of the day in which somebody is deepest | nothing about any of the five, and three of them never had the ten days for it. The usual day shows as much without a word |
 | The program without its page or project | at their own work r = 0.35 instead of 0.59, with how the half hour turned out. In the laboratory nothing was lost |
 
 ## How to find out for yourself

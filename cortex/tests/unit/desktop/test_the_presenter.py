@@ -85,7 +85,7 @@ def test_every_letter_there_is_goes_somewhere(engine: PlayedEngine, cortex: Pres
     hears = set(cortex.letters)
     answers = {MessageType.SESSIONS, MessageType.WENT_VIEW}
     others = {MessageType(name) for name in FOR_OTHERS}
-    assert hears | says | answers | others == set(MessageType) - {MessageType.FINDING_ACT}
+    assert hears | says | answers | others == set(MessageType)
     assert not others & (hears | says | answers)
     assert not answers & hears, "they come to whoever has asked, and to nobody else"
 

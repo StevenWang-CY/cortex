@@ -10,7 +10,6 @@ import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
-from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -215,12 +214,24 @@ async def test_whoever_takes_ten_minutes_has_them_in_quiet(begin: Begin) -> None
 async def test_whoever_has_breathed_along_has_had_a_break(begin: Begin) -> None:
     mac = await begin()
     await mac.passes(100 * MINUTE)
-    assert mac.parts.breaks.worked() >= 90 * MINUTE * 1000
+    assert mac.parts.breaks.lately().worked >= 90 * MINUTE * 1000
     mac.window.answers("BREATHING_SCREEN", elapsed_seconds=300.0, completed=True)
     await mac.window.press("breathe")
-    await until(lambda: mac.parts.breaks.worked() == 0)
+    await until(lambda: mac.parts.breaks.lately().worked == 0)
     [session] = await _sessions(mac)
     assert [taken.duration_seconds for taken in session.break_records] == [300]
+
+
+async def test_whoever_gets_up_without_a_press_has_taken_the_break(begin: Begin) -> None:
+    mac = await begin()
+    await mac.passes(91 * MINUTE)
+    assert mac.window.card.phase == "proposed"
+    mac.touched = None
+    await mac.waits(6 * MINUTE)
+    mac.touched = 12.0
+    await mac.passes(MINUTE)
+    assert mac.window.card.phase == "gone", "nobody reads that it is time for what they have had"
+    assert mac.daemon.desk.helpfulness.spoken().taken == 1
 
 
 def _notes(mac: Mac) -> list[str]:
@@ -268,6 +279,29 @@ async def test_what_was_only_remembered_goes_with_everything_else(begin: Begin) 
     mac.eyes.finds()
 
 
+@pytest.mark.parametrize("where", ["here", "at another Mac"])
+async def test_nobody_speaks_of_what_was_noticed_before_everything_was_erased(
+    begin: Begin, where: str
+) -> None:
+    editor: list[Editor] = []
+
+    def one(mac: Mac) -> tuple[Surface, ...]:
+        editor.append(Editor(mac.clock, "/work/parser.py"))
+        return tuple(editor)
+
+    mac = await begin(one)
+    await mac.passes(MINUTE)
+    editor[0].finds("'str' object is not callable", 88, source="Pyright", code="reportCallIssue")
+    await mac.passes(7 * MINUTE)
+    maintenance = mac.daemon.home.maintenance
+    if where == "here":
+        await maintenance.erase(EVERYTHING)
+    else:
+        await maintenance.erase_before(mac.clock.unix_ms())
+    await mac.passes(20 * MINUTE)
+    assert mac.window.views == []
+
+
 async def _has_learned_something(begin: Begin) -> Mac:
     """Somebody has worked for forty minutes with a goal, in one file, takes no break that is
     offered, and has let a suggestion pass."""
@@ -282,9 +316,7 @@ async def _has_learned_something(begin: Begin) -> Mac:
     await until(lambda: mac.window.day.title == "finish the parser")
     editor.comes_to_the_front()
     await mac.passes(40 * MINUTE)
-    for _ in range(10):
-        await parts.breaks.offered()
-        await parts.breaks.turned_down()
+    await parts.breaks.offered()
     await mac.daemon.desk.helpfulness.shown("int_1", "adrift")
     await mac.daemon.desk.helpfulness.ended("int_1", "turned_down")
     await parts.onward.keep()
@@ -294,17 +326,13 @@ async def _has_learned_something(begin: Begin) -> Mac:
 async def test_what_was_learned_of_somebody_goes_with_everything_else(begin: Begin) -> None:
     mac = await _has_learned_something(begin)
     parts, learned = mac.parts, SQLiteKeyValueStore(mac.daemon.home.database, clock=mac.clock)
-    found = {"asked": "", "found": {"first": 9, "last": 11, "on": 11, "of": 13}}
-    await learned.set_json("findings", found)
-    await parts.findings.load()
-    name, consent = parts.following.digest("github.com/me/work"), mac.daemon.desk.consent
+    name, consent = parts.names.digest("github.com/me/work"), mac.daemon.desk.consent
     await consent.switch("open_url", on=False)
-    assert parts.breaks.stopped is not None and parts.findings.told() is not None
-    assert (await _kept(learned, "onward"))["goals"]
+    assert (await _kept(learned, "onward"))["goals"] and (await _kept(learned, "breaks"))["offers"]
 
     await mac.daemon.home.maintenance.erase(EVERYTHING)
-    assert parts.breaks.stopped is None and parts.findings.told() is None
-    assert parts.following.digest("github.com/me/work") != name
+    assert parts.breaks.lately() == (0, 0)
+    assert parts.names.digest("github.com/me/work") != name
     assert all((await consent.kinds()).values()), "as for somebody new"
     await parts.onward.keep()
     assert (await _kept(learned, "onward"))["goals"] == {}, "nor is it written down again"
@@ -315,12 +343,12 @@ async def test_nobody_remembers_when_they_were_on_a_goal_that_is_erased(begin: B
     mac.parts.sessions.look()
     await mac.parts.sessions.keep()
     mac.clock.sleep(DAY_MS)
-    before = mac.parts.last_on_it
-    await until(lambda: before.of("finish the parser") is not None)
+    before, now = mac.parts.last_on_it, mac.clock.unix_ms()
+    await until(lambda: before.of("finish the parser", now) is not None)
     await mac.daemon.home.maintenance.erase(EVERYTHING)
-    assert before.of("finish the parser") is None
+    assert before.of("finish the parser", now) is None
     await settled(50)
-    assert before.of("finish the parser") is None, "nor does anybody find it again"
+    assert before.of("finish the parser", now) is None, "nor does anybody find it again"
 
 
 async def test_where_they_were_a_moment_ago_is_in_a_copy_and_there_after_the_end(
@@ -441,24 +469,6 @@ async def test_once_cortex_only_shows_things_a_press_does_nothing(begin: Begin) 
     assert (after.phase, after.main) == ("proposed", None)
 
 
-async def test_whoever_ends_their_quiet_hours_is_not_told_that_cortex_keeps_them(
-    begin: Begin,
-) -> None:
-    mac = await begin()
-    days, two_hours = ["monday", "tuesday"], {"first": 9, "last": 11, "on": 11, "of": 13}
-    await mac.chooses(quiet_hours={day: [[9, 11]] for day in days})
-    kept = {
-        "hours": {**two_hours, "state": "kept"}, "since": mac.clock.unix_ms(), "on": days,
-        "added": {day: [9, 10] for day in days}, "judged": False,
-    }  # fmt: skip
-    learned = SQLiteKeyValueStore(mac.daemon.home.database, clock=mac.clock)
-    await learned.set_json("findings", {"asked": "", "closed": 0, "found": None, "kept": kept})
-    await mac.parts.findings.load()
-    assert mac.parts.findings.quiet == (9, 11)
-    await mac.chooses(quiet_hours={})
-    await until(lambda: mac.parts.findings.quiet is None)
-
-
 async def test_macos_asks_for_the_camera_when_somebody_wants_the_glances(begin: Begin) -> None:
     mac = await begin()
     mac.eyes.allowed = "not asked"
@@ -469,6 +479,34 @@ async def test_macos_asks_for_the_camera_when_somebody_wants_the_glances(begin: 
     # On a Mac without a camera of its own nothing could be asked before one was chosen.
     await mac.chooses(camera="built-in")
     await until(lambda: mac.eyes.uses == ["look", "look"])
+
+
+async def test_a_film_is_nothing_to_go_on_with_for_whoever_has_named_a_goal(begin: Begin) -> None:
+    browser: list[Browser] = []
+
+    def one(mac: Mac) -> tuple[Surface, ...]:
+        browser.append(Browser(mac.clock, DOCS))
+        return tuple(browser)
+
+    def titles() -> list[str]:
+        return [row.title for row in mac.window.day.pick_up]
+
+    mac = await begin(one)
+    paper = _half_read(mac, "Parsing expression grammars", "pdf")
+    browser[0].say("ACTIVITY_SYNC", activities=[paper, _half_read(mac, "Ten best scenes", "video")])
+    await until(lambda: len(titles()) == 2)
+    mac.window.say("GOAL_SET", title="finish the parser")
+    await until(lambda: titles() == ["Parsing expression grammars"])
+
+
+def _half_read(mac: Mac, title: str, kind: str) -> dict[str, Any]:
+    """As a browser tells of a page."""
+
+    return {
+        "content_id": title, "platform": "web", "content_type": kind, "title": title,
+        "url": f"https://example.org/{kind}", "position_description": "half of it",
+        "duration_spent_s": 600, "last_visited": mac.clock.unix_ms(), "completion_pct": 50,
+    }  # fmt: skip
 
 
 @pytest.mark.parametrize("change", [{"suggestions": False}, "its reason"])
@@ -520,9 +558,11 @@ def _at_work(folder: Path, story: Callable[[AtWork], Awaitable[None]]) -> None:
         mac = PlayedMac(time.clock)
 
         async def types() -> None:
+            """And thinks for a moment after every word."""
+
             while True:
                 mac.is_typed_on()
-                await asyncio.sleep(7)
+                await asyncio.sleep(12)
 
         typing = asyncio.create_task(types())
         async with running(folder, clock=time.clock, mac=mac) as daemon:
@@ -548,15 +588,6 @@ def test_a_changed_setting_is_on_the_card_at_once(tmp_path: Path) -> None:
 
 
 # -- what is looked up and written down meanwhile ----------------------------------
-
-
-async def test_once_a_week_it_is_looked_up_what_the_weeks_have_in_common(begin: Begin) -> None:
-    mac = await begin()
-    await mac.passes(MINUTE)
-    today = date.fromisoformat(mac.window.day.day)
-    learned = SQLiteKeyValueStore(mac.daemon.home.database, clock=mac.clock)
-    monday = today - timedelta(days=today.weekday())
-    assert (await _kept(learned, "findings"))["asked"] == monday.isoformat()
 
 
 def test_a_session_is_written_down_while_it_goes_on_and_as_soon_as_it_is_over(

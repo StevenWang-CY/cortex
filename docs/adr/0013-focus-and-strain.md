@@ -58,9 +58,9 @@ The numbers, how they were measured and what they do not say are in the
    time. Only that word moves something forward: an error is spoken of after five minutes
    instead of eight, a problem after the second failed attempt instead of the third, and a break
    is offered after fifty minutes instead of ninety.
-4. **What helps with the task is said in the middle of it, but not in the middle of a line**:
-   when somebody saves, when a run ends or an attempt is judged, or when their hands rest.
-   Everything else waits until they have finished with something.
+4. **Nothing is said in the middle of a line.** Everything waits until their hands have rested
+   for ten seconds. What helps with the task may come a little sooner, when they have saved,
+   when a run has ended or when an attempt was judged, if they have done nothing since.
 5. **The estimate chooses, the facts speak.** It decides when something is said, which of
    several facts is worth a line, and how heavy the day's line is drawn. It starts nothing.
    Every sentence and every caption is a fact that can be checked. There is no score, no level
@@ -83,6 +83,12 @@ The numbers, how they were measured and what they do not say are in the
   Cortex says so instead of guessing.
 - It cannot tell whether what somebody is with is the right thing. A film is undivided too.
   Only a goal they have named, and the place they are at, can say that (ADR 0012).
+- So films, mail, chat and news are drawn as time at the Mac, and evenly. They count neither
+  to the goal nor to a long piece, and nobody is sent back to them, unless a word of the goal is
+  in their name.
+- What somebody's weeks have in common is drawn as their usual day, and nothing is concluded
+  from it. The two hours in which they were deepest could not be told of any of the five
+  people.
 - The open data are twenty-five people writing reports in a laboratory and five people at
   their own work for two months. Nobody has asked whether people feel focused when Cortex says
   that they were with one thing, and nobody has measured it for somebody who writes code beside

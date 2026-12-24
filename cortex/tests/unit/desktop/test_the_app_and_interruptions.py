@@ -66,7 +66,7 @@ def test_cortex_speaks_again_about_what_it_was_silent_about(opens: Open) -> None
     helpfulness = mac_of(app).daemon.desk.helpfulness
     assert not helpfulness.may_say("adrift")
     page = interruptions(app)
-    app.reads("Cortex spoke four times. You took none of it up.")
+    app.reads("In the last four weeks Cortex spoke four times.")
     app.reads("Silent until")
     row = row_of(page, "Somewhere else")
     assert control_of(page, "Somewhere else").isChecked()

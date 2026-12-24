@@ -18,9 +18,9 @@ from cortex.libs.ports.store import Store
 from cortex.libs.schemas.intervention import SuggestedAction
 from cortex.libs.schemas.views import PickUp
 from cortex.link.shared import goal_key
-from cortex.services.following.before import is_the_same_goal
 from cortex.services.following.places import Place, Places, Span, place_of
 from cortex.services.keeping.record import Record
+from cortex.services.noticing.about import is_the_same_goal
 from cortex.services.presentation.facts import Begin
 from cortex.services.presentation.hours import day_of
 from cortex.services.presentation.words import HOUR_MS, MINUTE_MS, Calendar

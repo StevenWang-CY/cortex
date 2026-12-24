@@ -29,7 +29,7 @@ from cortex.services.llm_engine.redaction import redact_text
 FACTS = Facts(
     "The same error for eight minutes.",
     "parser.py, line 88: 'str' object is not callable",
-    ("It appeared eight minutes ago.", "You have worked with it in sight."),
+    ("The error came up at 15:19.", "Cortex knows no page about it."),
 )
 NOBODY = TaskContext(active_app="other", goal="", editor_context=None, browser_context=None)
 
@@ -85,7 +85,7 @@ def test_the_facts_the_context_and_the_note_come_one_after_the_other() -> None:
         words.index(part)
         for part in (
             "<NOTICED>", "The same error for eight minutes.", "'str' object is not callable",
-            "You have worked with it in sight.", "</NOTICED>",
+            "Cortex knows no page about it.", "</NOTICED>",
             "<CONTEXT>", "finish the parser", "File: parser.py", "Tab 0", "</CONTEXT>",
             "<NOTE>", "Is there a shorter way?", "</NOTE>",
         )

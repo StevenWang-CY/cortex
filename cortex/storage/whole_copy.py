@@ -41,9 +41,9 @@ WHAT: Mapping[str, str] = MappingProxyType(
         "key_values": "What you have set, your pauses, what was used of your limits, the line of"
         " each day, what you have allowed, what Cortex has said in four weeks and what became of"
         " it, which breaks it has offered, where you were last with each goal and where you wanted"
-        " to begin, what your weeks have in common, which browsers and editors have been here,"
-        " when you had everything erased last, which files of that could not be removed yet, and"
-        " when the clock of this Mac was believed last",
+        " to begin, which browsers and editors have been here, when you had everything erased last,"
+        " which files of that could not be removed yet, and when the clock of this Mac was believed"
+        " last",
         "session_aggregates": "When each session began and ended. The rest of it is among the files",
         "intervention_transactions": "Every suggestion: what it wanted to do, when you agreed, what"
         " was done and what was taken back",

@@ -142,10 +142,15 @@ class Said:
         self.clock = FakeClock(wall_unix_ms=1_900_000_000_000, mono_ns=10**15)
         self.shelf = Shelf()
         self.names = 0
-        self.knows = Helpfulness(self.shelf, self.clock)
+        self.key = "one"
+        """That of the digests. Whoever wants everything forgotten has another one."""
+        self.knows = self.begins()
+
+    def begins(self) -> Helpfulness:
+        return Helpfulness(self.shelf, self.clock, lambda name: f"{self.key} {len(name)} {name[:1]}")
 
     async def starts_again(self) -> None:
-        self.knows = Helpfulness(self.shelf, self.clock)
+        self.knows = self.begins()
         await self.knows.load()
 
     def passes(self, *, hours: float = 0, days: float = 0) -> None:
@@ -187,6 +192,15 @@ async def test_a_name_of_somebodys_is_not_written_down(said: Said) -> None:
     await said.says("same error", "kept", about="src/parser.rs\nrustc E0382")
     assert "parser" not in str(said.shelf.written)
     assert "E0382" not in str(said.shelf.written)
+
+
+async def test_without_the_key_nobody_can_try_which_name_it_was(said: Said) -> None:
+    await said.says("same error", "kept", about="parser.rs")
+    [kept] = json.loads(said.shelf.written["what_was_said"])["said"]
+    assert kept["about"] == "one 9 p"
+    said.key = "another"
+    await said.starts_again()
+    assert said.knows.may_say("same error", "parser.rs"), "nobody knows any more that it was this"
 
 
 async def test_what_a_study_leaves_unsaid_is_as_far_away_as_what_was_said(said: Said) -> None:
@@ -253,11 +267,29 @@ async def test_the_sum_of_four_weeks(said: Said) -> None:
     said.passes(days=28)
     for became in ("kept", "undone", "failed", "turned_down", "run_out", None):
         await said.says("same error", became)
-    await said.says(BREAK, "taken_up")
+    for became in ("taken_up", "run_out"):
+        await said.says(BREAK, became)
     await said.says("", "kept")
-    assert (said.knows.spoken().times, said.knows.spoken().taken) == (6, 3)
+    assert (said.knows.spoken().times, said.knows.spoken().taken) == (8, 4), "breaks are among them"
     await said.starts_again()
-    assert (said.knows.spoken().times, said.knows.spoken().taken) == (6, 3)
+    assert (said.knows.spoken().times, said.knows.spoken().taken) == (8, 4)
+
+
+async def test_a_break_that_was_taken_without_a_press_was_taken_up(said: Said) -> None:
+    for _ in range(3):
+        await said.says(BREAK, "run_out")
+    assert said.silent_for(BREAK) == 2
+    await said.knows.taken_up(BREAK)
+    assert said.knows.may_say(BREAK)
+    assert (said.knows.spoken().times, said.knows.spoken().taken) == (3, 1)
+
+
+async def test_whoever_has_asked_for_breaks_lets_none_pass_and_they_count(said: Said) -> None:
+    for number in range(5):
+        await said.knows.shown(f"break_{number}", BREAK, asked_for=True)
+        await said.knows.ended(f"break_{number}", "turned_down")
+    assert said.knows.may_say(BREAK)
+    assert said.knows.spoken().times == 5
 
 
 async def test_an_end_counts_once_however_often_it_is_said(said: Said) -> None:

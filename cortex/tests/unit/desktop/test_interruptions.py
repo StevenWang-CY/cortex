@@ -39,7 +39,7 @@ from cortex.tests.support.settings import control_of, in_sight, opened, row_of, 
 
 NAMES = [name for name, *_ in REASONS]
 SPOKEN = SpokenView(
-    rev=1, text="In the last four weeks Cortex spoke nine times. You took none of it up.",
+    rev=1, text="In the last four weeks Cortex spoke nine times.",
     silent=(
         Silence(reason="adrift", line="Silent until Friday.", label="Speak again"),
         Silence(reason="break", line="Silent until 30 December.", label="Speak again"),

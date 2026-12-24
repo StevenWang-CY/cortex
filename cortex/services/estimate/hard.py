@@ -13,7 +13,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from typing import ClassVar, Literal, NamedTuple
 
-from cortex.services.presentation.words import count
+from cortex.services.presentation.words import MINUTE_MS, count, duration
 
 FRESH = 2 * 60.0
 """So long after the last look that saw it, something is still hard going."""
@@ -63,10 +63,10 @@ def fact_of(kind: str, number: int) -> Fact:
 
 
 def words(fact: Fact) -> str:
-    """"the same error for 27 minutes", "four failed attempts"."""
+    """"the same error for twenty-seven minutes", "four failed attempts"."""
 
     if isinstance(fact, SameError):
-        return f"the same error for {fact.minutes} minute{'' if fact.minutes == 1 else 's'}"
+        return f"the same error for {duration(fact.minutes * MINUTE_MS)}"
     return count(fact.count, "failed attempt")
 
 

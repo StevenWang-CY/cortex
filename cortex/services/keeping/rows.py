@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from cortex.libs.schemas.activity import ActivitySummary
 from cortex.libs.schemas.context import TabInfo
 from cortex.libs.schemas.intervention import SuggestedAction
+from cortex.services.noticing.about import is_about
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,7 @@ class Page:
     detail: str
     percent: float
     seen: int
+    is_video: bool = False
 
     @property
     def step(self) -> SuggestedAction:
@@ -58,10 +60,14 @@ class Page:
 
 class Rows:
     """The pages to go on with, whichever browser they were open in. ``since`` says from when on
-    they count: a browser that was not open when everything was erased still tells of older ones."""
+    they count: a browser that was not open when everything was erased still tells of older ones.
+    Whoever has a ``goal`` is offered no video that has nothing to do with it."""
 
-    def __init__(self, since: Callable[[], int] = lambda: 0) -> None:
+    def __init__(
+        self, since: Callable[[], int] = lambda: 0, goal: Callable[[], str] = str
+    ) -> None:
         self._since = since
+        self._goal = goal
         self._pages: dict[str, Page] = {}
 
     def hear(self, activities: object) -> bool:
@@ -79,8 +85,12 @@ class Rows:
         """What to offer, the latest first."""
 
         pages = sorted(self._pages.values(), key=lambda page: page.seen, reverse=True)
-        since = max(self._since(), now - FORGOTTEN_MS)
-        unfinished = [page for page in pages if page.percent < DONE and page.seen >= since]
+        since, goal = max(self._since(), now - FORGOTTEN_MS), self._goal()
+        unfinished = [
+            page for page in pages
+            if page.percent < DONE and page.seen >= since
+            and not (goal and page.is_video and not is_about(page.title, goal))
+        ]
         return unfinished[:MOST]
 
     def known(self, tab: TabInfo) -> Page | None:
@@ -122,6 +132,7 @@ def _read(activities: object) -> Iterable[tuple[str, Page]]:
                 detail=" ".join(visit.position_description.split())[:40],
                 percent=visit.completion_pct,
                 seen=int(visit.last_visited),
+                is_video=visit.content_type == "video",
             ),
         )
 
