@@ -10,10 +10,18 @@ It speaks for four reasons. The numbers in them are judgement, not results.
 
 | Reason | What it goes by | What it misses or gets wrong |
 | --- | --- | --- |
-| The same error for eight minutes of work | errors that VS Code, or an editor made from it, marks in the lines in sight | What a terminal or another editor shows. An error that was there when you opened the file, and all of them in a file with more than five. One that you leave there on purpose counts like any other. |
-| A third failed attempt | a problem on LeetCode, and what is said after a press on *Submit* | A submission by a keyboard shortcut, one that ran out of time, and any topic for which Cortex has no page. LeetCode lets no program look at its pages, so nobody has seen this work on the real site. |
-| Ten minutes somewhere else | a goal you have written down, and fifteen sites it knows by name, such as YouTube, Reddit and Slack | If no word of your goal is in the title of the page, the video that explains your problem counts as somewhere else, and so does a colleague who needs you. Any other site never counts. |
+| The same error for eight minutes of work, or twenty if you write past it | errors that VS Code, or an editor made from it, marks in the lines in sight | What a terminal or another editor shows. An error that was there when you opened the file, and all of them in a file with more than five. One that you leave there on purpose counts like any other. |
+| A third failed attempt, or a second one twenty minutes after the first | a problem on LeetCode, and how it is judged after you have submitted | What does not compile counts for nothing, and for some topics Cortex has no page. LeetCode lets no program look at its pages, so nobody has seen this work on the real site. |
+| Ten minutes somewhere else, or twenty after a break or fifty minutes of work | a goal you have written down, and fifteen sites it knows by name, such as YouTube, Reddit and Slack | If no word of your goal is in the title of the page, the video that explains your problem counts as somewhere else, and so does a colleague who needs you. Any other site never counts. |
 | Eight pages in four minutes | the tabs of Chrome or Edge, and one among them that you had stayed with | Whoever goes through what a search has found does the same, and nothing is wrong. |
+
+Once a day it may also offer a break: after ninety minutes without one, or after a hundred and
+fifty if you stay with one thing. That is judgement too. For Cortex a break is five minutes
+without your hands. A talk in the kitchen counts, and so does a paper that you read on the
+screen without touching anything.
+
+If you say that it is hard going, it speaks of an error after five minutes and of a problem
+after the second attempt, and offers the break after fifty minutes.
 
 In Safari and Firefox Cortex sees that a browser is in front, and nothing more. Private
 windows it leaves alone.
@@ -42,6 +50,10 @@ still it mostly reads a pulse, and seldom a breath. One person in the recordings
 skin, and of them it read nothing. The [report](research/camera-qualification.md) says why
 that may be.
 
+The glance whether you are there looks for a face. In recordings it found one in each of 960
+pictures, and none once the head was covered. But all of these people faced the camera. Nobody has
+tried it on somebody who reads from paper or on a second display.
+
 ## What it changes, and what cannot be taken back
 
 It can open a page or a search, bring a tab forward, and show a file. It closes none of your
@@ -67,8 +79,10 @@ Cortex opens only pages of sites that it knows, and searches for everything else
 not look whether the page is there.
 
 Keys and passwords are taken out of a request as far as Cortex recognises them. A short
-password can go along, and so can a mail address or the number of a card. *Look at one*, on
-the page *Claude* in Settings, shows a request word for word before anything goes.
+password can go along, and so can a mail address or the number of a card. As long as you have each
+request shown to you, you can see that before anything goes. After *Go ahead* you see it only
+afterwards. Whoever works with things that must not leave the Mac stays with the first, or
+leaves Claude off.
 
 No request was ever made with a real key while this was built. How good the answers are, and
 what an ordinary day costs, nobody knows yet.

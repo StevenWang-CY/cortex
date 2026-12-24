@@ -13,9 +13,9 @@ Paths begin in `cortex/`. `browser_extension/` and `desktop_shell/` are in `cort
 | Rule | Kept by |
 | --- | --- |
 | Each piece of state has one owner. Everybody else asks it, and nobody writes past it. | [`services/parts.py`](cortex/services/parts.py), which joins them |
-| `libs`, then `storage`, `application` and `link`, then `services`, then `apps`. Nothing imports what comes after it. And in `link` all but the outermost modules do without a clock, a socket and a disk, because the simulation runs them as they are. | `tests/unit/test_module_boundaries.py` |
+| `application`, then `libs`, `storage`, `link`, `services` and `apps`. Nothing imports what comes after it. And in `link` all but the outermost modules do without a clock, a socket and a disk, because the simulation runs them as they are. | `tests/unit/test_module_boundaries.py` |
 | A document is composed once, with all its words, and drawn many times. Whoever draws it works out nothing about it. | [`contracts/views.json`](contracts/views.json) has one for every state, and the galleries of app, browser and editor draw exactly those |
-| What a program has written is written again by it, never by hand. | [`scripts/generated.py`](cortex/scripts/generated.py), before each commit and in CI |
+| What a program has written is written again by it, never by hand. That goes for two pages as well: `docs/interfaces.md` takes its words from what is said about each message and route in the code, and `docs/settings.md` from what is said about each setting. Strangers read them. | [`scripts/generated.py`](cortex/scripts/generated.py), before each commit and in CI |
 | Keep, then send, then tell. Nobody hears of anything that a crash could still undo. | [`link/outcome.py`](cortex/link/outcome.py), the simulation, and the kills in [countermand](packages/countermand/README.md)'s tests |
 | Two programs that have to do the same play the same recorded stories. | [`contracts/`](contracts), in Python and in TypeScript |
 | No setting and no message that nobody uses. | `make contracts` |
@@ -64,9 +64,9 @@ Paths begin in `cortex/`. `browser_extension/` and `desktop_shell/` are in `cort
   (`tests/unit/desktop/test_the_engine.py`, `test_the_end.py`)
 - **What may hang gets a thread that ends with the process.** For any other thread Python
   waits at the end, for as long as it takes. (`application/threads.py`)
-- **No thread of the class `background`.** On a busy Mac it gets no time for seconds, and if
-  it holds Python's lock just then, everything else stands still too: up to 9.8 seconds were
-  measured. (`application/urgency.py`)
+- **No thread that runs Python is of the class `background`.** On a busy Mac it gets no time
+  for seconds, and if it holds Python's lock just then, everything else stands still too: up
+  to 9.8 seconds were measured. (`application/urgency.py`)
 
 ## The camera
 

@@ -57,7 +57,7 @@ at moments that chance has chosen. Cortex cannot do that yet.
 
 ## Laying it down
 
-A study is described by [settings](../../cortex/docs/configuration-reference.md), in the
+A study is described by [settings](../settings.md), in the
 environment or in `~/Library/Application Support/Cortex/.env`:
 
 ```sh

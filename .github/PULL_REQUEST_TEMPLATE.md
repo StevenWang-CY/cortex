@@ -8,7 +8,7 @@
 
 ## What has to stay true
 
-- [ ] Nothing new leaves the Mac. If something does: who switches it on, and which line of [Privacy](../cortex/docs/privacy.md) says so?
+- [ ] Nothing new leaves the Mac. If something does: who switches it on, and which line of [Privacy](../docs/privacy.md) says so?
 - [ ] Whatever Cortex changes for somebody can be taken back, also after a crash in between.
 - [ ] While Cortex is paused, nothing is suggested and nothing is sensed.
 - [ ] No picture, no key and no text of a page or a file is written down.

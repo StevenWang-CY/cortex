@@ -23,5 +23,5 @@ Changing any field invalidates the preview. Secrets remain the user's final
 review responsibility. Model output remains untrusted proposal data and cannot
 mint action authority.
 
-Evidence: [privacy disclosure](../../cortex/docs/privacy.md),
-[data flow](../data-flow.md).
+Evidence: [privacy disclosure](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/cortex/docs/privacy.md),
+[data flow](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/data-flow.md).

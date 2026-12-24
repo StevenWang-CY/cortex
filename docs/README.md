@@ -17,7 +17,7 @@
 | [Linked Macs](linked-macs.md) | what several Macs promise each other, what breaks each promise, and the simulation that looks for it |
 | [countermand](../packages/countermand/README.md) | changes that can be taken back, as a library of its own |
 | [Interfaces](interfaces.md) | messages, routes and files, for whoever writes a client |
-| [Settings](../cortex/docs/configuration-reference.md) | every setting with its default, written by a program |
+| [Settings](settings.md) | every setting with its default, written by a program |
 | [Design](design.md) | how it looks, speaks and moves |
 | [Decisions](adr/README.md) | what was decided, and what was turned down |
 | [The two models](../specs/README.md) | the protocol and the undo in TLA+, with mistakes that the checker has to find |

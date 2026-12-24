@@ -396,7 +396,7 @@ The camera physiology evidence and its limits are recorded in
   update the model, interface and release documentation.
 
 Evidence, release status and remaining validation boundaries are recorded in
-[the 0.5.1 validation record](docs/release/0.5.1-validation.md).
+[the 0.5.1 validation record](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/release/0.5.1-validation.md).
 
 ## [v0.5.0] — 2026-10-09
 

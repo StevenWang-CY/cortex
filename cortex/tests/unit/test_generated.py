@@ -31,7 +31,8 @@ def test_each_can_be_checked(made: object) -> None:
     ("file", "follows"),
     [
         ("cortex/link/relay.py", {"relay", "pictures"}),
-        ("cortex/libs/schemas/views.py", {"types", "views", "participant"}),
+        ("cortex/libs/schemas/views.py", {"types", "views", "participant", "interfaces"}),
+        ("cortex/services/reception.py", {"interfaces"}),
         ("cortex/libs/design/design.yaml", {"design"}),
         ("README.md", set()),
     ],

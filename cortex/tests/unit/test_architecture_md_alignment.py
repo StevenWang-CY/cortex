@@ -6,7 +6,7 @@ from pathlib import Path
 
 from cortex.libs.config import ports
 
-PAGE = Path(__file__).resolve().parents[2] / "docs" / "architecture.md"
+PAGE = Path(__file__).resolve().parents[3] / "docs" / "architecture.md"
 SERVICES = {"api_gateway", "consent", "context_engine", "eval", "intervention_engine", "llm_engine"}
 
 

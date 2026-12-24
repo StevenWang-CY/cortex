@@ -41,8 +41,9 @@ It opens in three cases. Its light is on each time, and Diagnostics notes it:
 
 - on the breathing screen, which you can open for a break, if you switch on *With the camera*,
 - when you press *Look for a minute* in Settings, *Diagnostics*,
-- and, if you have switched on *Look whether I am there* in Settings, *Focus and strain*, for a
-  second at most twice an hour, when your hands are still and the answer matters.
+- and, if you have switched on *Look whether I am there* in Settings, *Focus and strain*, once when
+  macOS asks you about it, and then at most twice an hour for two or three seconds, when your hands
+  are still and the answer matters.
 
 No picture is written down or sent. What comes of it are numbers in the window in front of you,
 and Cortex remembers the last ten pulses until it ends. During a pause or a call, and while the
@@ -62,6 +63,7 @@ Mac is locked, the camera stays closed. The camera of an iPhone is never used.
 | What went to Claude, and what came back | 7 days, the latest fifty |
 | What you have set, and what is used of your limits | until it changes |
 | Which browsers and editors have been here | 90 days after the last visit |
+| Copies of all this from before an update that changed its form, without what it estimates and what went to Claude | until three newer ones take their place |
 | Its log, which names no page, file or goal | the latest 10 MB |
 
 ## What leaves your Mac
@@ -141,7 +143,8 @@ text of a page, the folders on your disk, your keys, and permission to change an
 
 - *Pause*, in the menu bar and on Today, stops the reading. Cortex then asks neither browser nor
   editor, and of the Mac only whether others can see the screen. The day has a gap there.
-- *Estimate focus and strain*, in Settings, *Focus and strain*, can be switched off for good.
+- *Estimate focus and strain*, in Settings, *Focus and strain*, can be switched off for good. What was
+  kept until then stays, until you have it forgotten.
 - The camera can be taken away in System Settings, *Privacy & Security*, *Camera*.
 - Without its extension a browser or an editor tells nothing. Remove it there.
 
@@ -172,10 +175,9 @@ is a file of its own, and you can delete it like any other.
 ## Where it is
 
 Nearly all of it is in `~/Library/Application Support/Cortex/Data`: the database `cortex.sqlite3`,
-the folder `sessions` with a readable file for each session, and in `migration-backups` up to three
-copies of the database from before an update that changed its form. Other accounts of this Mac
-cannot open that folder, unless they are an administrator's. Cortex does not encrypt it: that is
-for FileVault, in System Settings, *Privacy & Security*.
+the folder `sessions` with a readable file for each session, and the copies in `migration-backups`.
+Other accounts of this Mac cannot open that folder, unless they are an administrator's. Cortex does
+not encrypt it: that is for FileVault, in System Settings, *Privacy & Security*.
 
 Your key for Claude and those of the link are in the Keychain, under `cortex.anthropic`,
 `cortex.bedrock` and `cortex.link`. The other places are in the table about

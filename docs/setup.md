@@ -32,7 +32,7 @@ cases:
 
 | When | What it asks | If you say no |
 | --- | --- | --- |
-| You press *Look for a minute* in Settings, *Diagnostics*, or switch on *With the camera* on the breathing screen | whether Cortex may use the camera | Everything else works. |
+| You press *Look for a minute* in Settings, *Diagnostics*, or switch on *With the camera* on the breathing screen, or *Look whether I am there* in *Focus and strain* | whether Cortex may use the camera | Everything else works. |
 | You switch on *Open at login* | whether Cortex may do that. The page then has a button that leads to System Settings. | You open Cortex yourself. |
 | Your Keychain is locked, and a key for Claude or for your other Macs is in it | your password | Cortex writes its suggestions itself, and this Mac stays apart from the others. |
 | The relay for your other Macs is in your own network, from macOS 15 on | whether Cortex may find devices there. This was not tried yet. | The Macs do not find each other. |
@@ -66,13 +66,33 @@ Cortex writes its suggestions by itself. With a key of yours, Claude can write b
 All of it is in Settings, *Claude*:
 
 - **The key** comes from Anthropic (in the Claude Console, for a single workspace) or from
-  Amazon Bedrock. Google needs none: there Cortex uses the sign-in of Google's command line,
-  `gcloud auth application-default login`. A key stays in the Keychain of this Mac. One from
-  Anthropic is tried once, and nothing but the key goes along.
-- **What goes.** You choose the kinds of things that may go, and none is chosen beforehand.
-  *Look at one* shows you a request word for word, and it goes if you send it.
+  Amazon Bedrock, where you also say in which region you have made it. Google needs none: there
+  Cortex uses the sign-in of Google's command line, `gcloud auth application-default login`. A key
+  stays in the Keychain of this Mac. One from Anthropic is tried once, and nothing but the key goes
+  along.
+- **What goes.** You tick the kinds of things that may go, and none is ticked beforehand.
+- **How it is asked.** At first nothing goes that you have not read: press *Ask Claude* on a
+  suggestion, look at every word, and press *Send it once*. If you would rather have the better
+  suggestion at once, press *Read an example* and then *Go ahead*. From then on Cortex asks by itself,
+  until you press *Take it back*. [Privacy](privacy.md#to-claude) says what it holds back all the
+  same, and *What went to Claude* has every word of the last seven days.
 - **What it costs.** *Limit* is what may be spent in any 24 hours, $1.50 unless you choose
   another. When it is reached, Cortex writes by itself again.
+
+## Focus and strain
+
+Cortex estimates how long you stay with one thing. It goes by the program and the page in front and by
+whether anything happens at the keyboard, and never by what you type. The line of your day is heavier
+there, and a suggestion waits a few minutes for a moment when you save or your hands rest. All of it is
+in Settings, *Focus and strain*:
+
+- *Estimate focus and strain* can be switched off.
+- *It is hard going* is for you to say. For the next two hours Cortex helps sooner, and offers a break
+  earlier.
+- *Look whether I am there* is off until you switch it on. When your hands are still, only the camera can
+  tell somebody who reads from an empty chair. It then opens for a second, at most twice an hour.
+
+What the estimate cannot tell is in [What Cortex cannot do](limitations.md#focus-strain-and-the-camera).
 
 ## Another Mac
 
@@ -150,7 +170,7 @@ What usually helps, in the order in which to try it:
 | "Cortex didn’t start." | The line below says why: the disk is full, another program uses port 9472 or 9473, or a newer Cortex was here before. |
 | "Cortex runs already." | There is one without a window. End it in the app Activity Monitor, and then start this one. |
 | "macOS doesn’t let Cortex use the camera." | *Open System Settings* beside it leads to the switch. |
-| Cortex never says anything. | Often there is nothing to say: there are [four reasons](limitations.md#what-it-notices-and-what-it-misses), at most two suggestions an hour, and each waits for a good moment. A reason that you have let pass three times in a row falls silent for two days, and then for longer. If Diagnostics says "Everything works.", look into *Interruptions*. |
+| Cortex never says anything. | Often there is nothing to say: there are [four reasons](limitations.md#what-it-notices-and-what-it-misses), at most two suggestions an hour, and each waits for a good moment. A reason that you have let pass three times in a row falls silent for two days, and then for longer. If Diagnostics says "Everything works.", look into *Interruptions*: it says what is silent, and *Speak again* ends that. |
 | It says too much. | In *Interruptions* you choose how often, when, and about what. |
 | "The relay wants another door key." | Somebody has changed it. Enter the new one on each of your Macs. |
 | "This Mac and the relay disagree about the time." | *Open Date & Time* beside it leads to the clock. |

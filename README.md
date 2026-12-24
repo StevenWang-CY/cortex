@@ -54,9 +54,10 @@ screen.
   told from what was in front of you. How strained you are cannot be read from hands,
   pulse or face, so Cortex does not pretend to:
   [what was measured](docs/model-cards/focus-and-strain.md).
-- The camera stays closed. It opens if you want to see your own breath while you
-  breathe for five minutes, and for a second, if you allow that, when only a look can
-  tell reading from an empty chair.
+- The camera stays closed. It opens when you want to see your own breath while you
+  breathe for five minutes, when you ask in Diagnostics what it can read, and, if you
+  allow that, for two or three seconds when only a look can tell reading from an empty
+  chair.
 - It sends nothing anywhere unless you link another Mac or add a key.
   [What leaves, and what never does](docs/privacy.md).
 

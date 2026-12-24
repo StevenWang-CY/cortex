@@ -13,7 +13,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from cortex.scripts.pictures import day, protocol, undo
+from cortex.scripts.pictures import architecture, day, protocol, undo
 from cortex.scripts.pictures.ink import is_current
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -21,7 +21,9 @@ PICTURES = ROOT / "docs" / "pictures"
 
 
 def outputs() -> dict[Path, str]:
-    made = {**day.pictures(), **protocol.pictures(), **undo.pictures()}
+    made = {
+        **architecture.pictures(), **day.pictures(), **protocol.pictures(), **undo.pictures(),
+    }  # fmt: skip
     return {PICTURES / name: text for name, text in made.items()}
 
 

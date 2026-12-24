@@ -67,8 +67,14 @@ MADE = (
         r"|packages/countermand/src/.*\.py|docs/pictures/.*",
     ),
     Made(
-        "configuration", "sync_config_docs", "the configuration reference and .env.example",
-        r"cortex/libs/config/.*|cortex/docs/configuration-reference\.md|cortex/\.env\.example",
+        "interfaces", "sync_interfaces", "the tables of every message and every route",
+        r"cortex/libs/schemas/.*\.py|cortex/services/(reception|following/letters|api_gateway/\w*routes)\.py"
+        r"|cortex/apps/(browser_extension/worker/routes/frames\.ts|vscode_extension/src/extension\.ts"
+        r"|desktop_shell/app/presenter\.py)|cortex/scripts/sync_interfaces\.py|docs/interfaces\.md",
+    ),
+    Made(
+        "settings", "sync_config_docs", "the page of all settings and .env.example",
+        r"cortex/libs/config/.*|docs/settings\.md|cortex/\.env\.example",
         write=("--apply",),
     ),
     Made(
