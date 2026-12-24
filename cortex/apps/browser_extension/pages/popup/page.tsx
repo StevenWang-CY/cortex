@@ -30,6 +30,8 @@ export interface Does {
     onStay: (minutes: number | null) => void;
     /** Always let this site through, or let it wait again. */
     onSite: (name: string, waits: boolean) => void;
+    /** Let one more site wait. False if nobody can tell which one is meant. */
+    onAnother: (address: string) => Promise<boolean>;
     onHelp: (does: Help) => void;
 }
 
@@ -47,6 +49,8 @@ interface Props extends Does {
     /** "Eleven sites wait until 16:20." */
     waiting: string;
     sites: readonly Site[];
+    /** The site of the tab on which this was opened, or nothing if it is one of these, or none at all. */
+    here: string;
 }
 
 const STAY: readonly (readonly [text: string, minutes: number])[] = [
@@ -56,7 +60,7 @@ const STAY: readonly (readonly [text: string, minutes: number])[] = [
 ];
 
 /** What Cortex is doing, and how to stop it. */
-export function Popup({ apart, unknown, hidden, day, suggestion: latest, staying, waiting, sites, ...does }: Props) {
+export function Popup({ apart, unknown, hidden, day, suggestion: latest, staying, waiting, sites, here, ...does }: Props) {
     const quieted = apart ? null : day.quieted;
     const held = !apart && isPaused(day);
     /** Others may see the screen. This day says so in the place of the goal, and has nothing private in it. */
@@ -73,7 +77,9 @@ export function Popup({ apart, unknown, hidden, day, suggestion: latest, staying
     const choosing = asking === "stay" && !apart && !held && !staying;
     const wait = !writing && (staying || choosing);
     const listed = listing && wait;
-    const which = wait && <Sites waiting={waiting} sites={sites} open={listed} onOpen={setListing} onSite={does.onSite} />;
+    const which = wait && (
+        <Sites waiting={waiting} sites={sites} here={here} open={listed} onOpen={setListing} onSite={does.onSite} onAnother={does.onAnother} />
+    );
     const hold = staying ? (
         <button type="button" class="press far" onClick={() => { does.onStay(null); }}>Let them through</button>
     ) : (choosing || (day.title_is_goal && takesGoal && !suggestion)) && (

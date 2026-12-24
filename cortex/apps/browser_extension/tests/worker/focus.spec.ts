@@ -1,6 +1,6 @@
 /** "Stay on this": what a tab shows after it went to a distracting site, through the whole worker. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NAMES, siteOf } from "../../worker/focus/sites";
+import { meant, NAMES, siteOf } from "../../worker/focus/sites";
 import { ID, type Tab } from "../support/chrome";
 import { toDo } from "../support/commands";
 import { dayNamed } from "../support/documents";
@@ -347,6 +347,71 @@ describe("a site they always let through", () => {
     });
 });
 
+describe("a site of their own", () => {
+    const QUESTION = "https://www.zhihu.com/question/1", ANSWER = "https://www.zhihu.com/question/2", COLUMN = "https://zhuanlan.zhihu.com/p/1";
+    const listed = async (extension: Extension) => (await extension.shown()).sites.slice(NAMES.length);
+
+    it("waits like the others once they have named it, or pasted the address of a page on it", async () => {
+        const { extension, tab } = await staying();
+        expect(await extension.press({ type: "another site", address: ANSWER })).toBe(true);
+        expect([await listed(extension), (await extension.shown()).waiting]).toEqual([[{ name: "zhihu.com", waits: "yes" }], "Twelve sites wait until you let them through."]);
+        for (const address of [QUESTION, COLUMN]) expect(shows(await opens(extension, address))).toBe(away(address));
+        expect(await extension.goes(tab, "https://notzhihu.com/")).toBe("https://notzhihu.com/");
+        // Through to one of them, and the others go on waiting.
+        await extension.press({ type: "anyway", url: QUESTION }, "away.html");
+        expect([await listed(extension), shows(await opens(extension, COLUMN))]).toEqual([[{ name: "zhihu.com", waits: "once" }], COLUMN]);
+        expect(shows(await opens(extension, LECTURE))).toBe(away(LECTURE));
+    });
+
+    it("leaves whoever is on it at that moment where they are", async () => {
+        const { extension, tab } = await staying(0, QUESTION);
+        await extension.press({ type: "another site", address: "zhihu.com" });
+        expect(await extension.goes(tab, ANSWER)).toBe(ANSWER);
+        expect(shows(await opens(extension, ANSWER))).toBe(away(ANSWER));
+    });
+
+    it("is remembered for the next time, also by another worker", async () => {
+        const extension = await Extension.up();
+        await extension.press({ type: "another site", address: "zhihu.com" });
+        expect((await extension.shown()).waiting).toBe("Twelve sites will wait.");
+        await extension.naps();
+        await extension.press({ type: "stay", minutes: 0 });
+        expect(shows(await opens(extension, QUESTION))).toBe(away(QUESTION));
+    });
+
+    it("goes from the list when they begin anew after they have let it through, and until then can wait again", async () => {
+        const { extension } = await staying();
+        await extension.press({ type: "another site", address: "zhihu.com" });
+        await extension.press({ type: "site", name: "zhihu.com", waits: false });
+        expect([await listed(extension), shows(await opens(extension, QUESTION))]).toEqual([[{ name: "zhihu.com", waits: "never" }], QUESTION]);
+        await extension.press({ type: "site", name: "zhihu.com", waits: true });
+        expect(await listed(extension)).toEqual([{ name: "zhihu.com", waits: "yes" }]);
+        await extension.press({ type: "site", name: "zhihu.com", waits: false });
+        await extension.press({ type: "site", name: "Reddit", waits: false });
+        await extension.press({ type: "stay", minutes: 25 });
+        expect([await listed(extension), await extension.chrome.local.get(["own_sites", "let_through"])]).toEqual([[], { own_sites: [], let_through: ["Reddit"] }]);
+        expect(shows(await opens(extension, QUESTION))).toBe(QUESTION);
+    });
+
+    it("is not named twice, and one that everybody knows is meant by its address as well", async () => {
+        const { extension } = await staying();
+        for (const address of ["zhihu.com", "https://www.zhihu.com/", "youtube.com"]) await extension.press({ type: "another site", address });
+        expect((await listed(extension)).map(({ name }) => name)).toEqual(["zhihu.com"]);
+        await extension.press({ type: "site", name: "YouTube", waits: false });
+        await extension.press({ type: "another site", address: "https://youtu.be/1" });
+        expect(await extension.chrome.local.get("let_through")).toEqual({ let_through: [] });
+        expect(shows(await opens(extension, LECTURE))).toBe(away(LECTURE));
+    });
+
+    it("is none if nobody can tell which one is meant", async () => {
+        const { extension } = await staying();
+        for (const address of ["", "hello world", "zhihu", "localhost:3000", "192.168.0.1", "co.uk", "chrome://settings"]) {
+            expect(await extension.press({ type: "another site", address })).toBe(false);
+        }
+        expect(await extension.chrome.local.get("own_sites")).toEqual({});
+    });
+});
+
 describe("the end", () => {
     it("comes when they let go", async () => {
         const { extension, tab } = await staying(25);
@@ -429,6 +494,20 @@ describe("which site an address belongs to", () => {
         ["https://developers.tiktok.com/", null], ["https://www.developers.facebook.com/", null],
     ])("%s: %s", (address, site) => {
         expect(siteOf(address)).toBe(site);
+    });
+
+    it("can be one that somebody has named, with everything below it but for work", () => {
+        const own = ["qq.com", "old.reddit.com"];
+        expect(["https://v.qq.com/x", "https://docs.qq.com/sheet", "https://qq.com.example.org/", "https://old.reddit.com/", "https://www.reddit.com/"].map((address) => siteOf(address, own)))
+            .toEqual(["qq.com", null, null, "old.reddit.com", "Reddit"]);
+    });
+
+    it.each([
+        ["zhihu.com", "zhihu.com"], ["  https://www.zhihu.com/question/1?a=b ", "zhihu.com"], ["m.weibo.cn", "weibo.cn"], ["News.YCombinator.com", "news.ycombinator.com"],
+        ["bbc.co.uk", "bbc.co.uk"], ["youtube.com", "YouTube"], ["twitter.com/home", "X"], ["music.youtube.com", "music.youtube.com"], ["http://example.org:8080/", "example.org"],
+        ["co.uk", null], ["com.cn", null], ["youtube", null], ["127.0.0.1", null], ["[::1]", null], ["file:///etc/hosts", null], ["example..org", null], ["what is this", null], [" ", null],
+    ])("somebody who types %j means %s", (typed, site) => {
+        expect(meant(typed)).toBe(site);
     });
 
     it("names eleven of them, as people do", () => {

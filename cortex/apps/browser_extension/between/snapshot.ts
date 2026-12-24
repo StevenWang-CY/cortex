@@ -27,7 +27,7 @@ export interface Stay {
     readonly ends: number | null;
 }
 
-/** One of the distracting sites, by the name people know it by. */
+/** One of the distracting sites, by the name people know it by, or by its host if they have named it themselves. */
 export interface Site {
     readonly name: string;
     /** "once": they went there anyway, this time. */

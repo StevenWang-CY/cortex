@@ -252,8 +252,8 @@ describe("while somebody stays on something", () => {
     });
 
     it("there are words for every number of sites", () => {
-        expect([waiting(0, null), waiting(1, null), waiting(2, null), waiting(11, null), waiting(0, "16:20"), waiting(1, ""), waiting(13, null)]).toEqual([
-            "No site will wait.", "One site will wait.", "Two sites will wait.", "Eleven sites will wait.", "No site waits until 16:20.", "One site waits until you let it through.", "13 sites will wait.",
+        expect([waiting(0, null), waiting(1, null), waiting(2, null), waiting(11, null), waiting(0, "16:20"), waiting(1, ""), waiting(13, null), waiting(24, null)]).toEqual([
+            "No site will wait.", "One site will wait.", "Two sites will wait.", "Eleven sites will wait.", "No site waits until 16:20.", "One site waits until you let it through.", "Thirteen sites will wait.", "24 sites will wait.",
         ]);
     });
 

@@ -60,7 +60,7 @@ export class View {
     private silence: ReturnType<typeof setTimeout> | undefined;
     private day: DayView | null = null;
     private suggestion: SuggestionView | null = null;
-    private stance: Stance = { staying: null, always: [] };
+    private stance: Stance = { staying: null, always: [], own: [] };
     /** The latest revision of each document since Cortex was met. A new process counts anew. */
     private seen = { day: -1, suggestion: -1 };
     /** What the toolbar shows. */
@@ -189,9 +189,9 @@ export class View {
     }
 
     private snapshot(): Snapshot {
-        const { link, standing: { trouble }, day, suggestion, stance: { staying, always } } = this;
+        const { link, standing: { trouble }, day, suggestion, stance: { staying, always, own } } = this;
         const stay = this.stay();
-        const sites = NAMES.map((name) => ({ name, waits: always.includes(name) ? "never" : staying?.opened.includes(name) ? "once" : "yes" } as const));
+        const sites = [...NAMES, ...own].map((name) => ({ name, waits: always.includes(name) ? "never" : staying?.opened.includes(name) ? "once" : "yes" } as const));
         return {
             link, trouble,
             hide_words: link === "unknown" || day?.hide_words === true,

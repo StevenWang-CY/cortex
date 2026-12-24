@@ -37,12 +37,15 @@ export interface Look {
     readonly running?: DayView;
     /** Nobody can tell Cortex what is pressed. */
     readonly deaf?: boolean;
+    /** The page on which the popup was opened. */
+    readonly on?: string;
 }
 
-interface Given { readonly session: object; readonly local: object; readonly drawn: string | null; readonly heard: boolean }
+interface Given { readonly session: object; readonly local: object; readonly drawn: string | null; readonly heard: boolean; readonly on: string }
 
-/** Every site, each of them as it is said here, or waiting. */
-export const sites = (exceptions: Readonly<Record<string, Site["waits"]>> = {}): readonly Site[] => NAMES.map((name) => ({ name, waits: exceptions[name] ?? "yes" }));
+/** Every site, each of them as it is said here, or waiting. `own` are some that somebody has named themselves. */
+export const sites = (exceptions: Readonly<Record<string, Site["waits"]>> = {}, own: readonly string[] = []): readonly Site[] =>
+    [...NAMES, ...own].map((name) => ({ name, waits: exceptions[name] ?? "yes" }));
 
 export class Gallery {
     private readonly contexts: BrowserContext[] = [];
@@ -82,6 +85,7 @@ export class Gallery {
             local: { [NEW_TAB]: true, ...(shown ? { [DAY]: shown } : {}) },
             drawn: drawn ? shown?.day ?? null : null,
             heard: !deaf,
+            on: look.on ?? "https://example.org/letter",
         } satisfies Given);
         const page = await context.newPage();
         if (!running) await page.clock.setFixedTime(shown ? momentOf(shown) : momentOf(dayNamed("two Macs")));
@@ -125,7 +129,7 @@ export const writes = (page: Page | Frame, area: "session" | "local", values: ob
     page.evaluate(([where, what]) => chrome.storage[where as "session" | "local"].set(what as object), [area, values] as const);
 
 /** Runs in the page. */
-function pretend({ session, local, drawn, heard }: Given): void {
+function pretend({ session, local, drawn, heard, on }: Given): void {
     // A page may be left for one that is not ours.
     if (location.protocol !== "http:") return;
     const listeners: ((changes: object, area: string) => void)[] = [];
@@ -145,7 +149,7 @@ function pretend({ session, local, drawn, heard }: Given): void {
         chrome: {
             storage: { session: area("session", session as never), local: area("local", local as never), onChanged: { addListener: (listener: never) => { listeners.push(listener); } } },
             runtime: { connect: () => ({ disconnect: () => undefined, onDisconnect: { addListener: () => undefined } }), sendMessage: (message: { type: string }) => { told.push(message); return Promise.resolve(heard || message.type === "look"); }, getURL: (page: string) => `/${page}` },
-            tabs: { getCurrent: () => Promise.resolve({ id: 1 }), update: () => Promise.resolve({}), create: () => Promise.resolve({}) },
+            tabs: { getCurrent: () => Promise.resolve({ id: 1 }), update: () => Promise.resolve({}), create: () => Promise.resolve({}), query: () => Promise.resolve([{ id: 2, url: on }]) },
         },
     });
 }
@@ -208,6 +212,11 @@ export function states(days: readonly string[], suggestions: readonly string[]):
         popup("the evening, with a Chinese name", { day: "day ended", change: evening(HAN) }),
         popup("which sites wait", { ui: { ...STAYING, ...some }, presses: ["Nine sites wait until 16:20."] }),
         popup("which sites would wait", { presses: ["Stay on this", "Eleven sites will wait."] }),
+        popup("which sites wait, and some of their own", {
+            ui: { ...STAYING, sites: sites({ "xiaohongshu.com": "never" }, ["weibo.com", "news.ycombinator.com", "xiaohongshu.com"]), waiting: "Thirteen sites wait until 16:20." },
+            presses: ["Thirteen sites wait until 16:20."], on: "https://www.zhihu.com/question/1",
+        }),
+        popup("a site that is none", { deaf: true, ui: STAYING, presses: ["Eleven sites wait until 16:20.", "Let it wait"] }),
         popup("choosing a pause", { presses: ["Pause"] }),
         popup("choosing how long to stay", { presses: ["Stay on this"] }),
         popup("writing the goal", { presses: [GOAL] }),

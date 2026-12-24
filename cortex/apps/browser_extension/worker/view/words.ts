@@ -4,7 +4,9 @@
  * `cortex/services/presentation/words.py`.
  */
 
-const NUMBERS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const NUMBERS = (
+    "no one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty"
+).split(" ");
 
 /** "Eleven sites wait until 16:20.", or "until you let them through" if `until` is empty. Null: nobody has asked for it yet, and they will wait once somebody does. */
 export function waiting(sites: number, until: string | null): string {

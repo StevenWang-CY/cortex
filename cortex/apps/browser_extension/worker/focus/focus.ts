@@ -18,7 +18,7 @@ import { onTheWeb } from "../address";
 import * as disk from "../disk";
 import { once } from "../once";
 import { Turns } from "../turns";
-import { NAMES, siteOf } from "./sites";
+import { meant, NAMES, siteOf } from "./sites";
 
 /** What is remembered while somebody stays. */
 export interface Staying {
@@ -39,6 +39,8 @@ export interface Stance {
     readonly staying: Staying | null;
     /** Sites that never wait, because the person said so. */
     readonly always: readonly string[];
+    /** Sites that wait besides those everybody knows, because the person has named them. */
+    readonly own: readonly string[];
 }
 
 /** A tab has got somewhere. */
@@ -66,17 +68,20 @@ interface Ports {
 
 const STAYING = "staying";
 const ALWAYS = "let_through";
+const OWN = "own_sites";
 export const OVER = "stay-over";
 const PAGE = "away.html";
 
 export class Focus {
-    private stance: Stance = { staying: null, always: [] };
+    private stance: Stance = { staying: null, always: [], own: [] };
     /** Tabs that were opened for a page the person has agreed to, or from a page they are on. They may still be on their way, or already there. */
     private readonly expected = new Map<number, "on its way" | "there">();
     private readonly turns = new Turns("staying on it went wrong");
     private readonly open = once(async () => {
-        const { [STAYING]: staying, [ALWAYS]: always } = await disk.read(STAYING, ALWAYS);
-        this.stance = { staying: (staying as Staying | undefined) ?? null, always: (always as readonly string[] | undefined) ?? [] };
+        const { [STAYING]: staying, [ALWAYS]: always, [OWN]: own } = await disk.read(STAYING, ALWAYS, OWN);
+        this.stance = {
+            staying: (staying as Staying | undefined) ?? null, always: (always as readonly string[] | undefined) ?? [], own: (own as readonly string[] | undefined) ?? [],
+        };
     });
 
     constructor(private readonly ports: Ports) {}
@@ -91,7 +96,8 @@ export class Focus {
     stay(minutes: number): Promise<void> {
         return this.next(async () => {
             const ends = minutes > 0 ? this.ports.now() + minutes * 60_000 : null;
-            await this.keep({ ends, opened: [], ...await whereTheyAre() });
+            await this.letGoOfOwn();
+            await this.keep({ ends, opened: [], ...await whereTheyAre(this.stance.own) });
             await this.ring(ends);
         });
     }
@@ -116,7 +122,7 @@ export class Focus {
     restarted(): Promise<void> {
         return this.next(async () => {
             const { staying } = this.stance;
-            if (staying) await this.keep({ ...staying, ...await whereTheyAre() });
+            if (staying) await this.keep({ ...staying, ...await whereTheyAre(this.stance.own) });
         });
     }
 
@@ -128,7 +134,7 @@ export class Focus {
     /** A link on the page in one tab opens another tab. */
     opens({ from, tab, address }: Opening): Promise<void> {
         return this.next(async () => {
-            const site = siteOf(address);
+            const site = siteOf(address, this.stance.own);
             if (site && this.stance.staying?.there[from] === site) this.expects(tab);
         });
     }
@@ -136,9 +142,9 @@ export class Focus {
     arrives({ tab, address, returning, sent }: Arrival): Promise<void> {
         return this.next(async () => {
             const expected = onTheWeb(address) !== null && this.isExpected(tab, sent);
-            const { staying, always } = this.stance;
+            const { staying, always, own } = this.stance;
             if (!staying) return;
-            const site = siteOf(address), behind = siteBehind(address);
+            const site = siteOf(address, own), behind = siteBehind(address, own);
             const known = site ? staying.there[tab] === site : behind ? staying.held[tab] === behind : !staying.there[tab] && !staying.held[tab];
             if (known) return;
             // Nothing is ever written down about a private window.
@@ -157,7 +163,7 @@ export class Focus {
     /** Let them through after all, for as long as this lasts. */
     anyway(address: string): Promise<void> {
         return this.next(async () => {
-            const site = siteOf(address), { staying } = this.stance;
+            const { staying, own } = this.stance, site = siteOf(address, own);
             if (!staying || !site) return;
             await this.keep({ ...staying, opened: [...staying.opened, site] });
         });
@@ -166,22 +172,39 @@ export class Focus {
     /** Always let this site through, or let it wait again. */
     waits(site: string, waits: boolean): Promise<void> {
         return this.next(async () => {
-            if (!NAMES.includes(site)) return;
-            const { staying, always } = this.stance;
+            const { staying, always, own } = this.stance;
+            if (!NAMES.includes(site) && !own.includes(site)) return;
             const others = always.filter((one) => one !== site);
             const now = waits ? others : [...others, site];
             await disk.write({ [ALWAYS]: now });
-            this.stance = { staying, always: now };
+            this.stance = { ...this.stance, always: now };
             if (staying && waits) await this.keep({ ...staying, opened: staying.opened.filter((one) => one !== site) });
             else this.ports.changed(this.stance);
         });
     }
 
-    /** They let go, and the sites they always let through are forgotten as well. */
+    /** One more site waits from now on. False if nobody can tell which one is meant. */
+    async another(typed: string): Promise<boolean> {
+        const site = meant(typed);
+        if (site === null) return false;
+        await this.next(async () => {
+            const { staying, own } = this.stance;
+            if (NAMES.includes(site) || own.includes(site)) return;
+            await disk.write({ [OWN]: [...own, site] });
+            this.stance = { ...this.stance, own: [...own, site] };
+            // Whoever is on it at this moment is not sent away from there.
+            if (staying) await this.keep({ ...staying, ...await whereTheyAre(this.stance.own) });
+            else this.ports.changed(this.stance);
+        });
+        await this.waits(site, true);
+        return true;
+    }
+
+    /** They let go, and the sites they always let through are forgotten as well, and those they have named. */
     forget(): Promise<void> {
         return this.turns.surely(async () => {
             await this.open().catch(() => undefined);
-            this.stance = { staying: null, always: [] };
+            this.stance = { staying: null, always: [], own: [] };
             this.ports.changed(this.stance);
             await this.ring(null);
         });
@@ -220,6 +243,18 @@ export class Focus {
         this.ports.changed(this.stance);
     }
 
+    /**
+     * A site of their own that they let through stays in the list until they begin anew, for whoever has
+     * pressed on the wrong one. After that nobody has to look at it any more.
+     */
+    private async letGoOfOwn(): Promise<void> {
+        const { own, always } = this.stance, stays = (site: string) => !(own.includes(site) && always.includes(site));
+        if (own.every(stays)) return;
+        const left = { own: own.filter(stays), always: always.filter(stays) };
+        await disk.write({ [OWN]: left.own, [ALWAYS]: left.always });
+        this.stance = { ...this.stance, ...left };
+    }
+
     private async ring(at: number | null): Promise<void> {
         if (at === null) await chrome.alarms.clear(OVER);
         else await chrome.alarms.create(OVER, { when: at });
@@ -253,14 +288,14 @@ export async function leave(tab: number): Promise<void> {
 }
 
 /** The site our page stands in for, if this is our page. */
-function siteBehind(address: string): string | null {
-    return address.startsWith(chrome.runtime.getURL(PAGE)) ? siteOf(new URL(address).searchParams.get("to") ?? undefined) : null;
+function siteBehind(address: string, own: readonly string[]): string | null {
+    return address.startsWith(chrome.runtime.getURL(PAGE)) ? siteOf(new URL(address).searchParams.get("to") ?? undefined, own) : null;
 }
 
-async function whereTheyAre(): Promise<Pick<Staying, "there" | "held">> {
+async function whereTheyAre(own: readonly string[]): Promise<Pick<Staying, "there" | "held">> {
     const tabs = (await chrome.tabs.query({})).filter((tab) => !tab.incognito);
-    const by = (read: (address: string) => string | null): Tabs => Object.fromEntries(tabs.flatMap(({ id, url }) => {
-        const site = url === undefined ? null : read(url);
+    const by = (read: typeof siteBehind): Tabs => Object.fromEntries(tabs.flatMap(({ id, url }) => {
+        const site = url === undefined ? null : read(url, own);
         return id !== undefined && site ? [[String(id), site]] : [];
     }));
     return { there: by(siteOf), held: by(siteBehind) };

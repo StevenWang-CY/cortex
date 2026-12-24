@@ -162,6 +162,7 @@ const tables: Tables = {
         stay: ({ minutes }) => (minutes === null ? focus.letGo() : focus.stay(minutes)),
         anyway: ({ url }) => focus.anyway(url),
         site: ({ name, waits }) => focus.waits(name, waits),
+        "another site": ({ address }) => focus.another(address),
         back: (_, { tab }) => (tab?.id === undefined ? false : leave(tab.id)),
         start: () => lifecycle.start(),
         stop: () => {

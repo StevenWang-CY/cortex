@@ -180,6 +180,11 @@ describe("whoever presses with the keyboard stays where they are", () => {
         expect((await told(page)).at(-1)).toEqual({ type: "site", name: "Reddit", waits: false });
         await writes(page, "session", { ui: { ...(await snapshot(page)), sites: sites({ Reddit: "never" }) } });
         expect(await named(page)).toBe("Redditlet through");
+        // And one more, and whoever has a second one can go on writing.
+        await goTo(page, "Another site");
+        await page.keyboard.type("weibo.com");
+        await strikes(page, "Enter");
+        expect([(await told(page)).at(-1), await named(page), await page.getByRole("textbox").inputValue()]).toEqual([{ type: "another site", address: "weibo.com" }, "Another site", ""]);
         await goTo(page, "Done");
         await strikes(page, "Enter");
         expect(await named(page)).toBe("Eleven sites wait until 16:20.");

@@ -133,6 +133,9 @@ held together by [`contracts/timetable.json`](../contracts/timetable.json).
   ("Eleven sites wait until 16:20.") and never says anything that stands nowhere else.
 - The page that comes instead of a site is the new tab with other things to press. The day
   is at the same place on both.
+- Which sites wait is asked where it says how many, and changed by a press on one of them. One
+  more is named right below: the field begins with the site on which somebody has opened the
+  popup, because that is the one they mean.
 - Four sizes: `page`, `window`, `popup`, `small`. A page of the browser that is 700 px wide
   or less draws its day as the window of the app does. In a `popup` no Mac has a name, and in
   `small`, one of many beside each other, only the lines remain. The list of days on the

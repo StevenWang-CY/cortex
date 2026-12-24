@@ -20,11 +20,11 @@ BUILD = Path(__file__).resolve().parents[2] / "apps" / "browser_extension" / "bu
 CHROME = BUILD / "chrome-mv3-prod"
 EDGE = BUILD / "edge-mv3-prod"
 
-PAGES = {"newtab": 45_000, "popup": 46_000, "setup": 46_000, "away": 45_000}
+PAGES = {"newtab": 45_500, "popup": 47_500, "setup": 47_500, "away": 45_500}
 """What a page may run, in bytes of script: its own and what it shares with the others."""
 
 FILES = {
-    ("background.js",): 74_000,
+    ("background.js",): 75_500,
     ("reading.js", "leetcode.js"): 10_000,
     ("assets/voice.woff2",): 25_000,
     # Loaded only if one of its letters is on the page.

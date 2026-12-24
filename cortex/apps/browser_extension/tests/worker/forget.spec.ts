@@ -18,6 +18,7 @@ async function used() {
     await extension.press({ type: "stay", minutes: 25 });
     await extension.press({ type: "anyway", url: TALK });
     await extension.press({ type: "site", name: "Reddit", waits: false });
+    await extension.press({ type: "another site", address: "parser.example.org" });
     await extension.says("SETTINGS_SYNC", { execution_mode: "authorized", minimum_consent_revision: 0, new_tab_page: false });
     const [, command] = await extension.does({ target: "https://docs.parser.test/split" });
     await extension.says("SUGGESTION_VIEW", { ...suggestionNamed("done"), rev: 1e6 });
@@ -40,7 +41,7 @@ const others = async () => {
 
 it("erases everything that is about the person, and nothing else", async () => {
     await used();
-    expect(Object.keys(await kept("local"))).toEqual(expect.arrayContaining(["day", "readings", "staying", "let_through", "journal"]));
+    expect(Object.keys(await kept("local"))).toEqual(expect.arrayContaining(["day", "readings", "staying", "let_through", "own_sites", "journal"]));
     const { stays: before } = await others();
     expect(await forgets()).toEqual({ forgotten: true });
     expect(await others()).toEqual({ stays: { ...before, over: 1 }, rest: {} });

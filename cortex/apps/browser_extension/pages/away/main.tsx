@@ -14,8 +14,8 @@ const root = document.getElementById("app") ?? document.body;
 
 /** Where the tab was going, if that is one of the sites that can wait. */
 const to = onTheWeb(new URLSearchParams(location.search).get("to") ?? undefined)?.href;
-const site = siteOf(to);
-const wanted = site && to ? to : null;
+/** Its name. Of a site that somebody has named themselves only the worker knows, so that comes with the first look. */
+let site = siteOf(to);
 
 /** What this page has to know when somebody comes back to it. The tab's history keeps it. */
 interface Kept {
@@ -43,7 +43,9 @@ let leaving = false;
 
 function draw(): void {
     if (!latest || leaving) return;
-    const { ui, day } = latest, { stay } = ui, name = site ?? "This page", unknown = ui.link === "unknown", hidden = hidesWords(latest);
+    const { ui, day } = latest, { stay } = ui, unknown = ui.link === "unknown", hidden = hidesWords(latest);
+    site ??= siteOf(to, ui.sites.map((one) => one.name));
+    const name = site ?? "This page", wanted = site && to ? to : null;
     if (stay && stay.ends !== kept.ends) keep({ ...kept, ends: stay.ends });
     const waits = stay !== null && !ui.sites.some((one) => one.name === site && one.waits !== "yes");
     if (!unknown) document.title = waits ? `${name} can wait` : `${name} is open again`;
@@ -70,7 +72,7 @@ function through(first: Press | null): void {
     leaving = true;
     void (first ? tell(first) : Promise.resolve(true)).then(() => {
         if (kept.before >= 0) history.back();
-        else if (wanted) location.replace(wanted);
+        else if (site && to) location.replace(to);
     });
 }
 

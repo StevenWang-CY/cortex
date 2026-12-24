@@ -63,6 +63,7 @@ Mac is locked, the camera stays closed. The camera of an iPhone is never used.
 | What went to Claude, and what came back | 7 days, the latest fifty |
 | What you have set, what is used of your limits, and a word on what came of the last request to Claude | until it changes |
 | Which browsers and editors have been here | 90 days after the last visit |
+| For *Stay on this*: sites that you have named yourself, and those that you always let through | in the browser, until you change it |
 | Copies of all this from before an update that changed its form, without what it estimates and what went to Claude | 180 days from that update. A day in there can be twice as old by then |
 | Notes about projects and about the end of a day that versions up to 0.6 have written | 180 days |
 | Its log, which names no page, file or goal | the latest 10 MB |

@@ -21,6 +21,8 @@ export type Press =
     | { readonly type: "anyway"; readonly url: string }
     /** Always let this site through, or let it wait again. */
     | { readonly type: "site"; readonly name: string; readonly waits: boolean }
+    /** One more is to wait: its host, or the address of a page on it. */
+    | { readonly type: "another site"; readonly address: string }
     /** Turn back, although there is no page to go back to in this tab. */
     | { readonly type: "back" }
     | { readonly type: "start" }

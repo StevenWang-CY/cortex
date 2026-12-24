@@ -36,8 +36,8 @@ function changed(document_: object, path: Path, text: string | undefined): unkno
 const none = (): undefined => undefined;
 /** Somebody writes the goal of this day. */
 const Writing = ({ day }: { day: DayView }) => <Goal {...useGoal(day, true, none, none)} />;
-const does = { onAct: none, onPause: none, onPick: none, onGoal: none, onStay: none, onSite: none, onHelp: none };
-const stands = { apart: null, unknown: false, hidden: false, staying: false, waiting: "Eleven sites will wait.", sites: SITES };
+const does = { onAct: none, onPause: none, onPick: none, onGoal: none, onStay: none, onSite: none, onAnother: () => Promise.resolve(true), onHelp: none };
+const stands = { apart: null, unknown: false, hidden: false, staying: false, waiting: "Eleven sites will wait.", sites: SITES, here: "" };
 
 beforeEach(() => { vi.spyOn(console, "error").mockReturnValue(undefined); });
 afterEach(() => { document.body.innerHTML = ""; });

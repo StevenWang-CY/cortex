@@ -194,6 +194,21 @@ describe("with Cortex running", () => {
             await arrives(fresh, /away\.html/);
         });
 
+        it("a site that they name themselves waits like the others, by its address", async () => {
+            await stay();
+            await press(popup, "Eleven sites wait until you let them through.");
+            await popup.getByRole("textbox", { name: "Another site" }).fill(ESSAY);
+            await popup.keyboard.press("Enter");
+            await says(popup, "Twelve sites wait until you let them through.");
+            const tab = await browser.context.newPage(), site = new URL(ESSAY).hostname;
+            await tab.goto(ESSAY).catch(() => undefined);
+            await arrives(tab, /away\.html/);
+            await says(tab, `${site} can wait. You asked Cortex to say so.`);
+            await press(tab, "Always let this site through");
+            await arrives(tab, ESSAY);
+            await says(popup, "Eleven sites wait until you let them through.");
+        });
+
         it("nobody loses a page they were on, or one they return to", async () => {
             const before = await browser.page(LECTURE);
             await before.goto(ESSAY);

@@ -590,6 +590,56 @@ describe("which sites wait", () => {
         expect(page.told.slice(1)).toEqual([{ type: "site", name: "YouTube", waits: true }, { type: "site", name: "X", waits: true }]);
     });
 
+    describe("and one more of them", () => {
+        const field = () => document.querySelector<HTMLInputElement>(".another input") as HTMLInputElement;
+        const lets = async (typed?: string) => {
+            if (typed !== undefined) field().value = typed;
+            document.querySelector(".another")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+            await page.settle();
+        };
+        /** Somebody opens the popup on this page, and the list in it. */
+        const on = async (url: string) => {
+            page = new Ours();
+            page.chrome.window(url);
+            await page.day("two Macs");
+            await page.stands(STAYING);
+            await page.run("popup");
+            await page.press("Eleven sites wait until 16:20.");
+        };
+
+        it("is the one they are on, if it is none of these", async () => {
+            await on("https://www.zhihu.com/question/1");
+            expect(field().value).toBe("zhihu.com");
+            await lets();
+            expect([page.told, field().value, trouble()]).toEqual([[{ type: "another site", address: "zhihu.com" }], "", []]);
+            expect(document.activeElement).toBe(field());
+        });
+
+        it.each(["https://www.youtube.com/watch?v=1", "chrome://newtab/", "http://localhost:3000/"])("begins with nothing on %s", async (url) => {
+            await on(url);
+            expect([field().value, field().placeholder]).toEqual(["", "Another site"]);
+            await lets();
+            expect([page.told, document.activeElement]).toEqual([[], field()]);
+        });
+
+        it("can be typed, and stays in the field with a word about it if it is none", async () => {
+            await on("https://example.org/");
+            page.heard = false;
+            await lets("what I like");
+            expect([page.told.at(-1), field().value, trouble()]).toEqual([{ type: "another site", address: "what I like" }, "what I like", ["That isn’t the address of a site."]]);
+            page.heard = true;
+            await lets("weibo.com");
+            expect([page.told.at(-1), field().value, trouble()]).toEqual([{ type: "another site", address: "weibo.com" }, "", []]);
+        });
+
+        it("is not written over by what the browser says a moment later", async () => {
+            await on("chrome://newtab/");
+            field().value = "wei";
+            await page.stands({ waiting: "Eleven sites wait until 16:21." });
+            expect(field().value).toBe("wei");
+        });
+    });
+
     it("is closed with Escape as well, and by itself when nobody stays any more", async () => {
         await open();
         await page.stands(STAYING);

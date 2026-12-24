@@ -18,3 +18,14 @@ section .under { margin-top: 5px; }
 .number:hover { color: var(--ink); }
 .sites { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; margin: 10px 0 8px; }
 .sites .line { grid-template-columns: 1fr auto; padding: 5px 0; }
+/* Those they have named are called by their address, and that may be long. */
+.sites > .own { grid-column: 1 / -1; }
+
+/* One more. The field stands under the list like a row of it. */
+.another { display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: 12px; margin-top: 10px; }
+.another input { height: 28px; min-width: 0; border-bottom: 1px solid var(--rule); }
+.another input:focus-visible { outline: none; border-radius: 0; border-color: var(--ink); box-shadow: inset 0 -1px 0 var(--ink); }
+.another input::placeholder { color: var(--ink-3); opacity: 1; }
+.another .trouble { grid-column: 1 / -1; margin-top: 6px; }
+/* The field has a line already. */
+.another + .foot { margin-top: 6px; border-top: 0; }

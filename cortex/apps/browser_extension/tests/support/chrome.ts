@@ -532,11 +532,11 @@ export class Chrome {
             onCreated: this.created,
             onActivated: this.activated,
             onUpdated: this.updated,
-            query: async ({ active, windowId, lastFocusedWindow, url }: chrome.tabs.QueryInfo) => this.tabs
+            query: async ({ active, windowId, lastFocusedWindow, currentWindow, url }: chrome.tabs.QueryInfo) => this.tabs
                 .filter((tab) => (active === undefined || tab.active === active)
                     && (windowId === undefined || tab.windowId === windowId)
                     && (typeof url !== "string" || fits(urlOf(tab), url))
-                    && (lastFocusedWindow !== true || tab.windowId === this.focused))
+                    && ((lastFocusedWindow ?? currentWindow) !== true || tab.windowId === this.focused))
                 .map((tab) => this.show(tab)),
             get: async (id: number) => this.show(this.tab(id)),
             getCurrent: async () => (this.here ? this.show(this.here) : undefined),
