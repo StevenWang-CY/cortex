@@ -93,6 +93,8 @@ class Patient(Program):
 
         assert self._process is not None
         os.killpg(self._process.pid, signal.SIGSTOP)
+        # Whoever holds the relay by a thread stays awake, in case the test is killed meanwhile.
+        os.kill(self._process.pid, signal.SIGCONT)
         try:
             yield
         finally:

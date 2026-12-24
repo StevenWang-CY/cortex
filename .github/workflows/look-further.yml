@@ -3,9 +3,10 @@ name: look-further
 # What takes longer than a pull request should wait for. The simulator goes where
 # nobody has been yet, with new random hours every time, the wide models run to
 # their end, every answer comes late by chance as on a Mac that has much to do,
-# and somebody presses whatever there is on any surface. A story that breaks is
-# printed in its shortest form: it becomes a scene in the tests before the
-# mistake is repaired.
+# real processes are killed at moments that chance has chosen, and somebody
+# presses whatever there is on any surface. A story that breaks is printed, in
+# its shortest form if it is simulated: it becomes a scene in the tests before
+# the mistake is repaired.
 
 on:
   schedule:
@@ -52,8 +53,10 @@ jobs:
       - name: Random hours that nobody has seen
         env:
           CORTEX_SIMULATION_SECONDS: ${{ inputs.seconds || '1800' }}
+        # Whoever looks for as long as they were told to does not hang.
         run: |
           uv run --project cortex --locked --extra dev pytest -s \
+            -o faulthandler_timeout=5400 \
             "cortex/tests/simulation/test_${{ matrix.about }}_hold.py"
 
   busy:
@@ -76,6 +79,30 @@ jobs:
           uv run --project cortex --locked --extra dev pytest \
             cortex/tests/unit cortex/tests/link cortex/tests/integration \
             --busy 25 --busy-seed "${{ github.run_number }}"
+
+  kills:
+    name: whatever-is-killed
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_PRIMARY }}
+          enable-cache: true
+      - name: Install from lock
+        run: uv sync --project cortex --locked --extra dev
+      - name: An afternoon at two Macs, by another chance each week
+        env:
+          CORTEX_PROCESS_SECONDS: ${{ inputs.seconds || '1800' }}
+          CORTEX_PROCESS_SEED: ${{ github.run_number }}
+        run: |
+          uv run --project cortex --locked --extra dev pytest -s \
+            -o faulthandler_timeout=3600 \
+            cortex/tests/process/test_an_afternoon.py
 
   together:
     name: whatever-somebody-presses

@@ -300,10 +300,11 @@ another: the other Mac shows what is offered, and only a press there does it.
   must equal its records.
 - **Two languages, one behaviour.** Recorded sessions with every answer to the
   byte. `contracts/link`.
-- **Whole daemons.** Two of them and a relay, each a process of its own that is killed at any
-  moment: `cortex/tests/link/test_service_end_to_end.py`. In one process, with clocks that are
-  played, everything a person would see on two Macs: `cortex/tests/unit/test_link_sharing.py` and
-  its neighbours.
+- **Whole daemons.** Two of them, a browser and a relay, each a process of its own. They are killed
+  at moments that chance chooses, in the middle of whatever somebody does. The relay hangs, the
+  network breaks in the middle of a letter, a clock is a day off, and a disk gets full:
+  `cortex/tests/process`. In one process, with clocks that are played, everything a person would see
+  on two Macs: `cortex/tests/unit/test_link_sharing.py` and its neighbours.
 - **A model of the right to speak.** Everything else left out, and every order of
   events tried, with seven mistakes that must be found. [`specs`](../specs/README.md).
 
@@ -311,6 +312,7 @@ another: the other Mac shows what is offered, and only a press there does it.
 python -m cortex.tests.simulation.tell yes to two            # plant a mistake, hear the story
 pytest cortex/tests/link cortex/tests/simulation             # what every pull request runs
 CORTEX_SIMULATION_SECONDS=600 pytest cortex/tests/simulation # new ground
+CORTEX_PROCESS_SECONDS=200 CORTEX_PROCESS_SEED=7 pytest cortex/tests/process # more real kills
 ```
 
 The first of these takes a second and prints a story like this one:
