@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -253,6 +254,57 @@ async def test_a_pause_holds_even_if_it_cannot_be_written_down(
     await quiet.hold("pause")
     assert (quiet.paused, told.times) == (True, 1)
     assert not (await begin(shelf, clock)).on
+
+
+async def test_whoever_measures_stops_before_it_is_on_the_disk_and_the_others_hear_of_it_after(
+    shelf: Shelf, clock: Time
+) -> None:
+    """A camera waits for no disk. And nobody is told of a pause that a crash could still undo."""
+
+    heard: list[tuple[str, str | None]] = []
+
+    def hears(who: str) -> Callable[[], None]:
+        return lambda: heard.append((who, json.loads(shelf.written.get("quiet", "{}")).get("kind")))
+
+    others = Others()
+    others.belongs = True
+    quiet = Quiet(shelf, clock, lambda: HERE, hears("told"), stop=hears("stops"), all_macs=others)
+    await quiet.hold("pause", 60)
+    assert heard == [("stops", None), ("told", "pause")]
+    heard.clear()
+    await quiet.resume()
+    await quiet.hold("quiet", 60)
+    assert heard == [("told", None), ("told", "quiet")]
+    heard.clear()
+    clock.passes(60)
+    await quiet.look()
+    assert heard == [("told", None)], "it has ended by itself"
+    heard.clear()
+    others.is_open, others.holds = True, Pause("pause", at(15), None, "Mac Studio")
+    await quiet.look()
+    assert heard[-2:] == [("stops", None), ("told", "pause")]
+
+
+async def test_a_request_holds_before_it_is_on_the_disk_but_whoever_asks_meanwhile_is_not_told(
+    shelf: Shelf, clock: Time, told: Told
+) -> None:
+    quiet = await begin(shelf, clock, told)
+    goes_on = shelf.takes_its_time()
+    asking = asyncio.create_task(quiet.hold("quiet", 60))
+    await asyncio.sleep(0)
+    await quiet.look()
+    assert quiet.on and (quiet.told, told.times) == (None, 0)
+    goes_on.set()
+    await asking
+    assert (quiet.told, quiet.by_hand, told.times) == (quiet.now, True, 1)
+    goes_on = shelf.takes_its_time()
+    resuming = asyncio.create_task(quiet.resume())
+    await asyncio.sleep(0)
+    await quiet.look()
+    assert not quiet.on and quiet.told is not None and (quiet.by_hand, told.times) == (True, 1)
+    goes_on.set()
+    await resuming
+    assert (quiet.told, quiet.by_hand, told.times) == (None, False, 2)
 
 
 async def test_a_pause_of_an_older_version_still_holds_and_is_taken_over_once(

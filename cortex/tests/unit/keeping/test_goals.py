@@ -118,6 +118,57 @@ async def test_a_goal_holds_even_if_it_cannot_be_written_down(shelf: Shelf, cloc
     assert (goals.title, told.times) == ("Thesis", 1)
 
 
+async def test_nobody_hears_of_a_goal_that_a_crash_could_still_undo(
+    shelf: Shelf, clock: Time
+) -> None:
+    on_the_disk: list[str] = []
+    goals = Goals(shelf, clock, lambda: HERE, lambda: on_the_disk.append(shelf.written[GOALS]))
+    await goals.set("Thesis")
+    await goals.learn([Goal("Taxes", at(9))])
+    await goals.forget_before(at(10))
+    await goals.set("")
+    first, second, third, fourth = on_the_disk
+    assert "Thesis" in first and "Taxes" not in first
+    assert "Taxes" in second
+    assert "Taxes" not in third and '"current": null' not in third
+    assert '"current": null' in fourth
+
+
+async def test_until_it_is_on_the_disk_everybody_else_knows_the_one_before(
+    shelf: Shelf, clock: Time
+) -> None:
+    goals = await begin(shelf, clock)
+    await goals.set("Thesis")
+    goes_on = shelf.takes_its_time()
+    setting = asyncio.create_task(goals.set("Taxes"))
+    await asyncio.sleep(0)
+    assert (goals.title, goals.recent()) == ("Thesis", ["Thesis"])
+    goes_on.set()
+    await setting
+    assert (goals.title, goals.recent()) == ("Taxes", ["Taxes", "Thesis"])
+
+
+async def test_one_from_another_mac_counts_as_said_and_is_known_once_it_is_on_the_disk_here(
+    shelf: Shelf, clock: Time
+) -> None:
+    told = Told()
+    goals = await begin(shelf, clock, told)
+    goals.take(Goal("Taxes", at(13)))
+    assert (goals.said_last, goals.title, told.times) == (Goal("Taxes", at(13)), "", 0)
+    await goals.keep()
+    assert (goals.title, told.times) == ("Taxes", 1)
+
+
+async def test_whoever_hears_of_one_that_could_not_be_written_down_hears_that_as_well(
+    shelf: Shelf, clock: Time
+) -> None:
+    heard: list[tuple[str, bool]] = []
+    goals = Goals(shelf, clock, lambda: HERE, lambda: heard.append((goals.title, goals.written)))
+    shelf.broken = True
+    await goals.set("Thesis")
+    assert heard == [("Thesis", False)]
+
+
 async def test_forgotten_goals_are_gone(shelf: Shelf, clock: Time) -> None:
     told = Told()
     goals = await begin(shelf, clock, told)

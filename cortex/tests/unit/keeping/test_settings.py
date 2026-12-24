@@ -57,6 +57,20 @@ async def test_a_change_holds_at_once_and_after_a_restart(shelf: Shelf) -> None:
     assert (again.settings.nothing_chosen, again.heard) == (False, [{"verbose", "break_after_minutes"}])
 
 
+async def test_it_holds_before_it_is_on_the_disk_and_is_told_after(shelf: Shelf) -> None:
+    heard: list[tuple[str, bool]] = []
+
+    def hears(what: str) -> None:
+        heard.append((what, "90" in shelf.written.get("settings", "")))
+
+    kept = Settings(shelf, CortexConfig(), lambda names: hears("holds"), lambda: hears("is told"))
+    await kept.change({"break_after_minutes": 90})
+    assert heard == [("holds", False), ("is told", True)]
+    shelf.broken = True
+    await kept.change({"verbose": True})
+    assert len(heard) == 4 and not kept.written, "it is told as well if it cannot be written"
+
+
 async def test_what_was_so_before_is_no_change(shelf: Shelf) -> None:
     world = await begin(shelf)
     await world.settings.change({"verbose": False})

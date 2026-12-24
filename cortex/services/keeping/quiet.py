@@ -92,7 +92,9 @@ class Quiet:
     """Holds what was asked for, and says so to whoever asks.
 
     ``changed`` is called whenever the answer is another one, also when something has
-    ended by itself. ``older`` is the file in which versions up to 0.6 kept a pause.
+    ended by itself, and it is on the disk by then. ``stop`` is called before that, as soon as
+    there is a pause: whoever measures something waits for no disk. ``older`` is the file in
+    which versions up to 0.6 kept a pause.
     """
 
     def __init__(
@@ -102,12 +104,14 @@ class Quiet:
         calendar: Callable[[], Calendar],
         changed: Callable[[], None],
         *,
+        stop: Callable[[], None] = lambda: None,
         all_macs: AllMacs | None = None,
         older: Path | None = None,
     ) -> None:
         self._clock = clock
         self._calendar = calendar
         self._changed = changed
+        self._stop = stop
         self._all = all_macs or NoOther()
         self._older = older
         self._record = Record(store, "quiet", self._to_json)
@@ -135,6 +139,13 @@ class Quiet:
         return asked if asked.until is None or asked.until >= (hours.until or 0) else hours
 
     @property
+    def told(self) -> Pause | None:
+        """The same for whoever tells of it. A request, and that it is over, is told once it is on
+        the disk."""
+
+        return self._said if self._record.under_way else self.now
+
+    @property
     def on(self) -> bool:
         """Nobody is to be spoken to."""
 
@@ -149,15 +160,15 @@ class Quiet:
 
     @property
     def written(self) -> bool:
-        """Whether what holds now does so after a restart as well."""
+        """Whether what is told holds after a restart as well."""
 
         return self._record.written or not self.by_hand
 
     @property
     def by_hand(self) -> bool:
-        """Somebody has asked for what holds now, and "Resume" ends it."""
+        """Somebody has asked for what is told, and "Resume" ends it."""
 
-        return self.now is not None and self.now == self._in_force()
+        return self.told is not None and self.told != self._hours()
 
     # -- requests ----------------------------------------------------------
 
@@ -187,8 +198,7 @@ class Quiet:
         """From now on this holds, instead of what held before."""
 
         self._asked, self._untold = self._begin(pause), "pause"
-        self._tell()
-        await self._record.write()
+        await self._keep()
         await self._tell_the_others()
 
     async def resume(self) -> None:
@@ -196,9 +206,16 @@ class Quiet:
 
         # A Mac by itself has nothing to take back elsewhere, also if it is linked later.
         self._asked, self._untold = None, "resume" if self._all.belongs else ""
-        self._tell()
-        await self._record.write()
+        await self._keep()
         await self._tell_the_others()
+
+    async def _keep(self) -> None:
+        """Nobody hears of a pause that a crash could still undo. But it holds from now on."""
+
+        if self.paused:
+            self._stop()
+        await self._record.write()
+        self._tell()
 
     async def _tell_the_others(self) -> None:
         """What was pressed here holds at once, and there as soon as they can be told."""
@@ -245,9 +262,10 @@ class Quiet:
             self._asked = None
         elif before is None or now != before.pause:
             self._asked = self._begin(now)
-        self._tell()
         if self._asked is not before:
-            await self._record.write()
+            await self._keep()
+        else:
+            self._tell()
 
     async def run(self) -> NoReturn:
         clock = asyncio.get_running_loop().time
@@ -289,10 +307,10 @@ class Quiet:
         return self._clock.continuous_ns() // 1_000_000
 
     def _tell(self) -> None:
-        held = self.now
+        told = self.told
         self._news.set()
-        if held != self._said:
-            self._said = held
+        if told != self._said:
+            self._said = told
             self._changed()
 
     # -- on the disk -------------------------------------------------------

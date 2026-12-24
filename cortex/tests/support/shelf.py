@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -37,6 +38,13 @@ class Shelf(Room):
     def __init__(self) -> None:
         super().__init__()
         self.written: dict[str, str] = {}
+        self._goes_on: asyncio.Event | None = None
+
+    def takes_its_time(self) -> asyncio.Event:
+        """Whatever is written from now on is there once this is set."""
+
+        self._goes_on = asyncio.Event()
+        return self._goes_on
 
     async def get_json(self, key: str) -> dict[str, Any] | None:
         self._works()
@@ -45,7 +53,10 @@ class Shelf(Room):
 
     async def set_json(self, key: str, value: dict[str, Any]) -> None:
         self._works()
-        self.written[key] = json.dumps(value)
+        text = json.dumps(value)
+        if self._goes_on is not None:
+            await self._goes_on.wait()
+        self.written[key] = text
 
     async def keys(self, prefix: str) -> list[str]:
         self._works()

@@ -47,18 +47,22 @@ class Over:
 
 
 class Settings:
-    """Keeps them. ``changed`` hears the names of what holds now and did not before."""
+    """Keeps them. ``changed`` hears at once the names of what holds now and did not before, for
+    whoever goes by it. ``kept`` is called when it is on the disk, or when it is certain that it
+    cannot be: whoever tells somebody of it waits for that."""
 
     def __init__(
         self,
         store: Store,
         config: CortexConfig,
         changed: Callable[[frozenset[str]], None],
+        kept: Callable[[], None] = lambda: None,
     ) -> None:
         self._terms = config.llm.privacy.required_consent_revision
         self._claude = config.llm
         self._defaults = from_config(config)
         self._changed = changed
+        self._kept = kept
         self._record = Record(store, "settings", self._to_write)
         self._chosen: dict[str, Any] = {}
         self._now = self._defaults
@@ -132,6 +136,7 @@ class Settings:
 
     async def write_down(self) -> None:
         await self._record.write()
+        self._kept()
 
     async def take_over(self, older: Mapping[str, Any]) -> None:
         """What a window up to 0.6 kept by itself. It counts only if nobody chose here yet."""

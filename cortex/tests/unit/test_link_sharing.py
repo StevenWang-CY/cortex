@@ -463,7 +463,7 @@ async def test_what_a_mac_knew_before_it_was_linked_comes_along(tmp_path: Path, 
         state = book.link.state
         assert {mac for mac, _ in state.stretches} == {studio.link.mac} == {m for m, _ in state.marks}
         assert [s["goal"] for s in state.sessions.values()] == ["Write the thesis"]
-        assert book.parts.goals.title == "Write the thesis"
+        await until(lambda: book.parts.goals.title == "Write the thesis")
         # A whole season at once is no problem either: the letter is cut in pieces.
 
 

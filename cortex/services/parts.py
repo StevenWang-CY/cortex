@@ -201,7 +201,7 @@ class Parts:
             home.database, key_prefix=LASTING, clock=clock
         )
         learned = SQLiteKeyValueStore(home.database, clock=clock)
-        self.settings = Settings(lasting, config, self._settings_changed)
+        self.settings = Settings(lasting, config, self._settings_changed, self._settings_kept)
         self.link = LinkService(
             home.database, clock, hear=self._hear_from_the_others,
             changed=self._link_changed, idle=self._idle,
@@ -210,8 +210,8 @@ class Parts:
         )  # fmt: skip
         self.spending = self.link
         self.quiet = Quiet(
-            lasting, clock, calendar, self._quiet_changed, all_macs=OnAllMacs(self.link),
-            older=home.settings / _OLD_PAUSE,
+            lasting, clock, calendar, self._quiet_changed, stop=self._stop_at_once,
+            all_macs=OnAllMacs(self.link), older=home.settings / _OLD_PAUSE,
         )  # fmt: skip
         self.went = WentStore(home.database, clock)
         self.claude = Claude(
@@ -418,6 +418,7 @@ class Parts:
         await self.settings.load()
         await take_over_kinds(self._desk.consent, self.settings)
         self._settings_changed(frozenset(type(self.settings.now).model_fields))
+        self._settings_kept()
         await self.quiet.load()
         if not await self.link.load():
             await self._take_over_costs()
@@ -616,18 +617,17 @@ class Parts:
     # -- who hears of what -------------------------------------------------
 
     def _settings_changed(self, names: frozenset[str]) -> None:
+        """Whoever goes by them does so from now on, before they are on the disk."""
+
         now = self.settings.now
         self.link.set_limits(
             an_hour=min(now.suggestions_an_hour or MOST_AN_HOUR, MOST_AN_HOUR),
             micros=None if now.dollars_a_day is None else round(now.dollars_a_day * MICROS),
         )
-        self.sharing.look()
         if not self._ending:
             self._desk.coordinator.set_execution_mode(now.execution_mode)
         if "verbose" in names:
             write_more(now.verbose)
-        if "quiet_hours" in names:
-            self.quiet.set_week(now.quiet_hours)
         if names & _CLAUDE:
             self.asking.forget()
             self.claude.choose()
@@ -641,6 +641,13 @@ class Parts:
         if names & {"look_if_there", "camera"} and now.look_if_there:
             self._spawn(self.glances.switched_on(), "cortex-glance")
         self.following.changed()
+
+    def _settings_kept(self) -> None:
+        """Now nobody can read, here or at another Mac, what a crash could still undo. The quiet
+        hours stand on the day as soon as they hold, so they wait for this too."""
+
+        self.quiet.set_week(self.settings.now.quiet_hours)
+        self.sharing.look()
         self.today.changed()
         self.macs.changed()
         self.card.nudge()
@@ -662,14 +669,23 @@ class Parts:
         self.macs.changed()
         self.today.changed()
 
+    def _stop_at_once(self) -> None:
+        """There is a pause. It may not be on the disk yet, and nobody has read of it, but from now
+        on nothing is measured, and nothing goes to Claude that nobody has read. One that cannot
+        stop keeps no other from it."""
+
+        for stop in (
+            self.looking.pause, self._nothing_unread, self.programs.pause, self.attempts.forget,
+            self.following.changed,
+        ):  # fmt: skip
+            try:
+                stop()
+            except Exception:
+                logger.exception("Something does not stop for a pause")
+        self._spawn(self._put_away("paused"), "cortex-withdraw")
+
     def _quiet_changed(self) -> None:
         self.today.changed()
-        if self.quiet.paused:
-            self._nothing_unread()
-            self.looking.pause()
-            self.programs.pause()
-            self.attempts.forget()
-            self._spawn(self._put_away("paused"), "cortex-withdraw")
         self.following.changed()
         self.pages.tell()
 

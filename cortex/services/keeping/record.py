@@ -30,6 +30,12 @@ class Record:
         self.written = True
         """Whether the disk has it as it is now. If not, it holds until Cortex is started again."""
 
+    @property
+    def under_way(self) -> bool:
+        """Somebody writes it at this moment, or erases it."""
+
+        return self._turn.locked()
+
     async def read(self) -> dict[str, Any]:
         """What was written last. Nothing if there is nothing, or if it is damaged."""
 

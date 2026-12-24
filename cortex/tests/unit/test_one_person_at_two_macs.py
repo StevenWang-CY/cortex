@@ -111,8 +111,18 @@ async def test_what_the_estimate_knows_of_them_does_not_come_along(tmp_path: Pat
         assert here.of(0, now).pieces == [] and here.their_word() is None
         assert not any("Last on it" in day.detail for day in book.window.days)
         digest = studio.parts.names.digest(SHOP).encode()
-        kept = b"".join(file.read_bytes() for file in book.folder.rglob("*") if file.is_file())
+        kept = b"".join(map(_what_is_in, book.folder.rglob("*")))
         told = str(book.window.heard).encode()
         assert b"Write a book" in kept and b"Write a book" in told
         for word in (*SAYS, digest):
             assert word not in kept and word not in told, word
+
+
+def _what_is_in(path: Path) -> bytes:
+    """Nothing, if it is a folder, or gone since: the journal of the database is there only while
+    somebody writes."""
+
+    try:
+        return path.read_bytes()
+    except (IsADirectoryError, FileNotFoundError):
+        return b""

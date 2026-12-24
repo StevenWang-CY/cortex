@@ -103,8 +103,9 @@ class Mac:
         """The buttons for quiet and pause in the window, and the one that ends them. After it
         everybody has heard of it."""
 
+        quiet = self.parts.quiet
         self.window.say("PAUSE_ACT", kind=kind, minutes=minutes)
-        await until(lambda: (self.parts.quiet.now is None) is (kind == "resume"))
+        await until(lambda: (quiet.now is None) is (kind == "resume") and quiet.told == quiet.now)
         await settled()
 
     async def switches_claude_on(self) -> None:

@@ -36,7 +36,8 @@ class Goal:
 
 
 class Goals:
-    """``changed`` is called when there is another goal."""
+    """``changed`` is called when there is another goal, and it is on the disk by then. If it could
+    not be written, :attr:`written` says so to whoever is told."""
 
     def __init__(
         self,
@@ -51,19 +52,22 @@ class Goals:
         self._changed = changed
         self._former: list[Goal] = []
         self._current: Goal | None = None
+        self._told: tuple[Goal | None, tuple[Goal, ...]] = None, ()
+        """The one that holds now and the former ones, as everybody else knows them."""
 
     async def load(self) -> None:
         """Take up what was written down, by this version or an earlier one."""
 
         kept = await self._record.read()
         self._former, self._current = _former(kept), _goal(kept.get("current"), "since")
+        self._told = self._current, tuple(self._former)
 
     @property
     def current(self) -> Goal | None:
         """The goal of today, if there is one."""
 
         # Taken once: the app asks from a thread of its own, and in between it may be erased.
-        goal = self._current
+        goal, _ = self._told
         if goal is None:
             return None
         calendar = self._calendar()
@@ -85,7 +89,8 @@ class Goals:
 
     @property
     def said_last(self) -> Goal | None:
-        """The same, whatever day that was. Nothing if they have said that they have none."""
+        """What they have said, whatever day that was, also while it is not on the disk yet. Nothing if
+        they have said that they have none."""
 
         return self._current
 
@@ -93,12 +98,13 @@ class Goals:
     def former(self) -> tuple[Goal, ...]:
         """The latest first, with the one that holds now."""
 
-        return tuple(self._former)
+        _, former = self._told
+        return former
 
     def recent(self) -> list[str]:
         """Titles, the latest first."""
 
-        return [goal.title for goal in self._former]
+        return [goal.title for goal in self.former]
 
     async def set(self, title: str) -> None:
         """Take this as the goal. An empty one means that there is none any more."""
@@ -114,18 +120,14 @@ class Goals:
             self._current = Goal(title, now)
         if title:
             self._offer([Goal(title, now)])
-        if self._current != before:
-            self._changed()
         await self.keep()
 
     def take(self, goal: Goal | None) -> None:
         """What they have said at another Mac, and when. ``None``: that they have none. Whoever
         calls this has it written down."""
 
-        before, self._current = self._current, goal
+        self._current = goal
         self._offer([goal] if goal else [])
-        if self._current != before:
-            self._changed()
 
     async def learn(self, goals: Iterable[Goal]) -> None:
         """What they have worked on before, at another Mac."""
@@ -133,13 +135,14 @@ class Goals:
         before = self._former
         self._offer(goals)
         if self._former != before:
-            self._changed()
             await self.keep()
 
     async def keep(self) -> bool:
-        """Write them down. Says whether that worked."""
+        """Write them down, and have everybody know them then. Says whether the first worked."""
 
-        return await self._record.write()
+        written = await self._record.write()
+        self._tell()
+        return written
 
     @asynccontextmanager
     async def forget(self) -> AsyncIterator[None]:
@@ -148,7 +151,7 @@ class Goals:
         async with self._record.held():
             yield
             self._current, self._former = None, []
-        self._changed()
+        self._tell()
 
     async def forget_before(self, moment: int) -> None:
         """Erase those that were said last before a moment. Raises if the disk cannot be written."""
@@ -156,9 +159,13 @@ class Goals:
         self._former = [goal for goal in self._former if goal.since >= moment]
         if self._current is not None and self._current.since < moment:
             self._current = None
-        self._changed()
         if not await self.keep():
             raise StorageError("the goals are still on the disk")
+
+    def _tell(self) -> None:
+        before, self._told = self._told, (self._current, tuple(self._former))
+        if self._told != before:
+            self._changed()
 
     def _offer(self, goals: Iterable[Goal]) -> None:
         """Have these among the former ones, each of them once, as it was said last."""

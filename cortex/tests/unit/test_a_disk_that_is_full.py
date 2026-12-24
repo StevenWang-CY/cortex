@@ -11,13 +11,16 @@ from typing import Any
 
 import pytest
 
+from cortex.libs.schemas.views import DayView
+from cortex.services.keeping.week import DAYS
 from cortex.services.runtime_daemon import CortexDaemon
 from cortex.storage.database import StorageCapacityError
 from cortex.storage.unwritten import AGAIN, Unwritten
 from cortex.tests.support.daemon import Wire, running
+from cortex.tests.support.eyes import PlayedEyes
 from cortex.tests.support.played import PlayedMac
 from cortex.tests.support.played_time import PlayedTime, in_played_time
-from cortex.tests.support.programs import Window
+from cortex.tests.support.programs import Surface, Window, until
 
 MINUTE = 60.0
 
@@ -37,6 +40,18 @@ class Disk:
 
     def has_room(self) -> None:
         self._patch.setattr(self._database, "transaction", self._writes)
+
+    def takes_its_time(self) -> asyncio.Event:
+        """Until this is set."""
+
+        goes_on = asyncio.Event()
+
+        async def waits(*what: Any, **how: Any) -> Any:
+            await goes_on.wait()
+            return await self._writes(*what, **how)
+
+        self._patch.setattr(self._database, "transaction", waits)
+        return goes_on
 
 
 def test_what_is_chosen_while_it_is_full_is_there_after_the_next_start(
@@ -80,6 +95,76 @@ def test_what_is_chosen_while_it_is_full_is_there_after_the_next_start(
 
 async def _nothing() -> None:
     return None
+
+
+def test_a_pause_waits_for_no_disk_and_nobody_reads_of_it_before_it_is_there(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def story(time: PlayedTime) -> None:
+        eyes, window = PlayedEyes(), Window()
+        async with running(tmp_path, clock=time.clock, mac=PlayedMac(time.clock), eyes=eyes) as daemon:
+            await window.comes(Wire(daemon))
+            window.say("CAMERA_ACT", what="breath", on=True)
+            await until(lambda: eyes.is_open)
+            disk = Disk(daemon, monkeypatch)
+            goes_on = disk.takes_its_time()
+            window.say("PAUSE_ACT", kind="pause")
+            await time.passes(1)
+            assert daemon.parts.quiet.paused and not eyes.is_open
+            assert window.day.quieted is None and (await _whoever_comes(daemon)).quieted is None
+            goes_on.set()
+            await time.passes(1)
+            assert window.day.quieted is not None and window.day.quieted.title == "Paused"
+            goes_on = disk.takes_its_time()
+            window.say("PAUSE_ACT", kind="resume")
+            await time.passes(1)
+            assert not daemon.parts.quiet.paused
+            assert (await _whoever_comes(daemon)).quieted == window.day.quieted
+            goes_on.set()
+            await time.passes(1)
+            assert window.day.quieted is None
+            goes_on = disk.takes_its_time()
+            window.say("GOAL_SET", title="finish the parser")
+            await time.passes(1)
+            assert not window.day.title_is_goal
+            assert not (await _whoever_comes(daemon)).title_is_goal
+            goes_on.set()
+            await time.passes(1)
+            assert window.day.title == "finish the parser"
+            await window.goes()
+
+    in_played_time(story)
+
+
+async def _whoever_comes(daemon: CortexDaemon) -> DayView:
+    """What one who has just come gets to read."""
+
+    browser = Surface("chrome", "chrome_1")
+    await browser.comes(Wire(daemon))
+    await browser.goes()
+    return browser.days[-1]
+
+
+def test_a_setting_holds_at_once_and_what_follows_from_it_is_told_once_it_is_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def story(time: PlayedTime) -> None:
+        window = Window()
+        async with running(tmp_path, clock=time.clock, mac=PlayedMac(time.clock)) as daemon:
+            await window.comes(Wire(daemon))
+            goes_on = Disk(daemon, monkeypatch).takes_its_time()
+            told = len(window.told("SETTINGS_SYNC"))
+            always = {day: [[0, 24]] for day in DAYS}
+            window.say("SETTINGS_SYNC", change={"suggestions": False, "quiet_hours": always})
+            await time.passes(1)
+            assert not daemon.parts.settings.now.suggestions
+            assert window.day.quieted is None and len(window.told("SETTINGS_SYNC")) == told
+            goes_on.set()
+            await time.passes(1)
+            assert window.day.quieted is not None and len(window.told("SETTINGS_SYNC")) > told
+            await window.goes()
+
+    in_played_time(story)
 
 
 def test_the_end_is_an_opportunity_too(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

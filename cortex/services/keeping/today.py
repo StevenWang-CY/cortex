@@ -174,7 +174,7 @@ class Today:
         """``drawn`` are the days of which more is to be told than when somebody was there."""
 
         now, goal, calendar = self._clock.unix_ms(), self._goals.current, self._calendar()
-        held, self._hidden = self._quiet.now, self.watched()
+        held, self._hidden = self._quiet.told, self.watched()
         self._as_of = day_of(now, calendar)
         measured = Measured()
         if drawn:

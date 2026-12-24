@@ -76,6 +76,27 @@ async def test_a_pause_stands_on_the_day_at_once_and_so_does_its_end(begin: Begi
     await until(lambda: mac.window.day.quieted is None)
 
 
+async def test_one_that_cannot_stop_keeps_no_other_from_it(
+    begin: Begin, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Nor is the pause forgotten because of it."""
+
+    def fails() -> None:
+        raise RuntimeError("it is stuck")
+
+    mac = await begin()
+    mac.window.say("CAMERA_ACT", what="breath", on=True)
+    await until(lambda: mac.eyes.is_open)
+    for part, name in ((mac.parts.claude, "break_off"), (mac.parts.programs, "pause")):
+        monkeypatch.setattr(part, name, fails)
+    await mac.pauses()
+    await until(lambda: not mac.eyes.is_open and mac.window.day.quieted is not None)
+    assert mac.parts.following.estimate.now().unknown == "paused"
+    assert caplog.text.count("does not stop for a pause") == 2
+    lasting = SQLiteKeyValueStore(mac.daemon.home.database, key_prefix=LASTING, clock=mac.clock)
+    assert (await _kept(lasting, "quiet"))["kind"] == "pause"
+
+
 @pytest.mark.parametrize("how", ["a pause", "a switch"])
 async def test_nothing_is_estimated_from_the_moment_somebody_does_not_want_it(
     begin: Begin, how: str
