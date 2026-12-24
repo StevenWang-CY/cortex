@@ -618,7 +618,7 @@ PRESSES: dict[str, dict[str, str]] = {
     },
     "the first day, Another Mac": {
         "Link another Mac": "goes to MainWindow* settings macs",
-        "Only this one": "goes to MainWindow* today",
+        "Show my day": "goes to MainWindow* today",
     },
     "a card": {
         "open re.match in the Python docs, docs.python.org, Open it": (

@@ -22,6 +22,7 @@ from cortex.scripts.desktop_scenes.claude import stands
 from cortex.scripts.desktop_scenes.programs import NOT_THERE, AtOnce, OneMac
 from cortex.tests.support.desktop import parts, pump, shown
 from cortex.tests.support.reading import read
+from cortex.tests.unit.desktop.days_daemon import CALENDAR
 from cortex.tests.unit.desktop.drawer import Drawer
 
 NAMES = ["What it does", "Focus and strain", "Claude", "Browser and editor", "Another Mac"]
@@ -63,8 +64,8 @@ class Day:
         self.programs = Programs(mac or OneMac({"chrome": NOT_THERE}), lambda _: None, errands=AtOnce())
         self.progress = Progress(*files_in(home))
         self.window = SetupWindow(
-            self.progress, self.store, self.programs, self.keys, errands=errands or AtOnce(),
-            first=FirstLook({FirstLook.KEY: "an example"}),
+            self.progress, self.store, self.programs, self.keys, calendar=lambda: CALENDAR,
+            errands=errands or AtOnce(), first=FirstLook({FirstLook.KEY: "an example"}),
         )
         self.window.finished.connect(self.ended.append)
         self.window.key_changed.connect(self._note_key)

@@ -6,15 +6,12 @@ from typing import Final
 
 from PySide6.QtCore import Signal
 
-from cortex.apps.desktop_shell.theme.metrics import BLOCK, SNUG
-from cortex.apps.desktop_shell.theme.motion import FirstLook
-from cortex.apps.desktop_shell.ui.timetable import Timetable
+from cortex.apps.desktop_shell.theme.metrics import BLOCK
 from cortex.apps.desktop_shell.views.programs.connecting import Programs
 from cortex.apps.desktop_shell.views.programs.model import ABOUT, about, first_line
 from cortex.apps.desktop_shell.views.programs.rows import ProgramRows
-from cortex.apps.desktop_shell.views.settings.leaf import Leaf, Paragraph, on_off
+from cortex.apps.desktop_shell.views.settings.leaf import Leaf, on_off
 from cortex.apps.desktop_shell.views.settings.store import Store
-from cortex.apps.desktop_shell.views.setup.example import example_day
 
 ESTIMATE: Final = "keyboard_and_mouse"
 """The setting that switches the estimate on and off: it knows no more than these two tell."""
@@ -26,8 +23,8 @@ class SetupStop(Leaf):
     """One of them. ``main`` and ``aside`` are the words on the two buttons under it. One without
     words is not there.
 
-    ``answer`` is what the main button does. ``left`` says that this one is done with, and
-    ``changed`` that the buttons may have other words now.
+    ``answer`` is what the main button does, and ``pass_by`` what the other one does. ``left`` says
+    that this one is done with, and ``changed`` that the buttons may have other words now.
     """
 
     left = Signal()
@@ -61,21 +58,17 @@ class SetupStop(Leaf):
     def answer(self) -> None:
         self.left.emit()
 
+    def pass_by(self) -> None:
+        self.left.emit()
+
 
 class WhatItDoes(SetupStop):
-    def __init__(self, first: FirstLook) -> None:
+    def __init__(self) -> None:
         super().__init__(
             "Cortex keeps your place.",
             "It draws your day as one line, across every Mac you work on. When you go round in"
-            " circles it says so once, offers a step, and takes it back if you like.",
+            " circles it says so once, offers a step, and undoes it if you ask.",
         )
-        day = Timetable(example_day(), "window", margin=SNUG)
-        day.draw_itself(first, "an example")
-        self.add(day, BLOCK)
-        self.add(Paragraph(
-            "An example. Heavier where you stayed with one thing, underlined where it was hard"
-            " going. A ring is where Cortex spoke."
-        ), SNUG)
 
     @property
     def main(self) -> str:
@@ -142,7 +135,8 @@ class ProgramsStop(SetupStop):
 
 
 class AnotherMac(SetupStop):
-    """Linking takes more than a question, so it is done on its own page in Settings."""
+    """Most people have one. For them this is the end, and their own day begins. Linking takes more
+    than a question, so it is done on its own page in Settings."""
 
     link_wanted = Signal()
 
@@ -155,13 +149,13 @@ class AnotherMac(SetupStop):
 
     @property
     def main(self) -> str:
-        return "Link another Mac"
+        return "Show my day"
 
     @property
     def aside(self) -> str:
-        return "Only this one"
+        return "Link another Mac"
 
-    def answer(self) -> None:
+    def pass_by(self) -> None:
         self.link_wanted.emit()
 
 

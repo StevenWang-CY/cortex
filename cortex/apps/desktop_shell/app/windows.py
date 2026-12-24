@@ -160,7 +160,9 @@ class Windows(QObject):
         from cortex.apps.desktop_shell.views.setup.window import SetupWindow
 
         shared = self._shared
-        window = SetupWindow(progress, shared.store, shared.programs, shared.keys, errands=shared.errands)
+        window = SetupWindow(
+            progress, shared.store, shared.programs, shared.keys, calendar=this_mac, errands=shared.errands,
+        )
         window.key_changed.connect(lambda: shared.cortex.change({"new_key": True}))
         window.destroyed.connect(shared.cortex.claude.follow(lambda now: window.claude.apply(now)))
         window.remedy_wanted.connect(shared.remedy)

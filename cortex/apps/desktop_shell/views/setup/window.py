@@ -7,8 +7,8 @@ from functools import partial
 from typing import Final
 
 from PySide6.QtCore import QDeadlineTimer, Signal
-from PySide6.QtGui import QCloseEvent, QShowEvent
-from PySide6.QtWidgets import QHBoxLayout, QStackedLayout, QVBoxLayout, QWidget
+from PySide6.QtGui import QCloseEvent, QResizeEvent, QShowEvent
+from PySide6.QtWidgets import QHBoxLayout, QSpacerItem, QStackedLayout, QVBoxLayout, QWidget
 
 from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import GUTTER, SNUG
@@ -30,6 +30,7 @@ from cortex.apps.desktop_shell.views.remedies import Remedies
 from cortex.apps.desktop_shell.views.settings.leaf import SIDE, TOP, WIDEST
 from cortex.apps.desktop_shell.views.settings.store import Store
 from cortex.apps.desktop_shell.views.setup.claude import ClaudeStop
+from cortex.apps.desktop_shell.views.setup.line import ExampleLine
 from cortex.apps.desktop_shell.views.setup.progress import STOPS, Progress
 from cortex.apps.desktop_shell.views.setup.stops import (
     AnotherMac,
@@ -38,9 +39,15 @@ from cortex.apps.desktop_shell.views.setup.stops import (
     SetupStop,
     WhatItDoes,
 )
+from cortex.services.presentation.words import Calendar
 
 _EDGE: Final = 238
 """Where all text of a page begins, beside the line with the stops."""
+_HEIGHT: Final = 620
+_NOTICE: Final = 52
+"""Room for what may have to be said over the buttons, so that the picture need not go for it."""
+_SPARE: Final = 30
+"""So much of the margin under the words the picture may take. It has air of its own."""
 
 
 class SetupWindow(AppWindow):
@@ -61,18 +68,19 @@ class SetupWindow(AppWindow):
 
     def __init__(
         self, progress: Progress, store: Store, programs: Programs, keys: Drawer, *,
-        errands: Errands | None = None, first: FirstLook | None = None,
+        calendar: Callable[[], Calendar], errands: Errands | None = None, first: FirstLook | None = None,
     ) -> None:
-        """``first`` says whether the example draws itself. It does once, in every new window."""
+        """``first`` says whether the example draws itself when the window opens. It does so in every
+        new one."""
 
-        super().__init__("Cortex", (820, 560), (640, 480))
+        super().__init__("Cortex", (820, _HEIGHT), (640, 480))
         self._progress = progress
         self._store = store
         self.claude, another = ClaudeStop(store, keys, errands or Errands(self)), AnotherMac()
         self.claude.key_changed.connect(self.key_changed)
         another.link_wanted.connect(lambda: self._finish("macs"))
         self.stops: list[SetupStop] = [
-            WhatItDoes(first or FirstLook({})), FocusAndStrain(store, is_new=progress.from_before),
+            WhatItDoes(), FocusAndStrain(store, is_new=progress.from_before),
             self.claude, ProgramsStop(programs), another,
         ]
         self._then = ""
@@ -85,7 +93,8 @@ class SetupWindow(AppWindow):
         self.main = Button("", "main")
         self.main.clicked.connect(lambda: self._press(self.stops[self.here].answer))
         self.aside = Button("")
-        self.aside.clicked.connect(lambda: self._press(partial(self._leave, self.here)))
+        self.aside.clicked.connect(lambda: self._press(self.stops[self.here].pass_by))
+        self.example = ExampleLine(_EDGE, first or FirstLook({}), calendar)
 
         beside = QWidget()
         beside.setFixedWidth(_EDGE - SIDE)
@@ -103,15 +112,21 @@ class SetupWindow(AppWindow):
             self._pages.addWidget(stop)
             stop.left.connect(partial(self._leave, place))
             stop.changed.connect(self._show_foot)
-        right = QVBoxLayout()
-        right.setSpacing(0)
-        right.addWidget(pages, 1)
-        right.addWidget(self._foot())
-        whole = QHBoxLayout(self)
+            stop.settled.connect(self._make_room)
+        above, below, whole = QHBoxLayout(), QHBoxLayout(), QVBoxLayout(self)
         whole.setContentsMargins(0, 0, 0, 0)
-        whole.setSpacing(0)
-        whole.addWidget(beside)
-        whole.addLayout(right, 1)
+        for part in (above, below, whole):
+            part.setSpacing(0)
+        above.addWidget(beside)
+        above.addWidget(pages, 1)
+        below.addSpacing(_EDGE - SIDE)
+        below.addWidget(self._foot(), WIDEST)
+        below.addStretch(1)
+        self._beside, self._rest = beside, QSpacerItem(0, 0)
+        whole.addLayout(above, 1)
+        whole.addWidget(self.example)
+        whole.addLayout(below)
+        whole.addSpacerItem(self._rest)
         self.destroyed.connect(store.listen(self._follow))
         begins = progress.next_after()
         self.go_to(len(STOPS) - 1 if begins is None else begins)
@@ -138,15 +153,34 @@ class SetupWindow(AppWindow):
         """Any stop, in any order."""
 
         self._pages.setCurrentIndex(place)
+        self._make_room()
+        self.example.show_at(place)
         self._mean_something_else()
         self.route.show_at(place, self._progress.done)
         for at, edge in enumerate(self._edges):
             present(edge, at == place)
         self._follow()
+        if self.focusWidget() is self.aside and self.main.isEnabled():
+            # Whoever has gone past one stop with Return goes on with it at the next.
+            give_keyboard(self.main, by_key=is_by_key(self.aside))
         if self.isVisible():
             stop = self.stops[place]
             say(stop.first_line, f"{stop.first_line.text()} {stop.about.text()}")
             self._note_what_was_seen()
+
+    def _make_room(self) -> None:
+        """What a stop has to say goes before the picture, which is there whole, or not at all. What
+        is said, what is drawn and what can be pressed stay together: in a larger window the rest is
+        under the buttons."""
+
+        said = self.stops[self.here].content.heightForWidth(min(WIDEST, self.width() - _EDGE + SIDE)) - _SPARE
+        buttons = _NOTICE + self.main.sizeHint().height() + SNUG + TOP
+        needs = max(said, self._beside.sizeHint().height()) + ExampleLine.HEIGHT + buttons
+        fits = needs <= self.height() and self.width() >= ExampleLine.LEAST
+        present(self.example, fits)
+        self._rest.changeSize(0, max(0, self.height() - max(_HEIGHT, needs)) if fits else 0)
+        if (layout := self.layout()) is not None:
+            layout.invalidate()
 
     def _note_what_was_seen(self) -> None:
         """What is new was on the screen, and that is all somebody from before has to hear."""
@@ -222,6 +256,11 @@ class SetupWindow(AppWindow):
         self._progress.finish()
         self._then = then
         self.close()
+
+    @called_by_qt
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._make_room()
 
     @called_by_qt
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802

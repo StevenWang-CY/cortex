@@ -24,6 +24,8 @@ from cortex.scripts.desktop_scenes.programs import (
     OneMac,
     programs_on,
 )
+from cortex.scripts.desktop_scenes.today import ZONE
+from cortex.services.presentation.words import Calendar
 
 
 def scenes() -> Iterator[Scene]:
@@ -89,7 +91,7 @@ def setup_at(
     return SetupWindow(
         _Nobodys(place, from_before=from_before), store,
         programs or programs_on(OneMac({"chrome": NOT_THERE})), keys or NoKeys(),
-        errands=AtOnce(), first=FirstLook({FirstLook.KEY: "an example"}),
+        calendar=lambda: Calendar(ZONE), errands=AtOnce(), first=FirstLook({FirstLook.KEY: "an example"}),
     )
 
 

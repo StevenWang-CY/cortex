@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import threading
-from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -11,23 +10,18 @@ import shiboken6
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 
-from cortex.apps.desktop_shell.theme.motion import FirstLook
 from cortex.apps.desktop_shell.ui.ask import Ask
-from cortex.apps.desktop_shell.ui.timetable import Timetable
 from cortex.apps.desktop_shell.views.errands import Errands
 from cortex.apps.desktop_shell.views.now import STARTING
 from cortex.apps.desktop_shell.views.programs.rows import ProgramRows
 from cortex.apps.desktop_shell.views.settings.leaf import SIDE, WIDEST, Paragraph
-from cortex.apps.desktop_shell.views.setup.example import example_day
 from cortex.apps.desktop_shell.views.setup.progress import STOPS, Progress
-from cortex.apps.desktop_shell.views.setup.window import SetupWindow
 from cortex.libs.utils import platform
 from cortex.scripts.desktop_scenes import STOPPED, after
-from cortex.scripts.desktop_scenes.programs import NOT_THERE, AtOnce, OneMac, talking
+from cortex.scripts.desktop_scenes.programs import NOT_THERE, OneMac, talking
 from cortex.tests.support.desktop import (
     assert_nothing_clipped,
     parts,
-    picture,
     place,
     pump,
     spoken,
@@ -48,7 +42,7 @@ def test_there_are_five_stops_and_the_first_says_what_cortex_does(tmp_path: Path
 
 def test_every_stop_can_be_passed_and_nothing_is_changed_by_it(tmp_path: Path) -> None:
     day = Day(tmp_path)
-    for name, past in zip(NAMES, ["Begin", "Go on", "Go on without it", "Go on", "Only this one"], strict=True):
+    for name, past in zip(NAMES, ["Begin", "Go on", "Go on without it", "Go on", "Show my day"], strict=True):
         assert day.here == name
         day.press(past)
     assert day.ended == [""] and not day.is_open
@@ -81,9 +75,12 @@ def test_somebody_can_go_back_and_forth_on_the_line(tmp_path: Path) -> None:
     assert spoken(day.window.route.stops[0]) == "What it does, done"
 
 
-def test_the_last_stop_can_lead_on_to_settings(tmp_path: Path) -> None:
+def test_the_last_stop_leads_to_the_day_and_can_lead_on_to_settings(tmp_path: Path) -> None:
+    """Most people have one Mac, so their day stands first."""
+
     day = Day(tmp_path)
     day.go_to("Another Mac")
+    assert day.buttons() == ["Show my day", "Link another Mac"]
     day.press("Link another Mac")
     assert day.ended == ["macs"] and day.progress.is_over
 
@@ -95,7 +92,7 @@ def test_whoever_knows_an_older_cortex_begins_at_what_is_new(tmp_path: Path) -> 
     day = Day(tmp_path)
     assert day.here == "Focus and strain"
     assert "New in Cortex: it estimates how long you stay with one thing." in " ".join(day.words)
-    for name, past in (("Focus and strain", "Go on"), ("Another Mac", "Only this one")):
+    for name, past in (("Focus and strain", "Go on"), ("Another Mac", "Show my day")):
         assert day.here == name
         day.press(past)
     assert day.ended == [""] and Progress(*files_in(tmp_path)).is_over
@@ -146,42 +143,6 @@ def test_nobody_is_asked_to_allow_anything(
     for past in ("Begin", "Go on", "Go on without it", "Go on"):
         assert not {"Allow", "System Settings", "permission"} & set(" ".join(day.words).split())
         day.press(past)
-
-
-# -- the example ------------------------------------------------------------
-
-
-def _hour(at: int) -> float:
-    return at / 3_600_000
-
-
-def test_the_example_is_told_as_it_is_drawn() -> None:
-    """Whoever listens gets the same day as whoever looks."""
-
-    day = example_day()
-    first, last = day.strokes[0], day.strokes[-1]
-    assert abs(_hour(first.start) - 8.5) < 0.1 and abs(_hour(last.end) - (17 + 40 / 60)) < 0.1
-    there, back = [(one, other) for one, other in pairwise(day.strokes) if one.lane != other.lane]
-    assert (there[1].lane, back[1].lane) == (1, 0)
-    assert abs((_hour(there[0].end) + _hour(there[1].start)) / 2 - 11) < 0.25 and _hour(back[1].start) == 14
-    assert [_hour(mark.at) for mark in day.marks] == [12, 15]
-    assert day.spoken == (
-        "An example: a day on two Macs, from half past eight to twenty to six. It goes over to"
-        " the other Mac at eleven and comes back at two. Cortex spoke at twelve and at three."
-    )
-
-
-def test_what_the_example_shows_is_explained_under_it(tmp_path: Path) -> None:
-    """Heavier, underlined, a ring: all three are in it, and nothing that is not."""
-
-    day = Day(tmp_path)
-    said = " ".join(day.words)
-    assert "Heavier where you stayed with one thing, underlined where it was hard going" in said
-    assert "A ring is where Cortex spoke." in said
-    shown_day = example_day()
-    assert any(stroke.weight for stroke in shown_day.strokes) and shown_day.underlined and shown_day.marks
-    [drawn] = day.window.findChildren(Timetable)
-    assert spoken(drawn) == shown_day.spoken
 
 
 # -- when Cortex is not running ---------------------------------------------
@@ -238,7 +199,7 @@ def test_whoever_starts_it_with_return_does_not_press_what_comes_next(
 # -- size and rest ----------------------------------------------------------
 
 
-@pytest.mark.parametrize("size", [(640, 480), (820, 560), (1500, 950)])
+@pytest.mark.parametrize("size", [(640, 480), (820, 620), (1500, 950)])
 def test_every_stop_holds_at_every_size(tmp_path: Path, size: tuple[int, int]) -> None:
     mac = OneMac(dict.fromkeys(("chrome", "edge", "vscode", "cursor"), NOT_THERE))
     day = Day(tmp_path, mac)
@@ -255,7 +216,7 @@ def test_every_stop_holds_at_every_size(tmp_path: Path, size: tuple[int, int]) -
 
 
 def test_in_a_large_window_nothing_runs_away(tmp_path: Path) -> None:
-    """440 for a paragraph, 640 for a row with its control, and the example as wide as those."""
+    """440 for a paragraph, and 640 for a row with its control. Only the day runs from edge to edge."""
 
     day = Day(tmp_path)
     day.store.lose(STOPPED)
@@ -279,21 +240,6 @@ def test_at_every_stop_it_comes_to_rest(tmp_path: Path) -> None:
         assert_at_rest_for_a_while(day.window)
 
 
-def test_the_example_draws_itself_once_and_then_rests(tmp_path: Path) -> None:
-    day = Day(tmp_path, show=False)
-    kept: dict[str, str] = {}
-    moving = SetupWindow(
-        Progress(*files_in(tmp_path)), day.store, day.programs, day.keys, errands=AtOnce(),
-        first=FirstLook(kept),
-    )
-    [drawn] = moving.findChildren(Timetable)
-    moving.show()
-    pump()
-    begins = picture(drawn)
-    assert_at_rest_for_a_while(moving)
-    assert begins != picture(drawn) and kept == {FirstLook.KEY: "an example"}
-
-
 def test_there_is_a_line_over_the_buttons_only_if_the_page_goes_on_below_them(
     tmp_path: Path
 ) -> None:
@@ -315,7 +261,7 @@ def test_there_is_a_line_over_the_buttons_only_if_the_page_goes_on_below_them(
 def test_once_it_is_over_the_window_is_gone_and_so_are_its_ears(tmp_path: Path) -> None:
     day = Day(tmp_path)
     day.go_to("Another Mac")
-    day.press("Only this one")
+    day.press("Show my day")
     assert day.ended == [""] and not shiboken6.isValid(day.window)
     day.store.change("keyboard_and_mouse", False)
     day.store.lose(STOPPED)

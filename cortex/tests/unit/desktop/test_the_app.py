@@ -228,11 +228,10 @@ def test_the_first_day_and_then_today(opens: Open) -> None:
     app.life.comes_back()
     assert app.life.windows.built == (first,), "whoever is still there goes on with that"
     assert first is not None
-    for _ in range(5):
+    for past in ("Begin", "Go on", "Go on without it", "Go on", "Show my day"):
         passes(0.45)
-        first.aside.click() if first.aside.isVisible() else first.main.click()
-        if app.life.windows.first_day is None:
-            break
+        [button] = [one for one in (first.main, first.aside) if one.isVisible() and one.words == past]
+        button.click()
     until(lambda: app.life.windows.first_day is None)
     app.reads("What are you working on?")
     app.goes()

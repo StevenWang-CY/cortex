@@ -41,8 +41,8 @@ def test_it_can_be_gone_through_with_the_keyboard_alone(tmp_path: Path) -> None:
     assert day.here == "Browser and editor" and day.window.focusWidget() is day.window.aside
     QTest.keyClick(day.window.aside, Qt.Key.Key_Return)
     pump()
-    assert day.here == "Another Mac" and day.window.focusWidget() is day.window.aside
-    QTest.keyClick(day.window.aside, Qt.Key.Key_Return)
+    assert day.here == "Another Mac" and day.window.focusWidget() is day.window.main, "and not at a longer way"
+    QTest.keyClick(day.window.main, Qt.Key.Key_Return)
     pump()
     assert day.ended == [""]
 

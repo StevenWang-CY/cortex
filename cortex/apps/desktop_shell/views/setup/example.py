@@ -1,43 +1,117 @@
-"""A day to look at, for whoever has none yet."""
+"""A day to look at, for whoever has none yet. It is the same at every stop of the first day, and
+each of them adds the one sign that it is about, with what that means. No Qt."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Final
 
 from cortex.libs.schemas.views import Lane, Mark, Stroke, Tick, Timetable, Underline
+
+LINE, WEIGHT, RING, PLACES, LEAN = range(5)
+"""What each stop adds: the line itself, how the time was, where Cortex spoke, what was open, and
+the other Mac."""
 
 _HOUR: Final = 3_600_000
 _IN_ONE_PIECE: Final = (0, 0, 0, 8, 28, 55, 80, 95, 100, 100, 100, 95, 82, 60, 34, 12, 0, 0, 0)
 """How heavy the line is where somebody stayed with one thing: it comes slowly and goes slowly."""
 
 
-def _at(hour: float) -> int:
-    return round(hour * _HOUR)
+def _at(hour: int, minute: int = 0) -> int:
+    return hour * _HOUR + minute * _HOUR // 60
 
 
-def example_day() -> Timetable:
-    """On two Macs, from half past eight to twenty to six. It is over, so there is no marker."""
+_MORNING: Final = _at(8, 30), _at(10, 50)
+_LATER: Final = _at(11, 15), _at(12, 20)
+_AFTER_LUNCH: Final = _at(13, 20), _at(13, 40)
+_AFTERNOON: Final = _at(14, 5), _at(17, 40)
+_HARD: Final = _at(11, 30), _at(12, 5)
+_SPOKE: Final = _at(12)
 
-    return Timetable(
-        start=_at(8), end=_at(18),
-        ticks=tuple(Tick(at=_at(hour), label=str(hour)) for hour in range(8, 19, 2)),
-        lanes=(Lane(label="One Mac", here=True), Lane(label="Another")),
-        strokes=(
-            Stroke(lane=0, start=_at(8.53), end=_at(10.25)),
-            Stroke(lane=0, start=_at(10.48), end=_at(10.9)),
-            Stroke(lane=1, start=_at(11.35), end=_at(12.7)),
-            Stroke(lane=1, start=_at(13.0), end=_at(13.6)),
-            Stroke(lane=0, start=_at(14.0), end=_at(17.67), weight=_IN_ONE_PIECE),
+
+@dataclass(frozen=True, slots=True)
+class Said:
+    """A few words on the drawing. They stand for the sign that is new, and go at the next stop."""
+
+    words: str
+    at: int
+    """The time where they begin."""
+    below: float
+    """How far their line of writing is under the line of this Mac."""
+    middle: bool = False
+    """That time is in the middle of them."""
+
+
+@dataclass(frozen=True, slots=True)
+class Shown:
+    """What there is to see at one stop."""
+
+    table: Timetable
+    says: tuple[Said, ...] = ()
+
+
+_UNDER: Final = 24.0
+_SAYS: Final[tuple[tuple[Said, ...], ...]] = (
+    (
+        Said("you were here", _MORNING[0], _UNDER),
+        Said("you were away", (_LATER[1] + _AFTER_LUNCH[0]) // 2, _UNDER, middle=True),
+    ),
+    (
+        Said("hard going", _HARD[0], _UNDER),
+        Said("one thing, for more than two hours", _AFTERNOON[0], _UNDER),
+    ),
+    # Beside the ring.
+    (Said("Cortex spoke", _at(12, 13), -16.0),),
+    (
+        Said("parser.py", _MORNING[0], _UNDER), Said("docs.python.org", _LATER[0], _UNDER),
+        Said("parser.py again", _AFTERNOON[0], _UNDER),
+    ),
+    # Beside the way there, half way down.
+    (Said("you went over", _at(11, 17), 34.0),),
+)
+_SPOKEN: Final = (
+    "The line is where you were at your Mac, and it stops where you were away.",
+    "It is heavier in the afternoon: one thing, for more than two hours. Before noon it is"
+    " underlined: that was hard going.",
+    "There is a ring at noon: Cortex spoke.",
+    "Its parts are parser.py, docs.python.org, and parser.py again.",
+    "There are two Macs now. At eleven the line goes over to the other one, and at two it comes back.",
+)
+"""The same for those who listen."""
+
+
+def example(stop: int, hour: Callable[[int], str] = str) -> Shown:
+    """From half past eight to twenty to six. It is over, so there is no marker. ``hour`` writes an
+    hour as this Mac does."""
+
+    there = 1 if stop >= LEAN else 0
+    return Shown(_day(
+        lanes=(Lane(label="This Mac", here=True), Lane(label="Another Mac"))[: 1 + there],
+        strokes=tuple(
+            Stroke(lane=lane, start=start, end=end, weight=weight)
+            for (start, end), lane, weight in (
+                (_MORNING, 0, ()), (_LATER, there, ()), (_AFTER_LUNCH, there, ()),
+                (_AFTERNOON, 0, _IN_ONE_PIECE if stop >= WEIGHT else ()),
+            )
         ),
-        underlined=(
-            Underline(lane=1, start=_at(11.7), end=_at(12.2), text="the same error"),
-        ),
-        marks=(Mark(lane=1, at=_at(12.0)), Mark(lane=0, at=_at(15.0))),
-        spoken=(
-            "An example: a day on two Macs, from half past eight to twenty to six. It goes over to"
-            " the other Mac at eleven and comes back at two. Cortex spoke at twelve and at three."
-        ),
-    )
+        underlined=(Underline(lane=there, start=_HARD[0], end=_HARD[1], text=""),) if stop >= WEIGHT else (),
+        marks=(Mark(lane=there, at=_SPOKE),) if stop >= RING else (),
+        spoken=f"An example of a day. {_SPOKEN[stop]}", hour=hour,
+    ), _SAYS[stop])
 
 
-__all__ = ["example_day"]
+def nothing_yet(hour: Callable[[int], str] = str) -> Shown:
+    """The same hours, before anything is drawn on them."""
+
+    return Shown(_day(lanes=(Lane(label="This Mac", here=True),), spoken="", hour=hour))
+
+
+def _day(*, spoken: str, hour: Callable[[int], str], **parts: object) -> Timetable:
+    return Timetable.model_validate({
+        "start": _at(8), "end": _at(18), "spoken": spoken, **parts,
+        "ticks": tuple(Tick(at=_at(one), label=hour(one)) for one in range(8, 19, 2)),
+    })
+
+
+__all__ = ["LEAN", "LINE", "PLACES", "RING", "WEIGHT", "Said", "Shown", "example", "nothing_yet"]

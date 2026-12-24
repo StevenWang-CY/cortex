@@ -307,7 +307,7 @@ def test_what_fits_without_its_line_breaks_is_not_cut() -> None:
 
 @pytest.mark.parametrize("text", [
     "It draws your day as one line, across every Mac you work on. When you go round in circles it says so"
-    " once, offers a step, and takes it back if you like.",
+    " once, offers a step, and undoes it if you ask.",
     "Cortex has stopped. Nothing can connect until it runs.",
     "From which program and page is in front, and for how long. Never which keys, and never what you write.",
 ])
