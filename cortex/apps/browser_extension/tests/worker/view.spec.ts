@@ -408,6 +408,21 @@ describe("what is written", () => {
         expect(links).toEqual(["stopping", "down"]);
     });
 
+    it("leaves out a day that another has overtaken while the disk took its time", async () => {
+        const extension = await Extension.up({ day: day("two Macs", 1) });
+        const written: unknown[] = [];
+        extension.chrome.around = async (call, work, [values]) => {
+            const { day: kept } = values as { day?: { rev: number } };
+            if (call !== "storage.local.set" || !kept) return work();
+            await new Promise((resolve) => { setTimeout(resolve, 400); });
+            written.push(kept.rev);
+            return work();
+        };
+        for (let rev = 2; rev <= 40; rev += 1) await extension.says("DAY_VIEW", day("two Macs", rev));
+        await extension.passes(1_000);
+        expect([written, (await extension.day())?.rev]).toEqual([[2, 40], 40]);
+    });
+
     it("says whether a new tab shows the day", async () => {
         const extension = await Extension.up();
         expect(await extension.chrome.local.get("new_tab")).toEqual({});

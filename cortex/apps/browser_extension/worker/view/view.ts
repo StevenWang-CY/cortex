@@ -123,6 +123,8 @@ export class View {
         this.seen.day = day.rev;
         this.ports.took(day);
         await this.turns.next(async () => {
+            // Another has come while the disk took its time, and says all of it.
+            if (day.rev < this.seen.day) return;
             try {
                 await this.show(async () => {
                     this.day = day;
