@@ -693,8 +693,11 @@ def _first_presses(place: str) -> set[str]:
 
 @pytest.mark.parametrize("place", PLACES)
 def test_whatever_is_pressed_is_heard_by_whom_it_is_for(
-    place: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    place: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stillness: None
 ) -> None:
+    """Without movement: a card that has only just begun to come is gone at once, and one that is there
+    takes a moment for it. Which of the two it was went by how fast the Mac is."""
+
     (scene, like), is_first = PLACES[place], place.startswith("the first day")
 
     def make() -> tuple[Hand, View]:
