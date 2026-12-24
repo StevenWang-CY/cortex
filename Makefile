@@ -11,7 +11,7 @@ EXT_DIR       := cortex/apps/browser_extension
 
 .DEFAULT_GOAL := help
 
-.PHONY: help setup dev test test-unit test-eval lint format typecheck \
+.PHONY: help setup dev test test-unit test-eval together lint format typecheck \
         generate generate-check codegen codegen-check contracts specs audit ci verify \
         ext ext-dev dmg site clean wiki precommit
 
@@ -50,6 +50,12 @@ test-unit: ## Unit tests only
 
 test-eval: ## The estimate, the study for researchers, and how both are evaluated
 	$(PYTEST) cortex/tests/eval/ cortex/tests/unit/estimate/
+
+together: ## Everybody at once: the app, a real browser and an editor, through whole days
+	cd $(EXT_DIR) && node build.mjs --test
+	cd cortex/apps/vscode_extension && node build.mjs
+	cd $(EXT_DIR) && node tests/together/build.mjs
+	CORTEX_TOGETHER=1 $(PYTEST) cortex/tests/together/
 
 lint: ## ruff
 	$(RUFF) check cortex/
@@ -104,6 +110,7 @@ verify: ## Full local release checks: Python, contracts, browser and editor buil
 	$(PYTEST) cortex/tests/performance/test_bundle_size.py -q
 	cd cortex/apps/vscode_extension && npm run lint && npm run compile && npm test && npm run package:vsix
 	cd cortex/apps/vscode_extension && npm exec -- playwright-core install chromium && npm run test:panel
+	$(MAKE) together
 	cd packages/countermand/ts && pnpm install --frozen-lockfile && pnpm check && pnpm test
 	cd relay/cloudflare && npm ci && npm run check && npm test
 	$(MAKE) audit

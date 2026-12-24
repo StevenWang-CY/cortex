@@ -65,8 +65,11 @@ export const back = (page: Page): Promise<unknown> => page.goBack({ waitUntil: "
 export const textOf = (page: Page): Promise<string> => page.locator("#app").innerText();
 export const buttonsOn = (page: Page): Promise<string[]> => page.getByRole("button").allInnerTexts();
 
+/** Whoever has the key, and whom the native host starts and ends. */
+type Door = Pick<Cortex, "key" | "running" | "start" | "stop">;
+
 interface Options {
-    readonly cortex: Cortex;
+    readonly cortex: Door;
     readonly web: Web;
     /** Without it, the app has never introduced itself to this browser. */
     readonly linked?: boolean;
@@ -93,7 +96,7 @@ export class Browser {
     private pipe: Pipe | null = null;
     private playwright: Playwright | null = null;
 
-    private constructor(private readonly cortex: Cortex, private readonly web: Web) {}
+    private constructor(private readonly cortex: Door, private readonly web: Web) {}
 
     static async open({ cortex, web, linked = true, extension = BUILT, kept = false }: Options): Promise<Browser> {
         if (!existsSync(path.join(extension, "manifest.json"))) throw new Error("build the extension for tests first: node build.mjs --test");

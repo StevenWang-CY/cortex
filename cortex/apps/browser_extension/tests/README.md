@@ -8,6 +8,9 @@ There are three kinds, and each has something it cannot see.
 | `pages/` | the real pages in a document made of memory | where things are, how large, and in which letters |
 | `browser/` | Playwright's Chromium without a window: the extension as people have it, with a played Cortex, or a page by itself (`support/gallery.ts`) | what follows |
 
+A fourth folder, `together/`, has no tests of its own. It is the browser of `cortex/tests/together`,
+where the extension runs beside the real app and the real extension of the editor: `make together`.
+
 ```
 pnpm test                                     # the first two
 pnpm test:browser                             # the third, with a build of its own in build/test

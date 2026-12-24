@@ -199,6 +199,7 @@ edited: `make generate` writes all of it again.
 | Planted mistakes | the same places | a simulation that is blind. Forty-five errors are put into the link and others into the undo, one at a time, and each has to be noticed. |
 | Killed processes | `cortex/tests/link/test_service_end_to_end.py`, `packages/countermand/tests/test_ledger_killed.py` | what only a real process, a real disk and a real end can show |
 | The whole program | `cortex/tests/whole` | that it does not begin, does not end, or does not begin again: after a kill, beside another one, with a part that fails or hangs, after an update |
+| Everybody at once | `cortex/tests/together`, with `make together` | surfaces that say different things: the app, the extension in Chromium and the one of the editor go through whole days together, and after each step all of them are read. In one of the tests somebody presses whatever there is. |
 | A real browser | `cortex/apps/browser_extension/tests/browser` | what Chromium does otherwise than its documentation says |
 | Vectors | `contracts/` | that Python and TypeScript do not do the same |
 | Models | [`specs/`](../specs/README.md) | a hole in the idea itself: every order of events is tried |

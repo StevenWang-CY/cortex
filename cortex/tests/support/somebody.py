@@ -47,7 +47,9 @@ class Said(NamedTuple):
     """On the button that does it."""
 
 
-def _writes(seed: int) -> Iterator[float]:
+def at_the_keys(seed: int) -> Iterator[float]:
+    """Some words, and then a thought, which may take a while. In seconds from now on."""
+
     dice, at = random.Random(seed), 0.0
     while True:
         for _ in range(dice.randint(20, 160)):
@@ -56,7 +58,9 @@ def _writes(seed: int) -> Iterator[float]:
         at += dice.choice([2, 3, 4, 5, 6, 8, 10, 14, 25, 40]) * dice.uniform(0.7, 1.3)
 
 
-def _now_and_then(seed: int, least: float, most: float) -> Iterator[float]:
+def now_and_then(seed: int, least: float, most: float) -> Iterator[float]:
+    """A touch after so many seconds at least and at most."""
+
     dice, at = random.Random(seed), 0.0
     while True:
         at += dice.uniform(least, most)
@@ -144,7 +148,7 @@ class Somebody:
     async def writes(self, minutes: float) -> None:
         """At the keys. In the editor they save every few minutes."""
 
-        self._hands(_writes(self._seed))
+        self._hands(at_the_keys(self._seed))
         dice, left = random.Random(self._seed), minutes * MINUTE
         while left > 0:
             await self.time.passes(step := min(left, dice.uniform(2.5, 6) * MINUTE))
@@ -152,11 +156,11 @@ class Somebody:
                 self.editor.says_step("saved")
 
     async def reads(self, minutes: float) -> None:
-        self._hands(_now_and_then(self._seed, 6, 55))
+        self._hands(now_and_then(self._seed, 6, 55))
         await self.time.passes(minutes * MINUTE)
 
     async def watches(self, minutes: float) -> None:
-        self._hands(_now_and_then(self._seed, 120, 420))
+        self._hands(now_and_then(self._seed, 120, 420))
         await self.time.passes(minutes * MINUTE)
 
     async def sits_still(self, minutes: float) -> None:
@@ -177,7 +181,7 @@ class Somebody:
 
         self.goes_to(ZOOM)
         self.mac.on_a_call = True
-        self._hands(iter(()) if listens else _now_and_then(self._seed, 6, 55))
+        self._hands(iter(()) if listens else now_and_then(self._seed, 6, 55))
         await self.time.passes(minutes * MINUTE)
         self.mac.on_a_call = False
 
@@ -206,4 +210,7 @@ class Somebody:
         self.mac.is_used_at(seconds)
 
 
-__all__ = ["DOCS", "HERE", "MINUTE", "PAPER", "RAIN", "SHOP", "ZOOM", "Said", "Somebody"]
+__all__ = [
+    "DOCS", "HERE", "MINUTE", "PAPER", "RAIN", "SHOP", "ZOOM", "Said", "Somebody", "at_the_keys",
+    "now_and_then",
+]  # fmt: skip

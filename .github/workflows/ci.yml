@@ -234,6 +234,37 @@ jobs:
       - name: Every page in every state, and the extension in a real browser
         run: pnpm test:browser
 
+  together:
+    name: everybody-at-once
+    # The windows are drawn as on a Mac, and so is every page.
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_PRIMARY }}
+          enable-cache: true
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Activate exact pnpm without the action-setup version shim
+        run: |
+          corepack enable
+          corepack prepare "pnpm@${PNPM_VERSION}" --activate
+          test "$(pnpm --version)" = "${PNPM_VERSION}"
+      - name: Install the frozen graphs and Chromium
+        run: |
+          uv sync --project cortex --locked --extra dev
+          pnpm --dir cortex/apps/browser_extension install --frozen-lockfile
+          npm --prefix cortex/apps/vscode_extension ci
+          pnpm --dir cortex/apps/browser_extension exec playwright-core install chromium
+      - name: A whole day, on every surface at once
+        run: make together
+
   models:
     name: protocol-models
     runs-on: ubuntu-latest

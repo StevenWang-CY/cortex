@@ -44,6 +44,7 @@ pasted into the app goes first. Until you switch Claude on, nobody is asked.
 | `make app` | The app, with the daemon in it. |
 | `make dev` | The daemon alone, in the terminal. |
 | `make test` | The tests in Python. |
+| `make together` | The app, a real browser and an editor, all connected, through whole days. It builds what it needs and takes about three minutes. |
 | `make lint`, `make typecheck` | ruff, and mypy at its strictest. |
 | `make generate` | Writes again whatever a program has written. |
 | `make contracts` | Links, settings, messages and versions that have to agree. |

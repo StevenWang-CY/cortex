@@ -10,6 +10,8 @@ export class SideBarView {
     /** What the page may do. */
     options: unknown = null;
     visible = true;
+    /** Whoever draws the page hears of every message to it. */
+    passes: (message: unknown) => void = () => undefined;
     private readonly said = new EventEmitter<unknown>();
     private readonly gone = new EventEmitter<undefined>();
     private readonly turned = new EventEmitter<undefined>();
@@ -18,6 +20,7 @@ export class SideBarView {
     get view(): WebviewView {
         const { documents, received, said, gone, turned } = this;
         const may = (options: unknown): void => { this.options = options; };
+        const passes = (message: unknown): void => { this.passes(message); };
         const webview = {
             set options(options: unknown) { may(options); },
             cspSource: "https://files.example",
@@ -27,6 +30,7 @@ export class SideBarView {
             onDidReceiveMessage: said.event,
             postMessage(message: unknown) {
                 received.push(JSON.parse(JSON.stringify(message)));
+                passes(message);
                 return Promise.resolve(true);
             },
         };
