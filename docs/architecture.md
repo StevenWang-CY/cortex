@@ -48,7 +48,9 @@ A path on this page that does not begin with `cortex/` begins in `cortex/service
 
 Each thing that Cortex remembers has one owner. Whoever wants to change it calls the owner, and
 whoever wants to know asks it: nobody keeps a copy. The owners do not know each other. That a pause
-reaches the camera, the card and the drawing of the day is written in one place, `parts.py`.
+reaches the camera, the card and the drawing of the day is written in one place, `parts.py`. What has
+to do with Claude is joined in `about_claude.py`, and in which order everything is erased, here and
+on your other Macs, stands in `erasing.py`.
 
 | Owner | What it remembers | Where |
 | --- | --- | --- |
@@ -121,9 +123,9 @@ Old days are thrown away only when `keeping/right_time.py` believes the clock on
 Nearly everything is in one SQLite file, and one thread opens it (`cortex/storage/database.py`). Its
 form has a number, and before an update changes it there is a copy. The order is always the same:
 **keep, then send, then tell.** An offer is on the disk before the card shows it, a permission is
-used up there before a command leaves, and a report before it is answered. Such a write also survives
-a power cut in the next moment. The line of the day does not need that, and may lose its last
-minutes.
+used up there before a command leaves, a report before it is answered, and a pause before anybody
+reads of it. Such a write also survives a power cut in the next moment. The line of the day does not
+need that, and may lose its last minutes.
 
 If the disk is full, Cortex goes on, says so, and writes later what is missing
 (`cortex/storage/unwritten.py`). To erase, each owner holds still, the rows go, the owner forgets, and

@@ -259,7 +259,7 @@ class CortexDaemon:
             config=self.config, clock=self._clock, is_ready=lambda: self.is_ready,
             quit=self._quit_soon, server=self.server, database=self.home.database,
             maintenance=self.home.maintenance, copy=self.home.copy,
-            macs=self.parts.macs, erase_everything=self.parts.erase_everything,
+            macs=self.parts.macs, erase_everything=self.parts.erasing.everything,
             decisions=self._decisions,
         )  # fmt: skip
 

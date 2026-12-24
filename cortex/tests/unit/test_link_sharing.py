@@ -813,7 +813,7 @@ async def test_everything_goes_on_every_mac_and_what_came_later_stays(
         estimate.said("hard", now - 19 * 60_000, now - 13 * 60_000)
         await book.dies()
         await until(lambda: not studio.link.status().macs[1].connected)
-        said = (await studio.parts.erase_everything(True)).may_stay
+        said = (await studio.parts.erasing.everything(True)).may_stay
         assert said[0] == "MacBook erases it as soon as it is back."
         assert not studio.link.state.stretches and not studio.link.state.goals
         assert studio.parts.goals.recent() == []
@@ -858,7 +858,7 @@ async def test_a_goal_from_after_it_stays_also_if_only_this_mac_knows_it(
         book.clock.passes(10 * MINUTE)
         await book.parts.goals.set("Write the thesis")
         studio.clock.passes(5 * MINUTE)
-        await studio.parts.erase_everything(True)
+        await studio.parts.erasing.everything(True)
         await until(lambda: book.sharing._erased > 0)
         assert book.parts.goals.recent() == ["Write the thesis"]
         await book.dies()
@@ -941,7 +941,7 @@ async def test_everything_goes_although_this_mac_cannot_take_part(
         how_it_was(studio, how)
         await studio.begins(link={"enabled": how != "it is switched off"})
         await until(lambda: studio.link.status().trouble)
-        said = (await studio.parts.erase_everything(everywhere)).may_stay
+        said = (await studio.parts.erasing.everything(everywhere)).may_stay
         assert said[0] == {
             (True, "the keychain is locked"): "MacBook erases it once the keychain of this Mac is unlocked.",
             (True, "the keys are lost"): "Your other Macs could not be told. Erase it there, too.",
@@ -987,7 +987,7 @@ async def test_an_end_in_the_middle_of_erasing_leaves_nothing_half_done(
 
         studio.mac.daemon.home.maintenance.erase = dies  # type: ignore[method-assign, assignment]
         with pytest.raises(SystemExit):
-            await studio.parts.erase_everything(True)
+            await studio.parts.erasing.everything(True)
         await studio.dies()
         await studio.begins()
         await until(lambda: not studio.parts.goals.recent())
@@ -1006,7 +1006,7 @@ async def test_nobody_is_told_to_erase_what_cannot_be_erased_here_now(
         monkeypatch.setattr("cortex.storage.maintenance._something_is_being_made", lambda *_: True)
         for everywhere in (True, False):
             with pytest.raises(ActiveInterventionDataError):
-                await studio.parts.erase_everything(everywhere)
+                await studio.parts.erasing.everything(everywhere)
         await asyncio.sleep(0.1)
         assert studio.link.belongs and not studio.link.state.cleared
         assert knows(book) == knows(studio) == {"Write the thesis", "Look for another job"}
@@ -1047,7 +1047,7 @@ async def test_what_was_erased_before_a_mac_came_means_nothing_to_it(tmp_path: P
             await works(third, 10)
             for mac in (studio, book, third):
                 mac.clock.passes(20 * MINUTE if mac is not third else 10 * MINUTE)
-            await studio.parts.erase_everything(True)
+            await studio.parts.erasing.everything(True)
             await let_in(studio, third, relay)
             await until(lambda: third.is_up)
             await third.sharing.settle()
@@ -1075,7 +1075,7 @@ async def test_what_could_not_be_erased_is_tried_again(
             return await erase(moment)
 
         book.sharing._erase_before = stumbles
-        await studio.parts.erase_everything(True)
+        await studio.parts.erasing.everything(True)
         await until(lambda: len(tried) == 2)
         await book.sharing.settle()
         assert [page.stays for page in book.parts.day.pages().values()] == [[]] and len(tried) == 2
@@ -1110,7 +1110,7 @@ async def test_whoever_has_left_erases_also_what_the_others_have_told(
         await until(lambda: book.link.state.stretches)
         await book.link.leave()
         assert book.link.known().stretches, "their days are still one line"
-        await book.parts.erase_everything(False)
+        await book.parts.erasing.everything(False)
         assert not book.link.known()
         await book.dies()
         await book.begins()
@@ -1126,7 +1126,7 @@ async def test_whoever_erases_only_this_mac_is_not_linked_any_more(
         await works(book, 10)
         studio.clock.passes(10 * MINUTE)
         await until(lambda: studio.link.state.stretches)
-        said = (await studio.parts.erase_everything(False)).may_stay
+        said = (await studio.parts.erasing.everything(False)).may_stay
         assert said[0] == "This Mac is not linked any more. The others keep what they had from it."
         assert not studio.link.belongs and not studio.link.known()
         assert studio.pocket.kept == {}

@@ -489,7 +489,7 @@ async def test_erasing_everything_takes_it_back(macs: tuple[WholeMac, WholeMac])
     await book.mac.comes(reader)
     await rests(book)
     await offers(studio, "The paper")
-    await book.parts.erase_everything(True)
+    await book.parts.erasing.everything(True)
     await offers(studio)
 
 
@@ -502,7 +502,7 @@ async def test_erasing_everything_from_elsewhere_reaches_the_programs_and_the_of
     await book.mac.comes(reader)
     await rests(book)
     await offers(studio, "The paper")
-    await studio.parts.erase_everything(True)
+    await studio.parts.erasing.everything(True)
     await until(lambda: reader.told("FORGET_EVERYTHING"))
     await offers(studio)
 
