@@ -229,7 +229,7 @@ def _worked() -> int:
 
 def mistakes() -> str:
     planted = [*FOUND_BY_LUCK, *FOUND_BY_A_SCENE]
-    items = "".join(f"<li>{escape(sentence(mistake))}</li>" for mistake in planted)
+    items = "".join(f"<li>{escape(sentence(mistake).replace("'", '’'))}</li>" for mistake in planted)
     return f'<ol class="planted">{items}</ol>'
 
 

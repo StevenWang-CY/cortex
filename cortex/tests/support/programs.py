@@ -40,7 +40,7 @@ from cortex.libs.schemas.intervention_transaction import (
 )
 from cortex.libs.schemas.views import DayView, SuggestionView
 from cortex.services.api_gateway.websocket_server import WebSocketServer
-from cortex.tests.simulation.interventions import (
+from cortex.tests.simulation.wire import (
     batch_of,
     confirmed,
     read_do,

@@ -54,7 +54,8 @@ MADE = (
     ),
     Made(
         "participant", "generate_participant_vectors", "stories every participant ends alike",
-        r"packages/countermand/src/.*\.py|cortex/libs/schemas/.*\.py|contracts/participant/.*",
+        r"packages/countermand/src/.*\.py|cortex/libs/schemas/.*\.py|contracts/participant/.*"
+        r"|cortex/scripts/(participant_stories|generate_participant_vectors)\.py",
     ),
     Made(
         "relay", "generate_relay_vectors", "sessions both relays answer to the byte",
