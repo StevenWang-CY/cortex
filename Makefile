@@ -54,7 +54,7 @@ test-eval: ## The estimate, the study for researchers, and how both are evaluate
 	$(PYTEST) cortex/tests/eval/ cortex/tests/unit/estimate/
 
 together: ## Everybody at once: the app, a real browser and an editor, through whole days
-	cd $(EXT_DIR) && node build.mjs --test
+	cd $(EXT_DIR) && pnpm exec playwright-core install chromium && node build.mjs --test
 	cd cortex/apps/vscode_extension && node build.mjs
 	cd $(EXT_DIR) && node tests/together/build.mjs
 	CORTEX_TOGETHER=1 $(PYTEST) cortex/tests/together/

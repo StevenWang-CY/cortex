@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import pwd
 import subprocess
 import threading
 from collections.abc import Mapping
@@ -19,6 +20,8 @@ APPS = Path(__file__).resolve().parents[2] / "apps"
 BROWSER, EDITOR = APPS / "browser_extension/build", APPS / "vscode_extension/out"
 _PROGRAMS = BROWSER / "together"
 _BUILT = (BROWSER / "test/build.json", _PROGRAMS / "surfaces.mjs", EDITOR / "panel/panel.js")
+# Playwright has put its browser there, and would look for it in the home that is made up here.
+_CHROMIUM = Path(pwd.getpwuid(os.getuid()).pw_dir, "Library/Caches/ms-playwright")
 
 
 def missing() -> list[str]:
@@ -63,7 +66,7 @@ class Beside:
         self._process = subprocess.Popen(
             ["node", str(_PROGRAMS / "surfaces.mjs"), json.dumps(about)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-            env={**os.environ, "HOME": str(home)},
+            env={"PLAYWRIGHT_BROWSERS_PATH": str(_CHROMIUM), **os.environ, "HOME": str(home)},
         )  # fmt: skip
         self.wanted: list[str] = []
         """What the browser has asked of the native host: to ``start`` Cortex, or to ``stop`` it."""

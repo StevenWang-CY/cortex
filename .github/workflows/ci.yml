@@ -172,6 +172,7 @@ jobs:
   extension:
     name: browser-type-test-build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: cortex/apps/browser_extension
@@ -333,6 +334,7 @@ jobs:
   extension-vscode:
     name: vscode-compile-test-package
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: cortex/apps/vscode_extension
