@@ -1,7 +1,7 @@
 /** What Cortex may change in this browser, and how it is taken back, over the line and through the whole worker. */
-import { describe, expect, it } from "vitest";
-import { digestOf } from "../../worker/participant/tabs";
-import type { Tab } from "../support/chrome";
+import { describe, expect, it, vi } from "vitest";
+import { digestOf } from "../../worker/address";
+import type { Chrome, Tab } from "../support/chrome";
 import { toDo, toUndo } from "../support/commands";
 import { type Command, EPOCH, Extension, INSTANCE } from "../support/extension";
 
@@ -106,6 +106,87 @@ describe("taking a page back", () => {
         expect(chrome.tabs).toContain(tab);
     });
 
+    it.each([200, 1_500, 4_900, 60_000])("leaves it if somebody was there, also if they went there %i ms after it was opened", async (soon) => {
+        for (const reason of ["startup_recovery", "partial_compensation", "timed_out"]) {
+            const extension = await Extension.up(), { chrome } = extension, [first] = chrome.tabs;
+            const [, command] = await extension.does({ target: PAGE });
+            await extension.passes(soon);
+            chrome.look(theirs(extension));
+            if (first) chrome.look(first);
+            expect(await extension.undoes(command, { reason })).toMatchObject({ disposition: "left", verification_detail: "You have used this tab since" });
+            expect(chrome.tabs).toHaveLength(2);
+        }
+    });
+
+    it("leaves it if somebody was there, also if the clock was set back in between", async () => {
+        const extension = await Extension.up(), { chrome } = extension, [first] = chrome.tabs;
+        const [, command] = await extension.does({ target: PAGE });
+        vi.setSystemTime(Date.now() - HOUR);
+        chrome.look(theirs(extension));
+        if (first) chrome.look(first);
+        expect(await extension.undoes(command, { reason: "startup_recovery" })).toMatchObject({ disposition: "left" });
+        expect(chrome.tabs).toHaveLength(2);
+    });
+
+    it("leaves it if somebody was there, also in a browser that does not write down when", async () => {
+        const extension = await Extension.up(), { chrome } = extension, [first] = chrome.tabs;
+        chrome.blind = true;
+        const [, command] = await extension.does({ target: PAGE });
+        await extension.passes(60_000);
+        chrome.look(theirs(extension));
+        if (first) chrome.look(first);
+        await extension.settles();
+        expect(await extension.undoes(command, { reason: "startup_recovery" })).toMatchObject({ disposition: "left" });
+        // And if they ask for it, the page may still ask them.
+        const [, another] = await extension.does({ id: "int_2", target: "https://example.net/form" });
+        const form = chrome.tab(chrome.opened[1]);
+        chrome.look(form);
+        chrome.types(form);
+        if (first) chrome.look(first);
+        await extension.settles();
+        await extension.says("INTERVENTION_RESTORE", toUndo(another, INSTANCE));
+        await extension.passes(5_000);
+        expect([extension.receipts.at(-1)?.error_code, chrome.tabs.includes(form)]).toEqual(["page_asks", true]);
+    });
+
+    it("closes it if nobody was there, however long ago it was opened, and wherever its site has gone meanwhile", async () => {
+        const extension = await Extension.up(), { chrome } = extension;
+        const [, command] = await extension.does({ target: PAGE });
+        await extension.passes(HOUR);
+        chrome.slides(theirs(extension), "https://docs.parser.test/news");
+        chrome.sends(theirs(extension), "https://another.test/");
+        await extension.passes(HOUR);
+        expect(await extension.undoes(command, { reason: "startup_recovery" })).toMatchObject({ disposition: "undone" });
+        expect(chrome.tabs).toHaveLength(1);
+    });
+
+    it.each<[string, Partial<Tab>]>([["muted", { muted: true }], ["put into a group", { group: 7 }]])("leaves it if nobody asked and somebody has %s it without going there", async (_, done) => {
+        const extension = await Extension.up();
+        const [, command] = await extension.does({ target: PAGE });
+        Object.assign(theirs(extension), done);
+        expect(await extension.undoes(command, { reason: "startup_recovery" })).toMatchObject({ disposition: "left", verification_detail: "You have used this tab since" });
+        expect(await extension.does({ id: "int_2", target: PAGE }).then(([, another]) => extension.undoes(another))).toMatchObject({ disposition: "undone" });
+        expect(extension.chrome.tabs).toHaveLength(2);
+    });
+
+    it.each(["user_undo", "startup_recovery"])("leaves it if they have pinned it, whoever wants it back: %s", async (reason) => {
+        const extension = await Extension.up();
+        const [, command] = await extension.does({ target: PAGE });
+        theirs(extension).pinned = true;
+        expect(await extension.undoes(command, { reason })).toMatchObject({ disposition: "left", verification_detail: "You have pinned this tab" });
+        expect(extension.chrome.tabs).toHaveLength(2);
+    });
+
+    it("knows its tab again although only the extension was loaded anew", async () => {
+        const extension = await Extension.up(), { chrome } = extension;
+        const [, command] = await extension.does({ target: PAGE });
+        chrome.api.runtime.reload();
+        await extension.settles();
+        await extension.meets();
+        expect(await extension.undoes(command)).toMatchObject({ disposition: "undone", verification_detail: "The tab is closed again" });
+        expect(chrome.tabs).toHaveLength(1);
+    });
+
     it("never takes a tab for its own because it shows the same page", async () => {
         const extension = await Extension.up(), { chrome } = extension;
         const [, command] = await extension.does({ target: PAGE });
@@ -124,6 +205,59 @@ describe("taking a page back", () => {
         extension.chrome.works();
         expect(await extension.undoes(command, { id: "undo-2" })).toMatchObject({ disposition: "undone" });
         expect(extension.chrome.tabs).toHaveLength(1);
+    });
+});
+
+describe("a page whose address its site has changed", () => {
+    const THERE = "https://docs.parser.test/en/latest/split.html";
+    type Meanwhile = (chrome: Chrome, tab: Tab) => void;
+
+    /** The page is agreed to, somebody goes there while something becomes of its address, and three seconds later they press Undo. */
+    async function undone({ before, meanwhile, heavy = false }: { readonly before?: Meanwhile; readonly meanwhile?: Meanwhile; readonly heavy?: boolean }) {
+        const extension = await Extension.up(), { chrome } = extension;
+        if (before) before(chrome, {} as Tab);
+        chrome.heavy = heavy;
+        const [, command] = await extension.does({ target: PAGE });
+        const tab = theirs(extension);
+        chrome.look(tab);
+        await extension.settles();
+        meanwhile?.(chrome, tab);
+        await extension.passes(3_000);
+        return [await extension.undoes(command), extension] as const;
+    }
+
+    it.each<[string, Parameters<typeof undone>[0]]>([
+        ["the site has answered with another address", { before: (chrome) => { chrome.forwards.set(PAGE, THERE); } }],
+        ["the page has sent them on", { meanwhile: (chrome, tab) => { chrome.sends(tab, THERE); } }],
+        ["the page has sent them on twice", { meanwhile: (chrome, tab) => { chrome.sends(tab, "https://docs.parser.test/latest/"); chrome.sends(tab, THERE); } }],
+        ["the page wrote into its address while it was loading", { heavy: true, meanwhile: (chrome, tab) => { chrome.slides(tab, `${PAGE}?sei=1`); chrome.loads(tab); } }],
+        ["they are at another place on the same page", { meanwhile: (chrome, tab) => { chrome.slides(tab, `${PAGE}#examples`); } }],
+    ])("is closed again if they say so: %s", async (_, scene) => {
+        const [receipt, { chrome }] = await undone(scene);
+        expect(receipt).toMatchObject({ disposition: "undone", verification_detail: "The tab is closed again" });
+        expect(chrome.urls()).toEqual(["https://example.org/first"]);
+    });
+
+    it("is closed again if they say so, although the site had changed it before they came, long after it had loaded", async () => {
+        const extension = await Extension.up(), { chrome } = extension;
+        const [, command] = await extension.does({ target: PAGE });
+        await extension.passes(60_000);
+        chrome.slides(theirs(extension), THERE);
+        await extension.settles();
+        await extension.naps();
+        chrome.look(theirs(extension));
+        expect(await extension.undoes(command)).toMatchObject({ disposition: "undone" });
+    });
+
+    it.each<[string, Parameters<typeof undone>[0]]>([
+        ["they have followed a link", { meanwhile: (chrome, tab) => { chrome.go(tab, "https://docs.parser.test/join"); } }],
+        ["they have followed a link, and that page has written into its address", { heavy: true, meanwhile: (chrome, tab) => { chrome.go(tab, "https://docs.parser.test/join"); chrome.slides(tab, "https://docs.parser.test/join?ref=1"); chrome.loads(tab); } }],
+        ["the page took them somewhere else without loading anew, once it was there", { meanwhile: (chrome, tab) => { chrome.slides(tab, "https://docs.parser.test/join"); } }],
+        ["they went back to a page that had sent them on before", { meanwhile: (chrome, tab) => { chrome.go(tab, "https://docs.parser.test/a"); chrome.sends(tab, "https://docs.parser.test/b"); chrome.go(tab, "https://docs.parser.test/c"); chrome.turn(tab, -1); } }],
+    ])("is theirs, even if they ask for it back: %s", async (_, scene) => {
+        const [receipt, { chrome }] = await undone(scene);
+        expect(receipt).toMatchObject({ disposition: "left", verification_detail: "You have used this tab since" });
+        expect(chrome.tabs).toHaveLength(2);
     });
 });
 
@@ -161,6 +295,29 @@ describe("a page that asks before it lets itself be closed", () => {
         const answer = await extension.undoes(command, { id: "undo-2" });
         expect(answer).toMatchObject({ disposition: "left", verification_detail: "The page did not let itself be closed" });
         expect([chrome.calls.filter((call) => call === "tabs.remove").length, chrome.urls()]).toEqual([1, ["https://example.org/first", PAGE]]);
+    });
+
+    it("goes on asking as long as nobody has answered: the same undo hears that again, and only another one gives up", async () => {
+        const [extension, command] = await asked(), { chrome } = extension;
+        await extension.passes(10_000);
+        const { length } = extension.receipts;
+        for (const seconds of [30, 60]) {
+            await extension.passes(seconds * 1_000);
+            // Cortex repeats an undo that has not worked by itself, and nobody has decided anything yet.
+            await extension.says("INTERVENTION_RESTORE", toUndo(command, INSTANCE));
+        }
+        expect(extension.receipts.slice(length - 1)).toMatchObject([1, 2, 3].map(() => ({ status: "failed", error_code: "page_asks" })));
+        expect(chrome.calls.filter((call) => call === "tabs.remove")).toHaveLength(1);
+        expect(await extension.undoes(command, { id: "undo-2" })).toMatchObject({ disposition: "left" });
+    });
+
+    it("says by itself that it is closed, also if they took their time to agree", async () => {
+        const [extension] = await asked();
+        await extension.passes(45_000);
+        extension.chrome.decides(theirs(extension), true);
+        await extension.passes(1_000);
+        expect(extension.receipts.at(-1)).toMatchObject({ phase: "restore", status: "already_complete", disposition: "gone" });
+        expect(extension.chrome.tabs).toHaveLength(1);
     });
 
     it("is closed if they say so, and then that is said", async () => {
@@ -215,6 +372,18 @@ describe("a browser that takes its time", () => {
         expect(extension.receipts).toEqual([]);
         await extension.passes(1_000);
         expect(extension.receipts).toMatchObject([{ status: "failed", error_code: "interrupted", inverse_payload_json: '{"cortexEffectMayExist":true}' }]);
+    });
+
+    it("is not waited for any longer when it takes something back: that did not work, and what comes next is done", async () => {
+        const extension = await Extension.up();
+        const [, command] = await extension.does({ target: PAGE });
+        slow(extension, "tabs.remove", 3_600_000, "later");
+        await extension.says("INTERVENTION_RESTORE", toUndo(command, INSTANCE));
+        await extension.says("INTERVENTION_APPLY", await toDo({ id: "int_2", target: "https://example.net/next", epoch: EPOCH }));
+        await extension.passes(9_000);
+        expect(extension.receipts).toHaveLength(1);
+        await extension.passes(1_000);
+        expect(extension.receipts.slice(1)).toMatchObject([{ phase: "restore", status: "failed", error_code: "interrupted", retryable: true }, { phase: "apply", status: "succeeded" }]);
     });
 
     it("says nothing is there only once that is so: a tab that comes late is closed again", async () => {
@@ -292,10 +461,50 @@ describe("after the browser was closed and started anew", () => {
         expect(extension.chrome.urls()).toContain(shows);
     });
 
-    it("it is gone if no page of that site is open any more", async () => {
-        const [extension, command] = await restarted(), { chrome } = extension;
-        for (const tab of [...chrome.tabs]) if (tab.pages.includes(PAGE)) chrome.close(tab);
-        expect(await extension.undoes(command)).toMatchObject({ disposition: "gone", verification_detail: "The tab was closed already" });
+    /** The site sends whoever comes to it to another domain, or its page does that. */
+    async function elsewhere(how: "the site" | "its page", there = "https://library.test/paper/7"): Promise<readonly [Extension, Command]> {
+        const extension = await Extension.up(), { chrome } = extension;
+        if (how === "the site") chrome.forwards.set(PAGE, there);
+        const [, command] = await extension.does({ target: PAGE });
+        if (how === "its page") chrome.sends(theirs(extension), there);
+        await extension.settles();
+        await extension.restarts();
+        await extension.meets();
+        return [extension, command];
+    }
+
+    it.each(["the site", "its page"] as const)("it is not called closed because %s had sent it on to another domain", async (how) => {
+        const [extension, command] = await elsewhere(how);
+        expect(await extension.undoes(command)).toMatchObject({ disposition: "left", verification_detail: "The browser was started anew since, and this tab could be your own" });
+        expect(extension.chrome.urls()).toContain("https://library.test/paper/7");
+    });
+
+    it.each(["at home", "elsewhere"])("it is gone if no page of that site is open any more: %s", async (where) => {
+        const [extension, command] = await (where === "at home" ? restarted() : elsewhere("the site")), { chrome } = extension;
+        for (const tab of [...chrome.tabs]) if (!tab.active) chrome.close(tab);
+        expect(await extension.undoes(command)).toMatchObject({ disposition: "gone", verification_detail: "The page is no longer open" });
+    });
+
+    it("nobody claims to know that it is closed if nobody knows where its site had sent it", async () => {
+        const extension = await Extension.up(), { chrome } = extension;
+        chrome.slow = true;
+        const [, command] = await extension.does({ target: PAGE });
+        // The browser is closed before the site has answered.
+        await extension.sleeps();
+        chrome.forwards.set(PAGE, "https://library.test/paper/7");
+        chrome.arrives(theirs(extension));
+        chrome.waiting.length = 0;
+        await extension.restarts();
+        await extension.meets();
+        expect(await extension.undoes(command)).toMatchObject({ disposition: "left", verification_detail: "The browser was started anew since, and nobody can tell whether the page is still open" });
+    });
+
+    it("nothing of where a site has sent the tab is written down but its domain", async () => {
+        const extension = await Extension.up(), { chrome } = extension;
+        chrome.forwards.set(PAGE, "https://library.test/paper/7?key=secret");
+        await extension.does({ target: PAGE });
+        const journal = JSON.stringify(await extension.journal());
+        expect([journal.includes("library.test"), journal.includes("paper/7"), journal.includes("secret")]).toEqual([true, false, false]);
     });
 
     it("nobody is taken back to another tab either", async () => {
@@ -355,6 +564,30 @@ describe("bringing a tab forward", () => {
         expect(there.active).toBe(true);
     });
 
+    it("goes back to the tab also if its page goes by another address by now", async () => {
+        const { extension, chrome, from, metadata } = await two();
+        const [, command] = await extension.does({ capability: "highlight_tab", metadata });
+        chrome.slides(from, "https://example.org/writing#unread=3");
+        expect(await extension.undoes(command)).toMatchObject({ disposition: "undone" });
+        expect(from.active).toBe(true);
+    });
+
+    it("finds the tab also if its page is at another place by now", async () => {
+        const { extension, to, metadata } = await two();
+        extension.chrome.slides(to, "https://docs.example.org/reference#split");
+        expect((await extension.does({ capability: "highlight_tab", metadata }))[0]).toMatchObject({ status: "succeeded" });
+    });
+
+    it("goes back also if only the extension was loaded anew since", async () => {
+        const { extension, chrome, from, metadata } = await two();
+        const [, command] = await extension.does({ capability: "highlight_tab", metadata });
+        chrome.api.runtime.reload();
+        await extension.settles();
+        await extension.meets();
+        expect(await extension.undoes(command)).toMatchObject({ disposition: "undone" });
+        expect(from.active).toBe(true);
+    });
+
     it("goes back to the tab also if the window they came from is closed", async () => {
         const extension = await Extension.up(), { chrome } = extension;
         const there = chrome.window("https://example.org/other-window");
@@ -381,7 +614,6 @@ describe("bringing a tab forward", () => {
         ["they moved on", "You have moved on to another tab since", ({ chrome }) => { chrome.open("https://example.org/third"); }],
         ["they went back by themselves", "You had gone back already", ({ chrome, from }) => { chrome.look(from); }],
         ["where they came from is gone", "The tab you came from is no longer there", ({ chrome, from }) => { chrome.close(from); }],
-        ["it shows something else now", "The tab you came from is no longer there", ({ chrome, from }) => { chrome.go(from, "https://example.net/"); }],
     ])("stays where they are if %s", async (_, detail, meanwhile) => {
         const all = await two(), { extension, chrome, metadata } = all;
         const [, command] = await extension.does({ capability: "highlight_tab", metadata });
@@ -586,13 +818,19 @@ describe("as time goes by", () => {
         expect(extension.chrome.urls()).toContain(PAGE);
     });
 
-    it("what Cortex keeps for good is let go of at once", async () => {
+    it("what Cortex keeps for good is let go of at once, and whoever asks for it all the same hears that it was left", async () => {
         const extension = await Extension.up();
         const [, command] = await extension.does({ target: PAGE });
         await extension.passes(300_000);
         await extension.confirms(command, "kept");
-        expect((await extension.journal()).entries).toEqual([]);
+        expect((await extension.journal()).entries).toMatchObject([{ step: "int_1:step-1", phase: "left", inverse: {}, word: null }]);
+        expect(await extension.undoes(command)).toMatchObject({ disposition: "left" });
+        await extension.confirms(command, "kept");
         expect(extension.chrome.tabs).toHaveLength(2);
+        await extension.sleepsFor(31 * DAY);
+        await extension.meets();
+        await extension.does({ id: "int_2", target: "https://example.net/" });
+        expect((await extension.journal()).entries.map(({ step }) => step)).toEqual(["int_2:step-1"]);
     });
 
     it("part of the journal that was lost no longer matters after thirty days, and not before", async () => {

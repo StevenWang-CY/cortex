@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DayView } from "../../between/snapshot";
-import { dayNamed, DAYS, DO, FILE_ROW, GOAL, suggestionNamed, SUGGESTIONS } from "../support/documents";
+import { JUST_NOW_MS } from "@shared/ui/once";
+import { dayNamed, DAYS, DO, FILE_ROW, GOAL, QUESTION, suggestionNamed, SUGGESTIONS, topOf } from "../support/documents";
 import { Ours, SITES } from "../support/page";
 
 let page: Ours;
@@ -12,7 +13,9 @@ async function open(day: string | null = "two Macs", change = {}): Promise<void>
     await page.stands();
     await page.run("popup");
 }
-const under = () => [...document.querySelectorAll("section .under")].map(({ textContent }) => textContent);
+const under = () => [...document.querySelectorAll("section .under:not(.trouble)")].map(({ textContent }) => textContent);
+/** What is said about presses that nobody has answered. */
+const trouble = () => [...document.querySelectorAll(".trouble")].map(({ textContent }) => textContent);
 
 describe("the popup", () => {
     it("asks nobody what to draw, and says of which build it is", async () => {
@@ -23,10 +26,10 @@ describe("the popup", () => {
 
     it.each(Object.keys(DAYS))("draws the day: %s", async (name) => {
         await open(name);
-        const { title, detail, told = [], quieted } = dayNamed(name);
+        const { told = [], quieted, table } = dayNamed(name), [title, line] = topOf(name);
         expect(page.title).toBe(title);
-        expect(under()).toEqual([quieted?.kind === "quiet" ? "No suggestions until 15:45." : detail, ...told]);
-        expect(document.querySelector("svg[role=img]")?.getAttribute("aria-label")).toBe(dayNamed(name).table.spoken);
+        expect(under()).toEqual([line, ...told]);
+        expect(document.querySelector("svg[role=img]")?.getAttribute("aria-label")).toBe(table.spoken);
         expect(page.buttons).toContain("Open Cortex");
         expect(document.querySelectorAll(".press.main")).toHaveLength(1);
         expect(page.parted).toBe(quieted?.kind === "pause" || quieted?.kind === "day");
@@ -41,6 +44,7 @@ describe("the popup", () => {
 
     it("takes a double click for one press, although an answer stands there by then", async () => {
         await open();
+        await page.passes(JUST_NOW_MS);
         const click = async (name: string, detail: number) => {
             page.button(name).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail }));
             await page.settle();
@@ -48,7 +52,9 @@ describe("the popup", () => {
         await click("Pause", 1);
         await click("15 min", 2);
         expect([page.buttons.includes("15 min"), page.told]).toEqual([true, []]);
-        await click("15 min", 1);
+        // Somebody may have told the system that their double clicks take long. Then it still counts to two when they have read the answers.
+        await page.passes(JUST_NOW_MS);
+        await click("15 min", 2);
         expect(page.told).toEqual([{ type: "pause", act: { kind: "pause", minutes: 15 } }]);
     });
 
@@ -84,6 +90,24 @@ describe("the popup", () => {
         expect(page.told).toEqual([{ type: "pick up", act: { ids: ["file"] } }]);
     });
 
+    it("sends a thing to carry on with once until somebody has answered, and says so if nobody does", async () => {
+        await open();
+        await page.press(FILE_ROW, FILE_ROW);
+        expect(page.told).toHaveLength(1);
+        // The day goes on meanwhile. What comes of the press is a suggestion.
+        await page.day("two Macs", { rev: 1e6 });
+        await page.passes(5_000);
+        expect([trouble(), page.news]).toEqual([["Cortex didn’t answer."], "Cortex didn’t answer."]);
+        await page.press(FILE_ROW);
+        expect([page.told.length, trouble()]).toEqual([2, []]);
+        await page.suggests("done", { ends: null });
+        await page.suggests(null);
+        await page.passes(10_000);
+        expect(trouble()).toEqual([]);
+        await page.press(FILE_ROW);
+        expect(page.told).toHaveLength(3);
+    });
+
     it("has no timer and no word to say while nothing happens", async () => {
         await open();
         await page.passes(100);
@@ -107,7 +131,8 @@ describe("before anybody knows whether Cortex is there", () => {
         page = new Ours(name);
         await page.day(name);
         await page.run("popup");
-        expect([page.title, page.buttons, page.text.replace("Your day", "")]).toEqual(["Your day", [], "Cortex"]);
+        // The hours are nobody's secret, and neither is that Cortex has spoken.
+        expect([page.title, page.buttons, page.text.replace(document.querySelector("svg[role=img]")?.textContent ?? "?", "")]).toEqual(["Your day", [], "CortexYour day"]);
         expect(document.querySelectorAll("svg[role=img]")).toHaveLength(1);
         await page.stands({ link: "unknown", hide_words: true, stay: { until: "", ends: null } });
         expect([page.buttons, under()]).toEqual([[], []]);
@@ -118,7 +143,7 @@ describe("while somebody else looks on", () => {
     const own = dayNamed("two Macs");
     const isSilent = () => {
         for (const word of [own.title, own.detail ?? "?", ...(own.pick_up ?? []).map(({ title }) => title)]) expect(page.text).not.toContain(word);
-        expect(document.querySelectorAll("svg text")).toHaveLength(0);
+        expect([...document.querySelectorAll("svg text")].map(({ textContent }) => textContent)).toEqual((own.table.ticks ?? []).map(({ label }) => label));
         expect(document.querySelector(".day .under")?.getAttribute("d")).toBe("");
         expect(page.buttons).toEqual(["Open Cortex", "Pause", "Stay on this"]);
     };
@@ -178,9 +203,13 @@ describe("the evening", () => {
     it("can be asked again after five seconds if nobody has answered", async () => {
         await open("day ended");
         await page.press(OFFER);
-        await page.passes(5_100);
+        await page.passes(4_900);
+        expect(trouble()).toEqual([]);
+        await page.passes(200);
+        const lost = "Cortex didn’t answer. Tomorrow does not begin there yet.";
+        expect([trouble(), page.news]).toEqual([[lost], lost]);
         await page.press(OFFER);
-        expect(page.told).toHaveLength(2);
+        expect([page.told.length, trouble()]).toEqual([2, []]);
     });
 
     it.each<[string, Partial<DayView>, readonly string[]]>([
@@ -233,9 +262,27 @@ describe("pausing", () => {
         await open();
         await page.press("Pause", "15 min");
         await page.passes(4_900);
-        expect(page.button("Pausing…").disabled).toBe(true);
+        expect([page.button("Pausing…").disabled, trouble()]).toEqual([true, []]);
         await page.passes(200);
-        expect(page.button("Pause").disabled).toBe(false);
+        expect([page.button("Pause").disabled, trouble(), page.news]).toEqual([false, ["Cortex didn’t answer. It is not paused."], "Cortex didn’t answer. It is not paused."]);
+        // While somebody chooses once more, nothing is said about the last time.
+        await page.press("Pause");
+        expect(trouble()).toEqual([]);
+        // And if it is paused after all, nothing has gone wrong.
+        await page.press("Keep going");
+        await page.day("paused", { rev: 1e6 });
+        await page.passes(50);
+        expect([trouble(), page.news]).toEqual([[], "Paused until 16:32."]);
+    });
+
+    it.each<[string, string, readonly string[], string]>([
+        ["Cortex didn’t answer. The day goes on.", "two Macs", ["Pause", "Today"], "Pause"], ["Cortex didn’t answer. It has not resumed.", "paused", ["Resume"], "Resume"],
+    ])("says at once what is still so if there is nobody to hear it: %s", async (says, day, presses, button) => {
+        await open(day);
+        page.heard = false;
+        await page.press(...presses);
+        await page.passes(50);
+        expect([page.button(button).disabled, trouble(), page.news]).toEqual([false, [says], says]);
     });
 
     it("that was ended from somewhere else at once is over, and nobody waits for it any more", async () => {
@@ -282,7 +329,10 @@ describe("a suggestion", () => {
         await page.suggests(name, { ends: null });
         expect(page.title).toBe(suggestion.title);
         for (const label of [suggestion.main?.label, ...(suggestion.asides ?? []).map((choice) => choice.label)]) if (label) expect(page.buttons).toContain(label);
-        for (const step of suggestion.steps ?? []) expect(page.text).toContain(step.text);
+        // Those who listen hear how a step stands where only its ring shows it. Everything else its own words say.
+        const heard: Partial<Record<string, string>> = { done: ", done", working: ", in progress" };
+        const steps = (suggestion.steps ?? []).map(({ text, where, state }) => `${text}${where}${heard[state] ?? ""}`);
+        expect([...document.querySelectorAll(".stops > li")].map(({ textContent }) => textContent)).toEqual(steps);
     });
 
     it("is agreed to with exactly what was on the screen", async () => {
@@ -291,13 +341,86 @@ describe("a suggestion", () => {
         const { id, rev, manifest_sha256, step_ids } = suggestionNamed("proposed");
         await page.press(DO);
         expect(page.told).toEqual([{ type: "suggestion", act: { id, rev, act: "do", manifest_sha256, step_ids } }]);
-        expect([page.button(DO).disabled, page.button("Not now").disabled, page.button("Why this?").disabled]).toEqual([true, true, false]);
+        // Whoever turns away from it need not wait for anybody.
+        expect([page.button(DO).disabled, page.button("Not now").disabled, page.button("Why this?").disabled]).toEqual([true, false, false]);
         await page.press(DO);
-        expect(page.told).toHaveLength(1);
+        expect([page.told.length, trouble()]).toEqual([1, []]);
         // Nobody has answered. The same press can be made again, and Cortex can tell that it is the same.
         await page.passes(5_100);
+        expect([trouble(), page.news]).toEqual([["Cortex didn’t answer."], "Cortex didn’t answer."]);
         await page.press(DO);
-        expect(page.told[1]).toEqual(page.told[0]);
+        expect([page.told[1], trouble()]).toEqual([page.told[0], []]);
+    });
+
+    it.each([["while nobody has answered", 0], ["after nobody has answered", 5_100]])("that was agreed to is only put away by \"Not now\", %s, and what comes of it is shown", async (_, waits) => {
+        await open();
+        await page.suggests("proposed", { ends: null });
+        await page.press(DO);
+        await page.passes(waits);
+        await page.press("Not now");
+        // To turn it down now would only take away the suggestion that has the Undo for it.
+        expect([page.title, page.told.length]).toEqual([GOAL, 1]);
+        await page.suggests("working", { rev: 1e6 });
+        expect(page.title).toBe(GOAL);
+        await page.suggests("done", { ends: null, rev: 1e6 + 1 });
+        expect([page.title, page.buttons.includes("Undo both")]).toEqual([suggestionNamed("done").title, true]);
+    });
+
+    it("goes as soon as somebody has turned it down, and does not come back", async () => {
+        await open();
+        await page.suggests("proposed", { ends: null });
+        await page.press("Not now");
+        expect([page.title, page.told.map((one) => (one.type === "suggestion" ? one.act.act : one.type))]).toEqual([GOAL, ["not_now"]]);
+        // The next minute of it was on its way already.
+        await page.suggests("proposed", { ends: null, rev: 1e6 });
+        expect(page.title).toBe(GOAL);
+    });
+
+    it("is read to those who listen when it comes and when something has come of it, and not once a minute", async () => {
+        await open();
+        const { title, text } = suggestionNamed("proposed"), done = suggestionNamed("done");
+        await page.suggests("proposed", { ends: null });
+        await page.passes(50);
+        expect(page.news).toBe(`Cortex suggests: ${title} ${text}`);
+        await page.suggests("done", { ends: null, rev: 1e6 });
+        await page.passes(50);
+        expect(page.news).toBe(`${done.title} ${done.text}`);
+        const region = document.querySelector("body > [role=status]"), read = vi.fn();
+        if (region) new MutationObserver(read).observe(region, { childList: true, characterData: true, subtree: true });
+        await page.suggests("done", { ends: null, rev: 1e6 + 1, note: "for three more minutes" });
+        await page.passes(50);
+        expect([page.text.includes("for three more minutes"), read.mock.calls]).toEqual([true, []]);
+    });
+
+    it.each<[string, string]>([["Take ten minutes", "do"], ["Breathe for five", "breathe"], ["Not now", "not_now"]])("of a break has three answers: %s", async (label, act) => {
+        await open();
+        await page.suggests("a break", { ends: null });
+        const { id, rev } = suggestionNamed("a break");
+        await page.press(label);
+        expect(page.told).toEqual([{ type: "suggestion", act: { id, rev, act, manifest_sha256: null, step_ids: [] } }]);
+    });
+
+    it("can be asked about, and shows nothing here of what Claude would get", async () => {
+        await open();
+        await page.suggests("Claude can be asked", { ends: null });
+        const { id, rev, manifest_sha256, step_ids } = suggestionNamed("Claude can be asked");
+        const before = page.text, still = () => ["Ask Claude", "Open it", "Not now"].map((name) => page.button(name).disabled);
+        await page.press("Ask Claude");
+        expect(page.told).toEqual([{ type: "suggestion", act: { id, rev, act: "ask", manifest_sha256, step_ids } }]);
+        expect([page.text, still()]).toEqual([before, [true, true, false]]);
+        await page.suggests("Claude can be asked", { ends: null, rev: 1e6 });
+        expect([page.text, still()]).toEqual([before, [false, false, false]]);
+    });
+
+    it("that Claude was asked about can still be turned down, and Cortex is told", async () => {
+        await open();
+        await page.suggests("Claude can be asked", { ends: null });
+        await page.press("Ask Claude");
+        await page.press("Not now");
+        expect([page.title, page.told.map((one) => (one.type === "suggestion" ? one.act.act : one.type))]).toEqual([GOAL, ["ask", "not_now"]]);
+        // What came of the question brings nothing back.
+        await page.suggests("Claude can be asked", { ends: null, rev: 1e6 });
+        expect(page.title).toBe(GOAL);
     });
 
     it("says why without asking anybody", async () => {
@@ -318,7 +441,9 @@ describe("a suggestion", () => {
         await page.day("two Macs", { rev: 1e6 });
         await page.passes(100);
         expect(vi.getTimerCount()).toBe(1);
-        await page.passes((ends ?? 0) - Date.now());
+        await page.passes((ends ?? 0) - Date.now() - 100);
+        expect(page.title).toBe(suggestionNamed("proposed").title);
+        await page.passes(200);
         expect(page.title).toBe(GOAL);
         await page.passes(100);
         expect(vi.getTimerCount()).toBe(0);
@@ -338,8 +463,8 @@ describe("a suggestion", () => {
     it("leaves one button that stands out", async () => {
         await open();
         const loud = () => document.querySelectorAll(".press.main, .press.marked").length;
-        for (const name of Object.keys(SUGGESTIONS)) {
-            await page.suggests(name, { ends: null });
+        for (const [index, name] of Object.keys(SUGGESTIONS).entries()) {
+            await page.suggests(name, { ends: null, rev: 1e6 + index });
             const { main } = suggestionNamed(name);
             expect([name, loud()]).toEqual([name, main ? 1 : 0]);
         }
@@ -354,7 +479,7 @@ describe("staying on something", () => {
     it.each([["25 min", 25], ["50 min", 50], ["Until I let go", 0]])("%s", async (answer, minutes) => {
         await open();
         await page.press("Stay on this");
-        expect(under()).toEqual(["Eleven sites wait."]);
+        expect(under()).toEqual(["Eleven sites will wait."]);
         await page.press(answer);
         expect(page.told).toEqual([{ type: "stay", minutes }]);
     });
@@ -383,7 +508,7 @@ describe("staying on something", () => {
         expect([under(), page.buttons.includes("Stay on this")]).toEqual([["Eleven sites wait until 16:20."], false]);
         await page.press("Let go");
         expect(page.told).toEqual([{ type: "stay", minutes: null }]);
-        await page.stands({ stay: null, waiting: "Eleven sites wait." });
+        await page.stands({ stay: null, waiting: "Eleven sites will wait." });
         expect(under()).toEqual([dayNamed("two Macs").detail]);
     });
 
@@ -460,7 +585,7 @@ describe("which sites wait", () => {
         await page.key("Escape", document.querySelector(".sites button"));
         expect(listed()).toEqual([]);
         await page.press("Eleven sites wait until 16:20.");
-        await page.stands({ stay: null, waiting: "Eleven sites wait." });
+        await page.stands({ stay: null, waiting: "Eleven sites will wait." });
         expect(listed()).toEqual([]);
         expect(page.buttons).toContain("Pause");
     });
@@ -487,6 +612,78 @@ describe("the goal", () => {
         expect(field()).toBeNull();
     });
 
+    it("stands there from the press on, and is the document's as soon as that has it", async () => {
+        await page.press(GOAL);
+        type("write chapter two");
+        await enter();
+        expect(page.title).toBe("write chapter two");
+        // A minute of the old one was on its way.
+        await page.day("two Macs", { rev: 1e6 });
+        expect(page.title).toBe("write chapter two");
+        await page.day("two Macs", { rev: 1e6 + 1, title: "write chapter two" });
+        await page.day("two Macs", { rev: 1e6 + 2, title: "somebody else’s" });
+        await page.passes(10_000);
+        expect([page.title, trouble(), field()]).toEqual(["somebody else’s", [], null]);
+    });
+
+    it.each<[string, string, string, number]>([
+        ["nobody answers", "two Macs", "The goal is still the old one.", 5_000], ["nobody hears it", "two Macs", "The goal is still the old one.", 0],
+        ["nobody answers, and there was none", "no goal", "The goal is not set.", 5_000],
+    ])("is never lost: %s", async (_, day, still, after) => {
+        await page.day(day, { rev: 1e6 });
+        await page.press(topOf(day)[0]);
+        type("write chapter two");
+        page.heard = after > 0;
+        await enter();
+        if (after > 0) {
+            await page.passes(after - 10);
+            expect([field(), page.title]).toEqual([null, "write chapter two"]);
+        }
+        await page.passes(100);
+        expect([field()?.value, trouble(), page.news]).toEqual(["write chapter two", [`Cortex didn’t answer. ${still}`], `Cortex didn’t answer. ${still}`]);
+        // The next press is another one, also if it says the same.
+        page.heard = true;
+        await enter();
+        expect([page.told.length, trouble()]).toEqual([2, []]);
+        await page.day("two Macs", { rev: 1e6 + 1, title: "write chapter two" });
+        await page.passes(10_000);
+        expect([page.title, field()]).toEqual(["write chapter two", null]);
+    });
+
+    it("is closed again if the answer has come after all, but not from under somebody who writes on", async () => {
+        for (const [more, open] of [["", false], ["!", true]] as const) {
+            await page.press(topOf("two Macs")[0]);
+            type("write chapter two");
+            await enter();
+            await page.passes(5_100);
+            type(`write chapter two${more}`);
+            await page.day("two Macs", { rev: 1e6, title: "write chapter two" });
+            await page.passes(50);
+            expect([field() !== null, trouble()]).toEqual([open, []]);
+            await page.day("two Macs", { rev: 1e6 + 1 });
+        }
+    });
+
+    it("that nobody has taken can be left alone, and then it is no longer there", async () => {
+        await page.press(GOAL);
+        type("write chapter two");
+        await enter();
+        await page.passes(5_100);
+        await page.press("Never mind");
+        expect([page.title, trouble()]).toEqual([GOAL, []]);
+        await page.press(GOAL);
+        expect(field()?.value).toBe(GOAL);
+    });
+
+    it("that nobody has taken is there again also after something else was on the page meanwhile", async () => {
+        await page.press(GOAL);
+        type("write chapter two");
+        await enter();
+        await page.suggests("proposed", { ends: null });
+        await page.passes(5_100);
+        expect(field()?.value).toBe("write chapter two");
+    });
+
     it("can be set, dropped or left alone without a key", async () => {
         await page.press(GOAL);
         expect(page.buttons).toEqual(expect.arrayContaining(["Set the goal", "No goal", "Never mind"]));
@@ -506,7 +703,7 @@ describe("the goal", () => {
         await page.press(GOAL);
         type("write chap");
         await page.suggests("proposed", { ends: null });
-        await page.day("two Macs", { rev: 1e6, detail: "One hour twenty on it, since 14:08." });
+        await page.day("two Macs", { rev: 1e6, detail: "One hour twenty-five on it, since 14:08." });
         expect(field()?.value).toBe("write chap");
         await page.press("Never mind");
         expect(page.title).toBe(suggestionNamed("proposed").title);
@@ -549,7 +746,7 @@ describe("the goal", () => {
 
     it("begins empty where there is none", async () => {
         await page.day("no goal");
-        await page.press("Working since 13:58.");
+        await page.press(QUESTION);
         expect([field()?.value, field()?.getAttribute("aria-label")]).toEqual(["", "What are you working on?"]);
         expect(page.buttons).not.toContain("No goal");
     });
@@ -560,10 +757,11 @@ describe("the goal", () => {
         expect(page.buttons).not.toContain(dayNamed(name).title);
     });
 
-    it("is there in full for the pointer, however long it is", async () => {
-        const title = "写".repeat(200);
-        await page.day("two Macs", { title });
-        expect(page.button(title).title).toBe(`Change the goal: ${title}`);
+    it("says what a press on it does to those who only hear its words", async () => {
+        const says = () => document.querySelector(".goal")?.getAttribute("aria-description");
+        expect(says()).toBe("Change the goal");
+        await page.day("no goal");
+        expect(says()).toBe("Set a goal");
     });
 });
 

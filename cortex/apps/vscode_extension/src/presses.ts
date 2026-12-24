@@ -3,7 +3,7 @@ import type { Said } from "@shared/wire/envelope";
 import { doubleClicks, pickUpAct, suggestionAct } from "@shared/wire/presses";
 import type { Press } from "./panel/between";
 
-type Told = Extract<Press, { type: "suggestion" | "pause" | "pick up" }>;
+type Told = Exclude<Press, { type: "ready" | "app" }>;
 
 export class Presses {
     private readonly isDouble = doubleClicks();
@@ -23,6 +23,7 @@ export class Presses {
         const { instance } = this;
         if (press.type === "suggestion") this.say("SUGGESTION_ACT", await suggestionAct(press.act, press.rev, instance));
         else if (press.type === "pick up") this.say("PICK_UP_ACT", await pickUpAct(press.act, at, instance));
+        else if (press.type === "goal") this.say("GOAL_SET", { title: press.title });
         else this.say("PAUSE_ACT", press.act);
     }
 }

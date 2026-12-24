@@ -15,6 +15,8 @@ export type Press =
     /** `rev` names the document that was on the screen. */
     | { readonly type: "suggestion"; readonly act: Omit<SuggestionAct, "request_id">; readonly rev: number }
     | { readonly type: "pause"; readonly act: PauseAct }
+    /** An empty goal is none. */
+    | { readonly type: "goal"; readonly title: string }
     | { readonly type: "pick up"; readonly act: Omit<PickUpAct, "request_id"> }
     /** The button that helps while Cortex cannot be heard, or the one that opens its window. */
     | { readonly type: "app" };

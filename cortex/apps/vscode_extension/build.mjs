@@ -45,7 +45,7 @@ const panel = {
     format: "iife",
     target: "chrome140",
     minify: !watch,
-    loader: { ".woff2": "file" },
+    loader: { ".woff": "file", ".woff2": "file" },
     assetNames: "[name]",
 };
 

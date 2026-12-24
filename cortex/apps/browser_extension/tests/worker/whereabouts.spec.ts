@@ -1,6 +1,6 @@
 /** Which page is in front: said when that changes, and to nobody who does not want to hear it. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { digestOf } from "../../worker/participant/tabs";
+import { digestOf } from "../../worker/address";
 import type { Chrome } from "../support/chrome";
 import { dayNamed } from "../support/documents";
 import { Extension } from "../support/extension";
@@ -105,12 +105,37 @@ describe("is said again when", () => {
         chrome.names(letter, "Lecture 2");
         await extension.settles();
         const site = "(https://www.youtube.com)";
-        // For a moment nobody can tell that the title is still that of the page before.
-        expect(said(extension).slice(1)).toEqual([`www.youtube.com ${site}`, `Lecture 1 ${site}`, `Lecture 1 ${site}`, `Lecture 2 ${site}`]);
+        expect(said(extension).slice(1)).toEqual([`www.youtube.com ${site}`, `Lecture 1 ${site}`, `Lecture 2 ${site}`]);
+        expect(extension.heard("IN_FRONT").at(-1)?.payload).toMatchObject({ tab: { page: await digestOf(NEXT) } });
+    });
+
+    it("the page finds its title nine seconds after it has come", async () => {
+        const { extension, chrome, letter } = await writing();
+        chrome.go(letter, LECTURE);
+        await extension.passes(9 * SECOND);
+        chrome.names(letter, "Lecture 1");
+        await extension.settles();
+        expect(said(extension).at(-1)).toBe("Lecture 1 (https://www.youtube.com)");
     });
 });
 
 describe("is not said when", () => {
+    it("the page writes into its address, however often", async () => {
+        const { extension, chrome, letter } = await writing();
+        for (let place = 1; place <= 60; place += 1) {
+            chrome.slides(letter, `${LETTER}?place=${place}`);
+            await extension.passes(SECOND / 2);
+        }
+        expect(said(extension)).toHaveLength(1);
+        // The next word names the page by the address it has then.
+        chrome.names(letter, "Another letter");
+        chrome.leaves();
+        await extension.passes(2 * SECOND);
+        chrome.returns();
+        await extension.settles();
+        expect(extension.heard("IN_FRONT").at(-1)?.payload).toMatchObject({ tab: { title: "Another letter", page: await digestOf(`${LETTER}?place=60`) } });
+    });
+
     it("a page counts its letters in its title", async () => {
         const { extension, chrome, letter } = await writing();
         for (let letters = 1; letters <= 20; letters += 1) {
@@ -142,6 +167,24 @@ describe("is not said when", () => {
         await extension.passes(5 * SECOND);
         expect(said(extension)).toHaveLength(1);
     });
+});
+
+it("is not said any more from the moment on at which Cortex is paused, however long the disk takes to write that down", async () => {
+    const { extension, chrome } = await writing();
+    chrome.around = async (call, work, args) => {
+        if (call === "storage.local.set" && JSON.stringify(args).includes('"day"')) await new Promise((resolve) => { setTimeout(resolve, 6 * SECOND); });
+        return work();
+    };
+    // The day before it is still being written.
+    await extension.says("DAY_VIEW", { ...day("two Macs", 2), detail: "Another minute." });
+    await extension.says("DAY_VIEW", day("paused", 3));
+    for (const title of ["Bank", "Clinic", "Letter"]) {
+        chrome.open(`https://${title.toLowerCase()}.test/`).title = title;
+        await extension.passes(1.5 * SECOND);
+    }
+    expect(said(extension)).toHaveLength(1);
+    await extension.passes(20 * SECOND);
+    expect((await extension.day())?.quieted).toMatchObject({ kind: "pause" });
 });
 
 it("is said once a second at most, and the last of it always", async () => {

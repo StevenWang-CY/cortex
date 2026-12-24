@@ -1,5 +1,5 @@
 /** What this window adds to the protocol. The protocol itself is told in `stories.test.ts`. */
-import { mkdirSync, mkdtempSync, promises as fs, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, promises as fs, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +12,7 @@ import { commandFor, commandsIn, DAEMON, LINE, OTHER, SHOWN, WALL, WINDOW } from
 import { Memento } from "./editor/extension";
 import { newWorld, type World } from "./editor/vscode";
 import type { EditorWindow } from "./editor/window";
+import { remove } from "./soon";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -44,7 +45,7 @@ beforeEach(async () => {
 afterEach(() => {
     participant.dispose();
     vi.useRealTimers();
-    rmSync(folder, { recursive: true, force: true });
+    remove(folder);
 });
 
 const journals = (): string => path.join(folder, "journals");
@@ -110,13 +111,20 @@ describe("commands", () => {
     });
 
     it.each([
-        ["are only what was approved, letter for letter", "do, tampered with", 0],
-        ["are only the steps that were approved", "do, with another step than was approved", 0],
-        ["are worth nothing after their time", "do", HOUR],
-    ])("%s", async (_what, name, after) => {
-        later(after);
+        ["are only what was approved, letter for letter", "do, tampered with"],
+        ["are only the steps that were approved", "do, with another step than was approved"],
+    ])("%s", async (_what, name) => {
         await participant.do(command(name).payload);
         expect([told(), editor.looks, troubles.length]).toEqual([[], AS_BEFORE, 1]);
+    });
+
+    it("are worth nothing after their time, also if the clock is set back then", async () => {
+        later(HOUR);
+        await DO();
+        later(-HOUR);
+        await DO();
+        // That is nobody's mistake, so there is nothing to write down about it.
+        expect([told(), editor.looks, troubles]).toEqual([[], AS_BEFORE, []]);
     });
 
     it("are not held up by one that makes no sense", async () => {

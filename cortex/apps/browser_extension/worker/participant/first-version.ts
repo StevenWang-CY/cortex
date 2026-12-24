@@ -8,6 +8,8 @@
 import { type Entry, type Kept, NOTHING_KEPT, type Phase } from "@countermand/journal";
 import { LONGEST_PERMISSION_MS } from "@shared/wire/manifest";
 import { stepOf } from "@shared/wire/receipts";
+import type { Opened } from "./opened";
+import type { Raised } from "./raised";
 import { NO_RUN } from "./run";
 
 export const FIRST_VERSION = "cortex_intervention_transaction_journal_v1";
@@ -47,17 +49,17 @@ function entryOf(record: Fields, counters: Fields): Entry | null {
     };
 }
 
-/** It did not say in which run of the browser a tab had its number, and an update often comes with a new one. */
+/** It did not say in which run of the browser a tab had its number, whether anybody had been there, or where its site had sent it. */
 function inverseOf(old: Fields): Entry["inverse"] {
     if (typeof old.targetTabId === "number") {
-        // It kept the address of the page the person came from. That was too much
-        // to keep, so there is nothing to compare with, and they stay where they are.
-        return { kind: "raised", tab: old.targetTabId, over: number(old.priorActiveTabId), page: "", from: null, since: 0, run: NO_RUN };
+        const raised: Raised = { kind: "raised", tab: old.targetTabId, over: number(old.priorActiveTabId), from: null, since: 0, run: NO_RUN };
+        return raised;
     }
-    return {
+    const opened: Opened = {
         kind: "tab", marker: String(old.stagingUrl ?? ""), url: String(old.url ?? ""),
-        tab: typeof old.tabId === "number" ? old.tabId : null, since: number(old.createdAfterUnixMs), run: NO_RUN,
+        tab: typeof old.tabId === "number" ? old.tabId : null, seen: null, rests: null, run: NO_RUN,
     };
+    return opened;
 }
 
 function fields(value: unknown): Fields {

@@ -1,11 +1,12 @@
 /** What the pages are given to draw, through the whole worker. */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { clock } from "@shared/ui/clock";
 import type { Link } from "../../between/snapshot";
 import type { State } from "../../worker/connection/connection";
 import type { Phase } from "../../worker/lifecycle/lifecycle";
 import { readDay, readSuggestion } from "../../worker/view/documents";
 import { linkOf } from "../../worker/view/view";
-import { clock, waiting } from "../../worker/view/words";
+import { waiting } from "../../worker/view/words";
 import { dayNamed, DAYS, suggestionNamed, SUGGESTIONS } from "../support/documents";
 import { Extension } from "../support/extension";
 
@@ -223,13 +224,13 @@ describe("a suggestion", () => {
 describe("while somebody stays on something", () => {
     it("it is said in one line, which counts the sites", async () => {
         const extension = await Extension.up();
-        expect(await extension.shown()).toMatchObject({ stay: null, waiting: "Eleven sites wait." });
+        expect(await extension.shown()).toMatchObject({ stay: null, waiting: "Eleven sites will wait." });
         await extension.press({ type: "stay", minutes: 0 });
         expect(await extension.shown()).toMatchObject({ stay: { until: "", ends: null }, waiting: "Eleven sites wait until you let go." });
         await extension.press({ type: "anyway", url: "https://www.youtube.com/" });
         expect((await extension.shown()).waiting).toBe("Ten sites wait until you let go.");
         await extension.press({ type: "stay", minutes: null });
-        expect(await extension.shown()).toMatchObject({ stay: null, waiting: "Eleven sites wait." });
+        expect(await extension.shown()).toMatchObject({ stay: null, waiting: "Eleven sites will wait." });
     });
 
     it("hours are written as Cortex writes them", async () => {
@@ -252,7 +253,7 @@ describe("while somebody stays on something", () => {
 
     it("there are words for every number of sites", () => {
         expect([waiting(0, null), waiting(1, null), waiting(2, null), waiting(11, null), waiting(0, "16:20"), waiting(1, ""), waiting(13, null)]).toEqual([
-            "No site waits.", "One site waits.", "Two sites wait.", "Eleven sites wait.", "No site waits until 16:20.", "One site waits until you let go.", "13 sites wait.",
+            "No site will wait.", "One site will wait.", "Two sites will wait.", "Eleven sites will wait.", "No site waits until 16:20.", "One site waits until you let go.", "13 sites will wait.",
         ]);
     });
 

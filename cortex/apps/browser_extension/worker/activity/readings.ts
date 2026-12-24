@@ -2,10 +2,16 @@
  * How far the person got on the pages of the learning sites, so that they can go
  * on there. Kept on this Mac: two hundred pages, for ninety days. Cortex hears of
  * the latest ones when it comes, and then once a minute at most.
+ *
+ * Nothing is measured while Cortex is paused, or not there. The scripts on the sites do
+ * not know that: each adds up a visit from its beginning. So a visit counts only if it
+ * began after Cortex wanted to hear of any, and whoever is told that it does not count
+ * begins another one.
  */
-import type { ActivityTimeline } from "@shared/generated/cortex_schemas";
+import type { ActivitySummary } from "@shared/generated/cortex_schemas";
 import type { Place, Reading } from "../../between/messages";
 import { nameOf, onTheWeb, parse } from "../address";
+import * as disk from "../disk";
 import { once } from "../once";
 import { Turns } from "../turns";
 import { cleanAddress, cleanTitle } from "./clean";
@@ -29,7 +35,7 @@ interface Page {
 type Pages = Readonly<Record<string, Page>>;
 
 /** One page, as Cortex hears of it. */
-type Told = NonNullable<ActivityTimeline["activities"]>[number];
+type Told = ActivitySummary;
 
 interface Ports {
     /** Tell Cortex, if it is there. Whenever it comes, it is told anyway. */
@@ -37,7 +43,7 @@ interface Ports {
     readonly now: () => number;
 }
 
-const KEPT = "readings";
+const READINGS = "readings";
 const MOST = 200;
 const FORGET_MS = 90 * 24 * 60 * 60_000;
 /** Somebody who is still where they were is written down no more often than this. */
@@ -50,10 +56,12 @@ const TELL_MS = 60_000;
 
 export class Readings {
     private pages: Pages = {};
+    /** Since when Cortex wants to hear of it. Null while it does not. */
+    private wantedSince: number | null = null;
     private told = Number.NEGATIVE_INFINITY;
     private readonly turns = new Turns("a place on a page was not kept");
     private readonly open = once(async () => {
-        this.pages = ((await chrome.storage.local.get(KEPT))[KEPT] as Pages | undefined) ?? {};
+        this.pages = ((await disk.read(READINGS))[READINGS] as Pages | undefined) ?? {};
     });
 
     constructor(private readonly ports: Ports) {}
@@ -63,29 +71,43 @@ export class Readings {
         return this.next(async () => { this.tell(); });
     }
 
+    /** Whether Cortex is there, and not paused. */
+    wants(yes: boolean): void {
+        if (yes !== (this.wantedSince !== null)) this.wantedSince = yes ? this.ports.now() : null;
+    }
+
+    /** Whether a visit that began at this moment counts. If the clock was set back since, nobody can tell, and it does. */
+    counts(since: unknown): boolean {
+        const from = this.wantedSince;
+        return from !== null && (from > this.ports.now() || (typeof since === "number" && since >= from));
+    }
+
     /**
      * Take a report from a page of this origin. It comes out of a web page, so
      * nothing in it is believed unseen, and it can only be about a page beside it.
+     * False if its visit does not count.
      */
-    take(report: unknown, origin: string | undefined): Promise<void> {
-        return this.next(async () => {
-            const reading = read(report), now = this.ports.now();
+    async take(report: unknown, origin: string | undefined): Promise<boolean> {
+        const reading = read(report);
+        if (!this.counts(reading?.since)) return false;
+        await this.next(async () => {
+            const now = this.ports.now();
             if (!reading || parse(reading.url)?.origin !== origin) return;
             const name = nameOf(reading.url), before = this.pages[name];
             if (before && now - before.last < STILL_MS && isStill(before, reading)) return;
             const next = tidy({ ...this.pages, [name]: merge(before, reading, now) }, now);
-            await chrome.storage.local.set({ [KEPT]: next });
+            await disk.write({ [READINGS]: next });
             this.pages = next;
             if (performance.now() - this.told >= TELL_MS) this.tell();
         });
+        return true;
     }
 
-    /** Nothing of it is kept any more. Throws if it could not be erased. */
+    /** Know nothing of it any more. */
     forget(): Promise<void> {
         return this.turns.surely(async () => {
             // Whoever is reading it at this moment would bring it back.
             await this.open().catch(() => undefined);
-            await chrome.storage.local.remove(KEPT);
             this.pages = {};
         });
     }

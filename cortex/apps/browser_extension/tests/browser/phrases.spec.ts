@@ -11,6 +11,8 @@ afterAll(() => gallery.close());
 const GOALS = [
     "把分布式系统那一章写完，再把参考文献和那一张没有画完的图检查一遍", LONGEST_CHINESE.slice(0, 90),
     "分散システムの章を書き終えて、それから参考文献をもう一度確認する", "写完「分布式系统」第三章（共识算法）的初稿",
+    // The browser takes the name of a file for several words.
+    "昼までに parser.py のテストを直す", "昼までに test_parser.py のテストを直して、それから docs/design.md を読む",
 ];
 
 /** Runs in the page: how the text of this element is broken into lines, and which breaks fall inside a word. */
@@ -30,6 +32,7 @@ function broken(selector: string): { readonly lines: number; readonly inside: re
     }
     const text = letters.map(({ letter }) => letter).join("");
     const inside: string[] = [];
+    for (const { 0: name, index } of text.matchAll(/[\w.]+/g)) if (new Set(letters.slice(index, index + name.length).map(({ top }) => top)).size > 1) inside.push(name);
     for (const { segment, index, isWordLike } of new Intl.Segmenter(undefined, { granularity: "word" }).segment(text)) {
         if (!isWordLike) continue;
         const tops = letters.slice(index, index + segment.length).map(({ top }) => top);

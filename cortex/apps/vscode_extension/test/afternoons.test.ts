@@ -6,7 +6,7 @@
  *
  *     AFTERNOONS=20000 npx vitest run --project code test/afternoons.test.ts
  */
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
@@ -19,6 +19,7 @@ import { commandsIn, DAEMON, type Suggested, suggested, WALL, WINDOW } from "./e
 import { Memento } from "./editor/extension";
 import { newWorld } from "./editor/vscode";
 import type { EditorWindow } from "./editor/window";
+import { remove } from "./soon";
 
 const AFTERNOONS = Number(process.env.AFTERNOONS ?? 400);
 const NAMES = ["a.ts", "b.ts", "c.ts"];
@@ -33,7 +34,7 @@ beforeAll(async () => {
 });
 afterAll(() => {
     vi.useRealTimers();
-    rmSync(folder, { recursive: true, force: true });
+    remove(folder);
 });
 
 interface Shown extends Suggested {

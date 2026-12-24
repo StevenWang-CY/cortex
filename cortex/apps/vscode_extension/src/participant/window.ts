@@ -35,8 +35,8 @@ export async function journalOf(
     }
 }
 
-/** Forget what windows have done that are closed now. Those that are open look after themselves. */
-export async function forgetClosed({ globalState, globalStorageUri }: vscode.ExtensionContext): Promise<void> {
+/** Forget what windows have done that are closed now. Those that are open look after themselves, and so does this one, which is called `mine`. */
+export async function forgetClosed({ globalState, globalStorageUri }: vscode.ExtensionContext, mine: string): Promise<void> {
     await globalState.update(FIRST_ROW, undefined);
-    await WindowJournal.emptyClosed(path.join(globalStorageUri.fsPath, JOURNALS), Date.now());
+    await WindowJournal.emptyClosed(path.join(globalStorageUri.fsPath, JOURNALS), mine, Date.now());
 }

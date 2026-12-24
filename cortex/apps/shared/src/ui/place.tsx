@@ -1,6 +1,5 @@
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
-import { JUST_NOW_MS } from "./once";
 
 /**
  * A place where one thing is pressed. What stands in it changes with every press:
@@ -25,22 +24,7 @@ export function Place({ children }: { children: ComponentChildren }) {
         // Until something comes up here, or they go on to something else.
         document.addEventListener("focusin", () => { lost.current = null; }, { once: true });
     });
-    const pressed = useRef(-JUST_NOW_MS);
-    /**
-     * A key that is held down, or hit twice, presses again, and by then something else
-     * may stand here. Whoever has touched another key in between has meant it.
-     */
-    const onceByKey = (event: KeyboardEvent) => {
-        if (event.key !== "Enter" && event.key !== " ") {
-            pressed.current = -JUST_NOW_MS;
-            return;
-        }
-        if (!(event.target instanceof HTMLButtonElement)) return;
-        const again = event.timeStamp - pressed.current < JUST_NOW_MS;
-        if (again || (event.repeat && event.key === "Enter")) event.preventDefault();
-        if (!event.repeat) pressed.current = event.timeStamp;
-    };
-    return <span class="place" ref={place} onClickCapture={take} onKeyDownCapture={onceByKey}>{children}</span>;
+    return <span class="place" ref={place} onClickCapture={take}>{children}</span>;
 }
 
 function whoHasIt(place: Element | null, lost: Element | null): Element | null {

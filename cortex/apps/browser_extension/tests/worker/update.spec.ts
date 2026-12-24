@@ -110,6 +110,26 @@ describe("another build in the folder", () => {
         expect(await extension.goes(tab, LECTURE)).toContain(`${OURS}away.html`);
     });
 
+    it("does not go on before it is written down that our page is gone: the next click on that site leads to it again", async () => {
+        const extension = await Extension.up(), { chrome } = extension, [tab] = chrome.tabs;
+        if (!tab) throw new Error("there is no window");
+        await extension.goes(tab, LETTER);
+        await extension.press({ type: "stay", minutes: 0 });
+        expect(await extension.goes(tab, LECTURE)).toMatch(/away\.html/);
+        // The disk takes its time.
+        chrome.around = async (call, work, args) => {
+            if (call === "storage.local.set" && JSON.stringify(args).includes("staying")) await new Promise((resolve) => { setTimeout(resolve, 700); });
+            return work();
+        };
+        replaced(extension);
+        await extension.press({ type: "look", build: "second" });
+        await extension.passes(5_000);
+        expect([chrome.reloads, chrome.urls()]).toEqual([1, [LETTER]]);
+        chrome.works();
+        await extension.meets();
+        expect(await extension.goes(tab, LECTURE)).toMatch(/away\.html/);
+    });
+
     it("does not make Cortex forget what it did here", async () => {
         const extension = await Extension.up();
         const [, command] = await extension.does({ target: "https://docs.parser.test/split" });
@@ -118,8 +138,8 @@ describe("another build in the folder", () => {
         await extension.sleeps();
         await extension.wakes();
         await extension.meets();
-        // The mark of this run of the browser is gone, so nobody can tell whose tab it is.
-        expect(await extension.undoes(command)).toMatchObject({ disposition: "left" });
+        // The mark of this run of the browser is gone, but the tab is there.
+        expect(await extension.undoes(command)).toMatchObject({ disposition: "undone" });
     });
 
     it("explains nothing: only somebody who installs it is shown the page for that", async () => {

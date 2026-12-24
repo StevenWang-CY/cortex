@@ -23,6 +23,16 @@ const FACTS: Readonly<Record<string, () => Promise<unknown>>> = {
         const dated = (later.lastAccessed ?? 0) - before;
         return [tab.active, tab.url, tab.pendingUrl, later.url, later.active, dated >= -1 && dated < 5_000];
     },
+    "what somebody does to a tab from its menu is known, and does not count as a visit": async () => {
+        const { id = -1, lastAccessed } = await chrome.tabs.create({ url: "about:blank#mark", active: false });
+        const { pinned, mutedInfo, groupId } = await chrome.tabs.get(id);
+        const before = [pinned, mutedInfo?.muted, groupId];
+        await chrome.tabs.update(id, { pinned: true, muted: true });
+        await new Promise((resolve) => { setTimeout(resolve, 200); });
+        const later = await chrome.tabs.get(id);
+        await chrome.tabs.remove(id);
+        return [before, later.pinned, later.mutedInfo?.muted, later.lastAccessed === lastAccessed];
+    },
     "a tab that is gone cannot be asked for, or closed again": async () => {
         const { id = -1 } = await chrome.tabs.create({ url: "about:blank#mark", active: false });
         await chrome.tabs.remove(id);
@@ -104,7 +114,7 @@ let web: Web, cortex: Cortex, browser: Browser;
 beforeAll(async () => {
     web = await Web.open();
     cortex = new Cortex();
-    browser = await Browser.open({ cortex, web });
+    browser = await Browser.open({ cortex, web, kept: true });
     await browser.page("newtab.html");
 });
 afterAll(async () => { await browser.close(); await web.close(); });
@@ -140,6 +150,15 @@ function listener(): string {
         });
         globalThis.told = () => said.splice(0);
 
+        const went = [];
+        const moved = (what) => ({ frameId, url, transitionQualifiers }) => {
+            if (frameId === 0 && url.startsWith("https:")) went.push([what, url, ...(what === "at" ? transitionQualifiers : [])].join(" "));
+        };
+        chrome.webNavigation.onCommitted.addListener(moved("at"));
+        chrome.webNavigation.onHistoryStateUpdated.addListener(moved("renamed"));
+        chrome.webNavigation.onCompleted.addListener(moved("loaded"));
+        globalThis.moves = () => went.splice(0);
+
         const seen = [];
         chrome.tabs.onActivated.addListener(() => { seen.push("another tab"); });
         chrome.windows.onFocusChanged.addListener((id) => { seen.push(id === -1 ? "no window" : "another window"); });
@@ -152,6 +171,29 @@ function listener(): string {
     `);
     return folder;
 }
+
+/** Nothing from outside can be used in here either. No page of an extension may be open before: see `kept` in `support/browser.ts`. */
+const VISIT = async () => {
+    const wait = () => new Promise((resolve) => { setTimeout(resolve, 300); });
+    const [from] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    const told: unknown[] = [];
+    chrome.tabs.onCreated.addListener(({ lastAccessed }) => { told.push(lastAccessed); });
+    const { id = -1, lastAccessed: made } = await chrome.tabs.create({ url: "about:blank#mark", active: false });
+    const moments: unknown[] = [];
+    const look = async () => { moments.push((await chrome.tabs.get(id)).lastAccessed); };
+    await chrome.tabs.update(id, { url: "https://visit.test/" });
+    await wait();
+    await look();
+    await chrome.tabs.update(id, { active: true });
+    await wait();
+    await look();
+    await chrome.tabs.update(from?.id ?? -1, { active: true });
+    await wait();
+    await look();
+    await chrome.tabs.remove(id);
+    const [before, there, after] = moments;
+    return [typeof made, told[0] === made, before === made, Number(there) > Number(made), after === there];
+};
 
 describe("what Chrome says about where tabs go", () => {
     const LETTER = "https://letter.test/", LECTURE = "https://www.youtube.com/watch?v=1";
@@ -224,9 +266,66 @@ describe("what Chrome says about where tabs go", () => {
         await both();
     });
 
-    it("a browser that starts with its pages loads them anew", async () => {
+    it("dates a tab that is opened behind by its creation, wherever it goes, until somebody is there, and then by that moment", async () => {
+        const said = await real.worker(`(${String(VISIT)})()`);
+        const chrome = Chrome.install();
+        chrome.window("about:blank");
+        expect(said).toEqual(["number", true, true, true, true]);
+        expect(await VISIT()).toEqual(said);
+        await real.worker("told()");
+    });
+
+    it("is the same as well when a page or its site does something to the address", async () => {
+        const FROM = "https://moves.test/from", TO = "https://moves.test/to", LOADED = "https://moves.test/loaded", CLICK = "https://moves.test/click";
+        web.has(FROM, { sendsTo: TO });
+        web.has(LOADED, { body: `<script>location.replace("${TO}");</script>` });
+        web.has(CLICK, { body: `<script>history.replaceState(null, "", "?early");</script><a href="#there">there</a><button onclick="history.pushState(null, '', '?late')">late</button>` });
+        const chrome = Chrome.install(), moves: string[] = [];
+        chrome.forwards.set(FROM, TO);
+        chrome.committed.addListener(({ url, transitionQualifiers }) => { moves.push(["at", url, ...transitionQualifiers].join(" ")); });
+        chrome.renamed.addListener(({ url }) => { moves.push(`renamed ${url}`); });
+        chrome.completed.addListener(({ url }) => { moves.push(`loaded ${url}`); });
+        const tab = chrome.window("about:blank");
+        const page = await real.page("about:blank");
+        const both = async () => {
+            await sleep(500);
+            const said = await real.worker("moves()");
+            expect(said).toEqual(moves.splice(0));
+        };
+        await real.worker("moves()");
+        moves.length = 0;
+
+        await page.goto(FROM);
+        chrome.go(tab, FROM);
+        await both();
+
+        await page.goto(LOADED).catch(() => undefined);
+        chrome.heavy = true;
+        chrome.go(tab, LOADED);
+        chrome.heavy = false;
+        chrome.sends(tab, TO);
+        await both();
+
+        await page.goto(CLICK);
+        chrome.heavy = true;
+        chrome.go(tab, CLICK);
+        chrome.slides(tab, `${CLICK}?early`);
+        chrome.loads(tab);
+        await both();
+
+        // Another place on the same page is no other page.
+        await page.click("a");
+        await both();
+        await page.click("button");
+        chrome.slides(tab, `${CLICK}?late`);
+        await both();
+    });
+
+    it("a browser that starts with its pages loads them anew, and gives them numbers that it has never given before", async () => {
+        const before = (await real.tabs()).map(({ id }) => id);
         await real.quit();
         await real.start();
+        expect(Math.min(...(await real.tabs()).map(({ id }) => id))).toBeGreaterThan(Math.max(...before));
         const said = await heard(2);
         expect(said).toContain("the browser starts");
         const arrivals = said.filter((line) => line.startsWith("https:"));

@@ -4,7 +4,7 @@
  * that nothing is there while something is, and an undo puts everything back.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { digestOf } from "../../worker/participant/tabs";
+import { digestOf } from "../../worker/address";
 import { type Command, Extension, type Receipt } from "../support/extension";
 import type { Tab } from "../support/chrome";
 import type { Wanted } from "../support/commands";

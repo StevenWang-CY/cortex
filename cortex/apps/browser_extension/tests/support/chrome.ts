@@ -67,8 +67,10 @@ export class Area {
 
     readonly setAccessLevel = async ({ accessLevel }: { readonly accessLevel: string }): Promise<void> => { this.access = accessLevel; };
 
+    readonly clear = async (): Promise<void> => { this.put([...this.kept.keys()].map((name) => [name, undefined] as const)); };
+
     /** The session is over: the browser was closed, or the extension loaded anew. */
-    clear(): void { this.kept.clear(); }
+    ends(): void { this.kept.clear(); }
 
     private put(values: readonly (readonly [string, string | undefined])[]): void {
         const changes: Changes = {};
@@ -92,7 +94,12 @@ export interface Tab {
     readonly incognito: boolean;
     title: string;
     active: boolean;
+    /** When it was in front last. A tab that never was is dated by its creation. No two moments are the same. */
     lastAccessed: number;
+    /** What somebody does to it without looking at it, from the menu it has. */
+    pinned: boolean;
+    muted: boolean;
+    group: number;
     /** Where it has been, and where in there it is. Nowhere yet: -1. */
     pages: string[];
     at: number;
@@ -106,6 +113,8 @@ export interface Tab {
     asks: boolean;
     /** The question is on the screen. */
     question: { readonly leave: () => void } | null;
+    /** Its page is there, but has not loaded yet. */
+    loading: boolean;
 }
 
 /** What Chrome says when another program is in front: none of its windows is. */
@@ -114,6 +123,8 @@ const NO_WINDOW = -1;
 /** A link has opened another tab. */
 type Led = Pick<chrome.webNavigation.WebNavigationSourceCallbackDetails, "sourceTabId" | "tabId" | "url">;
 type How = "link" | "typed" | "reload";
+/** A page of a tab, as `webNavigation` tells of it. */
+type Shown = Pick<chrome.webNavigation.WebNavigationFramedCallbackDetails, "tabId" | "frameId" | "url">;
 type Committed = Pick<chrome.webNavigation.WebNavigationTransitionCallbackDetails, "tabId" | "frameId" | "url">
     & { readonly transitionType: string; readonly transitionQualifiers: readonly string[] };
 
@@ -127,6 +138,8 @@ export class Chrome {
 
     readonly changed = new Event<[Changes, string]>();
     readonly committed = new Event<[Committed]>(this.asleep);
+    readonly renamed = new Event<[Shown]>(this.asleep);
+    readonly completed = new Event<[Shown]>(this.asleep);
     readonly led = new Event<[Led]>(this.asleep);
     readonly created = new Event<[chrome.tabs.Tab]>(this.asleep);
     readonly activated = new Event<[{ readonly tabId: number; readonly windowId: number }]>(this.asleep);
@@ -161,6 +174,12 @@ export class Chrome {
     reloads = 0;
     /** Sites take their time to answer. Until `arrives` is called, tabs are only on their way there. */
     slow = false;
+    /** Pages take their time to load. Until `loads` is called, they are there but not whole. */
+    heavy = false;
+    /** The browser does not know that its window can be seen, and dates no visit to a tab. It still tells of them. */
+    blind = false;
+    /** Where a site sends whoever asks for this address. */
+    readonly forwards = new Map<string, string>();
 
     /** Every call the extension has made, by name. */
     readonly calls: string[] = [];
@@ -172,6 +191,7 @@ export class Chrome {
     here: Tab | null = null;
 
     private numbers = 100;
+    private moments = 0;
     /** The window that was used last. */
     private focused = 0;
     /** Another program is in front. */
@@ -245,7 +265,21 @@ export class Chrome {
         const { title } = tab;
         this.enter(tab, url, "link");
         tab.title = title;
+        this.renamed.happens({ tabId: tab.id, frameId: 0, url });
         this.arrived(tab);
+    }
+
+    /** The page sends whoever is on it on to another one, without being asked. */
+    sends(tab: Tab, url: string): void {
+        this.enter(tab, url, "link");
+        this.commit(tab, "link", "client_redirect");
+    }
+
+    /** Everything on the page is there now. */
+    loads(tab: Tab): void {
+        tab.loading = false;
+        this.updated.happens(tab.id, { status: "complete" }, this.show(tab));
+        this.completed.happens({ tabId: tab.id, frameId: 0, url: urlOf(tab) });
     }
 
     /** The person follows a link, or writes an address. */
@@ -318,12 +352,12 @@ export class Chrome {
      * Unless it is `told`, the pages were back before anybody listened.
      */
     restart(told = true): void {
-        this.session.clear();
+        this.session.ends();
         this.alarms.clear();
         const before = this.tabs.splice(0);
         this.startup.happens();
         for (const tab of before) {
-            const again = { ...tab, id: this.next(), asks: false, question: null };
+            const again = { ...tab, id: this.next(), asks: false, question: null, lastAccessed: this.moment() };
             this.tabs.push(again);
             if (told) this.commit(again, "reload");
         }
@@ -343,24 +377,27 @@ export class Chrome {
     // -- what the extension sees ------------------------------------------------------------
 
     private show(tab: Tab): chrome.tabs.Tab {
-        const { id, windowId, incognito, title, active, lastAccessed, going } = tab;
+        const { id, windowId, incognito, title, active, lastAccessed, going, pinned, muted, group, loading } = tab;
         const index = this.tabs.filter((other) => other.windowId === windowId).indexOf(tab);
         return {
             // A page without a title is shown under its address.
             id, windowId, incognito, title: title || urlOf(tab).replace(/^https?:\/\//, ""), active, lastAccessed, index, url: urlOf(tab),
             ...(going === undefined ? {} : { pendingUrl: going }),
-            status: going === undefined ? "complete" : "loading",
-            pinned: false, highlighted: active, selected: active, discarded: false, frozen: false, autoDiscardable: true, groupId: -1,
+            status: going === undefined && !loading ? "complete" : "loading", mutedInfo: { muted },
+            pinned, highlighted: active, selected: active, discarded: false, frozen: false, autoDiscardable: true, groupId: group,
         };
     }
 
     private next(): number { return this.numbers += 1; }
 
+    /** A moment ago, as Chrome dates tabs: finer than the clock, so that one comes after the other. */
+    private moment(): number { return Date.now() - 0.25 + (this.moments += 1) / 2 ** 20; }
+
     /** This tab is in front in its window. */
     private activate(tab: Tab): void {
         const { active, id: tabId, windowId } = tab;
         for (const other of this.tabs) if (other.windowId === windowId) other.active = other === tab;
-        tab.lastAccessed = Date.now();
+        if (!this.blind) tab.lastAccessed = this.moment();
         if (!active) this.activated.happens({ tabId, windowId });
     }
 
@@ -374,7 +411,8 @@ export class Chrome {
     private add(more: Pick<Tab, "windowId" | "pages" | "at" | "ways">, active: boolean): Tab {
         const incognito = this.windows.find(({ id }) => id === more.windowId)?.incognito ?? false;
         const tab: Tab = {
-            id: this.next(), incognito, title: "", active: false, lastAccessed: Date.now(), going: undefined, untouched: new Set(), asks: false, question: null, ...more,
+            id: this.next(), incognito, title: "", active: false, lastAccessed: this.moment(), pinned: false, muted: false, group: -1,
+            going: undefined, untouched: new Set(), asks: false, question: null, loading: false, ...more,
         };
         this.tabs.push(tab);
         this.created.happens({ ...this.show(tab), active });
@@ -396,8 +434,9 @@ export class Chrome {
     }
 
     private put(tab: Tab, url: string, how: How): void {
-        this.enter(tab, url, how);
-        this.commit(tab, how);
+        const there = this.forwards.get(url);
+        this.enter(tab, there ?? url, how);
+        this.commit(tab, how, ...(there === undefined ? [] : ["server_redirect"]));
     }
 
     /** A new page in the history of this tab, after the one it shows. */
@@ -410,8 +449,10 @@ export class Chrome {
     }
 
     private commit(tab: Tab, transitionType: How, ...transitionQualifiers: string[]): void {
+        tab.loading = this.heavy;
         this.committed.happens({ tabId: tab.id, frameId: 0, url: urlOf(tab), transitionType, transitionQualifiers });
         this.arrived(tab);
+        if (!tab.loading) this.completed.happens({ tabId: tab.id, frameId: 0, url: urlOf(tab) });
     }
 
     /** What is said about a tab that is somewhere now. */
@@ -419,7 +460,7 @@ export class Chrome {
         const { id } = tab, url = urlOf(tab), isNew = this.addresses.get(id) !== url;
         this.addresses.set(id, url);
         this.updated.happens(id, { status: "loading", ...(isNew ? { url } : {}) }, this.show(tab));
-        this.updated.happens(id, { status: "complete" }, this.show(tab));
+        if (!tab.loading) this.updated.happens(id, { status: "complete" }, this.show(tab));
     }
 
     private async remove(tab: Tab): Promise<void> {
@@ -434,7 +475,7 @@ export class Chrome {
     private loadAnew(): void {
         this.reloads += 1;
         this.over = true;
-        this.session.clear();
+        this.session.ends();
         this.alarms.clear();
         for (const tab of this.tabs.filter((one) => urlOf(one).startsWith(OURS))) this.close(tab);
         this.waiting.push(() => { this.installed.happens({ reason: "update" }); });
@@ -443,7 +484,7 @@ export class Chrome {
     /** The same without anybody in between, for the tests themselves. */
     readonly api = {
         storage: { local: this.local, session: this.session, onChanged: this.changed },
-        webNavigation: { onCommitted: this.committed, onCreatedNavigationTarget: this.led },
+        webNavigation: { onCommitted: this.committed, onHistoryStateUpdated: this.renamed, onCompleted: this.completed, onCreatedNavigationTarget: this.led },
         tabs: {
             onCreated: this.created,
             onActivated: this.activated,
@@ -467,7 +508,9 @@ export class Chrome {
             },
             update: async (...asked: [number, chrome.tabs.UpdateProperties] | [chrome.tabs.UpdateProperties]) => {
                 // Without a number it is the tab in front.
-                const [tab, { url, active }] = asked.length === 1 ? [this.tab(this.front?.id), asked[0]] : [this.tab(asked[0]), asked[1]];
+                const [tab, { url, active, pinned = false, muted = false }] = asked.length === 1 ? [this.tab(this.front?.id), asked[0]] : [this.tab(asked[0]), asked[1]];
+                if (pinned) tab.pinned = true;
+                if (muted) tab.muted = true;
                 // Bringing a tab forward does not bring its window forward.
                 if (active) this.activate(tab);
                 if (url !== undefined) {
@@ -559,7 +602,7 @@ export class Chrome {
 
 /** The calls that take a moment. Everything else is answered on the spot, or is none. */
 const IS_ASKED: ReadonlySet<string> = new Set([
-    ...["local", "session"].flatMap((area) => ["get", "set", "remove", "setAccessLevel"].map((name) => `storage.${area}.${name}`)),
+    ...["local", "session"].flatMap((area) => ["get", "set", "remove", "clear", "setAccessLevel"].map((name) => `storage.${area}.${name}`)),
     ...["query", "get", "getCurrent", "create", "update", "remove", "goBack"].map((name) => `tabs.${name}`),
     "windows.update", "windows.getLastFocused", "alarms.get", "alarms.create", "alarms.clear", "action.setIcon", "action.setTitle",
     "runtime.getPlatformInfo", "runtime.sendMessage", "runtime.sendNativeMessage",

@@ -18,14 +18,24 @@ const DONE = views.suggestion.done as unknown as SuggestionView;
 /** What its buttons are called. */
 const DO = String(PROPOSED.main?.label), UNDO = String(DONE.main?.label), WHY = String(PROPOSED.asides?.find((one) => one.act === "why")?.label);
 
+/** The moment the contract is about. */
+const NOW = views.day["two Macs"].table.now;
+/** What the first line says where a goal could be. If the document has something else for it, that stands below. */
+const QUESTION = "What are you working on?";
+
 let root: HTMLElement;
 let pressed: Press[];
 beforeEach(() => {
     root = document.createElement("div");
     document.body.replaceChildren(root);
     pressed = [];
+    // The suggestions of the contract have an end, and here it is still to come.
+    vi.setSystemTime(NOW);
 });
-afterEach(() => { vi.useRealTimers(); });
+afterEach(() => {
+    void act(() => render(null, root));
+    vi.useRealTimers();
+});
 
 function draw(snapshot: Partial<Snapshot>): void {
     const full: Snapshot = { standing: "up", day: DAY, suggestion: null, ...snapshot };
@@ -50,13 +60,17 @@ function isCalm(): void {
 }
 
 describe("today", () => {
-    it.each(DAYS)("in the state '%s'", (_state, day) => {
+    it.each(DAYS)("in the state '%s'", (state, day) => {
         draw({ day });
-        expect(textOf("h1")).toEqual([day.title]);
-        expect(textOf("section .under")).toEqual([day.detail, ...(day.told ?? [])]);
+        const asks = state === "no goal";
+        expect(textOf("h1")).toEqual([asks ? QUESTION : day.title]);
+        const under = asks ? `${day.title} ${day.detail}` : day.quieted?.kind === "quiet" ? `${day.quieted.title}.` : day.detail;
+        expect(textOf("section .under")).toEqual([under, ...(day.told ?? [])]);
         expect(textOf(".rows strong")).toEqual([...(day.begin ? [day.begin] : []), ...(day.pick_up ?? [])].map(({ title }) => title));
         expect(all("svg.day.popup").map((svg) => svg.getAttribute("aria-label"))).toEqual([day.table.spoken]);
         const held = !!day.quieted && day.quieted.kind !== "quiet";
+        // Whoever has paused, or is not alone, is not asked for anything.
+        expect(all(".goal")).toHaveLength(held || day.hide_words ? 0 : 1);
         expect(textOf(".press.main")).toEqual([held ? "Resume" : "Pause"]);
         expect([all(".held").length, all(".now").length]).toEqual(held ? [1, 0] : [0, 1]);
         isCalm();
@@ -88,8 +102,8 @@ describe("today", () => {
 
         it("tells what it was like under its line, and offers where to begin tomorrow", () => {
             draw({ day: ended });
-            const order = [...root.querySelectorAll("svg.day, .evening p, .evening button, footer")].map((one) => one.textContent || one.tagName);
-            expect(order).toEqual(["svg", ...(ended.told ?? []), offer, "ResumeOpen Cortex"]);
+            const order = [...root.querySelectorAll("svg.day, .evening p, .evening button, footer")].map((one) => (one.matches("svg") ? "its line" : one.textContent));
+            expect(order).toEqual(["its line", ...(ended.told ?? []), offer, "ResumeOpen Cortex"]);
             expect(all(".evening .main, .evening .marked")).toEqual([]);
         });
 
@@ -106,9 +120,14 @@ describe("today", () => {
             vi.useFakeTimers();
             draw({ day: ended });
             press(offer);
-            passes(10_000);
+            passes(4_990);
+            expect(textOf(".trouble")).toEqual([]);
             press(offer);
-            expect(pressed).toHaveLength(2);
+            expect(pressed).toHaveLength(1);
+            passes(10);
+            expect(textOf(".trouble")).toEqual(["Cortex didn’t answer. Tomorrow does not begin there yet."]);
+            press(offer);
+            expect([pressed.length, textOf(".trouble")]).toEqual([2, []]);
         });
 
         it.each<[string, Partial<DayView>, number]>([
@@ -120,6 +139,25 @@ describe("today", () => {
         });
     });
 
+    it("says that nothing has come of a row that was pressed, and sends each one once until then", () => {
+        vi.useFakeTimers({ now: NOW });
+        draw({});
+        const [one, other] = (DAY.pick_up ?? []).map(({ title }) => title);
+        press(String(one));
+        press(String(one));
+        press(String(other));
+        expect(pressed).toHaveLength(2);
+        // The next minute of the day says nothing about it. What comes of it is a suggestion.
+        draw({ day: { ...DAY, rev: DAY.rev + 1 } });
+        passes(5_000);
+        expect(textOf(".trouble")).toEqual(["Cortex didn’t answer."]);
+        press(String(one));
+        draw({ suggestion: { ...DONE, ends: null } });
+        draw({ suggestion: null });
+        passes(5_000);
+        expect([pressed.length, textOf(".trouble")]).toEqual([3, []]);
+    });
+
     it("breaks a Chinese title between its words", () => {
         draw({ day: views.day["a Chinese goal"] as unknown as DayView });
         expect(all("h1 wbr").length).toBeGreaterThan(2);
@@ -129,6 +167,75 @@ describe("today", () => {
         draw({});
         press("Open Cortex");
         expect(pressed).toEqual([{ type: "app" }]);
+    });
+});
+
+/** The first line is the goal, and where one writes it. */
+describe("the goal", () => {
+    const NEW = "write chapter two", field = (): HTMLInputElement | null => root.querySelector("input");
+    /** They write this and hit Return. */
+    function writes(words: string): void {
+        const input = field();
+        if (!input) throw new Error("there is no field");
+        input.value = words;
+        void act(() => { input.form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    }
+    const goal = (title: string): DayView => ({ ...DAY, title, title_is_goal: true, rev: DAY.rev + 1 });
+
+    it("is written where it stands, with nothing else on the page meanwhile", () => {
+        draw({ suggestion: PROPOSED });
+        draw({});
+        press(DAY.title);
+        expect([field()?.value, all("svg.day, footer, section .under").length]).toEqual([DAY.title, 0]);
+        // Not even a suggestion takes the place of what they are writing.
+        draw({ suggestion: { ...PROPOSED, rev: PROPOSED.rev + 1 } });
+        expect(field()).not.toBeNull();
+        writes(`  ${NEW.replace(" ", "   ")} `);
+        expect(pressed).toEqual([{ type: "goal", title: NEW }]);
+    });
+
+    it("stands there from the press on, and stays when Cortex has it as well", () => {
+        vi.useFakeTimers({ now: NOW });
+        draw({});
+        press(DAY.title);
+        writes(NEW);
+        expect(textOf("h1")).toEqual([NEW]);
+        passes(4_000);
+        draw({ day: goal(NEW) });
+        passes(4_000);
+        expect([textOf("h1"), textOf(".trouble"), field()]).toEqual([[NEW], [], null]);
+    });
+
+    it.each([
+        ["what are you working on?", views.day["no goal"] as unknown as DayView, QUESTION, "The goal is not set."],
+        ["the old one", DAY, DAY.title, "The goal is still the old one."],
+    ])("is never lost if nobody answers, after %s", (_what, day, title, still) => {
+        vi.useFakeTimers({ now: NOW });
+        draw({ day });
+        press(title);
+        writes(NEW);
+        passes(4_990);
+        draw({ day: { ...day, rev: day.rev + 1 } });
+        expect([textOf("h1"), field()]).toEqual([[NEW], null]);
+        passes(10);
+        expect([field()?.value, textOf(".trouble")]).toEqual([NEW, [`Cortex didn’t answer. ${still}`]]);
+        writes(NEW);
+        expect(pressed).toEqual([{ type: "goal", title: NEW }, { type: "goal", title: NEW }]);
+    });
+
+    it("is one of those before, or none, or stays as it was", () => {
+        draw({});
+        press(DAY.title);
+        const others = (DAY.recent_goals ?? []).filter((one) => one !== DAY.title);
+        expect([textOf(".rows strong"), textOf(".foot button")]).toEqual([others, ["Set the goal", "No goal", "Never mind"]]);
+        press("Never mind");
+        press(DAY.title);
+        writes(DAY.title);
+        expect([pressed, field()]).toEqual([[], null]);
+        press(DAY.title);
+        press("No goal");
+        expect(pressed).toEqual([{ type: "goal", title: "" }]);
+        expect(textOf("h1")).toEqual([QUESTION]);
     });
 });
 
@@ -177,10 +284,20 @@ describe("a pause", () => {
         press("Pause");
         press("15 min");
         // The next minute of the day was on its way already. That is no answer.
-        draw({ day: running(2), suggestion: PROPOSED });
+        draw({ day: running(2), suggestion: { ...PROPOSED, ends: null } });
         expect(isOff("Pausing…")).toBe(true);
         passes(10_000);
-        expect([foot(), isOff("Pause")]).toEqual([CLOSED, false]);
+        expect([foot(), isOff("Pause"), textOf("footer .trouble")]).toEqual([CLOSED, false, ["Cortex didn’t answer. It is not paused."]]);
+    });
+
+    it("says that it has not ended if nobody has answered", () => {
+        vi.useFakeTimers();
+        draw({ day: paused(1) });
+        press("Resume");
+        passes(5_000);
+        expect([isOff("Resume"), textOf("footer .trouble")]).toEqual([false, ["Cortex didn’t answer. It has not resumed."]]);
+        press("Resume");
+        expect([pressed.length, textOf("footer .trouble")]).toEqual([2, []]);
     });
 
     it("may be thought about while the minutes pass and a suggestion comes", () => {
@@ -213,7 +330,7 @@ describe("a pause", () => {
 describe("the control for a pause", () => {
     const paused: Quieted = { kind: "pause", title: "Paused until 16:32" };
     const control = (quieted: Quieted | null, open = false): void => {
-        void act(() => render(<PauseControl quieted={quieted} open={open} onOpen={(now) => control(quieted, now)} onPause={(act) => pressed.push({ type: "pause", act })} />, root));
+        void act(() => render(<PauseControl quieted={quieted} open={open} onOpen={(now) => control(quieted, now)} onPause={(act): undefined => { pressed.push({ type: "pause", act }); }} />, root));
     };
 
     it.each([["15 min", { kind: "pause", minutes: 15 }], ["1 hour", { kind: "pause", minutes: 60 }], ["Today", { kind: "day" }], ["Until I say", { kind: "pause" }]])(
@@ -289,12 +406,30 @@ describe("the suggestion", () => {
         expect([textOf("h1"), textOf(".title")]).toEqual([["Cortex suggests"], [suggestion.title]]);
         expect(textOf(".stops strong")).toEqual((suggestion.steps ?? []).map(({ text }) => text));
         expect(textOf(".stops span")).toEqual((suggestion.steps ?? []).map(({ where }) => where));
+        // Those who listen hear how a step stands where only its ring shows it. Everything else its own words say.
+        const heard = { done: ", done", working: ", in progress" } as Partial<Record<string, string>>;
+        expect(textOf(".stops li")).toEqual((suggestion.steps ?? []).map(({ text, where, state }) => `${text}${where}${heard[state] ?? ""}`));
         expect(buttons()).toEqual([
             ...(suggestion.main ? [suggestion.main.label] : []), ...(suggestion.asides ?? []).map(({ label }) => label), "Pause", "Open Cortex",
         ]);
         // The marker for now is not in the same view as what can still be taken back.
         expect(all("svg.day")).toEqual([]);
         isCalm();
+    });
+
+    it.each([["Take ten minutes", "do"], ["Breathe for five", "breathe"], ["Not now", "not_now"]])("may be a break, with three answers: %s", (label, answer) => {
+        const suggestion = views.suggestion["a break"] as unknown as SuggestionView;
+        draw({ suggestion });
+        press(label);
+        expect(pressed).toEqual([{ type: "suggestion", rev: suggestion.rev, act: { id: suggestion.id, act: answer, manifest_sha256: null, step_ids: [] } }]);
+    });
+
+    it("can be asked about, which sends the press and nothing else", () => {
+        const suggestion = views.suggestion["Claude can be asked"] as unknown as SuggestionView;
+        draw({ suggestion });
+        press("Ask Claude");
+        const { id, rev, manifest_sha256, step_ids } = suggestion;
+        expect(pressed).toEqual([{ type: "suggestion", rev, act: { id, act: "ask", manifest_sha256, step_ids } }]);
     });
 
     it("is agreed to with exactly what was on the screen", () => {

@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { arrives, back, Browser, buttonsOn, press, says, textOf } from "../support/browser";
 import { ID } from "../support/chrome";
 import { Cortex } from "../support/cortex";
-import { dayNamed, FILE, GOAL } from "../support/documents";
+import { dayNamed, FILE, GOAL, QUESTION } from "../support/documents";
 import { Web } from "../support/web";
 
 const LETTER = "https://letter.test/", ESSAY = "https://essay.test/", TARGET = "https://docs.parser.test/split";
@@ -109,8 +109,11 @@ describe("with Cortex running", () => {
 
     it("carries on with one thing or with all of them", async () => {
         const tab = await browser.page("newtab.html");
-        await tab.getByRole("button", { name: /test_parser\.py/ }).click();
+        await press(tab, /test_parser\.py/);
         expect((await cortex.until("PICK_UP_ACT")).payload).toMatchObject({ ids: ["file"] });
+        // What comes of it is a suggestion. Before that, nothing is asked for twice.
+        cortex.suggest("done");
+        await expect.poll(async () => (await browser.snapshot())?.suggestion, { timeout: 10_000 }).toMatchObject({ phase: "done" });
         await press(tab, "Continue from Mac Studio");
         expect((await cortex.until("PICK_UP_ACT", 2)).payload).toMatchObject({ ids: ["file", "paper", "talk"] });
         await expect(tab.getByRole("link", { name: /Time, Clocks/ }).getAttribute("href")).resolves.toMatch(/^https:/);
@@ -183,7 +186,7 @@ describe("with Cortex running", () => {
             await press(page, "Always let this site through");
             await arrives(page, LECTURE);
             await press(popup, "Ten sites wait until you let go.");
-            await popup.getByRole("button", { name: /^YouTube/ }).click();
+            await press(popup, /^YouTube/);
             await says(popup, "Eleven sites wait until you let go.");
             await press(popup, "Done");
             const fresh = await browser.context.newPage();
@@ -243,7 +246,7 @@ describe("with Cortex running", () => {
             const tab = await browser.page("newtab.html");
             await tab.getByRole("link", { name: /A talk/ }).waitFor();
             await browser.sleep();
-            await tab.getByRole("link", { name: /A talk/ }).click();
+            await press(tab, /A talk/, "link");
             await arrives(tab, ANOTHER);
             await tab.waitForTimeout(700);
             expect(tab.url()).toBe(ANOTHER);
@@ -254,7 +257,7 @@ describe("with Cortex running", () => {
             await page.click("#on");
             await arrives(page, /away\.html/);
             await press(popup, "Let go");
-            await says(popup, "One hour nineteen on it");
+            await says(popup, dayNamed("two Macs").detail ?? "");
             await says(page, "YouTube no longer waits.");
             await page.waitForTimeout(500);
             expect(page.url()).toContain("away.html");
@@ -414,14 +417,16 @@ describe("with Cortex running", () => {
         const kept = async () => JSON.stringify(await browser.worker("Promise.all([chrome.storage.local.get(null), chrome.storage.session.get(null)])"));
         await expect.poll(kept, { timeout: 10_000 }).toMatch(/parser/);
 
+        // They have gone to the window of Cortex for it. A suggestion would not go from under their pointer.
+        await popup.mouse.move(1, 1);
         // By then Cortex has erased what it had itself, and knows of no day.
         cortex.suggestion = null;
         cortex.day = "nothing yet";
         cortex.say("FORGET_EVERYTHING", {}, { correlation_id: "ask_1" });
         expect(await cortex.until("FORGET_EVERYTHING")).toMatchObject({ correlation_id: "ask_1", payload: { forgotten: true } });
-        await says(popup, "Nothing yet today.");
+        await says(popup, dayNamed("nothing yet").detail ?? "");
         expect(await kept()).not.toMatch(/parser/);
-        expect(await buttonsOn(popup)).toEqual(["Open Cortex", "Nothing yet today.", "Pause"]);
+        expect(await buttonsOn(popup)).toEqual(["Open Cortex", QUESTION, "Pause"]);
     });
 
     it("notices when Cortex goes, and is there when it comes back", async () => {
@@ -475,9 +480,13 @@ describe("without Cortex", () => {
         browser = await Browser.open({ cortex, web });
         const setup = await browser.setup();
         await says(setup, "Now open Cortex.");
-        await press(setup, "Open Cortex");
+        await press(setup, "Open it");
         await says(setup, "This is your day.");
         expect(browser.asked).toContain("launch");
+        // There is something to do next, and it leads to the day.
+        const [tab] = await Promise.all([browser.context.waitForEvent("page"), press(setup, "Open a new tab")]);
+        await arrives(tab, /newtab\.html/);
+        await says(tab, GOAL);
     });
 
     it("says what is wrong when it cannot be started", async () => {

@@ -1,4 +1,5 @@
 /** One of our own pages, in a browser made of memory. */
+import { JUST_NOW_MS } from "@shared/ui/once";
 import { vi } from "vitest";
 import type { Press } from "../../between/messages";
 import { DAY, type DayView, NEW_TAB, type Snapshot, SNAPSHOT, type SuggestionView, UNKNOWN } from "../../between/snapshot";
@@ -22,6 +23,7 @@ export class Ours {
     /** Whether the worker takes what is said to it. */
     heard = true;
     private readonly listeners = new Listeners();
+    private readonly sized: (() => void)[] = [];
     private hidden = false;
 
     /** It is the moment for which the contract's days were written. */
@@ -30,8 +32,21 @@ export class Ours {
         localStorage.clear();
         sessionStorage.clear();
         Object.defineProperty(document, "hidden", { configurable: true, get: () => this.hidden });
-        vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1_280);
+        // What happens is dated by the same clock as everything else here.
+        vi.spyOn(Event.prototype, "timeStamp", "get").mockImplementation(() => performance.now());
+        const { sized } = this;
+        vi.stubGlobal("ResizeObserver", class {
+            constructor(private readonly changed: () => void) {}
+            observe(): void { sized.push(this.changed); }
+        });
+        this.width(1_280);
         this.chrome.answers = () => this.heard;
+    }
+
+    /** The window is made as wide as this, or a scrollbar takes some of it. */
+    width(width: number): void {
+        vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(width);
+        for (const changed of this.sized) changed();
     }
 
     /** Open the page, in the place of the one that was open before. */
@@ -47,7 +62,7 @@ export class Ours {
 
     async stands(change: Partial<Snapshot> = {}): Promise<void> {
         const before = (await this.chrome.session.get(SNAPSHOT))[SNAPSHOT] as Snapshot | undefined;
-        await this.chrome.session.set({ [SNAPSHOT]: { ...UNKNOWN, link: "up", hide_words: false, sites: SITES, waiting: "Eleven sites wait.", ...before, ...change } });
+        await this.chrome.session.set({ [SNAPSHOT]: { ...UNKNOWN, link: "up", hide_words: false, sites: SITES, waiting: "Eleven sites will wait.", ...before, ...change } });
         await this.settle();
     }
 
@@ -72,6 +87,8 @@ export class Ours {
     get title(): string { return (document.querySelector(".slip h2") ?? document.querySelector("h1"))?.textContent ?? ""; }
     /** The mark has parted into two bars. */
     get parted(): boolean { return document.querySelector('.brand path[d^="M7.5"]') !== null; }
+    /** The last that was read to those who listen. */
+    get news(): string { return document.querySelector("body > [role=status]")?.textContent ?? ""; }
     get buttons(): string[] { return [...document.querySelectorAll("button")].map((button) => button.textContent ?? ""); }
 
     button(name: string): HTMLButtonElement {
@@ -80,8 +97,10 @@ export class Ours {
         return found;
     }
 
+    /** They read it, and then they press it. */
     async press(...names: string[]): Promise<void> {
         for (const name of names) {
+            await this.passes(JUST_NOW_MS);
             this.button(name).click();
             await this.settle();
         }
@@ -121,6 +140,7 @@ export class Ours {
 
     private leave(): void {
         this.listeners.clear();
+        this.sized.length = 0;
         this.chrome.changed.forget();
         const now = Date.now();
         // All pages share one Preact, and it waits for a frame it has asked for.

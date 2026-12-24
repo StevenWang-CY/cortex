@@ -2,11 +2,13 @@ import { useState } from "preact/hooks";
 import type { PauseAct } from "@shared/generated/cortex_schemas";
 import { Ask } from "@shared/ui/ask";
 import { Evening } from "@shared/ui/evening";
+import { Goal, underGoal, useGoal } from "@shared/ui/goal";
 import { Brand } from "@shared/ui/mark";
 import { PauseControl } from "@shared/ui/pause";
 import { Place } from "@shared/ui/place";
-import { PickUpRows } from "@shared/ui/rows";
-import { type Act, Slip } from "@shared/ui/slip";
+import type { Told } from "@shared/ui/pressed";
+import { PickUps } from "@shared/ui/rows";
+import { type Act, Slip, useSlip } from "@shared/ui/slip";
 import { Timetable } from "@shared/ui/timetable";
 import { isPaused } from "@shared/wire/front";
 import type { Picked } from "../../between/messages";
@@ -14,16 +16,16 @@ import type { DayView, Site, SuggestionView } from "../../between/snapshot";
 import type { Help, Standing } from "../../between/standing";
 import { useAsking } from "../asking";
 import { bare } from "../today";
-import { Goal } from "./goal";
 import { Sites } from "./sites";
 
 export const POPUP_WIDTH = 360;
 
 export interface Does {
-    onAct: (act: Act) => void;
-    onPause: (act: PauseAct) => void;
-    onPick: (act: Picked) => void;
-    onGoal: (title: string) => void;
+    /** What was on the screen when it was pressed is what the person agrees to. */
+    onAct: (act: Act, view: SuggestionView) => Told;
+    onPause: (act: PauseAct) => Told;
+    onPick: (act: Picked) => Told;
+    onGoal: (title: string) => Told;
     /** Minutes to be kept from distracting sites, 0 until told otherwise, null to let go. */
     onStay: (minutes: number | null) => void;
     /** Always let this site through, or let it wait again. */
@@ -63,12 +65,13 @@ export function Popup({ apart, unknown, hidden, day, suggestion: latest, staying
     const shared = day.hide_words === true;
     const [asking, ask] = useAsking<"goal" | "pause" | "stay">([!apart, held, shared].join());
     const [listing, setListing] = useState(false);
-    const suggestion = hidden || shared ? null : latest;
-    const told = !apart && !hidden && !suggestion;
-    const rows = told ? (day.pick_up ?? []).slice(0, 2) : [];
     const takesGoal = !apart && !hidden && !held && !shared;
     // Whoever writes the goal, or looks through the sites, is thinking about that. Nothing else is there meanwhile.
     const writing = asking === "goal" && takesGoal;
+    const goal = useGoal(day, writing, (open) => { ask(open ? "goal" : null); }, does.onGoal);
+    const suggestion = useSlip(latest, !apart && !hidden && !shared && !writing, does.onAct);
+    const told = !apart && !hidden && !suggestion;
+    const rows = told ? (day.pick_up ?? []).slice(0, 2) : [];
     const choosing = asking === "stay" && !apart && !held && !staying;
     const wait = !writing && (staying || choosing);
     const listed = listing && wait;
@@ -81,23 +84,23 @@ export function Popup({ apart, unknown, hidden, day, suggestion: latest, staying
             open={choosing} onOpen={(open) => { ask(open ? "stay" : null); }} onAnswer={does.onStay}
         />
     );
-    const under = apart ? apart.text : hidden ? "" : quieted?.kind === "quiet" ? `${quieted.title}.` : wait ? "" : day.detail;
+    const under = apart ? apart.text : hidden ? "" : underGoal(day, takesGoal && !goal.goal, wait);
     return (
         <main>
             <header>
                 <Brand held={held || !!apart} />
                 {!apart && !unknown && <button type="button" class="press" onClick={() => { does.onHelp("open"); }}>Open Cortex</button>}
             </header>
-            {suggestion && !writing ? (
+            {suggestion ? (
                 <>
                     <h1 class="unseen">Cortex suggests</h1>
-                    <Slip key={suggestion.id} view={suggestion} onAct={does.onAct} />
+                    <Slip key={suggestion.card.view.id} {...suggestion} />
                     {which && <section>{which}</section>}
                 </>
             ) : (
                 <section role={apart ? "status" : undefined}>
                     {takesGoal ? (
-                        <Place><Goal day={day} writing={writing} onWriting={(now) => { ask(now ? "goal" : null); }} onGoal={does.onGoal} /></Place>
+                        <Goal {...goal} />
                     ) : hidden && !apart ? (
                         <h1 class="unseen">Your day</h1>
                     ) : (
@@ -109,9 +112,11 @@ export function Popup({ apart, unknown, hidden, day, suggestion: latest, staying
             )}
             {!writing && !listed && (
                 <>
-                    {!apart && !suggestion && <Timetable table={hidden ? bare(day.table) : day.table} width={POPUP_WIDTH} size="popup" margin={20} held={held} />}
+                    {!apart && !suggestion && (
+                        <Timetable table={hidden ? bare(day.table) : day.table} width={POPUP_WIDTH} size="popup" margin={20} hours24={day.hours24} held={held} />
+                    )}
                     {told && <Evening told={day.told} begin={day.begin} onBegin={does.onPick} />}
-                    {rows.length > 0 && <PickUpRows rows={rows} onPick={(id) => { does.onPick({ ids: [id] }); }} />}
+                    <PickUps rows={rows} latest={latest && [latest.id, latest.rev]} onPick={(ids) => does.onPick({ ids: ids as Picked["ids"] })} />
                     {!unknown && (
                         <footer class="bar foot">
                             {apart?.button && <Helping button={apart.button} onHelp={does.onHelp} />}

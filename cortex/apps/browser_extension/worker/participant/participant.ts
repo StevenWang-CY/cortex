@@ -17,9 +17,11 @@ import { type Moment, Participant } from "@countermand/participant";
 import { once } from "../once";
 import { Turns } from "../turns";
 import { Allowed } from "./allowed";
+import type { Undoing } from "./closing";
+import type { Step } from "./opened";
 import { thisRun } from "./run";
 import { Store } from "./store";
-import { tabEffects } from "./tabs";
+import { after, tabEffects } from "./tabs";
 
 interface Ports {
     /** Send, or let it be: the journal repeats what was not heard. */
@@ -44,6 +46,8 @@ export class BrowserParticipant {
     private readonly boot = crypto.randomUUID();
     /** Names the Cortex process that speaks. */
     private epoch = "";
+    /** The undo at hand. There is one at a time, because commands wait in line. */
+    private undoing: Undoing = { id: "", again: () => undefined };
 
     constructor(private readonly ports: Ports) {}
 
@@ -61,11 +65,15 @@ export class BrowserParticipant {
     }
 
     do(payload: Payload): Promise<void> {
-        return this.next(async ({ self, participant }) => participant.do(await readDo(payload, self, Date.now())));
+        return this.next(async ({ self, participant }) => participant.do(await readDo(payload, self)));
     }
 
     undo(payload: Payload): Promise<void> {
-        return this.next(({ self, participant }) => participant.undo(readUndo(payload, self)));
+        return this.next(({ self, participant }) => {
+            const command = readUndo(payload, self);
+            this.undoing = { id: command.id, again: () => { void this.undo(payload); } };
+            return participant.undo(command);
+        });
     }
 
     /** What became of a suggestion: which of our reports arrived, and what is kept for good. */
@@ -91,6 +99,13 @@ export class BrowserParticipant {
         return this.turns.surely(async () => (await this.begun()).participant.forget());
     }
 
+    // -- what becomes of a tab ----------------------------------------------------
+
+    /** Another address is in a tab. If the tab was opened for somebody, this may say where to look for it later. */
+    moves(step: Step): Promise<void> {
+        return this.next(({ participant }) => participant.learn((inverse) => after(step, inverse)));
+    }
+
     // -- the parts ----------------------------------------------------------------
 
     private next(work: (begun: Begun) => Promise<void>): Promise<void> {
@@ -102,7 +117,7 @@ export class BrowserParticipant {
         const store = new Store();
         const journal = new Journal(await store.load(), store.keep);
         const self: Self = { executor: "browser", boot: this.boot, instance: await this.ports.instance() };
-        const participant = new Participant<ManifestAction>(journal, tabEffects(this.run, this.ports.opening), {
+        const participant = new Participant<ManifestAction>(journal, tabEffects({ run: this.run, opening: this.ports.opening, undoing: () => this.undoing }), {
             clock,
             gate: ({ revision }) => this.allowed.refusal(revision),
             word: (report) => wordReceipt(report, self, clock, () => crypto.randomUUID()),

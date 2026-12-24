@@ -4,8 +4,7 @@
  * beyond its site, and nothing at all about private windows.
  */
 import type { BrowserContext, TabInfo } from "@shared/generated/cortex_schemas";
-import { onTheWeb, parse } from "../address";
-import { digestOf } from "../participant/tabs";
+import { digestOf, onTheWeb, parse } from "../address";
 import { cleanTitle, titleOf } from "./clean";
 import { kindOf } from "./kinds";
 

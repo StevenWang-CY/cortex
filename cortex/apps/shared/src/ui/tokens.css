@@ -62,3 +62,19 @@
     --stop: #F47D67;
   }
 }
+
+@media (prefers-contrast: more) {
+  :root {
+    --rule: #838E88;
+    --rule-2: #CCD5D0;
+    --ink-3: #475750;
+  }
+}
+
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root {
+    --rule: #646F68;
+    --rule-2: #323E38;
+    --ink-3: #AEB7AF;
+  }
+}

@@ -31,6 +31,9 @@ export class Site {
         navigation.dispatchEvent(new Event("currententrychange"));
     }
 
+    /** What was told is answered. */
+    async settles(): Promise<void> { await vi.advanceTimersByTimeAsync(0); }
+
     hide(): void { this.turn(true); }
     show(): void { this.turn(false); }
     passes(milliseconds: number): void { vi.advanceTimersByTime(milliseconds); }

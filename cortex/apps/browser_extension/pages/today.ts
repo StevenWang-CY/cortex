@@ -5,6 +5,7 @@
  * marker while nobody sends anything new, and it does not pass off yesterday as
  * today.
  */
+import { QUESTION } from "@shared/ui/goal";
 import { hours24 } from "../between/hours";
 import type { DayView } from "../between/snapshot";
 
@@ -36,7 +37,8 @@ function blank(earlier: DayView | null, now: number): DayView {
     const start = at(FIRST), end = at(LAST);
     return {
         rev: 0,
-        title: "Nothing yet today.",
+        title: QUESTION,
+        asks: true,
         detail: "Your day will draw itself here.",
         day: dayOf(now),
         date: "",

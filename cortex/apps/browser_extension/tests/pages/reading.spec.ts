@@ -126,12 +126,45 @@ describe("how far somebody is", () => {
         expect(vi.getTimerCount()).toBe(0);
     });
 
+    it("begins anew as long as Cortex does not take it, and counts from there once it does", async () => {
+        await open(LECTURE);
+        video(600, 3_600);
+        site.passes(15_000);
+        site.chrome.answers = () => false;
+        for (let look = 0; look < 4; look += 1) { site.passes(15_000); await site.settles(); }
+        site.chrome.answers = () => true;
+        site.passes(15_000);
+        await site.settles();
+        site.passes(15_000);
+        // The first time it was refused was that of the whole visit, and each visit after that was one of its own.
+        expect(said().map(({ seconds }) => seconds)).toEqual([15, 30, 15, 15, 15, 15, 30]);
+        const visits = said().map(({ since }) => since);
+        expect(new Set(visits).size).toBe(5);
+        expect(visits.at(-1)).toBe(visits.at(-2));
+        expect(vi.getTimerCount()).toBe(1);
+    });
+
+    it("does not begin anew for an answer about a page they have left since", async () => {
+        await open(LECTURE);
+        video(600, 3_600);
+        site.chrome.answers = () => false;
+        site.passes(10_000);
+        site.goes("https://www.youtube.com/watch?v=next");
+        site.passes(8_000);
+        await site.settles();
+        site.passes(7_000);
+        expect(said().at(-1)).toMatchObject({ url: "https://www.youtube.com/watch?v=next", seconds: 15 });
+    });
+
     it("is told no longer once the extension is gone", async () => {
         await open(LECTURE);
         video(600, 3_600);
         site.passes(15_000);
+        // Nobody answers any more, and that is no reason to begin anew.
+        site.chrome.answers = () => false;
         site.leftAlone();
         site.passes(15_000);
+        await site.settles();
         expect([said().length, vi.getTimerCount()]).toEqual([1, 0]);
         site.hide();
         site.show();

@@ -257,6 +257,28 @@ describe("what Cortex brings up itself", () => {
         expect(extension.receipts).toMatchObject([{ status: "succeeded" }, { status: "succeeded" }]);
     });
 
+    it("is let through also if the page sends the tab on, at once or once it is there", async () => {
+        const { extension } = await staying(), { chrome } = extension;
+        await extension.does({ target: "https://t.test/short" });
+        const [, theirs] = chrome.tabs;
+        if (!theirs) throw new Error("it was not opened");
+        chrome.sends(theirs, "https://t.test/longer");
+        chrome.sends(theirs, LECTURE);
+        await extension.settles();
+        expect(shows(theirs)).toBe(LECTURE);
+    });
+
+    it("is let through no longer once they have gone on from there", async () => {
+        const { extension } = await staying(), { chrome } = extension;
+        await extension.does({ target: "https://t.test/short" });
+        const [, theirs] = chrome.tabs;
+        if (!theirs) throw new Error("it was not opened");
+        await extension.goes(theirs, LETTER);
+        chrome.sends(theirs, LECTURE);
+        await extension.settles();
+        expect(shows(theirs)).toBe(away(LECTURE));
+    });
+
     it("opens no door for anybody else", async () => {
         const { extension } = await staying();
         await extension.does({ target: LECTURE });
@@ -321,7 +343,7 @@ describe("a site they always let through", () => {
         await extension.press({ type: "site", name: "Reddit", waits: false });
         await extension.press({ type: "site", name: "https://evil.test/", waits: false });
         expect(await extension.chrome.local.get("let_through")).toEqual({ let_through: ["Reddit"] });
-        expect((await extension.shown()).waiting).toBe("Ten sites wait.");
+        expect((await extension.shown()).waiting).toBe("Ten sites will wait.");
     });
 });
 

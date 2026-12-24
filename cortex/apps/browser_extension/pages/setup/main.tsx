@@ -1,11 +1,13 @@
 import { render } from "preact";
 import { pressOnce } from "@shared/ui/once";
+import { browser } from "../../between/browser";
 import { tell } from "../../between/messages";
 import type { Link } from "../../between/snapshot";
 import { isStill } from "../../between/standing";
 import { look } from "../press";
 import { follow, hidesWords, type Stored } from "../stored";
 import { asOf } from "../today";
+import { exampleDay } from "./example";
 import { type Reach, Setup } from "./page";
 
 const root = document.getElementById("app") ?? document.body;
@@ -26,8 +28,10 @@ function draw(): void {
     if (reach === "connected") clearInterval(looking);
     render(
         <Setup
-            reach={reach} still={isStill(ui, day)} hidden={hidesWords(latest)} day={asOf(day, Date.now())} width={document.documentElement.clientWidth}
+            reach={reach} still={isStill(ui, day)} hidden={hidesWords(latest)} day={asOf(day, Date.now())} example={exampleDay(Date.now())}
+            width={document.documentElement.clientWidth} browser={browser() === "edge" ? "Edge" : "Chrome"}
             onOpen={() => { void tell({ type: "open" }); }}
+            onNewTab={() => { void chrome.tabs.create({}); }}
         />,
         root,
     );
@@ -38,5 +42,5 @@ void follow((stored) => {
     latest = stored;
     draw();
 });
-addEventListener("resize", draw);
+new ResizeObserver(draw).observe(document.documentElement);
 void look();

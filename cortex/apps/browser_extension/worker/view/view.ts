@@ -6,12 +6,14 @@
  * happened. What that makes of the snapshot is worked out anew each time, and
  * written if it is another one than before.
  */
+import { clock } from "@shared/ui/clock";
 import { isPaused } from "@shared/wire/front";
 import { hours24 } from "../../between/hours";
 import { DAY, type DayView, type Link, NEW_TAB, type Snapshot, SNAPSHOT, type Stay, type SuggestionView } from "../../between/snapshot";
 import { standing } from "../../between/standing";
 import { nameOf } from "../address";
 import type { State } from "../connection/connection";
+import * as disk from "../disk";
 import type { Stance } from "../focus/focus";
 import { NAMES } from "../focus/sites";
 import type { Phase, Trouble } from "../lifecycle/lifecycle";
@@ -19,7 +21,7 @@ import { once } from "../once";
 import { Turns } from "../turns";
 import { readDay, readSuggestion } from "./documents";
 import { Slot } from "./slot";
-import { clock, waiting } from "./words";
+import { waiting } from "./words";
 
 /** If there is no day after this time, Cortex does not know what a day is. It is of another age than this extension. */
 const SILENCE_MS = 10_000;
@@ -46,7 +48,7 @@ export function linkOf({ connection, phase, linked }: Standing, spoken: "yes" | 
 interface Ports {
     /** How "Stay on this" stood before this worker began. Without that, nothing is said about it. */
     readonly before: () => Promise<Stance>;
-    /** This is how the day stands now, as Cortex has it. */
+    /** This is how the day stands now, as Cortex has it. It is said at once, also if the disk takes its time. */
     readonly took: (day: DayView) => void;
 }
 
@@ -64,14 +66,13 @@ export class View {
     /** What the toolbar shows. */
     private worn = "";
 
-    private readonly ui = new Slot<Snapshot>("session", SNAPSHOT);
-    private readonly kept = new Slot<DayView>("local", DAY);
+    private readonly ui = new Slot<Snapshot>(SNAPSHOT);
     private readonly turns = new Turns("nothing could be shown");
 
     constructor(private readonly ports: Ports) {}
 
     private readonly open = once(async () => {
-        const [shown, day, stance] = await Promise.all([this.ui.read(), this.kept.read(), this.ports.before()]);
+        const [shown, { [DAY]: day }, stance] = await Promise.all([this.ui.read(), disk.read(DAY), this.ports.before()]);
         this.link = (shown as Snapshot | undefined)?.link ?? "unknown";
         this.suggestion = (shown as Snapshot | undefined)?.suggestion ?? null;
         this.day = readDay(day);
@@ -98,8 +99,9 @@ export class View {
     met(): Promise<void> {
         clearTimeout(this.silence);
         this.silence = setTimeout(() => { void this.next(async () => { if (this.spoken === "not yet") this.spoken = "never"; }); }, SILENCE_MS);
+        this.seen.day = -1;
         return this.next(async () => {
-            this.seen = { day: -1, suggestion: -1 };
+            this.seen.suggestion = -1;
             this.suggestion = null;
         });
     }
@@ -115,17 +117,22 @@ export class View {
         });
     }
 
-    today(payload: unknown): Promise<void> {
+    async today(payload: unknown): Promise<void> {
         const day = readDay(payload);
-        return this.next(async () => {
-            if (!day || day.rev <= this.seen.day) return;
-            this.day = day;
-            this.spoken = "yes";
-            this.ports.took(day);
-        }, async () => {
-            if (!day || day !== this.day) return;
-            await this.kept.write(day);
-            this.seen.day = day.rev;
+        if (!day || day.rev <= this.seen.day) return;
+        this.seen.day = day.rev;
+        this.ports.took(day);
+        await this.turns.next(async () => {
+            try {
+                await this.show(async () => {
+                    this.day = day;
+                    this.spoken = "yes";
+                }, () => disk.write({ [DAY]: day }));
+            } catch (error) {
+                // It may come once more.
+                if (this.seen.day === day.rev) this.seen.day -= 1;
+                throw error;
+            }
         });
     }
 
@@ -142,19 +149,19 @@ export class View {
         return this.next(async () => { this.stance = stance; });
     }
 
-    /** Nothing is shown of the day, and none of it is kept, until Cortex says anew how it stands. Throws if it could not be erased. */
+    /** Nothing is shown of the day until Cortex says anew how it stands. */
     forget(): Promise<void> {
         return this.turns.surely(() => this.show(async () => {
             this.day = null;
             this.suggestion = null;
-        }, () => this.kept.clear()));
+        }));
     }
 
     /** Whether a new tab shows the day, or what the browser itself would show. */
     newTab(wanted: boolean): Promise<void> {
         return this.turns.next(async () => {
-            const { [NEW_TAB]: before = true } = await chrome.storage.local.get(NEW_TAB);
-            if (before !== wanted) await chrome.storage.local.set({ [NEW_TAB]: wanted });
+            const { [NEW_TAB]: before = true } = await disk.read(NEW_TAB);
+            if (before !== wanted) await disk.write({ [NEW_TAB]: wanted });
         });
     }
 

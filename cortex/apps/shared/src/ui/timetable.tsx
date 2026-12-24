@@ -1,4 +1,5 @@
-import type { Timetable as Table } from "../generated/cortex_schemas";
+import type { Timetable as Table, Underline } from "../generated/cortex_schemas";
+import { clock } from "./clock";
 import { type Drawing, layOut, shapeOf } from "./geometry";
 
 /**
@@ -10,7 +11,7 @@ import { type Drawing, layOut, shapeOf } from "./geometry";
 export const SIZES = {
     page: { gap: 76, stroke: 5.4, under: 8.2, band: 13, ring: 5, head: 62.5, foot: 35.5, words: 23.5, hours: true, names: true, notes: true },
     window: { gap: 46, stroke: 3.6, under: 6.3, band: 8, ring: 3.2, head: 46.5, foot: 27.5, words: 18.5, hours: true, names: true, notes: false },
-    popup: { gap: 26, stroke: 3.1, under: 5.4, band: 7, ring: 2.8, head: 18.5, foot: 15.5, words: 0, hours: false, names: false, notes: false },
+    popup: { gap: 26, stroke: 3.1, under: 5.4, band: 7, ring: 2.8, head: 42.5, foot: 15.5, words: 0, hours: true, names: false, notes: false },
     // One of many beside each other: the lines alone.
     small: { gap: 14, stroke: 1.9, under: 0, band: 0, ring: 0, head: 6.5, foot: 7.5, words: 0, hours: false, names: false, notes: false },
 } as const;
@@ -23,6 +24,8 @@ const EDGE = 2;
 const LEAST = 48;
 /** The width of each of the two bars of a held marker, as a share of the marker. */
 const BAR = 0.42;
+/** So near to a ring the pointer has to come to hear what it stands for. */
+const NEAR = 9;
 
 export type Size = keyof typeof SIZES;
 
@@ -32,6 +35,8 @@ interface Props {
     size: Size;
     /** Space at both ends of the hours. The Macs' lines run on to the edge. */
     margin?: number;
+    /** How the hours are written that the pointer shows. */
+    hours24?: boolean;
     /** Cortex is paused: the marker is held. */
     held?: boolean;
     /** Let the line draw itself. For the first look of the day. */
@@ -43,13 +48,15 @@ export function heightOf(size: Size, lanes: number): number {
     return head + gap * Math.max(0, lanes - 1) + foot;
 }
 
-export function Timetable({ table, width, size, margin = 0, held = false, draw = false }: Props) {
+export function Timetable({ table, width, size, margin = 0, hours24 = true, held = false, draw = false }: Props) {
     const { gap, stroke, under, band, ring, head, hours, names } = SIZES[size];
     const drawing = layOut(table, { width, top: head, gap, left: margin, right: margin, stroke, under });
     const height = heightOf(size, drawing.lanes.length);
     const top = hours ? 24 : 0;
     const bottom = height - (names ? 8 : 0);
     const now = band ? drawing.now : null;
+    const every = hours ? sparse(drawing.ticks) : 1;
+    const from = (at: number): string => clock(at, hours24);
     const stays = (
         <>
             <path class="stay" d={shapeOf(drawing.bodies)} />
@@ -59,7 +66,7 @@ export function Timetable({ table, width, size, margin = 0, held = false, draw =
     return (
         <svg class={`day ${size}`} role="img" aria-label={table.spoken} width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
             {band > 0 && <path class="hour" d={drawing.ticks.map(([x]) => `M${crisp(x)} ${top}V${bottom}`).join("")} />}
-            {hours && drawing.ticks.map(([x, label]) => (
+            {hours && drawing.ticks.map(([x, label], index) => index % every === 0 && (
                 <text key={label} x={x} y={13} text-anchor="middle">{label}</text>
             ))}
             {now !== null && !held && <rect class="now" x={now - band / 2} width={band} y={top} height={bottom - top} />}
@@ -74,6 +81,16 @@ export function Timetable({ table, width, size, margin = 0, held = false, draw =
             {now !== null && held && <path class="held" d={bars(now, band, top, bottom)} />}
             {ring > 0 && drawing.marks.map(([x, y]) => (
                 <circle key={x} class="spoke" cx={x} cy={y - gap * 0.27} r={ring} stroke-width={ring * 0.42} />
+            ))}
+            {underlinedIn(table, drawing).map(([part, begin, end, y]) => (
+                <rect key={part.start} class="near" x={begin} width={end - begin} y={y - under - NEAR} height={under + 2 * NEAR}>
+                    <title>{`${from(part.start)} to ${from(part.end)}, ${part.text}.`}</title>
+                </rect>
+            ))}
+            {ring > 0 && drawing.marks.map(([x, y], index) => (
+                <circle key={x} class="near" cx={x} cy={y - gap * 0.27} r={NEAR}>
+                    <title>{`Cortex spoke at ${from(table.marks?.[index]?.at ?? 0)}.`}</title>
+                </circle>
             ))}
             {wordsOf(table, drawing, SIZES[size], margin + EDGE, width - margin - EDGE).map(({ text, whole, here, x, y, atEnd }) => (
                 <text key={`${x} ${y}`} class={here ? "name here" : "name"} x={x} y={y} text-anchor={atEnd ? "end" : "start"}>
@@ -90,6 +107,24 @@ function bars(now: number, band: number, top: number, bottom: number): string {
     return [now - band * BAR, now + band * BAR]
         .map((x) => `M${x} ${top}h${band * BAR}V${bottom}h${-band * BAR}Z`)
         .join("");
+}
+
+/** What is underlined, each time with where that is drawn. What was at no line is not drawn. */
+function underlinedIn(table: Table, { underlined }: Drawing): (readonly [part: Underline, from: number, to: number, y: number])[] {
+    let rest: readonly Underline[] = table.underlined ?? [];
+    return underlined.flatMap(([from, to, y, why]) => {
+        const at = rest.findIndex(({ text }) => text === why), part = rest[at];
+        rest = rest.slice(at + 1);
+        return part ? [[part, from, to, y] as const] : [];
+    });
+}
+
+/** Every hour has its line. Where their numbers would touch, only every second one has a number, or every third. */
+function sparse(ticks: Drawing["ticks"]): number {
+    const [first, second] = ticks;
+    if (!first || !second) return 1;
+    const widest = Math.max(...ticks.map(([, label]) => lengthOf(label, "--hour")));
+    return Math.max(1, Math.ceil((widest + 2 * CLEAR) / (second[0] - first[0])));
 }
 
 type Look = (typeof SIZES)[Size];
@@ -199,11 +234,11 @@ function findPlace(name: string, choices: readonly Span[][], left: number, right
 
 let ruler: CanvasRenderingContext2D | null | undefined;
 
-/** How long words are at the size of a name. Where nothing can measure them, Chinese letters count twice. */
-function lengthOf(words: string): number {
+/** How long words are in these letters. Where nothing can measure them, Chinese letters count twice. */
+function lengthOf(words: string, letters: "--label" | "--hour" = "--label"): number {
     ruler ??= document.createElement("canvas").getContext("2d");
     if (!ruler) return [...words].reduce((sum, letter) => sum + (letter > "\u2e7f" ? 14 : 7), 0);
-    ruler.font = getComputedStyle(document.documentElement).getPropertyValue("--label");
+    ruler.font = getComputedStyle(document.documentElement).getPropertyValue(letters);
     return ruler.measureText(words).width;
 }
 

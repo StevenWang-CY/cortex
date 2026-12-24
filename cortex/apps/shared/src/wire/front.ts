@@ -24,8 +24,8 @@ export class Front {
     private said = Number.NEGATIVE_INFINITY;
     private later: ReturnType<typeof setTimeout> | undefined;
 
-    /** `say` sends it. False if Cortex cannot hear it. */
-    constructor(private readonly say: (front: InFront) => boolean) {}
+    /** `say` sends it. False if Cortex cannot hear it. `news` is what of a word makes it another one. */
+    constructor(private readonly say: (front: InFront) => boolean, private readonly news: (front: InFront) => object = (front) => front) {}
 
     /** This is in front from now on. `{}` if the window itself is not, or if it is nobody's business. */
     is(front: InFront): void {
@@ -44,7 +44,7 @@ export class Front {
     }
 
     private tell(): void {
-        const text = JSON.stringify(this.now);
+        const text = JSON.stringify(this.news(this.now));
         if (!this.listening || this.later !== undefined || text === this.heard) return;
         const wait = this.said + BETWEEN_MS - performance.now();
         if (wait > 0) {

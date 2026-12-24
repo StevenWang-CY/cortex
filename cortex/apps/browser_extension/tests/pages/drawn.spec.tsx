@@ -2,8 +2,9 @@
 import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Goal, useGoal } from "@shared/ui/goal";
+import type { DayView } from "../../between/snapshot";
 import { NewTab } from "../../pages/newtab/page";
-import { Goal } from "../../pages/popup/goal";
 import { Popup } from "../../pages/popup/page";
 import { asOf } from "../../pages/today";
 import { readDay, readSuggestion } from "../../worker/view/documents";
@@ -32,9 +33,11 @@ function changed(document_: object, path: Path, text: string | undefined): unkno
     return JSON.parse(JSON.stringify(copy));
 }
 
-const none = (): void => undefined;
+const none = (): undefined => undefined;
+/** Somebody writes the goal of this day. */
+const Writing = ({ day }: { day: DayView }) => <Goal {...useGoal(day, true, none, none)} />;
 const does = { onAct: none, onPause: none, onPick: none, onGoal: none, onStay: none, onSite: none, onHelp: none };
-const stands = { apart: null, unknown: false, hidden: false, staying: false, couldStay: true, waiting: "Eleven sites wait.", sites: SITES };
+const stands = { apart: null, unknown: false, hidden: false, staying: false, couldStay: true, waiting: "Eleven sites will wait.", sites: SITES };
 
 beforeEach(() => { vi.spyOn(console, "error").mockReturnValue(undefined); });
 afterEach(() => { document.body.innerHTML = ""; });
@@ -72,10 +75,10 @@ describe("every day that is let through", () => {
         for (const [what, day] of readAll(good, readDay)) {
             drawn += 1;
             const today = asOf(day, now), tomorrow = asOf(day, now + 86_400_000);
-            const newTab = { apart: null, unknown: false, hidden: false, width: 1_280, draw: false, onPause: none, onPick: none, onHelp: none };
+            const newTab = { apart: null, unknown: false, hidden: false, suggestion: null, width: 1_280, draw: false, onPause: none, onPick: none, onGoal: none, onHelp: none };
             for (const [where, page] of [
                 ["popup", <Popup {...stands} day={today} suggestion={null} {...does} />],
-                ["goal", <Goal day={today} writing onWriting={none} onGoal={none} />],
+                ["goal", <Writing day={today} />],
                 ["new tab", <NewTab {...newTab} day={today} />],
                 ["tomorrow", <NewTab {...newTab} day={tomorrow} />],
             ] as const) {

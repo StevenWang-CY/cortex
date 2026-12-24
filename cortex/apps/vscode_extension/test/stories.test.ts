@@ -1,5 +1,5 @@
 /** The stories in `contracts/participant/editor.json`, with everything real but the editor window. */
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
@@ -12,6 +12,7 @@ import { WindowJournal } from "../src/participant/window-journal";
 import { Memento } from "./editor/extension";
 import { newWorld } from "./editor/vscode";
 import type { EditorWindow } from "./editor/window";
+import { remove } from "./soon";
 
 const FIRST = "prior.ts";
 const TARGETS = ["target.ts", "other.ts"];
@@ -24,7 +25,7 @@ beforeEach(() => {
 });
 afterEach(() => {
     vi.useRealTimers();
-    rmSync(folder, { recursive: true, force: true });
+    remove(folder);
 });
 
 /** A window that can close at any point, and is opened again with the tabs it had. */

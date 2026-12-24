@@ -13,11 +13,16 @@ import views from "../../../../../contracts/views.json";
 const days: Readonly<Record<string, { table: unknown }>> = views.day;
 const tableOf = (day: string): Table => days[day]?.table as Table;
 
-function drawn(day: string, size: Size, width: number): SVGSVGElement {
-    const place = document.createElement("div");
-    render(<Timetable table={tableOf(day)} size={size} width={width} margin={size === "page" ? 56 : 24} />, place);
+function drawn(day: string | Table, size: Size, width: number, hours24 = true): SVGSVGElement {
+    const place = document.createElement("div"), table = typeof day === "string" ? tableOf(day) : day;
+    render(<Timetable table={table} size={size} width={width} margin={size === "page" ? 56 : 24} hours24={hours24} />, place);
     return place.querySelector("svg") as SVGSVGElement;
 }
+/** What the pointer shows, and where it has to be for that. */
+const explained = (svg: SVGSVGElement): (readonly [words: string, x: number, y: number])[] => [...svg.querySelectorAll(".near")].map((one) => {
+    const at = (name: string): number => Number(one.getAttribute(name) ?? 0);
+    return [one.querySelector("title")?.textContent ?? "", at("cx") + at("x") + at("width") / 2, at("cy") + at("y") + at("height") / 2];
+});
 const wordsIn = (svg: SVGSVGElement): string[] => [...svg.querySelectorAll(".name")].map((each) => each.textContent ?? "");
 const underlinesIn = (svg: SVGSVGElement): number => (svg.querySelector(".under")?.getAttribute("d")?.match(/M/g) ?? []).length;
 
@@ -41,7 +46,7 @@ describe("the timetable", () => {
     it("says under a stretch why it is underlined, where there is room", () => {
         const page = drawn("two Macs", "page", 1440);
         expect(underlinesIn(page)).toBe(1);
-        expect(wordsIn(page)).toContain("the same error for 27 minutes");
+        expect(wordsIn(page)).toContain("the same error for twenty-seven minutes");
         // A change of Macs is in the way of the first, which ends with its stretch. Between that and
         // now there is no room for the second.
         const hard = drawn("hard going", "page", 1440);
@@ -49,7 +54,7 @@ describe("the timetable", () => {
         const first = [...hard.querySelectorAll(".name")].find((each) => each.textContent === "four failed attempts");
         const [, end] = hard.querySelector(".under")?.getAttribute("d")?.match(/H([\d.]+)/) ?? [];
         expect(Number(first?.getAttribute("x")) + "four failed attempts".length * 7).toBeCloseTo(Number(end));
-        expect(wordsIn(hard)).not.toContain("the same error for 37 minutes");
+        expect(wordsIn(hard)).not.toContain("the same error for thirty-seven minutes");
     });
 
     it("has only the line where there is no room for words", () => {
@@ -57,6 +62,41 @@ describe("the timetable", () => {
         expect(underlinesIn(window)).toBe(1);
         expect(wordsIn(window)).toEqual(["MacBook Pro", "Mac Studio"]);
         expect(underlinesIn(drawn("two Macs", "small", 112))).toBe(0);
+    });
+
+    it("explains to the pointer what each ring and each underline stands for, at every size that has them", () => {
+        for (const [size, width] of [["page", 1440], ["window", 400], ["popup", 360]] as const) {
+            const svg = drawn("hard going", size, width), { gap } = SIZES[size];
+            const told = explained(svg), rings = [...svg.querySelectorAll(".spoke")].map((ring) => [Number(ring.getAttribute("cx")), Number(ring.getAttribute("cy"))]);
+            expect(told.map(([words]) => words)).toEqual([
+                "10:30 to 10:53, four failed attempts.", "14:21 to 14:58, the same error for thirty-seven minutes.", "Cortex spoke at 10:36.", "Cortex spoke at 14:29.",
+            ]);
+            expect(told.slice(2).map(([, x, y]) => [x, y])).toEqual(rings);
+            // The first underline, in the middle of itself and as far below its Mac as it is drawn.
+            const [, from, y, to] = /^M([\d.]+) ([\d.]+)H([\d.]+)/.exec(svg.querySelector(".under")?.getAttribute("d") ?? "")?.map(Number) ?? [];
+            expect(told[0]?.[1]).toBeCloseTo((Number(from) + Number(to)) / 2, 0);
+            expect(Math.abs(Number(told[0]?.[2]) - Number(y))).toBeLessThan(gap / 2);
+        }
+        expect(explained(drawn("hard going", "small", 112))).toEqual([]);
+        expect(explained(drawn("two Macs", "popup", 360, false)).at(-1)?.[0]).toBe("Cortex spoke at 11:58 am.");
+    });
+
+    it("tells the pointer of the right stretch, although one of them is on no line", () => {
+        const table = tableOf("hard going"), [first, second] = table.underlined ?? [];
+        if (!first || !second) throw new Error("nothing is underlined");
+        const lost = { ...first, lane: 7, text: "nobody knows where" };
+        expect(explained(drawn({ ...table, underlined: [lost, second], marks: [] }, "page", 1440)).map(([words]) => words)).toEqual([expect.stringContaining(second.text)]);
+    });
+
+    it("writes only as many hours as have room, and draws the lines of all of them", () => {
+        const table = tableOf("two Macs"), { ticks = [] } = table;
+        const [half, whole] = [ticks.map((tick) => ({ ...tick, label: `${tick.label} o’clock` })), ticks.map(({ label }) => label)];
+        const hours = (svg: SVGSVGElement): (string | null)[] => [...svg.querySelectorAll("text:not(.name)")].map(({ textContent }) => textContent);
+        const lines = (svg: SVGSVGElement): number => (svg.querySelector(".hour")?.getAttribute("d")?.match(/M/g) ?? []).length;
+        for (const [width, labels, expected] of [[360, ticks, whole], [170, ticks, whole], [360, half, ["8 o’clock", "12 o’clock", "16 o’clock"]], [170, half, ["8 o’clock", "16 o’clock"]]] as const) {
+            const svg = drawn({ ...table, ticks: [...labels] }, "popup", width);
+            expect([width, hours(svg), lines(svg)]).toEqual([width, expected, ticks.length]);
+        }
     });
 
     it("tells no more than when somebody worked while others see the screen", () => {

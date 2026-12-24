@@ -2,9 +2,10 @@
 import { after, type Change, type Kept, NOTHING_KEPT, readKept } from "@countermand/journal";
 import { LONGEST_PERMISSION_MS } from "@shared/wire/manifest";
 import { LET_GO_AFTER_MS } from "@shared/wire/receipts";
+import * as disk from "../disk";
 import { FIRST_VERSION, fromFirstVersion } from "./first-version";
 
-const KEPT = "journal";
+export const JOURNAL = "journal";
 
 export class Store {
     private kept: Kept = NOTHING_KEPT;
@@ -14,21 +15,22 @@ export class Store {
     private last: Promise<void> = Promise.resolve();
 
     async load(): Promise<Kept> {
-        const stored = await chrome.storage.local.get([KEPT, FIRST_VERSION]);
+        const { [JOURNAL]: latest, [FIRST_VERSION]: first } = await disk.read(JOURNAL, FIRST_VERSION);
         const now = Date.now();
-        if (stored[KEPT] === undefined && stored[FIRST_VERSION] !== undefined) {
-            this.kept = fromFirstVersion(stored[FIRST_VERSION], now);
+        if (latest === undefined && first !== undefined) {
+            this.kept = fromFirstVersion(first, now);
             this.lost = this.kept.damaged ? now : null;
             await this.write(this.kept);
-            await chrome.storage.local.remove(FIRST_VERSION);
-            return this.kept;
+        } else {
+            const kept = readKept(latest, now, LONGEST_PERMISSION_MS);
+            const lost = kept.damaged ? since(latest) ?? now : null;
+            // What was lost no longer matters once nobody can ask about it.
+            const over = lost !== null && now - lost > LET_GO_AFTER_MS;
+            this.kept = over ? { ...kept, damaged: false } : kept;
+            this.lost = over ? null : lost;
         }
-        const kept = readKept(stored[KEPT], now, LONGEST_PERMISSION_MS);
-        const lost = kept.damaged ? since(stored[KEPT]) ?? now : null;
-        // What was lost no longer matters once nobody can ask about it.
-        const over = lost !== null && now - lost > LET_GO_AFTER_MS;
-        this.kept = over ? { ...kept, damaged: false } : kept;
-        this.lost = over ? null : lost;
+        // It holds whole addresses. If it cannot be removed now, the next worker tries again.
+        await disk.write({ [FIRST_VERSION]: undefined }).catch(() => undefined);
         return this.kept;
     }
 
@@ -44,7 +46,7 @@ export class Store {
     };
 
     private write(kept: Kept): Promise<void> {
-        return chrome.storage.local.set({ [KEPT]: { ...kept, lost: this.lost } });
+        return disk.write({ [JOURNAL]: { ...kept, lost: this.lost } });
     }
 }
 

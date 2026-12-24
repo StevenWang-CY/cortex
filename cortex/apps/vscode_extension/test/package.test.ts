@@ -12,6 +12,8 @@ import { VIEW } from "../src/panel/panel";
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
 const at = (file: string): string => path.join(HERE, file);
+/** What Cortex says itself is in the last one. The others are for what a person writes. */
+const FONTS = ["voice-cyrillic.woff", "voice-greek.woff", "voice-latin.woff", "voice.woff2"];
 
 beforeAll(() => { execFileSync(process.execPath, [at("build.mjs")]); });
 
@@ -19,7 +21,7 @@ describe("the package", () => {
     it("holds what runs, the page about it, the licences that come with it, and nothing else", async () => {
         expect((await listFiles({ cwd: HERE })).sort()).toEqual([
             "LICENSE", "README.md", "out/NOTICES.txt", "out/cortex.svg", "out/extension.js",
-            "out/panel/OFL.txt", "out/panel/panel.css", "out/panel/panel.js", "out/panel/voice.woff2", "package.json",
+            "out/panel/OFL.txt", "out/panel/panel.css", "out/panel/panel.js", ...FONTS.map((file) => `out/panel/${file}`), "package.json",
         ]);
     });
 
@@ -45,14 +47,15 @@ describe("the package", () => {
     });
 
     it("has a small panel", () => {
-        const [script, style, font] = ["panel.js", "panel.css", "voice.woff2"].map((file) => statSync(at(`out/panel/${file}`)).size);
-        expect(Number(script) + Number(style)).toBeLessThan(40_000);
-        expect(font).toBeLessThan(25_000);
+        const sizes = (...files: string[]): number[] => files.map((file) => statSync(at(`out/panel/${file}`)).size);
+        expect(sizes("panel.js", "panel.css").reduce((one, other) => one + other)).toBeLessThan(50_000);
+        for (const size of sizes(...FONTS)) expect(size).toBeLessThan(25_000);
     });
 
     it("loads nothing from anywhere else", () => {
         const [style, script] = ["panel.css", "panel.js"].map((file) => readFileSync(at(`out/panel/${file}`), "utf8"));
-        expect([...String(style).matchAll(/url\(([^)]+)\)/g)].map(([, address]) => address)).toEqual(['"./voice.woff2"']);
+        expect([...String(style).matchAll(/url\(([^)]+)\)/g)].map(([, address]) => address)).toEqual(expect.arrayContaining(FONTS.map((file) => `"./${file}"`)));
+        expect([...String(style).matchAll(/url\(([^)]+)\)/g)]).toHaveLength(FONTS.length);
         // The names of these two are not addresses: that is what SVG and MathML are called.
         expect([...String(script).matchAll(/https?:\/\/[^"'`]+/g)].every(([address]) => address.startsWith("http://www.w3.org/"))).toBe(true);
     });

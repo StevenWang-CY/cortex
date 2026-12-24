@@ -5,6 +5,7 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
+import { JUST_NOW_MS } from "@shared/ui/once";
 import { Browser, sleep } from "../support/browser";
 import { Cortex } from "../support/cortex";
 import { GOAL } from "../support/documents";
@@ -60,6 +61,12 @@ class Popup {
         });
     }
 
+    /** They read what is there. Before that nothing can be pressed that has only just come. */
+    async read(): Promise<void> {
+        await this.evaluate(() => document.querySelector("button")?.textContent);
+        await sleep(JUST_NOW_MS + 50);
+    }
+
     async close(): Promise<void> {
         await this.evaluate(() => { close(); }).catch(() => undefined);
         this.line.close();
@@ -89,15 +96,16 @@ describe("below the toolbar", () => {
         const [page] = await Promise.all([
             browser.context.waitForEvent("page"),
             // It closes as soon as the tab is there, and says nothing more.
-            popup.evaluate(() => { document.querySelector<HTMLElement>(".rows a")?.click(); }).catch(() => undefined),
+            popup.read().then(() => popup.evaluate(() => { document.querySelector<HTMLElement>(".rows a")?.click(); })).catch(() => undefined),
         ]);
         await expect.poll(() => page.url(), { timeout: 10_000 }).toMatch(/time-clocks\.pdf/);
     });
 
     it("a press reaches Cortex", async () => {
         const popup = await Popup.open();
-        await popup.evaluate(() => { for (const name of ["Pause", "15 min"]) [...document.querySelectorAll("button")].find((button) => button.textContent === name)?.click(); });
-        await popup.evaluate(() => new Promise((resolve) => { setTimeout(resolve, 50); }));
+        await popup.read();
+        await popup.evaluate(() => { [...document.querySelectorAll("button")].find((button) => button.textContent === "Pause")?.click(); });
+        await popup.read();
         await popup.evaluate(() => { [...document.querySelectorAll("button")].find((button) => button.textContent === "15 min")?.click(); });
         expect((await cortex.until("PAUSE_ACT")).payload).toEqual({ kind: "pause", minutes: 15 });
         await popup.close();

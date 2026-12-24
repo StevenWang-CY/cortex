@@ -15,6 +15,7 @@
  * are the page the person came from. Our page never goes on by itself.
  */
 import { onTheWeb } from "../address";
+import * as disk from "../disk";
 import { once } from "../once";
 import { Turns } from "../turns";
 import { NAMES, siteOf } from "./sites";
@@ -46,6 +47,8 @@ export interface Arrival {
     readonly address: string;
     /** It was there before: with the browser's Back or Forward, reloaded, or brought back. */
     readonly returning: boolean;
+    /** The page that was there has sent it on, without anybody's doing. */
+    readonly sent: boolean;
 }
 
 export interface Opening {
@@ -68,11 +71,11 @@ const PAGE = "away.html";
 
 export class Focus {
     private stance: Stance = { staying: null, always: [] };
-    /** Tabs that are on their way to a page the person has agreed to, or on from a page they are on. */
-    private readonly expected = new Set<number>();
+    /** Tabs that were opened for a page the person has agreed to, or from a page they are on. They may still be on their way, or already there. */
+    private readonly expected = new Map<number, "on its way" | "there">();
     private readonly turns = new Turns("staying on it went wrong");
     private readonly open = once(async () => {
-        const { [STAYING]: staying, [ALWAYS]: always } = await chrome.storage.local.get([STAYING, ALWAYS]);
+        const { [STAYING]: staying, [ALWAYS]: always } = await disk.read(STAYING, ALWAYS);
         this.stance = { staying: (staying as Staying | undefined) ?? null, always: (always as readonly string[] | undefined) ?? [] };
     });
 
@@ -109,7 +112,7 @@ export class Focus {
         });
     }
 
-    /** The browser has started. Its tabs have new numbers, and whatever it brought back was open before. */
+    /** The browser has started, or goes on without our pages. Whatever is open now was open before. */
     restarted(): Promise<void> {
         return this.next(async () => {
             const { staying } = this.stance;
@@ -117,9 +120,9 @@ export class Focus {
         });
     }
 
-    /** This tab was opened for the person. Where it arrives first is no distraction. */
+    /** This tab was opened for the person. Where it arrives first is no distraction, nor is any page that one sends it on to. */
     expects(tab: number): void {
-        this.expected.add(tab);
+        this.expected.set(tab, "on its way");
     }
 
     /** A link on the page in one tab opens another tab. */
@@ -130,9 +133,9 @@ export class Focus {
         });
     }
 
-    arrives({ tab, address, returning }: Arrival): Promise<void> {
+    arrives({ tab, address, returning, sent }: Arrival): Promise<void> {
         return this.next(async () => {
-            const expected = onTheWeb(address) !== null && this.expected.delete(tab);
+            const expected = onTheWeb(address) !== null && this.isExpected(tab, sent);
             const { staying, always } = this.stance;
             if (!staying) return;
             const site = siteOf(address), behind = siteBehind(address);
@@ -167,18 +170,17 @@ export class Focus {
             const { staying, always } = this.stance;
             const others = always.filter((one) => one !== site);
             const now = waits ? others : [...others, site];
-            await chrome.storage.local.set({ [ALWAYS]: now });
+            await disk.write({ [ALWAYS]: now });
             this.stance = { staying, always: now };
             if (staying && waits) await this.keep({ ...staying, opened: staying.opened.filter((one) => one !== site) });
             else this.ports.changed(this.stance);
         });
     }
 
-    /** They let go, and the sites they always let through are forgotten as well. Throws if it could not be erased. */
+    /** They let go, and the sites they always let through are forgotten as well. */
     forget(): Promise<void> {
         return this.turns.surely(async () => {
             await this.open().catch(() => undefined);
-            await chrome.storage.local.remove([STAYING, ALWAYS]);
             this.stance = { staying: null, always: [] };
             this.ports.changed(this.stance);
             await this.ring(null);
@@ -187,15 +189,25 @@ export class Focus {
 
     /**
      * Chrome closes our pages when it loads the extension anew. Each of them
-     * stands in a tab with a past, so all of them go back to it first.
+     * stands in a tab with a past, so all of them go back to it first. The next
+     * worker has to know that they are gone.
      */
     async makeWay(): Promise<void> {
         const ours = async () => chrome.tabs.query({ url: `${chrome.runtime.getURL(PAGE)}*` });
         for (const { id } of await ours()) if (id !== undefined) await stepBack(id);
         for (let tries = 0; tries < 20 && (await ours()).length > 0; tries += 1) await new Promise((resolve) => { setTimeout(resolve, 100); });
+        await this.restarted();
     }
 
     // -- internals -----------------------------------------------------------------
+
+    /** Whether the person has agreed to what arrives in this tab. That holds until they go on from there. */
+    private isExpected(tab: number, sent: boolean): boolean {
+        const expected = this.expected.get(tab);
+        if (expected === "on its way" || (expected === "there" && sent)) this.expected.set(tab, "there");
+        else this.expected.delete(tab);
+        return this.expected.has(tab);
+    }
 
     private get isOver(): boolean {
         const ends = this.stance.staying?.ends ?? null;
@@ -203,7 +215,7 @@ export class Focus {
     }
 
     private async keep(staying: Staying | null): Promise<void> {
-        await (staying ? chrome.storage.local.set({ [STAYING]: staying }) : chrome.storage.local.remove(STAYING));
+        await disk.write({ [STAYING]: staying ?? undefined });
         this.stance = { ...this.stance, staying };
         this.ports.changed(this.stance);
     }

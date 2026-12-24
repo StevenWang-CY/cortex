@@ -263,6 +263,8 @@ describe("a window that is closed", () => {
         // Its tabs did not come along. What nobody has heard is still to be said.
         const settled = [["shown", "left", true], ["begun", "left", true], ["reported", "left", false], ["told", "undone", false]];
         expect([heir.name, phases(heir)]).toEqual([gone.name, settled]);
+        // How to take back what is left names a file, and nobody needs it any more.
+        expect(heir.kept.entries.filter(({ phase }) => phase === "left").map(({ inverse }) => inverse)).toEqual([{}, {}, {}]);
         expect(phases(await back(heir))).toEqual(settled);
         expect(files()).toHaveLength(1);
     });
@@ -304,7 +306,7 @@ describe("a window that is closed", () => {
 });
 
 describe("everything that closed windows have done", () => {
-    const erase = () => WindowJournal.emptyClosed(directory, NOW);
+    const erase = (mine = "") => WindowJournal.emptyClosed(directory, mine, NOW);
     const everything = () => files().map((file) => readFileSync(path.join(directory, file), "utf8")).join("\n");
     const place = { epoch: "epoch", at: 5 };
 
@@ -313,7 +315,7 @@ describe("everything that closed windows have done", () => {
         await mine.keep(put("mine"));
         await closed.keep({ ...put("theirs"), put: { ...entry("theirs"), place } });
         const before = heldBy(ENDED, closed);
-        await erase();
+        await erase(mine.name);
         expect(everything()).not.toContain("theirs");
         expect(files()).toContain(`${closed.name}.${ENDED}..json`);
         const again = await take({ before });
@@ -355,5 +357,31 @@ describe("everything that closed windows have done", () => {
         heldBy(ENDED, closed);
         vi.spyOn(fs, "open").mockRejectedValueOnce(new Error("no space left on device"));
         await expect(erase()).rejects.toThrow("no space");
+    });
+
+    it.each([0, 1, 2])("is erased as far as that is possible, and the rest the next time: write %d of three fails", async (which) => {
+        const mine = await take(), before: Known["before"][] = [];
+        for (let at = 0; at < 3; at += 1) {
+            const closed = await take();
+            await closed.keep(put("theirs"));
+            before.push(heldBy(ENDED, closed));
+        }
+        const named = files(), open = fs.open.bind(fs);
+        let writes = 0;
+        vi.spyOn(fs, "open").mockImplementation((...args) => (writes++ === which ? Promise.reject(new Error("no space left on device")) : open(...args)));
+        await expect(erase(mine.name)).rejects.toThrow("no space");
+        expect([files(), everything().match(/theirs/g)]).toEqual([named, ["theirs"]]);
+        await erase(mine.name);
+        expect([files(), everything()]).toEqual([named, expect.not.stringContaining("theirs")]);
+        for (const window of before) expect((await take({ before: window })).name).toBe(window?.name);
+    });
+
+    it("is erased also where an erasing was broken off, and nobody could give a journal back", async () => {
+        const [mine, closed] = [await take(), await take()];
+        await mine.keep(put("mine"));
+        await closed.keep(put("theirs"));
+        // Both carry the name of this process. Only one of them is a window's that is open.
+        await erase(mine.name);
+        expect([everything().includes("theirs"), steps(await back(mine))]).toEqual([false, ["mine"]]);
     });
 });

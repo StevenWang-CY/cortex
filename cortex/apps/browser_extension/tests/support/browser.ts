@@ -14,6 +14,7 @@ import { createServer, type Server } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Browser as Playwright, type BrowserContext, chromium, type Page } from "playwright-core";
+import { JUST_NOW_MS } from "@shared/ui/once";
 import { ID } from "./chrome";
 import type { Cortex } from "./cortex";
 import { newFolder, throwAway } from "./folder";
@@ -50,7 +51,13 @@ async function until<Found>(what: string, look: () => Promise<Found | undefined 
 
 // -- what a person does on a page, and sees there
 
-export const press = (page: Page, name: string): Promise<void> => page.getByRole("button", { name, exact: true }).click();
+/** They see it, and then they press it. What has only just come cannot be pressed. */
+export async function press(page: Page, name: string | RegExp, kind: "button" | "link" = "button"): Promise<void> {
+    const one = page.getByRole(kind, { name, exact: true });
+    await one.waitFor();
+    await sleep(JUST_NOW_MS + 50);
+    await one.click();
+}
 export const says = (page: Page, words: string | RegExp): Promise<void> => page.getByText(words).first().waitFor();
 /** The browser shows this page. One that it had kept whole does not load a second time. */
 export const arrives = (page: Page, address: string | RegExp): Promise<void> => page.waitForURL(address, { waitUntil: "commit" });
@@ -64,7 +71,12 @@ interface Options {
     /** Without it, the app has never introduced itself to this browser. */
     readonly linked?: boolean;
     readonly extension?: string;
-    /** The profile keeps the extension for the next start. */
+    /**
+     * The profile keeps the extension for the next start, and the page that opens by itself
+     * after the installation is gone. Without a screen, Chromium takes its window for hidden
+     * once a page of an extension was open in it. From then on `lastAccessed` of its tabs
+     * stays as it is, whoever goes there. Only `onActivated` still tells of a visit.
+     */
     readonly kept?: boolean;
 }
 

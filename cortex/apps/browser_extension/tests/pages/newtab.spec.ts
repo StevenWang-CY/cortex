@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { dayNamed, DAYS, FILE, FILE_ROW, GOAL } from "../support/documents";
+import { dayNamed, DAYS, FILE, FILE_ROW, GOAL, QUESTION, topOf } from "../support/documents";
 import { Ours } from "../support/page";
 
 let page: Ours;
@@ -23,9 +23,8 @@ describe("a new tab", () => {
 
     it.each(Object.keys(DAYS))("draws the day: %s", async (name) => {
         await open(name);
-        const { title, detail, quieted, told = [], week = [] } = dayNamed(name);
-        expect(page.title).toBe(title);
-        expect(under()).toBe(quieted?.kind === "quiet" ? "No suggestions until 15:45." : detail);
+        const { quieted, told = [], week = [] } = dayNamed(name);
+        expect([page.title, under()]).toEqual(topOf(name));
         expect(document.querySelectorAll("svg.page")).toHaveLength(1);
         expect(document.querySelectorAll(".week li")).toHaveLength(week.length > 1 ? week.length : 0);
         expect([...document.querySelectorAll(".evening .under")].map(({ textContent }) => textContent)).toEqual(told);
@@ -39,9 +38,29 @@ describe("a new tab", () => {
 
     it("carries on with one thing, or with all of them", async () => {
         await open();
-        await page.press(FILE_ROW);
         await page.press("Continue from Mac Studio");
-        expect(page.told).toEqual([{ type: "pick up", act: { ids: ["file"] } }, { type: "pick up", act: { ids: ["file", "paper", "talk"] } }]);
+        expect(page.told).toEqual([{ type: "pick up", act: { ids: ["file", "paper", "talk"] } }]);
+        // What comes of it is a suggestion, and that is not drawn here.
+        await page.suggests("done", { ends: null });
+        await page.press(FILE_ROW);
+        expect(page.told[1]).toEqual({ type: "pick up", act: { ids: ["file"] } });
+        // Until that has come of it, the rest is asked for without it.
+        await page.press("Continue from Mac Studio");
+        expect(page.told[2]).toEqual({ type: "pick up", act: { ids: ["paper", "talk"] } });
+    });
+
+    it("lets one write the goal where it stands, with the day still there to look at", async () => {
+        await open("no goal");
+        await page.press(QUESTION);
+        const field = document.querySelector<HTMLInputElement>("input[name=goal]");
+        expect([field?.value, under(), document.querySelectorAll("svg.page").length]).toEqual(["", "", 1]);
+        // The highlighter is on what they write, and in one place at a time.
+        expect(document.querySelectorAll("svg.page .now")).toHaveLength(0);
+        if (field) field.value = "write chapter two";
+        field?.form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+        await page.settle();
+        expect([page.told, page.title]).toEqual([[{ type: "goal", title: "write chapter two" }], "write chapter two"]);
+        expect(document.querySelectorAll("svg.page .now")).toHaveLength(1);
     });
 
     it("pauses and resumes", async () => {
@@ -64,8 +83,10 @@ describe("a new tab", () => {
     it.each([["short", "写作", false], ["long in Chinese", "把分布式系统那一章写完并且把参考文献再检查一遍然后交给编辑", true], ["just as long in English", "finish the section and the references again", false]])(
         "gives a goal the room it needs: %s", async (_, title, long) => {
             await open("two Macs", { title });
-            const headline = document.querySelector("h1");
-            expect([headline?.className, headline?.title]).toEqual(long ? ["headline long", title] : ["headline", ""]);
+            expect(document.querySelector("h1")?.className).toBe(long ? "headline long" : "headline");
+            // The field that takes its place is as large.
+            await page.press(title);
+            expect(document.querySelector("input[name=goal]")?.className).toBe(long ? "headline long" : "headline");
         });
 });
 
@@ -76,7 +97,7 @@ describe("the evening", () => {
     it("tells under the lines what the day was like, and lets one say where tomorrow begins", async () => {
         await open("day ended");
         expect(evening()).toEqual([...told, OFFER]);
-        expect(document.querySelector("svg.page ~ .foot .evening")).not.toBeNull();
+        expect(document.querySelector("svg.page ~ .below .evening")).not.toBeNull();
         await page.press(OFFER);
         await page.press(OFFER);
         expect(page.told).toEqual([{ type: "pick up", act: { ids: [begin?.id], tomorrow: true } }]);
@@ -95,7 +116,7 @@ describe("the evening", () => {
     it("is over in the morning", async () => {
         await open("day ended");
         await page.passes(12 * 3_600_000);
-        expect([page.title, evening()]).toEqual(["Nothing yet today.", []]);
+        expect([page.title, under(), evening()]).toEqual([QUESTION, "Your day will draw itself here.", []]);
     });
 });
 
@@ -103,8 +124,7 @@ it("follows the window when that is made wider or narrower", async () => {
     await open();
     const width = () => document.querySelector("svg.page")?.getAttribute("viewBox")?.split(" ")[2];
     expect(width()).toBe("1280");
-    vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(900);
-    window.dispatchEvent(new Event("resize"));
+    page.width(900);
     await page.settle();
     expect(width()).toBe("900");
 });
@@ -177,7 +197,7 @@ describe("at rest", () => {
     it("turns the page over at four in the morning", async () => {
         await open();
         await page.passes(13 * 3_600_000);
-        expect(page.title).toBe("Nothing yet today.");
+        expect([page.title, under()]).toEqual([QUESTION, "Your day will draw itself here."]);
     });
 });
 
@@ -224,6 +244,8 @@ describe("without Cortex", () => {
         expect(page.text).not.toContain(FILE);
         expect(document.querySelectorAll(".rows a")).toHaveLength(2);
         expect(page.buttons).toEqual(["Start Cortex"]);
+        // The marker says that somebody is measuring now, and nobody is.
+        expect(document.querySelectorAll("svg.page .now")).toHaveLength(0);
         await page.press("Start Cortex");
         expect(page.told).toEqual([{ type: "start" }]);
     });

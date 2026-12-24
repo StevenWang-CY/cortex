@@ -8,7 +8,7 @@
  * that it is the new version. So whoever finds another mark than their own has
  * the extension loaded anew.
  */
-const RENEWED = "renewed";
+export const RENEWED = "renewed";
 
 /**
  * Load the extension anew, and `first` do what has to be done before. Once for

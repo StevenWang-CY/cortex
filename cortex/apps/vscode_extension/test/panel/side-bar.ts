@@ -1,10 +1,11 @@
 /** The built panel in a real Chromium, the way VS Code shows it: its document and its content rules, in VS Code's style and colours. */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Browser, type BrowserContext, chromium, type Frame, type Page } from "playwright-core";
+import { type Browser, type BrowserContext, chromium, type Frame, type Locator, type Page } from "playwright-core";
 import views from "../../../../../contracts/views.json";
 import type { Press } from "../../src/panel/between";
 import { Panel } from "../../src/panel/panel";
+import { JUST_NOW_MS } from "@shared/ui/once";
 import type { Snapshot } from "../../src/snapshot";
 import { Uri } from "../editor/shapes";
 import { SideBarView } from "../editor/webview";
@@ -13,6 +14,8 @@ import { STYLE, type ThemeName, THEMES } from "./themes";
 const BUILT = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../out/panel");
 /** Where the model of VS Code says that the page's files are. */
 const FILES = "https://files.example/panel";
+/** The moment the contract is about. Later than that its suggestions are over. */
+const NOW = views.day["two Macs"].table.now;
 /** A window around it, from another place, with a text somebody is writing. */
 const WINDOW = "https://editor.example/";
 
@@ -48,7 +51,7 @@ export class SideBar {
             contentType: "text/html", body: `<textarea aria-label="text"></textarea><iframe src="${FILES}/index.html" width="280" height="500"></iframe>`,
         }));
         const { body, colours } = THEMES[theme];
-        await context.addInitScript(pretend, { body: `${body}${still ? " vscode-reduce-motion" : ""}`, colours });
+        await context.addInitScript(pretend, { body: `${body}${still ? " vscode-reduce-motion" : ""}`, colours, now: NOW });
         const page = await context.newPage(), problems: string[] = [];
         page.on("pageerror", (error) => problems.push(error.message));
         page.on("console", (message) => { if (message.type() === "error") problems.push(message.text()); });
@@ -79,8 +82,20 @@ export class Shown {
         await this.frame.evaluate(() => document.fonts.ready.then(() => undefined));
     }
 
-    press(name: string): Promise<void> {
-        return this.frame.getByRole("button", { name, exact: true }).click();
+    /** They see it, and then they press it. */
+    async press(name: string): Promise<void> {
+        await this.button(name).waitFor();
+        await this.look();
+        await this.button(name).click();
+    }
+
+    button(name: string): Locator {
+        return this.frame.getByRole("button", { name, exact: true });
+    }
+
+    /** Time to see what is there. Before that nothing can be pressed that has only just come. */
+    look(): Promise<void> {
+        return this.page.waitForTimeout(JUST_NOW_MS + 50);
     }
 
     send(snapshot: Snapshot): Promise<void> {
@@ -104,8 +119,10 @@ function documentOf(): string {
 }
 
 /** Runs in the panel, before its own script. */
-function pretend({ body, colours }: { body: string; colours: Readonly<Record<string, string>> }): void {
+function pretend({ body, colours, now }: { body: string; colours: Readonly<Record<string, string>>; now: number }): void {
     if (location.hostname === "editor.example") return;
+    // What time it is stands still. How long something takes is counted as ever.
+    Date.now = () => now;
     const told: unknown[] = [];
     Object.assign(globalThis, { told, acquireVsCodeApi: () => ({ postMessage: (message: unknown) => { told.push(message); } }) });
     document.addEventListener("DOMContentLoaded", () => {

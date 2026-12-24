@@ -34,14 +34,20 @@ export class Reader {
         if (address === this.address) return;
         this.address = address;
         this.site = isPrivate(address) ? null : siteAt(location);
-        this.since = Date.now();
-        if (this.site) this.clock.start();
+        if (this.site) this.begin();
         else this.clock.stop();
     }
 
+    private begin(): void {
+        this.since = Date.now();
+        this.clock.start();
+    }
+
+    /** What Cortex does not take was read while it was paused, or before everything was erased. So the visit begins anew. */
     private report(): void {
         const reading = isAlone() ? null : this.read();
-        if (reading) void tell({ type: "reading", reading });
+        if (!reading) return;
+        void tell({ type: "reading", reading }).then((taken) => { if (!taken && !isAlone() && reading.since === this.since) this.begin(); });
     }
 
     private read(): Reading | null {

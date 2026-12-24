@@ -1,9 +1,14 @@
 /* What the pages that fill a window have in common. */
 @import "../../shared/src/ui/kit.css";
+@import "../../shared/src/ui/letters.css";
 
 :root { --side: 56px; }
 
 body { min-height: 100vh; overflow-x: hidden; }
+#app { min-height: 100vh; display: grid; grid-template-rows: auto 1fr; }
+
+/* The mark stands at the same place on all of them. */
+header { display: flex; justify-content: space-between; align-items: center; gap: 24px; min-height: 72px; padding: 14px var(--side) 0; }
 
 /* The first line of a page. Its words come from a person, so there may be many of them, in any language. */
 .headline {
@@ -11,13 +16,13 @@ body { min-height: 100vh; overflow-x: hidden; }
   font: 460 clamp(38px, 5.4vw, 84px) / 1 var(--voice); letter-spacing: -0.022em;
   text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere;
 }
-/* As a paragraph: three lines and no more, or it would push away what belongs below it.
-   The browser draws the fourth as well. So there is room below for the tails of the third, and not for the tops of the fourth. */
-.headline.long {
-  max-width: 28ch; font-size: clamp(28px, 3.4vw, 50px); line-height: 1.18; padding-bottom: 0.125em; margin-bottom: -0.125em;
+/* As a paragraph, and with no more lines than in the popup. */
+.headline.long { max-width: 28ch; font-size: clamp(28px, 3.4vw, 50px); line-height: 1.18; }
+.headline.long:not(:has(.goal)), .headline.long > .goal {
+  padding-block: 0.14em; margin-block: -0.14em;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
 }
-.headline + p { margin-top: 20px; font: 480 19px/1.3 var(--voice); color: var(--ink-2); }
+section > :is(.headline, .place) + p { margin-top: 20px; font: 480 19px/1.3 var(--voice); color: var(--ink-2); }
 
 @media (max-width: 700px) {
   :root { --side: 24px; }

@@ -1,15 +1,17 @@
 import type { PauseAct } from "@shared/generated/cortex_schemas";
 import { Evening } from "@shared/ui/evening";
+import { Goal, QUESTION, underGoal, useGoal } from "@shared/ui/goal";
 import { Brand } from "@shared/ui/mark";
 import { PauseControl } from "@shared/ui/pause";
-import { PickUpRows } from "@shared/ui/rows";
+import type { Told } from "@shared/ui/pressed";
+import { PickUps } from "@shared/ui/rows";
 import { Timetable } from "@shared/ui/timetable";
 import { isPaused } from "@shared/wire/front";
 import type { Picked } from "../../between/messages";
-import type { DayView } from "../../between/snapshot";
+import type { DayView, SuggestionView } from "../../between/snapshot";
 import type { Help, Standing } from "../../between/standing";
 import { useAsking } from "../asking";
-import { Headline } from "../headline";
+import { Headline, lookOf } from "../headline";
 import { bare } from "../today";
 
 interface Props {
@@ -20,10 +22,13 @@ interface Props {
     /** The lines of this day may be seen, its words may not. */
     hidden: boolean;
     day: DayView;
+    /** It is not drawn here, but it is what comes of a press on something to carry on with. */
+    suggestion: SuggestionView | null;
     width: number;
     draw: boolean;
-    onPause: (act: PauseAct) => void;
-    onPick: (act: Picked) => void;
+    onPause: (act: PauseAct) => Told;
+    onPick: (act: Picked) => Told;
+    onGoal: (title: string) => Told;
     onHelp: (does: Help) => void;
 }
 
@@ -32,44 +37,43 @@ interface Props {
  * day went so far, and what there is to carry on with. Nothing moves once the
  * page is there, nothing asks for anything, and the address bar keeps the cursor.
  */
-export function NewTab({ apart, unknown, hidden, day, width, draw, onPause, onPick, onHelp }: Props) {
+export function NewTab({ apart, unknown, hidden, day, suggestion, width, draw, onPause, onPick, onGoal, onHelp }: Props) {
     const margin = width < 700 ? 24 : 56;
-    const held = !apart && isPaused(day);
-    const [asking, ask] = useAsking<"pause">([!apart, held].join());
+    const held = !apart && isPaused(day), shared = day.hide_words === true;
+    const [asking, ask] = useAsking<"pause" | "goal">([!apart, held, shared].join());
+    const takesGoal = !apart && !hidden && !held && !shared;
+    const goal = useGoal(day, asking === "goal" && takesGoal, (open) => { ask(open ? "goal" : null); }, onGoal);
     // Without Cortex, only what this browser can open by itself.
     const rows = hidden ? [] : (day.pick_up ?? []).filter((row) => !apart || row.href);
-    /** Six of them at most, as the document says. */
-    const all = rows.map((row) => row.id) as Picked["ids"];
     // And where tomorrow begins, only if that is settled.
     const begin = !apart || day.begin?.note != null ? day.begin : null;
     const week = hidden ? [] : day.week ?? [];
-    const [title, detail] = words(day, apart, hidden);
+    const table = hidden ? bare(day.table) : day.table;
+    const [title, detail] = takesGoal ? ["", goal.open ? "" : underGoal(day, !goal.goal)] : words(day, apart, hidden);
     const button = apart?.button;
     return (
         <>
             <header>
                 <Brand held={held || !!apart} />
-                {!apart && !unknown && <PauseControl quieted={day.quieted} open={asking !== null} onOpen={(open) => { ask(open ? "pause" : null); }} onPause={onPause} />}
+                {!apart && !unknown && <PauseControl quieted={day.quieted} open={asking === "pause"} onOpen={(open) => { ask(open ? "pause" : null); }} onPause={onPause} />}
                 {button && <button type="button" class="press" onClick={() => { onHelp(button.does); }}>{button.label}</button>}
             </header>
             <main>
                 <section class="now">
-                    {title ? <Headline text={title} /> : <h1 class="unseen">Your day</h1>}
+                    {takesGoal ? <Goal {...goal} look={lookOf(goal.goal || QUESTION)} /> : title ? <Headline text={title} /> : <h1 class="unseen">Your day</h1>}
                     {detail && <p>{detail}</p>}
                 </section>
-                <Timetable table={hidden ? bare(day.table) : day.table} width={width} size="page" margin={margin} held={held} draw={draw} />
-                <div class="foot">
+                {/* Nobody can say where the day stands now while Cortex is not there. And while somebody writes, the highlighter is on their words. */}
+                <Timetable table={apart || goal.open ? { ...table, now: null } : table} width={width} size="page" margin={margin} hours24={day.hours24} held={held} draw={draw} />
+                <div class="below">
                     <div>
                         {!hidden && <Evening told={day.told} begin={begin} onBegin={onPick} />}
                         {rows.length > 0 && (
                             <section>
-                                <div class="over">
-                                    <h2 class="aside">Pick up</h2>
-                                    {!apart && day.continue_from && rows.length > 1 && (
-                                        <button type="button" class="press" onClick={() => { onPick({ ids: all }); }}>Continue from {day.continue_from}</button>
-                                    )}
-                                </div>
-                                <PickUpRows rows={rows} onPick={(id) => { onPick({ ids: [id] }); }} />
+                                <PickUps
+                                    heading="Pick up" rows={rows} from={apart ? null : day.continue_from} latest={suggestion && [suggestion.id, suggestion.rev]}
+                                    onPick={(ids) => onPick({ ids: ids as Picked["ids"] })}
+                                />
                             </section>
                         )}
                     </div>
@@ -93,9 +97,8 @@ export function NewTab({ apart, unknown, hidden, day, width, draw, onPause, onPi
     );
 }
 
-/** The headline and the line under it. */
+/** The headline and the line under it, where nobody can set a goal. */
 function words(day: DayView, apart: Standing | null, hidden: boolean): readonly [title: string, detail: string] {
     if (apart) return hidden || !day.title_is_goal ? [apart.title, apart.text] : [day.title, `${apart.title} ${apart.text}`];
-    if (hidden) return ["", ""];
-    return [day.title, day.quieted?.kind === "quiet" ? `${day.quieted.title}.` : day.detail ?? ""];
+    return hidden ? ["", ""] : [day.title, underGoal(day, false)];
 }

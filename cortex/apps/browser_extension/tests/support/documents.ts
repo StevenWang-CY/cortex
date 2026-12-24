@@ -19,6 +19,15 @@ export function dayNamed(name: string): DayView {
     return found;
 }
 
+export const QUESTION = "What are you working on?";
+
+/** The first line of a day on every page, and what stands under it. Where a goal could be, the first line asks for one. If the document says something else there, that stands under it. */
+export function topOf(name: string): readonly [title: string, under: string] {
+    const { title, detail, quieted } = dayNamed(name);
+    if (name === "no goal") return [QUESTION, `${title} ${detail ?? ""}`];
+    return [title, quieted?.kind === "quiet" ? `${quieted.title}.` : detail ?? ""];
+}
+
 export function suggestionNamed(name: string): SuggestionView {
     const found = suggestion[name];
     if (!found) throw new Error(`contracts/views.json has no suggestion "${name}"`);

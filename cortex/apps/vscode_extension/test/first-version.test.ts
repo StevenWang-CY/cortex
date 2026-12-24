@@ -1,5 +1,5 @@
 /** Moving from the first version, with a row that the first version wrote. */
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,6 +12,7 @@ import { contextOf, Memento } from "./editor/extension";
 import FIRST from "./editor/first-row.json";
 import { newWorld, type World } from "./editor/vscode";
 import type { EditorWindow } from "./editor/window";
+import { remove } from "./soon";
 
 /** Where the first version kept them, in every editor that has it. */
 const FIRST_ROW = "cortex.interventionTransactionJournal.v1", FIRST_NAME = "cortex.clientInstanceId.v1";
@@ -46,7 +47,7 @@ beforeEach(async () => {
 afterEach(() => {
     for (const one of open.splice(0)) one.dispose();
     vi.useRealTimers();
-    rmSync(folder, { recursive: true, force: true });
+    remove(folder);
 });
 
 /** Start the window that had this name, or another one, and let Cortex greet it. */

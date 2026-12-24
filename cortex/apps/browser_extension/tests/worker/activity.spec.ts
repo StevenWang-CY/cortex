@@ -5,8 +5,9 @@ import { cleanAddress, cleanTitle, isPrivate, titleOf } from "../../worker/activ
 import { kindOf } from "../../worker/activity/kinds";
 import { readProblem } from "../../worker/activity/problem";
 import { wordsFor } from "../../worker/activity/readings";
-import { digestOf } from "../../worker/participant/tabs";
+import { digestOf } from "../../worker/address";
 import type { Tab } from "../support/chrome";
+import { dayNamed } from "../support/documents";
 import { Extension } from "../support/extension";
 
 afterEach(() => { vi.useRealTimers(); });
@@ -172,8 +173,9 @@ describe("what Cortex hears about the open tabs", () => {
 });
 
 const LECTURE = "https://www.youtube.com/watch?v=abc";
+/** Of a visit that has just begun, unless it is said otherwise. */
 const reading = (change: Partial<Reading> = {}): Reading => ({
-    site: "youtube", what: "video", title: "Lecture 4", url: LECTURE, place: { kind: "video", at: 600, of: 3_600 }, seconds: 300, since: 1_000, ...change,
+    site: "youtube", what: "video", title: "Lecture 4", url: LECTURE, place: { kind: "video", at: 600, of: 3_600 }, seconds: 300, since: Date.now(), ...change,
 });
 type Told = Readonly<Record<string, unknown>>;
 /** What Cortex was told the last time about the pages somebody was on. */
@@ -183,9 +185,9 @@ describe("how far somebody is", () => {
     /** A page that reports is a page that is open. */
     async function reader(address = LECTURE) {
         const extension = await Extension.up();
-        const tab = extension.chrome.open(address);
+        const tab = extension.chrome.open(address), since = Date.now();
         await extension.settles();
-        const take = async (one: Partial<Reading> = {}, from: Tab = tab) => extension.reports({ type: "reading", reading: reading(one) }, from);
+        const take = async (one: Partial<Reading> = {}, from: Tab = tab) => extension.reports({ type: "reading", reading: reading({ since, ...one }) }, from);
         /** Everything that is known, whatever was told lately. */
         const known = async () => {
             await extension.naps();
@@ -236,7 +238,7 @@ describe("how far somebody is", () => {
         await solving(60, { done: true });
         await solving(60, { done: true });
         expect(writes).toHaveLength(5);
-        await solving(1, { since: 2_000 });
+        await solving(1, { since: Date.now() });
         expect(writes).toHaveLength(6);
     });
 
@@ -245,8 +247,9 @@ describe("how far somebody is", () => {
         await take({ seconds: 60 });
         await extension.passes(15_000);
         await take({ seconds: 120 });
-        await take({ since: 2_000, seconds: 30 });
-        await take({ since: 2_000, seconds: 45, place: { kind: "video", at: 10, of: 3_600 } });
+        const since = Date.now();
+        await take({ since, seconds: 30 });
+        await take({ since, seconds: 45, place: { kind: "video", at: 10, of: 3_600 } });
         expect(await known()).toMatchObject([{ duration_spent_s: 165, completion_pct: 17 }]);
     });
 
@@ -254,7 +257,7 @@ describe("how far somebody is", () => {
         const { extension, take, known } = await reader();
         await take();
         await extension.passes(15_000);
-        await take({ since: 2_000, title: "" });
+        await take({ since: Date.now(), title: "" });
         expect(await known()).toMatchObject([{ title: "Lecture 4" }]);
     });
 
@@ -281,7 +284,7 @@ describe("how far somebody is", () => {
         expect(told(extension)).toHaveLength(1);
         await extension.sleepsFor(86_400_000);
         await extension.meets();
-        await take({ url: "https://www.youtube.com/watch?v=new" });
+        await take({ url: "https://www.youtube.com/watch?v=new", since: Date.now() });
         expect((await known()).map(({ content_id }) => content_id)).toEqual(["https://youtube.com/watch?v=new"]);
     });
 
@@ -335,16 +338,69 @@ describe("how far somebody is", () => {
         await take();
         expect(await known()).toHaveLength(6);
         await extension.sleeps();
-        extension.chrome.around = (_, work, [names]) => {
-            if (names === "readings") throw new Error("the disk is busy");
-            return work();
-        };
+        extension.chrome.refuses("storage.local.get", "the disk is busy", ([names]) => String(names) === "readings");
         await extension.wakes();
         await extension.meets();
         await take({ url: "https://www.youtube.com/watch?v=lost" });
         extension.chrome.works();
         await take({ url: "https://www.youtube.com/watch?v=next" });
         expect(await known()).toHaveLength(7);
+    });
+});
+
+describe("while Cortex does not want to hear of it", () => {
+    const PROBLEM = "https://leetcode.com/problems/two-sum/";
+    const problem = { id: "two-sum", title: "1. Two Sum", tags: ["Array"], wrong: 2, last: "Wrong Answer", accepted: false } as const;
+    const day = (name: string, rev: number) => ({ ...dayNamed(name), rev });
+
+    /** Somebody has a lecture and a problem open, and their pages say how it goes. */
+    async function working() {
+        const extension = await Extension.up({ day: day("two Macs", 1) }), { chrome } = extension;
+        const lecture = chrome.open(LECTURE), exercise = chrome.open(PROBLEM);
+        await extension.settles();
+        const says = async (since: number, seconds = 30) => [
+            await extension.reports({ type: "reading", reading: reading({ since, seconds }) }, lecture),
+            await extension.reports({ type: "problem", problem, seconds, since }, exercise),
+        ];
+        const heard = () => extension.heard().filter(({ type }) => type === "ACTIVITY_SYNC" || type === "LEETCODE_CONTEXT_UPDATE").length;
+        const kept = async () => (await chrome.local.get("readings")).readings as Readonly<Record<string, { readonly seconds: number }>> | undefined;
+        return { extension, says, heard, kept };
+    }
+
+    it.each<[string, (extension: Extension) => Promise<void>]>([
+        ["it is paused", (extension) => extension.says("DAY_VIEW", day("paused", 2))],
+        ["the day was ended", (extension) => extension.says("DAY_VIEW", { ...day("paused", 2), quieted: { kind: "day", title: "The day is over", detail: "", until: null } })],
+        ["it is not there", (extension) => extension.hangsUp()],
+    ])("because %s, nothing is taken, nothing is written down, and nothing is said", async (_, begins) => {
+        const { extension, says, heard, kept } = await working(), since = Date.now();
+        await extension.passes(1_000);
+        await begins(extension);
+        const { length } = extension.chrome.local.writes, before = heard();
+        for (let time = 1; time <= 8; time += 1) {
+            await extension.passes(15_000);
+            expect(await says(since, 15 * time)).toEqual([false, false]);
+            expect(await says(Date.now())).toEqual([false, false]);
+        }
+        expect([heard() - before, extension.chrome.local.writes.slice(length).filter((names) => names.includes("readings")), await kept()]).toEqual([0, [], undefined]);
+    });
+
+    it("a visit that was going on counts neither then nor afterwards, and one that begins afterwards does", async () => {
+        const { extension, says, kept } = await working(), since = Date.now();
+        expect(await says(since)).toEqual([true, true]);
+        await extension.passes(1_000);
+        await extension.says("DAY_VIEW", day("paused", 2));
+        await extension.passes(60_000);
+        await extension.says("DAY_VIEW", day("two Macs", 3));
+        expect(await says(since, 100)).toEqual([false, false]);
+        expect(Object.values(await kept() ?? {}).map(({ seconds }) => seconds)).toEqual([30, 30]);
+        expect(await says(Date.now(), 10)).toEqual([true, true]);
+        expect(Object.values(await kept() ?? {}).map(({ seconds }) => seconds)).toEqual([40, 40]);
+    });
+
+    it("a clock that was set back does not make them wait until it has caught up", async () => {
+        const { says } = await working();
+        vi.setSystemTime(Date.now() - 3_600_000);
+        expect(await says(Date.now())).toEqual([true, true]);
     });
 });
 
@@ -422,7 +478,7 @@ describe("what could be carried on with on another Mac", () => {
 describe("a problem somebody works on", () => {
     const PAGE = "https://leetcode.com/problems/two-sum/description/";
     const problem = { id: "two-sum", title: "1. Two Sum", tags: ["Array"], wrong: 2, last: "Wrong Answer", accepted: false } as const;
-    const report = (change: object = {}, since = 1_000): Report => ({ type: "problem", problem: { ...problem, ...change }, seconds: 90, since });
+    const report = (change: object = {}, since = Date.now()): Report => ({ type: "problem", problem: { ...problem, ...change }, seconds: 90, since });
 
     it("is passed on at once, with what is needed and nothing else", async () => {
         const extension = await Extension.up();

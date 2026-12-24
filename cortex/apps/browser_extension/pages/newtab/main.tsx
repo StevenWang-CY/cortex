@@ -1,8 +1,9 @@
 import { render } from "preact";
 import { pressOnce } from "@shared/ui/once";
+import { listenHere } from "@shared/ui/said";
+import { browser } from "../../between/browser";
 import { tell } from "../../between/messages";
 import { standing } from "../../between/standing";
-import { browser } from "../../worker/connection/self";
 import { help, look } from "../press";
 import { follow, hidesWords, type Stored } from "../stored";
 import { asOf, untilNextMinute } from "../today";
@@ -29,10 +30,11 @@ function draw(): void {
     }
     render(
         <NewTab
-            apart={standing(ui)} unknown={ui.link === "unknown"} hidden={hidesWords(stored)} day={today}
+            apart={standing(ui)} unknown={ui.link === "unknown"} hidden={hidesWords(stored)} day={today} suggestion={ui.suggestion}
             width={document.documentElement.clientWidth} draw={drawing}
-            onPause={(act) => { void tell({ type: "pause", act }); }}
-            onPick={(act) => { void tell({ type: "pick up", act }); }}
+            onPause={(act) => tell({ type: "pause", act })}
+            onPick={(act) => tell({ type: "pick up", act })}
+            onGoal={(title) => tell({ type: "goal", title })}
             onHelp={help}
         />,
         root,
@@ -59,6 +61,7 @@ async function giveWay(): Promise<void> {
 }
 
 pressOnce(document);
+listenHere(document);
 void follow((next) => {
     if (!next.newTab) {
         void giveWay();
@@ -67,7 +70,8 @@ void follow((next) => {
     stored = next;
     draw();
 });
-addEventListener("resize", draw);
+// Also when a scrollbar comes that takes some of the width.
+new ResizeObserver(draw).observe(document.documentElement);
 document.addEventListener("visibilitychange", () => { draw(); keepTime(); });
 keepTime();
 void look();

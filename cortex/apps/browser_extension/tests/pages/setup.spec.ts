@@ -6,16 +6,22 @@ let page: Ours;
 afterEach(() => { page.close(); });
 const open = async () => { page = new Ours(); await page.run("setup"); };
 const looks = () => page.chrome.told.length;
+const textOf = (selector: string) => [...document.querySelectorAll(selector)].map(({ textContent }) => textContent);
 
 describe("the setup page", () => {
+    const CONNECT = "In the app, under Settings, Browser and editor, connect this browser. Then this page goes on by itself.";
     it.each([
-        ["unknown", "Looking for Cortex.", []], ["starting", "Looking for Cortex.", []], ["down", "Now open Cortex.", ["Open Cortex"]], ["unlinked", "Now open Cortex.", []],
-        ["refused", "Now open Cortex.", ["Open Cortex"]], ["outdated", "Now get the latest Cortex.", []],
-    ] as const)("%s", async (link, title, buttons) => {
+        ["unknown", "Looking for Cortex.", /^The app does the work\. /, [], []], ["starting", "Looking for Cortex.", /^The app does the work\. /, [], []],
+        ["down", "Now open Cortex.", /^The app isn’t running on this Mac\. Open it, and this page goes on by itself\. No app yet\? Get it\.$/, ["Open it"], ["Get it."]],
+        ["unlinked", "Now open Cortex.", new RegExp(`^${CONNECT} No app yet\\? Get it\\.$`), [], ["Get it."]],
+        ["refused", "Now open Cortex.", new RegExp(`^${CONNECT} Open the app\\.$`), ["Open the app."], []],
+        ["outdated", "Now get the latest Cortex.", /Get the latest, and once they fit together this page goes on by itself\.$/, [], ["Get the latest"]],
+    ] as const)("%s", async (link, title, says, buttons, links) => {
         await open();
         await page.stands({ link });
-        expect([page.title, page.buttons]).toEqual([title, buttons]);
-        expect(document.querySelectorAll("a")).toHaveLength(link === "starting" || link === "unknown" ? 0 : 1);
+        expect([page.title, textOf("section p"), page.buttons, textOf("a")]).toEqual([title, [expect.stringMatching(says)], buttons, links]);
+        // What there is to do stands in the sentence that asks for it. Nothing is drawn before there is a day.
+        expect(document.querySelectorAll(".press, svg.day")).toHaveLength(0);
         // The mark closes when Cortex is there.
         expect(page.parted).toBe(link !== "unknown");
         await page.day("two Macs");
@@ -23,11 +29,35 @@ describe("the setup page", () => {
         expect(page.parted).toBe(false);
     });
 
-    it.each(["down", "refused"] as const)("opens the app, which is where one goes on: %s", async (link) => {
+    it.each([["down", "Open it"], ["refused", "Open the app."]] as const)("opens the app, which is where one goes on: %s", async (link, button) => {
         await open();
         await page.stands({ link });
-        await page.press("Open Cortex");
+        await page.press(button);
         expect(page.told).toEqual([{ type: "open" }]);
+    });
+
+    it("shows an example, and says so, until there is something in the day", async () => {
+        await open();
+        await page.day("nothing yet");
+        await page.stands();
+        const example = () => textOf(".example").length, spoken = () => document.querySelector("svg.day")?.getAttribute("aria-label") ?? "";
+        expect([page.title, example(), document.querySelectorAll("svg.day .stay")[0]?.getAttribute("d") !== ""]).toEqual(["Your day will be a line.", 1, true]);
+        expect(spoken()).toMatch(/^An example: /);
+        // It is over, so nobody is measuring anything in it.
+        expect(document.querySelectorAll("svg.day .now")).toHaveLength(0);
+        await page.day("two Macs", { rev: 1e6 });
+        expect([page.title, example(), spoken()]).toEqual(["This is your day.", 0, dayNamed("two Macs").table.spoken]);
+    });
+
+    it("ends where the day is shown: in a new tab", async () => {
+        await open();
+        await page.day("nothing yet");
+        await page.stands();
+        expect(textOf(".press.main")).toEqual(["Open a new tab"]);
+        page.chrome.window();
+        const { length } = page.chrome.urls();
+        await page.press("Open a new tab");
+        expect([page.chrome.urls().length, page.told]).toEqual([length + 1, []]);
     });
 
     it("looks for Cortex every three seconds until it is there, and then rests", async () => {

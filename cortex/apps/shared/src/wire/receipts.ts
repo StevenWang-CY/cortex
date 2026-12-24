@@ -30,8 +30,8 @@ export function stepOf(interventionId: string, actionId: string): string {
 // -- commands in -----------------------------------------------------------------------
 
 /** Throws when this is not exactly what the person approved, or not for this client. */
-export async function readDo(payload: unknown, self: Self, now: number): Promise<Do<ManifestAction>> {
-    const { command: { authorization }, ownActions } = await verifyApplyCommand(payload, self, now);
+export async function readDo(payload: unknown, self: Self): Promise<Do<ManifestAction>> {
+    const { command: { authorization }, ownActions } = await verifyApplyCommand(payload, self);
     const grant = String(authorization.authorization_id);
     return {
         place: { epoch: authorization.boot_id, at: authorization.issued_at_mono_ns },

@@ -25,7 +25,8 @@ describe("the day", () => {
 
     it("is not yesterday", () => {
         const next = asOf(day, now + 24 * HOUR);
-        expect(next).toMatchObject({ title: "Nothing yet today.", table: { strokes: [], marks: [], spoken: "No work recorded." } });
+        const { title, asks, detail } = dayNamed("nothing yet");
+        expect(next).toMatchObject({ title, asks, detail, table: { strokes: [], marks: [], spoken: "No work recorded." } });
         expect(next.week).toBeUndefined();
         expect(next.quieted).toBeUndefined();
         // Only what this browser can open by itself is left of it.
@@ -39,7 +40,7 @@ describe("the day", () => {
 
     it("is an empty sheet before the first one", () => {
         const first = asOf(null, new Date(2026, 11, 22, 9, 30).getTime());
-        expect(first).toMatchObject({ title: "Nothing yet today.", day: "2026-12-22", pick_up: [] });
+        expect(first).toMatchObject({ title: dayNamed("nothing yet").title, day: "2026-12-22", pick_up: [] });
         expect(first.table.ticks?.map(({ at }) => new Date(at).getHours())).toEqual([8, 10, 12, 14, 16, 18]);
         expect(first.table.now).toBe(new Date(2026, 11, 22, 9, 30).getTime());
     });

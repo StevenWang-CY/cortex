@@ -1,6 +1,7 @@
 /** The page of the panel: it draws what the extension sends, and tells what was pressed. */
 import { render } from "preact";
 import { pressOnce } from "@shared/ui/once";
+import { listenHere } from "@shared/ui/said";
 import type { Picture, Press } from "./between";
 import { Page } from "./page";
 import "./panel.css";
@@ -28,4 +29,5 @@ window.addEventListener("message", ({ data }: MessageEvent<unknown>) => {
 });
 new ResizeObserver(draw).observe(document.documentElement);
 pressOnce(document);
+listenHere(document);
 editor.postMessage({ type: "ready" });

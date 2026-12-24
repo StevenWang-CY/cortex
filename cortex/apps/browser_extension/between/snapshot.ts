@@ -47,7 +47,7 @@ export interface Snapshot {
     /** Null as well while Cortex is paused: then nobody is kept from anything. */
     readonly stay: Stay | null;
     readonly sites: readonly Site[];
-    /** "Eleven sites wait until 16:20." While nobody stays on anything, what would be: "Eleven sites wait." */
+    /** "Eleven sites wait until 16:20." While nobody stays on anything, what would be: "Eleven sites will wait." */
     readonly waiting: string;
 }
 

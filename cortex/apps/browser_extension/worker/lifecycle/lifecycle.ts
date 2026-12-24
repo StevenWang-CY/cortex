@@ -33,6 +33,8 @@ interface Ports {
 
 export class Lifecycle {
     private latest: { readonly phase: Phase; readonly over: Promise<void> } | null = null;
+    /** Its window is being brought forward. */
+    private opening: Promise<void> | null = null;
     private present: Phase = "idle";
     private failed: Trouble = null;
 
@@ -67,14 +69,9 @@ export class Lifecycle {
      * Bring Cortex's window forward. If it does not run, starting it does that. A
      * Cortex that does not let us in is there all the same.
      */
-    async open(): Promise<void> {
-        const { connection, ask } = this.ports;
-        if (!await connection.ready(1_000) && connection.state === "closed") return this.start();
-        const raised = await ask("raise_dashboard").then(() => true, (error: unknown) => {
-            console.warn("[cortex] its window could not be brought forward:", String(error));
-            return false;
-        });
-        if (this.present === "idle") this.become("idle", raised ? null : "open");
+    open(): Promise<void> {
+        this.opening ??= this.raise().finally(() => { this.opening = null; });
+        return this.opening;
     }
 
     /** Cortex is there. What did not work before is over. */
@@ -102,6 +99,18 @@ export class Lifecycle {
         this.present = phase;
         this.failed = trouble;
         this.ports.changed();
+    }
+
+    // -- its window --------------------------------------------------------------
+
+    private async raise(): Promise<void> {
+        const { connection, ask } = this.ports;
+        if (!await connection.ready(1_000) && connection.state === "closed") return this.start();
+        const raised = await ask("raise_dashboard").then(() => true, (error: unknown) => {
+            console.warn("[cortex] its window could not be brought forward:", String(error));
+            return false;
+        });
+        if (this.present === "idle") this.become("idle", raised ? null : "open");
     }
 
     // -- starting ----------------------------------------------------------------

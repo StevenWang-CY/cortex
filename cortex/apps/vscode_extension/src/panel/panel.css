@@ -3,6 +3,7 @@
  * of them thinned, so whatever theme somebody has chosen holds here as well.
  */
 @import "../../../shared/src/ui/kit.css";
+@import "../../../shared/src/ui/letters.css";
 
 :root {
   /* The editor decides about light and dark, not the system. */
@@ -17,12 +18,12 @@
   /* Themes for high contrast have a colour for borders, and few others do. */
   --rule: var(--vscode-widget-border, var(--vscode-panel-border));
   --rule-2: var(--rule);
-  /* The theme's bright yellow is a highlighter in light themes too. In Solarized it is a grey,
-     so where it is one it becomes transparent, and the plain yellow behind it is seen. */
+  /* The theme's yellow. In Solarized the bright one is a grey, so where it is one it becomes
+     transparent, and the plain yellow behind it is seen. In light themes both are made for
+     letters on white, and dark. A highlighter is light, so here it is at least as light as paper is. */
   --bright: oklch(from var(--vscode-terminal-ansiBrightYellow) l c h / clamp(0, (c - 0.05) * 1000, 1));
-  --mark: oklch(from color-mix(in oklab, var(--bright) 99%, var(--vscode-terminal-ansiYellow)) l c h / 1);
-  /* Black on a light yellow, white on a dark one: some themes have those. */
-  --on-mark: oklch(from var(--mark) clamp(0, (0.57 - l) * 1000, 1) 0 0);
+  --mark: oklch(from color-mix(in oklab, var(--bright) 99%, var(--vscode-terminal-ansiYellow)) max(l, 0.9) c h / 1);
+  --on-mark: black;
   --stop: var(--vscode-errorForeground);
 
   --ui: var(--vscode-font-family);
@@ -37,8 +38,6 @@ body { background: none; }
 main { max-width: 560px; padding: 16px 20px 20px; }
 main > .day { margin: 14px -20px 6px; }
 section .under { margin-top: 5px; }
-footer { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule); }
-.day + footer { margin-top: 4px; }
 
 /* The hours stay behind the day, also where borders are loud. */
 .day .hour { stroke: color-mix(in srgb, var(--ink-3) 25%, transparent); }

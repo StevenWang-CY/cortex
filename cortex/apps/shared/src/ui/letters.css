@@ -1,0 +1,43 @@
+/*
+ * The letters of other languages, for the pages on which a person writes or reads
+ * words of their own. Cortex's words need none of them. A page loads one of these
+ * files only when such a letter is on it.
+ *
+ * `python -m cortex.scripts.cut_voice` cuts the files from the font of the desktop
+ * app and reads here which letters each of them has.
+ */
+
+/* Vietnamese, Romanian, Yoruba, Azerbaijani and others: what voice.woff2 has no room for. */
+@font-face {
+  font-family: "Ysabeau Office";
+  src: url("./fonts/voice-latin.woff") format("woff");
+  font-weight: 400 650;
+  font-display: block;
+  unicode-range: U+0180-024F, U+0259, U+02BB-02BC, U+0300-036F, U+1E00-1EFF;
+}
+
+@font-face {
+  font-family: "Ysabeau Office";
+  src: url("./fonts/voice-greek.woff") format("woff");
+  font-weight: 400 650;
+  font-display: block;
+  unicode-range: U+0370-03FF;
+}
+
+@font-face {
+  font-family: "Ysabeau Office";
+  src: url("./fonts/voice-cyrillic.woff") format("woff");
+  font-weight: 400 650;
+  font-display: block;
+  unicode-range: U+0400-052F, U+2116;
+}
+
+/* What the font has not is lent by the system. These have a regular weight and a bold one and
+   nothing between them, and for a title the browser would take the bold one. */
+@font-face { font-family: "Ysabeau Office"; font-weight: 400 650; src: local("GeezaPro"); unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: "Ysabeau Office"; font-weight: 400 650; src: local("LucidaGrande"); unicode-range: U+0590-05FF, U+FB1D-FB4F; }
+@font-face { font-family: "Ysabeau Office"; font-weight: 400 650; src: local("Thonburi"); unicode-range: U+0E00-0E7F; }
+@font-face { font-family: "Ysabeau Office"; font-weight: 400 650; src: local("TamilSangamMN"); unicode-range: U+0B80-0BFF; }
+@font-face { font-family: "Ysabeau Office"; font-weight: 400 650; src: local("MalayalamSangamMN"); unicode-range: U+0D00-0D7F; }
+@font-face { font-family: "Ysabeau Office"; font-weight: 400 650; src: local("SinhalaSangamMN"); unicode-range: U+0D80-0DFF; }
+@font-face { font-family: "Ysabeau Office"; font-weight: 400 650; src: local("Kefa-Regular"); unicode-range: U+1200-137F; }

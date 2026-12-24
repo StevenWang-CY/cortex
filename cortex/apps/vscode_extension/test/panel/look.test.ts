@@ -33,13 +33,15 @@ function faults(): string[] {
     if (document.documentElement.scrollWidth > wide) found.push(`the page is ${document.documentElement.scrollWidth} wide in a panel of ${wide}`);
     if (marked > 1) found.push(`the highlighter is in ${marked} places`);
     if (document.querySelectorAll(".press.main, .press.marked").length > 1) found.push("more than one button stands out");
+    for (const line of document.querySelectorAll("#app .line, #app .goal")) line.dispatchEvent(new PointerEvent("pointerenter"));
     for (const element of document.querySelectorAll<HTMLElement>("#app *")) {
         if (element.closest("svg, .unseen")) continue;
         const { left, right, width, height } = element.getBoundingClientRect(), { textOverflow, lineHeight } = getComputedStyle(element);
         if (left < -0.5 || right > wide + 0.5) found.push(`beyond the edge: ${named(element)}`);
         // Whatever ends in dots can be read in full by pointing at it, and the lines of the day run on to the edge.
-        const isMeant = (textOverflow === "ellipsis" && element.closest("[title]")) || element.querySelector("svg");
+        const isTold = element.closest("[title]") !== null, isMeant = (textOverflow === "ellipsis" && isTold) || element.querySelector("svg");
         if (element.clientWidth > 0 && element.scrollWidth > element.clientWidth + 1 && !isMeant) found.push(`cut off: ${named(element)}`);
+        if (element.matches(".goal") && element.scrollHeight > element.clientHeight + 6 && !isTold) found.push(`cut off below: ${named(element)}`);
         if (width < 90 && height / parseFloat(lineHeight) > 2.5) found.push(`squeezed to ${Math.round(width)} px: ${named(element)}`);
     }
     return found;
@@ -52,8 +54,9 @@ function torn(): { readonly lines: number; readonly found: readonly string[] } {
     for (const title of document.querySelectorAll(".title")) {
         const words = new Set([...new Intl.Segmenter(undefined, { granularity: "word" }).segment(title.textContent)].map(({ index }) => index));
         let line = Number.NEGATIVE_INFINITY, read = "";
-        for (const node of title.childNodes) {
-            const text = node.textContent ?? "";
+        const nodes = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);
+        while (nodes.nextNode()) {
+            const node = nodes.currentNode, text = node.textContent ?? "";
             for (let index = 0; index < text.length; index += 1) {
                 const range = document.createRange();
                 range.setStart(node, index);
@@ -163,6 +166,16 @@ async function colours({ page }: Shown, ...asked: readonly (readonly [selector: 
     }, asked);
 }
 
+/** From nothing to 1, as the eye has it: the L of OKLCH. */
+function lightness([red, green, blue]: Colour = [0, 0, 0]): number {
+    const [r = 0, g = 0, b = 0] = [red, green, blue].map((value) => (value <= 10.31 ? value / 3_294.6 : ((value / 255 + 0.055) / 1.055) ** 2.4));
+    const [long, middle, short] = [
+        Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b),
+        Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b),
+    ];
+    return 0.2104542553 * long + 0.793617785 * middle - 0.0040720468 * short;
+}
+
 function contrast(one: Colour | undefined, other: Colour | undefined): number {
     const light = (colour: Colour = [0, 0, 0]): number => {
         const [red = 0, green = 0, blue = 0] = colour.map((value) => (value <= 10.31 ? value / 3_294.6 : ((value / 255 + 0.055) / 1.055) ** 2.4));
@@ -191,6 +204,8 @@ describe.each(ALL)("the colours of '%s'", (theme) => {
         const [red = 0, green = 0, blue = 0] = ground ?? [];
         // Red and green alike, and much less blue: that is what yellow is.
         expect([Math.abs(red - green) < 60, Math.min(red, green) - blue > 80]).toEqual([true, true]);
+        // A highlighter, as on paper, and no ochre. In light themes the editor's yellow is made for letters.
+        expect(lightness(ground)).toBeGreaterThanOrEqual(0.88);
         expect(contrast(label, ground)).toBeGreaterThanOrEqual(4.5);
         await picture(shown, `${theme} done`);
         await shown.draw(DAY);
@@ -200,18 +215,19 @@ describe.each(ALL)("the colours of '%s'", (theme) => {
     });
 });
 
-/** Runs in the page: every colour in it that is not the editor's. Only the label on the yellow is black or white. */
+/** Runs in the page: every colour in it that is not the editor's. Only its yellow may be lighter, and the label on that is black. */
 function foreign(editors: Readonly<Record<string, string>>): string[] {
     const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
     const parts = (colour: string): readonly number[] => {
         if (!canvas) throw new Error("there is no canvas");
         canvas.clearRect(0, 0, 1, 1);
         // Thinned or not is no matter here.
-        canvas.fillStyle = `rgb(from ${colour} r g b)`;
+        canvas.fillStyle = `oklch(from ${colour} l c h)`;
         canvas.fillRect(0, 0, 1, 1);
         return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3);
     };
     const known = Object.values(editors).map(parts), found = new Set<string>();
+    const yellows = Object.entries(editors).filter(([name]) => /yellow/i.test(name)).map(([, colour]) => parts(`oklch(from ${colour} max(l, 0.9) c h)`));
     const isKnown = (colour: string, more: readonly (readonly number[])[] = []): boolean =>
         [...known, ...more].some((one) => one.every((value, index) => Math.abs(value - (parts(colour)[index] ?? 0)) <= 3));
     const COLOUR = /(?:rgba?|color|oklab|oklch|lab|lch)\([^)]*\)/g;
@@ -221,7 +237,7 @@ function foreign(editors: Readonly<Record<string, string>>): string[] {
             const style = getComputedStyle(element, part);
             if (part && style.content === "none") continue;
             const drawn = element instanceof SVGElement ? [style.fill, style.stroke] : [style.color, style.backgroundColor, style.boxShadow, style.borderTopWidth === "0px" ? "" : style.borderTopColor];
-            const marked = element.matches(".press.marked") ? [[0, 0, 0], [255, 255, 255]] : [];
+            const marked = element.matches(".press.marked, .now") ? [[0, 0, 0], ...yellows] : [];
             for (const colour of drawn.flatMap((value) => value.match(COLOUR) ?? [])) {
                 if (!/(?:, 0\)|\/ 0\))$/.test(colour) && !isKnown(colour, marked)) found.add(`${colour} in <${element.tagName.toLowerCase()} class="${element.getAttribute("class") ?? ""}">${part ?? ""}`);
             }

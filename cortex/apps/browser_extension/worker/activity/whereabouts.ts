@@ -26,7 +26,7 @@ export class Whereabouts {
 
     /** `say` sends it. False if Cortex cannot hear it. */
     constructor(say: (front: InFront) => boolean) {
-        this.front = new Front(say);
+        this.front = new Front(say, withoutPage);
     }
 
     /** Whether Cortex is there, and not paused. It then hears at once what is in front. */
@@ -69,6 +69,11 @@ export class Whereabouts {
         if (url !== undefined) this.comes(tab);
         else if (status === "complete" || (title !== undefined && settles)) void this.look();
     }
+}
+
+/** Some pages write into their address all the time. As long as nothing else has changed, nobody sees another page. */
+function withoutPage({ tab }: InFront): object {
+    return { ...tab, page: "" };
 }
 
 /** Throws if the browser cannot tell. */

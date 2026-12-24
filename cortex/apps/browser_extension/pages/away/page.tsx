@@ -28,21 +28,23 @@ interface Props {
 export function Away({ site, waits, why, still, leads, onBack, onThrough, onAlways }: Props) {
     const line = waits ? `${site} can wait${waits.until && ` until ${waits.until}`}.${waits.goal && " You asked Cortex to say so."}` : why;
     return (
-        <main>
-            <Brand held={still} />
-            <section>
-                <Headline text={waits ? waits.goal || "You asked to stay on this." : `${site} no longer waits.`} />
-                {line && <p>{line}</p>}
-                <div class="bar">
-                    <button type="button" class={waits || !leads ? "press main" : "press"} onClick={onBack}>Go back</button>
-                    {leads && (
-                        <button type="button" class={waits ? "press" : "press main"} onClick={onThrough}>
-                            {waits ? "Open it anyway" : `Go on to ${site}`}
-                        </button>
-                    )}
-                    {leads && waits && <button type="button" class="press always" onClick={onAlways}>Always let this site through</button>}
-                </div>
-            </section>
-        </main>
+        <>
+            <header><Brand held={still} /></header>
+            <main>
+                <section>
+                    <Headline text={waits ? waits.goal || "You asked to stay on this." : `${site} no longer waits.`} />
+                    {line && <p>{line}</p>}
+                    <div class="bar">
+                        <button type="button" class={waits || !leads ? "press main" : "press"} onClick={onBack}>Go back</button>
+                        {leads && (
+                            <button type="button" class={waits ? "press" : "press main"} onClick={onThrough}>
+                                {waits ? "Open it anyway" : `Go on to ${site}`}
+                            </button>
+                        )}
+                        {leads && waits && <button type="button" class="press always" onClick={onAlways}>Always let this site through</button>}
+                    </div>
+                </section>
+            </main>
+        </>
     );
 }

@@ -78,7 +78,7 @@ export class EditorParticipant implements vscode.Disposable {
     }
 
     do(payload: Payload): Promise<void> {
-        return this.inTurn("command to do", async () => this.participant.do(await readDo(payload, this.self, Date.now())));
+        return this.inTurn("command to do", async () => this.participant.do(await readDo(payload, this.self)));
     }
 
     undo(payload: Payload): Promise<void> {

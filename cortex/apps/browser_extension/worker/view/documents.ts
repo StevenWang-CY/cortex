@@ -46,7 +46,7 @@ const fields = (needed: Fields, others: Fields = {}): Read => (value) => {
 /** Written like this, a list does not compile unless it names exactly what the schema names. */
 type Words<Word extends string> = Readonly<Record<Word, true>>;
 const KINDS: Words<Quieted["kind"]> = { quiet: true, pause: true, day: true };
-const ACTS: Words<Choice["act"]> = { do: true, undo: true, not_now: true, why: true, close: true };
+const ACTS: Words<Choice["act"]> = { do: true, undo: true, ask: true, not_now: true, why: true, close: true, breathe: true };
 const PHASES: Words<SuggestionView["phase"]> = { proposed: true, working: true, done: true, undoing: true, undone: true, nothing: true, unsure: true, gone: true };
 const STATES: Words<StepView["state"]> = { proposed: true, working: true, done: true, undone: true, yours: true, failed: true, unsure: true };
 

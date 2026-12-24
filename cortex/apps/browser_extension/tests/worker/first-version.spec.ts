@@ -46,7 +46,7 @@ async function meet(extension: Extension): Promise<void> {
 const opened = (tab: number) => ({ tabId: tab, stagingUrl: "about:blank#cortex-created-tab=1", url: PAGE, createdAfterUnixMs: NOW - 5_000 });
 const undo = async (extension: Extension, command: Command | undefined) => (command ? extension.undoes(command) : undefined);
 
-it("leaves a tab that was opened before the update, because its number may belong to another one, and says so", async () => {
+it("closes a tab that was opened before the update, if the browser has run on and it still shows that page", async () => {
     let tab: Tab | undefined;
     const { extension, commands: [command] } = await updated((chrome) => {
         chrome.window();
@@ -55,17 +55,19 @@ it("leaves a tab that was opened before the update, because its number may belon
     });
     await meet(extension);
     // The number that was used before is not used again.
-    expect(await undo(extension, command)).toMatchObject({ phase: "restore", disposition: "left", attempt: 4 });
-    expect(extension.chrome.tabs).toContain(tab);
+    expect(await undo(extension, command)).toMatchObject({ phase: "restore", disposition: "undone", attempt: 4 });
+    expect(extension.chrome.tabs).not.toContain(tab);
 });
 
-it("knows that it is gone when no page of that site is open", async () => {
+it.each([PAGE, "https://example.net/"])("leaves it after the browser was started anew, and says that nobody can tell which one it is: %s", async (shows) => {
     const { extension, commands: [command] } = await updated((chrome) => {
         chrome.window();
+        chrome.open(shows, { active: false });
         return [{ id: "int_1", state: "applied", inverse: opened(7) }];
     });
     await meet(extension);
-    expect(await undo(extension, command)).toMatchObject({ disposition: "gone" });
+    expect(await undo(extension, command)).toMatchObject({ disposition: "left", verification_detail: expect.stringContaining("The browser was started anew since") as string });
+    expect(extension.chrome.urls()).toContain(shows);
 });
 
 it("does not do again what the first version did or refused", async () => {
@@ -93,15 +95,16 @@ it("looks for a tab that was being opened when the first version ended", async (
     expect(extension.chrome.tabs).toHaveLength(2);
 });
 
-it("does not go back to a tab, because it cannot know the page again", async () => {
+it.each([["run on", "undone", "https://example.org/writing"], ["been started anew", "left", PAGE]])("goes back to a tab it still knows by its number, and keeps no address of it: the browser has %s", async (since, disposition, front) => {
     const { extension, commands: [command] } = await updated((chrome) => {
         const from = chrome.window("https://example.org/writing"), to = chrome.open(PAGE);
-        return [{ id: "int_1", state: "applied", capability: "highlight_tab", inverse: { targetTabId: to.id, priorActiveTabId: from.id, priorUrl: "https://example.org/writing" } }];
+        const [over, tab] = since === "run on" ? [from.id, to.id] : [7, 8];
+        return [{ id: "int_1", state: "applied", capability: "highlight_tab", inverse: { targetTabId: tab, priorActiveTabId: over, priorUrl: "https://example.org/writing" } }];
     });
     await meet(extension);
-    expect(await undo(extension, command)).toMatchObject({ disposition: "left" });
-    expect(extension.chrome.front?.pages).toEqual([PAGE]);
     expect(JSON.stringify(await extension.journal())).not.toContain("example.org/writing");
+    expect(await undo(extension, command)).toMatchObject({ disposition });
+    expect(extension.chrome.front?.pages).toEqual([front]);
 });
 
 describe("a record nobody can read", () => {
@@ -114,7 +117,7 @@ describe("a record nobody can read", () => {
             return [{ id: "int_1", state: "applied", inverse: opened(7) }, { id: "int_2", ...broken }];
         });
         await meet(extension);
-        expect(await undo(extension, good)).toMatchObject({ disposition: "gone" });
+        expect(await undo(extension, good)).toMatchObject({ disposition: "left" });
         expect(await undo(extension, bad)).toMatchObject({ status: "failed", error_code: "memory_lost" });
     });
 

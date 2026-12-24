@@ -48,6 +48,22 @@ describe("a problem", () => {
         expect(JSON.stringify(site.reports)).not.toMatch(/Solution|secret/);
     });
 
+    it("begins anew as long as Cortex does not take it: what was submitted meanwhile does not count", async () => {
+        await problem();
+        await submits("Wrong Answer");
+        await site.settles();
+        site.chrome.answers = () => false;
+        await submits("Wrong Answer");
+        await site.settles();
+        await submits("Accepted");
+        await site.settles();
+        site.chrome.answers = () => true;
+        await submits("Runtime Error");
+        expect(latest()).toMatchObject({ problem: { wrong: 1, last: "Runtime Error", accepted: false } });
+        expect(latest().seconds).toBeLessThan(10);
+        expect(vi.getTimerCount()).toBe(1);
+    });
+
     it("is left when the page is another one", async () => {
         await problem();
         site.passes(10_000);
@@ -118,10 +134,48 @@ describe("what was submitted", () => {
         expect(vi.getTimerCount()).toBe(1);
     });
 
-    it.each([["Runtime Error", 1], ["Time Limit Exceeded", 0], ["Memory Limit Exceeded", 0], ["Compile Error", 0]])("knows a %s", async (text, wrong) => {
+    it.each([["Wrong Answer", 1], ["Runtime Error", 1], ["Time Limit Exceeded", 1], ["Memory Limit Exceeded", 1], ["Compile Error", 0]])("knows a %s", async (text, wrong) => {
         await problem();
         await submits(text);
         expect(latest().problem).toMatchObject({ last: text, wrong });
+    });
+
+    it("counts one that wrote too much as well, although Cortex has no word for it", async () => {
+        await problem();
+        await submits("Output Limit Exceeded");
+        expect(latest().problem).toMatchObject({ last: null, wrong: 1 });
+    });
+
+    /** Somebody has the keyboard in one of these, and hits these keys there. */
+    const types = (where: string, key: string, more: KeyboardEventInit = {}) => {
+        const field = document.querySelector(where) ?? document.body;
+        // The editor on the page keeps its keys to itself.
+        field.addEventListener("keydown", (event) => { event.stopImmediatePropagation(); }, { once: true });
+        field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more }));
+    };
+    const judged = (verdict: string) => {
+        site.passes(3_000);
+        put("results", verdict);
+        site.passes(10_000);
+        return latest().problem.wrong;
+    };
+
+    it.each<[string, string, string, KeyboardEventInit]>([
+        ["Command", "the editor", ".monaco-editor textarea", { metaKey: true }], ["Control", "the editor", ".monaco-editor textarea", { ctrlKey: true }],
+        ["Command", "the page", "body", { metaKey: true }],
+    ])("counts as well if it was submitted with %s and Return, in %s", async (_, __, where, keys) => {
+        await problem();
+        types(where, "Enter", keys);
+        expect(judged("Wrong Answer")).toBe(1);
+    });
+
+    it.each<[string, string, string, KeyboardEventInit]>([
+        ["Return alone", ".monaco-editor textarea", "Enter", {}], ["another key", ".monaco-editor textarea", "'", { metaKey: true }],
+        ["Return in a comment on the page", "#comment", "Enter", { metaKey: true }],
+    ])("counts nothing after %s", async (_, where, key, keys) => {
+        await problem("two-sum", `${PAGE}<textarea id="comment"></textarea>`);
+        types(where, key, keys);
+        expect(judged("Wrong Answer")).toBe(0);
     });
 
     it("counts nothing that nobody has submitted: earlier submissions, a test run, or how many others were accepted", async () => {
@@ -187,7 +241,7 @@ describe("what was submitted", () => {
     });
 });
 
-it("listens to nothing on the page but the press on that one button", async () => {
+it("listens to nothing on the page but the press on that one button, and the keys that do the same", async () => {
     const heard: string[] = [];
     site = new Site("https://leetcode.com/problems/two-sum/", PAGE);
     vi.spyOn(EventTarget.prototype, "addEventListener").mockImplementation(function add(this: EventTarget, type: string) {
@@ -197,7 +251,7 @@ it("listens to nothing on the page but the press on that one button", async () =
     // It looks for that button again and again, for the page may have made itself another one.
     site.passes(60_000);
     expect(heard.sort()).toEqual(["Submit: click", "navigation: currententrychange"]);
-    expect([...site.listened].sort()).toEqual(["document: visibilitychange", "window: pagehide", "window: pageshow"]);
+    expect([...site.listened].sort()).toEqual(["document: visibilitychange", "window: keydown", "window: pagehide", "window: pageshow"]);
 });
 
 it("does nothing in a private window", async () => {

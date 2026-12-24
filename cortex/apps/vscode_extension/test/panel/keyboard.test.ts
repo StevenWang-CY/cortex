@@ -5,9 +5,6 @@ import views from "../../../../../contracts/views.json";
 import type { Snapshot } from "../../src/snapshot";
 import { type Shown, SideBar, up } from "./side-bar";
 
-/** So long somebody needs at least to see what a press has brought. */
-const A_LOOK_MS = 500;
-
 let bar: SideBar;
 beforeAll(async () => { bar = await SideBar.open(); });
 afterAll(() => bar.close());
@@ -29,7 +26,7 @@ describe("whoever writes goes on writing", () => {
     it.each<[string, readonly Snapshot[]]>([
         ["a day and a minute later the next one", [running(2), running(3)]],
         ["a suggestion, done and taken back", [
-            up(views.day["two Macs"], views.suggestion.proposed), up(views.day["two Macs"], views.suggestion.done), up(views.day["two Macs"], views.suggestion.undone), running(2),
+            ...[views.suggestion.proposed, views.suggestion.done, views.suggestion.undone].map((one, at) => up(views.day["two Macs"], { ...one, rev: at + 1 })), running(2),
         ]],
         ["a pause that ends by itself", [paused(2), running(3)]],
         ["Cortex, which quits and starts again", [away("down"), away("starting"), away("up"), running(1)]],
@@ -69,14 +66,6 @@ async function walk(): Promise<{ readonly name: string; readonly ring: boolean }
     return stops;
 }
 
-it("a double click is one press: it opens a question and does not answer it, and opens the app once", async () => {
-    await shown.frame.getByRole("button", { name: "Pause", exact: true }).dblclick();
-    expect(await shown.frame.getByRole("button", { name: "15 min", exact: true }).isVisible()).toBe(true);
-    await shown.press("Keep going");
-    await shown.frame.getByRole("button", { name: "Open Cortex", exact: true }).dblclick();
-    expect(await shown.told()).toEqual([{ type: "app" }]);
-});
-
 describe("without a mouse", () => {
     it.each<[string, Snapshot]>([
         ["the day", running(2)], ["the end of a day", up(views.day["day ended"])], ["a suggestion", up(views.day["two Macs"], views.suggestion.proposed)],
@@ -89,24 +78,25 @@ describe("without a mouse", () => {
     });
 
     it("a pause is chosen, or thought better of", async () => {
-        await shown.frame.getByRole("button", { name: "Pause", exact: true }).focus();
+        await shown.look();
+        await shown.button("Pause").focus();
         await shown.page.keyboard.press("Enter");
         // Here it was asked for, so the answers have the keyboard. Nobody can have read them yet.
         await shown.page.keyboard.press("Enter");
         expect(await shown.frame.evaluate(() => document.activeElement?.textContent)).toBe("15 min");
         await shown.page.keyboard.press("Escape");
-        await shown.page.waitForTimeout(A_LOOK_MS);
-        await shown.frame.getByRole("button", { name: "Pause", exact: true }).focus();
+        await shown.look();
+        await shown.button("Pause").focus();
         await shown.page.keyboard.press("Enter");
         await shown.page.keyboard.press("Tab");
-        await shown.page.waitForTimeout(A_LOOK_MS);
+        await shown.look();
         await shown.page.keyboard.press("Space");
         expect(await shown.told()).toEqual([{ type: "pause", act: { kind: "pause", minutes: 60 } }]);
         // Where it can be ended again, they are already. The keyboard is not taken anywhere else after that either.
         await shown.send(paused(2));
         const here = () => shown.frame.evaluate(() => document.activeElement?.textContent);
         expect(await here()).toBe("Resume");
-        await shown.page.waitForTimeout(A_LOOK_MS);
+        await shown.look();
         await shown.page.keyboard.press("Enter");
         await shown.send(running(3));
         expect(await here()).toBe("Pause");

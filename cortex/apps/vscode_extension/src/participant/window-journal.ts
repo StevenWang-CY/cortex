@@ -92,22 +92,17 @@ export class WindowJournal {
     }
 
     /**
-     * Empty the journals of all windows that are closed. The files stay: a window that comes
-     * back and finds none takes itself for one that has lost its memory. And they still say
-     * how far Cortex had come, so nothing that was asked for before is done after this.
+     * Empty the journals of all windows that are closed. If one of them cannot be written, the
+     * others are emptied all the same, and this fails. `mine` is the name of the window that asks.
      */
-    static async emptyClosed(directory: string, now: number): Promise<void> {
+    static async emptyClosed(directory: string, mine: string, now: number): Promise<void> {
+        const holder = await thisProcess(), failed: unknown[] = [];
         for (const one of await found(directory)) {
-            if (await isAlive(one.holder)) continue;
-            const journal = await WindowJournal.claim(one, one.session, now);
-            // If another window was faster, it does the same.
-            if (!journal?.file) continue;
-            const { epoch, forgotten, entries } = journal.kept;
-            const steps = entries.map(({ step }) => step);
-            await journal.write({ ...after(journal.kept, { epoch, forgotten, put: null, drop: steps }), damaged: false });
-            // Its window looks for it under the name of the process that had it.
-            await fs.rename(journal.file, one.file);
+            // Another one that this process has is left over from an emptying that failed.
+            const isOpen = one.holder === holder ? one.name === mine : await isAlive(one.holder);
+            if (!isOpen) await WindowJournal.empty(one, now).catch((error: unknown) => { failed.push(error); });
         }
+        if (failed.length > 0) throw failed[0];
     }
 
     /** For a window that cannot write anything down, for example because the disk is full. */
@@ -147,10 +142,29 @@ export class WindowJournal {
         return new WindowJournal(name, holder, mine, over ? { ...kept, damaged: false } : kept, over ? null : lost);
     }
 
-    /** The tabs of another window did not come along, so whatever that window has left open stays. */
+    /**
+     * The file stays: a window that comes back and finds none takes itself for one that has
+     * lost its memory. And it still says how far Cortex had come, so nothing that was asked for
+     * before is done after this.
+     */
+    private static async empty(one: Found, now: number): Promise<void> {
+        const journal = await WindowJournal.claim(one, one.session, now);
+        // If another window was faster, it does the same.
+        if (!journal?.file) return;
+        try {
+            const { epoch, forgotten, entries } = journal.kept;
+            const steps = entries.map(({ step }) => step);
+            await journal.write({ ...after(journal.kept, { epoch, forgotten, put: null, drop: steps }), damaged: false });
+        } finally {
+            // Its window looks for it under the name of the process that had it.
+            await fs.rename(journal.file, one.file);
+        }
+    }
+
+    /** The tabs of another window did not come along, so whatever that window has left open stays, and nobody has to know how to take it back. */
     private leaveAll(): Promise<void> {
         const entries = this.kept.entries.map((entry): Entry =>
-            (CLOSED.has(entry.phase) ? entry : { ...entry, phase: "left", heard: entry.heard || entry.word === null }));
+            (CLOSED.has(entry.phase) ? entry : { ...entry, phase: "left", inverse: {}, heard: entry.heard || entry.word === null }));
         return this.write({ ...this.kept, entries });
     }
 

@@ -3,10 +3,13 @@
  *
  * What is on the screen is not a permission. Only a command that passes these
  * checks reaches an effect: the manifest says exactly what its digest stands
- * for, a person has agreed to this manifest and these actions, that has not
- * ended, and every action is one that a client knows how to do and how to take
+ * for, a person has agreed to this manifest and these actions, for no longer than
+ * is allowed, and every action is one that a client knows how to do and how to take
  * back. On which surface they agreed makes no difference: an approval counts for
  * the suggestion, and the daemon chooses who carries it out.
+ *
+ * Whether that has ended by now is nobody's question here. `countermand` asks it, and
+ * remembers what came too late.
  *
  * The daemon builds these messages with `cortex/libs/schemas/intervention_transaction.py`
  * and holds itself to the same rules.
@@ -40,6 +43,8 @@ const LONGEST_PARAMETERS = 32_768;
 const LONGEST_SEARCH = 200;
 /** Wherever Python says that a line ends. */
 const LINE_END = /[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/;
+/** Whatever is no space to Python. `trim` takes off others. */
+const NO_SPACE = /[^\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
 
 /** Everything a client can do, who does it, and what takes it back. The daemon has the same table. */
 const CAPABILITIES: { readonly [capability: string]: { readonly executor: string; readonly reverse: string } } = {
@@ -96,7 +101,7 @@ export async function sha256Hex(text: string): Promise<string> {
 
 // -- commands ------------------------------------------------------------------------
 
-export async function verifyActionManifest(value: unknown, now: number): Promise<VerifiedManifest> {
+export async function verifyActionManifest(value: unknown): Promise<VerifiedManifest> {
     const manifest = record(value, "action manifest");
     const canonical = manifest.canonical_json;
     must(typeof canonical === "string" && isDigest(manifest.manifest_sha256), "manifest digest is missing");
@@ -113,16 +118,15 @@ export async function verifyActionManifest(value: unknown, now: number): Promise
     const actions = new Map(listed.map((action) => [action.action_id, action]));
     must(actions.size === listed.length, "duplicate manifest action");
 
-    const lasts = lifetimeOf(manifest, "created", LONGEST_MANIFEST_MS);
-    must(lasts !== null && now < lasts.ends, "manifest expired or has invalid lifetime");
+    must(lifetimeOf(manifest, "created", LONGEST_MANIFEST_MS) !== null, "manifest has an invalid lifetime");
     return { manifest: manifest as unknown as ActionManifest, actions };
 }
 
 /** Check a command to do something. It throws unless this is exactly what was approved, and something for a client of this kind. */
-export async function verifyApplyCommand(value: unknown, self: Self, now: number): Promise<VerifiedApplyCommand> {
+export async function verifyApplyCommand(value: unknown, self: Self): Promise<VerifiedApplyCommand> {
     const command = record(value, "apply command");
     const grant = record(command.authorization, "authorization");
-    const { manifest, actions } = await verifyActionManifest(command.manifest, now);
+    const { manifest, actions } = await verifyActionManifest(command.manifest);
 
     must(isName(grant.authorization_id) && isName(grant.authorization_request_id)
         && isName(grant.nonce, 32, 64) && isWhole(grant.consent_revision), "authorization identity is invalid");
@@ -132,8 +136,8 @@ export async function verifyApplyCommand(value: unknown, self: Self, now: number
         && grant.boot_id === manifest.boot_id, "authorization does not match manifest");
 
     const lasts = lifetimeOf(grant, "issued", LONGEST_PERMISSION_MS);
-    must(lasts !== null && now < lasts.ends && lasts.ends <= manifest.expires_at_unix_ms
-        && lasts.mono >= manifest.created_at_mono_ns, "authorization expired or has invalid lifetime");
+    must(lasts !== null && lasts.ends <= manifest.expires_at_unix_ms && lasts.mono >= manifest.created_at_mono_ns,
+        "authorization has an invalid lifetime");
 
     const approved: unknown = grant.authorized_action_ids;
     must(Array.isArray(approved) && canonicalJson(approved) === canonicalJson([...new Set(approved)].sort()),
@@ -190,7 +194,7 @@ export function suggestionOf(action: ManifestAction): SuggestedAction {
 
 /** A search leaves this Mac. So its words are a line that somebody has read on a card, and nothing longer. */
 function isSearch(words: unknown): boolean {
-    return typeof words === "string" && words.trim() !== "" && [...words].length <= LONGEST_SEARCH && !LINE_END.test(words);
+    return typeof words === "string" && NO_SPACE.test(words) && [...words].length <= LONGEST_SEARCH && !LINE_END.test(words);
 }
 
 // -- the parts -------------------------------------------------------------------------

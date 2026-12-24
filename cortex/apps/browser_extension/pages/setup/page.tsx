@@ -20,33 +20,33 @@ interface Props {
     /** The lines of this day may be seen, its words may not. */
     hidden: boolean;
     day: DayView;
+    /** A day to look at as long as there is nothing in this one. */
+    example: DayView["table"];
     width: number;
+    /** What this browser is called. */
+    browser: string;
     onOpen: () => void;
+    onNewTab: () => void;
 }
 
-const CONNECT = [
-    "Now open Cortex.",
-    "In the app, under Settings, Browser and editor, connect this browser. Then this page goes on by itself.",
-] as const;
-const WORDS: Readonly<Record<Exclude<Reach, "connected">, readonly [title: string, text: string]>> = {
-    looking: [
-        "Looking for Cortex.",
-        "The app does the work. This extension lets it see which pages you have open, and open one for you when you say so.",
-    ],
-    missing: ["Now open Cortex.", "The app isn’t running on this Mac. Once it is, this page goes on by itself."],
-    unlinked: CONNECT,
-    refused: CONNECT,
-    outdated: [
-        "Now get the latest Cortex.",
-        "The app on this Mac and this extension are of different ages. Once they fit together, this page goes on by itself.",
-    ],
-};
+const RELEASES = "https://github.com/StevenWang-CY/cortex/releases";
+const CONNECT = "In the app, under Settings, Browser and editor, connect this browser. Then this page goes on by itself.";
 
-/** Where this browser can open it. */
-const IN_REACH: ReadonlySet<Reach> = new Set(["missing", "refused"]);
+/** What there is to do before Cortex is there. This browser can open the app only if they know each other. */
+function Before({ reach, onOpen }: { reach: Exclude<Reach, "connected"> } & Pick<Props, "onOpen">) {
+    const app = (words: string) => <a href={RELEASES}>{words}</a>, opens = (words: string) => <button type="button" onClick={onOpen}>{words}</button>;
+    switch (reach) {
+        case "looking": return <p>The app does the work. This extension lets it see which pages you have open, and open one for you when you say so.</p>;
+        case "missing": return <p>The app isn’t running on this Mac. {opens("Open it")}, and this page goes on by itself. No app yet? {app("Get it.")}</p>;
+        case "unlinked": return <p>{CONNECT} No app yet? {app("Get it.")}</p>;
+        case "refused": return <p>{CONNECT} {opens("Open the app.")}</p>;
+        case "outdated": return <p>The app on this Mac and this extension are of different ages. {app("Get the latest")}, and once they fit together this page goes on by itself.</p>;
+    }
+}
 
 /** Shown once, after the extension is installed: is Cortex there, and what is this for. */
-export function Setup({ reach, still, hidden, day, width, onOpen }: Props) {
+export function Setup({ reach, still, hidden, day, example, width, browser, onOpen, onNewTab }: Props) {
+    const begun = (day.table.strokes ?? []).length > 0;
     return (
         <>
             <header><Brand held={still} /></header>
@@ -54,21 +54,25 @@ export function Setup({ reach, still, hidden, day, width, onOpen }: Props) {
                 {reach === "connected" ? (
                     <>
                         <section>
-                            <Headline text="This is your day." />
+                            <Headline text={begun ? "This is your day." : "Your day will be a line."} />
                             <p>It draws itself while you work. A new tab shows it, with what you were doing and where you left off.</p>
+                            <div class="bar"><button type="button" class="press main" onClick={onNewTab}>Open a new tab</button></div>
                         </section>
-                        <Timetable table={hidden ? bare(day.table) : day.table} width={width} size="page" margin={width < 700 ? 24 : 56} held={still} draw />
+                        <Timetable
+                            table={!begun ? example : hidden ? bare(day.table) : day.table}
+                            width={width} size="page" margin={width < 700 ? 24 : 56} hours24={begun ? day.hours24 : true} held={begun && still} draw
+                        />
+                        {!begun && (
+                            <p class="under example">
+                                An example. One line for each Mac, one stroke for you: heavier where you stayed with one thing, underlined where it was
+                                hard going. A ring is a moment when Cortex spoke.
+                            </p>
+                        )}
                     </>
                 ) : (
                     <section role="status">
-                        <Headline text={WORDS[reach][0]} />
-                        <p>{WORDS[reach][1]}</p>
-                        {reach !== "looking" && (
-                            <div class="bar">
-                                {IN_REACH.has(reach) && <button type="button" class="press main" onClick={onOpen}>Open Cortex</button>}
-                                <a class={IN_REACH.has(reach) ? "press" : "press main"} href="https://github.com/StevenWang-CY/cortex/releases">Get the app</a>
-                            </div>
-                        )}
+                        <Headline text={reach === "looking" ? "Looking for Cortex." : reach === "outdated" ? "Now get the latest Cortex." : "Now open Cortex."} />
+                        <Before reach={reach} onOpen={onOpen} />
                     </section>
                 )}
                 <dl>
@@ -83,7 +87,7 @@ export function Setup({ reach, still, hidden, day, width, onOpen }: Props) {
                         open pages if you link your Macs and choose to.
                     </Point>
                     <Point name="New tab">
-                        Shows your day. If Chrome asks, keep it; you can switch it off in Cortex, under General.
+                        Shows your day. If {browser} asks, keep it; you can switch it off in Cortex, under General.
                     </Point>
                 </dl>
             </main>

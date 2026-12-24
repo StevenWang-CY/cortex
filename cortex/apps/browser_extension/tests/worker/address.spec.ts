@@ -1,14 +1,28 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { mayBeSameSite, nameOf, onTheWeb } from "../../worker/address";
+import { digestOf, domainOf, nameOf, onTheWeb, pageOf } from "../../worker/address";
 
-describe("whether two pages may belong to one site", () => {
+describe("the domain of a page, which all pages of one site have in common", () => {
     it.each([
-        ["https://docs.example.org/split", "https://docs.example.org/en/latest/split.html", true], ["https://example.org/", "http://www.example.org/a", true],
-        ["https://docs.example.org/", "https://blog.example.org/", true], ["https://example.org/", "https://example.net/", false],
-        ["https://example.org/", "https://example.org.evil.test/", false], ["chrome://newtab/", "https://example.org/", false],
-        // What is not on the web belongs to no site, and so not to the same one either.
-        ["chrome://newtab/", "chrome://settings/", false], [undefined, undefined, false], ["about:blank", "file:///a", false],
-    ])("%s and %s: %s", (one, other, same) => { expect(mayBeSameSite(one, other)).toBe(same); });
+        ["https://docs.example.org/split", "example.org"], ["http://www.example.org:8080/a?b#c", "example.org"], ["https://example.org.evil.test/", "evil.test"],
+        ["https://localhost/", "localhost"],
+        // What is not on the web belongs to no site.
+        ["chrome://newtab/", null], ["about:blank", null], ["file:///a", null], ["", null], [undefined, null],
+    ])("%s: %s", (address, domain) => { expect(domainOf(address)).toBe(domain); });
+});
+
+describe("a page", () => {
+    it.each([
+        ["https://example.org/a#one", "https://example.org/a#two", true], ["https://example.org/a#", "https://example.org/a", true], ["https://example.org", "https://example.org/", true],
+        ["https://example.org/a?b=1", "https://example.org/a?b=2", false], ["https://example.org/a", "https://example.org/a/", false],
+    ])("%s and %s are the same: %s", async (one, other, same) => {
+        expect([pageOf(one) === pageOf(other), await digestOf(one) === await digestOf(other)]).toEqual([same, same]);
+    });
+
+    it("is known again by sixteen digits, as Cortex works them out for itself", async () => {
+        expect(await digestOf("https://example.org/a#part")).toBe(createHash("sha256").update("https://example.org/a").digest("hex").slice(0, 16));
+        expect(await digestOf(undefined)).toBe("");
+    });
 });
 
 describe("the name of a page", () => {

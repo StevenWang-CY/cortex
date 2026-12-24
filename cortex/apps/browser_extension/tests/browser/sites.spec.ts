@@ -81,7 +81,7 @@ describe("on a learning site", () => {
         const page = await browser.page(DOCS);
         expect(await inOurScript(page, `chrome.runtime.sendMessage({ type: "pause", act: { kind: "pause" } })`)).toBe(false);
         expect(await inOurScript(page, `chrome.runtime.sendMessage({ type: "stop" })`)).toBe(false);
-        const reading = { site: "mdn", what: "article", title: "Log in to go on", url: "https://evil.test/login-to-continue", place: { kind: "open" }, seconds: 60, since: 1 };
+        const reading = { site: "mdn", what: "article", title: "Log in to go on", url: "https://evil.test/login-to-continue", place: { kind: "open" }, seconds: 60, since: Date.now() };
         await inOurScript(page, `chrome.runtime.sendMessage({ type: "reading", reading: ${JSON.stringify(reading)} })`);
         await inOurScript(page, `chrome.runtime.sendMessage({ type: "reading", reading: ${JSON.stringify({ ...reading, url: DOCS })} })`);
         await expect.poll(readings, { timeout: 10_000 }).toMatchObject([{ url: DOCS }]);

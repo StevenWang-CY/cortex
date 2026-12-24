@@ -276,9 +276,15 @@ describe("the status bar", () => {
         expect(item()?.gone).toBe(true);
     });
 
-    it.each(Object.entries(APART))("is the same plain word while Cortex is %s, and says more only when asked", (standing, { title: said }) => {
-        bar.show({ standing: standing as keyof typeof APART, ...NOTHING });
-        expect(item()).toMatchObject({ text: "Cortex", tooltip: said, color: undefined, backgroundColor: undefined });
+    // Its name alone would read as if it were there.
+    it.each(Object.entries({
+        starting: "Starting Cortex", up: "Starting Cortex", down: "Cortex isn’t running", missing: "Cortex isn’t on this Mac",
+        refused: "Cortex isn’t connected", outdated: "Cortex isn’t connected",
+    } satisfies Record<keyof typeof APART, string>))("says while Cortex is %s: %s", (standing, text) => {
+        const name = standing as keyof typeof APART;
+        bar.show({ standing: name, ...NOTHING });
+        // In the colour of everything there: the one for what is disabled cannot be read on most status bars.
+        expect(item()).toMatchObject({ text, tooltip: APART[name].title, color: undefined, backgroundColor: undefined });
     });
 
     it.each(Object.entries(views.day))("in the state '%s'", (state, day) => {

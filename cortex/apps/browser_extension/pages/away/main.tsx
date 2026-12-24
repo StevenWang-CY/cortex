@@ -45,7 +45,7 @@ function draw(): void {
     const { ui, day } = latest, name = site ?? "This page";
     if (ui.link === "unknown") {
         // The browser has just started. In a moment it will be known whether anybody waits for anything.
-        render(<main><Brand /><h1 class="unseen">{name}</h1></main>, root);
+        render(<><header><Brand /></header><main><h1 class="unseen">{name}</h1></main></>, root);
         return;
     }
     const { stay } = ui;

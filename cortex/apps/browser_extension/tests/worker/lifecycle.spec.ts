@@ -309,6 +309,20 @@ describe("opening its window", () => {
         expect(await mac.shows()).toEqual(["up", null]);
     });
 
+    it("asks for it once at a time, however often it is pressed until it is there", async () => {
+        const mac = await Mac.up(), { chrome } = mac.extension, answers = chrome.host;
+        chrome.host = async (message, name) => {
+            const answer = answers?.(message, name);
+            await new Promise((resolve) => { setTimeout(resolve, 1_000); });
+            return answer;
+        };
+        for (let press = 0; press < 25; press += 1) await mac.extension.press({ type: "open" });
+        await mac.extension.passes(1_000);
+        expect(mac.log).toEqual(["raise_dashboard"]);
+        await mac.extension.press({ type: "open" });
+        expect(mac.log).toEqual(["raise_dashboard", "raise_dashboard"]);
+    });
+
     it("starts Cortex if it is not there, as soon as that is known", async () => {
         const mac = await Mac.down();
         await mac.extension.press({ type: "open" });

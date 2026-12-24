@@ -19,6 +19,8 @@
 import type { Forgotten } from "@shared/generated/cortex_schemas";
 import type { Frame, Said } from "@shared/wire/envelope";
 import { isPaused } from "@shared/wire/front";
+import { RENEWED } from "./between/build";
+import { NEW_TAB } from "./between/snapshot";
 import { context } from "./worker/activity/context";
 import { asContext, asReading, readProblem } from "./worker/activity/problem";
 import { Readings } from "./worker/activity/readings";
@@ -26,15 +28,18 @@ import { Whereabouts } from "./worker/activity/whereabouts";
 import { Workspace } from "./worker/activity/workspace";
 import { Connection } from "./worker/connection/connection";
 import { Key } from "./worker/connection/key";
-import { self } from "./worker/connection/self";
+import { SELF, self } from "./worker/connection/self";
+import * as disk from "./worker/disk";
 import { Focus, leave, OVER } from "./worker/focus/focus";
 import { Lifecycle } from "./worker/lifecycle/lifecycle";
 import { ask } from "./worker/native";
+import { ALLOWED } from "./worker/participant/allowed";
 import { BrowserParticipant } from "./worker/participant/participant";
+import { JOURNAL } from "./worker/participant/store";
 import { Presses } from "./worker/presses";
 import { type Frames, hear } from "./worker/routes/frames";
 import { route, type Tables } from "./worker/routes/messages";
-import { tidyUp } from "./worker/tidy-up";
+import { TIDIED, tidyUp } from "./worker/tidy-up";
 import { lookForUpdate } from "./worker/update";
 import { View } from "./worker/view/view";
 import { SOCKET } from "./worker/where";
@@ -44,6 +49,12 @@ const REACH = "reach";
 const REACH_MINUTES = 0.5;
 /** Somebody has pressed something, and this worker may have just woken up. */
 const PRESS_MS = 3_000;
+/**
+ * What stays when the person wants everything erased, because it is not about them: which
+ * browser this is, what Cortex may do in it, which of its commands are over, whether it has
+ * the new tab, and what was done after an update.
+ */
+const STAYS = [SELF, ALLOWED, JOURNAL, NEW_TAB, TIDIED, RENEWED];
 
 // -- the owners -----------------------------------------------------------------------
 
@@ -97,7 +108,7 @@ const focus = new Focus({
 const readings = new Readings({ say: (activities) => connection.say("ACTIVITY_SYNC", { activities }), now });
 const workspace = new Workspace(readings);
 const whereabouts = new Whereabouts((front) => connection.say("IN_FRONT", front));
-const view: View = new View({ before: () => focus.now(), took: (day) => { whereabouts.wants(!isPaused(day)); } });
+const view: View = new View({ before: () => focus.now(), took: (day) => { measures(!isPaused(day)); } });
 
 // -- what Cortex says --------------------------------------------------------------------
 
@@ -117,11 +128,14 @@ const frames: Frames = {
     FORGET_EVERYTHING: (question) => answer(question, "FORGET_EVERYTHING", forget),
 };
 
-/** Everything about the person. Which browser this is, and what Cortex may do in it, stays. */
+/** Everything about the person. First nobody knows it any more, so that nobody writes it down again. */
 async function forget(): Promise<Forgotten> {
+    // Cortex has forgotten it as well. With the next day it hears anew what is in front, and pages begin new visits.
+    measures(false);
     await Promise.all([participant, focus, readings, view].map((owner) => owner.forget()));
-    // Cortex has forgotten this as well, and hears it with the next day.
-    whereabouts.wants(false);
+    await disk.erase(STAYS);
+    // It hears once more who we are, and says everything once more, as if it was only met now.
+    void view.met();
     connection.again();
     return { forgotten: true };
 }
@@ -158,7 +172,7 @@ const tables: Tables = {
     reports: {
         reading: ({ reading }, { tab, origin }) => (tab && !tab.incognito ? readings.take(reading, origin) : false),
         problem: async ({ problem: said, seconds, since }, { tab, origin }) => {
-            const problem = tab && !tab.incognito ? readProblem(said) : null;
+            const problem = tab && !tab.incognito && readings.counts(since) ? readProblem(said) : null;
             if (!problem) return false;
             connection.say("LEETCODE_CONTEXT_UPDATE", asContext(problem));
             return readings.take(asReading(problem, origin, seconds, since), origin);
@@ -177,14 +191,28 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
 });
 
 chrome.webNavigation.onCommitted.addListener(({ tabId: tab, frameId: frame, url: address, transitionType: type, transitionQualifiers: how }) => {
+    if (frame !== 0) return;
     // Chrome calls it a reload as well when it brings back a closed tab, copies one, or starts with the pages of the last time.
-    if (frame === 0) void focus.arrives({ tab, address, returning: type === "reload" || how.includes("forward_back") });
+    const returning = type === "reload" || how.includes("forward_back");
+    const sent = how.includes("client_redirect") && !returning;
+    void focus.arrives({ tab, address, returning, sent });
+    void participant.moves({ tab, address, what: sent ? "sent on" : "another page" });
+});
+chrome.webNavigation.onHistoryStateUpdated.addListener(({ tabId: tab, frameId: frame, url: address }) => {
+    if (frame === 0) void participant.moves({ tab, address, what: "renamed" });
+});
+chrome.webNavigation.onCompleted.addListener(({ tabId: tab, frameId: frame, url: address }) => {
+    if (frame === 0) void participant.moves({ tab, address, what: "loaded" });
 });
 
 chrome.webNavigation.onCreatedNavigationTarget.addListener(({ sourceTabId: from, tabId: tab, url: address }) => { void focus.opens({ from, tab, address }); });
 
 chrome.tabs.onCreated.addListener((tab) => { workspace.opened(tab); });
-chrome.tabs.onActivated.addListener(({ tabId: tab }) => { whereabouts.comes(tab); });
+chrome.tabs.onActivated.addListener(({ tabId: tab }) => {
+    whereabouts.comes(tab);
+    workspace.visited(tab);
+    void participant.moves({ tab, what: "visited" });
+});
 chrome.tabs.onUpdated.addListener((tab, change, { active }) => { if (active) whereabouts.changes(tab, change); });
 chrome.windows.onFocusChanged.addListener(() => { void whereabouts.look(); });
 
@@ -221,9 +249,15 @@ function reach(somebody = false): void {
     if (lifecycle.phase === "idle") connection.open(somebody);
 }
 
+/** Whether Cortex wants to hear what the person has in front, and how far they are on it: while it is there, and not paused. */
+function measures(yes: boolean): void {
+    whereabouts.wants(yes);
+    readings.wants(yes);
+}
+
 /** Where Cortex stands, for the pages. If nobody is there: could this browser start it at all? */
 function stand(): void {
-    if (connection.state !== "open") whereabouts.wants(false);
+    if (connection.state !== "open") measures(false);
     const tell = (linked: boolean): void => {
         void view.stands({ connection: connection.state, phase: lifecycle.phase, trouble: lifecycle.trouble, linked });
     };

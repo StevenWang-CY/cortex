@@ -1,6 +1,6 @@
 /** The whole extension, from its start to its end: a real socket, real files, and an editor window that works. */
 import type * as ChildProcess from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { ExtensionContext } from "vscode";
@@ -21,7 +21,7 @@ import firstRow from "./editor/first-row.json";
 import { installGit, repository } from "./editor/git";
 import { newWorld, type World } from "./editor/vscode";
 import { SideBarView } from "./editor/webview";
-import { soon } from "./soon";
+import { remove, soon } from "./soon";
 
 /** Neither the real app nor whatever listens on its port has any part in these tests. */
 const { mac } = vi.hoisted(() => ({ mac: { asked: [] as string[], opens: "/Applications/Cortex.app", usual: "ws://127.0.0.1:1" } }));
@@ -75,7 +75,7 @@ afterEach(async () => {
     stop();
     await door.close();
     vi.useRealTimers();
-    rmSync(folder, { recursive: true, force: true });
+    remove(folder);
 });
 
 async function start(): Promise<void> {
@@ -422,6 +422,18 @@ describe("everything", () => {
         says("CONTEXT_REQUEST", {});
         await soon(() => expect(said("CONTEXT_RESPONSE")).toHaveLength(1));
         expect([reported(), world.window.looks]).toEqual([["apply succeeded"], IS_SHOWN]);
+    });
+
+    it("can be forgotten, and what is in front is said once more, because Cortex has forgotten it as well", async () => {
+        const inFront = (): unknown[] => said("IN_FRONT").map(({ payload }) => payload);
+        const file = { file: { repository: "", path: path.join(folder, SHOWN) } };
+        world.focus(true);
+        await soon(() => expect(inFront()).toEqual([{}, file]));
+        await forget();
+        await soon(() => expect(said("IDENTIFY")).toHaveLength(2));
+        // It greets us at once, so nobody has seen that it was gone.
+        says("DAY_VIEW", { ...DAY, rev: 1 });
+        await soon(() => expect(inFront()).toEqual([{}, file, file]));
     });
 
     it("is not said to be forgotten if a part of it is still there", async () => {

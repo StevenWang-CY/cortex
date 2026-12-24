@@ -88,6 +88,10 @@ function join(journal: WindowJournal, extension: vscode.ExtensionContext, shown:
     /** Cortex is there, and not paused. */
     let listens = false;
     const front = new Front((word) => connection.say("IN_FRONT", word));
+    const listen = (yes: boolean): void => {
+        listens = yes;
+        front.listens(yes);
+    };
     const whereabouts = new Whereabouts(front);
     const steps = new Steps((step) => listens && connection.say("STEP", step));
 
@@ -117,9 +121,11 @@ function join(journal: WindowJournal, extension: vscode.ExtensionContext, shown:
 
     /** Everything about the person, also in windows that are closed. Which window this is, and what Cortex may do here, stays. */
     async function forget(): Promise<Forgotten> {
-        const parts = await Promise.allSettled([participant.forget(), forgetClosed(extension)]);
+        const parts = await Promise.allSettled([participant.forget(), forgetClosed(extension, journal.name)]);
         log.clear();
         for (const part of parts) if (part.status === "rejected") log.error(`Not everything could be erased: ${String(part.reason)}`);
+        // Cortex has forgotten what is in front here, so it is told again as soon as it listens.
+        listen(false);
         connection.again();
         shown.turned("up");
         return { forgotten: parts.every(({ status }) => status === "fulfilled") };
@@ -155,10 +161,7 @@ function join(journal: WindowJournal, extension: vscode.ExtensionContext, shown:
             if (press.type === "app") void app();
             else presses.tell(press);
         },
-        stands({ day }) {
-            listens = day !== null && !isPaused(day);
-            front.listens(listens);
-        },
+        stands: ({ day }) => listen(day !== null && !isPaused(day)),
         close() {
             for (const part of [listening, lastUse, whereabouts, steps, participant]) part.dispose();
             front.listens(false);

@@ -3,7 +3,8 @@
  * machine times vary by a factor of four, while counts stay what they are.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { named, type Shown, SideBar, STATES } from "./side-bar";
+import views from "../../../../../contracts/views.json";
+import { named, type Shown, SideBar, STATES, up } from "./side-bar";
 
 const WATCHED_MS = 3_000;
 
@@ -53,8 +54,9 @@ describe("at rest", () => {
 describe("something that is done now", () => {
     /** How many of its rings are being filled. */
     async function fills(shown: Shown): Promise<number> {
-        await shown.draw(named("suggestion, working").snapshot);
-        await shown.send(named("suggestion, done").snapshot);
+        const { day, done, working } = { day: views.day["two Macs"], ...views.suggestion };
+        await shown.draw(up(day, working));
+        await shown.send(up(day, { ...done, rev: working.rev + 1 }));
         return moving(shown);
     }
 

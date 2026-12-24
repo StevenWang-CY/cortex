@@ -10,10 +10,7 @@ const LETTER = "https://letter.test/", LECTURE = "https://www.youtube.com/watch?
 const PAGE = "https://docs.parser.test/split", LATEST = "https://docs.parser.test/en/latest/split.html";
 
 let web: Web, cortex: Cortex, browser: Browser;
-beforeAll(async () => {
-    web = await Web.open();
-    web.has(PAGE, { sendsTo: LATEST });
-});
+beforeAll(async () => { web = await Web.open(); });
 afterAll(() => web.close());
 beforeEach(async () => {
     cortex = new Cortex();
@@ -31,15 +28,18 @@ async function again(...pages: readonly string[]): Promise<void> {
     await cortex.until("IDENTIFY", before + 1);
 }
 
-it("a page that Cortex opened stays, and that is what is said, although the site had sent it on to another address", async () => {
+it.each([["address", LATEST], ["domain", "https://library.test/paper/7"]])("a page that Cortex opened stays, and that is what is said, although the site had sent it on to another %s", async (_, there) => {
+    web.has(PAGE, { sendsTo: there });
     const command = await toDo({ id: "int_1", target: PAGE, epoch: cortex.epoch });
     cortex.say("INTERVENTION_APPLY", command);
     await cortex.until("INTERVENTION_RECEIPT");
-    await expect.poll(() => browser.urls(), { timeout: 10_000 }).toContain(LATEST);
+    await expect.poll(() => browser.urls(), { timeout: 10_000 }).toContain(there);
     await again();
     cortex.say("INTERVENTION_RESTORE", toUndo(command, String(cortex.said("IDENTIFY").at(-1)?.payload.client_instance_id)));
-    await expect.poll(() => cortex.said("INTERVENTION_RECEIPT").at(-1)?.payload.receipts, { timeout: 10_000 }).toMatchObject([{ phase: "restore", disposition: "left" }]);
-    expect(await browser.urls()).toContain(LATEST);
+    await expect.poll(() => cortex.said("INTERVENTION_RECEIPT").at(-1)?.payload.receipts, { timeout: 10_000 }).toMatchObject([
+        { phase: "restore", disposition: "left", verification_detail: "The browser was started anew since, and this tab could be your own" },
+    ]);
+    expect(await browser.urls()).toContain(there);
 });
 
 it("our page still stands where a site has to wait: nothing goes on by itself, and no tab is lost", async () => {
