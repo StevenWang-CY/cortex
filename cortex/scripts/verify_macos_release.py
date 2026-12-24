@@ -602,11 +602,11 @@ def _probe_frozen_startup(
 ) -> dict[str, Any]:
     """Launch the complete packaged app and require a healthy runtime.
 
-    The probe uses an isolated HOME/storage directory and the explicit
-    headless-hardware boundary. It therefore exercises QApplication,
-    CortexAppController, CortexDaemon construction, SQLite migration, service
-    registration, and both local servers without touching a user's state or camera.
-    A resource-only smoke cannot prove these paths.
+    The probe uses a home of its own, where the app keeps its preferences in a
+    file as well, and the explicit headless-hardware boundary. It exercises
+    QApplication, every window, CortexDaemon, SQLite migration, and both local
+    servers without touching a user's state or camera. A resource-only smoke
+    cannot prove these paths.
     """
 
     with tempfile.TemporaryDirectory(prefix="cortex-startup-probe-") as raw_probe:

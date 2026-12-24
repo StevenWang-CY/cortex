@@ -287,8 +287,10 @@ def test_a_full_disk_is_said_and_can_be_tried_again(opens: Open, monkeypatch: py
     app.reads("What are you working on?")
 
 
-def test_another_program_has_the_port(opens: Open) -> None:
+def test_another_program_has_the_port(opens: Open, monkeypatch: pytest.MonkeyPatch) -> None:
     app = opens(begins=False)
+    # Whoever runs the tests may have a Cortex of their own running.
+    monkeypatch.setattr("cortex.libs.utils.daemon_process.DaemonProcess.find", lambda _: set())
     with socket.create_server(("127.0.0.1", app.api.port)):
         app.life.begins()
         app.reads(f"Another program uses port {app.api.port}, which it needs.")

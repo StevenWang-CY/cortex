@@ -13,6 +13,7 @@ from typing import Any, Final
 import objc
 
 from cortex.apps.desktop_shell.views.settings.general import Login
+from cortex.libs.utils.platform import is_own_home
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +29,8 @@ _REFUSED: Final = "macOS did not take it."
 def _service() -> Any:
     """``SMAppService`` for this app."""
 
+    if not is_own_home():
+        raise ValueError("a home that was made up")
     objc.loadBundle("ServiceManagement", {}, bundle_path=_FRAMEWORK)
     for name in (b"registerAndReturnError:", b"unregisterAndReturnError:"):
         objc.registerMetaDataForSelector(b"SMAppService", name, _WITH_AN_ERROR)

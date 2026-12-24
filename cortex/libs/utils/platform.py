@@ -33,6 +33,16 @@ def is_macos() -> bool:
     return get_platform() == Platform.MACOS
 
 
+def is_own_home() -> bool:
+    """Whether this is the home of the account. A test or a trial has one that was made up, and
+    some things macOS keeps by account, whatever ``HOME`` says: preferences, and what opens at
+    login. Whoever is about to touch one of them asks here first."""
+
+    import pwd  # Windows has none, and is asked for its name above.
+
+    return os.path.realpath(Path.home()) == os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
+
+
 def get_config_dir() -> Path:
     """
     Get the platform-appropriate configuration directory.

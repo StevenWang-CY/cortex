@@ -14,6 +14,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
+from pathlib import Path
 from typing import Final
 
 from PySide6.QtCore import QEvent, QObject, QSettings, QSocketNotifier, QTimer
@@ -37,6 +38,7 @@ from cortex.apps.desktop_shell.views.programs.this_mac import ThisMac
 from cortex.apps.desktop_shell.views.settings.kept import Preferences, open_store
 from cortex.libs.config.settings import CortexConfig, get_config
 from cortex.libs.utils.daemon_process import PortTaken
+from cortex.libs.utils.platform import is_own_home
 
 logger = logging.getLogger(__name__)
 
@@ -200,6 +202,15 @@ class _Signals(QObject):
             self._quit()
 
 
+def preferences() -> QSettings:
+    """What the windows remember between two starts. A home that was made up gets a file in it, or
+    a trial would read and change what somebody has chosen in their own."""
+
+    if is_own_home():
+        return QSettings("Cortex", "Desktop")
+    return QSettings(str(Path.home() / "Library" / "Preferences" / "Cortex.ini"), QSettings.Format.IniFormat)
+
+
 def run() -> int:
     """The whole program. Comes back with its exit code, unless macOS has waited for its end."""
 
@@ -220,7 +231,7 @@ def run() -> int:
             mac.may_go_on()
         app.exit(0)
 
-    life = Life(Outside(get_config(), QSettings("Cortex", "Desktop")), end)
+    life = Life(Outside(get_config(), preferences()), end)
     if mac is not None:
         mac.asks(life)
     app.installEventFilter(_Asks(life.quit, app))
