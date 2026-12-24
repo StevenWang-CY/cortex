@@ -698,8 +698,8 @@ def test_a_session_is_written_down_while_it_goes_on_and_as_soon_as_it_is_over(
             assert stay is not None
             return (stay[1] - stay[0]) / 60_000
 
-        await they.time.passes(17 * MINUTE)
-        assert so_far() - 6 < kept() < so_far()
+        await they.time.passes(19 * MINUTE)
+        assert so_far() - 5 < kept() < so_far()
         they.window.say("GOAL_SET", title="write to the landlord")
         await they.time.passes(1)
         assert so_far() - 0.5 < kept()

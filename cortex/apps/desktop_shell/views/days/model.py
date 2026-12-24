@@ -7,6 +7,7 @@ from typing import Final
 
 from cortex.apps.desktop_shell.views.days.line import Row, row_of
 from cortex.libs.schemas.views import DaysView, DayView, PastDay
+from cortex.services.presentation.day import RECENT
 from cortex.services.presentation.words import Calendar
 
 LATEST: Final = ""
@@ -15,7 +16,8 @@ LATEST: Final = ""
 _AFTER_ALL: Final = "~"
 """Behind a date it is later than that date, and earlier than the next one."""
 _A_WEEK: Final = timedelta(days=7)
-"""The document of the day also tells of the days since then, if there was work on them."""
+"""The document of the day also tells of the days since then, if there was work on them, and of
+the last ``RECENT`` at most."""
 
 
 class Days:
@@ -40,6 +42,9 @@ class Days:
         self.watched = False
         """Others may see the screen."""
         self._asked: list[str] = []
+        self._meanwhile: DayView | None = None
+        """The document of the day, if it came while somebody waits for the latest days. Their
+        answer may be from before it."""
 
     def day(self, date: str) -> PastDay | None:
         return next((row.day for row in self.rows if row.day.date == date), None)
@@ -58,13 +63,17 @@ class Days:
         """Nobody has answered for a long time. Everything may be asked again."""
 
         self.in_vain = self.missing
-        self._asked.clear()
+        self._no_longer_wait()
 
     def let_go(self) -> None:
         """Nobody waits for an answer any more."""
 
         self.in_vain = False
+        self._no_longer_wait()
+
+    def _no_longer_wait(self) -> None:
         self._asked.clear()
+        self._meanwhile = None
 
     @property
     def waiting(self) -> bool:
@@ -100,6 +109,10 @@ class Days:
             self.before = page.before
         if until in (LATEST, self.again):
             self.again = page.before if earlier else None
+        if until == LATEST and self._meanwhile is not None:
+            now, self._meanwhile = self._meanwhile, None
+            if not self.go_on(now, calendar):
+                self.again = LATEST
 
     def watch(self, watched: bool, calendar: Calendar) -> bool:
         """Whether others may see the screen. Says whether that is news.
@@ -128,9 +141,13 @@ class Days:
             table = latest[0].table.model_copy(update={"parts": now.table.parts})
             today = latest[0].model_copy(update={"table": table})
             self.rows = (row_of(today, self.rows[0], calendar, bare=self.watched), *self.rows[1:])
+        if LATEST in self._asked:
+            self._meanwhile = now
         if not self.watched and any(row.bare for row in self.rows):
             return False
-        since = latest[-1].date if latest else (date.fromisoformat(now.day) - _A_WEEK).isoformat()
+        since = (date.fromisoformat(now.day) - _A_WEEK).isoformat()
+        if latest and len(now.week) == RECENT:
+            since = latest[-1].date
         known = [_outline(row.day) for row in self.rows if row.day.date >= since]
         return known == [_outline(day) for day in latest]
 

@@ -9,7 +9,7 @@ import pytest
 
 from cortex.apps.desktop_shell.views.days.line import ruler, scale_of
 from cortex.apps.desktop_shell.views.days.model import LATEST, Days
-from cortex.libs.schemas.views import DaysView, Timetable
+from cortex.libs.schemas.views import DaysView, DayView, Timetable
 from cortex.services.presentation.day import for_all_to_see
 from cortex.services.presentation.facts import MacLane
 from cortex.services.presentation.words import HOUR_MS, Calendar
@@ -257,6 +257,83 @@ def test_a_list_that_is_out_of_date_is_noticed_while_it_is_looked_at(ago: int) -
     assert goes_on(days, daemon, now) and day.isoformat() not in dates(days)
     daemon.days.clear()
     assert not goes_on(days, daemon, now), "all are gone"
+
+
+def test_what_happens_while_an_answer_is_on_its_way_is_asked_for_again() -> None:
+    """Cortex has read the days, another Mac tells of more, and only then the answer comes."""
+
+    daemon, now = Daemon.with_days(3), moment(FIRST, 20)
+    days, yesterday = Days(), FIRST - timedelta(days=1)
+    assert days.ask(LATEST)
+    late = daemon.answer(LATEST, now=now)
+    daemon.days[yesterday] = 19
+    assert not goes_on(days, daemon, now) and not days.ask(LATEST), "somebody waits for it already"
+    days.take(late, CALENDAR)
+    assert days.again == LATEST and days.ask(days.again)
+    days.take(daemon.answer(LATEST, now=now), CALENDAR)
+    assert days.again is None and goes_on(days, daemon, now)
+    assert days.rows[1].day.total == "10 h 00"
+
+
+def test_an_answer_that_knew_of_it_is_enough() -> None:
+    daemon, now = Daemon.with_days(3), moment(FIRST, 20)
+    days = Days()
+    days.ask(LATEST)
+    assert not goes_on(days, daemon, now)
+    days.take(daemon.answer(LATEST, now=now), CALENDAR)
+    assert days.again is None and not days.waiting
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_whatever_happens_while_answers_are_on_their_way_the_list_ends_up_true(seed: int) -> None:
+    """The page asks as it does. Cortex says the document of the day at once, and what it was
+    asked for a little after it has read it. Once all of that has come, nothing is missing of
+    the five days that the document of the day tells of."""
+
+    random, now = Random(seed), moment(FIRST, 23)
+    daemon, days = Daemon.with_days(random.randrange(6)), Days()
+    asked: list[str] = []
+    read: list[DaysView] = []
+    line: list[DaysView | DayView] = []
+
+    def asks(question: str) -> None:
+        if days.ask(question):
+            asked.append(question)
+
+    def hears(what: DaysView | DayView) -> None:
+        if isinstance(what, DaysView):
+            days.take(what, CALENDAR)
+            if days.again is not None:
+                asks(days.again)
+        elif not days.go_on(what, CALENDAR):
+            asks(LATEST)
+
+    def cortex_answers() -> None:
+        if read:
+            line.append(read.pop(0))
+        elif asked:
+            read.append(daemon.answer(asked.pop(0), now=now))
+
+    asks(LATEST)
+    for _ in range(60):
+        match random.randrange(5):
+            case 0:
+                day = FIRST - timedelta(days=random.randrange(5))
+                if random.random() < 0.3:
+                    daemon.days.pop(day, None)
+                else:
+                    daemon.days[day] = random.randrange(10, 20)
+                line.append(daemon.day(now=now))
+            case 1 | 2:
+                cortex_answers()
+            case _ if line:
+                hears(line.pop(0))
+    while line or read or asked:
+        cortex_answers()
+        while line:
+            hears(line.pop(0))
+    there = daemon.answer(now=now).days
+    assert [(row.day.date, row.day.total) for row in days.rows] == [(day.date, day.total) for day in there]
 
 
 def test_whoever_was_away_for_weeks_has_a_list_that_is_up_to_date() -> None:

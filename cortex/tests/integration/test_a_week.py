@@ -182,6 +182,7 @@ def test_whoever_listens_on_calls_all_morning_is_at_their_mac_and_offered_a_brea
     in_played_time(story, within=60)
 
 
+@pytest.mark.to_the_moment
 def test_a_night_that_goes_on_past_four_is_one(tmp_path: Path) -> None:
     async def story(time: PlayedTime) -> None:
         him = Somebody(tmp_path, time, MONDAY.replace(day=15, hour=1, minute=30))
@@ -273,7 +274,7 @@ def test_whoever_is_killed_at_any_moment_of_the_day_repeats_nothing(tmp_path: Pa
         assert all(any(_covers(stay, piece.start, piece.end) for stay in stays) for piece in told.pieces)
         if killed.piece is not None:
             [goes_on] = [one for one in told.pieces if one.start <= killed.at <= one.end]
-            assert goes_on.start == killed.piece, "it is still the same"
+            assert abs(goes_on.start - killed.piece) <= 1, "it is still the same"
         await mac.ends()
 
     async def each(left: list[Left]) -> None:

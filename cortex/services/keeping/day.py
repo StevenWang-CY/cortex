@@ -28,7 +28,9 @@ IN_USE = 10.0
 """Seconds between two looks at somebody who is there."""
 AWAY = 30.0
 """The same once nobody has touched anything for a minute."""
-KEEP_EVERY_MS = 5 * MINUTE_MS
+KEEP_EVERY_MS = 4 * MINUTE_MS
+"""Less than a break, by enough for a look and a start: whoever is killed in between takes up the
+same stay, and their hours are not cut in two."""
 AT_HAND = 8
 """Days that are drawn all the time: today and the week before."""
 

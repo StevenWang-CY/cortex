@@ -33,6 +33,8 @@ def test_a_stay_has_one_session_whenever_cortex_was_killed(tmp_path: Path) -> No
         typing = asyncio.create_task(types())
         async with running(tmp_path / "storage", clock=time.clock, mac=mac) as daemon:
             began.append(time.clock.unix_ms())
+            # Something is written every few minutes. One of them is to be killed just before that.
+            await time.passes(12)
             for number in range(2 * PERIODS):
                 if number == PERIODS:
                     await time.passes(24 * MINUTE)

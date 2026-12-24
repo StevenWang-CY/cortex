@@ -21,6 +21,7 @@ from cortex.application.clock import Clock
 from cortex.libs.schemas.session_report import BreakRecord, SessionReport, SuggestionRecord
 from cortex.link.shared import DAY_MS, goal_key
 from cortex.services.eval.helpfulness import Outcome
+from cortex.services.keeping.day import KEEP_EVERY_MS
 from cortex.services.keeping.session_files import Found
 from cortex.services.presentation.hours import NIGHT_ENDS, day_of
 from cortex.services.presentation.words import MINUTE_MS, Calendar
@@ -31,7 +32,6 @@ SHORTEST_MS = MINUTE_MS
 """Somebody who only passes by has no session."""
 JUST_BEGUN_MS = 10 * MINUTE_MS
 """Whoever says what they want to do so soon after they came has come for that."""
-KEEP_EVERY_MS = 5 * MINUTE_MS
 _STILL_KNOWN = 20
 """What was suggested in a session may be decided after it."""
 _LONGEST_WORDS = 400

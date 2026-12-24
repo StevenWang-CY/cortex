@@ -45,6 +45,8 @@ _SOMETHING_MS = 10 * MINUTE_MS
 """Until there is so much of a day, the question is all there is to say about it."""
 _LONG_MS = 40 * MINUTE_MS
 """From when on a piece of time is mentioned at the end of the day."""
+RECENT = 5
+"""So many days at most have a small line in the document of today, itself among them."""
 
 
 # -- the words --------------------------------------------------------------
@@ -278,7 +280,8 @@ def compose_day(facts: Facts, calendar: Calendar, *, rev: int) -> DayView:
     before = next((past for day, (past, _) in days.items() if day < today.date), [])
     head = _headline(facts, stays, before, calendar)
     recent = {
-        day: past for day, past in list(days.items())[:5] if today.date - day < timedelta(days=8)
+        day: past
+        for day, past in list(days.items())[:RECENT] if today.date - day < timedelta(days=8)
     }
     marker = _marker(facts, today, stays)
     moments = marker.now, marker.agreed
