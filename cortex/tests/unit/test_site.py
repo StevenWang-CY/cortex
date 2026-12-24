@@ -9,6 +9,7 @@ import pytest
 
 from cortex.scripts.build_site import DAY, PLANTED, REPOSITORY, SITE, TELLING, build
 from cortex.scripts.generate_view_contracts import CALENDAR
+from cortex.storage.database import DEFAULT_SESSION_RETENTION_DAYS
 
 
 @pytest.fixture(scope="module")
@@ -45,6 +46,11 @@ def test_every_planted_mistake_is_on_the_page_and_only_a_few_of_them_at_first(si
     listed = [re.findall(r"<li>([^<]+)</li>", part) for part in (seen, behind_a_press)]
     assert set(TELLING) < set(PLANTED)
     assert [len(some) for some in listed] == [len(TELLING), len(PLANTED) - len(TELLING)]
+
+
+def test_it_says_for_how_long_a_day_is_kept(site: Path) -> None:
+    assert DEFAULT_SESSION_RETENTION_DAYS == 180
+    assert "It stays on your own Macs for half a year, or until you erase it." in (site / "index.html").read_text()
 
 
 def test_the_day_ends_in_the_words_of_the_app(site: Path) -> None:
