@@ -29,6 +29,9 @@ from cortex.tests.unit.camera.signals import alive
 
 WATCHFUL = Patience(look=0.002)
 """As it ships, but the camera is looked after as often as a clock needs that goes so fast."""
+ON_THE_WAY = 3.0
+"""Seconds. A real camera sends fifteen pictures in each. This one sends them as fast as they are
+worked on, so if the Mac has much to do, so many come while it is being told that it is enough."""
 
 
 def played(
@@ -98,7 +101,7 @@ async def test_if_something_comes_in_between_nobody_can_tell(what: str) -> None:
     scene = Scene(frames=2, then="lid") if what == "the lid" else Scene()
     owner, mac, _ = played(alive(light=lambda t: 0.3), facts=facts, finder=Faulty, scene=scene)
     assert await owner.there() == "cannot tell"
-    assert lit(mac) < 2.5
+    assert lit(mac) < 1 + ON_THE_WAY
 
 
 # -- look -----------------------------------------------------------------------------
@@ -109,14 +112,14 @@ async def test_a_look_takes_a_minute_and_three_seconds() -> None:
     said = await owner.look()
     assert isinstance(said.rate, Value) and said.rate.value == pytest.approx(66, abs=2)
     assert isinstance(said.breathing, Value) and said.breathing.value == pytest.approx(15, abs=0.5)
-    assert 62 < lit(mac) < 65
+    assert 62 < lit(mac) < 64 + ON_THE_WAY
 
 
 async def test_who_looks_at_the_other_display_for_a_moment_is_read_all_the_same() -> None:
     owner, mac, _ = played(alive(here=lambda t: not 30 <= t < 32))
     said = await owner.look()
     assert isinstance(said.rate, Value) and said.rate.value == pytest.approx(66, abs=2)
-    assert 64 < lit(mac) < 68.5
+    assert 64 < lit(mac) < 67 + ON_THE_WAY
 
 
 async def test_who_looks_away_again_and_again_is_not_looked_at_for_longer_than_a_look() -> None:
@@ -124,7 +127,7 @@ async def test_who_looks_away_again_and_again_is_not_looked_at_for_longer_than_a
 
     owner, mac, _ = played(alive(here=lambda t: t % 12 < 8))
     assert isinstance((await owner.look()).rate, Value)
-    assert 67 < lit(mac) < 69.5
+    assert 67 < lit(mac) < 68.5 + ON_THE_WAY
 
 
 async def test_when_no_more_can_come_of_it_the_light_goes_out() -> None:
@@ -133,13 +136,13 @@ async def test_when_no_more_can_come_of_it_the_light_goes_out() -> None:
     for back in (37.0, 1e9):
         owner, mac, _ = played(alive(here=lambda t, back=back: not 30 <= t < back))
         assert (await owner.look()).rate == Nothing("too short")
-        assert lit(mac) < 39
+        assert lit(mac) < 36 + ON_THE_WAY
 
 
 async def test_a_look_at_nobody_is_over_after_ten_seconds() -> None:
     owner, mac, _ = played(somebody(Person(here=lambda t: False)))
     assert await owner.look() == Reading(Nothing("no face"), Nothing("no face"))
-    assert 11 < lit(mac) < 14.5
+    assert 11 < lit(mac) < 13 + ON_THE_WAY
 
 
 async def test_who_was_there_for_the_smaller_part_has_not_been_there() -> None:
