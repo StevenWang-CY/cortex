@@ -17,6 +17,7 @@ Paths begin in `cortex/`. `browser_extension/` and `desktop_shell/` are in `cort
 | A document is composed once, with all its words, and drawn many times. Whoever draws it works out nothing about it. | [`contracts/views.json`](contracts/views.json) has one for every state, and the galleries of app, browser and editor draw exactly those |
 | What a program has written is written again by it, never by hand. That goes for two pages as well: `docs/interfaces.md` takes its words from what is said about each message and route in the code, and `docs/settings.md` from what is said about each setting. Strangers read them. | [`scripts/generated.py`](cortex/scripts/generated.py), before each commit and in CI |
 | Keep, then send, then tell. Nobody hears of anything that a crash could still undo. | [`link/outcome.py`](cortex/link/outcome.py), the simulation, and the kills in [countermand](packages/countermand/README.md)'s tests |
+| One part that fails takes no other with it, and the person is told in one sentence. Whoever tells several, builds several or ends several calls each of them through `apart`. | `desktop_shell/mistakes.py`, `tests/unit/desktop/test_one_that_fails.py` |
 | Two programs that have to do the same play the same recorded stories. | [`contracts/`](contracts), in Python and in TypeScript |
 | No setting and no message that nobody uses. | `make contracts` |
 | A log says what kind of thing has happened, and never what a page, a file, a request or a key has said. | `tests/unit/claude/test_nothing_is_told.py` and others of that kind |
@@ -61,8 +62,11 @@ Paths begin in `cortex/`. `browser_extension/` and `desktop_shell/` are in `cort
   away, and ends the event loop with `app.exit`. A test that replaces `quit()` proves
   nothing.
 - **Try the end as hard as the beginning, and a second beginning after it**, also with the
-  built app. A crash of 0.6.0 came there, and no test had seen it.
+  built app. A crash of 0.6.0 came there, and no test had seen it. `tests/whole` does that
+  with the real program as a process of its own.
   (`tests/unit/desktop/test_the_engine.py`, `test_the_end.py`)
+- **Nothing is loaded before the first picture that it does not need.** A page and a window
+  are imported in the function that builds them. (`NOT_YET` in `tests/whole/test_the_program.py`)
 - **What may hang gets a thread that ends with the process.** For any other thread Python
   waits at the end, for as long as it takes. (`application/threads.py`)
 - **No thread that runs Python is of the class `background`.** On a busy Mac it gets no time
