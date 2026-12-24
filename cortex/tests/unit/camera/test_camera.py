@@ -99,6 +99,7 @@ async def test_there_it_waits_for_the_light_and_then_cannot_tell() -> None:
     assert not mac.light
 
 
+@pytest.mark.to_the_moment
 @pytest.mark.parametrize("what", ["loading", "the camera", "finding", "the release"])
 async def test_there_is_an_answer_in_time_however_long_the_work_stands_still(
     what: str, monkeypatch: pytest.MonkeyPatch
@@ -206,6 +207,7 @@ async def test_whoever_stops_breathing_along_gets_what_there_is() -> None:
 # -- one at a time ------------------------------------------------------------
 
 
+@pytest.mark.to_the_moment
 async def test_a_second_wish_waits_for_nobody() -> None:
     owner_, mac = camera(Scene(speed=1.0))
     looking = asyncio.create_task(answer(owner_.look()))
@@ -374,6 +376,7 @@ async def test_work_that_falls_behind_ends(monkeypatch: pytest.MonkeyPatch) -> N
     assert not mac.light
 
 
+@pytest.mark.to_the_moment
 async def test_work_that_hangs_does_not_keep_anybody_waiting(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -594,6 +597,7 @@ async def test_nobody_but_who_has_asked_keeps_what_was_found() -> None:
 # -- stop ----------------------------------------------------------------------
 
 
+@pytest.mark.to_the_moment
 async def test_stop_comes_back_within_half_a_second_also_if_macos_does_not() -> None:
     owner_, mac = camera(Scene(speed=1.0, ends_after=1.2), Scene())
     looking = asyncio.create_task(answer(owner_.look()))

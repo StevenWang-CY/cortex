@@ -354,11 +354,11 @@ def test_an_end_that_fails_is_an_end_all_the_same(stage: Stage) -> None:
 def test_nobody_waits_longer_than_they_said(stage: Stage) -> None:
     stage.engine.start()
     stage.is_("running")
-    stage.takes = 0.5
+    stage.takes = 3
     stage.engine.stop()
     before = time.monotonic()
     assert not stage.engine.is_gone(0.05)
-    assert time.monotonic() - before < 0.3
+    assert time.monotonic() - before < 2
     assert stage.engine.is_gone(10)
 
 

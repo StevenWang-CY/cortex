@@ -52,6 +52,7 @@ def use(mine: ThisCamera, what: str, light: Light) -> Coroutine[Any, Any, object
             return mine.there(light)
 
 
+@pytest.mark.to_the_moment
 @pytest.mark.parametrize("what", ["look", "breath", "glance"])
 @pytest.mark.parametrize("opens_in", [0.02, 0.4])
 async def test_every_time_the_light_was_on_is_told_whoever_has_ended_it(

@@ -89,6 +89,7 @@ def test_it_can_be_closed_as_often_as_anybody_likes_and_from_everywhere() -> Non
     assert use.ledger.released == 1
 
 
+@pytest.mark.to_the_moment
 def test_closed_while_it_is_still_opening_it_is_released_as_soon_as_it_is_open() -> None:
     use = Watched(slow_life(begins_after=0.3))
     use.session.open()

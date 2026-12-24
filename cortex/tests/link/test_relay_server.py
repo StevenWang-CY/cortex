@@ -386,6 +386,7 @@ async def test_who_has_not_said_who_they_are_is_heard_for_a_few_lines(tmp_path: 
                 assert await goodbye(stranger) == end
 
 
+@pytest.mark.to_the_moment
 def test_no_letter_takes_long_to_refuse() -> None:
     """While one is read nobody else is heard, on any link."""
 
@@ -799,6 +800,7 @@ def test_somebody_who_reads_the_file_for_long_holds_nobody_up(tmp_path: Path) ->
     records.close()
 
 
+@pytest.mark.to_the_moment
 async def test_a_slow_disk_holds_up_no_other_connection(tmp_path: Path) -> None:
     space, who = new_id(), Identity.create()
     async with relay(tmp_path) as running:

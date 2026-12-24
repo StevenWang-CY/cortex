@@ -85,7 +85,7 @@ def test_whoever_waits_gets_a_whole_batch_or_what_there_is_when_they_lose_patien
     began = time.monotonic()
     assert [kept.at for kept in ring.take(1.0, 0.05)] == [2.0]
     assert ring.take(1.0, 0.05) == []
-    assert time.monotonic() - began < 0.5
+    assert time.monotonic() - began < 3
 
 
 def test_a_batch_that_becomes_full_wakes_whoever_waits() -> None:

@@ -222,6 +222,7 @@ def test_cortex_has_a_moment_before_the_lid_is_closed(two: Two, relay: str) -> N
     until(lambda: link.limits.may_speak().may)
 
 
+@pytest.mark.to_the_moment
 def test_macos_does_not_wait_for_long(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("cortex.apps.desktop_shell.app.life._BEFORE_SLEEP", 0.3)
     app = App(tmp_path, monkeypatch).begins()
