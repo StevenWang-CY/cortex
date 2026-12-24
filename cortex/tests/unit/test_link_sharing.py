@@ -84,7 +84,7 @@ def test_nobody_adds_something_without_saying_whether_it_travels() -> None:
     never_of_the_settings = {
         "suggestions", "execution_mode", "reasons_off", "offer_breaks", "break_after_minutes",
         "keyboard_and_mouse", "camera", "look_if_there", "claude",
-        "claude_terms", "claude_through", "bedrock_region", "claude_kinds", "claude_ahead",
+        "claude_terms", "claude_through", "bedrock_region", "claude_code", "claude_ahead",
         "new_tab_page", "verbose",
     }  # fmt: skip
     assert set(Chosen.model_fields) == of_the_settings | never_of_the_settings

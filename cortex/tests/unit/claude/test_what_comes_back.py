@@ -12,7 +12,7 @@ import pytest
 from cortex.tests.support.claude import (
     ANSWER,
     NEVER,
-    STEP,
+    NOTHING,
     Reply,
     Sit,
     message,
@@ -29,7 +29,7 @@ async def test_an_answer_becomes_a_plan_with_one_step(sit: Sit) -> None:
     assert plan.situation_summary == ANSWER["summary"]
     [step] = plan.suggested_actions
     assert (step.action_type, step.target, step.label) == (
-        "open_url", "https://docs.python.org/3/library/functions.html", "Built-in Functions",
+        "open_url", "https://docs.python.org/3/library/functions.html", "functions in the Python docs",
     )  # fmt: skip
 
 
@@ -57,11 +57,7 @@ async def test_the_last_text_is_the_answer(sit: Sit, content: list[dict[str, Any
 
 @pytest.mark.parametrize(
     ("stopped", "reason"),
-    [
-        ("refusal", "refusal"),
-        ("max_tokens", "max_tokens_truncated"),
-        ("model_context_window_exceeded", "context_window_exceeded"),
-    ],
+    [("refusal", "refusal"), ("max_tokens", "max_tokens_truncated")],
 )
 async def test_what_would_end_the_same_way_is_not_asked_twice(
     sit: Sit, stopped: str, reason: str
@@ -102,10 +98,9 @@ async def test_an_answer_that_was_not_finished_is_none_whatever_stands_in_it(
     "said",
     [
         "not json", "[1, 2]", "42", "", json.dumps(ANSWER)[:-20],
-        {**ANSWER, "headline": " "}, {**ANSWER, "summary": ""},
         {**ANSWER, "consent_level": "autonomous_act"},
-        {**ANSWER, "step": {**STEP, "address": None}},
-        {**ANSWER, "step": {**STEP, "kind": "close_tab"}},
+        {**ANSWER, "page": None},
+        {**ANSWER, "page": ["https://docs.python.org/3/"]},
         {"headline": "Without a step.", "summary": "Nothing to press."},
     ],
 )  # fmt: skip
@@ -136,10 +131,31 @@ async def test_what_is_no_answer_at_all_is_not_taken_for_one(sit: Sit, reply: Re
     assert len(desk.server.seen) == 2
 
 
-@pytest.mark.parametrize("words", [{}, {"headline": "", "summary": ""}], ids=["said", "not said"])
-async def test_claude_may_say_that_nothing_would_help(sit: Sit, words: dict[str, str]) -> None:
-    nothing = {**ANSWER, **words, "step": {**dict.fromkeys(STEP), "kind": "nothing"}}
-    desk = await sit(Reply(message(text(nothing))), Reply())
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"headline": " "}, {"summary": ""}, {"summary": "Call +1 800 555 0199 now."},
+        {"headline": "A name hides the function str, and that is why it is an error."},
+        {"page": "https://evil.example/", "name": "", "search": ""},
+    ],
+    ids=["no headline", "no sentence", "a telephone", "too long", "nowhere to go"],
+)  # fmt: skip
+async def test_what_can_be_read_and_not_shown_is_not_asked_for_again(
+    sit: Sit, changes: dict[str, str]
+) -> None:
+    """The same would come back, and would cost the same."""
+
+    desk = await sit(Reply(message(text({**ANSWER, **changes}))), Reply())
+    error = await desk.fails()
+    assert (error.reason, error.went, error.first) == ("unusable", True, "")
+    assert len(desk.server.seen) == 1
+
+
+@pytest.mark.parametrize(
+    "words", [{}, {"headline": "All is well.", "summary": "So it is."}], ids=["not said", "said"]
+)
+async def test_claude_may_know_nothing_that_would_help_more(sit: Sit, words: dict[str, str]) -> None:
+    desk = await sit(Reply(message(text({**NOTHING, **words}))), Reply())
     error = await desk.fails()
     assert (error.reason, error.went, len(desk.server.seen)) == ("no_step", True, 1)
 
@@ -155,7 +171,7 @@ async def test_claude_may_say_that_nothing_would_help(sit: Sit, words: dict[str,
         (402, "billing_error", "account_limit"),
         (403, "permission_error", "auth_error"),
         (404, "not_found_error", "model_unavailable"),
-        (413, "request_too_large", "context_window_exceeded"),
+        (413, "request_too_large", "bad_request"),
         (422, "invalid_request_error", "bad_request"),
         (307, "moved", "bad_request"),
     ],

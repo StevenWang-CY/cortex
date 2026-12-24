@@ -37,8 +37,6 @@ class Field(QWidget):
     in force unless the view says ``refuse``. Escape goes back to what is in force.
     """
 
-    committed = Signal(str)
-
     def __init__(
         self, name: str, text: str = "", *, label: str = "", hint: str = "", role: Role = "body",
         secret: bool = False,
@@ -96,7 +94,6 @@ class Field(QWidget):
         if self.text != self._in_force:
             self._before, self._in_force = self._in_force, self.text
             self._complain("")
-            self.committed.emit(self.text)
 
     @called_by_qt
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
 
 import pytest
 from PySide6.QtCore import Qt
@@ -17,7 +16,7 @@ from cortex.apps.desktop_shell.views.settings.privacy import PrivacyPage
 from cortex.apps.desktop_shell.views.settings.programs import ProgramsPage
 from cortex.apps.desktop_shell.views.settings.store import Store
 from cortex.scripts.desktop_scenes import STOPPED
-from cortex.scripts.desktop_scenes.claude import KINDS, NoKeys, of_their_own, went
+from cortex.scripts.desktop_scenes.claude import NoKeys, request, stands, went
 from cortex.scripts.desktop_scenes.programs import NOT_THERE, AtOnce, OneMac, programs_on
 from cortex.tests.support.desktop import (
     assert_all_named,
@@ -35,14 +34,13 @@ class Settings:
 
     def __init__(self, size: tuple[int, int] = SettingsPage.SIZE) -> None:
         self.store = Store()
-        self.store.hear({"settings": {"claude": True, "claude_kinds": KINDS}})
+        self.store.hear({"settings": {"claude": True}})
         self.programs = programs_on(OneMac({"chrome": NOT_THERE, "vscode": NOT_THERE}), press=["chrome"])
         self.claude = ClaudePage(self.store, NoKeys("direct"), errands=AtOnce())
         self.privacy = PrivacyPage(self.store, where=lambda _, name: f"/somewhere/{name}")
-        self.said: list[tuple[str, ...]] = []
-        self.claude.request.closed.connect(lambda name: self.said.append(("close", name)))
-        self.claude.request.sent.connect(lambda name: self.said.append(("send", name)))
-        self._rev = 0
+        self.said: list[str] = []
+        """What was pressed about a request."""
+        self.claude.request.pressed.connect(lambda act: self.said.append(act.act))
         self.frame = SettingsPage(
             {
                 "programs": lambda: ProgramsPage(self.programs), "claude": lambda: self.claude,
@@ -57,21 +55,15 @@ class Settings:
         self.window.activateWindow()
         pump()
 
-    def tell(self, state: str, **changed: Any) -> None:
-        self._rev += 1
-        self.claude.apply_request(of_their_own(state, rev=self._rev, **changed))
+    def tell(self, state: str) -> None:
+        self.claude.apply_request(request(state))
         pump()
 
     def reads(self) -> None:
         self.frame.open("claude")
-        QTest.mouseClick(self.claude.look_at, Qt.MouseButton.LeftButton)
-        self.tell("shown")
-
-    def sends(self) -> None:
-        self.reads()
-        self.claude.request.asking._came -= self.claude.request.asking.UNREAD_MS
-        self.claude.request.acts.send.click()
-        self.tell("on its way")
+        pump()
+        QTest.mouseClick(self.claude.what_goes.example, Qt.MouseButton.LeftButton)
+        self.tell("an example with the code")
 
 
 # -- every state ------------------------------------------------------------
@@ -88,8 +80,12 @@ def programs_and_cortex_is_not_running(here: Settings) -> None:
 
 def a_key_and_a_sum(here: Settings) -> None:
     here.frame.open("claude")
-    here.claude.apply_readiness("direct", True)
-    here.claude.apply_spent(1.6, 1.5, False)
+    here.claude.apply(stands("at the limit"))
+
+
+def a_key_that_nobody_takes(here: Settings) -> None:
+    here.frame.open("claude")
+    here.claude.apply(stands("the key is not taken for days"))
 
 
 def the_key_is_to_be_removed(here: Settings) -> None:
@@ -110,33 +106,20 @@ def claude_and_cortex_is_not_running(here: Settings) -> None:
 def what_went(here: Settings) -> None:
     here.frame.open("claude")
     here.claude.apply_went(went("a week"))
+    here.claude.what_goes.read.click()
     for entry in here.claude.went.rows:
         entry.open.click()
 
 
-def choosing(here: Settings) -> None:
-    here.reads()
-    here.claude.request.reading.along.change.click()
-
-
 def an_example(here: Settings) -> None:
-    here.frame.open("claude")
-    here.claude.ways.example.click()
-    here.tell("an example")
-
-
-def a_request(here: Settings) -> None:
     here.reads()
 
 
-def an_answer(here: Settings) -> None:
-    here.sends()
-    here.tell("answered")
-
-
-def it_went_and_came_to_nothing(here: Settings) -> None:
-    here.sends()
-    here.tell("it went for nothing")
+def an_example_too_late(here: Settings) -> None:
+    here.reads()
+    here.claude.request.close_request()
+    here.claude.what_goes.example.click()
+    here.claude.request.apply(request("an example, too late").model_copy(update={"rev": 2}))
 
 
 def privacy_with_everything_at_once(here: Settings) -> None:
@@ -150,9 +133,9 @@ def privacy_with_everything_at_once(here: Settings) -> None:
 
 
 STATES = (
-    steps_in_a_browser, programs_and_cortex_is_not_running, a_key_and_a_sum, the_key_is_to_be_removed,
-    nobody_answers, claude_and_cortex_is_not_running, what_went, choosing, an_example, a_request,
-    an_answer, it_went_and_came_to_nothing, privacy_with_everything_at_once,
+    steps_in_a_browser, programs_and_cortex_is_not_running, a_key_and_a_sum, a_key_that_nobody_takes,
+    the_key_is_to_be_removed, nobody_answers, claude_and_cortex_is_not_running, what_went, an_example,
+    an_example_too_late, privacy_with_everything_at_once,
 )
 
 
@@ -170,41 +153,30 @@ def test_they_hold_in_the_frame_at_every_size(
     assert_quiet(here.window)
 
 
-def test_a_request_is_taken_back_when_somebody_goes_to_another_place() -> None:
+def test_an_example_is_put_away_when_somebody_goes_to_another_place() -> None:
     here = Settings()
     here.reads()
-    assert here.said == []
+    assert here.said == ["show"]
     here.frame.open("privacy")
     pump()
-    assert here.said == [("close", of_their_own("shown").id)]
+    assert here.said == ["show", "close"]
     here.frame.open("claude")
     pump()
     assert here.claude.leaf.isVisible() and not here.claude.request.isVisible()
 
 
-def test_what_was_sent_is_still_told_to_whoever_comes_back() -> None:
-    here = Settings()
-    here.sends()
-    here.frame.open("privacy")
-    here.tell("answered")
-    here.frame.open("claude")
-    pump()
-    assert here.claude.request.reading.first_line.text() == "Claude has answered."
-    assert here.claude.request.isVisible() and here.said == [("send", of_their_own("shown").id)]
-
-
-def test_a_request_that_comes_takes_the_keyboard_from_nobody() -> None:
+def test_an_example_that_comes_takes_the_keyboard_from_nobody() -> None:
     here = Settings()
     here.frame.open("claude")
-    here.claude.look_at.click()
+    here.claude.what_goes.example.click()
     here.frame.places.setFocus()
     at = here.window.focusWidget()
     assert at is not None and here.frame.places.isAncestorOf(at)
-    here.tell("shown")
+    here.tell("an example")
     assert here.claude.request.isVisible() and here.window.focusWidget() is at
 
 
-def test_privacy_leads_to_where_a_request_is_made() -> None:
+def test_privacy_leads_to_where_somebody_can_read_what_went() -> None:
     here = Settings()
     here.frame.open("privacy")
     [there] = [part for part in parts(here.privacy) if spoken(part) == "Claude, Claude’s page"]

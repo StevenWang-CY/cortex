@@ -41,8 +41,8 @@ you were on are offered there.
 **Pause means pause.** On every Mac at once: no suggestions, and no sensing.
 
 It works with Chrome, Edge and VS Code. It plans by itself on your Mac. If you add
-your own key, it can ask Claude: you read each request before it goes, or you agree to
-an example once and read them afterwards.
+your own key, it can ask Claude about an error or a hard problem: you read each request
+before it goes, or you agree to an example once and read them afterwards.
 
 It needs none of the permissions macOS asks about, neither for your keys nor for your
 screen.

@@ -1,397 +1,186 @@
-"""A request to Claude: nothing goes that was not on the screen, and nothing goes twice."""
+"""One request as a window knows it. Nothing can be sent that is not on the screen."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
 
-from cortex.apps.desktop_shell.views.claude.asking import NO_ANSWER, Asking
-from cortex.apps.desktop_shell.views.claude.what_goes import Choice
-from cortex.libs.schemas.views import RequestView
-from cortex.scripts.desktop_scenes.claude import of_their_own, request
-
-NOW = 1_797_949_680_000
-SOME, FEWER = Choice(frozenset({"noticed", "editor_content"})), Choice(frozenset({"noticed"}))
-WORDS = of_their_own("shown").words
-
-
-@dataclass
-class Post:
-    """Cortex. It only writes down what it is asked."""
-
-    said: list[tuple[Any, ...]] = field(default_factory=list)
-
-    def prepare(self, letter: dict[str, Any]) -> None:
-        self.said.append(("prepare", letter))
-
-    def send(self, name: str) -> None:
-        self.said.append(("send", name))
-
-    def agree(self, name: str) -> None:
-        self.said.append(("agree", name))
-
-    def close(self, name: str) -> None:
-        self.said.append(("close", name))
-
-    @property
-    def deeds(self) -> list[str]:
-        return [" ".join(str(part) for part in one if isinstance(part, str)) for one in self.said]
+from cortex.apps.desktop_shell.views.claude.asking import ANEW, SILENT, Asking
+from cortex.libs.schemas.views import RequestAct, RequestView
+from cortex.scripts.desktop_scenes.claude import request
 
 
 class Desk:
-    def __init__(self) -> None:
-        self.now = NOW
+    """Somebody at a window, and Cortex, which answers when a test says so."""
+
+    def __init__(self, about: str = "int_1") -> None:
+        self.pressed: list[tuple[str, str, str]] = []
+        self.time = 1_000_000
+        self.asking = Asking(self._press, lambda: self.time, about)
         self.rev = 0
-        self.post = Post()
-        self.asking = Asking(self.post, clock=lambda: self.now)
+
+    def _press(self, act: RequestAct) -> None:
+        self.pressed.append((act.act, act.about, act.id))
 
     def document(self, state: str = "shown", name: str = "a", **changed: Any) -> RequestView:
-        """The next one that Cortex has to say."""
-
         self.rev += 1
-        return of_their_own(state, rev=self.rev, id=name, **changed)
+        view = request(state)
+        ours = {"about": self.asking.about, "rev": self.rev, "id": view.id and f"ask_{name}"}
+        return view.model_copy(update={**ours, **changed})
 
-    def tell(self, state: str = "shown", name: str = "a", **changed: Any) -> None:
-        self.asking.hear(self.document(state, name, **changed))
+    def hears(self, state: str = "shown", name: str = "a", **changed: Any) -> bool:
+        return self.asking.hear(self.document(state, name, **changed))
 
-    def reads(self, name: str = "a", choice: Choice = SOME, **changed: Any) -> None:
-        """Somebody has asked for a request, has it before them, and has read it."""
+    def reads(self, state: str = "shown", name: str = "a") -> None:
+        """They have asked for it, have it before them, and have read it."""
 
-        self.asking.show(choice)
-        self.tell(name=name, **changed)
-        self.now += Asking.UNREAD_MS
+        self.asking.show()
+        self.hears(state, name)
+        self.time += Asking.UNREAD_MS
 
     @property
-    def stands(self) -> tuple[str, str]:
-        """How the one stands that is on the screen, and what is waited for."""
-
-        view = self.asking.view
-        return "" if view is None else view.phase, self.asking.waits
+    def phase(self) -> str:
+        return self.asking.view.phase if self.asking.view is not None else ""
 
 
-@pytest.fixture
-def desk() -> Desk:
-    return Desk()
-
-
-# -- one after the other ----------------------------------------------------
-
-
-def test_the_words_come_before_the_sending_and_the_answer_after(desk: Desk) -> None:
-    desk.asking.confirm()
-    assert desk.post.said == [], "there is nothing on the screen"
-    desk.asking.show(SOME)
-    desk.asking.confirm()
-    assert desk.post.said == [("prepare", {**SOME.letter(), "about": "", "example": False})]
-    assert desk.stands == ("", "to read")
-    desk.tell()
-    assert desk.stands == ("shown", "") and desk.asking.view is not None
-    assert desk.asking.view.words == WORDS
-    desk.now += 5_000
-    desk.asking.confirm()
-    assert desk.post.said[-1] == ("send", "a") and desk.asking.waits == "to send"
-    desk.tell("on its way")
-    assert desk.stands == ("sending", "to send")
-    desk.tell("answered")
-    assert desk.stands == ("answered", "")
-
-
-def test_what_nobody_can_have_read_is_not_sent(desk: Desk) -> None:
-    """The button to send stands where the button to show it stood. Whoever presses that several
-    times, because nothing happens, has not agreed to anything."""
-
-    desk.asking.show(SOME)
-    desk.tell()
-    for _ in range(5):
+def test_what_somebody_has_read_goes_once() -> None:
+    desk = Desk()
+    desk.reads()
+    assert desk.pressed == [("show", "int_1", "")]
+    for _ in range(2):
         desk.asking.confirm()
-        desk.now += Asking.UNREAD_MS // 5
-    assert desk.post.deeds == ["prepare"] and desk.stands == ("shown", "")
+    assert desk.pressed[1:] == [("send", "int_1", "ask_a")]
+    assert desk.asking.is_going and desk.asking.waits == "to send"
+    desk.hears("on its way")
+    assert desk.asking.is_going
+    desk.hears("put away")
+    assert (desk.asking.view, desk.asking.waits, desk.asking.is_going) == (None, "", False)
+
+
+def test_go_ahead_is_said_to_an_example_by_its_name() -> None:
+    desk = Desk(about="")
+    desk.reads("an example")
     desk.asking.confirm()
-    assert desk.post.deeds == ["prepare", "send a"]
+    assert desk.pressed[-1] == ("go ahead", "", "ask_a")
 
 
-def test_nor_are_other_words_that_have_just_taken_their_place(desk: Desk) -> None:
-    """Somebody lets one more kind of thing go along and presses the button at once."""
+def test_a_press_before_anybody_can_have_read_it_was_meant_for_something_else() -> None:
+    desk = Desk()
+    desk.asking.show()
+    desk.hears()
+    desk.time += Asking.UNREAD_MS - 1
+    desk.asking.confirm()
+    assert desk.pressed == [("show", "int_1", "")]
+    desk.time += 1
+    desk.asking.confirm()
+    assert desk.pressed[-1][0] == "send"
 
+
+def test_the_same_request_told_once_more_has_been_read_already() -> None:
+    """Others have looked on for a moment, or the program has said the same again."""
+
+    desk = Desk()
     desk.reads()
-    desk.asking.show(FEWER)
+    desk.hears()
     desk.asking.confirm()
-    desk.tell(name="b", words="other words")
-    desk.asking.confirm()
-    assert desk.post.deeds == ["prepare", "prepare"]
-    desk.now += Asking.UNREAD_MS
-    desk.asking.confirm()
-    assert desk.post.deeds[-1] == "send b"
+    assert desk.pressed[-1][0] == "send"
 
 
-def test_a_clock_that_was_set_back_does_not_hold_it_up(desk: Desk) -> None:
-    desk.asking.show(SOME)
-    desk.tell()
-    desk.now -= 3_600_000
+@pytest.mark.parametrize("state", ["too late", "no money left", "being prepared", "it did not go", "others look on"])
+def test_what_has_no_button_cannot_be_sent(state: str) -> None:
+    desk = Desk()
+    desk.reads(state)
     desk.asking.confirm()
-    assert desk.post.deeds[-1] == "send a"
+    assert desk.pressed == [("show", "int_1", "")]
 
 
-def test_a_second_press_finds_nothing_to_send(desk: Desk) -> None:
+def test_after_the_switch_nothing_goes_until_the_new_one_is_there() -> None:
+    """Cortex makes it by itself. What they still see has other words in it."""
+
+    desk = Desk()
     desk.reads()
-    for _ in range(3):
-        desk.asking.confirm()
-    desk.tell("on its way")
+    desk.asking.change()
     desk.asking.confirm()
-    desk.tell("answered")
+    assert desk.pressed == [("show", "int_1", "")] and desk.asking.waits == "to read"
+    assert desk.hears("being prepared", "b") and desk.phase == "shown", "until something takes its place"
+    assert desk.hears() and desk.asking.waits == "to read", "the old one, told once more"
+    desk.hears(name="b")
+    desk.time += Asking.UNREAD_MS
     desk.asking.confirm()
-    assert desk.post.deeds == ["prepare", "send a"]
+    assert desk.pressed[-1] == ("send", "int_1", "ask_b")
 
 
-@pytest.mark.parametrize("state", ["too late", "no money left", "others look on"])
-def test_what_cortex_has_no_button_for_is_not_sent(desk: Desk, state: str) -> None:
-    desk.reads()
-    desk.tell(state)
-    desk.asking.confirm()
-    assert desk.post.deeds == ["prepare"]
+@pytest.mark.parametrize("state", ["on its way", "it did not go", "being prepared"])
+def test_the_switch_changes_nothing_about_what_is_no_longer_to_be_sent(state: str) -> None:
+    desk = Desk()
+    desk.hears(state)
+    assert not desk.asking.change() and desk.asking.waits == ""
 
 
-def test_what_has_no_words_is_not_sent_whatever_button_there_is(desk: Desk) -> None:
-    desk.asking.show(SOME)
-    desk.tell(words="")
-    desk.now += Asking.UNREAD_MS
-    desk.asking.confirm()
-    assert desk.post.deeds == ["prepare"]
-
-
-def test_an_example_is_agreed_to_and_never_sent(desk: Desk) -> None:
-    desk.asking.begin(example=True)
-    desk.asking.show(SOME)
-    assert desk.post.said[-1][1]["example"] is True
-    desk.tell("an example")
-    desk.now += Asking.UNREAD_MS
-    desk.asking.confirm()
-    assert desk.post.deeds == ["prepare", "agree a"] and desk.asking.waits == "to send"
-    desk.tell("put away")
-    assert desk.stands == ("", "")
-
-
-# -- the same anew ----------------------------------------------------------
-
-
-def test_whoever_asks_for_the_same_anew_is_told_what_they_have_read(desk: Desk) -> None:
-    desk.reads()
-    assert desk.asking.known == "", "nobody has read anything before the first one"
-    desk.tell("too late")
-    desk.asking.show(SOME)
-    desk.tell(name="b", words="other words")
-    assert desk.asking.known == WORDS
+def test_whoever_closes_it_closes_whatever_stands_there_and_is_still_to_come() -> None:
+    desk = Desk()
     desk.asking.close()
-    desk.asking.show(SOME)
-    desk.tell(name="c", words="yet others")
-    assert desk.asking.known == "", "it was not on the screen any more"
-
-
-def test_what_somebody_has_before_them_stays_until_there_is_something_else(desk: Desk) -> None:
-    """An editor may take a second to say what is in it. The switches that somebody is at must not
-    go from under their pointer, and nothing can be sent meanwhile."""
-
-    desk.reads()
-    desk.asking.show(FEWER)
-    desk.tell("being prepared", "b")
-    assert desk.stands == ("shown", "to read") and desk.asking.view is not None
-    assert desk.asking.view.words == WORDS
-    desk.asking.confirm()
-    assert "send a" not in desk.post.deeds
-    desk.tell(name="b", words="fewer words")
-    assert desk.stands == ("shown", "") and desk.asking.view.id == "b"
-
-
-def test_whoever_has_nothing_before_them_sees_that_it_is_prepared(desk: Desk) -> None:
-    desk.asking.show(SOME)
-    desk.tell("being prepared")
-    assert desk.stands == ("preparing", "to read")
-    desk.tell()
-    assert desk.stands == ("shown", "")
-
-
-def test_nobody_reads_a_request_with_something_in_it_that_they_have_taken_out(desk: Desk) -> None:
-    """Cortex is asked for one at a time, so the first answer may be to an older question."""
-
-    desk.asking.show(SOME)
-    desk.asking.show(FEWER)
-    desk.asking.show(Choice(frozenset({"noticed"}), "and why?"))
-    assert desk.post.deeds == ["prepare"], "it is still at the first one"
-    desk.tell()
-    assert desk.stands == ("", "to read"), "that is not what they want by now"
-    assert desk.post.said[-1][1]["extra_context"] == "and why?" and len(desk.post.said) == 2
-    desk.tell(name="b", words="fewer words")
-    assert desk.stands == ("shown", "") and desk.asking.view is not None and desk.asking.view.id == "b"
-
-
-def test_an_example_that_comes_late_does_not_stand_in_for_a_request(desk: Desk) -> None:
-    """Somebody has asked for an example, gone back, and wants a request of their own."""
-
-    desk.asking.begin(example=True)
-    desk.asking.show(SOME)
-    desk.asking.begin()
-    desk.asking.show(SOME)
-    assert desk.post.deeds == ["prepare"]
-    desk.tell("an example")
-    assert desk.stands == ("", "to read") and desk.post.said[-1][1]["example"] is False
-    desk.tell(name="b")
-    assert desk.stands == ("shown", "")
-
-
-# -- somebody goes away -----------------------------------------------------
-
-
-@pytest.mark.parametrize("state", ["shown", "too late", "answered", "it went for nothing"])
-def test_whatever_somebody_leaves_cortex_forgets(desk: Desk, state: str) -> None:
-    desk.reads()
-    desk.tell(state)
+    assert desk.pressed == [], "there was nothing"
+    desk.asking.show()
     desk.asking.close()
-    assert desk.post.deeds == ["prepare", "close a"] and desk.stands == ("", "")
-    desk.asking.confirm()
+    assert desk.pressed == [("show", "int_1", ""), ("close", "int_1", "")]
+    desk.reads()
     desk.asking.close()
-    assert desk.post.deeds == ["prepare", "close a"]
+    assert desk.pressed[-1] == ("close", "int_1", "") and desk.phase == ""
 
 
-@pytest.mark.parametrize("state", ["being prepared", "shown", "put away"])
-def test_one_that_comes_after_somebody_has_gone_is_not_shown(desk: Desk, state: str) -> None:
-    desk.asking.show(SOME)
-    desk.asking.close()
-    assert desk.asking.expects
-    desk.tell(state)
-    assert desk.stands == ("", "") and not desk.asking.expects
-    assert desk.post.deeds == ["prepare", *([] if state == "put away" else ["close a"])]
-    desk.tell()
-    assert desk.stands == ("", ""), "nobody has asked for it here"
+def test_if_there_is_none_instead_that_is_said() -> None:
+    """They have asked for another one, and the suggestion is over by now."""
+
+    desk = Desk()
+    desk.reads("too late")
+    for _ in range(2):
+        desk.asking.show()
+        desk.hears("nothing to read")
+        assert desk.phase == "nothing" and desk.asking.waits == ""
 
 
-def test_the_end_of_the_one_before_is_no_answer_to_the_question_about_the_next(desk: Desk) -> None:
-    """Whoever closes one and asks for another hears of the first one that it is gone."""
-
-    desk.reads()
-    desk.asking.begin()
-    desk.asking.show(SOME)
-    desk.tell("put away", "a")
-    assert desk.stands == ("", "to read")
-    desk.tell(name="b")
-    assert desk.stands == ("shown", "") and "close b" not in desk.post.deeds
+def test_what_is_older_or_about_something_else_counts_for_nothing() -> None:
+    desk = Desk()
+    older = desk.document("too late")
+    desk.hears()
+    assert not desk.asking.hear(older) and desk.phase == "shown"
+    assert not desk.hears("put away", about="int_2") and desk.phase == "shown"
 
 
-@pytest.mark.parametrize("name", ["b", ""])
-def test_if_cortex_forgets_it_while_it_is_made_nobody_waits(desk: Desk, name: str) -> None:
-    """Somebody has pressed Pause. Of what stands nowhere any more Cortex knows no name."""
-
-    desk.asking.show(SOME)
-    desk.tell("put away", name)
-    assert desk.stands == ("", "") and not desk.asking.expects
+# -- nobody answers ---------------------------------------------------------
 
 
-def test_what_nobody_has_asked_for_here_is_none_of_ours(desk: Desk) -> None:
-    """It belongs to the window about the suggestion on the card, and that has its own."""
-
-    desk.tell(name="z")
-    assert desk.stands == ("", "")
-    desk.reads()
-    desk.asking.hear(request("shown", rev=99, id="z"))
-    assert desk.asking.view is not None and desk.asking.view.id == "a"
-    assert desk.post.deeds == ["prepare"]
-
-
-def test_one_that_somebody_has_asked_for_elsewhere_can_be_read_and_sent_here(desk: Desk) -> None:
-    """They have pressed "Ask Claude" in the browser. The same kinds go along with the next one."""
-
-    desk.reads()
-    desk.asking.take(request("being prepared", rev=50, id="b"), SOME)
-    assert desk.post.deeds[-1] == "close a" and desk.stands == ("preparing", "to read")
-    desk.asking.hear(request("shown", rev=51, id="b"))
-    desk.now += Asking.UNREAD_MS
-    desk.asking.show(FEWER)
-    assert desk.post.said[-1] == ("prepare", {**FEWER.letter(), "about": "int_1", "example": False})
-    desk.asking.hear(request("shown", rev=52, id="c"))
-    desk.now += Asking.UNREAD_MS
-    desk.asking.confirm()
-    assert desk.post.deeds[-1] == "send c"
-
-
-# -- how it stands ----------------------------------------------------------
-
-
-def test_an_older_document_is_old(desk: Desk) -> None:
-    """Over HTTP the same answer comes a second time, and perhaps after the next one."""
-
-    desk.reads()
-    before = desk.document("on its way")
-    desk.asking.confirm()
-    desk.tell("answered")
-    for old in (before, before.model_copy(update={"rev": desk.rev})):
-        desk.asking.hear(old)
-        assert desk.stands == ("answered", "")
-
-
-def test_time_goes_on_while_somebody_reads_and_while_it_is_sent(desk: Desk) -> None:
-    desk.reads()
-    desk.tell("a minute is left")
-    assert desk.asking.view is not None and desk.asking.view.note.startswith("Less than a minute")
-    desk.asking.confirm()
-    desk.tell("seconds are left")
-    assert desk.asking.waits == "to send", "that is no answer to the press"
-
-
-def test_others_who_look_on_interrupt_nothing(desk: Desk) -> None:
-    """The words are back when they are gone, and by then somebody has read them already."""
-
-    desk.reads()
-    desk.tell("others look on")
-    assert desk.asking.view is not None and desk.asking.view.words == ""
-    desk.tell()
-    desk.asking.confirm()
-    assert desk.asking.known == "" and desk.post.deeds[-1] == "send a"
-
-
-# -- nobody says anything ---------------------------------------------------
-
-
-def test_if_nobody_makes_one_there_is_nothing_to_read(desk: Desk) -> None:
-    desk.asking.show(SOME)
+def test_if_cortex_says_nothing_there_is_nothing_to_read_and_it_can_be_tried_again() -> None:
+    desk = Desk()
+    desk.asking.hear_nothing()
+    assert desk.phase == "", "nobody has asked for anything"
+    desk.asking.show()
     desk.asking.hear_nothing()
     view = desk.asking.view
-    assert view is not None and (view.phase, view.title) == ("nothing", "There is nothing to read.")
-    assert (view.text, view.again, desk.asking.waits) == (NO_ANSWER, "Show it anew", "")
-    desk.asking.show(SOME)
-    assert desk.post.deeds == ["prepare", "prepare"]
+    assert view is not None and (view.phase, view.text, view.again) == ("nothing", SILENT, ANEW)
+    desk.hears()
+    assert desk.phase == "shown", "it may still answer, and that counts"
 
 
-@pytest.mark.parametrize(("begun", "title"), [
-    (True, "Cortex can’t tell if it went."), (False, "It did not go."),
-])
-def test_if_nobody_says_what_came_of_it_that_is_said(desk: Desk, begun: bool, title: str) -> None:
-    """It may have gone, unless nobody was there who could have sent it. What was to go can still
-    be read."""
-
+@pytest.mark.parametrize("heard", [False, True], ids=["nothing", "that it has begun"])
+def test_if_nobody_says_what_came_of_it_nobody_can_tell_if_it_went(heard: bool) -> None:
+    desk = Desk()
     desk.reads()
+    words = desk.asking.view.words if desk.asking.view else ""
     desk.asking.confirm()
-    desk.asking.hear_nothing("Cortex isn’t running on this Mac.", begun=begun)
+    if heard:
+        desk.hears("on its way")
+    desk.asking.hear_nothing()
     view = desk.asking.view
-    assert view is not None and (view.phase, view.title, view.words) == ("failed", title, WORDS)
-    assert view.text == "Cortex isn’t running on this Mac." and view.send == "" != view.again
+    assert view is not None and (view.phase, view.title) == ("failed", "Cortex can’t tell if it went.")
+    assert "Settings" in view.text and (view.words, view.send, view.again) == (words, "", "")
+
+
+def test_whoever_has_said_go_ahead_in_vain_can_read_another_example() -> None:
+    desk = Desk(about="")
+    desk.reads("an example")
     desk.asking.confirm()
-    assert desk.post.deeds == ["prepare", "send a"]
-
-
-def test_what_cortex_says_after_all_counts(desk: Desk) -> None:
-    desk.reads()
-    desk.asking.confirm()
     desk.asking.hear_nothing()
-    desk.tell("answered")
-    assert desk.stands == ("answered", "")
-
-
-def test_nobody_is_told_of_a_silence_that_they_did_not_wait_through(desk: Desk) -> None:
-    desk.asking.show(SOME)
-    desk.asking.close()
-    desk.asking.hear_nothing()
-    assert desk.stands == ("", "") and not desk.asking.expects
-    desk.reads(name="b")
-    desk.asking.hear_nothing()
-    assert desk.stands == ("shown", "")
+    assert desk.phase == "nothing"

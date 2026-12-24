@@ -9,6 +9,7 @@ import os
 import subprocess
 import sys
 import traceback
+from datetime import UTC
 from pathlib import Path
 from types import FrameType
 from typing import Any
@@ -16,23 +17,19 @@ from typing import Any
 import pytest
 
 from cortex.libs.config.settings import LLMConfig
-from cortex.libs.schemas.privacy import (
-    ContextPreviewConfirmationRequest,
-    ContextPreviewRequest,
-    CurrentContextPreviewRequest,
-)
-from cortex.services.llm_engine import create_llm_client
+from cortex.libs.llm.providers import route
+from cortex.libs.ports.spending import Verdict
+from cortex.libs.ports.went import Question, Went
+from cortex.libs.schemas.views import RequestAct
 from cortex.services.llm_engine.client import PlannerError
-from cortex.services.llm_engine.context_broker import PrivacyAwarePlanner
+from cortex.services.presentation.request import Request, Seen, tell_request, tell_went
+from cortex.services.presentation.words import Calendar
 from cortex.tests.support.claude import (
     AGREED,
     ANSWER,
-    EVERYTHING,
     FACTS,
     KEY,
     NEVER,
-    STEP,
-    WORK,
     Reply,
     Sit,
     message,
@@ -41,20 +38,20 @@ from cortex.tests.support.claude import (
     text,
 )
 
-OF_THE_PERSON = ("eight minutes", "not callable", "parser.py", "finish the", "str.split", "shop")
-OF_CLAUDE = ("hides the function", "Another name")
+OF_THE_PERSON = ("eight minutes", "not callable", "parser.py", "parse_row", "second cell", "shop")
+OF_CLAUDE = ("hides the function", "another name")
 ECHO = f"{KEY} and {outbound().words}"
 """A provider that repeats everything it has got in the words of its error."""
 
 REPLIES = {
     "a good answer": [Reply()],
     "an answer in no form": [Reply(message(text(ECHO)))] * 2,
-    "a step that leads nowhere": [
-        Reply(message(text({**ANSWER, "step": {**STEP, "address": f"http://{ECHO}"}})))
-    ] * 2,
-    "an address that is none": [
-        Reply(message(text({**ANSWER, "step": {**STEP, "address": "https://[parser.py]/shop"}})))
-    ] * 2,
+    "a page that is none": [
+        Reply(message(text({**ANSWER, "page": f"http://{ECHO}", "name": "", "search": ""})))
+    ],
+    "an address in the text": [
+        Reply(message(text({**ANSWER, "summary": "Go to https://[parser.py]/shop"})))
+    ],
     "a refusal": [Reply(message(stopped="refusal", stop_details={"explanation": ECHO}))],
     "a reason nobody knows": [Reply(message(stop_reason=ECHO))] * 2,
     "a wrong key": [Reply(refused("authentication_error", ECHO), 401)],
@@ -115,25 +112,20 @@ async def test_an_error_holds_on_to_nothing(sit: Sit) -> None:
 # -- what is printed --------------------------------------------------------
 
 
-async def test_no_message_between_window_and_daemon_prints_what_it_carries(sit: Sit) -> None:
-    desk = await sit(Reply())
-    client = create_llm_client(
-        desk.config, clock=desk.clock, spending=desk.money, book=desk.paper
-    )
-    assert isinstance(client, PrivacyAwarePlanner)
-    asked = ContextPreviewRequest(task_context=WORK, selection=EVERYTHING, extra_context="a note")
-    shown = await client.preview_external_request(asked, facts=FACTS)
-    confirmed = ContextPreviewConfirmationRequest(
-        preview_id=shown.preview_id, confirmation_phrase=shown.confirmation_phrase
-    )
+def test_nothing_between_window_and_daemon_prints_what_it_carries() -> None:
+    what, way = outbound(), route(LLMConfig(privacy=AGREED))
+    seen = Seen(what, way, 5, Verdict(True), 9)
+    went = Went(what.name, 0, Question("Anthropic", "Claude", what.words, True), answer=what.words)
+    asked = Request("shown", what.name, "s-1", "same error", seen)
     printed = " ".join(
         f"{thing!r} {thing}"
         for thing in (
-            asked, shown, confirmed, CurrentContextPreviewRequest(extra_context="a note"),
-            client, outbound(), FACTS,
+            FACTS, what, seen, asked, tell_request(asked, 0, rev=1), went,
+            tell_went([went], lambda name: None, 9, Calendar(UTC)),
+            RequestAct(act="send", about="s-1", id=what.name),
         )
     )  # fmt: skip
-    for part in (shown.preview_id, KEY, "a note", *OF_THE_PERSON):
+    for part in (what.name, *OF_THE_PERSON):
         assert part not in printed, part
 
 
@@ -189,15 +181,13 @@ def loaded(code: str, home: Path, **env: str) -> set[str]:
 
 def test_before_somebody_switches_claude_on_nothing_large_is_loaded(tmp_path: Path) -> None:
     code = (
-        "from cortex.services.llm_engine import create_llm_client, NoPlanner\n"
         "from cortex.libs.config.settings import CortexConfig\n"
-        "from cortex.services.llm_engine.context_broker import provider_retention_disclosure\n"
-        "from cortex.libs.llm.providers import PROVIDERS\n"
+        "from cortex.libs.llm.providers import PROVIDERS, route\n"
         "from cortex.services.runtime_daemon import CortexDaemon\n"
-        "CortexDaemon(CortexConfig())\n"
-        "config = CortexConfig().llm\n"
-        "assert isinstance(create_llm_client(config), NoPlanner)\n"
-        "provider_retention_disclosure(config)\n"
+        "daemon = CortexDaemon(CortexConfig())\n"
+        "daemon.parts.claude.choose()\n"
+        "assert daemon.parts.claude.state == 'claude_is_off'\n"
+        "assert route(CortexConfig().llm).days == 30\n"
         "assert PROVIDERS['direct'].opens.why_not('x')\n"
     )
     assert loaded(code, tmp_path) == set()
@@ -206,11 +196,11 @@ def test_before_somebody_switches_claude_on_nothing_large_is_loaded(tmp_path: Pa
 def test_switched_on_and_without_a_key_nothing_large_is_loaded(tmp_path: Path) -> None:
     code = (
         "from cortex.libs.config.settings import LLMConfig, LLMPrivacyConfig\n"
-        "from cortex.services.llm_engine import create_llm_client\n"
+        "from cortex.services.llm_engine.anthropic_planner import AnthropicPlanner\n"
         f"privacy = LLMPrivacyConfig(**{AGREED.model_dump()!r})\n"
         "for provider in ('direct', 'bedrock', 'vertex'):\n"
-        "    client = create_llm_client(LLMConfig(provider=provider, privacy=privacy, use_keychain=False))\n"
-        "    assert client.transport_state == 'credentials_missing', client.transport_state\n"
+        "    planner = AnthropicPlanner(LLMConfig(provider=provider, privacy=privacy, use_keychain=False))\n"
+        "    assert planner.state == 'credentials_missing', planner.state\n"
     )
     assert loaded(code, tmp_path) == set()
 

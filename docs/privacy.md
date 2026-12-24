@@ -14,7 +14,7 @@ no permission. So it has to be said here.
 | Keyboard, mouse and trackpad | How many seconds ago you touched them last. Not which key, not how many, not where the pointer is. | Whether you are there, and whether your hands rest | When you were at this Mac |
 | The program in front | Which one it is, what kinds of files and links it opens, and whether its window covers the display | How long you stay with one thing | How undivided each five minutes were, and each quarter of an hour or more with one thing. A digest stands for the thing, not its name. |
 | macOS | Whether the Mac is locked or asleep, which programs use a microphone, whether one keeps the display awake, and whether others can see the screen | To be silent then, to show others no words, and to count a call as time at your Mac | Nothing |
-| Chrome or Edge, once connected | Title, site and kind of each tab, when it was in front, and a fingerprint of its address. On a search page also what you searched for. Of a page that has to do with letters, money, health or passwords, going by its address, only that there is one. Of a private window nothing. | To notice when you go round in circles, and to find a tab again | Nothing |
+| Chrome or Edge, once connected | Title, site and kind of each tab, when it was in front, and a fingerprint of its address. Of a page that has to do with letters, money, health or passwords, going by its address, only that there is one. Of a private window nothing. | To notice when you go round in circles, and to find a tab again | Nothing |
 | Thirteen sites to learn on, such as YouTube, Coursera and MDN | Address and title of the page, and how far you are | To offer it again later | 200 pages, in the browser, for 90 days |
 | LeetCode | Which problem it is, its topics, how many attempts failed, and how the last one was judged. Not your code. | To offer a page about the method | Nothing |
 | VS Code or an editor made from it, once connected | Path and repository of the file in front, the lines in sight, the function you are in, errors and warnings. Also that something was saved, has ended or has failed. Of a file that Git ignores only its path and lines, and of one you never saved nothing. | To notice an error that stays, and to lead you back to the place | Nothing |
@@ -61,7 +61,7 @@ Mac is locked, the camera stays closed. The camera of an iPhone is never used.
 | Where you left each goal | 28 days |
 | Your goal, and the fifty before it | until newer ones take their place |
 | What went to Claude, and what came back | 7 days, the latest fifty |
-| What you have set, and what is used of your limits | until it changes |
+| What you have set, what is used of your limits, and a word on what came of the last request to Claude | until it changes |
 | Which browsers and editors have been here | 90 days after the last visit |
 | Copies of all this from before an update that changed its form, without what it estimates and what went to Claude | 180 days from that update. A day in there can be twice as old by then |
 | Notes about projects and about the end of a day that versions up to 0.6 have written | 180 days |
@@ -71,34 +71,31 @@ Mac is locked, the camera stays closed. The camera of an iPhone is never used.
 
 ### To Claude
 
-A request is put together from seven kinds of things. You tick what may go, and nothing is ticked
-beforehand. Only what Cortex noticed always goes with a question about a suggestion.
+Claude is asked about two things only: an error that stays, and a problem that you do not get past.
+Two kinds of things can go with that.
 
-| Kind | What goes |
-| --- | --- |
-| *What Cortex noticed* | the words on the card: what happened, and why it speaks of it |
-| *Your goal* | at most 300 letters of it |
-| *Where you are in a file* | the name of the file without its folder, that of the function, and the numbers of the lines with errors |
-| *Code and errors* | at most 3,000 letters of the code in sight, and up to three errors |
-| *Open tabs* | title, site and kind of at most thirty, which one is in front, and what you have searched for |
-| *What is in front* | whether that is the editor, the browser or another program |
-| *Your note* | what you write beside it |
+| Kind | What goes | When |
+| --- | --- | --- |
+| *What Cortex noticed* | the error, with the name of its file and the line, or the problem, its topics, how many attempts failed and how the last one was judged; and what Cortex would do about it | always |
+| *The code in sight* | at most 3,000 letters of the lines around the error, the name of the function they are in, and up to three more errors there | if you switch it on |
 
-Cortex's own instructions go with it, the same for everybody. Folders are cut off a path, and an
-address is cut down to its site. What looks like a key, a password or a token is taken out. Not
-every secret looks like one, so read what goes.
+Never your goal, your tabs or their titles, nor which program is in front. Cortex's own instructions
+go with it, the same for everybody. Folders are cut off a path, and an address loses what stands
+behind its question mark. What looks like a key, a password or the number of a card is taken out.
+Not every secret looks like one, so read what goes.
 
 In Settings, *Claude*, there are two ways to ask:
 
-- **Show me each request.** This is how it begins. Press *Ask Claude* on a suggestion, and you see
+- **Show me each request.** This is how it begins. Press *Ask Claude* on the card, and you see
   every word. Nothing goes before you press *Send it once*.
-- **Go ahead.** You read an example, made of what is open at that moment, and allow requests like
-  it. From then on Cortex asks Claude for each suggestion before you see it. That ends when you
-  take it back, and by itself when somebody else would get it or the list above changes. A
-  request in which something looked like a secret stays here, and so does every one during a pause
-  or while others can see the screen.
+- **Go ahead.** You read an example, and allow requests like it. From then on Cortex asks before the
+  card comes. That ends when you take it back, and by itself as soon as more would go than in the
+  example, somebody else would get it, or it would be kept for longer. A request in which something
+  looked like a secret stays here, and so does every one during a pause or while others can see the
+  screen.
 
-*What went to Claude*, on the same page, has every word of it, and what came back.
+*What went in the last seven days*, on the same page, has every word of it, what came back, and what
+became of that.
 
 It goes to Anthropic, Amazon or Google, whichever you have chosen. How long they keep it is theirs
 to say, and stands beside each request. On 24 December 2026 they said this:
@@ -108,7 +105,8 @@ deletes it within 30 days, except what breaks its rules or what a law tells it t
 [Google](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/vertex-ai-zero-data-retention)
 keep what goes to Claude Opus 5.6 for up to 30 days, and do not say so of Sonnet and Haiku.
 
-A new key from Anthropic is tried once, and nothing goes with it.
+Cortex asks Anthropic whether a key works when you paste it. If it did not, Cortex asks again before
+each request that you have not read. Nothing of yours goes with that question.
 
 ### To your other Macs
 
@@ -160,8 +158,8 @@ If your Macs are linked, you choose. *Erase it on all my Macs* reaches the other
 are connected, and the relay throws away what had it in it, after a month at the latest. *Erase it
 on this Mac* ends the link of this one, and the others keep what they had from it.
 
-What you have set stays, and so do your keys, what is used of your limits, and the log. Some things
-it cannot reach:
+What you have set stays, and so do your keys, what is used of your limits, that word on the last
+request, and the log. Some things it cannot reach:
 
 - a backup, also one that Time Machine has made
 - a copy that you have saved somewhere

@@ -6,32 +6,11 @@ what a person can agree to is an ``ActionManifest``.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from dataclasses import field as dc_field
 from typing import Any, Literal
 from urllib.parse import urlparse
 from uuid import uuid4
 
 from pydantic import BaseModel, Field, field_validator, model_validator
-
-
-@dataclass
-class AdapterCommand:
-    """Something a planner would order. Nobody carries it out any more."""
-
-    adapter: str
-    action: str
-    params: dict[str, object] = dc_field(default_factory=dict)
-
-
-@dataclass
-class ValidationResult:
-    """Whether a plan can be shown, and what is wrong with it."""
-
-    is_valid: bool
-    errors: list[str] = dc_field(default_factory=list)
-    warnings: list[str] = dc_field(default_factory=list)
-
 
 _ALLOWED_URL_SCHEMES: frozenset[str] = frozenset({"http", "https"})
 """Addresses a suggestion may open. Any other kind can run code, or read files of
@@ -103,10 +82,6 @@ class SuggestedAction(BaseModel):
         "suggest_movement_break",
         "take_biology_break",
     ] = Field(..., description="Type of executable action")
-    tab_index: int | None = Field(
-        None,
-        description="Place of the tab in the list the model was shown; it names no tab later on",
-    )
     target: str = Field(
         "",
         max_length=2_048,
@@ -141,18 +116,6 @@ class SuggestedAction(BaseModel):
         max_length=80,
         description="Optional curated intervention catalog identifier",
     )
-
-    @field_validator("tab_index")
-    @classmethod
-    def _validate_tab_index(cls, v: int | None) -> int | None:
-        if v is None:
-            return v
-        if v < 0:
-            raise ValueError(
-                f"tab_index must be non-negative; got {v}. The upper bound "
-                "is enforced server-side against the live tab list."
-            )
-        return v
 
     @model_validator(mode="after")
     def _validate_target_for_action_type(self) -> SuggestedAction:
@@ -300,38 +263,3 @@ class InterventionPlan(BaseModel):
         if isinstance(steps, list) and all(isinstance(step, str) for step in steps):
             return [{"text": step} for step in steps]
         return steps
-
-    @property
-    def is_valid(self) -> bool:
-        """Validate intervention plan constraints."""
-        if len(self.headline.split()) > 15:
-            return False
-        if len(self.micro_steps) < 1 or len(self.micro_steps) > 3:
-            return False
-        if not self.situation_summary or not self.primary_focus:
-            return False
-        return True
-
-    @property
-    def is_destructive(self) -> bool:
-        """Check whether a proposal can discard unreconstructable user state.
-
-        Uses action_type checking instead of substring matching on labels,
-        which avoids false positives on benign labels like 'Close New Tab'.
-        Closing a browser tab is destructive for Cortex: reopening its URL does
-        not reconstruct browser-owned session identity, history, form state,
-        scroll position, or live media state. Bookmarking the URL first does
-        not change that classification.
-        """
-        destructive_action_types = {
-            "delete_file",
-            "delete_project",
-            "close_application",
-            "discard_changes",
-            "close_tab",
-            "bookmark_and_close",
-        }
-        for action in self.suggested_actions:
-            if action.action_type in destructive_action_types:
-                return True
-        return False

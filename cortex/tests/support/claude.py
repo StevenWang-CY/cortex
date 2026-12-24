@@ -37,7 +37,6 @@ from cortex.libs.schemas.context import (
     TaskContext,
 )
 from cortex.libs.schemas.intervention import InterventionPlan
-from cortex.libs.schemas.privacy import ContextSourceSelection
 from cortex.libs.utils import secrets
 from cortex.services.llm_engine.anthropic_planner import AnthropicPlanner
 from cortex.services.llm_engine.cleaning import clean
@@ -47,29 +46,46 @@ from cortex.tests.support.limits import Limits
 
 KEY = "sk-ant-api03-" + "Ab3dEf6h" * 11
 """It looks like one, and opens nothing."""
-EVERYTHING = ContextSourceSelection(**dict.fromkeys(ContextSourceSelection.model_fields, True))
 AGREED = LLMPrivacyConfig(
     planner_mode="external_redacted", external_context_enabled=True,
     consent_revision="context-disclosure-v1",
 )  # fmt: skip
 
+PARSER = "/Users/somebody/shop/parser.py"
 FACTS = Facts(
     "The same error for eight minutes.",
-    "parser.py, line 88: 'str' object is not callable",
+    "parser.py, line 88 (Pyright, reportCallIssue): 'str' object is not callable",
+    "open reportCallIssue in the Pyright manual, github.com",
+    "same error",
     ("The error came up at 15:19 in parser.py, and has been there since.",),
-)
+    PARSER, 88,
+)  # fmt: skip
+CODE = """\
+def parse_row(row):
+    str = row[0]
+    name = str.strip()
+    if not name:
+        return None
+    # The second cell is a number.
+    count = row[1]
+    log(name)
+    return str(count)
+"""
+EDITOR = EditorContext(
+    file_path=PARSER, visible_range=(80, 88), symbol_at_cursor="parse_row", visible_code=CODE,
+    diagnostics=[
+        Diagnostic(
+            severity="error", message="'str' object is not callable", line=88, source="Pyright",
+            code="reportCallIssue",
+        ),
+        Diagnostic(severity="error", message="\"log\" is not defined", line=87, source="Pyright"),
+        Diagnostic(severity="warning", message="a warning of theirs", line=86),
+    ],
+)  # fmt: skip
 WORK = TaskContext(
     active_app="vscode",
     goal="finish the parser",
-    editor_context=EditorContext(
-        file_path="/Users/somebody/shop/parser.py",
-        visible_range=(70, 110),
-        symbol_at_cursor="parse_row",
-        diagnostics=[
-            Diagnostic(severity="error", message="'str' object is not callable", line=88)
-        ],
-        visible_code="str = row[0]\nreturn str(row[1])",
-    ),
+    editor_context=EDITOR,
     browser_context=BrowserContext(
         active_tab_title="Rain",
         active_tab_url="https://www.youtube.com",
@@ -81,25 +97,23 @@ WORK = TaskContext(
 )  # fmt: skip
 
 
-def outbound(context: TaskContext = WORK, note: str = "", facts: Facts | None = FACTS) -> Outbound:
-    return clean(context, EVERYTHING, facts=facts, note=note).outbound
+def outbound(
+    facts: Facts = FACTS, editor: EditorContext | None = EDITOR, *, code: bool = True
+) -> Outbound:
+    return clean(facts, editor, code=code)
 
 
 # -- what comes back --------------------------------------------------------
 
-STEP: dict[str, Any] = {
-    "kind": "open_page",
-    "address": "https://docs.python.org/3/library/functions.html",
-    "name": "Built-in Functions",
-    "search": None,
-    "tab": None,
-    "line": None,
-}
-ANSWER: dict[str, Any] = {
+ANSWER: dict[str, str] = {
     "headline": "A name hides the function str.",
-    "step": STEP,
-    "summary": "Another name for the variable in line 80 brings the function back.",
+    "summary": "Give the variable in line 81 another name, and the function is back.",
+    "page": "https://docs.python.org/3/library/functions.html",
+    "name": "functions in the Python docs",
+    "search": "python str object is not callable, variable hides built-in function",
 }
+NOTHING = dict.fromkeys(ANSWER, "")
+"""Claude knows nothing that would help more."""
 SPENT = {"input_tokens": 1_200, "output_tokens": 180}
 
 
@@ -341,11 +355,9 @@ class Paper:
         self.went: dict[str, Went] = {}
         self.full = False
 
-    async def goes(self, question: Question, micros: int) -> str:
+    async def goes(self, name: str, question: Question, micros: int) -> None:
         self._can_be_written_on()
-        name = f"{len(self.went) + 1}"
         self.went[name] = Went(name, 0, question, micros=micros, at_most=True)
-        return name
 
     async def ends(
         self, name: str, came: str, *, answer: str = "", micros: int = 0, at_most: bool = False
@@ -384,9 +396,12 @@ class Desk:
         if self.config.provider != "vertex":
             self.keychain.keep(self.config.provider, KEY)
         self.paper = Paper()
+        self.heard: list[str] = []
+        """What came of each, in a word."""
         self.planner = AnthropicPlanner(
-            self.config, clock=self.clock, spending=self.money, book=self.paper
-        )
+            self.config, clock=self.clock, spending=self.money, book=self.paper,
+            heard=self.heard.append,
+        )  # fmt: skip
 
     def allow(self, dollars: float | None) -> None:
         micros = None if dollars is None else round(dollars * MICROS)

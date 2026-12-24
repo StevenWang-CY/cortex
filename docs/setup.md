@@ -70,12 +70,13 @@ All of it is in Settings, *Claude*:
   Cortex uses the sign-in of Google's command line, `gcloud auth application-default login`. A key
   stays in the Keychain of this Mac. One from Anthropic is tried once, and nothing but the key goes
   along.
-- **What goes.** You tick the kinds of things that may go, and none is ticked beforehand.
-- **How it is asked.** At first nothing goes that you have not read: press *Ask Claude* on a
-  suggestion, look at every word, and press *Send it once*. If you would rather have the better
-  suggestion at once, press *Read an example* and then *Go ahead*. From then on Cortex asks by itself,
-  until you press *Take it back*. [Privacy](privacy.md#to-claude) says what it holds back all the
-  same, and *What went to Claude* has every word of the last seven days.
+- **What goes.** Claude is asked about an error that stays and about a hard problem. What Cortex
+  noticed of them goes. The lines around an error go along if you switch on *The code in sight*.
+- **How it is asked.** At first nothing goes that you have not read: press *Ask Claude* on the
+  card, look at every word, and press *Send it once*. If you would rather have what Claude writes at
+  once, press *Read an example* and then *Go ahead*. From then on Cortex asks by itself, until you
+  press *Show me again*. [Privacy](privacy.md#to-claude) says what it holds back all the same, and
+  *What went in the last seven days* has every word.
 - **What it costs.** *Limit* is what may be spent in any 24 hours, $1.50 unless you choose
   another. When it is reached, Cortex writes by itself again.
 

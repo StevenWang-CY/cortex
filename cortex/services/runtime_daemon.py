@@ -33,6 +33,7 @@ from cortex.services.api_gateway.app import create_app
 from cortex.services.api_gateway.http_server import HttpServer
 from cortex.services.api_gateway.reach import Reach
 from cortex.services.api_gateway.websocket_server import Hear, Joined, WebSocketServer
+from cortex.services.claude import Planner
 from cortex.services.consent.ladder import ConsentLadder
 from cortex.services.consent.policy import ConsentPolicy
 from cortex.services.eval.helpfulness import Helpfulness
@@ -46,7 +47,7 @@ from cortex.services.intervention_engine.transaction_store import (
 from cortex.services.janitor import Janitor
 from cortex.services.keeping.local_time import this_mac
 from cortex.services.keeping.right_time import RightTime
-from cortex.services.llm_engine import LLMClient, create_llm_client
+from cortex.services.llm_engine.anthropic_planner import AnthropicPlanner
 from cortex.services.looking import MakeEyes
 from cortex.services.parts import Agreements, Home, Parts, Senses
 from cortex.services.presentation.words import Calendar
@@ -88,7 +89,7 @@ class CortexDaemon:
         clock: Clock = SYSTEM_CLOCK,
         mac: Mac | None = None,
         camera: MakeEyes = ThisCamera,
-        planner: Callable[..., LLMClient] = create_llm_client,
+        planner: Callable[..., Planner] = AnthropicPlanner,
         secrets: Secrets | None = None,
         calendar: Callable[[], Calendar] = this_mac,
     ) -> None:
@@ -254,7 +255,6 @@ class CortexDaemon:
             quit=self._quit_soon, server=self.server, database=self.home.database,
             maintenance=self.home.maintenance, copy=self.home.copy,
             macs=self.parts.macs, erase_everything=self.parts.erase_everything,
-            asking=self.parts.asking, noticed=self.parts.what_was_noticed,
             decisions=self._decisions,
         )  # fmt: skip
 

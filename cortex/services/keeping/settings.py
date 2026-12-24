@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
@@ -24,7 +24,9 @@ from cortex.libs.schemas.privacy import Standing
 from cortex.libs.schemas.settings import Chosen
 from cortex.services.keeping.record import Record
 from cortex.services.keeping.week import week_of, week_of_parts
+from cortex.services.llm_engine.standing import OTHER_TERMS as OTHER_TERMS_THAN_THEN
 from cortex.services.llm_engine.standing import holds_for
+from cortex.services.presentation.request import Over
 
 logger = logging.getLogger(__name__)
 
@@ -32,18 +34,6 @@ NO_SUCH = "There is no such setting"
 OTHER_TERMS = "What may be sent has changed since. Read it again first"
 READ_ONE_FIRST = "This is said to a request that you have read"
 SWITCH_ON_FIRST = "Claude is switched off"
-
-
-@dataclass(frozen=True, slots=True)
-class Over:
-    """Somebody had said that Claude may go ahead, and it ended without them."""
-
-    why: str
-    """As :func:`~cortex.services.llm_engine.standing.holds_for` says it."""
-    was_for: str
-    """Who was to get the requests."""
-    instead: str
-    """Who would get them now."""
 
 
 class Settings:
@@ -92,6 +82,7 @@ class Settings:
             logger.warning("The setting %s from an earlier version does not hold: %s", name, why)
         if chosen.get("claude_ahead") and self._now.claude_ahead is None:
             # An update has ended it. It would come back if another one changed that back.
+            self.over = self.over or Over(OTHER_TERMS_THAN_THEN, "", 0, "", 0)
             await self.write_down()
 
     async def change(self, wanted: Mapping[str, Any]) -> dict[str, str]:
@@ -114,8 +105,8 @@ class Settings:
         return refused | self._choose(wanted)
 
     async def go_ahead(self, standing: Standing) -> dict[str, str]:
-        """Somebody has read an example, and says that Claude may be asked for such things from
-        now on without showing them first."""
+        """Somebody has read an example, and says that Claude may be asked like this from now on
+        without showing them first."""
 
         if not self._now.claude:
             return {"claude_ahead": SWITCH_ON_FIRST}
@@ -176,8 +167,9 @@ class Settings:
         if standing is None:
             return
         now = claude_as_chosen(self._now, self._claude)
-        if why := holds_for(standing, now):
-            self.over = Over(why, standing.receiver, route(now).receiver)
+        if why := holds_for(standing, now, code=self._now.claude_code):
+            way = route(now)
+            self.over = Over(why, standing.receiver, standing.days, way.receiver, way.days)
         elif self._now.claude:
             return
         self._chosen["claude_ahead"] = None

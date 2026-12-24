@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import partial
+from typing import Final
 
 from PySide6.QtCore import Signal
 
@@ -14,13 +15,10 @@ from cortex.apps.desktop_shell.views.claude.key import KeyField, region_of
 from cortex.apps.desktop_shell.views.claude.keychain import Drawer
 from cortex.apps.desktop_shell.views.claude.model import (
     NOT_GOOD,
-    OFF,
     PROVIDERS,
     TERMS,
-    Facts,
     Provider,
     about_the_key,
-    first_line,
     provider_of,
     whose,
 )
@@ -30,6 +28,14 @@ from cortex.apps.desktop_shell.views.settings.leaf import Paragraph
 from cortex.apps.desktop_shell.views.settings.store import Store
 from cortex.apps.desktop_shell.views.setup.stops import WAITS, SetupStop
 from cortex.apps.desktop_shell.views.waiting import Waiting
+from cortex.libs.schemas.views import ClaudeView
+from cortex.services.presentation.claude import ASKED_WHEN_WANTED
+
+_OPTIONAL: Final = "Claude is optional."
+_ABOUT: Final = (
+    "Cortex writes each suggestion on this Mac. With a key of yours it can ask Claude about an error or a"
+    " hard problem, and you read each request before it goes."
+)
 
 
 class ClaudeStop(SetupStop):
@@ -46,13 +52,13 @@ class ClaudeStop(SetupStop):
     key_changed = Signal()
 
     def __init__(self, store: Store, keys: Drawer, errands: Errands) -> None:
-        super().__init__("Claude is optional.", OFF)
+        super().__init__(_OPTIONAL, _ABOUT)
         self._store = store
         self._keys = keys
         self._errands = errands
         self._there: Provider | None = None
         """Whose key is in the Keychain from before. It outlives the Cortex that has kept it."""
-        self._verdict = ""
+        self._refused: ClaudeView | None = None
         """Why nobody takes the key that was given here."""
         self._asked = Waiting(self)
         self._asked.lost.connect(self._go_on)
@@ -103,15 +109,14 @@ class ClaudeStop(SetupStop):
     def _usable(self) -> Provider | None:
         """Whose key is there, if nobody has turned it away."""
 
-        return None if self._verdict else self._there
+        return None if self._refused else self._there
 
     def _follow(self) -> None:
         settled, there = self._is_settled, self._usable
         provider = provider_of(self._store.now.claude_through)
-        line, meaning = "Claude is optional.", OFF
-        if settled or self._verdict:
-            answer = "" if settled else self._verdict
-            line, meaning = first_line(Facts(on=True, provider=provider, answer=answer))
+        line, meaning = ASKED_WHEN_WANTED if settled else (_OPTIONAL, _ABOUT)
+        if self._refused and not settled:
+            line, meaning = self._refused.title, self._refused.text
         self.first_line.tell(line)
         self.about.setText(meaning)
         self.how.title.setText(f"A key from {there.name}" if there else "A key")
@@ -123,10 +128,10 @@ class ClaudeStop(SetupStop):
         self.changed.emit()
 
     def _about_the_key(self, there: Provider | None, provider: Provider) -> str:
-        if self._verdict:
-            return about_the_key(provider, True, "", self._verdict)
+        if self._refused:
+            return about_the_key(provider, True, came=self._refused.came)
         if there is not None:
-            return about_the_key(there, True, "")
+            return about_the_key(there, True)
         return (
             "From the Claude Console, for a single workspace, or for Amazon Bedrock. It stays in the"
             " Keychain of this Mac. One from Anthropic is tried once."
@@ -168,7 +173,7 @@ class ClaudeStop(SetupStop):
         """With a ``new`` key whoever it is for is asked whether it works, if there is a Cortex to
         ask them."""
 
-        provider, self._verdict = provider_of(through), ""
+        provider, self._refused = provider_of(through), None
         waits = new and provider.tells_whether_a_key_works and self._store.running is True
         if waits:
             self._asked.begin()
@@ -180,17 +185,17 @@ class ClaudeStop(SetupStop):
         if not waits and provider.id != "bedrock":
             self.left.emit()
 
-    def apply_answer(self, through: str, key: str) -> None:
-        """What was said to the key of whom Claude goes ``through``: ``works``, one of ``NOT_GOOD``,
-        or that nobody could be asked."""
+    def apply(self, view: ClaudeView) -> None:
+        """How it stands with Claude. As long as nobody has said anything to the key, that is no
+        answer."""
 
-        if not key or not self._asked.on or through != self._store.now.claude_through:
+        if not view.came or not self._asked.on or view.through != self._store.now.claude_through:
             return
         self._asked.end()
-        if key not in NOT_GOOD:
+        if view.came not in NOT_GOOD:
             self._go_on()
             return
-        self._verdict = key
+        self._refused = view
         self._give_the_line()
         self._store.change("claude", False)
         if self.isVisible():

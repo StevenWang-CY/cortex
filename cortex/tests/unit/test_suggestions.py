@@ -34,6 +34,7 @@ from cortex.services.suggesting import Breaks, Gate, Suggestion, Suggestions
 from cortex.services.suggesting.gate import APART
 from cortex.services.suggesting.moment import AT_REST, Moment
 from cortex.services.suggesting.suggestions import LOOK, REST
+from cortex.services.suggesting.writer import Written
 from cortex.storage.database import StorageError
 from cortex.tests.support.limits import Limits
 from cortex.tests.support.played_time import PlayedTime, in_played_time
@@ -197,7 +198,7 @@ class Scene(Stage):
 
     # -- as the writer ---------------------------------------------------
 
-    async def better(self, noticed: Noticed, context: TaskContext) -> InterventionPlan | None:
+    async def better(self, noticed: Noticed, context: TaskContext) -> Written | None:
         written = self.writer(noticed)
         return await written if asyncio.iscoroutine(written) else written  # type: ignore[no-any-return]
 
@@ -684,51 +685,82 @@ async def test_every_end_is_remembered_with_its_reason(
 # -- Claude -----------------------------------------------------------------
 
 
-async def test_a_better_plan_is_shown_with_the_reasons_of_the_rule() -> None:
+async def test_a_better_plan_is_shown_and_known_as_what_came_of_that_request() -> None:
     scene = Scene()
-    scene.writer = lambda noticed: plan(PAGE, causal_explanation="Because I think so.")
+    scene.writer = lambda noticed: Written("ask_1", plan(PAGE))
     scene.begin()
     await scene.tries("two-sum")
     assert scene.shown == ["Three attempts, one missed case."]
-    assert scene.view.why[0].startswith("Your last submission was judged")
     [step] = scene.current.manifest.body.actions
     assert step.parameters["suggested_action"]["target"] == PAGE.target
+    assert scene.current.asked == "ask_1"
+    assert scene.current.facts is not None and scene.current.facts.rule == "hard problem"
 
 
 @pytest.mark.parametrize(
-    "written",
+    ("written", "asked"),
     [
-        None,
-        plan(None),
-        plan(SuggestedAction(action_type="open_url", target="", label="dict")),
-        plan(SuggestedAction(action_type="highlight_tab", tab_index=2, label="dict")),
-        plan(SuggestedAction(action_type="close_tab", tab_index=2, label="Close it")),
+        (None, ""),
+        (Written(), ""),
+        (Written("ask_1"), "ask_1"),
+        (Written("ask_1", plan(None)), "ask_1"),
+        (Written("ask_1", plan(PAGE.model_copy(update={"target": ""}))), "ask_1"),
+        (Written("ask_1", plan(PAGE.model_copy(update={"action_type": "close_tab"}))), "ask_1"),
     ],
+    ids=["nobody asked", "it did not go", "no answer", "no step", "no page", "something else"],
 )
 async def test_without_an_exact_step_the_rule_speaks_for_itself(
-    written: InterventionPlan | None
+    written: Written | None, asked: str
 ) -> None:
     scene = Scene()
     scene.writer = lambda noticed: written
     scene.begin()
     await scene.tries("two-sum")
     assert scene.shown == ["Three failed attempts at Two Sum."]
-    assert scene.current.manifest.action_count == 1
+    assert (scene.current.manifest.action_count, scene.current.asked) == (1, asked)
+
+
+@pytest.mark.parametrize("wrote", [plan(PAGE), None], ids=["a better plan", "nothing"])
+async def test_what_is_over_by_the_time_claude_has_written_is_not_said(
+    wrote: InterventionPlan | None,
+) -> None:
+    """Their last attempt was the right one. Neither Claude nor the rule has anything to say."""
+
+    scene = Scene()
+
+    async def slowly(noticed: Noticed) -> Written:
+        scene.problem = None
+        return Written("ask_1", wrote)
+
+    scene.writer = slowly
+    scene.begin()
+    await scene.tries("two-sum")
+    assert (scene.shown, scene.window.heard, scene.card.taken) == ([], [], False)
+
+
+async def test_if_nobody_was_asked_nobody_looks_a_second_time() -> None:
+    scene = Scene()
+    scene.writer = lambda noticed: None
+    scene.begin()
+    await scene.tries("two-sum")
+    assert (scene.shown, scene.looked_anew) == (["Three failed attempts at Two Sum."], 1)
 
 
 async def test_a_pause_pressed_while_claude_writes_holds() -> None:
     scene = Scene()
 
-    async def slowly(noticed: Noticed) -> InterventionPlan:
+    async def slowly(noticed: Noticed) -> Written:
         await scene.quiet.hold("pause")
-        return plan(PAGE)
+        scene.wanted = False
+        return Written("ask_1", plan(PAGE))
 
     scene.writer = slowly
     scene.begin()
     await scene.tries("two-sum")
     assert (scene.shown, scene.window.heard) == ([], [])
+    assert scene.looked_anew == 1, "and no program is asked what is in front of them"
     await scene.quiet.resume()
-    scene.writer = lambda noticed: None
+    scene.wanted, scene.writer = True, lambda noticed: None
     await scene.goes_by(LOOK)
     assert len(scene.shown) == 1
 

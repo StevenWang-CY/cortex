@@ -41,10 +41,12 @@ from cortex.services.consent.policy import ConsentPolicy
 from cortex.services.eval.helpfulness import BREAK, Became, Helpfulness, How, what_became_of
 from cortex.services.intervention_engine.manifest import MANIFEST_MS, build_action_manifest, renewed
 from cortex.services.keeping.sessions import Ending
+from cortex.services.llm_engine.facts import Facts
 from cortex.services.presentation.breaks import gone, tell_break
 from cortex.services.presentation.story import Program, read_story
 from cortex.services.presentation.suggestion import WAITS_MS, in_the_end, tell
 from cortex.services.presentation.words import Calendar
+from cortex.services.suggesting.writer import signed
 
 logger = logging.getLogger(__name__)
 
@@ -89,6 +91,11 @@ class Suggestion:
     why_now: tuple[str, ...] = ()
     """What has moved the moment. The card says it after the reasons, and nobody else hears it."""
     how: How = How()
+    facts: Facts | None = None
+    """What Claude could be asked about it. ``None`` if nobody can know better, or if nobody remembers
+    it since a restart."""
+    asked: str = ""
+    """The request to Claude about it, if there was one."""
 
     @property
     def id(self) -> str:
@@ -153,8 +160,8 @@ class Card:
     it is closed, and ``has_screen`` says whether there is one. While others can see this
     screen, as ``watched`` says, there is no card on it. Whatever is still open by then is
     there again. ``idle`` says for how many seconds nobody has touched this Mac: nobody has
-    passed over a card that they never saw. ``may_ask`` says whether Claude could be asked about
-    a suggestion, and ``ask`` shows somebody what it would get."""
+    passed over a card that they never saw. ``may_ask`` says whether Claude could be asked now, and
+    ``ask`` shows somebody what it would get about a suggestion."""
 
     def __init__(
         self,
@@ -175,8 +182,8 @@ class Card:
         has_screen: Callable[[], bool],
         watched: Callable[[], bool],
         idle: Callable[[], float | None],
-        may_ask: Callable[[Suggestion], bool],
-        ask: Callable[[Suggestion], object],
+        may_ask: Callable[[], bool],
+        ask: Callable[[str, Facts], object],
         say: Callable[[SuggestionView], None],
     ) -> None:
         self._clock = clock
@@ -268,8 +275,9 @@ class Card:
             if why is not None:
                 return why
             await self._helpfulness.shown(
-                suggestion.id, suggestion.rule, about=suggestion.about, how=suggestion.how
-            )
+                suggestion.id, suggestion.rule, about=suggestion.about, how=suggestion.how,
+                asked=suggestion.asked, by_claude=_is_by_claude(suggestion.plan),
+            )  # fmt: skip
             title = suggestion.plan.headline if suggestion.plan else suggestion.rule
             await self._diary.suggested(suggestion.id, title)
             self._take(suggestion)
@@ -411,10 +419,12 @@ class Card:
         """Somebody wants to read what Claude would get. Until they have, the offer stays."""
 
         current = self._current
-        if current is None or current.id != name or not self._could_be_better(current):
+        if current is None or current.id != name or current.facts is None:
             return
-        if await self._offer(replace(current, manifest=self._for_longer(current, READING_MS))):
-            self._ask(current)
+        if self._could_be_better(current) and await self._offer(
+            replace(current, manifest=self._for_longer(current, READING_MS))
+        ):
+            self._ask(name, current.facts)
 
     async def read(self, name: str) -> None:
         """They have read it, and nothing came of it. The offer has its usual time again."""
@@ -425,24 +435,21 @@ class Card:
                 await self._offer(replace(current, manifest=self._for_longer(current, MANIFEST_MS)))
                 await self._tell()
 
-    async def answer(self, name: str, plan: InterventionPlan, hands: Mapping[str, str]) -> bool:
-        """Claude has written something better for this suggestion. Says whether it is on the card
-        now. It is not if somebody has pressed meanwhile, or if nothing in it can be done.
-
-        The reasons stay those of the rule. They are what it went by.
-        """
+    async def answer(self, name: str, plan: InterventionPlan, request: str) -> bool:
+        """Claude has written something better for this suggestion, asked with this request. Says
+        whether it is on the card now. It is not if somebody has pressed meanwhile, or if nothing in it
+        can be done."""
 
         async with self._turn:
             current = self._current
-            if current is None or current.id != name or current.plan is None:
+            if current is None or current.id != name or current.facts is None:
                 return False
-            plan = plan.model_copy(update={
-                "intervention_id": name, "causal_explanation": current.plan.causal_explanation,
-            })  # fmt: skip
+            plan = signed(plan, current.facts).model_copy(update={"intervention_id": name})
             manifest = build_action_manifest(plan, consent_policy=self._consent, clock=self._clock)
-            better = replace(current, manifest=manifest, plan=plan, hands=hands)
+            better = replace(current, manifest=manifest, plan=plan, asked=request)
             if not manifest.action_count or not await self._offer(better):
                 return False
+            await self._helpfulness.written_by_claude(name, request)
             self._refused = ""
             await self._tell(anew=True)
             return True
@@ -457,10 +464,9 @@ class Card:
         return True
 
     def _could_be_better(self, current: Suggestion) -> bool:
-        """The rule speaks for itself on it, and Claude could be asked."""
+        """Claude could know better, and was not asked about it yet."""
 
-        rules = current.plan is not None and current.plan.metadata.get("source") == "rules"
-        return rules and self._may_ask(current)
+        return current.facts is not None and not current.asked and self._may_ask()
 
     def _for_longer(self, current: Suggestion, milliseconds: int) -> ActionManifest:
         return renewed(current.manifest, self._clock, lasts_ms=milliseconds)
@@ -523,6 +529,7 @@ class Card:
             if granted.reason_code == "consent_denied":
                 self._refused = "This is switched off in the settings"
             return
+        await self._helpfulness.agreed(suggestion.id)
         await self._tell(anew=True)
         self.nudge()
         await self._hands.hand_out(granted, suggestion.hands, client)
@@ -789,6 +796,10 @@ class Card:
             said = in_the_end(tell(replace(story, closed=False), now, self._calendar(), rev=0))
         over = known.stage in CLOSED or known.stage is State.RESTORE_FAILED
         return Ending(what_became_of(known), said, known.created_at_unix_ms, over)
+
+
+def _is_by_claude(plan: InterventionPlan | None) -> bool:
+    return plan is not None and plan.metadata.get("source") == "claude"
 
 
 def _same(one: SuggestionView, other: SuggestionView) -> bool:

@@ -1,224 +1,112 @@
-"""Makes what may go to Claude out of what is there and what the person has selected.
+"""Puts together what goes to Claude. Nothing else decides what may.
 
-Everything that is sent comes out of :func:`clean`, and so does the list that says what became
-of every field. Both are made in one go, so that the list is about these very words.
+There are two kinds of things. What Cortex noticed always goes: the error or the problem, and what
+Cortex would do about it. The code in sight goes if somebody lets it: the lines around the error, the
+function they are in, and up to three more errors there.
+
+What Cortex says in a request has one line each, and every line of code has its number before it. So
+nothing from the screen can pass for something that Cortex has said.
 """
 
 from __future__ import annotations
 
-from collections import Counter
-from dataclasses import dataclass
-from typing import Any
+import secrets
+from collections.abc import Sequence
+from dataclasses import replace
+from typing import Final
 
-from cortex.libs.schemas.context import (
-    BrowserContext,
-    Diagnostic,
-    EditorContext,
-    TabInfo,
-    TaskContext,
-)
-from cortex.libs.schemas.privacy import ContextFieldDisclosure, ContextSourceSelection
-from cortex.services.llm_engine.addresses import sites_in
-from cortex.services.llm_engine.catalogue import CONTEXT_FIELD_CATALOG, ContextFieldPolicy
-from cortex.services.llm_engine.facts import Facts, Here, OpenTab, Outbound
-from cortex.services.llm_engine.prompts import words_for
-from cortex.services.llm_engine.redaction import (
-    RedactedText,
-    minimise_file_path,
-    minimise_url,
-    redact_text,
-)
+from cortex.libs.schemas.context import EditorContext
+from cortex.services.llm_engine.facts import Code, Facts, Outbound
+from cortex.services.llm_engine.redaction import redact_text
+from cortex.services.noticing import file_in
 
-_MOST_TABS = 200
+LIST: Final = "2"
+"""The revision of all this. Whoever lets something else go than before raises it, and every "Go
+ahead" that was said to the list before is over."""
+MOST_CODE: Final = 3_000
+"""Letters."""
+_MOST_ERRORS: Final = 3
+_LINE: Final = 600
+"""Letters for each thing that Cortex says. An editor cuts an error at 500."""
+_IN_SIGHT: Final = 8_000
+"""Letters. An editor tells no more, and a secret is looked for in all of them."""
 
-
-@dataclass(frozen=True, slots=True)
-class Cleaned:
-    """What would be sent, and what became of every field."""
-
-    outbound: Outbound
-    disclosures: tuple[ContextFieldDisclosure, ...]
-    redaction_count: int
+_MADE_UP: Final = Facts(
+    "The same error for eight minutes.",
+    "report.py, line 41 (Pyright, reportCallIssue): 'dict' object is not callable",
+    "open reportCallIssue in the Pyright manual, github.com",
+    file="report.py", line=41,
+)  # fmt: skip
+_CODE_MADE_UP: Final = EditorContext(
+    file_path="report.py", visible_range=(38, 41), symbol_at_cursor=None,
+    visible_code="sum = {}\nfor name, value in rows:\n    sum[name] = value\nreturn sum(values)",
+)  # fmt: skip
 
 
-def clean(
-    context: TaskContext,
-    selection: ContextSourceSelection,
-    *,
-    facts: Facts | None = None,
-    note: str = "",
-) -> Cleaned:
-    ledger = _Ledger()
-    noticed = _facts(facts, ledger) if facts and selection.noticed else None
-    app = context.active_app if selection.workspace_aggregates else "other"
-    if selection.workspace_aggregates:
-        ledger.note("active_app", app)
-    goal = (
-        ledger.text("goal", context.goal, max_chars=300)
-        if selection.user_goal and context.goal
-        else ""
-    )
-    own_words = (
-        ledger.text("extra_context", note, max_chars=2_000)
-        if selection.extra_context and note
-        else ""
-    )
-    editor, browser = context.editor_context, context.browser_context
-    cleaned = TaskContext(
-        active_app=app,
-        goal=goal,
-        editor_context=_editor(editor, selection, ledger) if editor else None,
-        browser_context=(
-            _browser(browser, ledger) if browser and selection.browser_metadata else None
-        ),
-    )
-    work = cleaned.model_copy(update={"browser_context": None})
-    here = Here(
-        file=editor.file_path if editor else "",
-        tabs=tuple(
-            OpenTab(tab.page, tab.title, tab.is_active)
-            for tab in (browser.all_tabs if browser else ())
-        ),
-        sites=sites_in(words_for(noticed, work, own_words)),
-    )
-    return Cleaned(
-        Outbound(
-            words_for(noticed, cleaned, own_words), cleaned, here, facts.rule if facts else ""
-        ),
-        ledger.disclosures(selection),
-        sum(ledger.redactions.values()),
+def clean(facts: Facts, editor: EditorContext | None, *, code: bool) -> Outbound:
+    """A request about this. ``editor`` is what the editor has in front of it, and ``code`` says
+    whether the lines around the error may go along."""
+
+    # Another file has nothing to do with it.
+    same = editor is not None and facts.file != "" and editor.file_path == facts.file
+    there = editor if same and editor is not None and editor.visible_code.strip() else None
+    if not code:
+        return _put_together(facts, None, "left out")
+    return _put_together(facts, there, "none" if there is None else "there")
+
+
+def example(editor: EditorContext | None, *, code: bool) -> Outbound:
+    """One to read for whoever wants to let such ones go. The error in it is made up. The code is what
+    is in sight now, or made up as well, so that nobody agrees to something they have not seen the
+    like of."""
+
+    if not code:
+        return _put_together(_MADE_UP, None, "left out")
+    if editor is None or not editor.file_path or not editor.visible_code.strip():
+        return _put_together(_MADE_UP, _CODE_MADE_UP, "made up")
+    file = file_in(editor)
+    question = _MADE_UP.question.replace("report.py, line 41", f"{file.name}, line {file.line}")
+    facts = replace(_MADE_UP, question=question, file=file.path, line=file.line)
+    return _put_together(facts, editor, "there")
+
+
+def _put_together(facts: Facts, editor: EditorContext | None, code: Code) -> Outbound:
+    said, lines, found = [facts.headline, facts.question, f"Cortex would {facts.step}."], [], 0
+    if editor is not None:
+        others = [error for error in file_in(editor).faults if error.line != facts.line]
+        others.sort(key=lambda error: abs(error.line - facts.line))
+        said += [f"Another error in {error.in_full}" for error in others[:_MOST_ERRORS]]
+        said.append(_above_the_code(editor.symbol_at_cursor, made_up=code == "made up"))
+        whole = redact_text(editor.visible_code.rstrip("\n"), max_chars=_IN_SIGHT)
+        found = whole.redactions
+        lines = _around(whole.value.split("\n"), editor.visible_range[0], facts.line)
+    cleaned = [redact_text(" ".join(line.split()), max_chars=_LINE) for line in said]
+    return Outbound(
+        f"ask_{secrets.token_urlsafe(32)}",
+        "\n".join([*(line.value for line in cleaned), *lines]),
+        code,
+        found + sum(line.redactions for line in cleaned),
     )
 
 
-def _facts(facts: Facts, ledger: _Ledger) -> Facts:
-    return Facts(
-        headline=ledger.text("noticed", facts.headline, max_chars=200),
-        summary=ledger.text("noticed", facts.summary, max_chars=300),
-        reasons=tuple(
-            ledger.text("noticed", reason, max_chars=300) for reason in facts.reasons[:5]
-        ),
-    )
+def _above_the_code(inside: str | None, *, made_up: bool) -> str:
+    if made_up:
+        return "The code in sight. There is none now, so these lines are made up:"
+    return f"The code in sight, in {inside}:" if inside else "The code in sight:"
 
 
-def _editor(
-    editor: EditorContext, selection: ContextSourceSelection, ledger: _Ledger
-) -> EditorContext | None:
-    names, content = selection.editor_metadata, selection.editor_content
-    if not names and not content:
-        return None
-    errors = [found for found in editor.diagnostics if found.severity == "error"][:3]
-    if errors and content:
-        ledger.note("editor_context.diagnostics[].severity", "error")
-        if names:
-            ledger.note("editor_context.diagnostics[].line", "numbers")
-    return EditorContext(
-        file_path=ledger.path("editor_context.file_path", editor.file_path) if names else "",
-        visible_range=(1, 1),
-        symbol_at_cursor=(
-            ledger.text("editor_context.symbol_at_cursor", editor.symbol_at_cursor, max_chars=160)
-            if names and editor.symbol_at_cursor
-            else None
-        ),
-        diagnostics=[
-            Diagnostic(
-                severity="error",
-                message=ledger.text(
-                    "editor_context.diagnostics[].message", found.message, max_chars=300
-                ),
-                line=found.line if names else 1,
-                column=0,
-                source=None,
-                code=None,
-            )
-            for found in (errors if content else ())
-        ],
-        visible_code=(
-            ledger.text("editor_context.visible_code", editor.visible_code, max_chars=3_000)
-            if content
-            else ""
-        ),
-    )
+def _around(lines: Sequence[str], first: int, at: int) -> list[str]:
+    """As many as may go, the nearest to this one first, and each with its number before it."""
+
+    here, room, taken = min(max(at - first, 0), len(lines) - 1), MOST_CODE, []
+    for n in sorted(range(len(lines)), key=lambda n: abs(n - here)):
+        room -= len(lines[n])
+        if room < 0:
+            break
+        taken.append(n)
+    taken = sorted(taken) or [here]
+    width = len(str(first + taken[-1]))
+    return [f"{first + n:>{width}}  {lines[n][:MOST_CODE]}".rstrip() for n in taken]
 
 
-def _browser(browser: BrowserContext, ledger: _Ledger) -> BrowserContext:
-    tabs = "browser_context.all_tabs[]"
-    ledger.note(f"{tabs}.tab_type", "bounded enum")
-    ledger.note(f"{tabs}.is_active", "boolean")
-    return BrowserContext(
-        active_tab_title=ledger.text(
-            "browser_context.active_tab_title", browser.active_tab_title, max_chars=160
-        ),
-        active_tab_url="",
-        all_tabs=[
-            TabInfo(
-                tab_id=-1,
-                page="",
-                title=ledger.text(f"{tabs}.title", tab.title, max_chars=160),
-                url=ledger.site(f"{tabs}.url", tab.url),
-                tab_type=tab.tab_type,
-                is_active=tab.is_active,
-                topic_hint=ledger.text(f"{tabs}.topic_hint", tab.topic_hint, max_chars=120),
-                last_activated_ago_seconds=None,
-            )
-            for tab in browser.all_tabs[:_MOST_TABS]
-        ],
-    )
-
-
-class _Ledger:
-    """Notes what of each field was let through."""
-
-    def __init__(self) -> None:
-        self.values: dict[str, Any] = {}
-        self.redactions: Counter[str] = Counter()
-
-    def note(self, path: str, value: Any) -> None:
-        self.values[path] = value
-
-    def text(self, path: str, value: str, *, max_chars: int) -> str:
-        return self._keep(path, redact_text(value, max_chars=max_chars))
-
-    def path(self, path: str, value: str) -> str:
-        return self._keep(path, minimise_file_path(value))
-
-    def site(self, path: str, value: str) -> str:
-        return self._keep(path, minimise_url(value))
-
-    def _keep(self, path: str, cleaned: RedactedText) -> str:
-        self.values[path] = cleaned.value
-        self.redactions[path] += cleaned.redactions
-        return cleaned.value
-
-    def disclosures(self, selection: ContextSourceSelection) -> tuple[ContextFieldDisclosure, ...]:
-        """For every field in the catalogue, whether it goes, and if not, why."""
-
-        return tuple(
-            ContextFieldDisclosure(
-                field_path=path,
-                classification=policy.classification,
-                origin=policy.origin,
-                disposition=(
-                    "omitted"
-                    if path not in self.values
-                    else "redacted"
-                    if self.redactions[path]
-                    else "included"
-                ),
-                redaction_count=self.redactions[path],
-                value_preview=(
-                    str(self.values[path])[:512]
-                    if path in self.values
-                    else _why_omitted(policy, selection)
-                ),
-            )
-            for path, policy in CONTEXT_FIELD_CATALOG.items()
-        )
-
-
-def _why_omitted(policy: ContextFieldPolicy, selection: ContextSourceSelection) -> str:
-    if policy.selection_key is None:
-        return "never sent"
-    return "source unavailable" if getattr(selection, policy.selection_key) else "not selected"
-
-
-__all__ = ["Cleaned", "clean"]
+__all__ = ["LIST", "MOST_CODE", "clean", "example"]

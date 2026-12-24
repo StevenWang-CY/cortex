@@ -11,7 +11,6 @@ from pydantic import ValidationError
 
 from cortex.libs.config.settings import US_EAST
 from cortex.libs.schemas import settings as daemons
-from cortex.libs.schemas.privacy import ContextSourceSelection
 
 Kept = MutableMapping[str, Any]
 _NOTE: Final = "settings"
@@ -40,8 +39,8 @@ class Chosen:
     claude_terms: str = ""
     claude_through: str = "direct"
     bedrock_region: str = US_EAST
-    claude_kinds: Mapping[str, bool] = field(default_factory=ContextSourceSelection().model_dump)
-    """What goes along with a request, unless somebody changes it there."""
+    claude_code: bool = False
+    """The code in sight goes along with a request."""
     claude_ahead: Mapping[str, Any] | None = None
     """Set if Claude is asked without showing each request first. Nobody can set it here, because it
     is said to an example. With ``None`` it is taken back."""

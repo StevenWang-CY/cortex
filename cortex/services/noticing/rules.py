@@ -32,6 +32,17 @@ Name = Literal["same error", "hard problem", "adrift", "scattered"]
 
 
 @dataclass(frozen=True, slots=True)
+class Question:
+    """What somebody could be asked who may know better than the rule what helps."""
+
+    text: str
+    """What exactly it is, on one line. The card says less of it."""
+    file: str = ""
+    """If it is an error: where, with its folders and the line. The lines around it may say more."""
+    line: int = 0
+
+
+@dataclass(frozen=True, slots=True)
 class Noticed:
     rule: Name
     about: str
@@ -41,6 +52,10 @@ class Noticed:
     step: SuggestedAction
     reasons: tuple[str, ...]
     """The facts it goes by, which anybody could check on the screen."""
+    why_step: str = ""
+    """Why this step can help. Whoever takes another one has no use for that."""
+    question: Question | None = None
+    """``None``: the rule knows the exact place somebody was at, and nobody can know that better."""
     why_now: tuple[str, ...] = ()
     """What has moved the moment, if that was something about the person. Only the card on this Mac
     says it: it is told to nobody who is asked for a better plan."""
@@ -194,9 +209,9 @@ class SameError:
             came += f"went {times}, and is back."
         else:
             came += "and has been there since."
-        reasons = [came, _why_this(fault)]
+        reasons = [came]
         if since - worked >= 2 * MINUTE:
-            reasons.insert(1, f"You have worked with it in sight for {_span(worked)} of that time.")
+            reasons.append(f"You have worked with it in sight for {_span(worked)} of that time.")
         return Noticed(
             rule=self.name,
             about=f"{file.path}\n{_alike(fault)}",
@@ -204,6 +219,8 @@ class SameError:
             summary=f"{file.name}, line {fault.line}: {_first_line(fault.message)}",
             step=step,
             reasons=tuple(reasons),
+            why_step=_why_this(fault),
+            question=Question(f"{file.name}, {fault.in_full}", file.path, fault.line),
             why_now=(SOONER,) if worked < self.WAIT else (),
         )
 
@@ -265,6 +282,8 @@ class HardProblem:
             return ()
         topic, page = found
         times = count(failed, "failed attempt").capitalize()
+        judged = f"last submission was judged “{attempt.last_submission_result.value}”."
+        which = f"{' '.join(attempt.title.split())}, on" if attempt.title else "A problem on"
         named = attempt.title and len(attempt.title.split()) <= 8
         return [
             Noticed(
@@ -273,10 +292,9 @@ class HardProblem:
                 headline=f"{times} at {attempt.title}." if named else f"{times}.",
                 summary=f"LeetCode files it under {topic}. This page explains the idea.",
                 step=open_page(page.url, page.title),
-                reasons=(
-                    f"Your last submission was judged “{attempt.last_submission_result.value}”.",
-                    "The page is about the method, not about this problem.",
-                ),
+                reasons=(f"Your {judged}",),
+                why_step="The page is about the method, not about this problem.",
+                question=Question(f"{which} LeetCode, filed under {topic}. The {judged}"),
                 why_now=(SOONER,) if failed < self.FAILED and not long else (),
             )
         ]

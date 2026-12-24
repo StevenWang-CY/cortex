@@ -1,34 +1,21 @@
 """From something that happens on the screen to a card, a press, and an undo.
 
 The daemon is real, with its server, its desk, its journal and its database. The desktop,
-a browser and an editor are connected to it, and somebody works at them. Only the clock,
-the hands on the keyboard and Claude are played.
+a browser and an editor are connected to it, and somebody works at them. Only the clock and
+the hands on the keyboard are played.
 """
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
-from functools import partial
 from pathlib import Path
 
 import pytest
 
 from cortex.application.clock import FakeClock
 from cortex.libs.config.settings import InterventionConfig
-from cortex.libs.schemas.context import TaskContext
-from cortex.libs.schemas.intervention import (
-    InterventionPlan,
-    MicroStep,
-    SuggestedAction,
-    UIPlan,
-)
 from cortex.libs.schemas.views import SuggestionView
-from cortex.services import parts
-from cortex.services.llm_engine.client import PlannerError
-from cortex.services.llm_engine.facts import Facts
 from cortex.services.suggesting.suggestions import LOOK
-from cortex.services.suggesting.writer import ClaudeWriter
 from cortex.tests.support.mac import Mac
 from cortex.tests.support.played import CHROME
 from cortex.tests.support.programs import Browser, Editor, Tab, until
@@ -40,36 +27,11 @@ PYRIGHT = "https://github.com/microsoft/pyright/blob/main/docs/configuration.md#
 VIDEO = Tab(2, "Ten hours of rain", "https://www.youtube.com/watch?v=1", "video")
 
 
-class Claude:
-    """Writes what a test tells it to, or nothing for ever."""
-
-    transport_state = "ready"
-
-    def __init__(self, answer: Callable[[Facts], InterventionPlan] | None) -> None:
-        self.answer = answer
-        self.told: list[Facts] = []
-
-    async def write_plan(self, facts: Facts, context: TaskContext) -> InterventionPlan:
-        self.told.append(facts)
-        if self.answer is None:
-            await asyncio.Event().wait()
-        assert self.answer is not None
-        return self.answer(facts)
-
-
 class Day(Mac):
     """Somebody at a Mac with a browser, an editor and Cortex."""
 
-    def __init__(
-        self, folder: Path, patch: pytest.MonkeyPatch, claude: Claude | None, mode: str,
-        clock: FakeClock | None,
-    ) -> None:  # fmt: skip
-        if claude is not None:
-            patch.setattr(parts, "ClaudeWriter", partial(ClaudeWriter, patience=0.05))
-        super().__init__(
-            folder, clock=clock, claude=claude,  # type: ignore[arg-type]
-            intervention=InterventionConfig(execution_mode=mode),
-        )  # fmt: skip
+    def __init__(self, folder: Path, mode: str, clock: FakeClock | None) -> None:
+        super().__init__(folder, clock=clock, intervention=InterventionConfig(execution_mode=mode))
         self.editor = Editor(self.clock, PARSER)
         self.browser = Browser(self.clock, DOCS, VIDEO)
 
@@ -98,15 +60,13 @@ Begin = Callable[..., Awaitable[Day]]
 
 
 @pytest.fixture
-async def begin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Begin]:
+async def begin(tmp_path: Path) -> AsyncIterator[Begin]:
     days: list[Day] = []
 
-    async def begin(claude: Claude | None = None, mode: str = "authorized") -> Day:
-        day = Day(tmp_path, monkeypatch, claude, mode, days[-1].clock if days else None)
+    async def begin(mode: str = "authorized") -> Day:
+        day = Day(tmp_path, mode, days[-1].clock if days else None)
         await day.begins(day.editor, day.browser)
         days.append(day)
-        if claude is not None:
-            await day.switches_claude_on()
         return day
 
     yield begin
@@ -314,19 +274,6 @@ async def test_to_ask_why_is_not_to_agree(begin: Begin) -> None:
     assert day.spoken == (1, 0)
 
 
-async def test_whoever_asks_claude_about_the_card_asks_about_what_is_on_it(begin: Begin) -> None:
-    day = await begin()
-    assert day.parts.what_was_noticed() is None
-    await day.an_error_appears()
-    await day.passes(8 * MINUTE)
-    facts = day.parts.what_was_noticed()
-    assert facts is not None
-    assert facts.headline == day.window.card.title
-    assert facts.summary == "parser.py, line 88: 'str' object is not callable"
-    await day.window.press("close")
-    assert day.parts.what_was_noticed() is None
-
-
 async def test_what_is_only_to_be_shown_cannot_be_pressed(begin: Begin) -> None:
     day = await begin(mode="suggest_only")
     await day.an_error_appears()
@@ -438,77 +385,6 @@ async def test_nobody_is_asked_while_nobody_is_there(begin: Begin) -> None:
     day.touched = 600.0
     await day.passes(60 * MINUTE)
     assert (day.editor.asked, day.browser.asked) == asked
-
-
-# -- Claude -----------------------------------------------------------------
-
-
-def _written(facts: Facts, *steps: SuggestedAction) -> InterventionPlan:
-    return InterventionPlan(
-        level="overlay_only",
-        headline="Something named str hides the type.",
-        situation_summary="A variable has the name str.",
-        primary_focus="Built-in names",
-        micro_steps=[MicroStep.model_validate({"text": "Built-in names"})],
-        ui_plan=UIPlan.model_validate({}),
-        suggested_actions=list(steps),
-    )
-
-
-def well(facts: Facts) -> InterventionPlan:
-    address = "https://docs.python.org/3/library/functions.html"
-    return _written(facts, SuggestedAction(action_type="open_url", target=address, label="Built-ins"))
-
-
-def refuse(facts: Facts) -> InterventionPlan:
-    raise PlannerError("refusal")
-
-
-async def test_claude_writes_a_better_plan(begin: Begin) -> None:
-    claude = Claude(well)
-    day = await begin(claude)
-    await day.an_error_appears()
-    await day.passes(8 * MINUTE)
-    [card] = day.cards
-    [facts] = claude.told
-    assert facts.headline == "The same error for eight minutes."
-    assert card.title == "Something named str hides the type."
-    assert facts.reasons[0] in " ".join(card.why), "the reasons are still those of the rule"
-    before = day.browser.addresses
-    await day.window.press("do")
-    await day.window.sees("done")
-    assert day.browser.addresses == [*before, "https://docs.python.org/3/library/functions.html"]
-    await day.window.press("undo")
-    await day.window.sees("undone")
-    assert day.browser.addresses == before
-
-
-@pytest.mark.parametrize("answer", [_written, refuse, None], ids=["no step", "fails", "hangs"])
-async def test_if_claude_cannot_the_rule_speaks_for_itself(
-    begin: Begin, answer: Callable[[Facts], InterventionPlan] | None
-) -> None:
-    claude = Claude(answer)
-    day = await begin(claude)
-    await day.an_error_appears()
-    await day.passes(8 * MINUTE)
-    assert len(claude.told) == 1
-    [card] = day.cards
-    assert card.title == "The same error for eight minutes."
-    before = day.browser.addresses
-    await day.window.press("do")
-    await day.window.sees("done")
-    await day.window.press("undo")
-    await day.window.sees("undone")
-    assert day.browser.addresses == before
-
-
-async def test_claude_is_not_asked_while_nobody_may_be_spoken_to(begin: Begin) -> None:
-    claude = Claude(well)
-    day = await begin(claude)
-    await day.pauses("quiet", 60)
-    await day.an_error_appears()
-    await day.passes(30 * MINUTE)
-    assert claude.told == []
 
 
 # -- a restart in between ---------------------------------------------------

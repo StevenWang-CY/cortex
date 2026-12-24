@@ -16,8 +16,11 @@ Whether the person may be spoken to at all is not decided here. Somebody who may
 not be disturbed now is told later, if it is still true then.
 """
 
-from cortex.services.noticing.look import Going, Look, look_at
+from cortex.services.noticing.look import File, Going, Look, file_in, look_at
 from cortex.services.noticing.noticing import Noticing, as_plan
-from cortex.services.noticing.rules import HardGoing, Noticed
+from cortex.services.noticing.rules import HardGoing, Noticed, Question
 
-__all__ = ["Going", "HardGoing", "Look", "Noticed", "Noticing", "as_plan", "look_at"]
+__all__ = [
+    "File", "Going", "HardGoing", "Look", "Noticed", "Noticing", "Question", "as_plan", "file_in",
+    "look_at",
+]  # fmt: skip

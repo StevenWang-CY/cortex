@@ -44,6 +44,7 @@ from cortex.services.suggesting.breaks import Breaks
 from cortex.services.suggesting.card import Card, Suggestion
 from cortex.services.suggesting.gate import Gate
 from cortex.services.suggesting.moment import AT_REST, Good, Moment
+from cortex.services.suggesting.writer import Written, facts_of
 from cortex.storage.database import StorageError
 
 logger = logging.getLogger(__name__)
@@ -93,8 +94,9 @@ class Estimated(Protocol):
 
 
 class Writer(Protocol):
-    async def better(self, noticed: Noticed, context: TaskContext) -> InterventionPlan | None:
-        """A better plan for what was noticed, or ``None``, also after any failure."""
+    async def better(self, noticed: Noticed, context: TaskContext) -> Written | None:
+        """What came of the question whether somebody knows better what helps, or ``None`` if nobody
+        was to be asked."""
 
 
 class Drawn(Protocol):
@@ -348,26 +350,41 @@ class Suggestions:
         if await self._card.offer_break(worked, ask, asked_for=asked_for, how=how) is None:
             self._waiting = tuple(w for w in self._waiting if w.noticed is not None)
 
-    async def _offer(self, waiting: _Waiting, how: How) -> None:
-        # A browser is not asked at every look. Nobody is told what is no longer so.
-        idle = self._idle()
+    async def _still(self, waiting: _Waiting) -> tuple[Told, Noticed] | None:
+        """Nobody is told what is no longer so. A browser is not asked at every look, and in a pause it
+        is not asked at all."""
+
+        idle = self._idle() if self._wanted() else None
         told = await self._see(idle, anew=True) if idle is not None else None
         noticed = next((w.noticed for w in self._waiting if w.name == waiting.name), None)
-        if told is None or noticed is None:
+        return None if told is None or noticed is None else (told, noticed)
+
+    async def _offer(self, waiting: _Waiting, how: How) -> None:
+        if (seen := await self._still(waiting)) is None:
             return
+        told, noticed = seen
         drawn = await self._study.draw(noticed, told.context) if self._study else None
         if drawn is not None and not drawn.speak:
             # It counts as said, so that the next one is as far away as after the others.
             await self._gate.speak()
             await self._spoken.left_unsaid(noticed.rule, noticed.about)
             return
-        plan, manifest = await self._write(noticed, told.context)
+        written = await self._writer.better(noticed, told.context) if self._writer else None
+        if written is not None:
+            # That took some seconds, and the lid may have been closed meanwhile.
+            if (seen := await self._still(waiting)) is None:
+                if drawn is not None:
+                    await drawn.not_shown("it was no longer so")
+                return
+            told, noticed = seen
+        plan, manifest = self._which(noticed, written)
         why = "there is nothing to press" if not manifest.action_count else None
         if why is None:
             suggestion = Suggestion(
                 noticed.rule, manifest, plan, told.named_by,
                 about=noticed.about, over_it=noticed.rule == "adrift",
                 why_now=(*noticed.why_now, *_waited(how)), how=how,
+                facts=facts_of(noticed), asked=written.request if written is not None else "",
             )  # fmt: skip
             why = await self._card.offer(suggestion, self._ask)
         if why is None:
@@ -378,22 +395,16 @@ class Suggestions:
             if drawn is not None:
                 await drawn.not_shown(why)
 
-    async def _write(
-        self, noticed: Noticed, context: TaskContext
+    def _which(
+        self, noticed: Noticed, written: Written | None
     ) -> tuple[InterventionPlan, ActionManifest]:
-        """The better plan if there is one with something to press, else that of the rule.
+        """The better plan if there is one with something to press, else that of the rule."""
 
-        The reasons are always those of the rule. They are what it went by, and nobody
-        can write that better.
-        """
-
-        rule = as_plan(noticed)
-        better = await self._writer.better(noticed, context) if self._writer else None
-        if better is not None:
-            better.causal_explanation = rule.causal_explanation
-            manifest = self._what_can_be_done(better)
+        if written is not None and written.plan is not None:
+            manifest = self._what_can_be_done(written.plan)
             if manifest.action_count:
-                return better, manifest
+                return written.plan, manifest
+        rule = as_plan(noticed)
         return rule, self._what_can_be_done(rule)
 
     async def _ask(self, *, asked_for: bool = False) -> str | None:

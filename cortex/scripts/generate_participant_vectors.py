@@ -106,7 +106,6 @@ def _manifest(
     suggested: Json = {
         "action_id": action,
         "action_type": surface.capability,
-        "tab_index": None,
         "target": surface.target,
         "label": "Open the reference",
         "reason": "It explains the error",

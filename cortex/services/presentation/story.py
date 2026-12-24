@@ -114,7 +114,7 @@ def read_story(
     return Story(
         id=transaction.intervention_id,
         headline=plan.headline if plan else next((_suggested(step)["label"] for step in steps), ""),
-        summary=plan.situation_summary if plan else "",
+        summary=_summary(plan),
         steps=tuple(_step(step, transaction, places, because) for step in steps),
         reasons=sentences(plan.causal_explanation) if plan else (),
         manifest_sha256=transaction.manifest.manifest_sha256,
@@ -130,6 +130,14 @@ def read_story(
         changed_at=transaction.transitions[-1].at_unix_ms,
         obstacle=_nobody_for(steps, places) if offered else _waiting(transaction, places, now),
     )
+
+
+def _summary(plan: InterventionPlan | None) -> str:
+    """Whoever reads it knows whose words these are."""
+
+    if plan is None or plan.metadata.get("source") != "claude":
+        return plan.situation_summary if plan else ""
+    return f"{sentence(plan.situation_summary)} Written by Claude."
 
 
 def _because(transaction: InterventionTransaction, places: Sequence[Program]) -> str:

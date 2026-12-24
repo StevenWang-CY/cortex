@@ -18,6 +18,7 @@ from cortex.apps.desktop_shell.views.programs.connecting import Programs
 from cortex.apps.desktop_shell.views.settings.store import Store
 from cortex.apps.desktop_shell.views.setup.progress import Progress
 from cortex.apps.desktop_shell.views.setup.window import SetupWindow
+from cortex.scripts.desktop_scenes.claude import stands
 from cortex.scripts.desktop_scenes.programs import NOT_THERE, AtOnce, OneMac
 from cortex.tests.support.desktop import parts, pump, shown
 from cortex.tests.support.reading import read
@@ -53,8 +54,9 @@ class Day:
         self.ended: list[str] = []
         self.key_changed = 0
         self.remedies: list[str] = []
-        self.says = "works"
-        """What Anthropic says to a key, through a Cortex that runs. Nothing, if it takes longer."""
+        self.says = "asked when it is wanted"
+        """How it stands with Claude once somebody was asked about a key, by its name in the contract.
+        Nothing, if that takes longer."""
         self.store = Store(send=self.sent.append)
         self.store.hear({"settings": {"claude": False, **settings}})
         self.keys = keys or Drawer()
@@ -75,7 +77,13 @@ class Day:
     def _note_key(self) -> None:
         self.key_changed += 1
         if self.says and self.store.running:
-            self.window.claude.apply_answer(self.store.now.claude_through, self.says)
+            self.hears(self.says)
+
+    def hears(self, state: str, through: str = "") -> None:
+        """Cortex says how it stands with Claude."""
+
+        through = through or self.store.now.claude_through
+        self.window.claude.apply(stands(state).model_copy(update={"through": through}))
 
     @property
     def is_open(self) -> bool:

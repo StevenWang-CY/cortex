@@ -13,7 +13,7 @@ from starlette.routing import Route
 
 from cortex.libs.auth import load_or_create_token
 from cortex.libs.logging.structured import EventType
-from cortex.services.api_gateway import context_routes, link_routes, routes
+from cortex.services.api_gateway import link_routes, routes
 from cortex.services.api_gateway.app import create_app
 from cortex.services.api_gateway.middleware.rate_limit import (
     DEFAULT_LIMITS,
@@ -21,7 +21,7 @@ from cortex.services.api_gateway.middleware.rate_limit import (
 )
 from cortex.tests.support.daemon import played
 
-CONFIRM = "/privacy/context/confirm"
+ANOTHER = "/link/code"
 
 
 class Time:
@@ -45,7 +45,7 @@ def client(time: Time) -> TestClient:
     """An application that answers whatever is asked, behind the limits alone."""
 
     app = FastAPI()
-    limits = {"/shutdown": 2, CONFIRM: 1}
+    limits = {"/shutdown": 2, ANOTHER: 1}
     app.add_middleware(RateLimitMiddleware, limits=limits, now=time)
 
     @app.post("/{path:path}")
@@ -86,9 +86,9 @@ def test_there_is_room_again_when_the_first_request_is_a_minute_old(
 @pytest.mark.parametrize(
     ("first", "then", "answer"),
     [
-        (CONFIRM, CONFIRM, 429),
-        (CONFIRM, "/shutdown", 200),
-        (CONFIRM, f"{CONFIRM}ed", 200),
+        (ANOTHER, ANOTHER, 429),
+        (ANOTHER, "/shutdown", 200),
+        (ANOTHER, f"{ANOTHER}ed", 200),
         ("/health", "/health", 200),
     ],
 )
@@ -105,11 +105,11 @@ def test_nothing_below_a_whole_route_is_taken_for_it(asks: Asks) -> None:
 
 def test_nobody_without_the_key_uses_up_what_the_others_may_ask(asks: Asks) -> None:
     for _ in range(5):
-        assert asks(CONFIRM, Accept="*/*") == 200
-        assert asks(CONFIRM, **{"X-Cortex-Auth-Token": "0" * 64}) == 200
+        assert asks(ANOTHER, Accept="*/*") == 200
+        assert asks(ANOTHER, **{"X-Cortex-Auth-Token": "0" * 64}) == 200
     either_way = {"Authorization": f"Bearer {load_or_create_token()}"}
-    assert asks(CONFIRM, **either_way) == 200
-    assert asks(CONFIRM, **either_way) == 429
+    assert asks(ANOTHER, **either_way) == 200
+    assert asks(ANOTHER, **either_way) == 429
 
 
 def test_in_the_real_application_a_refusal_can_be_found_in_the_log(
@@ -131,9 +131,9 @@ def test_in_the_real_application_a_refusal_can_be_found_in_the_log(
     assert "route=/dashboard/raise" in line
 
 
-def test_what_costs_something_is_limited_and_every_limit_is_for_a_route_that_exists() -> None:
+def test_every_limit_is_for_a_route_that_exists() -> None:
     # What goes to the relay is limited too. test_link_routes.py says that none of it is missing.
     others = {path: most for path, most in DEFAULT_LIMITS.items() if not path.startswith("/link/")}
-    assert others == {CONFIRM: 30, "/shutdown": 5}
-    there = [*routes.router.routes, *context_routes.router.routes, *link_routes.router.routes]
+    assert others == {"/shutdown": 5}
+    there = [*routes.router.routes, *link_routes.router.routes]
     assert set(DEFAULT_LIMITS) <= {route.path for route in there if isinstance(route, Route)}

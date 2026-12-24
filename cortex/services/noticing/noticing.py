@@ -94,6 +94,6 @@ def as_plan(noticed: Noticed) -> InterventionPlan:
         micro_steps=[MicroStep.model_validate({"text": noticed.step.label})],
         ui_plan=UIPlan.model_validate({}),
         suggested_actions=[noticed.step.model_copy(deep=True)],
-        causal_explanation=" ".join(noticed.reasons),
+        causal_explanation=" ".join((*noticed.reasons, noticed.why_step)).strip(),
         metadata={"source": "rules", "rule": noticed.rule},
     )

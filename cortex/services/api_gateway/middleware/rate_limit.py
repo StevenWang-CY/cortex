@@ -29,7 +29,6 @@ logger = logging.getLogger(__name__)
 
 
 DEFAULT_LIMITS: dict[str, int] = {
-    "/privacy/context/confirm": 30,  # costs money
     "/shutdown": 5,
     # Each of these goes to the relay, which has limits of its own for whoever knocks.
     "/link/code": 6,

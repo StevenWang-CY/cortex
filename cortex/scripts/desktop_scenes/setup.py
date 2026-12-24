@@ -16,7 +16,7 @@ from cortex.apps.desktop_shell.views.setup.progress import STOPS, Progress
 from cortex.apps.desktop_shell.views.setup.window import SetupWindow
 from cortex.libs.config.settings import ProviderId
 from cortex.scripts.desktop_scenes import STOPPED, Scene
-from cortex.scripts.desktop_scenes.claude import NoKeys
+from cortex.scripts.desktop_scenes.claude import NoKeys, stands
 from cortex.scripts.desktop_scenes.programs import (
     NOT_THERE,
     SET_UP,
@@ -34,8 +34,8 @@ def scenes() -> Iterator[Scene]:
         "Claude": lambda: setup_at(2),
         "Claude, a key was pasted": _pasted,
         "Claude, whether the key works is asked": _asked,
-        "Claude, nobody takes the key": lambda: _refused("refused"),
-        "Claude, the key of an organization": lambda: _refused("workspace_missing"),
+        "Claude, nobody takes the key": lambda: _refused("the key is not taken"),
+        "Claude, the key of an organization": lambda: _refused("a key for a whole organization"),
         "Claude, switched on through Amazon": lambda: setup_at(2, claude=True, through="bedrock"),
         "Claude, a key from before": lambda: setup_at(2, keys=NoKeys("direct")),
         "Claude, switched on": lambda: setup_at(2, claude=True),
@@ -108,9 +108,9 @@ def _asked() -> SetupWindow:
     return window
 
 
-def _refused(verdict: str) -> SetupWindow:
+def _refused(state: str) -> SetupWindow:
     window = _asked()
-    window.claude.apply_answer("direct", verdict)
+    window.claude.apply(stands(state))
     return window
 
 

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection
-from itertools import groupby
 from typing import Final
 
 from PySide6.QtGui import QPainter, QPaintEvent
@@ -11,7 +9,7 @@ from PySide6.QtWidgets import QWidget
 
 from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import TIGHT
-from cortex.apps.desktop_shell.theme.palette import Ink, palette_of
+from cortex.apps.desktop_shell.theme.palette import palette_of
 from cortex.apps.desktop_shell.theme.typeface import Face
 from cortex.apps.desktop_shell.ui.arrange import Column, present
 from cortex.apps.desktop_shell.ui.text import Text
@@ -33,21 +31,14 @@ class Quoted(QWidget):
         self._column = Column(self, top=TIGHT, bottom=TIGHT)
         self.pieces: list[Text] = []
 
-    def quote(self, text: str, new: Collection[int] | None = None) -> None:
-        """``new`` lines, by their number from 0, stand out from those that somebody knows."""
-
+    def quote(self, text: str) -> None:
         for piece in self.pieces:
             piece.hide()
             piece.deleteLater()
-        self.pieces = []
         lines = text.split("\n")
-        for stands_out, numbers in groupby(range(len(lines)), lambda at: new is None or at in new):
-            whole = [lines[at] for at in numbers]
-            for at in range(0, len(whole), _AT_ONCE):
-                piece = _Piece("\n".join(whole[at : at + _AT_ONCE]), "ink" if stands_out else "ink_3")
-                if new is not None and stands_out:
-                    piece.setAccessibleName(f"New: {piece.text()}")
-                self.pieces.append(piece)
+        self.pieces = [
+            _Piece("\n".join(lines[at : at + _AT_ONCE])) for at in range(0, len(lines), _AT_ONCE)
+        ]
         self._column.set_parts(self.pieces)
 
     @called_by_qt
@@ -59,8 +50,8 @@ class Quoted(QWidget):
 
 
 class _Piece(Text):
-    def __init__(self, text: str, ink: Ink) -> None:
-        super().__init__(ink=ink)
+    def __init__(self, text: str) -> None:
+        super().__init__()
         self._face = _FACE
         self.setText(text)
         # An empty line is a line, too.

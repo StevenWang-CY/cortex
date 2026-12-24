@@ -29,7 +29,7 @@ def test_it_ends_in_order_whoever_wants_that(opens: Opens, tmp_path: Path) -> No
 
 
 NOT_YET = tuple(f"cortex.apps.desktop_shell.{part}" for part in (
-    "app.days", "app.settings", "app.request", "app.over_http", "views.days", "views.settings.page",
+    "app.days", "app.settings", "app.over_http", "views.days", "views.settings.page",
     "views.settings.leaf", "views.claude.request", "views.setup.window", "views.suggestion", "views.breathing",
 )) + ("cortex.services.runtime_daemon", "cortex.services.llm_engine", "cortex.storage", "numpy", "httpx", "anthropic")
 

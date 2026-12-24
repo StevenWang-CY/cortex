@@ -121,6 +121,12 @@ class Programs:
         there = self._clients.connected(*EDITORS, *BROWSERS)
         return await self._ask(there, self._in_front(), goal)
 
+    async def in_the_editor(self) -> EditorContext | None:
+        """What the editor that somebody was in last has in front of it, whatever is in front itself."""
+
+        there = self._clients.connected(*EDITORS)
+        return (await self._ask(there, self._in_front(), "")).context.editor_context
+
     def rest(self) -> None:
         """Nobody looks any more. Forget what they answered."""
 

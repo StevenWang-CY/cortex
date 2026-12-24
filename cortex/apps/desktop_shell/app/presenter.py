@@ -27,7 +27,6 @@ from cortex.libs.schemas.realtime import (
     BreathingScreen,
     CameraAct,
     Connected,
-    CostResponse,
     DaysRequest,
     LookView,
     MacNews,
@@ -37,16 +36,17 @@ from cortex.libs.schemas.realtime import (
     SessionsRequest,
     StateUpdatePayload,
     StateWatch,
-    TestProviderResult,
     WentRequest,
 )
 from cortex.libs.schemas.views import (
+    ClaudeView,
     DaysView,
     DayView,
     FocusView,
     MacsView,
     PauseAct,
     PickUpAct,
+    RequestAct,
     RequestView,
     SaidAct,
     SpeakAct,
@@ -150,10 +150,10 @@ class Presenter(QObject):
         """What the page "Interruptions" has besides the settings, on the same terms."""
         self.requests: News[RequestView] = News()
         """Those to Claude that somebody reads before they go."""
+        self.claude: Latest[ClaudeView] = Latest()
+        """How it stands with it, as long as it is switched on."""
         self.breath: News[Breath] = News()
         self.health: News[StateUpdatePayload] = News()
-        self.spent: News[CostResponse] = News()
-        self.readiness: News[TestProviderResult] = News()
         self.called: News[str] = News()
         """Somebody wants the window. The name of a page of Settings, or nothing."""
         self.breathe: Callable[[BreathingScreen], BreathingDone | None] = _nobody_breathes
@@ -169,10 +169,9 @@ class Presenter(QObject):
             MessageType.FOCUS_VIEW: _read(FocusView, self.focus.tell),
             MessageType.SPOKEN_VIEW: _read(SpokenView, self.spoken.tell),
             MessageType.REQUEST_VIEW: _read(RequestView, self.requests.tell),
+            MessageType.CLAUDE_VIEW: _read(ClaudeView, self.claude.tell),
             MessageType.BREATH: _read(Breath, self.breath.tell),
             MessageType.STATE_UPDATE: _read(StateUpdatePayload, self.health.tell),
-            MessageType.COST_RESPONSE: _read(CostResponse, self.spent.tell),
-            MessageType.TEST_PROVIDER_RESULT: _read(TestProviderResult, self.readiness.tell),
             MessageType.RAISE_DASHBOARD: lambda said: self.called.tell(str(said.get("target") or "")),
             MessageType.BREATHING_SCREEN: _read(
                 BreathingScreen, lambda asked: apart(self.breathe, asked) or _nobody_breathes(asked)
@@ -188,7 +187,7 @@ class Presenter(QObject):
         if now.running != "running":
             # What it has said is about another time, and it counts its documents anew.
             self.day.last = self.suggestion.last = self.company.last = self.look.last = None
-            self.focus.last = self.spoken.last = self.macs.last = None
+            self.focus.last = self.spoken.last = self.macs.last = self.claude.last = None
             asked, self._asked = self._asked, {}
             for then in asked.values():
                 apart(then, NoAnswer.GONE)
@@ -222,6 +221,11 @@ class Presenter(QObject):
 
     def press(self, act: SuggestionAct) -> None:
         self._say(MessageType.SUGGESTION_ACT, act)
+
+    def press_request(self, act: RequestAct) -> None:
+        """On a request to Claude, or to read one."""
+
+        self._say(MessageType.REQUEST_ACT, act)
 
     def change(self, letter: Mapping[str, Any]) -> None:
         """A ``SettingsAct``, as the store of the settings writes it."""
@@ -282,11 +286,11 @@ class Presenter(QObject):
 
         self.ask(MessageType.REQUEST_WENT, WentRequest(forget=forget), WentView, then)
 
-    def ask_what_was_spent(self) -> None:
-        self._engine.say(MessageType.COST_REQUEST, {})
+    def ask_about_claude(self) -> None:
+        """How it stands with it, after another look for a key that was missing. Everybody who shows
+        that hears the answer."""
 
-    def ask_whether_ready(self, through: str) -> None:
-        self._engine.say(MessageType.TEST_PROVIDER, {"provider": through})
+        self._engine.say(MessageType.REQUEST_CLAUDE, {})
 
     def ask(
         self, about: MessageType, asked: BaseModel, shape: type[M],

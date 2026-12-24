@@ -11,6 +11,8 @@ import pytest
 from cortex.libs.schemas.intervention import InterventionPlan, SuggestedAction
 from cortex.libs.schemas.views import SuggestionView
 from cortex.services.keeping.rows import Page
+from cortex.services.llm_engine.facts import Facts
+from cortex.services.presentation.request import Fate
 from cortex.storage.database import StorageError
 from cortex.tests.support.clients import browser
 from cortex.tests.unit.suggestion_stage import BERLIN, MINUTE, Stage
@@ -959,11 +961,17 @@ def acts(view: SuggestionView) -> list[str]:
     return [choice.act for choice in view.asides]
 
 
+NOTICED = Facts(
+    "The same error for eight minutes.", "a.py, line 3: no", "open split in the Python docs",
+    "same error", ("It has been there for eight minutes.",),
+)  # fmt: skip
+
+
 async def about(stage: Stage) -> SuggestionView:
     """A rule has said something, and Claude can be asked about it."""
 
     stage.claude_can_be_asked = True
-    await stage.offers("docs", source="rules")
+    await stage.offers("docs", source="rules", facts=NOTICED)
     return stage.view
 
 
@@ -978,16 +986,58 @@ async def test_claude_can_be_asked_about_what_a_rule_has_said(stage: Stage) -> N
     assert acts(stage.view) == ["not_now", "why"]
 
 
-async def test_what_claude_has_written_itself_is_not_asked_about(stage: Stage) -> None:
+async def test_where_claude_could_not_know_better_nobody_is_offered_to_ask(stage: Stage) -> None:
+    """Of a page that somebody has left, only they and their browser know anything."""
+
     stage.claude_can_be_asked = True
-    await stage.offers("docs", source="claude")
+    await stage.offers("docs", source="rules")
     assert "ask" not in acts(stage.view)
+    await stage.press("ask")
+    assert stage.asked == []
+
+
+async def test_nobody_asks_twice_about_the_same(stage: Stage) -> None:
+    """Whether the answer is on the card, or there was none that was better."""
+
+    stage.claude_can_be_asked = True
+    for source in ("claude", "rules"):
+        await stage.offers("docs", source=source, facts=NOTICED, asked="ask_1")
+        assert "ask" not in acts(stage.view)
+        await stage.press("not_now")
+
+
+async def test_whoever_reads_a_card_can_see_who_wrote_it(stage: Stage) -> None:
+    await stage.offers("docs", source="claude", facts=NOTICED, asked="ask_1")
+    by_claude = stage.view
+    assert by_claude.text.endswith(" Written by Claude.")
+    await stage.press("not_now")
+    await stage.offers("docs", source="rules", facts=NOTICED)
+    assert by_claude.text == f"{stage.view.text} Written by Claude."
+
+
+async def test_what_became_of_a_request_is_known_from_the_card(stage: Stage) -> None:
+    def fate(name: str) -> Fate | None:
+        return stage.helpfulness.fate(name)
+
+    await stage.offers("docs", source="claude", facts=NOTICED, asked="ask_1")
+    assert fate("ask_1") == Fate(True, None, open=True)
+    await stage.press("do")
+    assert fate("ask_1") == Fate(True, "kept", open=True), "at once, and not when it cannot be undone"
+    await stage.says(stage.browser, docs="made")
+    await stage.press("undo")
+    await stage.says(stage.browser, docs="undone")
+    await stage.card.tend()
+    assert fate("ask_1") == Fate(True, "undone")
+    await stage.offers("docs", source="rules", facts=NOTICED, asked="ask_2")
+    await stage.press("not_now")
+    assert fate("ask_2") == Fate(False, "turned_down")
+    assert fate("ask_3") is None and fate("") is None
 
 
 async def test_that_press_shows_somebody_what_would_go_and_does_nothing_else(stage: Stage) -> None:
     offered = await about(stage)
     after = await stage.press("ask", on=stage.browser)
-    assert [suggestion.id for suggestion in stage.asked] == [offered.id]
+    assert stage.asked == [(offered.id, NOTICED)]
     assert (after.phase, after.main, after.manifest_sha256) == (
         "proposed", offered.main, offered.manifest_sha256,
     )  # fmt: skip
@@ -1026,18 +1076,19 @@ async def test_the_offer_stays_while_somebody_reads_and_for_its_usual_time_after
 
 
 def from_claude(*steps: str) -> InterventionPlan:
-    return plan(*steps, name="int_another", headline="A name hides the function str.",
-                metadata={"source": "claude", "rule": "adrift"})
+    return plan(*steps, name="int_another", headline="A name hides the function str.")
 
 
 async def test_the_answer_stands_in_the_place_of_what_the_rule_had_said(stage: Stage) -> None:
     before = await about(stage)
     await stage.press("ask")
-    assert await stage.card.answer(before.id, from_claude("search"), {"browser": stage.browser.id})
+    assert await stage.card.answer(before.id, from_claude("search"), "ask_1")
     after = stage.view
     assert (after.id, after.title) == (before.id, "A name hides the function str.")
     assert after.manifest_sha256 != before.manifest_sha256
-    assert after.why == before.why, "what the rule went by is still the reason"
+    assert after.text.endswith("Written by Claude.")
+    assert after.why == NOTICED.reasons, "what the rule went by, and nothing about its own step"
+    assert stage.helpfulness.fate("ask_1") == Fate(True, None, open=True)
     assert acts(after) == ["not_now", "why"], "it was asked about this one"
     # Whoever still has the old card before them agrees to nothing.
     old = await stage.press("do", manifest_sha256=before.manifest_sha256, step_ids=before.step_ids)
@@ -1054,15 +1105,15 @@ async def test_an_answer_that_comes_after_a_press_changes_nothing(stage: Stage) 
     before = await about(stage)
     await stage.press("ask")
     await stage.press("do")
-    assert not await stage.card.answer(before.id, from_claude("search"), {})
+    assert not await stage.card.answer(before.id, from_claude("search"), "ask_1")
     assert stage.view.title == before.title
-    assert not await stage.card.answer("int_of_yesterday", from_claude("search"), {})
+    assert not await stage.card.answer("int_of_yesterday", from_claude("search"), "ask_1")
 
 
 async def test_an_answer_with_nothing_to_press_is_not_for_the_card(stage: Stage) -> None:
     before = await about(stage)
     await stage.desk.ladder.switch("search_error", on=False)
-    assert not await stage.card.answer(before.id, from_claude("search"), {})
+    assert not await stage.card.answer(before.id, from_claude("search"), "ask_1")
     assert stage.view.title == before.title
 
 

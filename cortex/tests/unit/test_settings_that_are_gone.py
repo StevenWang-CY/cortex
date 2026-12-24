@@ -8,7 +8,7 @@ import pytest
 
 from cortex.libs.config import settings
 from cortex.libs.config.settings import CortexConfig, EvalConfig, LLMConfig, StorageConfig
-from cortex.services.llm_engine import NoPlanner
+from cortex.services.llm_engine.client import CLAUDE_IS_OFF
 from cortex.services.runtime_daemon import CortexDaemon
 
 GONE = {
@@ -112,7 +112,7 @@ async def test_cortex_starts_with_an_environment_from_before(
     assert config.llm.privacy.planner_mode == "no_llm"
     daemon = CortexDaemon(config)
     assert daemon.parts.study is None
-    assert isinstance(daemon.parts.claude.client, NoPlanner)
+    assert daemon.parts.claude.state == CLAUDE_IS_OFF
 
 
 def test_cortex_starts_with_an_env_file_from_before(tmp_path: Path) -> None:
@@ -160,5 +160,5 @@ async def test_a_desktop_from_before_may_still_send_them(tmp_path: Path) -> None
     assert daemon.parts.settings.now.dollars_a_day == 3.0
     assert daemon.config.llm.privacy.planner_mode == "no_llm"
     assert not hasattr(daemon.config.intervention, "enable_auto_distraction_block")
-    assert isinstance(daemon.parts.claude.client, NoPlanner)
+    assert daemon.parts.claude.state == CLAUDE_IS_OFF
     await daemon.home.database.close()

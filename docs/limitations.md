@@ -84,11 +84,14 @@ Switched on, Claude writes the words and chooses the step. What it writes can be
 Cortex opens only pages of sites that it knows, and searches for everything else, but it does
 not look whether the page is there.
 
+It is asked about an error that stays and about a hard problem, and learns nothing else about
+your work. So it can miss what somebody beside you would see at once.
+
 Keys and passwords are taken out of a request as far as Cortex recognises them. A short
-password can go along, and so can a mail address or the number of a card. As long as you have each
-request shown to you, you can see that before anything goes. After *Go ahead* you see it only
-afterwards. Whoever works with things that must not leave the Mac stays with the first, or
-leaves Claude off.
+password without its name beside it can go along, and so can a mail address or the number of an
+account. As long as you have each request shown to you, you can see that before anything goes. After
+*Go ahead* you see it only afterwards. Whoever works with things that must not leave the Mac stays
+with the first, or leaves Claude off.
 
 No request was ever made with a real key while this was built. How good the answers are, and
 what an ordinary day costs, nobody knows yet.

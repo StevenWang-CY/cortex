@@ -17,10 +17,10 @@ from typing import Any
 import pytest
 
 from cortex.application.clock import FakeClock
-from cortex.services.llm_engine.cleaning import clean
+from cortex.services.llm_engine.client import PlannerError
 from cortex.tests.eval.test_study import config as a_study
-from cortex.tests.support.claude import EVERYTHING
 from cortex.tests.support.mac import Mac
+from cortex.tests.support.planner import PlayedPlanner
 from cortex.tests.support.played import CHROME, CODE
 from cortex.tests.support.programs import Browser, Editor, until
 from cortex.tests.support.somebody import DOCS, HERE, MINUTE, PAPER, SHOP
@@ -35,12 +35,16 @@ class Desk(Mac):
             folder, clock=FakeClock(wall_unix_ms=MORNING, mono_ns=10**15), calendar=HERE, **config
         )
         self.folder = folder
+        self.asks_claude = "planner" in config
         self.editor = Editor(self.clock, "/work/shop/src/parser.py", 22, 58, repository=SHOP)
         self.browser = Browser(self.clock, DOCS, PAPER)
 
     async def works(self) -> None:
         await self.begins(self.editor, self.browser)
         await self.chooses(offer_breaks="never")
+        if self.asks_claude:
+            await self.switches_claude_on()
+            await self.says_go_ahead(code=True)
         self.editor.comes_to_the_front()
         await self.passes(20 * MINUTE)
         self.editor.comes_to_the_front(gone=True)
@@ -78,16 +82,15 @@ class Desk(Mac):
 
 
 async def test_claude_is_told_of_the_error_and_not_of_them(tmp_path: Path) -> None:
-    desk = Desk(tmp_path)
+    claude = PlayedPlanner(PlannerError("no_step", went=True))
+    desk = Desk(tmp_path, planner=claude)
     await desk.works()
     why = " ".join(desk.window.card.why)
     assert "Sooner than usual" in why and "until your hands rested" in why
-    facts, context = desk.parts.what_was_noticed(), await desk.parts.in_front_of_them()
-    assert facts is not None and context is not None
-    words = clean(context, EVERYTHING, facts=facts, note="").outbound.words
-    assert "The same error" in words
+    [asked] = claude.sent
+    assert "The same error" in asked.words
     for word in (*IN_WORDS, "hard", SHOP, *desk.digests):
-        assert word not in words, word
+        assert word not in asked.words, word
     await desk.ends()
 
 

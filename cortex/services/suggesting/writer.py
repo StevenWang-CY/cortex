@@ -1,7 +1,8 @@
 """Claude's words for something that was noticed, if they come with something to do.
 
 Claude does not decide when to speak, and nobody waits for it for long. Whatever it
-does not answer, or answers in a form that cannot be used, the rule says itself.
+does not answer, or answers in a form that cannot be used, the rule says itself. And
+where the rule knows the exact place somebody was at, nobody is asked at all.
 
 One suggestion is one request. While Claude writes, somebody may begin to type again, so that
 the card has to wait. What came back waits with it, and Claude is not asked a second time. Nor is
@@ -12,21 +13,19 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
 from cortex.application.clock import Clock
-from cortex.libs.schemas.context import TaskContext
+from cortex.libs.schemas.context import EditorContext, TaskContext
 from cortex.libs.schemas.intervention import InterventionPlan
-from cortex.services.intervention_engine.planner import OpenTab, prepare_plan
-from cortex.services.llm_engine.client import FOR_A_CARD, PlannerError
-from cortex.services.llm_engine.facts import Facts
+from cortex.services.llm_engine.client import CLAUDE_IS_OFF, PlannerError
+from cortex.services.llm_engine.facts import Facts, Outbound
+from cortex.services.llm_engine.plan_draft import what_it_does
 from cortex.services.noticing import Noticed
 
 logger = logging.getLogger(__name__)
 
-PATIENCE = FOR_A_CARD
 FRESH = 10 * 60
 """Seconds in which an answer is still about what somebody has in front of them. After that the
 rule says itself what it has noticed."""
@@ -34,59 +33,56 @@ AGAIN = 4 * 60 * 60
 """Seconds until Claude is asked about the same thing once more."""
 
 
-class Planner(Protocol):
-    async def write_plan(self, facts: Facts, context: TaskContext) -> InterventionPlan:
-        """Raises if there is none, for whatever reason."""
+class Claude(Protocol):
+    def prepare(self, facts: Facts, editor: EditorContext | None) -> Outbound: ...
+    async def send_unread(self, outbound: Outbound) -> InterventionPlan:
+        """Raises if there is no plan, for whatever reason."""
 
 
 @dataclass(frozen=True, slots=True)
-class _Asked:
-    at: float
-    plan: InterventionPlan | None
-    """``None`` if nothing came of it that can be shown."""
+class Written:
+    """What came of it. That took a while, and something else may be so by now."""
+
+    request: str = ""
+    """Its name in the list of what went. Empty if nothing did."""
+    plan: InterventionPlan | None = None
+    """``None`` if there is nothing better than what the rule says."""
 
 
 class ClaudeWriter:
-    """Asks for a better plan. ``planner`` is asked for anew each time, because it is
-    another one after a change in the settings."""
-
-    def __init__(
-        self, planner: Callable[[], Planner], clock: Clock, *, patience: float = PATIENCE
-    ) -> None:
-        self._planner = planner
+    def __init__(self, claude: Claude, clock: Clock) -> None:
+        self._claude = claude
         self._clock = clock
-        self._patience = patience
-        self._asked: dict[tuple[str, str], _Asked] = {}
+        self._asked: dict[tuple[str, str], tuple[float, Written]] = {}
+        """When, and what came of it."""
         self._turn = asyncio.Lock()
 
-    async def better(self, noticed: Noticed, context: TaskContext) -> InterventionPlan | None:
-        async with self._turn:
-            return await self._better(noticed, context)
+    async def better(self, noticed: Noticed, context: TaskContext) -> Written | None:
+        """``None`` if nobody is to be asked."""
 
-    async def _better(self, noticed: Noticed, context: TaskContext) -> InterventionPlan | None:
-        now = self._clock.continuous_ns() / 1e9
-        self._asked = {what: asked for what, asked in self._asked.items() if now - asked.at < AGAIN}
-        what = noticed.rule, noticed.about
+        facts = facts_of(noticed)
+        if facts is None:
+            return None
+        async with self._turn:
+            return await self._better(noticed, facts, context)
+
+    async def _better(self, noticed: Noticed, facts: Facts, context: TaskContext) -> Written | None:
+        now, what = self._clock.continuous_ns() / 1e9, (noticed.rule, noticed.about)
+        self._asked = {name: kept for name, kept in self._asked.items() if now - kept[0] < AGAIN}
         if (known := self._asked.get(what)) is not None:
-            fits = known.plan is not None and now - known.at < FRESH and _is_there(known.plan, context)
-            return _anew(known.plan) if known.plan is not None and fits else None
-        facts = Facts(noticed.headline, noticed.summary, noticed.reasons, noticed.rule)
-        plan: InterventionPlan | None = None
+            asked, written = known
+            plan = written.plan if now - asked < FRESH else None
+            return Written(written.request, plan and _anew(plan))
+        request, plan = self._claude.prepare(facts, context.editor_context), None
         try:
-            async with asyncio.timeout(self._patience):
-                plan = await self._planner().write_plan(facts, context)
+            plan = signed(await self._claude.send_unread(request), facts)
         except Exception as error:
             logger.info("The rule speaks for itself: %s", error or type(error).__name__)
             if isinstance(error, PlannerError) and not error.went:
-                return None
-        plan = plan and as_shown(plan, context, noticed.rule)
-        self._asked[what] = _Asked(now, plan)
-        return plan and _anew(plan)
-
-    def has_asked(self, rule: str, about: str) -> bool:
-        """Claude knows already, and has written nothing better than what is on the card."""
-
-        return (rule, about) in self._asked
+                return None if error.reason in (CLAUDE_IS_OFF, "not_allowed") else Written()
+        written = Written(request.name, plan)
+        self._asked[what] = now, written
+        return Written(request.name, plan and _anew(plan))
 
     def forget(self) -> None:
         """What was asked, and what came back."""
@@ -94,30 +90,27 @@ class ClaudeWriter:
         self._asked.clear()
 
 
-def as_shown(plan: InterventionPlan, context: TaskContext, rule: str) -> InterventionPlan | None:
-    """What Claude wrote, as a card can show it. ``context`` is what it was told of.
+def facts_of(noticed: Noticed) -> Facts | None:
+    """What Claude could be asked about it, if there is anything."""
 
-    It names a tab by its place in the list it was given. Only the browser can say which one that
-    is.
-    """
-
-    tabs = context.browser_context.all_tabs if context.browser_context else []
-    checked, _ = prepare_plan(
-        plan, tabs=[OpenTab(tab.tab_id, tab.page, tab.title, tab.url) for tab in tabs]
-    )
-    if not checked.is_valid:
-        logger.info("What Claude wrote cannot be shown: %s", "; ".join(checked.errors))
+    question = noticed.question
+    if question is None:
         return None
-    plan.metadata = {"source": "claude", "rule": rule}
-    return plan
+    does = what_it_does(noticed.step)
+    return Facts(
+        noticed.headline, question.text, f"{does[0].lower()}{does[1:]}", noticed.rule, noticed.reasons,
+        question.file, question.line,
+    )  # fmt: skip
 
 
-def _is_there(plan: InterventionPlan, context: TaskContext) -> bool:
-    """Whether the tab it goes to, if it goes to one, is still open."""
+def signed(plan: InterventionPlan, facts: Facts) -> InterventionPlan:
+    """As a card shows it: with who wrote it, and with the reasons for which Cortex speaks. Those are
+    what the rule went by, and nobody can write that better."""
 
-    tabs = context.browser_context.all_tabs if context.browser_context else []
-    wanted = {step.metadata.get("page") for step in plan.suggested_actions} - {None}
-    return wanted <= {tab.page for tab in tabs}
+    return plan.model_copy(update={
+        "causal_explanation": " ".join(facts.reasons),
+        "metadata": {"source": "claude", "rule": facts.rule},
+    })  # fmt: skip
 
 
 def _anew(plan: InterventionPlan) -> InterventionPlan:
@@ -126,4 +119,4 @@ def _anew(plan: InterventionPlan) -> InterventionPlan:
     return InterventionPlan.model_validate(plan.model_dump(exclude={"intervention_id"}))
 
 
-__all__ = ["AGAIN", "FRESH", "ClaudeWriter", "as_shown"]
+__all__ = ["AGAIN", "FRESH", "ClaudeWriter", "Written", "facts_of", "signed"]

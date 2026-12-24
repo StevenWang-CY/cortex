@@ -162,9 +162,7 @@ class Windows(QObject):
         shared = self._shared
         window = SetupWindow(progress, shared.store, shared.programs, shared.keys, errands=shared.errands)
         window.key_changed.connect(lambda: shared.cortex.change({"new_key": True}))
-        window.destroyed.connect(shared.cortex.readiness.follow(
-            lambda now: window.claude.apply_answer(now.provider, now.key or "")
-        ))
+        window.destroyed.connect(shared.cortex.claude.follow(lambda now: window.claude.apply(now)))
         window.remedy_wanted.connect(shared.remedy)
         window.finished.connect(self._go_on_after_the_first_day)
         return window
@@ -214,15 +212,13 @@ class Windows(QObject):
     @property
     def request(self) -> RequestWindow:
         if self._request is None:
-            from cortex.apps.desktop_shell.app.request import a_request
             from cortex.apps.desktop_shell.views.claude.window import RequestWindow
 
+            cortex = self._shared.cortex
             self._request = window = RequestWindow(self._shared.store)
-            a_request(self._shared, window.request, window.hear)
+            window.request.pressed.connect(cortex.press_request)
             window.reads.connect(self.card.step_aside)
-            self._shared.cortex.standing.follow(
-                lambda now: None if now.running == "running" else window.lose()
-            )
+            cortex.standing.follow(lambda now: None if now.running == "running" else window.lose())
         return self._request
 
     # -- a break ------------------------------------------------------------

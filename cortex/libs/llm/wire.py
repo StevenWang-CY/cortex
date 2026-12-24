@@ -23,7 +23,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from functools import lru_cache
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Final, Literal
+from typing import TYPE_CHECKING, Any, Final
 
 from cortex.libs.llm.keys import Pass
 from cortex.libs.llm.models import Used
@@ -40,14 +40,6 @@ Claude begins, the form of the answer has to be prepared. Amazon needs up to nin
 a day, and asks for two minutes of patience."""
 _LARGEST: Final = 1_000_000
 """Bytes, as they are when they are unpacked. An answer has some thousand."""
-
-KeyAnswer = Literal[
-    "works", "refused", "workspace_missing", "account_limit", "no_answer", "unknown"
-]
-"""``refused``: with this key nobody can ask Claude. ``workspace_missing``: neither with this one,
-because it is for a whole organization. ``account_limit``: the account behind it has no money left,
-or has reached a limit of its own. ``no_answer``: the provider could not be asked. ``unknown``: it
-has no such question, and only the first request will show it."""
 
 
 class Departure:
@@ -107,32 +99,17 @@ async def ask(
     return _heard(answer)
 
 
-async def ask_about_the_key(route: Route, shown: Pass) -> KeyAnswer:
-    """Whether a key works, by a question that costs nothing. Only the key goes along."""
+async def ask_about_the_key(route: Route, shown: Pass) -> Trouble | None:
+    """Whether a key opens the model that is to be asked, by a question that costs nothing: what is
+    known of that model? Only the key goes along. ``None``: it does."""
 
     departure = Departure()
     try:
         async with _connected(route, shown, departure) as client:
-            await client.models.list(limit=1, timeout=client.timeout)
+            await client.models.retrieve(route.model_there, timeout=client.timeout)
     except Exception as error:
-        trouble = _trouble(error, departure.went, route.provider)
-        if trouble.reason == "workspace_missing":
-            return "workspace_missing"
-        turned_away = trouble.status in range(400, 500) and not trouble.temporary
-        return "refused" if turned_away else "no_answer"
-    return "works"
-
-
-def about_the_key(came: Heard | Trouble) -> KeyAnswer | None:
-    """What came back from a request, as an answer to the same question. Most trouble is none."""
-
-    if isinstance(came, Heard):
-        return "works"
-    said: dict[str, KeyAnswer] = {
-        "auth_error": "refused", "workspace_missing": "workspace_missing",
-        "account_limit": "account_limit",
-    }  # fmt: skip
-    return said.get(came.reason)
+        return _trouble(error, departure.went, route.provider)
+    return None
 
 
 def load() -> None:
@@ -238,7 +215,7 @@ def _used(usage: Any) -> Used | None:
 _BY_STATUS: Final[Mapping[int, str]] = MappingProxyType(
     {
         401: "auth_error", 403: "auth_error", 402: "account_limit", 404: "model_unavailable",
-        413: "context_window_exceeded", 429: "busy", 503: "busy", 529: "busy",
+        429: "busy", 503: "busy", 529: "busy",
         408: "server_error", 409: "server_error", 424: "server_error",
     }
 )  # fmt: skip
@@ -286,6 +263,4 @@ def _seconds(wanted: str | None) -> float:
         return 0.0
 
 
-__all__ = [
-    "Departure", "Heard", "KeyAnswer", "Trouble", "about_the_key", "ask", "ask_about_the_key", "load",
-]
+__all__ = ["Departure", "Heard", "Trouble", "ask", "ask_about_the_key", "load"]

@@ -34,8 +34,8 @@ from cortex.storage.estimate_store import TABLES as ESTIMATE_TABLES
 from cortex.storage.kept_files import kept_files
 from cortex.storage.key_value_store import CONSENT, DAYS, DIGESTS, GOALS, LEARNED, OLD_STORE
 from cortex.storage.leftovers import Leftovers
-from cortex.storage.went_store import KEPT_DAYS as CLAUDE_DAYS
 from cortex.storage.went_store import remove as remove_what_went
+from cortex.storage.went_store import sweep as sweep_what_went
 from cortex.storage.whole_copy import FOLDER as COPIES
 
 logger = logging.getLogger(__name__)
@@ -422,8 +422,7 @@ class StorageMaintenance:
             for label, (sql, parameters) in commands.items():
                 cursor = connection.execute(sql, parameters)
                 deleted[label] = max(0, int(cursor.rowcount))
-            week = now - CLAUDE_DAYS * 86_400_000
-            deleted["claude"] = remove_what_went(connection, "at_unix_ms <= ?", week)
+            deleted["claude"] = sweep_what_went(connection, now)
             return deleted
 
         async with self._held({"interventions"}):

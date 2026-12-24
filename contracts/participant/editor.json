@@ -15,8 +15,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-1",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "f3f7c47bd3e45e465fc35fcc5217a4a60afa5c03a739abbf0e5a20cae3ed1dcc",
      "action_count": 1,
      "created_at_unix_ms": 1899999999000,
      "created_at_mono_ns": 14000000000,
@@ -28,7 +28,7 @@
      "authorization_id": "grant-1",
      "authorization_request_id": "req-grant-1",
      "intervention_id": "iv-1",
-     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "manifest_sha256": "f3f7c47bd3e45e465fc35fcc5217a4a60afa5c03a739abbf0e5a20cae3ed1dcc",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -50,7 +50,7 @@
       "ordinal": 0,
       "executor": "editor",
       "capability": "resume_last_active_file",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:4\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"/workspace/target.ts:4\"}}",
       "reverse_capability": "restore_active_file",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -65,8 +65,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-1",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "f3f7c47bd3e45e465fc35fcc5217a4a60afa5c03a739abbf0e5a20cae3ed1dcc",
      "action_count": 1,
      "created_at_unix_ms": 1900000000000,
      "created_at_mono_ns": 15000000000,
@@ -78,7 +78,7 @@
      "authorization_id": "grant-9",
      "authorization_request_id": "req-grant-9",
      "intervention_id": "iv-1",
-     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "manifest_sha256": "f3f7c47bd3e45e465fc35fcc5217a4a60afa5c03a739abbf0e5a20cae3ed1dcc",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -100,7 +100,7 @@
       "ordinal": 0,
       "executor": "editor",
       "capability": "resume_last_active_file",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:4\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"/workspace/target.ts:4\"}}",
       "reverse_capability": "restore_active_file",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -115,8 +115,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-1",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:40\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "f89b6f8fd5e45a74e600de8de341d1d21c9b60310798ac329ce9913d95256f79",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"/workspace/target.ts:40\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "859cde584c3343750ca73d92a18ea40874cfb727f2ccb6e821fd926e1ed04413",
      "action_count": 1,
      "created_at_unix_ms": 1899999999000,
      "created_at_mono_ns": 14000000000,
@@ -128,7 +128,7 @@
      "authorization_id": "grant-1",
      "authorization_request_id": "req-grant-1",
      "intervention_id": "iv-1",
-     "manifest_sha256": "f89b6f8fd5e45a74e600de8de341d1d21c9b60310798ac329ce9913d95256f79",
+     "manifest_sha256": "859cde584c3343750ca73d92a18ea40874cfb727f2ccb6e821fd926e1ed04413",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -150,7 +150,7 @@
       "ordinal": 0,
       "executor": "editor",
       "capability": "resume_last_active_file",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:40\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"/workspace/target.ts:40\"}}",
       "reverse_capability": "restore_active_file",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -165,8 +165,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-1",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the elsewhere\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the elsewhere\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "f3f7c47bd3e45e465fc35fcc5217a4a60afa5c03a739abbf0e5a20cae3ed1dcc",
      "action_count": 1,
      "created_at_unix_ms": 1899999999000,
      "created_at_mono_ns": 14000000000,
@@ -178,7 +178,7 @@
      "authorization_id": "grant-1",
      "authorization_request_id": "req-grant-1",
      "intervention_id": "iv-1",
-     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "manifest_sha256": "f3f7c47bd3e45e465fc35fcc5217a4a60afa5c03a739abbf0e5a20cae3ed1dcc",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -200,7 +200,7 @@
       "ordinal": 0,
       "executor": "editor",
       "capability": "resume_last_active_file",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the elsewhere\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:4\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the elsewhere\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"/workspace/target.ts:4\"}}",
       "reverse_capability": "restore_active_file",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -215,8 +215,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-1",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "f3f7c47bd3e45e465fc35fcc5217a4a60afa5c03a739abbf0e5a20cae3ed1dcc",
      "action_count": 1,
      "created_at_unix_ms": 1899999999000,
      "created_at_mono_ns": 14000000000,
@@ -228,7 +228,7 @@
      "authorization_id": "grant-1",
      "authorization_request_id": "req-grant-1",
      "intervention_id": "iv-1",
-     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "manifest_sha256": "f3f7c47bd3e45e465fc35fcc5217a4a60afa5c03a739abbf0e5a20cae3ed1dcc",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -250,7 +250,7 @@
       "ordinal": 0,
       "executor": "editor",
       "capability": "resume_last_active_file",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the elsewhere\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:4\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the elsewhere\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"/workspace/target.ts:4\"}}",
       "reverse_capability": "restore_active_file",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -265,8 +265,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-1",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "f3f7c47bd3e45e465fc35fcc5217a4a60afa5c03a739abbf0e5a20cae3ed1dcc",
      "action_count": 1,
      "created_at_unix_ms": 1899999999000,
      "created_at_mono_ns": 14000000000,
@@ -278,7 +278,7 @@
      "authorization_id": "grant-1",
      "authorization_request_id": "req-grant-1",
      "intervention_id": "iv-1",
-     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "manifest_sha256": "f3f7c47bd3e45e465fc35fcc5217a4a60afa5c03a739abbf0e5a20cae3ed1dcc",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -300,7 +300,7 @@
       "ordinal": 0,
       "executor": "editor",
       "capability": "resume_last_active_file",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:4\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"/workspace/target.ts:4\"}}",
       "reverse_capability": "restore_active_file",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -315,8 +315,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-1",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "f3f7c47bd3e45e465fc35fcc5217a4a60afa5c03a739abbf0e5a20cae3ed1dcc",
      "action_count": 1,
      "created_at_unix_ms": 1899999999000,
      "created_at_mono_ns": 14000000000,
@@ -328,7 +328,7 @@
      "authorization_id": "grant-1",
      "authorization_request_id": "req-grant-1",
      "intervention_id": "iv-1",
-     "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+     "manifest_sha256": "f3f7c47bd3e45e465fc35fcc5217a4a60afa5c03a739abbf0e5a20cae3ed1dcc",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -350,7 +350,7 @@
       "ordinal": 0,
       "executor": "editor",
       "capability": "resume_last_active_file",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:4\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"/workspace/target.ts:4\"}}",
       "reverse_capability": "restore_active_file",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -365,8 +365,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-2",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act:2\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act:2\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/other.ts:2\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-2\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "4a5641334318442ad94d93b7b5383a859250e5b071214179a07d115aa90bbff0",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act:2\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act:2\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"/workspace/other.ts:2\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-2\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "580d0ebdc42bb6bfb6cde43a39ae753aa6d6a6db44d3b0a1868bfae4b00e7ab0",
      "action_count": 1,
      "created_at_unix_ms": 1900000001000,
      "created_at_mono_ns": 16000000000,
@@ -378,7 +378,7 @@
      "authorization_id": "grant-2",
      "authorization_request_id": "req-grant-2",
      "intervention_id": "iv-2",
-     "manifest_sha256": "4a5641334318442ad94d93b7b5383a859250e5b071214179a07d115aa90bbff0",
+     "manifest_sha256": "580d0ebdc42bb6bfb6cde43a39ae753aa6d6a6db44d3b0a1868bfae4b00e7ab0",
      "authorized_action_ids": [
       "act:2"
      ],
@@ -400,7 +400,7 @@
       "ordinal": 0,
       "executor": "editor",
       "capability": "resume_last_active_file",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act:2\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/other.ts:2\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act:2\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"/workspace/other.ts:2\"}}",
       "reverse_capability": "restore_active_file",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -415,8 +415,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-8",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act:2\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act:2\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/other.ts:2\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-8\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "737637b6e363694e5a8c85aeffa191288d48918edf8df1d4ca7421b23b901c6f",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act:2\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act:2\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"/workspace/other.ts:2\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-8\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "97689ccf9c90d6cfcf23bf4db00a0bad8cf6841a2d09f213f2a5abfc2d2711a0",
      "action_count": 1,
      "created_at_unix_ms": 1902332799000,
      "created_at_mono_ns": 2332814000000000,
@@ -428,7 +428,7 @@
      "authorization_id": "grant-8",
      "authorization_request_id": "req-grant-8",
      "intervention_id": "iv-8",
-     "manifest_sha256": "737637b6e363694e5a8c85aeffa191288d48918edf8df1d4ca7421b23b901c6f",
+     "manifest_sha256": "97689ccf9c90d6cfcf23bf4db00a0bad8cf6841a2d09f213f2a5abfc2d2711a0",
      "authorized_action_ids": [
       "act:2"
      ],
@@ -450,7 +450,7 @@
       "ordinal": 0,
       "executor": "editor",
       "capability": "resume_last_active_file",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act:2\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/other.ts:2\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act:2\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"/workspace/other.ts:2\"}}",
       "reverse_capability": "restore_active_file",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -465,8 +465,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-9",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act:2\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act:2\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/other.ts:2\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-9\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "09c57cbdf28b25e3f4e905fdccb57f0cd26651ecc4b07ef10dc9234dde21eb10",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act:2\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act:2\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"/workspace/other.ts:2\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-9\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "9276bd50052a614dc6c0adcd6635bc631c9c74ada6d29fc65523455118ad0907",
      "action_count": 1,
      "created_at_unix_ms": 1902678399000,
      "created_at_mono_ns": 2678414000000000,
@@ -478,7 +478,7 @@
      "authorization_id": "grant-9",
      "authorization_request_id": "req-grant-9",
      "intervention_id": "iv-9",
-     "manifest_sha256": "09c57cbdf28b25e3f4e905fdccb57f0cd26651ecc4b07ef10dc9234dde21eb10",
+     "manifest_sha256": "9276bd50052a614dc6c0adcd6635bc631c9c74ada6d29fc65523455118ad0907",
      "authorized_action_ids": [
       "act:2"
      ],
@@ -500,7 +500,7 @@
       "ordinal": 0,
       "executor": "editor",
       "capability": "resume_last_active_file",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act:2\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/other.ts:2\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act:2\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"/workspace/other.ts:2\"}}",
       "reverse_capability": "restore_active_file",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -515,8 +515,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-3",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-3\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "536eaa8d617e7a214dc6ef093bb85000f08cedb3aa6073d350fa89e63b11d2b8",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-3\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "e37c0fc1e7ce5e0b59f5705347a24e48cc28770d160c6eb00fb2ad3fe2a0f9d5",
      "action_count": 1,
      "created_at_unix_ms": 1900000002000,
      "created_at_mono_ns": 17000000000,
@@ -528,7 +528,7 @@
      "authorization_id": "grant-3",
      "authorization_request_id": "req-grant-3",
      "intervention_id": "iv-3",
-     "manifest_sha256": "536eaa8d617e7a214dc6ef093bb85000f08cedb3aa6073d350fa89e63b11d2b8",
+     "manifest_sha256": "e37c0fc1e7ce5e0b59f5705347a24e48cc28770d160c6eb00fb2ad3fe2a0f9d5",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -550,7 +550,7 @@
       "ordinal": 0,
       "executor": "editor",
       "capability": "resume_last_active_file",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:4\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"/workspace/target.ts:4\"}}",
       "reverse_capability": "restore_active_file",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -565,8 +565,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-4",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-4\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "fc373889b2015ea077a5ff6142e8f844a66c1e77df9f10f0b91f9950451193f0",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-4\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "75d420fdd907553e0f29bb1627a373054b5d5cf563d12215382302b1ec0d04af",
      "action_count": 1,
      "created_at_unix_ms": 1899999999000,
      "created_at_mono_ns": 14000000000,
@@ -578,7 +578,7 @@
      "authorization_id": "grant-4",
      "authorization_request_id": "req-grant-4",
      "intervention_id": "iv-4",
-     "manifest_sha256": "fc373889b2015ea077a5ff6142e8f844a66c1e77df9f10f0b91f9950451193f0",
+     "manifest_sha256": "75d420fdd907553e0f29bb1627a373054b5d5cf563d12215382302b1ec0d04af",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -600,7 +600,7 @@
       "ordinal": 0,
       "executor": "editor",
       "capability": "resume_last_active_file",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:4\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"/workspace/target.ts:4\"}}",
       "reverse_capability": "restore_active_file",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -615,8 +615,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-5",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-5\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "c5431a2e7b5cb570ed36468030c402f026213ebec5036f0e89fc72d697e76821",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-5\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "52d46e532091b952387870b1dd059eac31a8e503d5142251531ad295e2a9e44d",
      "action_count": 1,
      "created_at_unix_ms": 1900863999000,
      "created_at_mono_ns": 864014000000000,
@@ -628,7 +628,7 @@
      "authorization_id": "grant-5",
      "authorization_request_id": "req-grant-5",
      "intervention_id": "iv-5",
-     "manifest_sha256": "c5431a2e7b5cb570ed36468030c402f026213ebec5036f0e89fc72d697e76821",
+     "manifest_sha256": "52d46e532091b952387870b1dd059eac31a8e503d5142251531ad295e2a9e44d",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -650,7 +650,7 @@
       "ordinal": 0,
       "executor": "editor",
       "capability": "resume_last_active_file",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:4\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"/workspace/target.ts:4\"}}",
       "reverse_capability": "restore_active_file",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -665,8 +665,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-6",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-6\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "bf5fba4fb5591b80312842794af51dc92ea0b1e3990e56905de6c89ae0e5cc75",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-6\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "ca64e00e97f17f3160b5278d526ff4f640f220f1f8877bb158849e7c22d9ecb6",
      "action_count": 1,
      "created_at_unix_ms": 1899999999000,
      "created_at_mono_ns": 864045000000000,
@@ -678,7 +678,7 @@
      "authorization_id": "grant-6",
      "authorization_request_id": "req-grant-6",
      "intervention_id": "iv-6",
-     "manifest_sha256": "bf5fba4fb5591b80312842794af51dc92ea0b1e3990e56905de6c89ae0e5cc75",
+     "manifest_sha256": "ca64e00e97f17f3160b5278d526ff4f640f220f1f8877bb158849e7c22d9ecb6",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -700,7 +700,7 @@
       "ordinal": 0,
       "executor": "editor",
       "capability": "resume_last_active_file",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:4\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"/workspace/target.ts:4\"}}",
       "reverse_capability": "restore_active_file",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -715,8 +715,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-7",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-7\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "75619232227c1f2827f596718d0bbf7c02064a818250b3141eee691e4d969df7",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"/workspace/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-7\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "451b5e93c2e6cb1a609e5ddcf4c1c3056cf74587a2f9babd4a7db7fbb183f602",
      "action_count": 1,
      "created_at_unix_ms": 1899999999000,
      "created_at_mono_ns": 15552014000000000,
@@ -728,7 +728,7 @@
      "authorization_id": "grant-7",
      "authorization_request_id": "req-grant-7",
      "intervention_id": "iv-7",
-     "manifest_sha256": "75619232227c1f2827f596718d0bbf7c02064a818250b3141eee691e4d969df7",
+     "manifest_sha256": "451b5e93c2e6cb1a609e5ddcf4c1c3056cf74587a2f9babd4a7db7fbb183f602",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -750,7 +750,7 @@
       "ordinal": 0,
       "executor": "editor",
       "capability": "resume_last_active_file",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"/workspace/target.ts:4\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"resume_last_active_file\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"/workspace/target.ts:4\"}}",
       "reverse_capability": "restore_active_file",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -764,7 +764,7 @@
    "payload": {
     "restore_id": "undo-1",
     "intervention_id": "iv-1",
-    "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+    "manifest_sha256": "f3f7c47bd3e45e465fc35fcc5217a4a60afa5c03a739abbf0e5a20cae3ed1dcc",
     "reason": "user_undo",
     "requested_at_unix_ms": 1900000005000,
     "requested_at_mono_ns": 20000000000,
@@ -787,7 +787,7 @@
    "payload": {
     "restore_id": "undo-2",
     "intervention_id": "iv-1",
-    "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+    "manifest_sha256": "f3f7c47bd3e45e465fc35fcc5217a4a60afa5c03a739abbf0e5a20cae3ed1dcc",
     "reason": "user_undo",
     "requested_at_unix_ms": 1900000005000,
     "requested_at_mono_ns": 20000000000,
@@ -810,7 +810,7 @@
    "payload": {
     "restore_id": "undo-1",
     "intervention_id": "iv-1",
-    "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+    "manifest_sha256": "f3f7c47bd3e45e465fc35fcc5217a4a60afa5c03a739abbf0e5a20cae3ed1dcc",
     "reason": "partial_compensation",
     "requested_at_unix_ms": 1900000005000,
     "requested_at_mono_ns": 20000000000,
@@ -833,7 +833,7 @@
    "payload": {
     "restore_id": "undo-1",
     "intervention_id": "iv-1",
-    "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+    "manifest_sha256": "f3f7c47bd3e45e465fc35fcc5217a4a60afa5c03a739abbf0e5a20cae3ed1dcc",
     "reason": "startup_recovery",
     "requested_at_unix_ms": 1900000005000,
     "requested_at_mono_ns": 20000000000,
@@ -856,7 +856,7 @@
    "payload": {
     "restore_id": "undo-1",
     "intervention_id": "iv-1",
-    "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+    "manifest_sha256": "f3f7c47bd3e45e465fc35fcc5217a4a60afa5c03a739abbf0e5a20cae3ed1dcc",
     "reason": "user_undo",
     "requested_at_unix_ms": 1900000005000,
     "requested_at_mono_ns": 20000000000,
@@ -879,7 +879,7 @@
    "payload": {
     "restore_id": "undo-9",
     "intervention_id": "iv-1",
-    "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+    "manifest_sha256": "f3f7c47bd3e45e465fc35fcc5217a4a60afa5c03a739abbf0e5a20cae3ed1dcc",
     "reason": "user_undo",
     "requested_at_unix_ms": 1900000005000,
     "requested_at_mono_ns": 20000000000,
@@ -902,7 +902,7 @@
    "payload": {
     "restore_id": "undo-1",
     "intervention_id": "iv-1",
-    "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+    "manifest_sha256": "f3f7c47bd3e45e465fc35fcc5217a4a60afa5c03a739abbf0e5a20cae3ed1dcc",
     "reason": "user_undo",
     "requested_at_unix_ms": 1900000005000,
     "requested_at_mono_ns": 20000000000,
@@ -925,7 +925,7 @@
    "payload": {
     "restore_id": "undo-4",
     "intervention_id": "iv-4",
-    "manifest_sha256": "fc373889b2015ea077a5ff6142e8f844a66c1e77df9f10f0b91f9950451193f0",
+    "manifest_sha256": "75d420fdd907553e0f29bb1627a373054b5d5cf563d12215382302b1ec0d04af",
     "reason": "user_undo",
     "requested_at_unix_ms": 1900000005000,
     "requested_at_mono_ns": 20000000000,
@@ -948,7 +948,7 @@
    "payload": {
     "restore_id": "undo-5",
     "intervention_id": "iv-5",
-    "manifest_sha256": "c5431a2e7b5cb570ed36468030c402f026213ebec5036f0e89fc72d697e76821",
+    "manifest_sha256": "52d46e532091b952387870b1dd059eac31a8e503d5142251531ad295e2a9e44d",
     "reason": "user_undo",
     "requested_at_unix_ms": 1900864005000,
     "requested_at_mono_ns": 864020000000000,
@@ -971,7 +971,7 @@
    "payload": {
     "restore_id": "undo-7",
     "intervention_id": "iv-7",
-    "manifest_sha256": "75619232227c1f2827f596718d0bbf7c02064a818250b3141eee691e4d969df7",
+    "manifest_sha256": "451b5e93c2e6cb1a609e5ddcf4c1c3056cf74587a2f9babd4a7db7fbb183f602",
     "reason": "user_undo",
     "requested_at_unix_ms": 1900000005000,
     "requested_at_mono_ns": 15552015000001000,
@@ -994,7 +994,7 @@
    "payload": {
     "intervention_id": "iv-1",
     "authorization_id": "grant-1",
-    "manifest_sha256": "f04cd39c175edf6659f819de65d7a7dff53b269680029d6d6312c32178ae4973",
+    "manifest_sha256": "f3f7c47bd3e45e465fc35fcc5217a4a60afa5c03a739abbf0e5a20cae3ed1dcc",
     "state": "kept",
     "receipt_results": []
    }
@@ -1007,8 +1007,8 @@
  "everything": {
   "schema_version": "1",
   "intervention_id": "iv-everything",
-  "canonical_json": "{\"actions\":[{\"action_id\":\"open_url\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"open_url\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true},{\"action_id\":\"search_error\",\"capability\":\"search_error\",\"executor\":\"browser\",\"ordinal\":1,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"search_error\\\",\\\"action_type\\\":\\\"search_error\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"TypeError in split\\\"}}\",\"required_consent_level\":2,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true},{\"action_id\":\"highlight_tab\",\"capability\":\"highlight_tab\",\"executor\":\"browser\",\"ordinal\":2,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"highlight_tab\\\",\\\"action_type\\\":\\\"highlight_tab\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{\\\"page\\\":\\\"0123456789abcdef\\\",\\\"tab_id\\\":7,\\\"tab_title\\\":\\\"Reference\\\"},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"\\\"}}\",\"required_consent_level\":1,\"reverse_capability\":\"restore_active_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true},{\"action_id\":\"resume_last_active_file\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":3,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"resume_last_active_file\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/elsewhere/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true},{\"action_id\":\"open_workspace_file\",\"capability\":\"open_workspace_file\",\"executor\":\"editor\",\"ordinal\":4,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"open_workspace_file\\\",\\\"action_type\\\":\\\"open_workspace_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{\\\"line\\\":4,\\\"path\\\":\\\"src/target.ts\\\",\\\"repository\\\":\\\"github.com/example/project\\\"},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"src/target.ts\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-everything\",\"schema_version\":\"1\"}",
-  "manifest_sha256": "f238041f3a6e145c92caa3de37bb7e2e9805c55e3ad7ffca34e795edcf41f4f7",
+  "canonical_json": "{\"actions\":[{\"action_id\":\"open_url\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"open_url\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true},{\"action_id\":\"search_error\",\"capability\":\"search_error\",\"executor\":\"browser\",\"ordinal\":1,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"search_error\\\",\\\"action_type\\\":\\\"search_error\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"TypeError in split\\\"}}\",\"required_consent_level\":2,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true},{\"action_id\":\"highlight_tab\",\"capability\":\"highlight_tab\",\"executor\":\"browser\",\"ordinal\":2,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"highlight_tab\\\",\\\"action_type\\\":\\\"highlight_tab\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{\\\"page\\\":\\\"0123456789abcdef\\\",\\\"tab_id\\\":7,\\\"tab_title\\\":\\\"Reference\\\"},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"\\\"}}\",\"required_consent_level\":1,\"reverse_capability\":\"restore_active_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true},{\"action_id\":\"resume_last_active_file\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":3,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"resume_last_active_file\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"/elsewhere/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true},{\"action_id\":\"open_workspace_file\",\"capability\":\"open_workspace_file\",\"executor\":\"editor\",\"ordinal\":4,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"open_workspace_file\\\",\\\"action_type\\\":\\\"open_workspace_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{\\\"line\\\":4,\\\"path\\\":\\\"src/target.ts\\\",\\\"repository\\\":\\\"github.com/example/project\\\"},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"src/target.ts\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-everything\",\"schema_version\":\"1\"}",
+  "manifest_sha256": "51531aaa222f99b173235653a9b51fd7c4cbbde10c02974afeae80e2de251a6e",
   "action_count": 5,
   "created_at_unix_ms": 1900000000000,
   "created_at_mono_ns": 15000000000,

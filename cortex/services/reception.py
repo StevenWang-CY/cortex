@@ -18,16 +18,13 @@ from pydantic import BaseModel
 
 from cortex.application.clock import Clock
 from cortex.libs.auth import verify_token
-from cortex.libs.llm.wire import KeyAnswer
 from cortex.libs.ports.clients import BROWSERS, EDITORS, Client, Kind, called
-from cortex.libs.ports.spending import MICROS, Spending
 from cortex.libs.schemas.context import InFront, StepOver
 from cortex.libs.schemas.realtime import (
     BreathingDone,
     BreathingScreen,
     CameraAct,
     Connected,
-    CostResponse,
     DaysRequest,
     MacNews,
     PageWatch,
@@ -35,17 +32,17 @@ from cortex.libs.schemas.realtime import (
     SessionsReply,
     SessionsRequest,
     StateWatch,
-    TestProviderRequest,
-    TestProviderResult,
     WentRequest,
 )
 from cortex.libs.schemas.settings import SettingsAct, SettingsReport
 from cortex.libs.schemas.views import (
+    ClaudeView,
     DaysView,
     DayView,
     MacsView,
     PauseAct,
     PickUpAct,
+    RequestAct,
     SuggestionAct,
     WentView,
 )
@@ -94,7 +91,6 @@ class Owners:
     consent: ConsentLadder
     quiet: Quiet
     goals: Goals
-    spending: Spending
     today: Today
     rows: Rows
     onward: Onward
@@ -120,15 +116,9 @@ class Requests:
     """What a client may ask the daemon itself for."""
 
     quit: Callable[[], None]
-    use_new_key: Callable[[], Awaitable[KeyAnswer]]
-    key_answer: Callable[[], KeyAnswer | None]
-    """What was said last to the key that is there."""
-    model: Callable[[], str]
-    """Which Claude is asked."""
-    claude: Callable[[], Awaitable[str]]
-    """``ready`` if it could be asked now, or in a word why not."""
-    one_more_fits: Callable[[], bool]
-    """Whether another request to it can be paid."""
+    use_new_key: Callable[[], Awaitable[None]]
+    claude: Callable[[], Awaitable[ClaudeView]]
+    """How it stands, after another look for a key that was missing."""
     notes: Callable[[], dict[str, str]]
     """What there is to say about settings that hold, by their names."""
     what_went: Callable[[bool], Awaitable[WentView]]
@@ -181,12 +171,10 @@ class Reception:
             MessageType.REQUEST_WENT: Letter(
                 WentRequest, self._what_went, desktop, MessageType.WENT_VIEW
             ),
-            MessageType.COST_REQUEST: Letter(
-                Anything, self._cost, desktop, MessageType.COST_RESPONSE
+            MessageType.REQUEST_CLAUDE: Letter(
+                Anything, self._claude, desktop, MessageType.CLAUDE_VIEW
             ),
-            MessageType.TEST_PROVIDER: Letter(
-                TestProviderRequest, self._provider, desktop, MessageType.TEST_PROVIDER_RESULT
-            ),
+            MessageType.REQUEST_ACT: Letter(RequestAct, self._request, desktop),
             MessageType.CAMERA_ACT: Letter(CameraAct, self._camera, desktop),
             MessageType.STATE_WATCH: Letter(StateWatch, self._watch, desktop),
             MessageType.MAC_NEWS: Letter(
@@ -278,6 +266,16 @@ class Reception:
     async def _suggestion(self, client: Client, act: SuggestionAct) -> None:
         await self._has.card.press(act, client)
 
+    async def _request(self, client: Client, act: RequestAct) -> None:
+        if act.act != "go ahead":
+            await self._has.asking.press(act)
+            return
+        standing = await self._has.asking.agree(act.id)
+        await self.tell_settings(
+            {"claude_ahead": _TOO_LATE} if standing is None
+            else await self._has.settings.go_ahead(standing)
+        )  # fmt: skip
+
     async def _pause(self, client: Client, act: PauseAct) -> None:
         await self._has.quiet.press(act)
 
@@ -333,27 +331,22 @@ class Reception:
         if act.older is not None:
             await self._has.settings.take_over(act.older)
         refused = await self._has.settings.change(act.change) if act.change else {}
-        if act.go_ahead is not None:
-            standing = await self._has.asking.agree(act.go_ahead)
-            refused |= (
-                {"claude_ahead": _TOO_LATE} if standing is None
-                else await self._has.settings.go_ahead(standing)
-            )  # fmt: skip
         await self.tell_settings(refused)
         if act.new_key:
             if self._about_a_key is not None:
                 # What is said to the one before concerns nobody any more.
                 self._about_a_key.cancel()
-            through = self._has.settings.now.claude_through
-            self._about_a_key = self._spawn(self._does_it_work(client, through), "cortex-claude-key")
+            self._about_a_key = self._spawn(self._does_it_work(client), "cortex-claude-key")
 
-    async def _does_it_work(self, client: Client, provider: str) -> None:
-        """Tell whoever has given a key what the ``provider`` says to it. That takes some seconds,
-        and a press on Pause does not wait for it."""
+    async def _does_it_work(self, client: Client) -> None:
+        """Whoever has given a key hears what came of it. That takes some seconds, and a press on
+        Pause does not wait for it."""
 
-        said = await self._ask.use_new_key()
-        answer = await self._could_be_asked(provider, said)
-        client.say(MessageType.TEST_PROVIDER_RESULT.value, answer.model_dump(mode="json"))
+        await self._ask.use_new_key()
+        client.say(MessageType.CLAUDE_VIEW.value, (await self._ask.claude()).model_dump(mode="json"))
+
+    def tell_claude(self, view: ClaudeView) -> None:
+        self._server.say(MessageType.CLAUDE_VIEW.value, view.model_dump(mode="json"), "desktop")
 
     async def tell_settings(self, refused: Mapping[str, str] | None = None) -> None:
         """Everybody hears how the settings are now, each as much as concerns them."""
@@ -376,7 +369,7 @@ class Reception:
             return concerns_all.model_dump(mode="json")
         troubles = {} if self._has.settings.written else {"settings": _NOT_KEPT}
         if (over := self._has.settings.over) is not None:
-            troubles["claude_ahead"] = why_over(over.why, over.was_for, over.instead)
+            troubles["claude_ahead"] = why_over(over)
         return SettingsReport(
             **concerns_all.model_dump(),
             settings=now,
@@ -406,34 +399,11 @@ class Reception:
             elsewhere=self._has.macs.goals_of(day),
         )  # fmt: skip
 
-    async def _cost(self, client: Client, said: Anything) -> CostResponse:
-        spent = self._has.spending.spent()
-        return CostResponse(
-            spent_usd=spent.micros / MICROS,
-            limit_usd=None if spent.limit is None else spent.limit / MICROS,
-            one_more_fits=self._ask.one_more_fits(),
-            provider=self._has.settings.now.claude_through,
-            model=self._ask.model(),
-        )
+    async def _claude(self, client: Client, said: Anything) -> ClaudeView:
+        return await self._ask.claude()
 
     async def _what_went(self, client: Client, asked: WentRequest) -> WentView:
         return await self._ask.what_went(asked.forget)
-
-    async def _provider(
-        self, client: Client, request: TestProviderRequest
-    ) -> TestProviderResult:
-        return await self._could_be_asked(request.provider)
-
-    async def _could_be_asked(
-        self, provider: str, key: KeyAnswer | None = None
-    ) -> TestProviderResult:
-        state = await self._ask.claude()
-        if provider != self._has.settings.now.claude_through:
-            state = "another provider is chosen"
-        elif key is None:
-            key = self._ask.key_answer()
-        ok = state == "ready"
-        return TestProviderResult(provider=provider, ok=ok, error=None if ok else state, key=key)
 
     # -- the camera, and Diagnostics ----------------------------------------
 

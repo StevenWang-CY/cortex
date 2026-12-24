@@ -96,20 +96,13 @@ class Hand:
         patch.setattr(at_login, "now", lambda: "off")
         patch.setattr(at_login, "wish", lambda on: (note(f"at login: {on}"), ("on" if on else "off", ""))[1])
         patch.setattr(at_login, "show_the_list", lambda: note("the list of what opens at login"))
-        for name in (
-            "save_copy", "erase_everything", "make_another_key", "press_about_macs", "prepare_request",
-            "send_request", "drop_request",
-        ):
+        for name in ("save_copy", "erase_everything", "make_another_key", "press_about_macs"):
             patch.setattr(over_http, name, self._over_http(name))
 
     def _over_http(self, name: str) -> Callable[..., Any]:
-        """Nobody answers there: that is about what comes back, and not about who hears."""
-
         def ask(_: CortexConfig, *what: object, **named: object) -> Any:
             said = [_plain(one) for one in what]
             self._note(" ".join((name, *said, *(f"{key}={value}" for key, value in named.items()))))
-            if name.endswith("_request"):
-                raise over_http.Refused("Nobody is there.")
             return ()
 
         return ask

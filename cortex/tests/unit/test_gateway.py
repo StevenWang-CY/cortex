@@ -39,11 +39,11 @@ class World:
             {
                 MessageType.GOAL_SET: Letter(GoalSet, self._goal),
                 MessageType.ACTIVITY_SYNC: Letter(Anything, self._sync, ("chrome", "edge")),
-                MessageType.COST_REQUEST: Letter(
-                    Anything, self._cost, ("desktop",), MessageType.COST_RESPONSE
+                MessageType.REQUEST_CLAUDE: Letter(
+                    Anything, self._claude, ("desktop",), MessageType.CLAUDE_VIEW
                 ),
-                MessageType.TEST_PROVIDER: Letter(
-                    Anything, self._fails, ("desktop",), MessageType.TEST_PROVIDER_RESULT
+                MessageType.REQUEST_WENT: Letter(
+                    Anything, self._fails, ("desktop",), MessageType.WENT_VIEW
                 ),
             },
             arrived=self._arrives,
@@ -60,7 +60,7 @@ class World:
     async def _sync(self, line: Line, said: Anything) -> None:
         self.synced.append(said.said)
 
-    async def _cost(self, line: Line, said: Anything) -> Answer:
+    async def _claude(self, line: Line, said: Anything) -> Answer:
         return Answer(text="nothing")
 
     async def _fails(self, line: Line, said: Anything) -> Answer:
@@ -255,10 +255,10 @@ async def test_nobody_can_say_what_is_not_theirs_to_say(world: World) -> None:
     editor, browser = await world.comes("vscode"), await world.comes("edge")
     editor.say("ACTIVITY_SYNC", activities=[1])
     browser.say("ACTIVITY_SYNC", activities=[2])
-    browser.say("COST_REQUEST", "question")
+    browser.say("REQUEST_CLAUDE", "question")
     await until(lambda: world.synced)
     await settled()
-    assert (world.synced, browser.told("COST_RESPONSE")) == ([{"activities": [2]}], [])
+    assert (world.synced, browser.told("CLAUDE_VIEW")) == ([{"activities": [2]}], [])
 
 
 async def test_a_message_that_comes_twice_counts_once(world: World) -> None:
@@ -283,15 +283,15 @@ async def test_what_was_said_right_before_the_end_still_counts(world: World) -> 
 
 async def test_a_question_gets_its_answer_by_its_name(world: World) -> None:
     peer = await world.comes()
-    peer.say("COST_REQUEST", "question_1")
-    await peer.hears("COST_RESPONSE")
-    [frame] = [frame for frame in peer.heard if frame["type"] == "COST_RESPONSE"]
+    peer.say("REQUEST_CLAUDE", "question_1")
+    await peer.hears("CLAUDE_VIEW")
+    [frame] = [frame for frame in peer.heard if frame["type"] == "CLAUDE_VIEW"]
     assert (frame["payload"], frame["correlation_id"]) == ({"text": "nothing"}, "question_1")
 
 
 async def test_a_question_that_cannot_be_answered_is_not_left_open(world: World) -> None:
     peer = await world.comes()
-    peer.say("TEST_PROVIDER", "question_1")
+    peer.say("REQUEST_WENT", "question_1")
     assert (await peer.hears("ERROR"))["code"] == "no_answer"
     assert peer.heard[-1]["correlation_id"] == "question_1"
 
@@ -414,9 +414,9 @@ async def test_the_desktop_in_this_process_is_a_client_like_any_other(world: Wor
     assert [line.kind for line in world.server.connected()] == ["desktop"]
     await window.say("GOAL_SET", {"title": "Thesis"})
     assert world.goals == [("desktop", "Thesis")]
-    await window.say("COST_REQUEST", {}, answers="question_1")
+    await window.say("REQUEST_CLAUDE", {}, answers="question_1")
     await until(lambda: len(heard) == 2)
-    assert [name for name, _, _ in heard] == ["DAY_VIEW", "COST_RESPONSE"]
+    assert [name for name, _, _ in heard] == ["DAY_VIEW", "CLAUDE_VIEW"]
     assert heard[-1][1:] == ({"text": "nothing"}, "question_1")
     window.leave()
     assert (world.server.connected(), world.went) == ([], ["window_one"])

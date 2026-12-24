@@ -86,13 +86,6 @@ def test_what_cannot_be_taken_back_exactly_stays_advice(kind: Any) -> None:
     assert len(shown.plan_warnings) == 1
 
 
-def test_a_planner_cannot_order_anything() -> None:
-    manifest = build_action_manifest(
-        plan("docs"), ["hide everything"], consent_policy=ConsentPolicy()
-    )
-    assert [step.capability for step in manifest.body.actions] == ["open_url"]
-
-
 def test_what_is_switched_off_here_is_not_offered() -> None:
     shown = plan("docs", "search", "file")
     manifest = build_action_manifest(shown, consent_policy=ConsentPolicy({"open_url"}))

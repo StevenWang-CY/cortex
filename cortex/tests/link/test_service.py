@@ -405,19 +405,29 @@ async def test_money_is_counted_on_both(tmp_path: Path, relay: str) -> None:
 
 
 def test_no_request_costs_more_than_a_mac_keeps_in_hand() -> None:
+    """The longest one there can be, in signs of four bytes each. None has more."""
+
     from typing import get_args
 
     from cortex.libs.config.settings import CortexConfig, LogicalModelId, ProviderId
-    from cortex.services.llm_engine import context_broker
+    from cortex.libs.schemas.context import Diagnostic, EditorContext
+    from cortex.services.llm_engine.cleaning import clean
+    from cortex.services.llm_engine.facts import Facts
     from cortex.services.llm_engine.request import costs_at_most
 
+    long = "\U0001f989" * 2_000
+    editor = EditorContext(
+        file_path="a.py", visible_range=(1, 400), symbol_at_cursor=long,
+        visible_code="\n".join([long[:20]] * 400),
+        diagnostics=[Diagnostic(severity="error", message=long, line=n) for n in range(2, 9)],
+    )  # fmt: skip
+    longest = clean(Facts(long, long, long, file="a.py", line=1), editor, code=True).words
     config = CortexConfig().llm
-    longest = "\U0001f989" * context_broker._LONGEST  # Four bytes each, and no letter has more.
     most = max(
         costs_at_most(config.model_copy(update={"model_default": m, "provider": p}), longest)
         for m in get_args(LogicalModelId) for p in get_args(ProviderId)
     )  # fmt: skip
-    assert 0 < most <= MOST_FOR_ONE_REQUEST
+    assert len(longest) > 5_000 and 0 < most <= MOST_FOR_ONE_REQUEST
 
 
 async def test_what_was_used_before_counts_in_the_link(tmp_path: Path, relay: str) -> None:

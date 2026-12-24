@@ -17,13 +17,14 @@ from cortex.apps.desktop_shell.theme.focus import ring_of
 from cortex.apps.desktop_shell.ui.ask import Ask
 from cortex.apps.desktop_shell.views.claude.key import KeyField, KeyRow
 from cortex.apps.desktop_shell.views.claude.keychain import Kept, Keychain
-from cortex.apps.desktop_shell.views.claude.model import READY, Provider, provider_of, whose
+from cortex.apps.desktop_shell.views.claude.model import Provider, provider_of, whose
 from cortex.apps.desktop_shell.views.errands import Errands
 from cortex.apps.desktop_shell.views.settings.leaf import Told
 from cortex.libs.utils import keychain, secrets
 from cortex.libs.utils.keychain import State
 from cortex.libs.utils.secrets import KeychainSilent, NoKeychain
 from cortex.scripts.desktop_scenes.programs import AtOnce
+from cortex.services.llm_engine.client import READY
 from cortex.tests.support.desktop import place, pump, shown, spoken, until
 from cortex.tests.unit.desktop.drawer import FOR_BEDROCK, FROM_ANTHROPIC, Drawer
 
@@ -162,12 +163,12 @@ def row(
 
     def tell(what: str) -> None:
         told.append(what)
-        made.show_key(provider, provider.id in drawer.kept, "")
+        made.show_key(provider, provider.id in drawer.kept, "", "")
 
     made.kept.connect(lambda through: tell(f"kept {through}"))
     made.removed.connect(lambda through: tell(f"removed {through}"))
     shown(made, width=640, height=300)
-    made.show_key(provider, provider.id in drawer.kept, "")
+    made.show_key(provider, provider.id in drawer.kept, "", "")
     pump()
     return made, told
 
@@ -208,7 +209,7 @@ def test_a_key_that_turns_up_takes_the_keyboard_from_nobody() -> None:
     window = shown(elsewhere, made, width=640, height=300)
     elsewhere.setFocus()
     for there in (False, True, True):
-        made.show_key(DIRECT, there, "")
+        made.show_key(DIRECT, there, "", "")
         pump()
         assert window.focusWidget() is elsewhere
 
@@ -228,7 +229,7 @@ def test_the_line_takes_only_the_key_of_whom_claude_goes_through() -> None:
     assert drawer.kept == {"bedrock": FOR_BEDROCK} and told == ["kept bedrock"]
 
 
-@pytest.mark.parametrize("answer", ["refused", "workspace_missing"])
+@pytest.mark.parametrize("answer", ["auth_error", "workspace_missing"])
 def test_whoever_pastes_another_one_is_left_alone_by_the_news(answer: str) -> None:
     """The key is there and nobody takes it. The line stays until there is another one."""
 
@@ -242,7 +243,7 @@ def test_whoever_pastes_another_one_is_left_alone_by_the_news(answer: str) -> No
     assert made.window().focusWidget() is made.field.line.line and made.field.line.text == "sk-ant"
 
 
-@pytest.mark.parametrize(("there", "answer"), [(False, ""), (True, "refused")])
+@pytest.mark.parametrize(("there", "answer"), [(False, ""), (True, "auth_error")])
 def test_the_line_for_a_key_goes_from_edge_to_edge(there: bool, answer: str) -> None:
     """Also where there is something to remove beside the words above it."""
 
@@ -257,7 +258,7 @@ def test_the_line_for_a_key_goes_from_edge_to_edge(there: bool, answer: str) -> 
 def test_the_row_looks_like_every_other_with_words_under_its_title() -> None:
     made, other = KeyRow(Drawer("direct"), AtOnce()), Told("Limit", "In any 24 hours.", Ask("$5", "", []))
     shown(made, other, width=640, height=300)
-    made.show_key(DIRECT, True, "")
+    made.show_key(DIRECT, True, "", "")
     pump()
     assert place(made.row.title, made).topLeft() == place(other.title, other).topLeft()
     assert place(made.row.help, made).topLeft() == place(other.help, other).topLeft()
@@ -290,7 +291,7 @@ def test_when_the_way_to_remove_it_goes_the_keyboard_is_not_at_what_comes_next()
     for provider, there in ((DIRECT, False), (VERTEX, None)):
         made, _ = row(Drawer("direct"))
         made.remove.button.setFocus(Qt.FocusReason.TabFocusReason)
-        made.show_key(provider, there, "")
+        made.show_key(provider, there, "", "")
         pump()
         assert not made.remove.isVisible() and made.window().focusWidget() is made.row.title
 

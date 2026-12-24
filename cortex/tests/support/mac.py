@@ -13,13 +13,16 @@ from typing import Any
 from cortex.application.clock import FakeClock
 from cortex.application.task_supervisor import TaskGroupName
 from cortex.libs.config.settings import CortexConfig, StorageConfig
+from cortex.libs.schemas.views import RequestView
 from cortex.link.vault import Secrets
+from cortex.services.claude import Planner
 from cortex.services.keeping.local_time import this_mac
-from cortex.services.llm_engine import LLMClient, NoPlanner
+from cortex.services.llm_engine.client import NO_KEY
 from cortex.services.presentation.words import Calendar
 from cortex.services.runtime_daemon import CortexDaemon
 from cortex.services.suggesting.suggestions import LOOK
 from cortex.tests.support.eyes import PlayedEyes
+from cortex.tests.support.planner import PlayedPlanner
 from cortex.tests.support.played import PlayedMac, the_computer
 from cortex.tests.support.programs import Surface, Window, until
 from cortex.tests.support.socket import settled
@@ -27,14 +30,14 @@ from cortex.tests.support.socket import settled
 
 class Mac:
     """``config`` names parts of the configuration that are to be other than usual. With the
-    ``clock`` of another one this is the same Mac, on which Cortex was started again. ``claude``
-    is asked once somebody has switched that on. Without it, it is whoever ``planner`` makes. One
+    ``clock`` of another one this is the same Mac, on which Cortex was started again. ``planner``
+    makes whoever asks Claude, once somebody has switched that on. Without it there is no key. One
     that is linked needs ``secrets``. It writes hours as the ``calendar`` says, or as the Mac does
     on which the test runs."""
 
     def __init__(
-        self, folder: Path, *, clock: FakeClock | None = None, claude: LLMClient | None = None,
-        planner: Callable[..., LLMClient] | None = None, calendar: Calendar | None = None,
+        self, folder: Path, *, clock: FakeClock | None = None,
+        planner: Callable[..., Planner] | None = None, calendar: Calendar | None = None,
         secrets: Secrets | None = None, **config: Any,
     ) -> None:  # fmt: skip
         self.clock = clock or FakeClock(wall_unix_ms=1_900_000_000_000, mono_ns=10**12)
@@ -50,7 +53,7 @@ class Mac:
         self.daemon = CortexDaemon(
             CortexConfig(storage=StorageConfig(path=str(folder)), **config),
             clock=self.clock, mac=self.played, camera=lambda *_: self.eyes,
-            planner=planner or (lambda *_, **__: claude or NoPlanner()),
+            planner=planner or PlayedPlanner(state=NO_KEY),
             calendar=lambda: calendar or this_mac(), secrets=secrets,
         )  # fmt: skip
         self.parts = self.daemon.parts
@@ -112,6 +115,26 @@ class Mac:
         terms = self.daemon.config.llm.privacy.required_consent_revision
         await self.chooses(claude=True, claude_terms=terms)
         await self.parts.claude.ready()
+
+    async def says_go_ahead(self, *, code: bool = False) -> RequestView:
+        """They read an example, with the code in sight or without, and say "Go ahead"."""
+
+        await self.chooses(claude_code=code)
+        self.window.say("REQUEST_ACT", act="show")
+        example = await self.request("shown")
+        self.window.say("REQUEST_ACT", act="go ahead", id=example.id)
+        await until(lambda: self.settings["settings"]["claude_ahead"] or self.settings["refused"])
+        return example
+
+    async def request(self, phase: str) -> RequestView:
+        """What the window says about a request, once it is of this phase."""
+
+        def last() -> dict[str, Any]:
+            told = self.window.told("REQUEST_VIEW")
+            return told[-1] if told else {}
+
+        await until(lambda: last().get("phase") == phase)
+        return RequestView.model_validate(last())
 
     async def chooses(self, **change: Any) -> dict[str, Any]:
         """A change in the settings that can hold. Returns what the window is told then."""

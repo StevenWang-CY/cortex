@@ -19,7 +19,8 @@ from cortex.libs.ports.clients import Kind
 from cortex.libs.ports.mac import Mac
 from cortex.services.api_gateway.line import Line
 from cortex.services.api_gateway.websocket_server import WebSocketServer
-from cortex.services.llm_engine import LLMClient, create_llm_client
+from cortex.services.claude import Planner
+from cortex.services.llm_engine.anthropic_planner import AnthropicPlanner
 from cortex.services.looking import Eyes
 from cortex.services.runtime_daemon import CortexDaemon
 from cortex.tests.support.eyes import PlayedEyes
@@ -74,7 +75,7 @@ class Wire(WebSocketServer):
 
 def played(
     folder: Path, *, clock: Clock = SYSTEM_CLOCK, mac: Mac | None = None, eyes: Eyes | None = None,
-    planner: Callable[..., LLMClient] = create_llm_client,
+    planner: Callable[..., Planner] = AnthropicPlanner,
 ) -> CortexDaemon:  # fmt: skip
     """A daemon that nobody has started yet. Unless a test says otherwise, nobody is at its Mac."""
 
@@ -97,7 +98,7 @@ def played(
 @asynccontextmanager
 async def running(
     folder: Path, *, clock: Clock = SYSTEM_CLOCK, mac: Mac | None = None, eyes: Eyes | None = None,
-    planner: Callable[..., LLMClient] = create_llm_client,
+    planner: Callable[..., Planner] = AnthropicPlanner,
 ) -> AsyncIterator[CortexDaemon]:  # fmt: skip
     """From the start until everything has ended. It fails if the daemon fails."""
 

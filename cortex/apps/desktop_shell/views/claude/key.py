@@ -17,13 +17,12 @@ from cortex.apps.desktop_shell.ui.field import Field
 from cortex.apps.desktop_shell.views.claude.keychain import Drawer, Kept
 from cortex.apps.desktop_shell.views.claude.model import (
     FIRST,
-    LACKS,
-    LOCKED,
+    KEYCHAIN_SILENT,
+    NO_KEY,
     NOT_GOOD,
     REGIONS,
     Provider,
     about_the_key,
-    needs,
     not_a_key,
     region,
 )
@@ -140,7 +139,7 @@ class KeyRow(QWidget):
             "Remove it", "Remove the key from the Keychain", [("Remove the key", True)],
             kind="stop",
         )
-        self.row = Told("Key", about_the_key(FIRST, None, ""), self.remove)
+        self.row = Told("Key", about_the_key(FIRST, None), self.remove)
         self.row.acted.connect(self.again_wanted)
         # Under the row, and as wide as it is, also where there is something to remove beside it.
         self.field = KeyField(keys, errands, lambda _: self._provider)
@@ -152,20 +151,19 @@ class KeyRow(QWidget):
         self.remove.opened.connect(lambda _: self._say())
         self.remove.answered.connect(lambda _: self._take_away())
 
-    def show_key(
-        self, provider: Provider, there: bool | None, state: str, answer: str = ""
-    ) -> None:
-        """``there``: one is in the Keychain, or nobody has looked yet. The others: of ``Facts``."""
+    def show_key(self, provider: Provider, there: bool | None, state: str, came: str) -> None:
+        """``there``: one is in the Keychain, or nobody has looked yet. The others: of a
+        ``ClaudeView``."""
 
         self._provider = provider
-        self._line = about_the_key(provider, there, state, answer)
-        self.row.title.setText(needs(provider).capitalize())
+        self._line = about_the_key(provider, there, state, came)
+        self.row.title.setText("Key" if provider.takes_a_key else "Sign-in")
         self._say()
         at = self.window().focusWidget()
         typing = at is not None and self.field.isAncestorOf(at)
         removable = provider.takes_a_key and there is True
         # The next one takes the place of one that nobody takes.
-        wanted = provider.takes_a_key and (there is False or answer in NOT_GOOD)
+        wanted = provider.takes_a_key and (there is False or came in NOT_GOOD)
         if not removable:
             hand_on(self.remove, self.row.title)
         present(self.remove, removable)
@@ -174,7 +172,7 @@ class KeyRow(QWidget):
             give_keyboard(self.remove, by_key=isinstance(at, QLineEdit) or is_by_key(at))
             deafen(self.remove)
         present(self.field, wanted)
-        locked = state == LOCKED or (removable and state in LACKS)
+        locked = state == KEYCHAIN_SILENT or (removable and state == NO_KEY)
         self.row.button.setText("Try again" if provider.takes_a_key and locked else "")
 
     def _say(self) -> None:
@@ -206,8 +204,8 @@ def region_of(store: Store) -> Setting:
 
     return one_of(
         store, "bedrock_region", "Region",
-        "Where you have made the key. In the United States a request is worked on there, and from"
-        " anywhere else wherever Amazon has room.",
+        "Where you have made the key. Outside the United States a request is worked on wherever there is"
+        " room.",
         question="Where Amazon is asked", answers=REGIONS, says=region,
     )
 

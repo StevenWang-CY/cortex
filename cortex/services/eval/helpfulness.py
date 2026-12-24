@@ -22,6 +22,7 @@ from cortex.libs.schemas.intervention_transaction import (
     InterventionTransaction,
 )
 from cortex.services.keeping.record import Record
+from cortex.services.presentation.request import Fate
 from cortex.services.presentation.spoken import Silent, Spoken
 from cortex.services.presentation.words import HOUR_MS
 
@@ -101,8 +102,14 @@ class _Remark:
     how: How
     asked_for: bool = False
     """They want to be told so after so many minutes. Nobody lets that pass, and it goes on."""
+    asked: str = ""
+    """The request to Claude about it, by its name in the list of what went."""
+    by_claude: bool = False
+    """What came of that was on the card. Otherwise the rule had written it."""
     became: str | None = None
+    """``None`` as long as nobody has decided anything about it."""
     open: bool = True
+    """It has not come to its end yet. What was done can still be taken back."""
 
 
 class _Missed(NamedTuple):
@@ -163,6 +170,13 @@ class Helpfulness:
             ),
         )  # fmt: skip
 
+    def fate(self, request: str) -> Fate | None:
+        """What became of the suggestion about which Claude was asked like this."""
+
+        asked = (one for one in reversed(self._spoken) if one.asked == request)
+        one = next(asked, None) if request else None
+        return None if one is None else Fate(one.by_claude, one.became, one.open)
+
     # -- what happens ------------------------------------------------------
 
     async def shown(
@@ -173,15 +187,33 @@ class Helpfulness:
         about: str = "",
         how: How | None = None,
         asked_for: bool = False,
+        asked: str = "",
+        by_claude: bool = False,
     ) -> None:
         """It is about to have the place on the card."""
 
         self._spoken.append(
             _Remark(
                 name, reason, self._clock.unix_ms(), self._digest(about) if about else "",
-                how or How(), asked_for,
+                how or How(), asked_for, asked, by_claude,
             )
         )
+        await self._record.write()
+
+    async def written_by_claude(self, name: str, request: str) -> None:
+        """Somebody has asked Claude about it, and the answer has taken its place."""
+
+        for one in self._spoken:
+            if one.name == name:
+                one.asked, one.by_claude = request, True
+        await self._record.write()
+
+    async def agreed(self, name: str) -> None:
+        """They have pressed its button. That stays so, whatever comes of it later."""
+
+        for one in self._spoken:
+            if one.open and one.name == name:
+                one.became = "kept"
         await self._record.write()
 
     async def left_unsaid(self, reason: str, about: str) -> None:

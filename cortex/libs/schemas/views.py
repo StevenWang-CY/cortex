@@ -315,92 +315,88 @@ class SuggestionView(View):
 # -- what goes to Claude ----------------------------------------------------
 
 
-class KindView(View):
-    """One kind of thing that somebody lets go along with this request."""
-
-    id: str = Field(description="As in ContextSourceSelection: 'editor_content'.")
-    name: str = Field(description="'Code and errors'.")
-    note: str = Field(
-        default="", description="'There is nothing now', or 'One secret was taken out'. Empty if"
-        " all of it goes.",
-    )
-
-
-class ReplyView(View):
-    """What Claude has written. It is words, and has changed nothing."""
-
-    headline: str
-    summary: str
-    step: str = Field(default="", description="What it names: 'Built-in Functions'.")
-    where: str = Field(default="", description="'docs.python.org', or 'a search'.")
-    address: str = Field(default="", description="Set if this is a page that can be opened.")
-
-
 class RequestView(View):
     """One request to Claude, from before it goes until something has come of it. Goes to the
     desktop app alone: every word of it is somebody's own business."""
 
     rev: int = Field(ge=0)
     id: str = Field(
-        repr=False,
-        description="Names it for as long as it is here. While there is a button for it, this sends"
-        " exactly these words, once.",
+        default="", repr=False, description="Sends exactly these words, once. Empty until there are any."
     )
     about: str = Field(
-        default="", description="The suggestion it is about. Empty if somebody asks of themselves."
+        default="",
+        description="The suggestion it is about. Empty: it is an example, and never goes. Somebody reads"
+        " what would go from now on without being shown first, and says 'Go ahead' to that.",
     )
-    phase: Literal[
-        "preparing", "shown", "over", "sending", "answered", "failed", "nothing", "gone"
-    ]
-    example: bool = Field(
-        default=False,
-        description="It never goes. Somebody reads what would go from now on without being shown"
-        " first, and says 'Go ahead' to that.",
-    )
+    phase: Literal["preparing", "shown", "over", "sending", "failed", "nothing", "gone"]
     title: str
     text: str = ""
     words: str = Field(
-        default="", max_length=24_000, repr=False,
+        default="", max_length=10_000, repr=False,
         description="All that is said about the person and their work, letter for letter.",
     )
-    same: bool = Field(
-        default=False, description="These words are the ones that were shown last about the same."
+    code: str | None = Field(
+        default=None,
+        description="Whether the switch for the code in sight stands above the words, and what it says if"
+        " that is not the usual: 'There is none now.' None: no code belongs to it, or nothing can be"
+        " changed any more.",
     )
-    kinds: tuple[KindView, ...] = Field(default=(), max_length=8, description="What was chosen.")
-    along: str = Field(
-        default="", description="The same in a line: 'What Cortex noticed, code and errors.'"
+    secret: str = Field(default="", description="'One secret was taken out.'")
+    keeps: str = Field(
+        default="",
+        description="Under the words, in one line, as long as it may go: 'Anthropic deletes it within 30"
+        " days. It can cost five cents at most.'",
     )
-    keeps: str = Field(default="", description="How long the receiver keeps it, by its own word.")
-    rules: str = Field(default="", description="The address where it says so.")
-    until: int | None = Field(default=None, description="So long it can be sent.")
+    rules: str = Field(default="", description="The address where they say how long they keep it.")
+    holds: str = Field(
+        default="", description="With an example: when such a one stays here although it might go."
+    )
     send: str = Field(
         default="", description="The button that sends it, or says 'Go ahead'. None if empty."
     )
     again: str = Field(default="", description="The button that makes a new one: 'Show it anew'.")
-    note: str = Field(
-        default="", description="Beside the buttons: what it can cost, or 'Less than a minute is left"
-        " to send it.'",
-    )
-    reply: ReplyView | None = None
+    note: str = Field(default="", description="Beside the buttons: why it cannot be sent.")
 
 
 class WentRow(View):
     """One request that has gone, or may have."""
 
-    id: str
-    title: str = Field(description="What it was about: 'The same error'.")
-    when: str = Field(description="'Today at 14:02'.")
-    line: str = Field(description="'To Anthropic, for less than one cent.'")
+    id: str = Field(repr=False)
+    title: str = Field(repr=False, description="What had happened: 'The same error for eight minutes.'")
+    line: str = Field(
+        repr=False,
+        description="Where that was, when it went, and what became of it: 'parser.py, line 88. Today at"
+        " 14:02. You opened it.'",
+    )
     words: str = Field(repr=False)
-    came: str = Field(description="'This came back:', or why nothing did.")
+    came: str = Field(description="'This came back, for less than one cent:', or why nothing did.")
     reply: str = Field(default="", repr=False)
 
 
 class WentView(View):
     """What went to Claude in the last seven days, the latest first. An answer to the desktop."""
 
+    title: str = Field(description="'Three requests in the last seven days.'")
+    text: str = Field(default="", description="Who got them, if it was the same for all.")
     rows: tuple[WentRow, ...] = Field(default=(), max_length=50)
-    withheld: bool = Field(default=False, description="Others may see the screen, so nothing is told.")
+
+
+class ClaudeView(View):
+    """How it stands with Claude, for its page in Settings while it is switched on. Goes to the
+    desktop app alone: when it asks, and by itself when something else is to be said."""
+
+    through: str = Field(description="As in Chosen. The window may have chosen another way meanwhile.")
+    state: str = Field(
+        description="'ready', or why it cannot be asked now, as `llm_engine/client.py` explains it"
+    )
+    came: str = Field(
+        default="",
+        description="What came of the last request, or of the question about a new key: 'works', or a"
+        " reason from there. Empty as long as nobody was asked",
+    )
+    title: str = Field(description="'Claude is asked when you want it.'")
+    text: str
+    limit: str = Field(description="'In any 24 hours. $0.42 was spent.'")
 
 
 # -- the Macs ---------------------------------------------------------------
@@ -478,6 +474,19 @@ class SuggestionAct(View):
     request_id: str = Field(description="The same press twice has the same id.")
 
 
+class RequestAct(View):
+    """A person pressed something on a request to Claude, or wants to read an example."""
+
+    act: Literal["show", "send", "go ahead", "close"] = Field(
+        description="'show' makes a new one in the place of the one that stood there."
+    )
+    about: str = Field(default="", max_length=128, description="As in RequestView: its place.")
+    id: str = Field(
+        default="", max_length=160, repr=False,
+        description="For 'send' and 'go ahead': the very one that they have read.",
+    )
+
+
 class PickUpAct(View):
     """A person chose rows to carry on with here."""
 
@@ -544,10 +553,10 @@ class WorkspaceReport(View):
 
 
 __all__ = [
-    "ArrivalView", "CameraChoice", "Choice", "DayView", "DaysView",
-    "FocusView", "HardRow", "InvitationView", "KindView", "Lane", "LookRow", "MacView", "MacsView",
+    "ArrivalView", "CameraChoice", "Choice", "ClaudeView", "DayView", "DaysView",
+    "FocusView", "HardRow", "InvitationView", "Lane", "LookRow", "MacView", "MacsView",
     "Mark", "OpenFile", "OpenPage", "Part", "PastDay", "PauseAct", "PickUp", "PickUpAct", "Quieted",
-    "ReplyView", "RequestView", "SaidAct", "Silence", "SpeakAct", "SpokenView", "StepView", "Stroke",
+    "RequestAct", "RequestView", "SaidAct", "Silence", "SpeakAct", "SpokenView", "StepView", "Stroke",
     "SuggestionAct", "SuggestionView", "Tick", "Timetable",
     "TroubleView", "Underline", "View", "WentRow", "WentView", "Word", "WorkspaceReport",
 ]

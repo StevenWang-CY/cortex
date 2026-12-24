@@ -23,7 +23,7 @@ export async function toDo({ id, action = "step-1", capability = "open_url", tar
         action_id: action, ordinal: 0, executor: "browser", capability,
         parameters_json: canonicalJson({
             suggested_action: {
-                action_id: action, action_type: capability, tab_index: null, target, label: "", reason: "",
+                action_id: action, action_type: capability, target, label: "", reason: "",
                 category: "recommended", reversible: true, group_id: null, metadata, catalog_id: null,
             },
         }),

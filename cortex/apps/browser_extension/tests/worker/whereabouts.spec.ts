@@ -52,7 +52,7 @@ it("is said as soon as Cortex has said how the day stands, and in it is what Cor
     expect(extension.heard("IN_FRONT").map(({ payload }) => payload)).toEqual([{
         tab: {
             tab_id: tab.id, title: "Lecture 4 - YouTube", url: "https://www.youtube.com", page: await digestOf(`${LECTURE}&token=abc`),
-            tab_type: "video", is_active: true, topic_hint: "Lecture 4",
+            tab_type: "video", is_active: true,
         },
     }]);
 });

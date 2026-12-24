@@ -360,7 +360,7 @@ class InterventionStory:
     def _propose(self) -> None:
         calm, self.world.calm = self.world.calm, True
         manifest = build_action_manifest(
-            _plan(self.intervention_id), [], consent_policy=self.policy, clock=self.clock
+            _plan(self.intervention_id), consent_policy=self.policy, clock=self.clock
         )
         drive(self.coordinator.register_proposal(manifest))
         drive(self.coordinator.mark_delivered(self.intervention_id))

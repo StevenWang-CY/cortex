@@ -2,9 +2,8 @@
 -- is written before its request leaves. While 'came' is empty, nobody knows yet what became of it.
 -- 'micros' is in millionths of a dollar, and 'at_most' says that nobody knows what it was exactly.
 CREATE TABLE claude_requests (
-    id TEXT PRIMARY KEY,
+    name TEXT PRIMARY KEY,
     at_unix_ms INTEGER NOT NULL CHECK(at_unix_ms >= 0),
-    rule TEXT NOT NULL,
     receiver TEXT NOT NULL,
     model TEXT NOT NULL,
     words TEXT NOT NULL,

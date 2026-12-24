@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from cortex.libs.auth import load_or_create_token
+from cortex.libs.config.settings import TERMS
 from cortex.libs.schemas.realtime import BreathingDone, BreathingScreen
 from cortex.services.api_gateway.line import Line
 from cortex.tests.support.mac import Mac
@@ -224,15 +225,18 @@ async def test_what_an_older_window_has_kept_is_taken_over_once(mac: Mac) -> Non
     assert mac.settings["settings"]["dollars_a_day"] == 3.0
 
 
-async def test_a_new_key_is_used_at_once(mac: Mac, monkeypatch: pytest.MonkeyPatch) -> None:
-    async def use() -> str:
-        return "refused"
+async def test_whoever_has_given_a_key_hears_what_came_of_it(
+    mac: Mac, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    used: list[bool] = []
+
+    async def use() -> None:
+        used.append(True)
 
     monkeypatch.setattr(mac.parts.reception, "_ask", _with(mac, use_new_key=use))
     mac.window.say("SETTINGS_SYNC", new_key=True)
-    await until(lambda: mac.window.told("TEST_PROVIDER_RESULT"))
-    [told] = mac.window.told("TEST_PROVIDER_RESULT")
-    assert (told["key"], told["ok"]) == ("refused", False), "and whoever gave it hears that"
+    await until(lambda: mac.window.told("CLAUDE_VIEW"))
+    assert used == [True] and len(mac.window.told("CLAUDE_VIEW")) == 1
 
 
 async def test_nobody_waits_until_a_provider_has_said_whether_a_key_works(
@@ -240,58 +244,35 @@ async def test_nobody_waits_until_a_provider_has_said_whether_a_key_works(
 ) -> None:
     said = asyncio.Event()
 
-    async def use() -> str:
+    async def use() -> None:
         await said.wait()
-        return "works"
 
     monkeypatch.setattr(mac.parts.reception, "_ask", _with(mac, use_new_key=use))
     mac.window.say("SETTINGS_SYNC", new_key=True)
     await mac.pauses()
-    assert mac.window.told("TEST_PROVIDER_RESULT") == []
+    assert mac.window.told("CLAUDE_VIEW") == []
     said.set()
-    await until(lambda: mac.window.told("TEST_PROVIDER_RESULT"))
-
-
-async def test_what_is_said_to_a_key_is_never_said_of_another_provider(
-    mac: Mac, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Somebody pastes a key of Anthropic, and goes on through Amazon before there is an answer."""
-
-    asked, said = asyncio.Event(), asyncio.Event()
-
-    async def use() -> str:
-        asked.set()
-        await said.wait()
-        return "refused"
-
-    monkeypatch.setattr(mac.parts.reception, "_ask", _with(mac, use_new_key=use))
-    mac.window.say("SETTINGS_SYNC", new_key=True)
-    await asked.wait()
-    await mac.chooses(claude_through="bedrock")
-    said.set()
-    await until(lambda: mac.window.told("TEST_PROVIDER_RESULT"))
-    [told] = mac.window.told("TEST_PROVIDER_RESULT")
-    assert (told["provider"], told["ok"], told["key"]) == ("direct", False, "refused")
+    await until(lambda: mac.window.told("CLAUDE_VIEW"))
 
 
 async def test_of_two_keys_only_what_is_said_to_the_last_one_is_told(
     mac: Mac, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    answers = ["workspace_missing", "refused"]
+    waits, given = [asyncio.Event(), asyncio.Event()], []
 
-    async def use() -> str:
-        answer = answers.pop()
-        if answers:
-            await asyncio.sleep(0.05)
-        return answer
+    async def use() -> None:
+        given.append(len(given))
+        await waits[given[-1]].wait()
 
     monkeypatch.setattr(mac.parts.reception, "_ask", _with(mac, use_new_key=use))
-    mac.window.say("SETTINGS_SYNC", new_key=True)
-    await until(lambda: len(answers) == 1)
-    mac.window.say("SETTINGS_SYNC", new_key=True)
-    await asyncio.sleep(0.1)
-    told = mac.window.told("TEST_PROVIDER_RESULT")
-    assert [one["key"] for one in told] == ["workspace_missing"]
+    for number in (1, 2):
+        mac.window.say("SETTINGS_SYNC", new_key=True)
+        await until(lambda number=number: len(given) == number)  # type: ignore[misc]
+    waits[0].set()
+    await asyncio.sleep(0.05)
+    assert mac.window.told("CLAUDE_VIEW") == []
+    waits[1].set()
+    await until(lambda: mac.window.told("CLAUDE_VIEW"))
 
 
 # -- questions --------------------------------------------------------------
@@ -364,24 +345,25 @@ async def test_a_question_that_makes_no_sense_is_answered_too(mac: Mac) -> None:
     assert answer["code"] == "no_answer"
 
 
-async def test_what_claude_has_cost_in_the_last_24_hours(mac: Mac) -> None:
-    await mac.chooses(dollars_a_day=2.0)
+async def test_how_it_stands_with_claude_can_be_asked(mac: Mac) -> None:
+    await mac.chooses(claude=True, claude_terms=TERMS, dollars_a_day=2.0)
     assert await mac.parts.spending.reserve(750_000)
-    cost = await asks(mac.window, "COST_REQUEST", "COST_RESPONSE")
-    assert (cost["spent_usd"], cost["limit_usd"], cost["one_more_fits"]) == (0.75, 2.0, True)
-    assert await mac.parts.spending.reserve(1_249_000)
-    cost = await asks(mac.window, "COST_REQUEST", "COST_RESPONSE")
-    assert cost["spent_usd"] < 2.0 and not cost["one_more_fits"]
+    view = await asks(mac.window, "REQUEST_CLAUDE", "CLAUDE_VIEW")
+    assert (view["state"], view["title"]) == ("credentials_missing", "Claude needs a key.")
+    assert view["limit"] == "In any 24 hours. $0.75 was spent."
     mac.clock.advance(wall_ms=25 * 3_600_000, monotonic_ns=25 * 3_600 * 10**9)
-    cost = await asks(mac.window, "COST_REQUEST", "COST_RESPONSE")
-    assert cost["spent_usd"] == 0
+    view = await asks(mac.window, "REQUEST_CLAUDE", "CLAUDE_VIEW")
+    assert view["limit"] == "In any 24 hours. Nothing was spent."
 
 
-async def test_whether_claude_could_be_asked(mac: Mac) -> None:
-    told = await asks(mac.window, "TEST_PROVIDER", "TEST_PROVIDER_RESULT", provider="direct")
-    assert (told["ok"], told["error"]) == (False, "claude_is_off")
-    told = await asks(mac.window, "TEST_PROVIDER", "TEST_PROVIDER_RESULT", provider="vertex")
-    assert (told["ok"], told["error"]) == (False, "another provider is chosen")
+async def test_nobody_but_the_window_hears_how_it_stands_with_claude(
+    mac: Mac, browser: Browser
+) -> None:
+    await mac.chooses(claude=True, claude_terms=TERMS)
+    await until(lambda: mac.window.told("CLAUDE_VIEW"))
+    browser.say("REQUEST_CLAUDE")
+    await settled()
+    assert browser.told("CLAUDE_VIEW") == []
 
 
 async def test_cortex_quits_only_for_whoever_shows_the_key_again(

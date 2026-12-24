@@ -22,6 +22,7 @@ from cortex.libs.schemas.views import (
     DayView,
     FocusView,
     PauseAct,
+    RequestAct,
     RequestView,
     SaidAct,
     SpokenView,
@@ -77,7 +78,7 @@ def test_every_letter_there_is_goes_somewhere(engine: PlayedEngine, cortex: Pres
     says = {
         MessageType.GOAL_SET, MessageType.PAUSE_ACT, MessageType.PICK_UP_ACT,
         MessageType.SUGGESTION_ACT, MessageType.SETTINGS_SYNC, MessageType.REQUEST_DAYS,
-        MessageType.REQUEST_SESSIONS, MessageType.COST_REQUEST, MessageType.TEST_PROVIDER,
+        MessageType.REQUEST_SESSIONS, MessageType.REQUEST_ACT, MessageType.REQUEST_CLAUDE,
         MessageType.CAMERA_ACT, MessageType.STATE_WATCH, MessageType.PAGE_WATCH,
         MessageType.SAID_ACT, MessageType.SPEAK_ACT, MessageType.FORGET_FOCUS, MessageType.MAC_NEWS,
         MessageType.REQUEST_WENT,
@@ -96,8 +97,8 @@ def test_every_letter_there_is_goes_somewhere(engine: PlayedEngine, cortex: Pres
     cortex.change({"change": {"look_if_there": True}})
     cortex.ask_for_days("", lambda _: None)
     cortex.ask_for_sessions("2026-12-22", lambda _: None)
-    cortex.ask_what_was_spent()
-    cortex.ask_whether_ready("direct")
+    cortex.press_request(RequestAct(act="show"))
+    cortex.ask_about_claude()
     cortex.show_the_camera(on=True)
     cortex.watch(True)
     cortex.tell_of_this_mac(MacNews(what="is awake"))
@@ -145,7 +146,8 @@ def test_a_request_to_claude_is_kept_nowhere(engine: PlayedEngine, cortex: Prese
     assert [view.phase for view in seen] == ["shown"]
     late: list[RequestView] = []
     cortex.requests.follow(late.append)
-    assert late == [] and "NOTICED" not in repr(vars(cortex))
+    assert "parser.py" in seen[0].words and "parser.py" not in repr(vars(cortex))
+    assert late == []
 
 
 def test_a_page_that_is_seen_later_shows_how_it_stands(engine: PlayedEngine, cortex: Presenter) -> None:
@@ -167,10 +169,12 @@ def test_nothing_of_a_cortex_that_has_gone_is_shown_again(engine: PlayedEngine, 
     engine.heard.emit("CONNECTED", {"programs": [{"kind": "chrome"}]}, None)
     engine.heard.emit("LOOK_VIEW", {"open": True}, None)
     engine.heard.emit("SUGGESTION_VIEW", documents("suggestion")["proposed"], None)
+    engine.heard.emit("CLAUDE_VIEW", documents("claude")["it goes ahead"], None)
     engine.stands.emit(Standing("stopping"))
     late: list[object] = []
     for latest in (
         cortex.day, cortex.company, cortex.focus, cortex.spoken, cortex.macs, cortex.look, cortex.suggestion,
+        cortex.claude,
     ):
         latest.follow(late.append)
     assert late == []

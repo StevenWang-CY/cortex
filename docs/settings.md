@@ -24,7 +24,7 @@ has chosen in the window goes before both. All of it is read once, at the start.
 | `CORTEX_LLM__BEDROCK__AWS_REGION` | `us-east-2` | The region that is asked. If it is in the United States, a request is worked on there. From any other, Amazon works on it wherever there is room, all over the world. |
 | `CORTEX_LLM__GOOGLE_REGION` | `global` | Where Google works on a request: wherever there is room, in the United States or in the European Union. One of `global`, `us`, `eu`. |
 | `CORTEX_LLM__GOOGLE_PROJECT` |  | Which project pays at Google. Empty: the one that the sign-in on this Mac names. |
-| `CORTEX_LLM__PRIVACY__PLANNER_MODE` | `no_llm` | With `external_redacted` Claude is asked for better words, if the next one is on as well. One of `no_llm`, `external_redacted`. |
+| `CORTEX_LLM__PRIVACY__PLANNER_MODE` | `no_llm` | With `external_redacted` Claude can be asked about an error or a hard problem, if the next one is on as well. One of `no_llm`, `external_redacted`. |
 | `CORTEX_LLM__PRIVACY__EXTERNAL_CONTEXT_ENABLED` | `false` | Something may leave this Mac for that. In the window one switch sets both. |
 | `CORTEX_LLM__PRIVACY__CONSENT_REVISION` |  | Which list of what may go somebody has agreed to. Today that is `context-disclosure-v1`. |
 | `CORTEX_LLM__PRIVACY__PREVIEW_TTL_SECONDS` | `600` | So many seconds a request that was shown can be sent. From 15 to 600. |

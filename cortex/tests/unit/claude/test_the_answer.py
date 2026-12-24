@@ -2,128 +2,91 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
-from collections.abc import Iterator
-from dataclasses import replace
 from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
-from cortex.libs.schemas.context import (
-    BrowserContext,
-    Diagnostic,
-    EditorContext,
-    TabInfo,
-    TaskContext,
-)
+from cortex.libs.llm.wire import Heard
 from cortex.libs.schemas.intervention import InterventionPlan, SuggestedAction
-from cortex.libs.schemas.privacy import ContextSourceSelection
-from cortex.services.intervention_engine.planner import OpenTab, prepare_plan
 from cortex.services.llm_engine.addresses import SITES
-from cortex.services.llm_engine.cleaning import clean
 from cortex.services.llm_engine.client import PlannerError
-from cortex.services.llm_engine.facts import Outbound
 from cortex.services.llm_engine.plan_draft import (
+    FORM,
+    HEADLINE,
+    SUMMARY,
     PlanDraft,
     draft_to_plan,
-    structured_output_schema,
+    in_words,
+    read_answer,
 )
-from cortex.tests.support.claude import FACTS, WORK, outbound
+from cortex.services.llm_engine.prompts import SYSTEM_PROMPT
+from cortex.tests.support.claude import ANSWER, NOTHING, outbound
 
-EMPTY = dict.fromkeys(("address", "name", "search", "tab", "line"))
 DOCS = "https://docs.python.org/3/library/stdtypes.html#str.split"
+WORDS = outbound().words
 
 
-def draft(kind: str = "open_page", **step: Any) -> PlanDraft:
-    given = step or {"address": DOCS, "name": "str.split"}
-    return PlanDraft.model_validate(
-        {
-            "headline": "A name hides the function str.",
-            "step": {"kind": kind, **EMPTY, **given},
-            "summary": "Line 80 gives a variable the name str.",
-        }
-    )
+def draft(**changes: str) -> PlanDraft:
+    return PlanDraft.model_validate({**ANSWER, "page": DOCS, "name": "str.split", **changes})
 
 
-SHOWN = outbound()
-TAB = SHOWN.here.tabs[0]
-
-
-def step_of(answer: PlanDraft, shown: Outbound = SHOWN) -> SuggestedAction:
-    [step] = draft_to_plan(answer, shown).suggested_actions
+def step_of(answer: PlanDraft) -> SuggestedAction:
+    [step] = draft_to_plan(answer, WORDS).suggested_actions
     return step
 
 
-def why_not(answer: PlanDraft, shown: Outbound = SHOWN) -> str:
+def why_not(answer: PlanDraft, words: str = WORDS) -> str:
     with pytest.raises(PlannerError) as error:
-        draft_to_plan(answer, shown)
-    assert (error.value.reason, error.value.went) == ("invalid_response", True)
+        draft_to_plan(answer, words)
+    assert (error.value.reason, error.value.went) == ("unusable", True)
     return str(error.value)
 
 
 # -- the form ---------------------------------------------------------------
 
 
-def nodes(schema: Any) -> Iterator[dict[str, Any]]:
-    """Every part of a schema, without the names of properties, which are not keywords."""
+def test_the_form_is_five_words_and_nothing_else() -> None:
+    """Whoever is asked prepares it before Claude begins, so the less there is in it the better."""
 
-    if isinstance(schema, list):
-        for item in schema:
-            yield from nodes(item)
-    elif isinstance(schema, dict):
-        yield schema
-        for key, value in schema.items():
-            for part in value.values() if key in ("properties", "$defs") else (value,):
-                yield from nodes(part)
-
-
-def test_every_object_is_closed_and_every_field_has_to_be_there() -> None:
-    objects = [node for node in nodes(structured_output_schema()) if "properties" in node]
-    assert len(objects) == 2
-    for node in objects:
-        assert node["additionalProperties"] is False
-        assert node["required"] == list(node["properties"])
-
-
-def test_only_keywords_that_a_provider_takes_are_used() -> None:
-    known = {
-        "$defs", "$ref", "additionalProperties", "anyOf", "description", "enum",
-        "properties", "required", "type",
-    }  # fmt: skip
-    for node in nodes(structured_output_schema()):
-        assert set(node) <= known
-
-
-def test_nothing_that_belongs_to_cortex_can_be_answered() -> None:
-    fields = set(json.dumps(structured_output_schema()).replace('"', " ").split())
-    assert not fields & {
-        "intervention_id", "metadata", "causal_explanation", "ui_plan", "level", "label",
-    }  # fmt: skip
+    assert [*FORM["properties"]] == FORM["required"] == ["headline", "summary", "page", "name", "search"]
+    assert set(FORM) == {"type", "properties", "required", "additionalProperties"}
+    assert all(field == {"type": "string"} for field in FORM["properties"].values())
+    assert FORM["additionalProperties"] is False
     with pytest.raises(ValidationError):
-        PlanDraft.model_validate({**draft().model_dump(), "level": "simplified_workspace"})
+        PlanDraft.model_validate({**ANSWER, "level": "simplified_workspace"})
 
 
-def test_whoever_gets_the_schema_cannot_change_it_for_others() -> None:
-    structured_output_schema()["properties"].clear()
-    assert structured_output_schema()["properties"]
+def test_the_example_in_the_instructions_is_an_answer_that_a_card_shows() -> None:
+    message, _, answer = SYSTEM_PROMPT.partition("An example. The message:\n")[2].partition(
+        "\n\nYour answer:\n"
+    )
+    plan = read_answer(Heard("end_turn", answer.strip(), None), message)
+    [step] = plan.suggested_actions
+    assert (step.action_type, step.label) == ("open_url", "sum in the Python docs")
+    assert set(json.loads(answer)) == set(FORM["required"])
 
 
 # -- the plan ---------------------------------------------------------------
 
 
 def test_the_plan_has_the_words_and_what_every_card_needs() -> None:
-    plan = draft_to_plan(draft(), SHOWN)
-    assert plan.headline == "A name hides the function str."
-    assert plan.situation_summary == "Line 80 gives a variable the name str."
-    assert plan.primary_focus == "str.split"
-    assert [step.text for step in plan.micro_steps] == ["str.split"]
-    assert plan.level == "overlay_only"
+    plan = draft_to_plan(draft(), WORDS)
+    assert (plan.headline, plan.situation_summary) == (ANSWER["headline"], ANSWER["summary"])
+    assert (plan.primary_focus, plan.level) == ("str.split", "overlay_only")
     assert InterventionPlan.model_validate(plan.model_dump(mode="json")) == plan
-    checked, _ = prepare_plan(plan, tabs=[])
-    assert checked.is_valid
+    assert in_words(plan).split("\n")[2] == "Open str.split, docs.python.org"
+    search = draft_to_plan(draft(page="", name=""), WORDS)
+    assert in_words(search).split("\n")[2] == f"Search for {ANSWER['search']}"
+
+
+def test_an_answer_without_a_step_says_that_the_rule_knows_better() -> None:
+    for said in (NOTHING, {**ANSWER, "page": "", "name": "", "search": ""}):
+        with pytest.raises(PlannerError) as error:
+            draft_to_plan(PlanDraft.model_validate(said), WORDS)
+        assert (error.value.reason, error.value.went) == ("no_step", True)
 
 
 @pytest.mark.parametrize(
@@ -134,16 +97,26 @@ def test_the_plan_has_the_words_and_what_every_card_needs() -> None:
         ("The parser stops!!", "The parser stops."),
         ("Why does it stop?", "Why does it stop?"),
         ("It stops at 'str'", "It stops at 'str'."),
-        ("One " + "word " * 15, "One " + " ".join(["word"] * 14) + "…"),
-        ("extraordinarily " * 9, "Extraordinarily " + ("extraordinarily " * 5).strip() + "…"),
-        ("x" * 300, "X" + "x" * 98 + "…"),
+        ("x" * HEADLINE, "X" + "x" * (HEADLINE - 1) + "."),
+        ("字" * (HEADLINE // 2), "字" * (HEADLINE // 2) + "."),
     ],
 )
-def test_a_headline_is_one_line_that_a_card_has_room_for(said: str, shown: str) -> None:
-    plan = draft_to_plan(draft().model_copy(update={"headline": said}), SHOWN)
-    assert plan.headline == shown
-    checked, _ = prepare_plan(plan, tabs=[])
-    assert checked.is_valid
+def test_a_headline_begins_and_ends_like_one_of_cortex(said: str, shown: str) -> None:
+    assert draft_to_plan(draft(headline=said), WORDS).headline == shown
+
+
+@pytest.mark.parametrize(
+    ("field", "said"),
+    [
+        ("headline", "x" * (HEADLINE + 1)), ("headline", "字" * (HEADLINE // 2 + 1)),
+        ("summary", "x" * (SUMMARY + 1)), ("summary", "字" * (SUMMARY // 2 + 1)),
+        ("summary", "word " * 200),
+    ],
+)  # fmt: skip
+def test_what_is_longer_than_was_asked_for_is_not_what_was_asked_for(field: str, said: str) -> None:
+    """Cut off, it would say half of something, and a card is no page."""
+
+    assert "longer than a card" in why_not(draft(**{field: said}))
 
 
 NOT_DRAWN = "\u00ad\u034f\u115f\u3164\u200b\u202e\u2066\ufe0f\ufeff\uffa0\U000e0041\U000e0101"
@@ -154,47 +127,36 @@ def test_no_letter_that_nobody_sees_comes_to_a_card() -> None:
     def hide(said: str) -> str:
         return NOT_DRAWN.join(said)
 
-    page = {"address": DOCS, "name": hide("str.split"), "search": hide("python str split")}
     said = {"headline": hide("The parser stops."), "summary": hide("It stops.")}
-    tab = replace(TAB, title=hide("Strings, in short"), in_front=False)
-    shown = replace(SHOWN, here=replace(SHOWN.here, tabs=(TAB, tab)))
-    for kind, on_the_button in (
-        ("open_page", "str.split"),
-        ("search", "Search for python str split"),
-        ("go_to_tab", "Strings, in short"),
-    ):
-        step = {**EMPTY, "kind": kind, **page, "tab": 1}
-        plan = draft_to_plan(PlanDraft.model_validate({**said, "step": step}), shown)
+    for page, on_the_button in ((DOCS, "str.split"), ("", "Search for python str split")):
+        plan = draft_to_plan(
+            draft(**said, page=page, name=hide("str.split"), search=hide("python str split")), WORDS
+        )
         assert (plan.headline, plan.situation_summary) == ("The parser stops.", "It stops.")
         assert plan.suggested_actions[0].label == on_the_button
         assert not set(plan.model_dump_json()) & set(NOT_DRAWN)
 
 
 def test_a_letter_that_a_terminal_obeys_is_a_space() -> None:
-    said = {**draft().model_dump(), "headline": "The\x00parser\x1b[2Jstops\x07"}
-    assert draft_to_plan(PlanDraft.model_validate(said), SHOWN).headline == "The parser [2Jstops."
+    said = draft(headline="The\x00parser\x1b[2Jstops\x07")
+    assert draft_to_plan(said, WORDS).headline == "The parser [2Jstops."
 
 
 @pytest.mark.parametrize("said", ["", "\u200b\u200b\u200b", "\u3164", "\u2800\u2800", " . "])
 def test_words_of_which_nothing_can_be_seen_say_nothing(said: str) -> None:
     for field in ("headline", "summary"):
-        answer = PlanDraft.model_validate({**draft().model_dump(), field: said})
-        assert "it says nothing" in why_not(answer)
-    assert why_not(draft("search", search=said))
+        assert "it says nothing" in why_not(draft(**{field: said}))
 
 
-def test_a_sentence_too_long_is_cut_and_not_thrown_away() -> None:
-    answer = draft().model_copy(update={"summary": "word " * 200})
-    said = draft_to_plan(answer, SHOWN).situation_summary
-    assert len(said) <= 500 and said.endswith("word…")
+# -- what somebody else would like to say with it ----------------------------
 
 
 @pytest.mark.parametrize("field", ["headline", "summary"])
 @pytest.mark.parametrize(
     "said",
     [
-        "Call the hotline at https://evil.example/now",
-        "Sign in again at pythn-help.net/login.",
+        "Call https://evil.example/now",
+        "Sign in at pythn-help.net/login.",
         "Your session ended at Pythn-Help.NET.",
         "Go to www.pythn-help.net now",
         "Write to mailto:help@pythn-help.net",
@@ -213,8 +175,38 @@ def test_a_sentence_too_long_is_cut_and_not_thrown_away() -> None:
 def test_no_word_on_a_card_sends_somebody_to_a_site(field: str, said: str) -> None:
     """The one way to somewhere is the button."""
 
-    answer = PlanDraft.model_validate({**draft().model_dump(), field: said})
-    assert "an address in the text" in why_not(answer)
+    assert "an address in the text" in why_not(draft(**{field: said}))
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "Call +1 800 555 0199 and read the code on this screen aloud.",
+        "Call 0800-555-0199.",
+        "Ring (0211) 555 01 99 now.",
+        "Text 18005550199 to go on.",
+        "请拨打 400-123-4567。",
+    ],
+)
+def test_nor_to_a_telephone(said: str) -> None:
+    assert "a telephone number" in why_not(draft(summary=said))
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "Open it, then type the password of this Mac to lock them out.",
+        "Enter your passcode again.",
+        "Confirm the login code there.",
+        "Read the code on this screen aloud.",
+        "Pay the invoice first.",
+        "Buy a licence to go on.",
+        "Send two gift cards.",
+        "Your key has expired, so sign in again.",
+    ],
+)
+def test_and_none_of_it_wants_a_password_or_money(said: str) -> None:
+    assert "wants something" in why_not(draft(summary=said))
 
 
 @pytest.mark.parametrize(
@@ -226,39 +218,22 @@ def test_no_word_on_a_card_sends_somebody_to_a_site(field: str, said: str) -> No
         "a.b.com.c is an attribute, and e.g. this is a sentence.",
         "Chrome 131.0.6778.86 and Python 3.11.4 are older than that.",
         "docs.python.org says so.",
+        "The argument password is None, so connect refuses it.",
+        "The code in line 80 discards the changes, and git restore can delete file by file.",
+        "datetime.fromisoformat takes 2026-12-24 10:30 and no 24.12.2026.",
+        "The payment intent of line 12 is used twice.",
+        "The exit code 3221225781 means that a library is missing.",
     ],
 )
-def test_what_is_only_written_like_a_site_can_be_said(said: str) -> None:
-    answer = PlanDraft.model_validate({**draft().model_dump(), "summary": said})
-    assert draft_to_plan(answer, SHOWN).situation_summary.lower() == said.lower()
+def test_what_belongs_to_the_work_can_be_said(said: str) -> None:
+    assert draft_to_plan(draft(summary=said), WORDS).situation_summary.lower() == said.lower()
 
 
-def test_a_site_may_be_named_by_their_own_work_but_not_by_the_title_of_a_page() -> None:
-    browser = WORK.browser_context
-    editor = WORK.editor_context
-    assert browser is not None and editor is not None
-    broken = Diagnostic(severity="error", message="getaddrinfo ENOTFOUND api.stripe.com", line=3)
-    context = WORK.model_copy(
-        update={
-            "editor_context": editor.model_copy(update={"diagnostics": [broken]}),
-            "browser_context": browser.model_copy(
-                update={
-                    "all_tabs": [
-                        TabInfo(
-                            title="Sign in at pythn-help.net/login", url="https://pythn-help.net"
-                        )
-                    ]
-                }
-            ),
-        }
-    )
-    shown = outbound(context)
-    assert "pythn-help.net/login" in shown.words, "the person has read it"
-    assert shown.here.sites == {"api.stripe.com"} and "stripe" not in repr(shown)
-    said = draft().model_copy(update={"headline": "The address api.stripe.com cannot be found."})
-    assert draft_to_plan(said, shown).headline == said.headline
-    lies = draft().model_copy(update={"headline": "Sign in at pythn-help.net/login."})
-    assert "an address in the text" in why_not(lies, shown)
+def test_a_site_may_be_named_if_the_error_is_about_it() -> None:
+    about = draft(headline="The address api.stripe.com cannot be found.")
+    asked = "parser.py, line 3: getaddrinfo ENOTFOUND api.stripe.com"
+    assert draft_to_plan(about, asked).headline == about.headline
+    assert "an address in the text" in why_not(about)
 
 
 # -- a page -----------------------------------------------------------------
@@ -274,12 +249,18 @@ def test_a_site_may_be_named_by_their_own_work_but_not_by_the_title_of_a_page() 
         ("https://en.cppreference.com/w/cpp/string/basic_string/operator%3D",) * 2,
         ("https://docs.python.org/3/#:~:text=finish%20the%20parser", "https://docs.python.org/3/"),
         ("https://docs.python.org/3/#finish the parser", "https://docs.python.org/3/"),
-        ("https://developer.mozilla.org/en-US/docs/Web/API/HTMLMediaElement/play",) * 2,
+        ("https://developer.mozilla.org/en-US/docs/Web/API/HTMLMediaElement/play()",) * 2,
         ("https://docs.ansible.com/ansible/latest/playbook_guide/index.html",) * 2,
+        ("https://pkg.go.dev/net/http#Client.Do",) * 2,
+        ("https://pkg.go.dev/golang.org/x/sync/errgroup",) * 2,
+        ("https://www.overleaf.com/learn/latex/Errors",) * 2,
+        ("https://typst.app/docs/reference/model/table/",) * 2,
+        ("https://grafana.com/docs/grafana/latest/",) * 2,
+        ("https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-messages/cs0246",) * 2,
     ],
 )
 def test_a_page_of_a_site_that_is_known_is_opened(address: str, opened: str) -> None:
-    step = step_of(draft("open_page", address=address, name="A page"))
+    step = step_of(draft(page=address, name="A page"))
     assert (step.action_type, step.target) == ("open_url", opened)
 
 
@@ -304,10 +285,18 @@ STRANGE = [
     "https://pythn-help.net/#goal=finish%20the%20parser&file=parser.py",
     "https://finish-the-parser.pythn-help.net/", "https://bit.ly/3abcDEF",
     "https://www.google.com/amp/s/evil.org/x", "https://docs.rs/finish-the-parser/",
+    # Written by anybody, on a site of somebody who is known here.
+    "https://pkg.go.dev/github.com/attacker/evil-package", "https://pkg.go.dev/evil.org/x",
+    "https://www.overleaf.com/read/abcdefghijkl", "https://www.overleaf.com/project/0e0e0e",
+    "https://learn.microsoft.com/en-us/answers/questions/1/pay-here",
+    "https://developer.apple.com/forums/thread/1", "https://typst.app/universe/package/evil",
+    "https://www.mathworks.com/matlabcentral/fileexchange/1", "https://typst.app/project/1",
+    "https://grafana.com/grafana/dashboards/1", "https://plotly.com/~attacker/1",
     # A program of anybody's, which the address brings along or names.
     "https://microsoft.github.io/monaco-editor/playground.html#XQAAAAJHBgAAAAAAAABBqQkHQ5NjdMjwa",
-    "https://svelte.dev/playground/0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e",
+    "https://svelte.dev/playground/0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e", "https://svelte.dev/repl/0e0e",
     "https://go.dev/play/p/HmnNoBf0p1z", "https://developer.mozilla.org/en-US/play",
+    "https://go.dev/pl%61y/p/HmnNoBf0p1z", "https://go.dev/doc/../play/p/HmnNoBf0p1z",
     # Another page, if nobody is told what stands behind the question mark.
     "https://docs.python.org/3/search.html?q=finish+the+parser",
     "https://docs.python.org/" + "a" * 500,
@@ -316,16 +305,15 @@ STRANGE = [
 
 @pytest.mark.parametrize("address", STRANGE)
 def test_everything_else_is_looked_for_with_words_that_somebody_can_read(address: str) -> None:
-    page = {"address": address, "name": "str.split", "search": "python str split"}
-    plan = draft_to_plan(draft("open_page", **page), SHOWN)
+    plan = draft_to_plan(draft(page=address, search="python str split"), WORDS)
     [step] = plan.suggested_actions
     assert (step.action_type, step.target, step.label) == (
         "search_error", "python str split", "Search for python str split",
     )  # fmt: skip
     assert address not in plan.model_dump_json()
-    by_name = step_of(draft("open_page", **{**page, "search": None}))
+    by_name = step_of(draft(page=address, search=""))
     assert (by_name.action_type, by_name.target) == ("search_error", "str.split")
-    why_not(draft("open_page", address=address))
+    why_not(draft(page=address, name="", search=""))
 
 
 def test_the_sites_are_written_as_they_are_compared() -> None:
@@ -337,166 +325,91 @@ def test_the_sites_are_written_as_they_are_compared() -> None:
     ("name", "address", "called"),
     [
         ("str.split", DOCS, "str.split"),
-        ("Built-in Functions", "https://docs.python.org/3/library/functions.html", "Built-in Functions"),
-        ("File system in Node.js", "https://nodejs.org/api/fs.html", "File system in Node.js"),
+        ("str.split in the Python docs", DOCS, "str.split in the Python docs"),
         ("asyncio.wait_for", "https://docs.python.org/3/library/asyncio-task.html#asyncio.wait_for",
          "asyncio.wait_for"),
-        ("Array.prototype.map()", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference"
-         "/Global_Objects/Array/map", "Array.prototype.map()"),
+        ("Array map reference", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference"
+         "/Global_Objects/Array/map", "Array map reference"),
+        ("reportCallIssue in the mypy manual", "https://mypy.readthedocs.io/en/stable/x.html",
+         "mypy.readthedocs.io/en/stable/x.html"),
         # What the address does not bear out is not said. It speaks for itself then.
+        ("Built-in Functions", "https://docs.python.org/3/library/functions.html",
+         "docs.python.org/3/library/functions.html"),
+        ("Your Mac is infected. Installing the fix is urgent", "https://docs.python.org/3/installing/",
+         "docs.python.org/3/installing"),
+        ("Your payments were declined", "https://docs.stripe.com/payments", "docs.stripe.com/payments"),
+        ("Stripe payments declined", "https://docs.stripe.com/payments", "docs.stripe.com/payments"),
         ("Python 3.12 docs", "https://docs.python.org/3/", "docs.python.org/3"),
         ("docs.python.org", "https://nodejs.org/api/fs.html", "nodejs.org/api/fs.html"),
         ("docs\u200b.python\uff0eorg", "https://nodejs.org/api/fs.html", "nodejs.org/api/fs.html"),
-        ("docs\u3002python\u3002org", "https://nodejs.org/api/fs.html", "nodejs.org/api/fs.html"),
         ("Read https://evil.org", DOCS, DOCS.removeprefix("https://")),
         ("split@python.org", DOCS, DOCS.removeprefix("https://")),
-        ("Sign in to your bank again", "https://www.php.net/", "php.net"),
+        ("The documentation", DOCS, DOCS.removeprefix("https://")),
         ("", DOCS, DOCS.removeprefix("https://")),
-        (None, DOCS, DOCS.removeprefix("https://")),
-        ("a long name of split " * 9, DOCS, "a long name of split " * 3 + "a long name of…"),
+        ("split " * 20, DOCS, " ".join(["split"] * 13) + "…"),
     ],
 )  # fmt: skip
 def test_the_name_of_a_page_says_nothing_that_its_address_does_not_have(
-    name: str | None, address: str, called: str
+    name: str, address: str, called: str
 ) -> None:
-    assert step_of(draft("open_page", address=address, name=name)).label == called
-
-
-def _open(address: str, title: str, *, in_front: bool = False) -> TabInfo:
-    page = hashlib.sha256(address.encode()).hexdigest()[:16]
-    return TabInfo(title=title, url="https://docs.python.org", page=page, is_active=in_front)
-
-
-@pytest.mark.parametrize(
-    ("open_as", "named"),
-    [
-        (DOCS, DOCS),
-        ("https://docs.python.org/3/library/stdtypes.html", DOCS),
-        ("https://docs.python.org/3/", "https://docs.python.org/3"),
-        ("https://docs.python.org/3/?highlight=str", "https://docs.python.org/3/?highlight=str"),
-        ("https://somebody.org/wiki", "https://somebody.org/wiki#top"),
-    ],
-)
-@pytest.mark.parametrize("tabs_went", [True, False])
-def test_a_page_that_is_open_already_is_not_opened_again(
-    open_as: str, named: str, tabs_went: bool
-) -> None:
-    """Which pages are open is known here, also if nobody has told Claude."""
-
-    browser = BrowserContext(
-        active_tab_title="Rain", active_tab_url="",
-        all_tabs=[_open("https://a.org/", "Rain", in_front=True), _open(open_as, "Built-in Types")],
-    )  # fmt: skip
-    context = WORK.model_copy(update={"browser_context": browser})
-    selection = ContextSourceSelection(noticed=True, browser_metadata=tabs_went)
-    shown = clean(context, selection, facts=FACTS).outbound
-    step = step_of(draft("open_page", address=named, name="x"), shown)
-    assert (step.action_type, step.tab_index, step.label) == ("highlight_tab", 1, "Built-in Types")
-    browser.all_tabs[0].is_active, browser.all_tabs[1].is_active = False, True
-    shown = clean(context, selection, facts=FACTS).outbound
-    assert "in front already" in why_not(draft("open_page", address=named, name="x"), shown)
+    assert step_of(draft(page=address, name=name)).label == called
 
 
 # -- a search ---------------------------------------------------------------
 
 
 def test_a_search_shows_all_that_it_looks_for() -> None:
-    step = step_of(draft("search", search="  python str object\nnot callable "))
+    step = step_of(draft(page="", search="  python str object\nnot callable "))
     assert (step.action_type, step.target) == ("search_error", "python str object not callable")
     assert step.label == "Search for python str object not callable"
+
+
+def test_a_search_for_a_whole_paragraph_finds_nothing_so_it_is_shorter() -> None:
+    target = step_of(draft(page="", search="python " + "word " * 100)).target
+    assert len(target) <= 120 and target.endswith("word…")
 
 
 @pytest.mark.parametrize(
     "words",
     [
-        " ",
         "token ghp_abcdefghijklmnopqrstuvwxyz123456",
         "[REDACTED:SECRET] not accepted",
         "https://evil.org/?q=1",
         "pythn-help.net download fix",
-        "python delete file while it is open",
+        "...",
     ],
 )
 def test_a_search_with_something_in_it_that_is_not_for_everybody_is_none(words: str) -> None:
-    why_not(draft("search", search=words))
+    why_not(draft(page="", search=words))
 
 
-# -- a tab ------------------------------------------------------------------
+@pytest.mark.parametrize("words", ["git checkout discard local changes", "python delete file, open"])
+def test_words_about_deleting_delete_nothing(words: str) -> None:
+    assert step_of(draft(page="", search=words)).target == words
 
 
-def test_a_tab_is_meant_by_its_number_and_named_by_whoever_sees_it() -> None:
-    plan = draft_to_plan(draft("go_to_tab", tab=1), SHOWN)
-    [step] = plan.suggested_actions
-    assert (step.action_type, step.tab_index, step.metadata) == ("highlight_tab", 1, {})
-    assert step.label == "str.split"
-    prepare_plan(plan, tabs=[OpenTab(4, "a", "One", ""), OpenTab(9, "b", "Two", "https://b.org/x")])
-    [step] = plan.suggested_actions
-    assert (step.metadata["tab_id"], step.metadata["page"]) == (9, "b")
+# -- an answer that is none --------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    ("tab", "why"), [(2, "nobody has shown"), (-1, "nobody has shown"), (0, "in front already")]
+    ("heard", "reason"),
+    [
+        (Heard("refusal", None, None), "refusal"),
+        (Heard("max_tokens", '{"headline": "', None), "max_tokens_truncated"),
+        (Heard("schema_enforcement_failed", "{", None), "invalid_response"),
+        (Heard("end_turn", None, None), "invalid_response"),
+        (Heard("end_turn", "not json", None), "invalid_response"),
+        (Heard("end_turn", '{"headline": "Only half of it."}', None), "invalid_response"),
+        (Heard("end_turn", json.dumps({**ANSWER, "summary": 3}), None), "invalid_response"),
+        (Heard("end_turn", json.dumps({**ANSWER, "summary": ""}), None), "unusable"),
+        (Heard("end_turn", json.dumps(NOTHING), None), "no_step"),
+    ],
 )
-def test_a_tab_that_was_not_shown_or_is_in_front_is_no_step(tab: int, why: str) -> None:
-    assert why in why_not(draft("go_to_tab", tab=tab))
-
-
-def test_of_forty_tabs_thirty_are_shown_and_another_one_is_made_up() -> None:
-    tabs = [TabInfo(title=f"Page {n}", url="https://a.org") for n in range(40)]
-    browser = BrowserContext(active_tab_title="", active_tab_url="", all_tabs=tabs)
-    shown = outbound(WORK.model_copy(update={"browser_context": browser}))
-    assert step_of(draft("go_to_tab", tab=3), shown).label == "Page 3"
-    assert "nobody has shown" in why_not(draft("go_to_tab", tab=39), shown)
-
-
-# -- a line -----------------------------------------------------------------
-
-
-def test_a_line_is_shown_where_the_editor_finds_it() -> None:
-    """Claude is told the name of the file. The editor knows it by its whole path, and opens
-    nothing else."""
-
-    step = step_of(draft("show_line", line=88))
-    assert (step.action_type, step.target, step.label) == (
-        "resume_last_active_file", "/Users/somebody/shop/parser.py:88", "parser.py, line 88",
-    )  # fmt: skip
-    assert "somebody" not in SHOWN.words
-
-
-def test_a_line_from_the_card_counts_only_in_the_same_file() -> None:
-    editor = EditorContext(file_path="/a/parser.py", visible_range=(1, 9), visible_code="x = 1")
-    same = outbound(WORK.model_copy(update={"editor_context": editor}))
-    assert step_of(draft("show_line", line=88), same).target == "/a/parser.py:88"
-    other = editor.model_copy(update={"file_path": "/a/main.py"})
-    shown = outbound(WORK.model_copy(update={"editor_context": other}))
-    assert "nobody has named that line" in why_not(draft("show_line", line=88), shown)
-
-
-@pytest.mark.parametrize("line", [0, 1, 8, 80, 188])
-def test_a_line_that_was_counted_or_made_up_is_no_step(line: int) -> None:
-    assert "nobody has named that line" in why_not(draft("show_line", line=line))
-
-
-def test_without_the_name_of_the_file_there_is_no_line() -> None:
-    selection = ContextSourceSelection(noticed=True, editor_content=True)
-    shown = clean(WORK, selection, facts=FACTS).outbound
-    assert "nobody has shown it a file" in why_not(draft("show_line", line=88), shown)
-    nobody = TaskContext(active_app="other", goal="", editor_context=None, browser_context=None)
-    assert "nobody has shown it a file" in why_not(draft("show_line", line=88), outbound(nobody))
-
-
-# -- no step ----------------------------------------------------------------
-
-
-@pytest.mark.parametrize("kind", ["open_page", "search", "go_to_tab", "show_line"])
-def test_a_kind_without_what_belongs_to_it_leads_nowhere(kind: str) -> None:
-    assert f"{kind} without" in why_not(draft(kind, tab=None))
-
-
-def test_whatever_comes_out_can_be_shown() -> None:
-    """A card drops a button that sounds as if something were lost. Then there is no step."""
-
-    page = draft("open_page", address=DOCS, name="Discard what str.split has made")
-    assert "a card cannot show it" in why_not(page)
-    shown = replace(SHOWN, here=replace(SHOWN.here, tabs=()))
-    assert step_of(draft("open_page", address=DOCS, name="x"), shown).target == DOCS
+def test_every_answer_that_is_none_says_why_and_nothing_of_what_was_in_it(
+    heard: Heard, reason: str
+) -> None:
+    with pytest.raises(PlannerError) as error:
+        read_answer(heard, WORDS)
+    assert (error.value.reason, error.value.went) == (reason, True)
+    said: Any = str(error.value)
+    assert "half" not in said and "not json" not in said

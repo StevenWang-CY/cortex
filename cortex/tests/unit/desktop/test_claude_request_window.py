@@ -13,9 +13,8 @@ from cortex.apps.desktop_shell.ui.ask import Ask
 from cortex.apps.desktop_shell.views.claude.asking import Asking
 from cortex.apps.desktop_shell.views.claude.window import LEAST, SIZE, RequestWindow
 from cortex.apps.desktop_shell.views.settings.store import Store
-from cortex.libs.schemas.settings import Chosen, SettingsAct
-from cortex.libs.schemas.views import RequestView
-from cortex.scripts.desktop_scenes.claude import KINDS, request
+from cortex.libs.schemas.views import RequestAct, RequestView
+from cortex.scripts.desktop_scenes.claude import request
 from cortex.tests.support.desktop import (
     assert_all_named,
     assert_at_rest,
@@ -28,30 +27,30 @@ from cortex.tests.support.reading import read
 
 
 class Desk:
-    """The window, and Cortex, which writes down what it is asked."""
+    """The window, and Cortex, which writes down what is pressed."""
 
     def __init__(self) -> None:
-        self.said: list[tuple[str, Any]] = []
+        self.pressed: list[tuple[str, str]] = []
         self.reads: list[str] = []
-        self.sent: list[dict[str, Any]] = []
-        self.store = Store(send=self.sent.append)
-        self.store.hear({"settings": {"claude": True, "claude_kinds": dict(KINDS)}})
+        self.store = Store()
+        self.store.hear({"settings": {"claude": True}})
         self.window = RequestWindow(self.store)
         self.window.reads.connect(self.reads.append)
         self.page = self.window.request
-        for name in ("wanted", "sent", "agreed", "closed"):
-            getattr(self.page, name).connect(lambda what, name=name: self.said.append((name, what)))
+        self.page.pressed.connect(self._write_down)
         self.later = 0
         clock = self.page.asking.clock
         self.page.asking.clock = lambda: clock() + self.later
         self._rev = 0
 
-    def document(self, state: str = "shown", name: str = "a", **changed: Any) -> RequestView:
-        self._rev += 1
-        return request(state, rev=self._rev, id=f"ctx_{name * 40}", **changed)
+    def _write_down(self, act: RequestAct) -> None:
+        self.pressed.append((act.act, act.about))
 
-    def tell(self, state: str = "shown", name: str = "a", **changed: Any) -> RequestView:
-        view = self.document(state, name, **changed)
+    def tell(self, state: str = "shown", about: str = "int_1", **changed: Any) -> RequestView:
+        self._rev += 1
+        view = request(state).model_copy(update={
+            "rev": self._rev, "about": about, "id": f"ask_{self._rev}", **changed,
+        })  # fmt: skip
         self.window.hear(view)
         pump()
         return view
@@ -59,7 +58,7 @@ class Desk:
     def sends(self) -> None:
         self.tell()
         self.later += Asking.UNREAD_MS
-        self.page.acts.send.click()
+        self.page.send.click()
         self.tell("on its way")
 
     @property
@@ -88,7 +87,7 @@ def test_it_comes_to_the_front_with_the_request(desk: Desk) -> None:
     assert desk.is_there and desk.window.isActiveWindow() and "One moment." in desk.words
     desk.tell()
     assert "This is what Claude would get." in desk.words and "Send it once" in desk.words
-    assert desk.reads == ["int_1"] and desk.said == [], "Cortex has made it already"
+    assert desk.reads == ["int_1"] and desk.pressed == [], "Cortex has made it already"
     assert desk.window.windowTitle() == "A request to Claude"
 
 
@@ -97,14 +96,14 @@ def test_the_keyboard_is_at_the_way_out_and_the_same_key_once_more_leads_nowhere
 ) -> None:
     monkeypatch.setattr(Ask, "JUST_NOW", 0.4)
     desk.tell()
-    leave = desk.page.acts.leave
+    leave = desk.page.leave
     assert desk.window.focusWidget() is leave and leave.words == "Close"
     QTest.keyClick(leave, Qt.Key.Key_Return)
     pump()
-    assert desk.is_there and desk.said == []
+    assert desk.is_there and desk.pressed == []
 
 
-@pytest.mark.parametrize("state", ["on its way", "answered too late for the card", "it did not go", "too late", "put away"])
+@pytest.mark.parametrize("state", ["on its way", "it did not go", "too late", "put away"])
 def test_it_does_not_come_for_what_somebody_has_put_away(desk: Desk, state: str) -> None:
     desk.tell(state)
     assert not desk.is_there and desk.reads == []
@@ -114,38 +113,21 @@ def test_from_the_dock_it_comes_back(desk: Desk) -> None:
     desk.tell()
     desk.window.showMinimized()
     pump()
-    desk.tell(name="b")
+    desk.tell()
     assert desk.window.isVisible() and not desk.window.isMinimized()
 
 
 def test_what_somebody_asks_about_another_suggestion_takes_its_place(desk: Desk) -> None:
     desk.sends()
-    desk.tell("answered too late for the card")
-    desk.tell(name="b", about="int_2")
-    assert desk.said[-1] == ("closed", f"ctx_{'a' * 40}") and desk.reads == ["int_1", "int_2"]
+    desk.tell("it did not go")
+    desk.tell(about="int_2")
+    assert desk.pressed[-1] == ("close", "int_1") and desk.reads == ["int_1", "int_2"]
     assert desk.page.asking.view is not None and desk.page.asking.view.about == "int_2"
-    desk.page.reading.along.change.click()
-    desk.page.reading.along.switches["user_goal"].click()
-    assert desk.said[-1][1]["about"] == "int_2"
-
-
-def test_what_somebody_lets_go_along_is_what_goes_along_with_the_next(desk: Desk) -> None:
-    desk.tell()
-    along = desk.page.reading.along
-    assert along.choice.kinds == {kind for kind, on in KINDS.items() if on}
-    along.change.click()
-    along.switches["user_goal"].click()
-    [letter] = desk.sent
-    held = Chosen.model_validate(SettingsAct.model_validate(letter).change).claude_kinds
-    assert held.model_dump() == letter["change"]["claude_kinds"] == {
-        **dict.fromkeys(type(held).model_fields, False), **KINDS, "user_goal": False
-    }
-    desk.store.hear({"settings": {"claude": True, "claude_kinds": held.model_dump()}})
-    assert desk.store.asked("claude_kinds") is None, "Cortex has said the same"
-    desk.tell(name="b")
-    desk.window.close()
-    desk.tell(name="c")
-    assert "user_goal" not in along.choice.kinds
+    desk.tell("put away", about="int_1")
+    assert desk.is_there, "that is about the one before"
+    desk.later += Asking.UNREAD_MS
+    desk.page.send.click()
+    assert desk.pressed[-1] == ("send", "int_2")
 
 
 # -- it goes ----------------------------------------------------------------
@@ -155,30 +137,29 @@ def test_what_somebody_lets_go_along_is_what_goes_along_with_the_next(desk: Desk
 def test_whoever_closes_it_sends_nothing_and_the_card_is_back(desk: Desk, way: str) -> None:
     desk.tell()
     if way == "Close":
-        desk.later += Asking.UNREAD_MS
-        QTest.mouseClick(desk.page.acts.leave, Qt.MouseButton.LeftButton)
+        QTest.mouseClick(desk.page.leave, Qt.MouseButton.LeftButton)
     elif way == "Escape":
         QTest.keyClick(desk.window.focusWidget(), Qt.Key.Key_Escape)
     else:
         desk.window.close()
     pump()
     assert not desk.is_there and desk.reads == ["int_1", ""]
-    assert desk.said == [("closed", f"ctx_{'a' * 40}")]
+    assert desk.pressed == [("close", "int_1")]
 
 
 def test_with_the_answer_on_the_card_it_is_gone(desk: Desk) -> None:
     desk.sends()
     assert desk.is_there
     desk.tell("put away")
-    assert not desk.is_there and desk.reads == ["int_1", ""] and "closed" not in dict(desk.said)
+    assert not desk.is_there and desk.reads == ["int_1", ""] and "close" not in dict(desk.pressed)
 
 
-def test_an_answer_that_the_card_did_not_take_stays_here(desk: Desk) -> None:
+def test_an_answer_that_the_card_did_not_take_is_said_to_be_in_settings(desk: Desk) -> None:
     desk.sends()
-    desk.tell("answered too late for the card")
-    said = " ".join(desk.words)
-    assert desk.is_there and "The suggestion it was about is over by now." in said
-    assert "HEADER did not match this line." in said
+    desk.tell(
+        "it did not go", title="The suggestion is over.", text="The answer is in Settings, under Claude."
+    )
+    assert desk.is_there and "The answer is in Settings, under Claude." in desk.words
 
 
 def test_whoever_closes_it_while_it_is_on_its_way_breaks_nothing_off(desk: Desk) -> None:
@@ -186,29 +167,25 @@ def test_whoever_closes_it_while_it_is_on_its_way_breaks_nothing_off(desk: Desk)
     what went."""
 
     desk.sends()
-    assert desk.page.acts.leave.isEnabled()
-    desk.page.acts.leave.click()
+    assert desk.page.leave.isEnabled()
+    desk.page.leave.click()
     pump()
-    assert not desk.is_there and "closed" not in dict(desk.said)
+    assert not desk.is_there and "close" not in dict(desk.pressed)
     desk.tell("it went for nothing")
-    assert not desk.is_there and desk.said[-1] == ("closed", f"ctx_{'a' * 40}")
-    desk.tell(name="b")
-    assert desk.is_there and desk.page.asking.view is not None and desk.page.asking.view.phase == "shown"
-
-
-def test_one_that_is_still_made_when_somebody_closes_it_does_not_come_back(desk: Desk) -> None:
-    """The same document comes twice: by itself, and as the answer over HTTP."""
-
+    assert not desk.is_there and desk.pressed[-1] == ("close", "int_1"), "nobody reads it here"
+    desk.tell("put away")
     desk.tell()
-    desk.page.reading.along.change.click()
-    desk.page.reading.along.switches["user_goal"].click()
+    assert desk.is_there and desk.page.asking.view is not None and desk.page.asking.view.phase == "shown"
+    assert not desk.page.send.busy
+
+
+def test_one_that_is_still_made_when_somebody_closes_it_is_closed_as_well(desk: Desk) -> None:
+    desk.tell("being prepared")
     desk.window.close()
-    late = desk.tell(name="b")
-    desk.window.hear(late)
-    pump()
-    assert not desk.is_there and desk.said[-1] == ("closed", late.id)
-    desk.tell("put away", "b")
-    desk.tell(name="c")
+    assert desk.pressed == [("close", "int_1")]
+    desk.tell("put away")
+    assert not desk.is_there
+    desk.tell()
     assert desk.is_there, "that one somebody has asked for since"
 
 
@@ -222,9 +199,11 @@ def test_when_cortex_stops_nothing_can_go_any_more(desk: Desk) -> None:
 def test_when_cortex_stops_in_the_middle_of_sending_nobody_can_tell(desk: Desk) -> None:
     desk.sends()
     desk.window.lose()
-    desk.page.apply_silence("Cortex didn’t answer. Try again in a moment.")
     pump()
     assert desk.is_there and "Cortex can’t tell if it went." in desk.words
+    desk.page.leave.click()
+    pump()
+    assert not desk.is_there
 
 
 # -- as every other window --------------------------------------------------

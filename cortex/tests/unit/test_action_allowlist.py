@@ -99,24 +99,6 @@ def test_search_error_target_length_cap_200() -> None:
     assert "too long" in str(exc.value)
 
 
-def test_tab_index_negative_rejected() -> None:
-    with pytest.raises(ValidationError):
-        SuggestedAction(
-            action_type="close_tab",
-            tab_index=-1,
-            label="Close",
-        )
-
-
-def test_tab_index_none_allowed_for_non_tab_actions() -> None:
-    SuggestedAction(
-        action_type="copy_to_clipboard",
-        target="hello",
-        label="Copy",
-        tab_index=None,
-    )
-
-
 def test_resume_last_active_file_in_action_type_union() -> None:
     """Schema must accept resume_last_active_file with a file_path:line target."""
     action = SuggestedAction(
@@ -154,34 +136,3 @@ def test_every_kind_has_its_own_longest_target(kind: str, longest: int) -> None:
     SuggestedAction(action_type=kind, target="x" * longest, label="as long as it may be")
     with pytest.raises(ValidationError, match="target too long"):
         SuggestedAction(action_type=kind, target="x" * (longest + 1), label="too long")
-
-
-def test_rendered_indices_are_original_and_can_exceed_the_shown_count() -> None:
-    """Pin the property the prompt rule got wrong, against the real selector."""
-    from cortex.libs.schemas.context import TabInfo, llm_visible_tab_indices
-
-    # Distinct hosts so nothing is deduplicated, and put the high-priority
-    # tabs at the END of the list — which is exactly when priority ordering
-    # makes the rendered indices non-contiguous.
-    tabs = [
-        TabInfo(
-            title=f"tab {i}",
-            url=f"https://host{i}.example/page",
-            is_active=(i == 0),
-            tab_type="goal_relevant" if i >= 25 else "distraction",
-        )
-        for i in range(40)
-    ]
-
-    shown = llm_visible_tab_indices(tabs)
-
-    assert len(shown) <= 30
-    assert max(shown) >= len(shown), (
-        "the rendered indices are original, so the largest may exceed the "
-        f"number of lines shown: max={max(shown)} count={len(shown)}"
-    )
-    # Non-contiguous: indices below the maximum were skipped entirely.
-    assert set(range(max(shown))) - shown, "expected gaps in the rendered indices"
-    # And some in-range index was never rendered, which is what the extra
-    # rejection branch exists to catch.
-    assert set(range(len(tabs))) - shown

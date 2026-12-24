@@ -1,16 +1,18 @@
 """Which pages a suggestion of Claude's may open, and what is an address in what it writes.
 
 Nobody has looked up an address that Claude names. It may lead nowhere, or into this house, and a
-page on the screen may have talked Claude into it, so that whoever is behind that one learns what
-else is in the address. So a button opens only the sites below. For everything else there is a
-search, which shows all of its words and finds the page if there is one.
+file on the screen may have talked Claude into it, so that whoever is behind that address learns what
+else is in it. So a button opens only the sites below, and of those only what the people write whose
+site it is. For everything else there is a search, which shows all of its words and finds the page if
+there is one.
 """
 
 from __future__ import annotations
 
-import hashlib
 import re
+from collections.abc import Mapping
 from typing import Final
+from urllib.parse import unquote
 
 SITES: Final = frozenset(
     """
@@ -67,12 +69,21 @@ SITES: Final = frozenset(
     """.split()
 )
 """Of those who make a thing, and textbooks, without ``www.``. On none of them can a stranger see
-who has come and with which words, or put a program into a page, but where programs are tried out."""
-_TRIED_OUT: Final = re.compile(
-    r"(?:/[\w-]+)?/play(?:ground)?(?:\.html)?(?:/.*)?", re.IGNORECASE | re.ASCII
+who has come and with which words."""
+_BY_STRANGERS: Final = re.compile(
+    r"/(?:~|(?:answers|community|discuss(?:ions)?|forums?|matlabcentral|people|play(?:ground)?(?:\.html)?"
+    r"|profiles?|questions|repl|u|users?)(?:/|$))",
+    re.IGNORECASE,
 )
-"""There the address brings a program along, or names one that somebody has left there, and some of
-them run as soon as the page is open."""
+"""There anybody can write, or leave a program that runs as soon as the page is open."""
+_ONLY: Final[Mapping[str, re.Pattern[str]]] = {
+    "grafana.com": re.compile(r"/docs/.*"),
+    "overleaf.com": re.compile(r"/learn(?:/.*)?"),
+    "pkg.go.dev": re.compile(r"/(?:golang\.org/x/.*|[^./]+(?:/[^.]*)?)"),
+    "typst.app": re.compile(r"/docs(?:/.*)?"),
+}
+"""Of these no more than that is written by them. With Go, what has a site in its name is somebody
+else's."""
 
 _LONGEST: Final = 500
 _PAGE: Final = re.compile(
@@ -91,20 +102,14 @@ def known_page(address: str) -> str | None:
     found = _PAGE.fullmatch(page)
     if found is None or len(address) > _LONGEST or _bare(found["site"]) not in SITES:
         return None
-    if _TRIED_OUT.fullmatch(found["path"]):
+    site, path = _bare(found["site"]), unquote(found["path"])
+    if ".." in path.split("/") or _BY_STRANGERS.search(path):
+        return None
+    if site in _ONLY and not _ONLY[site].fullmatch(path):
         return None
     # A part of the page that is not named plainly is left out. It is the same page without it.
     anchor = f"#{part}" if _PLAIN.fullmatch(part) else ""
     return f"https://{found['site'].lower()}{found['path'] or '/'}{anchor}"
-
-
-def digests_of(address: str) -> frozenset[str]:
-    """What the browser may call this page. It tells only the beginning of a hash of the whole
-    address, so the small differences that lead to the same page are tried one by one."""
-
-    page = address.partition("#")[0]
-    ways = {address, page, page.rstrip("/"), f"{page.rstrip('/')}/"}
-    return frozenset(hashlib.sha256(way.encode()).hexdigest()[:16] for way in ways)
 
 
 def _bare(site: str) -> str:
@@ -139,22 +144,28 @@ def sites_in(text: str) -> frozenset[str]:
     return frozenset(_bare(next(filter(None, match.groups()))) for match in found)
 
 
-def fits(name: str, address: str) -> bool:
-    """Whether the address of a page bears out what it is said to be called.
+_SAYS_NOTHING: Final = frozenset(
+    "about and docs documentation for from guide how manual page reference the with".split()
+)
 
-    A site or a version in the name has to be that of the address, and at least one word of the
-    name has to stand in it. Nobody who sees the card could tell which of the two is wrong.
+
+def fits(name: str, address: str) -> bool:
+    """Whether the address of a page bears out what it is said to be called: "re.match in the Python
+    docs".
+
+    Every word of the name has to stand in it, but for those that say nothing. Somebody who sees the
+    card could not tell which of the two is wrong, and believes the name.
     """
 
     site, _, path = address.partition("://")[2].lower().partition("/")
     has = f"{_bare(site).rpartition('.')[0]}/{path}"
     versions = re.findall(r"\d+(?:\.\d+)+", name)
-    words = re.findall(r"[^\W_]{3,}", name.lower())
+    words = set(re.findall(r"[^\W_]{3,}", name.lower())) - _SAYS_NOTHING
     return (
-        sites_in(name) <= {_bare(site)}
-        and all(version in has for version in versions)
-        and any(word in has for word in words)
+        bool(words)
+        and sites_in(name) <= {_bare(site)}
+        and all(said in has for said in (*versions, *words))
     )
 
 
-__all__ = ["SITES", "digests_of", "fits", "known_page", "sites_in"]
+__all__ = ["SITES", "fits", "known_page", "sites_in"]

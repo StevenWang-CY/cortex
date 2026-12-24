@@ -16,6 +16,7 @@ from cortex.libs.schemas.views import SuggestionAct, SuggestionView
 from cortex.services.eval.helpfulness import Helpfulness
 from cortex.services.intervention_engine.manifest import build_action_manifest
 from cortex.services.keeping.sessions import Ending
+from cortex.services.llm_engine.facts import Facts
 from cortex.services.presentation.words import Calendar
 from cortex.services.suggesting.card import Card, Suggestion
 from cortex.services.suggesting.messenger import Messenger
@@ -47,7 +48,7 @@ class Stage:
         self.diary: list[tuple[str, ...]] = []
         self.endings: list[Ending] = []
         self.claude_can_be_asked = False
-        self.asked: list[Suggestion] = []
+        self.asked: list[tuple[str, Facts]] = []
         """The suggestions about which somebody wants to see what Claude would get."""
         self.why_not: str | None = None
         """What the last question before something is shown has against it."""
@@ -68,7 +69,7 @@ class Stage:
             rest=self._rest, no_break=self._no_break, breathe=self._breathe,
             has_screen=lambda: self.window in self.clients.there,
             watched=lambda: self.watched, idle=lambda: self.idle, say=self._say,
-            may_ask=lambda _: self.claude_can_be_asked, ask=self.asked.append,
+            may_ask=lambda: self.claude_can_be_asked, ask=self._ask,
         )  # fmt: skip
 
     # -- as those the card talks to --------------------------------------
@@ -103,6 +104,9 @@ class Stage:
     async def ask(self) -> str | None:
         return self.why_not
 
+    def _ask(self, name: str, facts: Facts) -> None:
+        self.asked.append((name, facts))
+
     @property
     def remembered(self) -> list[tuple[str, str | None]]:
         """What is kept of everything that was said: the reason, and what became of it."""
@@ -114,10 +118,11 @@ class Stage:
 
     async def offers(
         self, *steps: str, hands: Mapping[str, str] | None = None, why_now: tuple[str, ...] = (),
-        source: str = "", over_it: bool = False,
+        source: str = "", over_it: bool = False, facts: Facts | None = None, asked: str = "",
     ) -> str | None:  # fmt: skip
         """Cortex has something to say, with these steps. Returns why it was not said. ``source``:
-        whose words these are, ``rules`` or ``claude``."""
+        whose words these are, ``rules`` or ``claude``. ``facts``: what Claude could be asked about it,
+        and ``asked`` names the request if it was."""
 
         written = plan(*(steps or ("docs",)), name=f"int_{uuid4().hex[:8]}")
         if source:
@@ -128,8 +133,9 @@ class Stage:
         )
         self.desk.name, self.desk.manifest = manifest.intervention_id, manifest
         suggestion = Suggestion(
-            "adrift", manifest, written, hands or {}, why_now=why_now, over_it=over_it
-        )
+            "adrift", manifest, written, hands or {}, why_now=why_now, over_it=over_it, facts=facts,
+            asked=asked,
+        )  # fmt: skip
         return await self.card.offer(suggestion, self.ask)
 
     @property

@@ -108,9 +108,11 @@ is sent to whoever is slow.
 | `DAYS_VIEW` | Cortex → desktop | The answer: [`DaysView`](../cortex/libs/schemas/views.py). |
 | `REQUEST_SESSIONS` | desktop → Cortex | The desktop asks what one day was made of: [`SessionsRequest`](../cortex/libs/schemas/realtime.py). |
 | `SESSIONS` | Cortex → desktop | The answer: [`SessionsReply`](../cortex/libs/schemas/realtime.py). |
-| `REQUEST_VIEW` | Cortex → desktop | A request to Claude that somebody wants to read before it goes, and how it stands: [`RequestView`](../cortex/libs/schemas/views.py). To the desktop alone, whoever has pressed "Ask Claude" and wherever. What somebody does with it there goes over HTTP. |
+| `REQUEST_VIEW` | Cortex → desktop | A request to Claude that somebody reads, and how it stands: [`RequestView`](../cortex/libs/schemas/views.py). To the desktop alone, whoever has pressed "Ask Claude" and wherever. |
 | `REQUEST_WENT` | desktop → Cortex | The desktop asks what went to Claude in the last seven days, and may want it forgotten first: [`WentRequest`](../cortex/libs/schemas/realtime.py). |
 | `WENT_VIEW` | Cortex → desktop | The answer: [`WentView`](../cortex/libs/schemas/views.py). |
+| `REQUEST_CLAUDE` | desktop → Cortex | The desktop wants to know how it stands with Claude. A key that was missing is looked for once more, and nothing is sent to find out. |
+| `CLAUDE_VIEW` | Cortex → desktop | How it stands: [`ClaudeView`](../cortex/libs/schemas/views.py). Also without being asked, when something else is so. To the desktop alone. |
 | `PAGE_WATCH` | client → Cortex | Somebody looks at a page now, or does not any more: [`PageWatch`](../cortex/libs/schemas/realtime.py). While the day is seen, or what went to Claude, Cortex looks more often whether others can see it too. The two pages below are only told while they are seen. |
 | `FOCUS_VIEW` | Cortex → desktop | The page "Focus and strain": [`FocusView`](../cortex/libs/schemas/views.py). |
 | `SPOKEN_VIEW` | Cortex → desktop | What the page "Interruptions" has besides the settings: [`SpokenView`](../cortex/libs/schemas/views.py). |
@@ -121,6 +123,7 @@ is sent to whoever is slow.
 | Message | Way | What it says |
 | --- | --- | --- |
 | `SUGGESTION_ACT` | client → Cortex | A button on the suggestion: [`SuggestionAct`](../cortex/libs/schemas/views.py). `do` names exactly what was on the screen, and is the only thing in the product that lets anything be changed. `ask` has the desktop show what Claude would get, and sends nothing. |
+| `REQUEST_ACT` | desktop → Cortex | A button on a request to Claude: [`RequestAct`](../cortex/libs/schemas/views.py). `send` names the very words that somebody has read, and nothing else lets them go. From the desktop alone. |
 | `PICK_UP_ACT` | client → Cortex | Rows to go on with: [`PickUpAct`](../cortex/libs/schemas/views.py). It is the permission to open exactly these. |
 | `PAUSE_ACT` | client → Cortex | Quiet, or its end: [`PauseAct`](../cortex/libs/schemas/views.py). |
 | `SAID_ACT` | desktop → Cortex | How a stretch of the day was, in the person's word: [`SaidAct`](../cortex/libs/schemas/views.py). From the desktop. |
@@ -170,10 +173,6 @@ is sent to whoever is slow.
 | `BREATH` | Cortex → desktop | Somebody's own breath, five times a second: [`Breath`](../cortex/libs/schemas/realtime.py). The last one says that it is over. |
 | `STATE_WATCH` | desktop → Cortex | Somebody looks at Diagnostics now, or does not any more: [`StateWatch`](../cortex/libs/schemas/realtime.py). |
 | `STATE_UPDATE` | Cortex → desktop | How Cortex is doing, only to windows that have asked for it: [`StateUpdatePayload`](../cortex/libs/schemas/realtime.py). |
-| `COST_REQUEST` | desktop → Cortex | What has Claude cost? |
-| `COST_RESPONSE` | Cortex → desktop | The answer: [`CostResponse`](../cortex/libs/schemas/realtime.py). |
-| `TEST_PROVIDER` | desktop → Cortex | Could Claude be asked now? [`TestProviderRequest`](../cortex/libs/schemas/realtime.py). Nothing is sent to find out. |
-| `TEST_PROVIDER_RESULT` | Cortex → desktop | The answer: [`TestProviderResult`](../cortex/libs/schemas/realtime.py). |
 <!-- end of messages -->
 
 ## What a surface draws
@@ -189,7 +188,8 @@ example of every state there is.
 | `DaysView`, `SessionsReply` | earlier days, and what one was made of | `SAID_ACT` |
 | `FocusView`, `SpokenView` | two pages of Settings | `SAID_ACT`, `SPEAK_ACT` |
 | `MacsView` | the page *Your Macs* | the routes below `/link` |
-| `RequestView` | one request to Claude, word for word, and what came of it. For the desktop alone | the routes below `/privacy/context`, and `SETTINGS_SYNC` for *Go ahead* |
+| `RequestView` | one request to Claude, word for word, and what came of it. For the desktop alone | `REQUEST_ACT` |
+| `ClaudeView` | how it stands with Claude. For the desktop alone | nothing |
 | `WentView` | what went to Claude in the last seven days. For the desktop alone | `REQUEST_WENT` |
 
 - Draw the words as they are, and make up none. What is not in the document Cortex does not know, or does
@@ -229,9 +229,6 @@ answers without it, and tells whether Cortex runs, its version and since when.
 | `GET /storage/status` | How the database is doing, looked at just now, and how long what is in it is kept. |
 | `POST /storage/copy` | Make a copy of everything, for whoever asks to move it to where the person wants it. |
 | `POST /storage/delete` | Erase what was asked for, and say what may be left outside. It wants [`StorageDeleteRequest`](../cortex/libs/schemas/storage.py). |
-| `POST /privacy/context/preview/current` | Prepare a request from what is in front of somebody now, and from what was noticed. It wants [`CurrentContextPreviewRequest`](../cortex/libs/schemas/privacy.py). |
-| `POST /privacy/context/confirm` | Send exactly what was shown, once. The answer is what came of it. It wants [`ContextPreviewConfirmationRequest`](../cortex/libs/schemas/privacy.py). |
-| `DELETE /privacy/context/preview/{name}` | What was shown is not to be sent, or somebody has seen what came of it. It is forgotten. |
 | `POST /link/…` | One route for each thing that can be pressed on the page "Your Macs". The answer only says that it was done or has begun: how it looks then comes as `MACS_VIEW`, to every window. What came to nothing is answered with `409` and a sentence for the person. They end in `code`, `code/hide`, `answer`, `join`, `join/stop`, `name`, `unlink`, `leave`, `share`, `apart`, `door`, `retry`, and what they want is in [`link.py`](../cortex/libs/schemas/link.py). |
 | `POST /policy/diagnostics` | Write down what was decided on one day and what followed. It says nothing about causes. It wants [`PolicyDiagnosticsRequest`](../cortex/libs/schemas/policy.py). |
 | `POST /research/mrt/export` | Write the draws of the study that runs now into a file. What it is to show was written down before it began, and only that study is exported. It wants [`MRTExportRequest`](../cortex/libs/schemas/policy.py). |

@@ -110,7 +110,7 @@ async function answer(extension: Extension, question: "CONTEXT_REQUEST" | "WORKS
 }
 
 describe("what Cortex hears about the open tabs", () => {
-    interface Context { readonly active_tab_title: string; readonly active_tab_url: string; readonly all_tabs: readonly { readonly topic_hint: string }[] }
+    interface Context { readonly active_tab_title: string; readonly active_tab_url: string; readonly all_tabs: readonly object[] }
     const context = async (extension: Extension) => (await answer(extension, "CONTEXT_REQUEST")).browser_context as Context;
 
     async function browser(): Promise<Extension> {
@@ -127,10 +127,10 @@ describe("what Cortex hears about the open tabs", () => {
         const front = chrome.open("https://www.youtube.com/watch?v=abc");
         front.title = "Lecture 4 - YouTube";
         const said = await context(extension);
-        expect(said).toMatchObject({ active_tab_title: "Lecture 4 - YouTube", active_tab_url: "https://www.youtube.com", tab_type_classification: { documentation: 1, video: 1 } });
+        expect(said).toMatchObject({ active_tab_title: "Lecture 4 - YouTube", active_tab_url: "https://www.youtube.com" });
         expect(said.all_tabs).toMatchObject([
             { title: "Built-in Types", url: "https://docs.python.org", tab_type: "documentation", is_active: false, last_activated_ago_seconds: 90 },
-            { title: "Lecture 4 - YouTube", url: "https://www.youtube.com", tab_type: "video", is_active: true, topic_hint: "Lecture 4", tab_id: front.id, page: await digestOf("https://www.youtube.com/watch?v=abc") },
+            { title: "Lecture 4 - YouTube", url: "https://www.youtube.com", tab_type: "video", is_active: true, tab_id: front.id, page: await digestOf("https://www.youtube.com/watch?v=abc") },
         ]);
     });
 
@@ -160,7 +160,7 @@ describe("what Cortex hears about the open tabs", () => {
         tab.title = title;
         const said = await context(extension);
         // So that Cortex knows it for the same page as long as it is one.
-        expect(said.all_tabs[1]).toMatchObject({ tab_id: tab.id, title: "", url: "", tab_type: "other", topic_hint: "", is_active: true, page: await digestOf(address) });
+        expect(said.all_tabs[1]).toMatchObject({ tab_id: tab.id, title: "", url: "", tab_type: "other", is_active: true, page: await digestOf(address) });
         expect(said).toMatchObject({ active_tab_title: "", active_tab_url: "" });
         await extension.says("DAY_VIEW", dayNamed("two Macs"));
         await extension.passes(2_000);
@@ -168,12 +168,11 @@ describe("what Cortex hears about the open tabs", () => {
         expect(JSON.stringify(extension.heard())).not.toContain(title);
     });
 
-    it("is what was looked for, but only on a page for that", async () => {
+    it("is not what was looked for, unless the title says so", async () => {
         const extension = await browser();
-        const tab = extension.chrome.window("https://www.google.com/search?q=split+a+string");
-        expect((await context(extension)).all_tabs).toMatchObject([{ topic_hint: "split a string", url: "https://www.google.com" }]);
-        await extension.goes(tab, "https://example.org/?q=private");
-        expect((await context(extension)).all_tabs).toMatchObject([{ topic_hint: "" }]);
+        extension.chrome.window("https://www.google.com/search?q=split+a+string");
+        expect((await context(extension)).all_tabs).toMatchObject([{ url: "https://www.google.com" }]);
+        expect(JSON.stringify(await context(extension))).not.toMatch(/split/);
     });
 
     it("is never older than now, also if the clock was set back since", async () => {

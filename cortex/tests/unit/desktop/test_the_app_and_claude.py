@@ -18,10 +18,11 @@ from cortex.apps.desktop_shell.views.claude.keychain import Kept
 from cortex.apps.desktop_shell.views.settings.claude import ClaudePage
 from cortex.apps.desktop_shell.views.suggestion.card import SuggestionCard
 from cortex.libs.llm.providers import Provider
-from cortex.services.llm_engine import create_llm_client
+from cortex.services.llm_engine.anthropic_planner import AnthropicPlanner
 from cortex.services.runtime_daemon import CortexDaemon
 from cortex.tests.support.app import App
 from cortex.tests.support.claude import (
+    CODE,
     KEY,
     NoKeychain,
     Reply,
@@ -36,8 +37,9 @@ from cortex.tests.support.programs import Browser
 from cortex.tests.support.settings import button, control_of
 from cortex.tests.unit.desktop.drawer import Drawer
 
-IT_WORKS = Reply({"data": [], "has_more": False, "first_id": None, "last_id": None})
+IT_WORKS = Reply({"id": "claude", "type": "model"})
 RULE, CLAUDE = "The same error for eight minutes.", "A name hides the function str."
+WANTED, AHEAD = "Claude is asked when you want it.", "Claude is asked beforehand."
 
 
 class Shared(Drawer):
@@ -78,7 +80,7 @@ def opens(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, anthropic: Server) ->
 
     def with_claude(app: App) -> CortexDaemon:
         app.loop = asyncio.get_running_loop()
-        app.mac = Mac(app.folder / "data", clock=app.clock, api=app.api, planner=create_llm_client)
+        app.mac = Mac(app.folder / "data", clock=app.clock, api=app.api, planner=AnthropicPlanner)
         return app.mac.daemon
 
     def open_it(*, first: bool = False) -> App:
@@ -122,21 +124,32 @@ def gives_a_key(app: App, anthropic: Server) -> None:
     anthropic.replies = [IT_WORKS]
     page_of(app).key.field.line.line.setText(KEY)
     button(app.window, "Keep it").click()
-    app.reads("There is one in the Keychain, and it works.")
-    app.reads("Claude writes when you ask it.")
+    # The page says how it stands as soon as there is a key, and the question about it is on its way
+    # then. What a test lays out next is for the next question.
+    until(lambda: [one.method for one in anthropic.seen] == ["GET"])
+    app.reads(WANTED)
 
 
 def asks_claude(app: App) -> Browser:
     """They press it on the card. The window comes, and the card is not in its way."""
 
     browser = app.has_an_error_for_long()
+    app.editor.file.first, app.editor.file.last, app.editor.file.code = 80, 88, CODE
     card = card_of(app)
     app.reads(RULE, card)
     button(card, "Ask Claude").click()
     until(lambda: app.life.windows.request.isVisible())
-    app.reads("This is what Claude would get.", app.life.windows.request)
+    app.reads("Claude may have something better for the error on the card.", app.life.windows.request)
     until(lambda: not card.isVisible())
     return browser
+
+
+def reads_what_went(app: App) -> None:
+    """They come back to the window, and open the list."""
+
+    app.window.show_place("settings", "claude")
+    app.reads("Read it")
+    button(app.window, "Read it").click()
 
 
 def said_to(anthropic: Server) -> list[str]:
@@ -156,6 +169,7 @@ def test_a_key_that_nobody_takes_is_said_so_where_it_was_pasted(app: App, anthro
     page_of(app).key.field.line.line.setText(KEY)
     button(app.window, "Keep it").click()
     app.reads("Anthropic does not take the key.")
+    app.reads("Paste another one here.")
     [asked] = anthropic.seen
     assert (asked.method, asked.body) == ("GET", b""), "nothing but the key goes along"
 
@@ -188,25 +202,28 @@ def test_from_the_card_to_claude_and_back_to_the_card(app: App, anthropic: Serve
     app.window.close()
     browser = asks_claude(app)
     window, card = app.life.windows.request, card_of(app)
-    assert RULE in app.words(window) and said_to(anthropic) == [], "nothing has gone yet"
-    control_of(window, "Where you are in a file").click()
-    app.reads("File: parser.py", window)
+    assert RULE in app.words(window) and "parse_row" not in app.words(window)
+    assert said_to(anthropic) == [], "nothing has gone yet"
+    control_of(window, "The code in sight").click()
+    app.reads("def parse_row(row):", window)
+    until(lambda: button(window, "Send it once").isEnabled() and not button(window, "Send it once").busy)
     words = window.request.asking.view.words if window.request.asking.view else ""
     anthropic.replies = [Reply(message())]
     button(window, "Send it once").click()
     until(lambda: not window.isVisible() and card.isVisible())
     app.reads(CLAUDE, card)
+    app.reads("Written by Claude.", card)
     assert said_to(anthropic) == [words], "word for word, and once"
     app.there(mac_of(app).waits(1))
     before = browser.addresses
     button(card, "Open it").click()
     app.reads("One tab opened.", card)
     assert len(browser.addresses) == len(before) + 1
-    app.window.show_place("settings", "claude")
-    app.reads("You had read it.")
+    reads_what_went(app)
+    app.reads("You opened it.")
     button(app.window, "Read it").click()
-    app.reads("File: parser.py")
-    app.reads("This came back:")
+    app.reads("def parse_row(row):")
+    app.reads("You had read it. This came back,")
 
 
 @pytest.mark.parametrize("way", ["Close", "the window itself"])
@@ -224,7 +241,7 @@ def test_whoever_closes_the_request_has_the_card_again_and_nothing_goes(
     app.there(mac_of(app).waits(1))
     button(card, "Ask Claude").click()
     until(lambda: window.isVisible())
-    app.reads("The same words as before.", window)
+    app.reads(RULE, window)
 
 
 def test_a_pause_takes_the_request_off_the_screen(app: App, anthropic: Server) -> None:
@@ -247,40 +264,24 @@ def test_quitting_while_somebody_reads(app: App, anthropic: Server) -> None:
     assert said_to(anthropic) == [] and not app.life.windows.request.isVisible()
 
 
-def test_a_question_of_their_own_is_answered_where_it_was_asked(app: App, anthropic: Server) -> None:
-    gives_a_key(app, anthropic)
-    button(app.window, "Look at one").click()
-    app.reads("Choose what may go along.")
-    page = page_of(app).request
-    note = page.reading.along.note.line
-    note.setText("Which test do I run first?")
-    note.returnPressed.emit()
-    app.reads("Send it once")
-    anthropic.replies = [Reply(refused("overloaded_error"), 529)] * 2
-    button(app.window, "Send it once").click()
-    app.reads("It went, and nothing came of it.")
-    app.reads("There is too much to do on the other side just now.")
-    button(app.window, "Back").click()
-    app.reads("A question of yours")
-    assert not app.life.windows._request, "there is no window for what is about no suggestion"
+def sends_it(app: App, anthropic: Server, *replies: Reply) -> None:
+    """From the card, and until there is an answer."""
+
+    asks_claude(app)
+    anthropic.replies = list(replies)
+    button(app.life.windows.request, "Send it once").click()
 
 
 def test_what_went_to_claude_is_not_there_while_others_look_on(app: App, anthropic: Server) -> None:
-    """Every word of it can be read on that page, also what was open in the editor."""
+    """Every word of it can be read on that page."""
 
     gives_a_key(app, anthropic)
-    button(app.window, "Look at one").click()
-    page = page_of(app).request
-    page.reading.along.note.line.setText("Which test do I run first?")
-    page.reading.along.note.line.returnPressed.emit()
-    app.reads("Send it once")
-    anthropic.replies = [Reply(message())]
-    button(app.window, "Send it once").click()
-    app.reads(CLAUDE)
-    button(app.window, "Back").click()
-    app.reads("A question of yours")
+    sends_it(app, anthropic, Reply(message()))
+    app.reads(CLAUDE, card_of(app))
+    reads_what_went(app)
+    app.reads("One request in the last seven days.")
     button(app.window, "Read it").click()
-    app.reads("Which test do I run first?")
+    app.reads("Cortex would open reportCallIssue")
     mac = mac_of(app)
     until(lambda: {name for _, name in mac.parts.today._seen} == {"went"})
     for others in (True, False):
@@ -288,11 +289,11 @@ def test_what_went_to_claude_is_not_there_while_others_look_on(app: App, anthrop
         assert app.loop is not None
         app.loop.call_soon_threadsafe(mac.parts.today.look_now)
         if others:
-            until(lambda: "A question of yours" not in app.words())
+            until(lambda: "parser.py" not in app.words())
             app.reads("Others may see this screen.")
-            assert "Which test" not in app.words()
+            assert RULE not in app.words()
         else:
-            app.reads("A question of yours")
+            app.reads("One request in the last seven days.")
     app.window.show_place("today")
     until(lambda: {name for _, name in mac.parts.today._seen} == {"today"})
 
@@ -301,17 +302,11 @@ def test_whoever_comes_back_from_a_request_reads_what_is_the_matter_with_the_key
     app: App, anthropic: Server
 ) -> None:
     gives_a_key(app, anthropic)
-    button(app.window, "Look at one").click()
-    page = page_of(app).request
-    page.reading.along.note.line.setText("Which test do I run first?")
-    page.reading.along.note.line.returnPressed.emit()
-    app.reads("Send it once")
-    anthropic.replies = [Reply(refused("billing_error"), 402)]
-    button(app.window, "Send it once").click()
-    app.reads("It went, and nothing came of it.")
-    button(app.window, "Back").click()
+    sends_it(app, anthropic, Reply(refused("billing_error"), 402))
+    app.reads("The account behind the key has no money left", app.life.windows.request)
+    button(app.life.windows.request, "Close").click()
     app.reads("The account at Anthropic is at its limit.")
-    app.reads("The account behind it has no money left, or has reached a limit of its own.")
+    assert "Ask Claude" in app.words(card_of(app)), "they may have paid meanwhile"
 
 
 # -- "Go ahead" ---------------------------------------------------------------
@@ -320,10 +315,10 @@ def test_whoever_comes_back_from_a_request_reads_what_is_the_matter_with_the_key
 def test_after_go_ahead_the_card_comes_with_what_claude_wrote(app: App, anthropic: Server) -> None:
     gives_a_key(app, anthropic)
     button(app.window, "Read an example").click()
-    app.reads("Claude would get such things, unread.")
+    app.reads("An example of what Claude would get.")
     button(app.window, "Go ahead").click()
-    app.reads("Claude writes each suggestion.")
-    app.reads("You said so today. To Anthropic may go: what Cortex noticed.")
+    app.reads(AHEAD)
+    app.reads("You said so today, to an example without the code.")
     assert said_to(anthropic) == [], "the example has not gone"
     anthropic.replies = [Reply(message())]
     app.has_an_error_for_long()
@@ -331,10 +326,13 @@ def test_after_go_ahead_the_card_comes_with_what_claude_wrote(app: App, anthropi
     app.reads(CLAUDE, card)
     assert "Ask Claude" not in app.words(card) and len(said_to(anthropic)) == 1
     app.window.show_place("settings", "claude")
-    app.reads("You had not read it.")
-    button(app.window, "Take it back").click()
-    app.reads("Claude writes when you ask it.")
+    button(app.window, "Show me again").click()
+    app.reads(WANTED)
     until(lambda: mac_of(app).parts.settings.now.claude_ahead is None)
+    reads_what_went(app)
+    app.reads("It is on the card.")
+    button(app.window, "Read it").click()
+    app.reads("You had not read it.")
     button(app.window, "Forget it").click()
     passes(0.45)
     button(app.window, "Forget all of it").click()

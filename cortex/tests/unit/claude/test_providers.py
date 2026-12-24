@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any, get_args
 
 import pytest
@@ -11,12 +12,12 @@ from cortex.libs.config.settings import (
     TERMS,
     CortexConfig,
     LLMConfig,
+    LLMPrivacyConfig,
     LogicalModelId,
     ProviderId,
 )
 from cortex.libs.llm.models import MODELS, Used, cost
 from cortex.libs.llm.providers import PROVIDERS, route
-from cortex.services.llm_engine.context_broker import provider_retention_disclosure
 
 
 def test_every_provider_and_every_model_that_can_be_set_has_its_row() -> None:
@@ -80,7 +81,6 @@ def test_the_person_reads_who_gets_it_and_where_it_is_worked_on(
 ) -> None:
     asked = LLMConfig(**config)
     assert (route(asked).receiver, route(asked).model_there) == (receiver, model)
-    assert provider_retention_disclosure(asked).destination == receiver
 
 
 def test_a_region_that_is_none_cannot_send_a_key_to_somebody_else() -> None:
@@ -190,12 +190,29 @@ def test_a_price_is_rounded_up_and_nothing_costs_nothing() -> None:
 # -- how long they keep it --------------------------------------------------
 
 
-def test_nobody_is_told_that_nothing_is_kept_because_a_setting_says_so() -> None:
-    for provider in get_args(ProviderId):
-        for mode in ("unverified", "zero_data_retention_contract"):
-            said = provider_retention_disclosure(
-                LLMConfig(provider=provider, privacy={"provider_retention_mode": mode})  # type: ignore[arg-type]
-            )
-            assert "30 days" in said.summary and "Cortex can’t see it" in said.summary
-            assert said.documentation_url.scheme == "https"
-            assert ("Cortex can’t check that." in said.summary) is (mode != "unverified")
+@pytest.mark.parametrize(
+    ("provider", "model", "days"),
+    [
+        ("direct", "claude-sonnet-5-6", 30), ("direct", "claude-opus-5-6", 30),
+        ("direct", "claude-haiku-5-5", 30),
+        # Both name the models for which they keep anything, and among these it is only the largest.
+        ("bedrock", "claude-sonnet-5-6", 0), ("bedrock", "claude-opus-5-6", 30),
+        ("bedrock", "claude-haiku-5-5", 0),
+        ("vertex", "claude-sonnet-5-6", 0), ("vertex", "claude-opus-5-6", 30),
+        ("vertex", "claude-haiku-5-5", 0),
+    ],
+)  # fmt: skip
+def test_how_long_it_is_kept_depends_on_the_provider_and_on_the_model(
+    provider: ProviderId, model: LogicalModelId, days: int
+) -> None:
+    way = route(LLMConfig(provider=provider, model_default=model))
+    assert (way.days, way.agreed) == (days, False)
+    contract = LLMPrivacyConfig(provider_retention_mode="zero_data_retention_contract")
+    by_contract = route(LLMConfig(provider=provider, model_default=model, privacy=contract))
+    assert (by_contract.days, by_contract.agreed) == (0, True)
+
+
+def test_whoever_wants_to_look_for_themselves_finds_it_where_they_say_so() -> None:
+    for provider in PROVIDERS.values():
+        assert provider.rules.startswith("https://") and "?" not in provider.rules
+        assert date.fromisoformat(provider.read_on) >= date(2026, 12, 24)

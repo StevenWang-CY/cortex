@@ -18,12 +18,13 @@ import pytest
 from cortex.application.pace import next_look
 from cortex.libs.schemas.views import FocusView
 from cortex.services.context_engine import Programs
-from cortex.services.llm_engine import NoPlanner
+from cortex.services.llm_engine.client import CLAUDE_IS_OFF, READY
 from cortex.services.runtime_daemon import CortexDaemon
 from cortex.services.suggesting.suggestions import LOOK
 from cortex.storage.key_value_store import LASTING, SQLiteKeyValueStore
 from cortex.tests.support.daemon import Wire, running
 from cortex.tests.support.mac import Mac
+from cortex.tests.support.planner import PlayedPlanner
 from cortex.tests.support.played import CHROME, CODE, PlayedMac
 from cortex.tests.support.played_time import PlayedTime, in_played_time
 from cortex.tests.support.programs import Browser, Editor, Surface, Tab, Window, until
@@ -461,13 +462,35 @@ async def test_whoever_wants_more_in_the_log_has_it_at_once(begin: Begin) -> Non
 async def test_claude_is_there_from_the_moment_it_is_switched_on_until_it_is_switched_off(
     begin: Begin,
 ) -> None:
-    claude = NoPlanner()
-    mac = await begin(claude=claude)
-    assert mac.parts.claude.client is not claude
+    planner = PlayedPlanner()
+    mac = await begin(planner=planner)
+    assert mac.parts.claude.state == CLAUDE_IS_OFF
     await mac.switches_claude_on()
-    assert mac.parts.claude.client is claude
+    assert mac.parts.claude.state == READY and planner.closed == 0
+    await until(lambda: mac.window.told("CLAUDE_VIEW"))
+    assert mac.window.told("CLAUDE_VIEW")[-1]["title"] == "Claude is asked when you want it."
     await mac.chooses(claude=False)
-    assert mac.parts.claude.client is not claude
+    await until(lambda: planner.closed == 1)
+    assert mac.parts.claude.state == CLAUDE_IS_OFF
+
+
+async def test_the_page_about_claude_hears_whatever_changes_what_it_says(begin: Begin) -> None:
+    planner = PlayedPlanner()
+    mac = await begin(planner=planner)
+    await mac.switches_claude_on()
+
+    def first_line() -> str:
+        return str(mac.window.told("CLAUDE_VIEW")[-1]["title"])
+
+    await until(lambda: mac.window.told("CLAUDE_VIEW"))
+    planner.heard("auth_error")
+    await until(lambda: first_line() == "Anthropic does not take the key.")
+    planner.heard("works")
+    await until(lambda: first_line() == "Claude is asked when you want it.")
+    await mac.says_go_ahead()
+    await until(lambda: first_line() == "Claude is asked beforehand.")
+    await mac.chooses(dollars_a_day=0.01)
+    await until(lambda: first_line() == "Claude is at its limit.")
 
 
 async def test_a_row_says_at_once_that_cortex_only_shows_things(begin: Begin) -> None:

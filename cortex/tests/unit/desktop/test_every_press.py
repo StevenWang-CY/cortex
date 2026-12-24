@@ -15,12 +15,16 @@ import pytest
 from PySide6.QtCore import QObject
 
 from cortex.apps.desktop_shell.views.now import Trouble
+from cortex.apps.desktop_shell.views.settings.claude import ClaudePage
 from cortex.apps.desktop_shell.views.setup.progress import STOPS
+from cortex.libs.config.settings import LLMConfig
 from cortex.scripts.desktop_scenes import documents
+from cortex.services.llm_engine.standing import given
 from cortex.tests.support.desktop import pump
 from cortex.tests.unit.desktop.every_press import IN_VAIN, Hand, View, everything, listeners
 
 STOPPED = Trouble("stopped", "11:31")
+AHEAD = given(LLMConfig(), code=False, at=1_797_949_680_000).model_dump(mode="json")
 Scene = Callable[[Hand], View]
 
 
@@ -132,6 +136,24 @@ def a_request(state: str) -> Scene:
     return scene
 
 
+def about_claude(hand: Hand) -> ClaudePage:
+    [page] = hand.windows.main.findChildren(ClaudePage)
+    return page
+
+
+def an_example(hand: Hand) -> None:
+    page = about_claude(hand)
+    page.what_goes.example.click()
+    hand.tells("REQUEST_VIEW", "request", "an example")
+    page.request.asking._came -= 1_000
+
+
+def what_went(hand: Hand) -> None:
+    pump()
+    hand.answers("WENT_VIEW", documents("went")["one"])
+    about_claude(hand).what_goes.read.click()
+
+
 def breathing(hand: Hand) -> View:
     screen = hand.windows.breathing
     screen._first_breath = screen._clock()
@@ -181,6 +203,9 @@ PLACES: dict[str, tuple[Scene, str]] = {
         on_focus("the camera is forbidden", look_if_there=True), "Focus and strain",
     ),
     "Claude": (settings("claude", claude=True), ""),
+    "Claude, asked beforehand": (settings("claude", claude=True, claude_ahead=AHEAD), "Claude"),
+    "Claude, an example": (settings("claude", then=an_example, claude=True), ""),
+    "Claude, what went": (settings("claude", then=what_went, claude=True), ""),
     "Claude, off": (settings("claude"), ""),
     "Privacy": (settings("privacy"), ""),
     "Diagnostics": (settings("diagnostics"), ""),
@@ -202,6 +227,10 @@ PLACES: dict[str, tuple[Scene, str]] = {
 
 # -- what comes of it ----------------------------------------------------------
 
+RULES = (
+    "openUrl "
+    "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data"
+)
 PRESSES: dict[str, dict[str, str]] = {
     "the menu": {
         "finish the failing parser test": "goes to MainWindow* today",
@@ -495,33 +524,48 @@ PRESSES: dict[str, dict[str, str]] = {
     "Claude": {
         "Let Claude write": "SETTINGS_SYNC claude=False; REQUEST_WENT",
         "Through, Anthropic": "asks",
-        "Key (written)": (
-            "SETTINGS_SYNC new_key; REQUEST_WENT; TEST_PROVIDER provider=direct; COST_REQUEST"
-        ),
+        "Key (written)": "SETTINGS_SYNC new_key; REQUEST_WENT; REQUEST_CLAUDE",
         "Limit, $1.50": "asks",
-        "A request, Look at one": "prepare_request selection=",
-        "Go ahead, Read an example": "prepare_request example=True selection=noticed",
+        "The code in sight": "SETTINGS_SYNC claude_code=True",
+        "Go ahead, Read an example": "REQUEST_ACT act=show",
         "Through, Anthropic / Anthropic, chosen": "as before",
         "Through, Anthropic / Amazon Bedrock": (
-            "SETTINGS_SYNC claude_through=bedrock; REQUEST_WENT; TEST_PROVIDER provider=bedrock; "
-            "COST_REQUEST"
+            "SETTINGS_SYNC claude_through=bedrock; REQUEST_WENT; REQUEST_CLAUDE"
         ),
         "Through, Anthropic / Google Vertex AI": (
-            "SETTINGS_SYNC claude_through=vertex; REQUEST_WENT; TEST_PROVIDER provider=vertex; "
-            "COST_REQUEST"
+            "SETTINGS_SYNC claude_through=vertex; REQUEST_WENT; REQUEST_CLAUDE"
         ),
         "Through, Anthropic / Never mind": "as before",
-        "Limit, $1.50 / $0.50": "SETTINGS_SYNC dollars_a_day=0.5; COST_REQUEST",
+        "Limit, $1.50 / $0.50": "SETTINGS_SYNC dollars_a_day=0.5",
         "Limit, $1.50 / $1.50, chosen": "as before",
-        "Limit, $1.50 / $5": "SETTINGS_SYNC dollars_a_day=5.0; COST_REQUEST",
-        "Limit, $1.50 / $20": "SETTINGS_SYNC dollars_a_day=20.0; COST_REQUEST",
-        "Limit, $1.50 / None": "SETTINGS_SYNC dollars_a_day=None; COST_REQUEST",
+        "Limit, $1.50 / $5": "SETTINGS_SYNC dollars_a_day=5.0",
+        "Limit, $1.50 / $20": "SETTINGS_SYNC dollars_a_day=20.0",
+        "Limit, $1.50 / None": "SETTINGS_SYNC dollars_a_day=None",
         "Limit, $1.50 / Never mind": "as before",
+    },
+    "Claude, asked beforehand": {
+        "Show me each request, Show me again": "SETTINGS_SYNC claude_ahead=None",
+    },
+    "Claude, an example": {
+        "The code in sight": "SETTINGS_SYNC claude_code=True",
+        "Read their rules": RULES,
+        "Go ahead": "REQUEST_ACT act=go ahead id=ask_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "Back": "REQUEST_ACT act=close; REQUEST_WENT; REQUEST_CLAUDE",
+    },
+    "Claude, what went": {
+        "The same error for eight minutes, Read it": "asks",
+        "Back": "REQUEST_WENT; REQUEST_CLAUDE",
+        "Forget it": "asks",
+        (
+            "The same error for eight minutes, Read it / The same error for eight minutes, Put it away"
+        ): "as before",
+        "Forget it / Forget all of it": "REQUEST_WENT forget",
+        "Forget it / Never mind": "as before",
     },
     "Claude, off": {
         "Let Claude write": (
             "SETTINGS_SYNC claude_terms=context-disclosure-v1; SETTINGS_SYNC claude=True; "
-            "REQUEST_WENT; TEST_PROVIDER provider=direct; COST_REQUEST"
+            "REQUEST_WENT; REQUEST_CLAUDE"
         ),
     },
     "Privacy": {
@@ -612,37 +656,10 @@ PRESSES: dict[str, dict[str, str]] = {
         "Breathe for five": "goes to nowhere; SUGGESTION_ACT id=break act=breathe",
     },
     "a request": {
-        "What goes along, Done": "asks",
-        "Your goal": (
-            "SETTINGS_SYNC claude_kinds=user_goal; prepare_request about=int_1 "
-            "selection=noticed+user_goal"
-        ),
-        "Where you are in a file": (
-            "SETTINGS_SYNC claude_kinds=editor_metadata; prepare_request about=int_1 "
-            "selection=editor_metadata+noticed"
-        ),
-        "Code and errors": (
-            "SETTINGS_SYNC claude_kinds=editor_content; prepare_request about=int_1 "
-            "selection=editor_content+noticed"
-        ),
-        "Open tabs": (
-            "SETTINGS_SYNC claude_kinds=browser_metadata; prepare_request about=int_1 "
-            "selection=browser_metadata+noticed"
-        ),
-        "What is in front": (
-            "SETTINGS_SYNC claude_kinds=workspace_aggregates; prepare_request about=int_1 "
-            "selection=noticed+workspace_aggregates"
-        ),
-        "Your note (written)": (
-            "prepare_request about=int_1 extra_context=something selection=extra_context+noticed"
-        ),
-        "Read their rules": (
-            "openUrl "
-            "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data"
-        ),
-        "Send it once": "send_request ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "Close": "goes to nowhere; drop_request ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "What goes along, Done / What goes along, Change": "as before",
+        "The code in sight": "SETTINGS_SYNC claude_code=True",
+        "Read their rules": RULES,
+        "Send it once": "REQUEST_ACT act=send about=int_1 id=ask_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "Close": "goes to nowhere; REQUEST_ACT act=close about=int_1",
     },
     "a break": {
         "With a sound": "keeps breathe_with_sound True; a breath to be heard",

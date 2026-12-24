@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import math
 import threading
 import time
@@ -217,7 +218,7 @@ async def test_whoever_is_closed_asks_nobody_any_more(sit: Sit) -> None:
     await desk.planner.close()
     error = await desk.fails()
     assert (error.reason, error.went, desk.spent) == ("broken_off", False, 0)
-    assert await desk.planner.does_the_key_work() == "unknown"
+    assert await desk.planner.ask_about_the_key() == ""
     assert desk.server.seen == []
 
 
@@ -238,10 +239,17 @@ async def test_a_mistake_of_our_own_is_told_like_any_other_and_repeats_nothing(
 # -- the limit --------------------------------------------------------------
 
 
-async def test_at_the_limit_nothing_goes(sit: Sit) -> None:
+@pytest.mark.parametrize(
+    ("against", "why"), [("", "budget_reached"), ("out of touch", "out_of_touch")]
+)
+async def test_at_the_limit_nothing_goes(sit: Sit, against: str, why: str) -> None:
+    """Of several Macs it may only be the share of this one that is used up. Then nobody can tell what
+    is left until the others can be reached, and that is what is said."""
+
     desk = await sit(Reply(), dollars=0.0001)
+    desk.money.against = against
     error = await desk.fails()
-    assert (error.reason, error.went) == ("budget_reached", False)
+    assert (error.reason, error.went) == (why, False)
     assert (desk.server.seen, desk.spent) == ([], 0)
 
 
@@ -319,6 +327,20 @@ async def test_while_it_is_on_its_way_the_most_it_can_cost_is_set_aside(sit: Sit
     desk.server.let_go()
     await asking
     assert desk.spent == PRICE
+
+
+async def test_the_log_says_how_long_it_took(sit: Sit, caplog: pytest.LogCaptureFixture) -> None:
+    """What the first one of a day takes, and what the next, only somebody with a key can find out."""
+
+    caplog.set_level(logging.INFO)
+    desk = await sit(Reply(held=True))
+    asking = asyncio.create_task(desk.asks())
+    while not desk.server.seen:
+        await asyncio.sleep(0.005)
+    desk.clock.advance(wall_ms=2_500, monotonic_ns=2_500_000_000)
+    desk.server.let_go()
+    await asking
+    assert "ended=end_turn went=True http=200 seconds=2.5" in caplog.text
 
 
 # -- what it has cost -------------------------------------------------------
@@ -415,14 +437,14 @@ async def test_what_came_out_of_a_cache_has_a_price_of_its_own(sit: Sit) -> None
 
 
 async def test_whoever_is_told_that_one_fits_is_not_turned_away(sit: Sit) -> None:
-    """Up to the usual size, which is a page of code and thirty tabs."""
+    """Up to the usual size, which is an error with as much code as may go along."""
 
     desk = await sit(Reply(), Reply())
     desk.allow(costs_at_most(desk.config) / MICROS)
     assert desk.money.fits(costs_at_most(desk.config)).may
-    await desk.asks(what=replace(outbound(), words="x" * 8_000))
+    await desk.asks(what=replace(outbound(), words="x" * 5_000))
     assert not desk.money.fits(costs_at_most(desk.config)).may
-    error = await desk.fails(what=replace(outbound(), words="x" * 8_000))
+    error = await desk.fails(what=replace(outbound(), words="x" * 5_000))
     assert (error.reason, error.went) == ("budget_reached", False)
 
 

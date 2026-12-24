@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from typing import Final
 
 from PySide6.QtCore import Qt, Signal
@@ -15,7 +14,7 @@ from cortex.apps.desktop_shell.views.claude.request import RequestPage
 from cortex.apps.desktop_shell.views.settings.store import Store
 from cortex.libs.schemas.views import RequestView
 
-SIZE: Final = (660, 720)
+SIZE: Final = (660, 560)
 LEAST: Final = (480, 420)
 
 
@@ -31,42 +30,46 @@ class RequestWindow(AppWindow):
 
     def __init__(self, store: Store) -> None:
         super().__init__("A request to Claude", SIZE, LEAST)
-        self._store = store
-        self.request = RequestPage(self._remember, in_a_window=True)
+        self.request = RequestPage(store, in_a_window=True)
         self.request.changed.connect(self._follow)
         self.request.left.connect(self.close)
         Column(self).put(self.request, takes_the_rest=True)
 
-    def _remember(self, kinds: Mapping[str, bool]) -> None:
-        self._store.change("claude_kinds", dict(kinds))
-
     def hear(self, view: RequestView) -> None:
-        """How the request about a suggestion stands. One that nobody has asked for here was asked
-        for with a press elsewhere, so this comes forward with it."""
+        """How a request about a suggestion stands. One that nobody reads here yet was asked for with a
+        press on a card, so this comes forward with it."""
 
-        page, asking = self.request, self.request.asking
-        if view.rev <= asking.rev:
+        asking, hidden = self.request.asking, not self.isVisible()
+        if hidden and view.phase not in ("preparing", "shown", "nothing"):
+            # Somebody has closed this meanwhile. What came of it is among what went.
+            if view.about == asking.about and view.phase != "sending":
+                asking.close()
             return
-        here = asking.view is not None and asking.view.id == view.id
-        awaited = asking.expects and asking.about == view.about
-        if here or awaited or view.phase not in ("preparing", "shown", "nothing"):
-            page.apply(view)
-            if not self.isVisible():
-                self._let_go()
-            return
-        page.read(view, self._store.now.claude_kinds)
-        self.reads.emit(view.about)
+        another = view.about != asking.about
+        if another:
+            if view.phase == "gone":
+                return
+            asking.close()
+            asking.about = view.about
+        new = asking.view is None or view.id != asking.view.id
+        self.request.apply(view)
+        if another or hidden:
+            self.reads.emit(view.about)
+        if hidden or (new and self.isMinimized()):
+            self._come_forward()
+
+    def _come_forward(self) -> None:
         if self.isMinimized():
             self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
         self.show()
         self.raise_()
         self.activateWindow()
-        page.take_keyboard(by_key=False)
+        self.request.take_keyboard(by_key=False)
 
     def lose(self) -> None:
         """Cortex has stopped, and nothing can go any more."""
 
-        self.request.withdraw()
+        self.request.lose()
 
     def _follow(self) -> None:
         if not self.request.is_open:
@@ -77,14 +80,10 @@ class RequestWindow(AppWindow):
         super().hideEvent(event)
         if not event.spontaneous():
             self.reads.emit("")
-            self._let_go()
-
-    def _let_go(self) -> None:
-        """Whoever closes it has read what is there. An answer that is still to come goes to the
-        card, and is among what went."""
-
-        if self.request.is_open and self.request.asking.waits != "to send":
-            self.request.close_request()
+            # Whoever closes it has read what is there, and nobody can send what nobody sees. An
+            # answer that is still to come goes to the card.
+            if self.request.is_open and self.request.asking.waits != "to send":
+                self.request.close_request()
 
 
 __all__ = ["RequestWindow"]

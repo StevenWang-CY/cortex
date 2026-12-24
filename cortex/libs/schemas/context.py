@@ -76,7 +76,6 @@ class TabInfo(BaseModel):
         "other",
     ] = Field("other", description="Classified tab type")
     is_active: bool = Field(False, description="Whether this is the active tab")
-    topic_hint: str = Field("", description="Extracted topic/query from tab title")
     last_activated_ago_seconds: int | None = Field(
         None,
         description="Seconds since this tab was last the active tab (None if unknown).",
@@ -89,9 +88,6 @@ class BrowserContext(BaseModel):
     active_tab_title: str = Field(..., description="Title of the tab in front")
     active_tab_url: str = Field(..., description="Site of the tab in front")
     all_tabs: list[TabInfo] = Field(default_factory=list, description="Every open tab")
-    tab_type_classification: dict[str, int] = Field(
-        default_factory=dict, description="How many tabs there are of each kind"
-    )
 
     @property
     def tab_count(self) -> int:
@@ -152,57 +148,3 @@ class TaskContext(BaseModel):
         """Errors in the file in front of the editor."""
 
         return self.editor_context.error_count if self.editor_context else 0
-
-
-_TAB_TYPE_PRIORITY: dict[str, int] = {
-    "goal_relevant": 0,
-    "documentation": 0,
-    "ai_assistant": 1,
-    "reference": 2,
-    "paper": 3,
-    "pdf": 4,
-    "stackoverflow": 5,
-    "code_host": 6,
-    "learning_platform": 7,
-    "educational": 7,
-    "search": 8,
-    "video_platform": 9,
-    "video": 9,
-    "communication": 10,
-    "other": 11,
-    "social": 12,
-    "distraction": 13,
-    "entertainment": 13,
-}
-
-
-def llm_visible_tab_indices(tabs: list[TabInfo], *, max_tabs: int = 30) -> frozenset[int]:
-    """The numbers of the tabs that Claude is shown, which are their places.
-
-    A plan that names another one names a tab the model could not see.
-    """
-
-    return frozenset(index for index, _tab in _select_tabs_for_llm(tabs, max_tabs=max_tabs))
-
-
-def _select_tabs_for_llm(tabs: list[TabInfo], *, max_tabs: int = 30) -> list[tuple[int, TabInfo]]:
-    """Each tab with its place. Of too many the most telling: those in front, then one of
-    every site, and the kinds first that somebody works with."""
-
-    placed = list(enumerate(tabs))
-    if len(tabs) <= max_tabs:
-        return placed
-
-    def by_kind(item: tuple[int, TabInfo]) -> int:
-        return _TAB_TYPE_PRIORITY.get(item[1].tab_type, 7)
-
-    front: list[tuple[int, TabInfo]] = []
-    first: list[tuple[int, TabInfo]] = []
-    again: list[tuple[int, TabInfo]] = []
-    sites: set[str] = set()
-    for place, tab in sorted(placed, key=lambda item: not item[1].is_active):
-        site = tab.url.partition("//")[2].partition("/")[0] or tab.url
-        kind = front if tab.is_active else again if site in sites else first
-        kind.append((place, tab))
-        sites.add(site)
-    return (front + sorted(first, key=by_kind) + sorted(again, key=by_kind))[:max_tabs]

@@ -19,7 +19,16 @@ from cortex.libs.schemas.context import (
     TaskContext,
 )
 from cortex.libs.schemas.leetcode import LeetCodeContext, SubmissionResult
-from cortex.services.noticing import Going, HardGoing, Look, Noticed, Noticing, as_plan, look_at
+from cortex.services.noticing import (
+    Going,
+    HardGoing,
+    Look,
+    Noticed,
+    Noticing,
+    Question,
+    as_plan,
+    look_at,
+)
 from cortex.services.noticing.look import Fault, File, Page
 from cortex.services.noticing.pages import page_about_error, page_about_topic, search_for
 from cortex.services.noticing.rules import AWAY
@@ -104,10 +113,8 @@ def test_an_error_that_stays_in_sight_for_eight_minutes_of_work() -> None:
     assert noticed.summary == "parser.ts, line 88: Type 'string' is not assignable to type 'number'."
     assert noticed.step.action_type == "search_error"
     assert noticed.step.target == "TypeScript error TS2322"
-    assert noticed.reasons == (
-        "The error came up at 0:17 in parser.ts, and has been there since.",
-        "Cortex knows no page about it, so it offers a search.",
-    )
+    assert noticed.reasons == ("The error came up at 0:17 in parser.ts, and has been there since.",)
+    assert noticed.why_step == "Cortex knows no page about it, so it offers a search."
 
 
 def test_an_error_with_a_page_of_its_own_opens_that_page() -> None:
@@ -118,10 +125,11 @@ def test_an_error_with_a_page_of_its_own_opens_that_page() -> None:
     assert noticed.step.action_type == "open_url"
     assert noticed.step.target == "https://doc.rust-lang.org/error_codes/E0382.html"
     assert noticed.step.label == "E0382 in the Rust error index"
-    assert noticed.reasons[1] == "The Rust error index has a page about E0382."
+    assert noticed.why_step == "The Rust error index has a page about E0382."
     rule = Fault("'x' is assigned a value but never used.", 90, "eslint", "no-unused-vars")
     noticed = at_work().sees(9 * MINUTE, file=with_faults(rule))
-    assert noticed is not None and noticed.reasons[1] == "The ESLint rules have a page about no-unused-vars."
+    assert noticed is not None
+    assert noticed.why_step == "The ESLint rules have a page about no-unused-vars."
 
 
 def test_what_was_there_when_the_file_was_opened_may_well_be_known() -> None:
@@ -151,7 +159,6 @@ def test_what_happened_while_nobody_looked_does_not_count() -> None:
     assert noticed is not None and noticed.reasons == (
         "The error came up at 0:17 in parser.ts, and has been there since.",
         "You have worked with it in sight for eight minutes of that time.",
-        "Cortex knows no page about it, so it offers a search.",
     )
 
 
@@ -244,6 +251,14 @@ def test_how_it_goes_for_them_only_moves_the_moment(going: Going, minutes: int, 
     assert "ooner" not in as_plan(noticed).causal_explanation, "Claude is told of no such thing"
     # Without an error there is nothing to say, however it goes.
     assert at_work().waits_for(60 * MINUTE, going=going) is None
+
+
+def test_a_card_says_why_cortex_speaks_and_why_its_step_can_help() -> None:
+    """In this order. If the step is somebody else's, the last of it goes."""
+
+    _, noticed = at_work().waits_for(30 * MINUTE, file=with_faults(WRONG)) or (0, None)
+    assert noticed is not None and noticed.reasons and noticed.why_step
+    assert as_plan(noticed).causal_explanation == " ".join((*noticed.reasons, noticed.why_step))
 
 
 @pytest.mark.parametrize(("failed", "minutes"), [(-1, 20), (3, 8), (12, 12)])
@@ -383,6 +398,7 @@ def test_ten_minutes_elsewhere_and_one_press_back() -> None:
     assert noticed.step.target == "/work/shop/parser.ts:90"
     assert noticed.step.label == "parser.ts, line 90"
     assert noticed.reasons == ("You were last at work in parser.ts at 0:21.",)
+    assert noticed.question is None, "why they are there, only they know"
 
 
 def test_the_title_of_a_video_proves_nothing_so_it_has_twenty() -> None:
@@ -519,6 +535,7 @@ def test_eight_tabs_in_four_minutes_and_the_one_they_had_stayed_with() -> None:
     assert noticed.summary == "There is one you had stayed with for six minutes."
     assert noticed.step.label == "RFC 9110: HTTP Semantics"
     assert noticed.reasons == ("You were last on it at 0:23.",)
+    assert noticed.question is None
 
 
 def test_the_way_back_from_many_tabs_leads_to_no_calendar() -> None:
@@ -738,6 +755,31 @@ def test_kinds_of_pages_are_those_the_browser_names() -> None:
     assert known >= AWAY
 
 
+# -- what Claude could be asked ----------------------------------------------
+
+
+def test_of_an_error_claude_could_be_told_where_it_is_who_says_so_and_all_that_they_say() -> None:
+    desk = at_work()
+    wrong = Fault("borrow of moved value: `order`\nvalue used here\n  after move", 90, "rustc", "E0382")
+    noticed = desk.sees(9 * MINUTE, file=with_faults(wrong))
+    assert noticed is not None
+    assert noticed.question == Question(
+        "parser.ts, line 90 (rustc, E0382): borrow of moved value: `order` value used here after move",
+        PARSER.path, 90,
+    )  # fmt: skip
+    assert Fault("no", 3).in_full == "line 3: no"
+    assert Fault("no", 3, "ts").in_full == "line 3 (ts): no"
+
+
+def test_of_a_problem_it_could_be_told_which_one_and_what_was_said_about_the_last_attempt() -> None:
+    noticed = Desk().sees(TICK, front="browser", attempt=attempt(3))
+    assert noticed is not None and noticed.question == Question(
+        "Koko Eating Bananas, on LeetCode, filed under Binary Search. The last submission was judged"
+        " “Wrong Answer”."
+    )
+    assert noticed.why_step == "The page is about the method, not about this problem."
+
+
 # -- the card ---------------------------------------------------------------
 
 
@@ -761,13 +803,12 @@ def test_whatever_is_noticed_can_be_done_with_one_press_and_taken_back() -> None
     from cortex.application.clock import SYSTEM_CLOCK
     from cortex.services.consent.policy import ConsentPolicy
     from cortex.services.intervention_engine.manifest import build_action_manifest, check_manifest
-    from cortex.services.intervention_engine.planner import validate_plan
 
     kinds = every_kind()
     assert {noticed.rule for noticed in kinds} == {"same error", "hard problem", "adrift", "scattered"}
     for noticed in kinds:
         plan = as_plan(noticed)
-        assert validate_plan(plan).is_valid, noticed
+        assert len(plan.headline.split()) <= 15 and plan.situation_summary, noticed
         manifest = build_action_manifest(plan, consent_policy=ConsentPolicy(), clock=SYSTEM_CLOCK)
         check_manifest(manifest)
         assert manifest.action_count == 1, noticed.rule

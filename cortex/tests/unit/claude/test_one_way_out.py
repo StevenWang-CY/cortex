@@ -35,11 +35,12 @@ def program() -> tuple[tuple[str, ast.AST], ...]:
         # Whoever makes the words, whoever makes a request of them, and whoever builds that one.
         ("Outbound", f"{ENGINE}/cleaning.py"),
         ("request_for", f"{ENGINE}/anthropic_planner.py"),
-        ("AnthropicPlanner", f"{ENGINE}/__init__.py"),
-        # What somebody has read goes by its name, from where it stood before them.
-        ("confirm_external_request", "cortex/services/asking.py"),
+        ("write_plan", "cortex/services/claude.py"),
+        # What nobody has read goes for a card, before it is shown.
+        ("send_unread", "cortex/services/suggesting/writer.py"),
         # "Go ahead" is said to an example that stands there, by somebody at a window.
         ("given", "cortex/services/asking.py"),
+        ("agree", "cortex/services/reception.py"),
         ("go_ahead", "cortex/services/reception.py"),
     ],
 )
@@ -58,6 +59,17 @@ def calling(name: str) -> set[str]:
     }
 
 
+def test_what_somebody_has_read_goes_from_where_it_stood_before_them() -> None:
+    sending = {
+        file
+        for file, node in program()
+        if isinstance(node, ast.Call)
+        and getattr(node.func, "attr", None) == "send"
+        and getattr(getattr(node.func, "value", None), "attr", None) in ("claude", "_claude")
+    }
+    assert sending == {"cortex/services/asking.py"}
+
+
 def test_nobody_else_makes_such_a_permission() -> None:
     """It could cover something that nobody has read. Where it is kept it is only read again."""
 
@@ -72,7 +84,7 @@ def test_nobody_else_makes_such_a_permission() -> None:
 
 
 def test_only_one_module_speaks_to_whoever_sends() -> None:
-    """Others may know how an answer looks, or what came of a question about a key."""
+    """Others may know how an answer looks."""
 
     speaking = {
         file
@@ -82,7 +94,7 @@ def test_only_one_module_speaks_to_whoever_sends() -> None:
         if (node.module == "cortex.libs.llm" and alias.name in ("wire", "*"))
         or (
             node.module == "cortex.libs.llm.wire"
-            and alias.name not in ("Departure", "Heard", "KeyAnswer", "Trouble")
+            and alias.name not in ("Departure", "Heard", "Trouble")
         )
     } | {
         file

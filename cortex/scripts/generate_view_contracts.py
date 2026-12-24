@@ -36,7 +36,7 @@ from cortex.libs.schemas.views import (
     SuggestionView,
     View,
 )
-from cortex.scripts.request_contracts import requests, went
+from cortex.scripts.request_contracts import first_lines, requests, went
 from cortex.services.presentation.breaks import tell_break
 from cortex.services.presentation.day import compose_day, compose_days
 from cortex.services.presentation.facts import Begin, Facts, MacLane, Reading, Stay, Stretch
@@ -269,6 +269,14 @@ def suggestions() -> dict[str, SuggestionView]:
     states = {
         "proposed": STORY,
         "Claude can be asked": replace(STORY, may_ask=True),
+        "written by Claude": replace(
+            STORY, headline="A line without a colon does not match the pattern",
+            # As long as Claude may write, or nearly. Whose words these are is the last thing said.
+            summary="re.match returns None for such a line, so look at found before you ask it for a"
+            " group, or leave out lines without a colon before they come to parse_header. Written by"
+            " Claude",
+            reasons=STORY.reasons[:1],
+        ),
         "cannot act": replace(STORY, obstacle="Chrome isn’t connected"),
         "two steps": GOING_ON,
         "working": replace(undoable, steps=steps("done", "working")),
@@ -423,6 +431,7 @@ def views() -> dict[str, Any]:
     groups: dict[str, dict[str, Any]] = {
         "day": days(), "days": {"some days": compose_days(ORDINARY, CALENDAR, limit=4)}, "suggestion": suggestions(), "macs": macs(), "focus": focus(),
         "spoken": spoken(), "request": requests(at(15, 28)), "went": went(at(15, 28), CALENDAR),
+        "claude": first_lines(at(15, 28), CALENDAR),
     }
     return {
         group: {name: view.model_dump(mode="json") for name, view in documents.items()}

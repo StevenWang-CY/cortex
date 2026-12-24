@@ -9,7 +9,6 @@
 :mod:`~.pages`         The places of the main window, and what Today is joined to.
 :mod:`~.days`          What Days is joined to.
 :mod:`~.settings`      What each page of Settings is joined to.
-:mod:`~.request`       What a request to Claude is joined to, wherever somebody reads it.
 :mod:`~.export`        Everything of all days, for a file.
 :mod:`~.over_http`     What is asked of Cortex that takes longer than a letter may.
 :mod:`~.mac`           What macOS asks of the program itself, and its menus.

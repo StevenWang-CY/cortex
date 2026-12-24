@@ -35,6 +35,13 @@ class Fault:
     code: str = ""
     """What they call it: ``2322``, ``reportArgumentType``, ``E0382``."""
 
+    @property
+    def in_full(self) -> str:
+        """"line 88 (Pyright, reportCallIssue): 'str' object is not callable", on one line."""
+
+        by = ", ".join(part for part in (self.source, self.code) if part)
+        return f"line {self.line}{by and f' ({by})'}: {' '.join(self.message.split())}"
+
 
 @dataclass(frozen=True, slots=True)
 class File:
@@ -131,7 +138,7 @@ def look_at(
         working=idle is not None and idle < WORKING,
         present=idle is not None and idle < PRESENT,
         front=_FRONTS.get(context.active_app, "other"),
-        file=_file(editor) if editor and editor.file_path else None,
+        file=file_in(editor) if editor and editor.file_path else None,
         page=_in_front(browser.active_tab_title, browser.all_tabs, pages) if browser else None,
         pages=pages,
         goal=" ".join(goal.split()),
@@ -144,7 +151,7 @@ def look_at(
 _FRONTS: dict[str, Front] = {"vscode": "editor", "chrome": "browser"}
 
 
-def _file(editor: EditorContext) -> File:
+def file_in(editor: EditorContext) -> File:
     first, last = editor.visible_range
     return File(
         path=editor.file_path,

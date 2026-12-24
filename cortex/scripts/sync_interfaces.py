@@ -31,7 +31,7 @@ from pydantic import BaseModel
 from cortex.libs import schemas
 from cortex.libs.schemas import ws_message_types
 from cortex.libs.schemas.ws_message_types import MessageType
-from cortex.services.api_gateway import context_routes, link_routes, routes, study_routes
+from cortex.services.api_gateway import link_routes, routes, study_routes
 from cortex.services.api_gateway.letters import ANYBODY, Letter
 from cortex.services.following.letters import AboutFocus
 from cortex.services.reception import Reception
@@ -234,7 +234,7 @@ def messages() -> str:
 
 def over_http() -> str:
     known, rows = models(), ["| Route | What it does |", "| --- | --- |"]
-    for module in (routes, context_routes, link_routes, study_routes):
+    for module in (routes, link_routes, study_routes):
         routers = [module.health_router, module.router] if module is routes else [module.router]
         asks = [route for router in routers for route in router.routes if isinstance(route, APIRoute)]
         if any(route.endpoint.__doc__ for route in asks):

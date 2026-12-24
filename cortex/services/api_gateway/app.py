@@ -1,9 +1,8 @@
 """The HTTP application: who may ask, how often, and what everybody's answer carries.
 
-What can be asked is in :mod:`~.routes`, :mod:`~.context_routes`, :mod:`~.link_routes` and
-:mod:`~.study_routes`. On its way there a request passes, from the outside in, the origin of a web page, the name it has
-in the log, the key of this Mac and the limits. Whatever was added last to a FastAPI
-application is passed first.
+What can be asked is in :mod:`~.routes`, :mod:`~.link_routes` and :mod:`~.study_routes`. On its way
+there a request passes, from the outside in, the origin of a web page, the name it has in the log, the
+key of this Mac and the limits. Whatever was added last to a FastAPI application is passed first.
 """
 
 from __future__ import annotations
@@ -16,7 +15,7 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 
 from cortex import __version__
 from cortex.libs.logging.correlation import correlation_scope
-from cortex.services.api_gateway import context_routes, link_routes, routes, study_routes
+from cortex.services.api_gateway import link_routes, routes, study_routes
 from cortex.services.api_gateway.auth import require_capability_token
 from cortex.services.api_gateway.middleware.capability_gate import (
     DEFAULT_PUBLIC_PATHS,
@@ -91,9 +90,7 @@ def create_app(reach: Reach) -> FastAPI:
     # Only whether Cortex is there may be asked without the key: whoever starts it asks that
     # before it has one.
     app.include_router(routes.health_router)
-    for router in (
-        routes.router, context_routes.router, link_routes.router, study_routes.router
-    ):  # fmt: skip
+    for router in (routes.router, link_routes.router, study_routes.router):
         app.include_router(router, dependencies=[Depends(require_capability_token)])
     return app
 

@@ -15,7 +15,6 @@ import pytest
 
 from cortex.apps.desktop_shell.app import over_http
 from cortex.apps.desktop_shell.app.over_http import Refused
-from cortex.apps.desktop_shell.views.claude.what_goes import Choice
 from cortex.apps.desktop_shell.views.settings.linking import (
     GiveKey,
     Help,
@@ -33,12 +32,6 @@ from cortex.apps.desktop_shell.views.settings.linking import (
 )
 from cortex.libs.auth import load_or_create_token
 from cortex.libs.config.settings import APIConfig, CortexConfig, StorageConfig
-from cortex.libs.schemas.privacy import (
-    CONTEXT_SEND_CONFIRMATION,
-    ContextPreviewConfirmationRequest,
-    CurrentContextPreviewRequest,
-)
-from cortex.scripts.desktop_scenes.claude import of_their_own
 from cortex.services.api_gateway import link_routes
 from cortex.tests.support.daemon import a_free_port
 
@@ -65,7 +58,7 @@ class Cortex:
                 self.end_headers()
                 self.wfile.write(body if isinstance(body, bytes) else json.dumps(body).encode())
 
-            do_POST = do_DELETE = answer
+            do_POST = answer
 
             def log_message(self, *_: object) -> None: ...
 
@@ -87,7 +80,7 @@ def cortex(tmp_path: Path) -> Iterator[Cortex]:
 def test_every_question_shows_the_key_and_goes_there_directly(
     cortex: Cortex, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A proxy would see the key, and what somebody was about to send to Claude."""
+    """A proxy would see the key."""
 
     for name in ("http_proxy", "HTTP_PROXY", "all_proxy"):
         monkeypatch.setenv(name, "http://127.0.0.1:1")
@@ -196,51 +189,27 @@ def test_whoever_presses_too_often_is_told_so(cortex: Cortex) -> None:
     assert over_http.why(refused.value) == "That was too often. Try again in a minute."
 
 
-def test_a_request_to_claude_is_prepared_sent_and_dropped(cortex: Cortex) -> None:
-    """Each answer is a document like those that come by themselves."""
-
-    view = of_their_own("shown")
-    cortex.answers = 200, view.model_dump(mode="json")
-    letter = {**Choice(frozenset({"noticed"}), "a note").letter(), "about": "int_1", "example": False}
-    assert over_http.prepare_request(cortex.config, letter) == view
-    assert over_http.send_request(cortex.config, view.id) == view
-    over_http.drop_request(cortex.config, "ctx_/../1")
-    phrase = {"preview_id": view.id, "confirmation_phrase": CONTEXT_SEND_CONFIRMATION}
-    assert cortex.asked == [
-        ("POST", "/privacy/context/preview/current", letter),
-        ("POST", "/privacy/context/confirm", phrase),
-        ("DELETE", "/privacy/context/preview/ctx_%2F..%2F1", None),
-    ]
-    CurrentContextPreviewRequest.model_validate(letter)
-    ContextPreviewConfirmationRequest.model_validate(phrase)
-
-
-@pytest.mark.parametrize(("code", "body", "why", "begun"), [
-    (503, {"detail": "There is no room for it on this Mac."}, "There is no room for it on this Mac.", True),
-    (409, {"detail": "Something is being changed."}, "Something is being changed.", False),
-    (500, b"<html>", "Its log says what happened.", True),
-    (422, {"detail": [{"loc": ["body"]}]}, "Its log says what happened.", False),
-    (429, {"error": "rate_limited"}, "That was too often. Try again in a minute.", False),
+@pytest.mark.parametrize(("code", "body", "why"), [
+    (503, {"detail": "There is no room for it on this Mac."}, "There is no room for it on this Mac."),
+    (409, {"detail": "Something is being changed."}, "Something is being changed."),
+    (500, b"<html>", "Its log says what happened."),
+    (422, {"detail": [{"loc": ["body"]}]}, "Its log says what happened."),
+    (429, {"error": "rate_limited"}, "That was too often. Try again in a minute."),
 ])
-def test_why_not_is_what_cortex_says(
-    cortex: Cortex, code: int, body: Any, why: str, begun: bool
-) -> None:
-    """And whether it may have done some of it: not if it has turned the question away."""
-
+def test_why_not_is_what_cortex_says(cortex: Cortex, code: int, body: Any, why: str) -> None:
     cortex.answers = code, body
     with pytest.raises(Refused) as refused:
         over_http.make_another_key(cortex.config)
-    assert (str(refused.value), refused.value.begun) == (why, begun)
+    assert str(refused.value) == why
 
 
 def test_nobody_there_and_nonsense_are_two_things(cortex: Cortex) -> None:
     cortex.answers = 200, b"not json"
-    with pytest.raises(Refused, match="Cortex didn’t answer") as nonsense:
+    with pytest.raises(Refused, match="Cortex didn’t answer"):
         over_http.make_another_key(cortex.config)
     nobody = CortexConfig(api=APIConfig(port=a_free_port()))
-    with pytest.raises(Refused, match="Cortex isn’t running on this Mac") as refused:
+    with pytest.raises(Refused, match="Cortex isn’t running on this Mac"):
         over_http.make_another_key(nobody)
-    assert (nonsense.value.begun, refused.value.begun) == (True, False)
 
 
 @pytest.mark.usefixtures("meant")

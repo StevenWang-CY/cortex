@@ -12,7 +12,6 @@ from cortex.apps.desktop_shell.app import at_login, elsewhere, over_http
 from cortex.apps.desktop_shell.app.engine import Standing
 from cortex.apps.desktop_shell.app.pages import Shared, say_when_it_is_seen
 from cortex.apps.desktop_shell.app.presenter import NoAnswer, Presenter
-from cortex.apps.desktop_shell.app.request import a_request
 from cortex.apps.desktop_shell.views.settings.claude import ClaudePage
 from cortex.apps.desktop_shell.views.settings.diagnostics import DiagnosticsPage
 from cortex.apps.desktop_shell.views.settings.focus import FocusPage
@@ -106,16 +105,14 @@ def claude(shared: Shared) -> ClaudePage:
     def take_went(answer: WentView | NoAnswer) -> None:
         page.apply_went(answer if isinstance(answer, WentView) else None)
 
-    page.readiness_wanted.connect(cortex.ask_whether_ready)
-    page.cost_wanted.connect(cortex.ask_what_was_spent)
+    page.look_wanted.connect(cortex.ask_about_claude)
     page.went_wanted.connect(lambda forget: cortex.ask_what_went(take_went, forget=forget))
     page.key_changed.connect(lambda: cortex.change({"new_key": True}))
-    cortex.readiness.follow(lambda now: page.apply_readiness(now.provider, now.ok, now.error or "", now.key or ""))
-    cortex.spent.follow(lambda now: page.apply_spent(now.spent_usd, now.limit_usd, now.one_more_fits))
-    cortex.day.follow(lambda day: page.went.apply_others(day.hide_words))
-    say_when_it_is_seen(shared, page.went, "went")
-    a_request(shared, page.request, page.apply_request)
+    page.request.pressed.connect(cortex.press_request)
+    cortex.claude.follow(page.apply)
     cortex.requests.follow(lambda view: None if view.about else page.apply_request(view))
+    cortex.day.follow(lambda day: page.apply_others(day.hide_words))
+    say_when_it_is_seen(shared, page.went, "went")
     return page
 
 

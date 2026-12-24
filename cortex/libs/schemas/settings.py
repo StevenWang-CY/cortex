@@ -11,7 +11,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from cortex.libs.config.settings import REGION, US_EAST
-from cortex.libs.schemas.privacy import ContextSourceSelection, Standing
+from cortex.libs.schemas.privacy import Standing
 from cortex.libs.schemas.ws_message import SettingsSync
 
 Weekday = Literal[
@@ -80,15 +80,15 @@ class Chosen(BaseModel):
         US_EAST, pattern=REGION, max_length=32,
         description="For 'bedrock': where the key was made, by Amazon's name for it",
     )  # fmt: skip
-    claude_kinds: ContextSourceSelection = Field(
-        default_factory=ContextSourceSelection,
-        description="What goes along with a request that is shown first, unless somebody changes it"
-        " there. A note is written for one request, and is never among them",
+    claude_code: bool = Field(
+        False,
+        description="The code in sight goes along with a question about an error. What Cortex has"
+        " noticed always does",
     )
     claude_ahead: Standing | None = Field(
         None,
         description="Set if Claude may be asked without showing each request first. It is given to"
-        " an example, with go_ahead. Nobody can set it here, only take it back with null",
+        " an example, with a RequestAct. Nobody can set it here, only take it back with null",
     )
     dollars_a_day: float | None = Field(
         1.5, gt=0, le=1_000, description="In any 24 hours. None is no limit"
@@ -99,11 +99,6 @@ class Chosen(BaseModel):
     )
 
     verbose: bool = Field(False, description="Write more into the log, for support")
-
-    @field_validator("claude_kinds")
-    @classmethod
-    def _without_a_note(cls, kinds: ContextSourceSelection) -> ContextSourceSelection:
-        return kinds.model_copy(update={"extra_context": False})
 
     @field_validator("verbose", mode="before")
     @classmethod
@@ -127,11 +122,6 @@ class SettingsAct(BaseModel):
         " nothing_chosen says that there is nothing here yet",
     )
     new_key: bool = Field(False, description="A key for Claude was put into the keychain just now")
-    go_ahead: str | None = Field(
-        None, max_length=160, repr=False,
-        description="Somebody has read the example of this name, and Claude may be asked for such"
-        " things from now on without showing them first",
-    )  # fmt: skip
 
 
 class SettingsReport(SettingsSync):

@@ -8,8 +8,7 @@ import pytest
 
 from cortex.libs.config import settings
 from cortex.libs.config.settings import CortexConfig, LLMConfig
-from cortex.libs.llm.providers import route
-from cortex.libs.schemas.privacy import ContextSourceSelection, Standing
+from cortex.libs.schemas.privacy import Standing
 from cortex.libs.schemas.settings import Chosen
 from cortex.services.keeping.record import Record
 from cortex.services.keeping.settings import (
@@ -23,6 +22,8 @@ from cortex.services.keeping.settings import (
     from_config,
     from_older,
 )
+from cortex.services.llm_engine import standing
+from cortex.services.llm_engine.standing import given
 from cortex.tests.support.shelf import Shelf
 
 TERMS = "context-disclosure-v1"
@@ -219,47 +220,42 @@ async def test_where_amazon_is_asked_can_be_chosen(shelf: Shelf) -> None:
     assert (await begin(shelf)).settings.now.bedrock_region == "eu-central-1"
 
 
-async def test_a_note_is_never_among_what_goes_along_each_time(shelf: Shelf) -> None:
+async def test_the_code_stays_here_until_somebody_switches_that_on(shelf: Shelf) -> None:
     world = await begin(shelf)
-    await world.settings.change({"claude_kinds": {"editor_content": True, "extra_context": True}})
-    assert (await begin(shelf)).settings.now.claude_kinds == ContextSourceSelection(
-        editor_content=True
-    )
+    assert not world.settings.now.claude_code
+    assert await world.settings.change({"claude_code": True}) == {}
+    assert (await begin(shelf)).settings.now.claude_code
 
 
 # -- that Claude may go ahead -------------------------------------------------
 
-KINDS = ContextSourceSelection(noticed=True, editor_metadata=True)
 
-
-async def ahead(shelf: Shelf) -> World:
+async def ahead(shelf: Shelf, **change: Any) -> World:
     """Somebody has switched Claude on, has read an example, and has said "Go ahead"."""
 
     world = await begin(shelf)
-    await world.settings.change({"claude": True, "claude_terms": TERMS})
+    await world.settings.change({"claude": True, "claude_terms": TERMS, **change})
     assert await world.settings.go_ahead(example(world)) == {}
     return world
 
 
 def example(world: World) -> Standing:
-    receiver = route(claude_as_chosen(world.settings.now, world.config.llm)).receiver
-    return Standing(given_at=1_900_000_000_000, kinds=KINDS, revision=TERMS, receiver=receiver)
+    now = world.settings.now
+    return given(claude_as_chosen(now, world.config.llm), code=now.claude_code, at=1_900_000_000_000)
 
 
 async def test_go_ahead_holds_after_a_restart(shelf: Shelf) -> None:
     world = await ahead(shelf)
     assert world.heard[-1] == {"claude_ahead"}
-    standing = (await begin(shelf)).settings.now.claude_ahead
-    assert standing == world.settings.now.claude_ahead == Standing(
-        given_at=1_900_000_000_000, kinds=KINDS, revision=TERMS, receiver="Anthropic"
-    )
+    kept = (await begin(shelf)).settings.now.claude_ahead
+    assert kept == world.settings.now.claude_ahead == example(world)
+    assert kept is not None and (kept.code, kept.receiver) == (False, "Anthropic")
 
 
 async def test_nobody_can_say_it_without_an_example(shelf: Shelf) -> None:
     world = await begin(shelf)
     assert await world.settings.go_ahead(example(world)) == {"claude_ahead": SWITCH_ON_FIRST}
-    standing = example(world).model_dump()
-    wanted = {"claude": True, "claude_terms": TERMS, "claude_ahead": standing}
+    wanted = {"claude": True, "claude_terms": TERMS, "claude_ahead": example(world).model_dump()}
     assert await world.settings.change(wanted) == {"claude_ahead": READ_ONE_FIRST}
     assert (world.settings.now.claude, world.settings.now.claude_ahead) == (True, None)
     # It was for Anthropic, and somebody else has been chosen while they read.
@@ -290,40 +286,63 @@ async def test_it_is_over_if_somebody_else_would_get_it_and_that_is_known(
     await world.settings.change(change)
     assert world.settings.now.claude and world.settings.now.claude_ahead is None
     assert "claude_ahead" in world.heard[-1]
-    assert world.settings.over == Over("another_receiver", "Anthropic", instead)
+    ended = Over("another_receiver", "Anthropic", 30, instead, 0)
+    assert world.settings.over == ended
     # It does not come back when that is changed back, and why it ended is still known.
     await world.settings.change({"claude_through": "direct"})
     later = await begin(shelf)
     assert later.settings.now.claude_ahead is None
-    assert later.settings.over == Over("another_receiver", "Anthropic", instead)
+    assert later.settings.over == ended
     await later.settings.go_ahead(example(later))
     assert later.settings.over is None
 
 
 async def test_it_is_over_in_another_region_with_another_place(shelf: Shelf) -> None:
-    world = await begin(shelf)
-    await world.settings.change(
-        {"claude": True, "claude_terms": TERMS, "claude_through": "bedrock"}
-    )
-    await world.settings.go_ahead(example(world))
+    world = await ahead(shelf, claude_through="bedrock")
     await world.settings.change({"bedrock_region": "us-west-2"})
     assert world.settings.now.claude_ahead is not None, "still in the United States"
     await world.settings.change({"bedrock_region": "eu-west-1"})
     assert world.settings.now.claude_ahead is None
     assert world.settings.over == Over(
-        "another_receiver", "Amazon Bedrock, in the United States",
-        "Amazon Bedrock, wherever there is room",
+        "another_receiver", "Amazon Bedrock, in the United States", 0,
+        "Amazon Bedrock, wherever there is room", 0,
     )  # fmt: skip
+
+
+async def test_it_is_over_once_the_code_would_go_along_and_they_have_read_none(
+    shelf: Shelf,
+) -> None:
+    world = await ahead(shelf)
+    await world.settings.change({"claude_code": True})
+    assert (world.settings.now.claude_code, world.settings.now.claude_ahead) == (True, None)
+    assert world.settings.over == Over("with_the_code", "Anthropic", 30, "Anthropic", 30)
+    # Whoever has read one with code lets less go, too.
+    await world.settings.go_ahead(example(world))
+    await world.settings.change({"claude_code": False})
+    assert world.settings.now.claude_ahead is not None and world.settings.over is None
+
+
+async def test_it_is_over_with_a_model_of_which_they_keep_everything_for_longer(
+    shelf: Shelf, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nobody has touched a setting. An update asks another model."""
+
+    await ahead(shelf, claude_through="bedrock")
+    monkeypatch.setenv("CORTEX_LLM__MODEL_DEFAULT", "claude-opus-5-6")
+    later = await begin(shelf)
+    assert later.settings.now.claude and later.settings.now.claude_ahead is None
+    receiver = "Amazon Bedrock, in the United States"
+    assert later.settings.over == Over("kept_longer", receiver, 0, receiver, 30)
 
 
 async def test_it_is_over_with_another_list_of_what_may_go(
     shelf: Shelf, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     await ahead(shelf)
-    monkeypatch.setattr(settings, "TERMS", "context-disclosure-v2")
+    monkeypatch.setattr(standing, "LIST", "3")
     later = await begin(shelf)
-    assert (later.settings.now.claude, later.settings.now.claude_ahead) == (False, None)
-    assert later.settings.over == Over("other_terms", "Anthropic", "Anthropic")
+    assert (later.settings.now.claude, later.settings.now.claude_ahead) == (True, None)
+    assert later.settings.over == Over("other_terms", "Anthropic", 30, "Anthropic", 30)
     # An update that takes the change back does not bring the permission back.
     monkeypatch.undo()
     assert (await begin(shelf)).settings.now.claude_ahead is None
@@ -337,16 +356,18 @@ async def test_whoever_switches_claude_off_has_decided_that_themselves(shelf: Sh
     assert world.settings.now.claude_ahead is None
 
 
-async def test_what_was_kept_of_it_and_makes_no_sense_is_no_permission(shelf: Shelf) -> None:
+async def test_a_permission_from_an_older_version_is_none_and_they_read_that(shelf: Shelf) -> None:
+    older = {"given_at": 5, "kinds": {"noticed": True}, "revision": TERMS, "receiver": "Anthropic"}
     chosen = {
-        "claude": True, "claude_terms": TERMS, "claude_through": "direct",
-        "claude_ahead": {"given_at": 5, "kinds": {"extra_context": True}, "revision": TERMS,
-                         "receiver": "Anthropic"},
+        "claude": True, "claude_terms": TERMS, "claude_through": "direct", "claude_ahead": older,
+        "claude_kinds": {"noticed": True, "editor_content": True},
     }  # fmt: skip
     await Record(shelf, "settings", lambda: {"chosen": chosen, "over": "nobody knows"}).write()
     world = await begin(shelf)
     assert (world.settings.now.claude, world.settings.now.claude_ahead) == (True, None)
-    assert world.settings.over is None
+    assert not world.settings.now.claude_code, "they had said yes to other lines than these"
+    assert world.settings.over == (await begin(shelf)).settings.over
+    assert world.settings.over is not None and world.settings.over.why == "other_terms"
 
 
 # -- what windows up to 0.6 kept --------------------------------------------

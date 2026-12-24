@@ -2,8 +2,8 @@
 
 This table is the only place that knows the providers: what they are called, what opens them,
 which part of the SDK speaks to them, where they work on a request, under which names they have
-the models, what their errors mean, and how long they keep what they get. Whoever adds one adds
-a row.
+the models, what their errors mean, and for how many days they keep what they get. Whoever adds one
+adds a row.
 """
 
 from __future__ import annotations
@@ -53,10 +53,11 @@ class Provider:
     """What may stand in an error whose status says something else, and the reason it stands for.
     There is no other sign of these. If somebody writes them differently one day, the reason
     that goes with the status is told instead."""
-    keeps: str
-    """How long it keeps what it gets, for somebody who is about to send something."""
+    keeps: Mapping[LogicalModelId, int]
+    """For how many days it keeps what goes to a model, by its own word. What breaks its rules, or
+    what a law tells it to keep, it may keep for longer."""
     rules: str
-    """The address where it says so itself."""
+    """The address where it says so."""
     read_on: str
     """When somebody last looked whether it still does."""
     tells_whether_a_key_works: bool = False
@@ -117,9 +118,7 @@ PROVIDERS: Final[Mapping[ProviderId, Provider]] = MappingProxyType(
                 ("This API key is not scoped to a workspace", "workspace_missing"),
                 ("must have data retention enabled", "retention_too_short"),
             ),
-            keeps="Anthropic deletes what it gets and what Claude answers within 30 days. It keeps"
-            " for longer what breaks its rules, and what a law tells it to keep. What your"
-            " organization has agreed with Anthropic goes before that, and Cortex can’t see it.",
+            keeps={"claude-sonnet-5-6": 30, "claude-opus-5-6": 30, "claude-haiku-5-5": 30},
             rules="https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
             read_on="2026-12-24",
             tells_whether_a_key_works=True,
@@ -142,10 +141,8 @@ PROVIDERS: Final[Mapping[ProviderId, Provider]] = MappingProxyType(
             ),
             # The others answer this with a reason for having stopped, and Amazon with a 400.
             says=(("could not be completed to match the schema", "invalid_response"),),
-            keeps="Amazon passes nothing on to Anthropic. It names the models of which it keeps"
-            " what it gets, and Claude Sonnet and Haiku are not among them. What goes to Claude"
-            " Opus 5.6 it keeps for up to 30 days, and somebody there may read it. What your"
-            " account at Amazon says goes before that, and Cortex can’t see it.",
+            # It passes nothing on to Anthropic, and names the models of which it keeps anything.
+            keeps={"claude-sonnet-5-6": 0, "claude-opus-5-6": 30, "claude-haiku-5-5": 0},
             rules="https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html",
             read_on="2026-12-24",
         ),
@@ -167,9 +164,7 @@ PROVIDERS: Final[Mapping[ProviderId, Provider]] = MappingProxyType(
                 Place("", "https://aiplatform.googleapis.com/v1", _ANYWHERE),
             ),
             says=(("requires data sharing", "retention_too_short"),),
-            keeps="Google says that it keeps no record of what goes to Claude Sonnet and Haiku."
-            " What goes to Claude Opus 5.6 it keeps for up to 30 days, to look for abuse. What your"
-            " organization has agreed with Google goes before that, and Cortex can’t see it.",
+            keeps={"claude-sonnet-5-6": 0, "claude-opus-5-6": 30, "claude-haiku-5-5": 0},
             rules="https://docs.cloud.google.com/vertex-ai/generative-ai/docs/vertex-ai-zero-data-retention",
             read_on="2026-12-24",
         ),
@@ -186,6 +181,14 @@ class Route:
     place: Place
     region: str
     model: LogicalModelId
+    agreed: bool = False
+    """Somebody has set that by a contract of theirs nothing is kept. Nobody can see that from here."""
+
+    @property
+    def days(self) -> int:
+        """So long a request is kept there at most."""
+
+        return 0 if self.agreed else self.provider.keeps[self.model]
 
     @property
     def address(self) -> str:
@@ -208,7 +211,8 @@ def route(config: LLMConfig) -> Route:
     provider = PROVIDERS[config.provider]
     region = provider.region(config)
     place = next(place for place in provider.places if region.startswith(place.regions))
-    return Route(provider, place, region, config.model_default)
+    agreed = config.privacy.provider_retention_mode == "zero_data_retention_contract"
+    return Route(provider, place, region, config.model_default, agreed)
 
 
 __all__ = [

@@ -1,9 +1,9 @@
 """Takes out of a text what must not leave this Mac.
 
-Paths are cut down to their last part and addresses to their site. Characters that cannot be
-seen go, and whatever looks like a secret, or stands where one belongs, is replaced by a word that
-says what was there. Not every secret looks like one, so this is no promise: the text is shown
-before it goes. Rather a word too many is taken out than one too few.
+Paths are cut down to their last part, and an address loses what stands behind its question mark.
+Characters that cannot be seen go, and whatever looks like a secret, or stands where one belongs, is
+replaced by a word that says what was there. Not every secret looks like one, so this is no promise,
+and nobody is told that it is one. Rather a word too many is taken out than one too few.
 """
 
 from __future__ import annotations
@@ -15,7 +15,6 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import PureWindowsPath
 from typing import Final
-from urllib.parse import urlsplit, urlunsplit
 
 INVISIBLE: Final = re.compile(
     "[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e"
@@ -31,6 +30,8 @@ _POSIX_PATH: Final = re.compile(
 """At least two parts, from the root. What stands before it tells a path from the end of an
 address: there it is a letter, a colon or another slash."""
 _WINDOWS_PATH: Final = re.compile(r"(?i)(?<![\w])(?:[a-z]:\\|\\\\)[^\s:'\"<>|]+")
+_QUERY: Final = re.compile(r"(?i)(\bhttps?://[^\s?\"'`<>]+\?)[^\s\"'`<>]+")
+"""What is asked of a site can be anything, a key among it."""
 _NAME_AND_PASSWORD: Final = re.compile(
     r"(?<![a-z0-9+.-])(?P<scheme>[a-z][a-z0-9+.-]*://)[^/@\s:]*:[^/@\s]+@", re.IGNORECASE
 )
@@ -89,6 +90,33 @@ _NAMED_SECRET: Final = re.compile(
 "password" in a sentence. In quotes, or behind a name that is ``loud`` like those of an
 environment, it may be as short as people make them. Elsewhere a short word is about something
 else."""
+_A_PASSWORD: Final = (
+    "passwort|kennwort|contraseñ?n?a|mot de passe|mdp|senha|wachtwoord|lösenord|hasło|parola"
+    "|пароль|şifre|mật khẩu|كلمة (?:المرور|السر)|סיסמה|पासवर्ड|รหัสผ่าน|密码|密碼|口令|パスワード|暗証番号|비밀번호|암호"
+)
+_A_KEY: Final = (
+    "schlüssel|clave|clé|chave|chiave|sleutel|ключ|токен|jeton|密钥|密鑰|秘钥|私钥|金鑰|令牌|秘密鍵"
+    "|apiキー|トークン|비밀키|토큰"
+)
+_NAMED_ELSEWHERE: Final = re.compile(
+    rf"(?P<named>(?:{_A_PASSWORD}|(?P<key>{_A_KEY}))[\w-]*[\"'`]?[ \t]*(?:=>|:=|[=:])[ \t]*)"
+    r"(?P<given>\"[^\"\n]+\"|'[^'\n]+'|`[^`\n]+`|[^\s\"'`]{7,}[^\s\"'`,;])",
+    re.IGNORECASE,
+)
+"""The same in other languages, where it is given to its name with a sign. A key can be one of a
+dictionary, so there it counts only if it is long and has a number in it."""
+_A_CODE: Final = re.compile(
+    r"\b(?:(?:verification|security|confirmation|login|sign-?in|access|one-?time|auth\w*) code|otp|pin"
+    r"|passcode|bestätigungscode|sicherheitscode|code de vérification|código de verificación)\b"
+    r"[^\d\n]{0,12}(?P<latin>\d{4,8})\b"
+    r"|(?:验证码|驗證碼|校验码|動態碼|认证码|認証コード|確認コード|인증번호)[^\d\n]{0,8}(?P<other>\d{4,8})(?!\d)",
+    re.IGNORECASE,
+)
+"""Good for a few minutes, and enough to get in somewhere. An error has a code as well, which is
+nobody's secret."""
+_HEX: Final = re.compile(r"(?i)(?<=[\"'`])[0-9a-f]{32,}(?=[\"'`])")
+_CARD: Final = re.compile(r"(?<![\w.-])[2-6]\d{3}(?:[ -]?\d{4}){2}[ -]?\d{1,7}(?![\w.-])")
+"""Most have sixteen digits, in fours. Whether it can be one shows in the last of them."""
 _ONLY_TALK: Final = frozenset(
     "argument authentication attribute confirmation encryption incorrect management mismatch"
     " parameter property protected protection provided required strength validation variable"
@@ -114,8 +142,10 @@ def redact_text(value: str, *, max_chars: int) -> RedactedText:
 
     text = _short_paths(without_invisible(value[: max_chars + _BEYOND]))
     text, found = _NAME_AND_PASSWORD.subn(r"\g<scheme>[REDACTED:URI_CREDENTIALS]@", text)
-    for label, pattern in _SECRETS:
-        text, count = pattern.subn(f"[REDACTED:{label}]", text)
+    text = _QUERY.sub(r"\1…", text)
+    for label, pattern in (*_SECRETS, ("HEX", _HEX)):
+        # Whoever counts the lines finds each where it was.
+        text, count = pattern.subn(lambda match: _in_place_of(match[0], label), text)  # noqa: B023
         found += count
 
     def after_its_name(match: re.Match[str]) -> str:
@@ -127,6 +157,27 @@ def redact_text(value: str, *, max_chars: int) -> RedactedText:
         found += 1
         return f"{match[0].removesuffix(given or said)}[REDACTED:SECRET]"
 
+    def elsewhere(match: re.Match[str]) -> str:
+        nonlocal found
+        given = match["given"]
+        of_a_dictionary = match["key"] and (len(given) < 8 or not any(map(str.isdigit, given)))
+        if of_a_dictionary or "[REDACTED:" in given:
+            return match[0]
+        found += 1
+        return f"{match['named']}[REDACTED:SECRET]"
+
+    def a_code(match: re.Match[str]) -> str:
+        nonlocal found
+        found += 1
+        return match[0].replace(match["latin"] or match["other"], "[REDACTED:CODE]")
+
+    def a_card(match: re.Match[str]) -> str:
+        nonlocal found
+        if not _can_be_a_card(match[0]):
+            return match[0]
+        found += 1
+        return "[REDACTED:CARD]"
+
     def drawn_by_lot(match: re.Match[str]) -> str:
         nonlocal found
         if not _is_random(match[0]):
@@ -134,30 +185,24 @@ def redact_text(value: str, *, max_chars: int) -> RedactedText:
         found += 1
         return "[REDACTED:HIGH_ENTROPY]"
 
-    text = _LONG_WORD.sub(drawn_by_lot, _NAMED_SECRET.sub(after_its_name, text))
+    for pattern, seen in (
+        (_NAMED_SECRET, after_its_name), (_NAMED_ELSEWHERE, elsewhere), (_A_CODE, a_code),
+        (_CARD, a_card), (_LONG_WORD, drawn_by_lot),
+    ):  # fmt: skip
+        text = pattern.sub(seen, text)
     return RedactedText(text[:max_chars], found)
 
 
-def minimise_file_path(value: str) -> RedactedText:
-    """The name of the file, without its folders."""
-
-    return redact_text(_last_part(value), max_chars=160)
+def _in_place_of(secret: str, label: str) -> str:
+    return f"[REDACTED:{label}]" + "\n" * secret.count("\n")
 
 
-def minimise_url(value: str) -> RedactedText:
-    """The site alone. A name, a password, the page and what was asked of it are gone."""
+def _can_be_a_card(number: str) -> bool:
+    """By the digit that every card has at its end to find a mistake (Luhn, 1960)."""
 
-    try:
-        parts = urlsplit(without_invisible(value).strip())
-        scheme, port = parts.scheme.lower(), parts.port
-        if scheme not in {"http", "https"} or not parts.hostname:
-            return RedactedText("[URL OMITTED]", 0)
-        host = parts.hostname.encode("idna").decode("ascii").lower()
-    except (UnicodeError, ValueError):
-        return RedactedText("[URL OMITTED]", 0)
-    usual = port is None or port == {"http": 80, "https": 443}[scheme]
-    site = urlunsplit((scheme, host if usual else f"{host}:{port}", "", "", ""))
-    return redact_text(site, max_chars=300)
+    digits = [int(char) for char in reversed(number) if char.isdigit()]
+    doubled = [sum(divmod(2 * digit, 10)) for digit in digits[1::2]]
+    return 13 <= len(digits) <= 19 and (sum(digits[::2]) + sum(doubled)) % 10 == 0
 
 
 def without_invisible(value: str) -> str:
@@ -206,7 +251,4 @@ def _is_random(word: str) -> bool:
     return -sum(share * math.log2(share) for share in shares) >= _DISORDER
 
 
-__all__ = [
-    "INVISIBLE", "RedactedText", "minimise_file_path", "minimise_url", "redact_text",
-    "without_invisible",
-]  # fmt: skip
+__all__ = ["INVISIBLE", "RedactedText", "redact_text", "without_invisible"]

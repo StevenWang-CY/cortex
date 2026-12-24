@@ -77,46 +77,6 @@ class BreathingDone(BaseModel):
     completed: bool = Field(..., description="It was open until its time was over")
 
 
-# -- Claude -----------------------------------------------------------------
-
-
-class CostResponse(BaseModel):
-    """``COST_RESPONSE``: what Claude has cost in the last 24 hours."""
-
-    spent_usd: float = Field(..., ge=0)
-    limit_usd: float | None = Field(None, gt=0, description="Null is no limit")
-    one_more_fits: bool = Field(
-        True, description="Another request of the usual size can be paid, whatever it costs"
-    )
-    provider: str = Field(..., description="Through whom Claude is asked")
-    model: str
-
-
-class TestProviderRequest(BaseModel):
-    """``TEST_PROVIDER``"""
-
-    provider: Literal["bedrock", "vertex", "direct"]
-
-
-class TestProviderResult(BaseModel):
-    """``TEST_PROVIDER_RESULT``"""
-
-    provider: str
-    ok: bool = Field(..., description="Claude could be asked now")
-    error: str | None = Field(None, description="Why not, in one word")
-    key: (
-        Literal["works", "refused", "workspace_missing", "account_limit", "no_answer", "unknown"]
-        | None
-    ) = Field(
-        None,
-        description="What the provider has said last to the key that is there: to the key itself"
-        " after it was kept, or to a request. Workspace missing: it is for a whole organization, and"
-        " works only for a single workspace. Account limit: the account behind it has no money left,"
-        " or has reached a limit of its own. Unknown: the provider has no such question, and the"
-        " first request will show it. Nothing: it was not asked anything yet",
-    )
-
-
 # -- the camera --------------------------------------------------------------
 
 
@@ -259,7 +219,6 @@ __all__ = [
     "BreathingScreen",
     "CameraAct",
     "Connected",
-    "CostResponse",
     "DaysRequest",
     "Happened",
     "LookView",
@@ -270,7 +229,5 @@ __all__ = [
     "StateUpdatePayload",
     "StateWatch",
     "StoreHealth",
-    "TestProviderRequest",
-    "TestProviderResult",
     "WentRequest",
 ]

@@ -27,8 +27,9 @@ A path on this page that does not begin with `cortex/` begins in `cortex/service
    `surroundings.py` can tell, room below the limit, ten minutes since the last time.
    `suggesting/moment.py` waits for a good moment, when you save or your hands rest.
    `eval/helpfulness.py` remembers what you did not want.
-5. If you have allowed that, `suggesting/writer.py` asks Claude for a better step and better words,
-   and waits eight seconds at most. Its answer is checked like anything a stranger has written.
+5. If it is an error or a hard problem, and you have allowed that, `suggesting/writer.py` asks Claude
+   for a better step and better words, and waits eight seconds at most. Its answer is checked like
+   anything a stranger has written, and then step 2 is done once more: it may be over by now.
 6. `intervention_engine/manifest.py` writes the step as a list of exactly what would be done, with
    a digest over it. `intervention_engine/transaction.py`, the coordinator, puts it on the disk.
 7. Then `suggesting/card.py` shows it. `presentation/suggestion.py` makes one document of it,
@@ -66,7 +67,7 @@ reaches the camera, the card and the drawing of the day is written in one place,
 | `intervention_engine/transaction.py` | every suggestion, from the offer to its end | database |
 | `consent/ladder.py` | which kinds of steps may be offered, and what you have taken back | database |
 | `suggesting/card.py` | what is being said now. There is one place for it, so never two things at once. | memory |
-| `claude.py`, with `llm_engine/` | how Claude is asked | Keychain |
+| `claude.py`, with `llm_engine/` | how Claude is asked, and what came of it the last time | Keychain, database |
 | `asking.py` | the requests to Claude that you read before they go | memory |
 | `cortex/storage/went_store.py` | what went to Claude in the last seven days, and what came back | database |
 | `cortex/link/service.py` | what your Macs share, and both limits, also on a single Mac | database and Keychain |

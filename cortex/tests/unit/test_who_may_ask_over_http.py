@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from cortex.libs.auth import load_or_create_token
 from cortex.libs.logging.structured import EventType
-from cortex.services.api_gateway import context_routes, routes, study_routes
+from cortex.services.api_gateway import routes, study_routes
 from cortex.services.api_gateway.app import create_app
 from cortex.services.api_gateway.middleware.capability_gate import MAX_REQUEST_BODY_BYTES
 from cortex.services.runtime_daemon import CortexDaemon
@@ -46,9 +46,7 @@ def client(daemon: CortexDaemon) -> TestClient:
     return TestClient(create_app(daemon.reach()))
 
 
-ROUTES = _all(
-    [route for part in (routes, context_routes, study_routes) for route in part.router.routes]
-)
+ROUTES = _all([route for part in (routes, study_routes) for route in part.router.routes])
 
 
 @pytest.mark.parametrize(("method", "path"), ROUTES)

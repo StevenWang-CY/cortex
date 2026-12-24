@@ -18,13 +18,11 @@ UNKNOWN: Final = "unknown"
 class Question:
     """What is about to leave."""
 
-    rule: str
-    """What had noticed something. Empty: somebody asks of themselves."""
     receiver: str
     model: str
     """Its name for a person."""
     words: str = field(repr=False)
-    """All that it says about the person and their work."""
+    """All that it says about the person and their work. The first line says what had happened."""
     read: bool
     """Somebody has read these words, and has sent them."""
 
@@ -33,7 +31,7 @@ class Question:
 class Went:
     """One that has gone."""
 
-    id: str
+    name: str = field(repr=False)
     at: int
     """Unix milliseconds."""
     question: Question
@@ -52,9 +50,9 @@ class Went:
 class Book(Protocol):
     """Where it is written down, and stays for a week."""
 
-    async def goes(self, question: Question, micros: int) -> str:
-        """Write it down, so firmly that it stands there after a power cut. Returns its name. Raises
-        if it cannot be written, and then it must not go."""
+    async def goes(self, name: str, question: Question, micros: int) -> None:
+        """Write it down, so firmly that it stands there after a power cut. Raises if it cannot be
+        written, and then it must not go."""
 
     async def ends(
         self, name: str, came: str, *, answer: str = "", micros: int = 0, at_most: bool = False

@@ -1,5 +1,4 @@
-"""What Claude is told, the request that is made of it, and what stays here to see whether the
-answer can be true.
+"""What Claude is asked about, and the request that is made of it.
 
 The words in here are the person's, or come from their screen. Nothing that prints an object
 prints them.
@@ -8,59 +7,49 @@ prints them.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-
-from cortex.libs.schemas.context import TaskContext
+from typing import Literal
 
 
 @dataclass(frozen=True, slots=True)
 class Facts:
-    """What was noticed, in the words of the rule that noticed it."""
+    """What a rule has noticed, for somebody who may know better what helps."""
 
     headline: str = field(repr=False)
-    summary: str = field(repr=False)
-    reasons: tuple[str, ...] = field(repr=False)
+    question: str = field(repr=False)
+    """What exactly it is, on one line."""
+    step: str = field(repr=False)
+    """What Cortex would do about it by itself: "open str.split in the Python docs, docs.python.org"."""
+
+    # The rest stays here.
     rule: str = ""
-    """Its name. It does not go: it says in the list of what went what a request was about."""
-
-
-@dataclass(frozen=True, slots=True)
-class OpenTab:
-    page: str
-    """The first letters of a hash of its address, made by the browser."""
-    title: str = field(repr=False)
-    in_front: bool
-
-
-@dataclass(frozen=True, slots=True)
-class Here:
-    """What an answer is compared with, and what a step needs to find its way on this Mac. It
-    goes nowhere."""
-
+    reasons: tuple[str, ...] = field(default=(), repr=False)
+    """Why Cortex speaks of it. The card says so, whoever has written the rest of it."""
     file: str = field(default="", repr=False)
-    """The file in front of the editor, as the editor calls it, with its folders."""
-    tabs: tuple[OpenTab, ...] = ()
-    """In the order in which Claude is shown them, if it is."""
-    sites: frozenset[str] = field(default=frozenset(), repr=False)
-    """Those that their own work names, and not only the title of a page."""
+    """If it is about an error: where, with its folders. Only the code of this file goes along."""
+    line: int = 0
+
+
+Code = Literal["left out", "none", "made up", "there"]
+"""What became of the code in sight: nobody has let it go along, there was none, lines that are made
+up stand in its place, or it is among the words."""
 
 
 @dataclass(frozen=True, slots=True)
 class Outbound:
     """One request.
 
-    Only :mod:`~cortex.services.llm_engine.cleaning` makes one. It has taken out what was not
-    selected, shortened addresses and paths, and removed whatever looks like a secret. A request
-    can be made from nothing else.
+    Only :mod:`~cortex.services.llm_engine.cleaning` makes one. It puts in no more than it says it
+    does, and takes out whatever looks like a secret. A request can be made from nothing else.
     """
 
+    name: str = field(repr=False)
+    """Whoever has it can let this one go, once. Afterwards it stands under this name in the list."""
     words: str = field(repr=False)
-    """All that is said about the person and their work. These words were shown, and these go,
-    however the day has gone on meanwhile."""
-    context: TaskContext = field(repr=False)
-    """What the words were made of. A tab or a line that Claude names has to be in here."""
-    here: Here = field(default_factory=Here)
-    rule: str = ""
-    """What had noticed something, for the list. Empty: somebody asks of themselves."""
+    """All that it says about the person and their work. These words are shown, and these go, however
+    the day has gone on meanwhile."""
+    code: Code = "left out"
+    secrets: int = 0
+    """So many were taken out."""
 
 
-__all__ = ["Facts", "Here", "OpenTab", "Outbound"]
+__all__ = ["Code", "Facts", "Outbound"]

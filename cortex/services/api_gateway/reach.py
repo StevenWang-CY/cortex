@@ -11,9 +11,7 @@ from fastapi import Depends, Request
 from cortex.application.clock import Clock
 from cortex.libs.config.settings import CortexConfig
 from cortex.services.api_gateway.websocket_server import WebSocketServer
-from cortex.services.asking import Asking
 from cortex.services.eval.policy_repository import PolicyRepository
-from cortex.services.llm_engine.facts import Facts
 from cortex.services.macs import Macs
 from cortex.storage.database import SQLiteDatabase
 from cortex.storage.maintenance import Erased, StorageMaintenance
@@ -35,10 +33,6 @@ class Reach:
     macs: Macs
     erase_everything: Callable[[bool], Awaitable[Erased]]
     """Here, in browsers and editors, and on every linked Mac if that is asked for."""
-    asking: Asking
-    """The requests to Claude that somebody reads before they go."""
-    noticed: Callable[[], Facts | None]
-    """What the card shows now."""
     decisions: PolicyRepository
     """What a study has drawn, and what came of it."""
 

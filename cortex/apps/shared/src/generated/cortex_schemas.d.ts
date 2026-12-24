@@ -86,11 +86,14 @@ export type MessageType =
   | "REQUEST_VIEW"
   | "REQUEST_WENT"
   | "WENT_VIEW"
+  | "REQUEST_CLAUDE"
+  | "CLAUDE_VIEW"
   | "PAGE_WATCH"
   | "FOCUS_VIEW"
   | "SPOKEN_VIEW"
   | "MACS_VIEW"
   | "SUGGESTION_ACT"
+  | "REQUEST_ACT"
   | "PICK_UP_ACT"
   | "PAUSE_ACT"
   | "SAID_ACT"
@@ -119,11 +122,7 @@ export type MessageType =
   | "LOOK_VIEW"
   | "BREATH"
   | "STATE_WATCH"
-  | "STATE_UPDATE"
-  | "COST_REQUEST"
-  | "COST_RESPONSE"
-  | "TEST_PROVIDER"
-  | "TEST_PROVIDER_RESULT";
+  | "STATE_UPDATE";
 
 /**
  * Permission to make exactly these steps, once, and soon.
@@ -319,12 +318,6 @@ export interface BrowserContext {
    * Every open tab
    */
   all_tabs?: TabInfo[];
-  /**
-   * How many tabs there are of each kind
-   */
-  tab_type_classification?: {
-    [k: string]: number;
-  };
 }
 /**
  * Information about a browser tab.
@@ -373,10 +366,6 @@ export interface TabInfo {
    */
   is_active?: boolean;
   /**
-   * Extracted topic/query from tab title
-   */
-  topic_hint?: string;
-  /**
    * Seconds since this tab was last the active tab (None if unknown).
    */
   last_activated_ago_seconds?: number | null;
@@ -396,6 +385,33 @@ export interface Choice {
    * Drawn with the highlighter: it can still be undone.
    */
   marked?: boolean;
+}
+/**
+ * How it stands with Claude, for its page in Settings while it is switched on. Goes to the
+ * desktop app alone: when it asks, and by itself when something else is to be said.
+ */
+export interface ClaudeView {
+  /**
+   * As in Chosen. The window may have chosen another way meanwhile.
+   */
+  through: string;
+  /**
+   * 'ready', or why it cannot be asked now, as `llm_engine/client.py` explains it
+   */
+  state: string;
+  /**
+   * What came of the last request, or of the question about a new key: 'works', or a reason from there. Empty as long as nobody was asked
+   */
+  came?: string;
+  /**
+   * 'Claude is asked when you want it.'
+   */
+  title: string;
+  text: string;
+  /**
+   * 'In any 24 hours. $0.42 was spent.'
+   */
+  limit: string;
 }
 export interface DaemonStatusResponse {
   command: "status";
@@ -1036,10 +1052,6 @@ export interface SuggestedAction {
     | "suggest_movement_break"
     | "take_biology_break";
   /**
-   * Place of the tab in the list the model was shown; it names no tab later on
-   */
-  tab_index?: number | null;
-  /**
    * URL for open_url, the words of a search, session name, etc.
    */
   target?: string;
@@ -1188,23 +1200,6 @@ export interface InterventionTransactionJournal {
 export interface InvitationView {
   code: string;
   until: number;
-}
-/**
- * One kind of thing that somebody lets go along with this request.
- */
-export interface KindView {
-  /**
-   * As in ContextSourceSelection: 'editor_content'.
-   */
-  id: string;
-  /**
-   * 'Code and errors'.
-   */
-  name: string;
-  /**
-   * 'There is nothing now', or 'One secret was taken out'. Empty if all of it goes.
-   */
-  note?: string;
 }
 /**
  * Start Cortex, unless it runs.
@@ -1397,23 +1392,21 @@ export interface ReceiptResult {
   detail?: string;
 }
 /**
- * What Claude has written. It is words, and has changed nothing.
+ * A person pressed something on a request to Claude, or wants to read an example.
  */
-export interface ReplyView {
-  headline: string;
-  summary: string;
+export interface RequestAct {
   /**
-   * What it names: 'Built-in Functions'.
+   * 'show' makes a new one in the place of the one that stood there.
    */
-  step?: string;
+  act: "show" | "send" | "go ahead" | "close";
   /**
-   * 'docs.python.org', or 'a search'.
+   * As in RequestView: its place.
    */
-  where?: string;
+  about?: string;
   /**
-   * Set if this is a page that can be opened.
+   * For 'send' and 'go ahead': the very one that they have read.
    */
-  address?: string;
+  id?: string;
 }
 /**
  * One request to Claude, from before it goes until something has come of it. Goes to the
@@ -1422,18 +1415,14 @@ export interface ReplyView {
 export interface RequestView {
   rev: number;
   /**
-   * Names it for as long as it is here. While there is a button for it, this sends exactly these words, once.
+   * Sends exactly these words, once. Empty until there are any.
    */
-  id: string;
+  id?: string;
   /**
-   * The suggestion it is about. Empty if somebody asks of themselves.
+   * The suggestion it is about. Empty: it is an example, and never goes. Somebody reads what would go from now on without being shown first, and says 'Go ahead' to that.
    */
   about?: string;
-  phase: "preparing" | "shown" | "over" | "sending" | "answered" | "failed" | "nothing" | "gone";
-  /**
-   * It never goes. Somebody reads what would go from now on without being shown first, and says 'Go ahead' to that.
-   */
-  example?: boolean;
+  phase: "preparing" | "shown" | "over" | "sending" | "failed" | "nothing" | "gone";
   title: string;
   text?: string;
   /**
@@ -1441,40 +1430,25 @@ export interface RequestView {
    */
   words?: string;
   /**
-   * These words are the ones that were shown last about the same.
+   * Whether the switch for the code in sight stands above the words, and what it says if that is not the usual: 'There is none now.' None: no code belongs to it, or nothing can be changed any more.
    */
-  same?: boolean;
+  code?: string | null;
   /**
-   * What was chosen.
-   *
-   * @maxItems 8
+   * 'One secret was taken out.'
    */
-  kinds?:
-    | []
-    | [KindView]
-    | [KindView, KindView]
-    | [KindView, KindView, KindView]
-    | [KindView, KindView, KindView, KindView]
-    | [KindView, KindView, KindView, KindView, KindView]
-    | [KindView, KindView, KindView, KindView, KindView, KindView]
-    | [KindView, KindView, KindView, KindView, KindView, KindView, KindView]
-    | [KindView, KindView, KindView, KindView, KindView, KindView, KindView, KindView];
+  secret?: string;
   /**
-   * The same in a line: 'What Cortex noticed, code and errors.'
-   */
-  along?: string;
-  /**
-   * How long the receiver keeps it, by its own word.
+   * Under the words, in one line, as long as it may go: 'Anthropic deletes it within 30 days. It can cost five cents at most.'
    */
   keeps?: string;
   /**
-   * The address where it says so.
+   * The address where they say how long they keep it.
    */
   rules?: string;
   /**
-   * So long it can be sent.
+   * With an example: when such a one stays here although it might go.
    */
-  until?: number | null;
+  holds?: string;
   /**
    * The button that sends it, or says 'Go ahead'. None if empty.
    */
@@ -1484,10 +1458,9 @@ export interface RequestView {
    */
   again?: string;
   /**
-   * Beside the buttons: what it can cost, or 'Less than a minute is left to send it.'
+   * Beside the buttons: why it cannot be sent.
    */
   note?: string;
-  reply?: ReplyView | null;
 }
 /**
  * A person said how a stretch of their day was, or took that back.
@@ -1785,20 +1758,16 @@ export interface WSMessage {
 export interface WentRow {
   id: string;
   /**
-   * What it was about: 'The same error'.
+   * What had happened: 'The same error for eight minutes.'
    */
   title: string;
   /**
-   * 'Today at 14:02'.
-   */
-  when: string;
-  /**
-   * 'To Anthropic, for less than one cent.'
+   * Where that was, when it went, and what became of it: 'parser.py, line 88. Today at 14:02. You opened it.'
    */
   line: string;
   words: string;
   /**
-   * 'This came back:', or why nothing did.
+   * 'This came back, for less than one cent:', or why nothing did.
    */
   came: string;
   reply?: string;
@@ -1808,13 +1777,17 @@ export interface WentRow {
  */
 export interface WentView {
   /**
+   * 'Three requests in the last seven days.'
+   */
+  title: string;
+  /**
+   * Who got them, if it was the same for all.
+   */
+  text?: string;
+  /**
    * @maxItems 50
    */
   rows?: WentRow[];
-  /**
-   * Others may see the screen, so nothing is told.
-   */
-  withheld?: boolean;
 }
 /**
  * What a browser or an editor has open that could be carried on elsewhere.

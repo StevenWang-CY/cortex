@@ -15,8 +15,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-1",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "a303b24a6e78e1d2e4698e50e3129c176109171881688692bc25df1ba9e675d6",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "7d4a190b5e2045255b9d42e4299f11be3a638a3cfbd71f899bf1a472b625a183",
      "action_count": 1,
      "created_at_unix_ms": 1899999999000,
      "created_at_mono_ns": 14000000000,
@@ -28,7 +28,7 @@
      "authorization_id": "grant-1",
      "authorization_request_id": "req-grant-1",
      "intervention_id": "iv-1",
-     "manifest_sha256": "a303b24a6e78e1d2e4698e50e3129c176109171881688692bc25df1ba9e675d6",
+     "manifest_sha256": "7d4a190b5e2045255b9d42e4299f11be3a638a3cfbd71f899bf1a472b625a183",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -50,7 +50,7 @@
       "ordinal": 0,
       "executor": "browser",
       "capability": "open_url",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"https://example.com/reference\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"https://example.com/reference\"}}",
       "reverse_capability": "close_created_tab",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -65,8 +65,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-1",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "a303b24a6e78e1d2e4698e50e3129c176109171881688692bc25df1ba9e675d6",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "7d4a190b5e2045255b9d42e4299f11be3a638a3cfbd71f899bf1a472b625a183",
      "action_count": 1,
      "created_at_unix_ms": 1900000000000,
      "created_at_mono_ns": 15000000000,
@@ -78,7 +78,7 @@
      "authorization_id": "grant-9",
      "authorization_request_id": "req-grant-9",
      "intervention_id": "iv-1",
-     "manifest_sha256": "a303b24a6e78e1d2e4698e50e3129c176109171881688692bc25df1ba9e675d6",
+     "manifest_sha256": "7d4a190b5e2045255b9d42e4299f11be3a638a3cfbd71f899bf1a472b625a183",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -100,7 +100,7 @@
       "ordinal": 0,
       "executor": "browser",
       "capability": "open_url",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"https://example.com/reference\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"https://example.com/reference\"}}",
       "reverse_capability": "close_created_tab",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -115,8 +115,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-1",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"https://example.com/reference0\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "6c0275a62d13de1059b18ca8fae6aaee42b62c5718f9ec4ab9f3c2802315bc3c",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"https://example.com/reference0\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "91a2b0a5cf7ad57b02b0ea3fccf0ab41421276a2892324fca9fc952a5ca83a4a",
      "action_count": 1,
      "created_at_unix_ms": 1899999999000,
      "created_at_mono_ns": 14000000000,
@@ -128,7 +128,7 @@
      "authorization_id": "grant-1",
      "authorization_request_id": "req-grant-1",
      "intervention_id": "iv-1",
-     "manifest_sha256": "6c0275a62d13de1059b18ca8fae6aaee42b62c5718f9ec4ab9f3c2802315bc3c",
+     "manifest_sha256": "91a2b0a5cf7ad57b02b0ea3fccf0ab41421276a2892324fca9fc952a5ca83a4a",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -150,7 +150,7 @@
       "ordinal": 0,
       "executor": "browser",
       "capability": "open_url",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"https://example.com/reference0\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"https://example.com/reference0\"}}",
       "reverse_capability": "close_created_tab",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -165,8 +165,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-1",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the elsewhere\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"https://example.com/elsewhere\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "a303b24a6e78e1d2e4698e50e3129c176109171881688692bc25df1ba9e675d6",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the elsewhere\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"https://example.com/elsewhere\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "7d4a190b5e2045255b9d42e4299f11be3a638a3cfbd71f899bf1a472b625a183",
      "action_count": 1,
      "created_at_unix_ms": 1899999999000,
      "created_at_mono_ns": 14000000000,
@@ -178,7 +178,7 @@
      "authorization_id": "grant-1",
      "authorization_request_id": "req-grant-1",
      "intervention_id": "iv-1",
-     "manifest_sha256": "a303b24a6e78e1d2e4698e50e3129c176109171881688692bc25df1ba9e675d6",
+     "manifest_sha256": "7d4a190b5e2045255b9d42e4299f11be3a638a3cfbd71f899bf1a472b625a183",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -200,7 +200,7 @@
       "ordinal": 0,
       "executor": "browser",
       "capability": "open_url",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the elsewhere\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"https://example.com/elsewhere\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the elsewhere\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"https://example.com/elsewhere\"}}",
       "reverse_capability": "close_created_tab",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -215,8 +215,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-1",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "a303b24a6e78e1d2e4698e50e3129c176109171881688692bc25df1ba9e675d6",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "7d4a190b5e2045255b9d42e4299f11be3a638a3cfbd71f899bf1a472b625a183",
      "action_count": 1,
      "created_at_unix_ms": 1899999999000,
      "created_at_mono_ns": 14000000000,
@@ -228,7 +228,7 @@
      "authorization_id": "grant-1",
      "authorization_request_id": "req-grant-1",
      "intervention_id": "iv-1",
-     "manifest_sha256": "a303b24a6e78e1d2e4698e50e3129c176109171881688692bc25df1ba9e675d6",
+     "manifest_sha256": "7d4a190b5e2045255b9d42e4299f11be3a638a3cfbd71f899bf1a472b625a183",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -250,7 +250,7 @@
       "ordinal": 0,
       "executor": "browser",
       "capability": "open_url",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the elsewhere\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"https://example.com/elsewhere\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the elsewhere\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"https://example.com/elsewhere\"}}",
       "reverse_capability": "close_created_tab",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -265,8 +265,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-1",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "a303b24a6e78e1d2e4698e50e3129c176109171881688692bc25df1ba9e675d6",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "7d4a190b5e2045255b9d42e4299f11be3a638a3cfbd71f899bf1a472b625a183",
      "action_count": 1,
      "created_at_unix_ms": 1899999999000,
      "created_at_mono_ns": 14000000000,
@@ -278,7 +278,7 @@
      "authorization_id": "grant-1",
      "authorization_request_id": "req-grant-1",
      "intervention_id": "iv-1",
-     "manifest_sha256": "a303b24a6e78e1d2e4698e50e3129c176109171881688692bc25df1ba9e675d6",
+     "manifest_sha256": "7d4a190b5e2045255b9d42e4299f11be3a638a3cfbd71f899bf1a472b625a183",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -300,7 +300,7 @@
       "ordinal": 0,
       "executor": "browser",
       "capability": "open_url",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"https://example.com/reference\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"https://example.com/reference\"}}",
       "reverse_capability": "close_created_tab",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -315,8 +315,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-1",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "a303b24a6e78e1d2e4698e50e3129c176109171881688692bc25df1ba9e675d6",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "7d4a190b5e2045255b9d42e4299f11be3a638a3cfbd71f899bf1a472b625a183",
      "action_count": 1,
      "created_at_unix_ms": 1899999999000,
      "created_at_mono_ns": 14000000000,
@@ -328,7 +328,7 @@
      "authorization_id": "grant-1",
      "authorization_request_id": "req-grant-1",
      "intervention_id": "iv-1",
-     "manifest_sha256": "a303b24a6e78e1d2e4698e50e3129c176109171881688692bc25df1ba9e675d6",
+     "manifest_sha256": "7d4a190b5e2045255b9d42e4299f11be3a638a3cfbd71f899bf1a472b625a183",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -350,7 +350,7 @@
       "ordinal": 0,
       "executor": "browser",
       "capability": "open_url",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"https://example.com/reference\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"https://example.com/reference\"}}",
       "reverse_capability": "close_created_tab",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -365,8 +365,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-2",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act:2\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act:2\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"https://example.com/another\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-2\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "98a138a2dbf4c3b9368aa8f8fe79b46d8e716d0d3c4f6af0dcad99135af03a6c",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act:2\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act:2\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"https://example.com/another\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-2\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "9018491661568794497b8c96cd55bc5496ad1c8e7e79035b409783146d5b8c14",
      "action_count": 1,
      "created_at_unix_ms": 1900000001000,
      "created_at_mono_ns": 16000000000,
@@ -378,7 +378,7 @@
      "authorization_id": "grant-2",
      "authorization_request_id": "req-grant-2",
      "intervention_id": "iv-2",
-     "manifest_sha256": "98a138a2dbf4c3b9368aa8f8fe79b46d8e716d0d3c4f6af0dcad99135af03a6c",
+     "manifest_sha256": "9018491661568794497b8c96cd55bc5496ad1c8e7e79035b409783146d5b8c14",
      "authorized_action_ids": [
       "act:2"
      ],
@@ -400,7 +400,7 @@
       "ordinal": 0,
       "executor": "browser",
       "capability": "open_url",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act:2\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"https://example.com/another\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act:2\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"https://example.com/another\"}}",
       "reverse_capability": "close_created_tab",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -415,8 +415,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-8",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act:2\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act:2\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"https://example.com/another\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-8\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "bcc1f60750119c3e23d18031b54008ba0d2193bb4450d04997ae82061964910f",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act:2\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act:2\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"https://example.com/another\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-8\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "ec5f8515a908e20faaa2d8d966d43f7ecddeb1d7a630eeb89630c351ad093e80",
      "action_count": 1,
      "created_at_unix_ms": 1902332799000,
      "created_at_mono_ns": 2332814000000000,
@@ -428,7 +428,7 @@
      "authorization_id": "grant-8",
      "authorization_request_id": "req-grant-8",
      "intervention_id": "iv-8",
-     "manifest_sha256": "bcc1f60750119c3e23d18031b54008ba0d2193bb4450d04997ae82061964910f",
+     "manifest_sha256": "ec5f8515a908e20faaa2d8d966d43f7ecddeb1d7a630eeb89630c351ad093e80",
      "authorized_action_ids": [
       "act:2"
      ],
@@ -450,7 +450,7 @@
       "ordinal": 0,
       "executor": "browser",
       "capability": "open_url",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act:2\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"https://example.com/another\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act:2\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"https://example.com/another\"}}",
       "reverse_capability": "close_created_tab",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -465,8 +465,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-9",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act:2\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act:2\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"https://example.com/another\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-9\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "93e2601d2854a473fe0a988cc9e58399d673c8e7c99ee68b781132d96969a83e",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act:2\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act:2\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"https://example.com/another\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-9\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "142db6db6c702862fd82389b9db483fcf56c565af353bf9c19b926e3e6d64852",
      "action_count": 1,
      "created_at_unix_ms": 1902678399000,
      "created_at_mono_ns": 2678414000000000,
@@ -478,7 +478,7 @@
      "authorization_id": "grant-9",
      "authorization_request_id": "req-grant-9",
      "intervention_id": "iv-9",
-     "manifest_sha256": "93e2601d2854a473fe0a988cc9e58399d673c8e7c99ee68b781132d96969a83e",
+     "manifest_sha256": "142db6db6c702862fd82389b9db483fcf56c565af353bf9c19b926e3e6d64852",
      "authorized_action_ids": [
       "act:2"
      ],
@@ -500,7 +500,7 @@
       "ordinal": 0,
       "executor": "browser",
       "capability": "open_url",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act:2\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"https://example.com/another\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act:2\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"https://example.com/another\"}}",
       "reverse_capability": "close_created_tab",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -515,8 +515,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-3",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-3\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "78abdcf5e547200f72fa395ecd7eaa2e615bcede2dec94a2db7faa58fa285e58",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-3\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "4abcadfa9c52619989d40b0a4ba2b29f8ba24339aa9d2a8a17e56c569dfe101f",
      "action_count": 1,
      "created_at_unix_ms": 1900000002000,
      "created_at_mono_ns": 17000000000,
@@ -528,7 +528,7 @@
      "authorization_id": "grant-3",
      "authorization_request_id": "req-grant-3",
      "intervention_id": "iv-3",
-     "manifest_sha256": "78abdcf5e547200f72fa395ecd7eaa2e615bcede2dec94a2db7faa58fa285e58",
+     "manifest_sha256": "4abcadfa9c52619989d40b0a4ba2b29f8ba24339aa9d2a8a17e56c569dfe101f",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -550,7 +550,7 @@
       "ordinal": 0,
       "executor": "browser",
       "capability": "open_url",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"https://example.com/reference\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"https://example.com/reference\"}}",
       "reverse_capability": "close_created_tab",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -565,8 +565,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-4",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-4\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "774dd016a657ac7dc2d3de6081678bda1bd073e52b36bc00087bba543ca5059e",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-4\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "cf9d9b844ae764f6683cd973ef953da0e7fb75f1b7f49cc8600857c8b46dc67b",
      "action_count": 1,
      "created_at_unix_ms": 1899999999000,
      "created_at_mono_ns": 14000000000,
@@ -578,7 +578,7 @@
      "authorization_id": "grant-4",
      "authorization_request_id": "req-grant-4",
      "intervention_id": "iv-4",
-     "manifest_sha256": "774dd016a657ac7dc2d3de6081678bda1bd073e52b36bc00087bba543ca5059e",
+     "manifest_sha256": "cf9d9b844ae764f6683cd973ef953da0e7fb75f1b7f49cc8600857c8b46dc67b",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -600,7 +600,7 @@
       "ordinal": 0,
       "executor": "browser",
       "capability": "open_url",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"https://example.com/reference\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"https://example.com/reference\"}}",
       "reverse_capability": "close_created_tab",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -615,8 +615,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-5",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-5\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "bde2fd3fa5950a4bf25687a37895b0feb0b966315cc278e9b9f0a339937890b1",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-5\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "2c934ec79b332f489ba03334418bad85025d5fcbf82c471c8a4199cd870ae741",
      "action_count": 1,
      "created_at_unix_ms": 1900863999000,
      "created_at_mono_ns": 864014000000000,
@@ -628,7 +628,7 @@
      "authorization_id": "grant-5",
      "authorization_request_id": "req-grant-5",
      "intervention_id": "iv-5",
-     "manifest_sha256": "bde2fd3fa5950a4bf25687a37895b0feb0b966315cc278e9b9f0a339937890b1",
+     "manifest_sha256": "2c934ec79b332f489ba03334418bad85025d5fcbf82c471c8a4199cd870ae741",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -650,7 +650,7 @@
       "ordinal": 0,
       "executor": "browser",
       "capability": "open_url",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"https://example.com/reference\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"https://example.com/reference\"}}",
       "reverse_capability": "close_created_tab",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -665,8 +665,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-6",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-6\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "3d5a48d0b156df86290d3e65e9349dd768e1bf2cae4f5abbf32d6f34c58847c9",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-6\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "11d5f89082795ccb27fe4f76566f4019c7ba6ec16e3c3073886cc46346dad6da",
      "action_count": 1,
      "created_at_unix_ms": 1899999999000,
      "created_at_mono_ns": 864045000000000,
@@ -678,7 +678,7 @@
      "authorization_id": "grant-6",
      "authorization_request_id": "req-grant-6",
      "intervention_id": "iv-6",
-     "manifest_sha256": "3d5a48d0b156df86290d3e65e9349dd768e1bf2cae4f5abbf32d6f34c58847c9",
+     "manifest_sha256": "11d5f89082795ccb27fe4f76566f4019c7ba6ec16e3c3073886cc46346dad6da",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -700,7 +700,7 @@
       "ordinal": 0,
       "executor": "browser",
       "capability": "open_url",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"https://example.com/reference\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"https://example.com/reference\"}}",
       "reverse_capability": "close_created_tab",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -715,8 +715,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-7",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-7\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "a9e77bbbecd7663e4afb9e21407fda6a101ffb5bfcaa1c4453c14aa070f1f92b",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-7\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "d9897933616586d1fbe3d57b702559d8f92818e548b2aca5ccd6632b6a094a53",
      "action_count": 1,
      "created_at_unix_ms": 1899999999000,
      "created_at_mono_ns": 15552014000000000,
@@ -728,7 +728,7 @@
      "authorization_id": "grant-7",
      "authorization_request_id": "req-grant-7",
      "intervention_id": "iv-7",
-     "manifest_sha256": "a9e77bbbecd7663e4afb9e21407fda6a101ffb5bfcaa1c4453c14aa070f1f92b",
+     "manifest_sha256": "d9897933616586d1fbe3d57b702559d8f92818e548b2aca5ccd6632b6a094a53",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -750,7 +750,7 @@
       "ordinal": 0,
       "executor": "browser",
       "capability": "open_url",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"https://example.com/reference\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"open_url\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"https://example.com/reference\"}}",
       "reverse_capability": "close_created_tab",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -764,7 +764,7 @@
    "payload": {
     "restore_id": "undo-1",
     "intervention_id": "iv-1",
-    "manifest_sha256": "a303b24a6e78e1d2e4698e50e3129c176109171881688692bc25df1ba9e675d6",
+    "manifest_sha256": "7d4a190b5e2045255b9d42e4299f11be3a638a3cfbd71f899bf1a472b625a183",
     "reason": "user_undo",
     "requested_at_unix_ms": 1900000005000,
     "requested_at_mono_ns": 20000000000,
@@ -787,7 +787,7 @@
    "payload": {
     "restore_id": "undo-2",
     "intervention_id": "iv-1",
-    "manifest_sha256": "a303b24a6e78e1d2e4698e50e3129c176109171881688692bc25df1ba9e675d6",
+    "manifest_sha256": "7d4a190b5e2045255b9d42e4299f11be3a638a3cfbd71f899bf1a472b625a183",
     "reason": "user_undo",
     "requested_at_unix_ms": 1900000005000,
     "requested_at_mono_ns": 20000000000,
@@ -810,7 +810,7 @@
    "payload": {
     "restore_id": "undo-1",
     "intervention_id": "iv-1",
-    "manifest_sha256": "a303b24a6e78e1d2e4698e50e3129c176109171881688692bc25df1ba9e675d6",
+    "manifest_sha256": "7d4a190b5e2045255b9d42e4299f11be3a638a3cfbd71f899bf1a472b625a183",
     "reason": "partial_compensation",
     "requested_at_unix_ms": 1900000005000,
     "requested_at_mono_ns": 20000000000,
@@ -833,7 +833,7 @@
    "payload": {
     "restore_id": "undo-1",
     "intervention_id": "iv-1",
-    "manifest_sha256": "a303b24a6e78e1d2e4698e50e3129c176109171881688692bc25df1ba9e675d6",
+    "manifest_sha256": "7d4a190b5e2045255b9d42e4299f11be3a638a3cfbd71f899bf1a472b625a183",
     "reason": "startup_recovery",
     "requested_at_unix_ms": 1900000005000,
     "requested_at_mono_ns": 20000000000,
@@ -856,7 +856,7 @@
    "payload": {
     "restore_id": "undo-1",
     "intervention_id": "iv-1",
-    "manifest_sha256": "a303b24a6e78e1d2e4698e50e3129c176109171881688692bc25df1ba9e675d6",
+    "manifest_sha256": "7d4a190b5e2045255b9d42e4299f11be3a638a3cfbd71f899bf1a472b625a183",
     "reason": "user_undo",
     "requested_at_unix_ms": 1900000005000,
     "requested_at_mono_ns": 20000000000,
@@ -879,7 +879,7 @@
    "payload": {
     "restore_id": "undo-9",
     "intervention_id": "iv-1",
-    "manifest_sha256": "a303b24a6e78e1d2e4698e50e3129c176109171881688692bc25df1ba9e675d6",
+    "manifest_sha256": "7d4a190b5e2045255b9d42e4299f11be3a638a3cfbd71f899bf1a472b625a183",
     "reason": "user_undo",
     "requested_at_unix_ms": 1900000005000,
     "requested_at_mono_ns": 20000000000,
@@ -902,7 +902,7 @@
    "payload": {
     "restore_id": "undo-1",
     "intervention_id": "iv-1",
-    "manifest_sha256": "a303b24a6e78e1d2e4698e50e3129c176109171881688692bc25df1ba9e675d6",
+    "manifest_sha256": "7d4a190b5e2045255b9d42e4299f11be3a638a3cfbd71f899bf1a472b625a183",
     "reason": "user_undo",
     "requested_at_unix_ms": 1900000005000,
     "requested_at_mono_ns": 20000000000,
@@ -925,7 +925,7 @@
    "payload": {
     "restore_id": "undo-4",
     "intervention_id": "iv-4",
-    "manifest_sha256": "774dd016a657ac7dc2d3de6081678bda1bd073e52b36bc00087bba543ca5059e",
+    "manifest_sha256": "cf9d9b844ae764f6683cd973ef953da0e7fb75f1b7f49cc8600857c8b46dc67b",
     "reason": "user_undo",
     "requested_at_unix_ms": 1900000005000,
     "requested_at_mono_ns": 20000000000,
@@ -948,7 +948,7 @@
    "payload": {
     "restore_id": "undo-5",
     "intervention_id": "iv-5",
-    "manifest_sha256": "bde2fd3fa5950a4bf25687a37895b0feb0b966315cc278e9b9f0a339937890b1",
+    "manifest_sha256": "2c934ec79b332f489ba03334418bad85025d5fcbf82c471c8a4199cd870ae741",
     "reason": "user_undo",
     "requested_at_unix_ms": 1900864005000,
     "requested_at_mono_ns": 864020000000000,
@@ -971,7 +971,7 @@
    "payload": {
     "restore_id": "undo-7",
     "intervention_id": "iv-7",
-    "manifest_sha256": "a9e77bbbecd7663e4afb9e21407fda6a101ffb5bfcaa1c4453c14aa070f1f92b",
+    "manifest_sha256": "d9897933616586d1fbe3d57b702559d8f92818e548b2aca5ccd6632b6a094a53",
     "reason": "user_undo",
     "requested_at_unix_ms": 1900000005000,
     "requested_at_mono_ns": 15552015000001000,
@@ -994,7 +994,7 @@
    "payload": {
     "intervention_id": "iv-1",
     "authorization_id": "grant-1",
-    "manifest_sha256": "a303b24a6e78e1d2e4698e50e3129c176109171881688692bc25df1ba9e675d6",
+    "manifest_sha256": "7d4a190b5e2045255b9d42e4299f11be3a638a3cfbd71f899bf1a472b625a183",
     "state": "kept",
     "receipt_results": []
    }
@@ -1009,8 +1009,8 @@
     "manifest": {
      "schema_version": "1",
      "intervention_id": "iv-1",
-     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"search_error\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"search_error\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"TypeError in split\\\\nat line 88\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
-     "manifest_sha256": "e8e74a2d0ac7b73636f7246d02f4bc7f02a0d87e78cff01e6a0759d02b9145d1",
+     "canonical_json": "{\"actions\":[{\"action_id\":\"act-1\",\"capability\":\"search_error\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"act-1\\\",\\\"action_type\\\":\\\"search_error\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Open the reference\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"It explains the error\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"TypeError in split\\\\nat line 88\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-1\",\"schema_version\":\"1\"}",
+     "manifest_sha256": "d4e82e2cc0364646d6688ae1c788b5e8419ddca291acadddbf3bafbb3b41cd60",
      "action_count": 1,
      "created_at_unix_ms": 1899999999000,
      "created_at_mono_ns": 14000000000,
@@ -1022,7 +1022,7 @@
      "authorization_id": "grant-1",
      "authorization_request_id": "req-grant-1",
      "intervention_id": "iv-1",
-     "manifest_sha256": "e8e74a2d0ac7b73636f7246d02f4bc7f02a0d87e78cff01e6a0759d02b9145d1",
+     "manifest_sha256": "d4e82e2cc0364646d6688ae1c788b5e8419ddca291acadddbf3bafbb3b41cd60",
      "authorized_action_ids": [
       "act-1"
      ],
@@ -1044,7 +1044,7 @@
       "ordinal": 0,
       "executor": "browser",
       "capability": "search_error",
-      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"search_error\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"tab_index\":null,\"target\":\"TypeError in split\\nat line 88\"}}",
+      "parameters_json": "{\"suggested_action\":{\"action_id\":\"act-1\",\"action_type\":\"search_error\",\"catalog_id\":null,\"category\":\"recommended\",\"group_id\":null,\"label\":\"Open the reference\",\"metadata\":{},\"reason\":\"It explains the error\",\"reversible\":true,\"target\":\"TypeError in split\\nat line 88\"}}",
       "reverse_capability": "close_created_tab",
       "workspace_mutation": true,
       "required_consent_level": 3,
@@ -1057,8 +1057,8 @@
  "everything": {
   "schema_version": "1",
   "intervention_id": "iv-everything",
-  "canonical_json": "{\"actions\":[{\"action_id\":\"open_url\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"open_url\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true},{\"action_id\":\"search_error\",\"capability\":\"search_error\",\"executor\":\"browser\",\"ordinal\":1,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"search_error\\\",\\\"action_type\\\":\\\"search_error\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"TypeError in split\\\"}}\",\"required_consent_level\":2,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true},{\"action_id\":\"highlight_tab\",\"capability\":\"highlight_tab\",\"executor\":\"browser\",\"ordinal\":2,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"highlight_tab\\\",\\\"action_type\\\":\\\"highlight_tab\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{\\\"page\\\":\\\"0123456789abcdef\\\",\\\"tab_id\\\":7,\\\"tab_title\\\":\\\"Reference\\\"},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"\\\"}}\",\"required_consent_level\":1,\"reverse_capability\":\"restore_active_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true},{\"action_id\":\"resume_last_active_file\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":3,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"resume_last_active_file\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"/elsewhere/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true},{\"action_id\":\"open_workspace_file\",\"capability\":\"open_workspace_file\",\"executor\":\"editor\",\"ordinal\":4,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"open_workspace_file\\\",\\\"action_type\\\":\\\"open_workspace_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{\\\"line\\\":4,\\\"path\\\":\\\"src/target.ts\\\",\\\"repository\\\":\\\"github.com/example/project\\\"},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"tab_index\\\":null,\\\"target\\\":\\\"src/target.ts\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-everything\",\"schema_version\":\"1\"}",
-  "manifest_sha256": "f238041f3a6e145c92caa3de37bb7e2e9805c55e3ad7ffca34e795edcf41f4f7",
+  "canonical_json": "{\"actions\":[{\"action_id\":\"open_url\",\"capability\":\"open_url\",\"executor\":\"browser\",\"ordinal\":0,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"open_url\\\",\\\"action_type\\\":\\\"open_url\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"https://example.com/reference\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true},{\"action_id\":\"search_error\",\"capability\":\"search_error\",\"executor\":\"browser\",\"ordinal\":1,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"search_error\\\",\\\"action_type\\\":\\\"search_error\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"TypeError in split\\\"}}\",\"required_consent_level\":2,\"reverse_capability\":\"close_created_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true},{\"action_id\":\"highlight_tab\",\"capability\":\"highlight_tab\",\"executor\":\"browser\",\"ordinal\":2,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"highlight_tab\\\",\\\"action_type\\\":\\\"highlight_tab\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{\\\"page\\\":\\\"0123456789abcdef\\\",\\\"tab_id\\\":7,\\\"tab_title\\\":\\\"Reference\\\"},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"\\\"}}\",\"required_consent_level\":1,\"reverse_capability\":\"restore_active_tab\",\"source\":\"suggested_action\",\"workspace_mutation\":true},{\"action_id\":\"resume_last_active_file\",\"capability\":\"resume_last_active_file\",\"executor\":\"editor\",\"ordinal\":3,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"resume_last_active_file\\\",\\\"action_type\\\":\\\"resume_last_active_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"/elsewhere/target.ts:4\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true},{\"action_id\":\"open_workspace_file\",\"capability\":\"open_workspace_file\",\"executor\":\"editor\",\"ordinal\":4,\"parameters_json\":\"{\\\"suggested_action\\\":{\\\"action_id\\\":\\\"open_workspace_file\\\",\\\"action_type\\\":\\\"open_workspace_file\\\",\\\"catalog_id\\\":null,\\\"category\\\":\\\"recommended\\\",\\\"group_id\\\":null,\\\"label\\\":\\\"Do it\\\",\\\"metadata\\\":{\\\"line\\\":4,\\\"path\\\":\\\"src/target.ts\\\",\\\"repository\\\":\\\"github.com/example/project\\\"},\\\"reason\\\":\\\"\\\",\\\"reversible\\\":true,\\\"target\\\":\\\"src/target.ts\\\"}}\",\"required_consent_level\":3,\"reverse_capability\":\"restore_active_file\",\"source\":\"suggested_action\",\"workspace_mutation\":true}],\"intervention_id\":\"iv-everything\",\"schema_version\":\"1\"}",
+  "manifest_sha256": "51531aaa222f99b173235653a9b51fd7c4cbbde10c02974afeae80e2de251a6e",
   "action_count": 5,
   "created_at_unix_ms": 1900000000000,
   "created_at_mono_ns": 15000000000,

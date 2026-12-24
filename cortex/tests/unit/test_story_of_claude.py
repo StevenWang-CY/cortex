@@ -1,6 +1,6 @@
 """Claude writes the card, or is asked from it. From what is on the screen to what goes, and back.
 
-The daemon is real, with its settings, its desk and its database, and so is the library that sends.
+The daemon is real, with its settings, its card and its database, and so is the library that sends.
 A small server stands in the place of the provider. Only the clock and the hands are played.
 """
 
@@ -15,17 +15,17 @@ import httpx
 import pytest
 
 from cortex.application.clock import FakeClock
-from cortex.libs.schemas.privacy import ContextSourceSelection
 from cortex.libs.schemas.views import RequestView, WentView
-from cortex.services import parts
-from cortex.services.llm_engine import create_llm_client
+from cortex.services import claude
+from cortex.services.llm_engine import anthropic_planner
+from cortex.services.llm_engine.anthropic_planner import AnthropicPlanner
 from cortex.services.suggesting.suggestions import LOOK
-from cortex.services.suggesting.writer import ClaudeWriter
 from cortex.tests.support.claude import (
     ANSWER,
+    CODE,
     KEY,
     NEVER,
-    STEP,
+    NOTHING,
     NoKeychain,
     Reply,
     Server,
@@ -36,82 +36,61 @@ from cortex.tests.support.claude import (
 )
 from cortex.tests.support.http import asking
 from cortex.tests.support.mac import Mac
+from cortex.tests.support.played import CHROME
 from cortex.tests.support.programs import Browser, Editor, Open, Tab, Window, until
 
 MINUTE = 60.0
 PARSER = "/work/shop/parser.py"
 PYRIGHT = "https://github.com/microsoft/pyright/blob/main/docs/configuration.md#reportCallIssue"
+DOCS = Tab(1, "str.split", "https://docs.python.org/3/library/stdtypes.html", "documentation")
+VIDEO = Tab(2, "Ten hours of rain", "https://www.youtube.com/watch?v=1", "video")
 RULE, CLAUDE = "The same error for eight minutes.", "A name hides the function str."
-CONFIRMED = "SEND PREVIEWED CONTEXT ONCE"
+WROTE = f"{ANSWER['summary']} Written by Claude."
 EVERYTHING = {"scopes": ["all"], "confirmation": "DELETE CORTEX DATA"}
 PRICE = 1_200 * 2 + 180 * 10
+NO_KEY = Reply(refused("authentication_error"), 401)
 
 
 class Day(Mac):
     """Somebody at a Mac with an editor, a browser and Cortex, who has a key from Anthropic."""
 
     def __init__(self, folder: Path, server: Server, clock: FakeClock | None) -> None:
-        super().__init__(folder, clock=clock, planner=create_llm_client)
+        super().__init__(folder, clock=clock, planner=AnthropicPlanner)
         self.server = server
         self.http: httpx.AsyncClient
         self.editor = Editor(self.clock, PARSER)
-        self.browser = Browser(self.clock, Tab(1, "Rain", "https://www.youtube.com/watch?v=1"))
+        self.browser = Browser(self.clock, DOCS, VIDEO)
 
     async def an_error_appears(self, file: str = PARSER, line: int = 88, code: str = "") -> None:
         """They work on the file for a while, and then there is an error in it for eight minutes."""
 
-        self.editor.file = Open(file, 70, 110, code=code)
+        self.editor.file = Open(file, line - max(0, code.count("\n") - 1), line, code=code)
         await self.passes(MINUTE)
         self.editor.finds("'str' object is not callable", line, code="reportCallIssue", source="Pyright")
         await self.passes(LOOK)
         await self.passes(8 * MINUTE)
 
-    async def says_go_ahead(self, **kinds: bool) -> RequestView:
-        """They read an example, with these kinds of things in it, and say "Go ahead"."""
+    async def is_asked_about(self, **how: Any) -> RequestView:
+        """They press "Ask Claude" on the card, and read what would go."""
 
-        body = {"selection": {"noticed": True, **kinds}, "example": True}
-        example = RequestView.model_validate(
-            (await self.http.post("/privacy/context/preview/current", json=body)).json()
-        )
-        self.window.say("SETTINGS_SYNC", go_ahead=example.id)
-        await until(lambda: self.settings["settings"]["claude_ahead"] or self.settings["refused"])
-        return example
+        await self.an_error_appears(**how)
+        await self.window.press("ask")
+        return await self.request("shown")
 
-    async def sends(self, view: RequestView) -> RequestView:
-        body = {"preview_id": view.id, "confirmation_phrase": CONFIRMED}
-        answer = await self.http.post("/privacy/context/confirm", json=body)
-        return RequestView.model_validate(answer.json())
-
-    async def asks_of_themselves(self) -> None:
-        """They look at a request in Settings, and send it."""
-
-        body = {"selection": {"noticed": True}}
-        shown = await self.http.post("/privacy/context/preview/current", json=body)
-        assert (await self.sends(RequestView.model_validate(shown.json()))).phase == "answered"
-
-    async def request(self, phase: str) -> RequestView:
-        """What the window for requests shows, once it is of this phase."""
-
-        await until(lambda: self._requests and self._requests[-1].phase == phase)
-        return self._requests[-1]
-
-    @property
-    def _requests(self) -> list[RequestView]:
-        return [RequestView.model_validate(view) for view in self.window.told("REQUEST_VIEW")]
-
-    async def provider(self, name: str = "direct") -> dict[str, Any]:
-        """What Settings hears when somebody opens the page."""
-
-        before = len(self.window.told("TEST_PROVIDER_RESULT"))
-        self.window.say("TEST_PROVIDER", "question_2", provider=name)
-        return dict(await self.window.hears("TEST_PROVIDER_RESULT", before + 1))
+    def presses_send(self, view: RequestView) -> None:
+        self.window.say("REQUEST_ACT", act="send", about=view.about, id=view.id)
 
     async def what_went(self, *, forget: bool = False) -> WentView:
-        """What went to Claude."""
-
         before = len(self.window.told("WENT_VIEW"))
         self.window.say("REQUEST_WENT", "question_1", forget=forget)
         return WentView.model_validate(await self.window.hears("WENT_VIEW", before + 1))
+
+    async def first_line(self) -> str:
+        """What Settings says about Claude."""
+
+        before = len(self.window.told("CLAUDE_VIEW"))
+        self.window.say("REQUEST_CLAUDE", "question_2")
+        return str((await self.window.hears("CLAUDE_VIEW", before + 1))["title"])
 
     @property
     def words(self) -> list[str]:
@@ -143,7 +122,8 @@ async def begin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
         ends.extend((lambda: door.__aexit__(None, None, None), day.ends, day.parts.claude.close))
         if not day.parts.settings.now.claude:
             await day.switches_claude_on()
-        assert await day.parts.claude.state() == "ready"
+        await day.parts.claude.ready()
+        assert day.parts.claude.state == "ready"
         return day
 
     yield begin
@@ -156,25 +136,54 @@ async def begin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
 
 async def test_with_go_ahead_the_card_comes_with_what_claude_wrote(begin: Begin) -> None:
     day = await begin(Reply())
-    example = await day.says_go_ahead(editor_metadata=True)
-    assert example.words not in day.words and day.server.seen == []
+    example = await day.says_go_ahead()
+    assert day.server.seen == [], "an example never goes"
     await day.an_error_appears()
     [card] = day.window.cards
-    assert (card.title, card.text) == (CLAUDE, ANSWER["summary"])
+    assert (card.title, card.text) == (CLAUDE, WROTE)
     assert (card.main and card.main.label, card.steps[0].where) == ("Open it", "docs.python.org")
     assert "ask" not in [choice.act for choice in card.asides]
-    assert card.why[0].startswith("The error came up at "), "the reasons are those of the rule"
+    [reason] = card.why
+    assert reason.startswith("The error came up at "), "not why the rule would open its own page"
     [words] = day.words
-    assert RULE in words and "File: parser.py" in words and "/work/shop" not in words
+    assert words.split("\n") == [
+        RULE, "parser.py, line 88 (Pyright, reportCallIssue): 'str' object is not callable",
+        "Cortex would open reportCallIssue in the Pyright manual, github.com.",
+    ]  # fmt: skip
+    assert "/work/shop" not in words and words != example.words
 
     went = await day.what_went()
+    assert went.text == "To Claude Sonnet 5.6 at Anthropic, for one cent in all."
     [row] = went.rows
-    assert (row.title, row.words, row.came) == ("The same error", words, "This came back:")
-    assert row.line == (
-        "To Claude Sonnet 5.6 at Anthropic, for less than one cent. You had not read it."
-    )
+    assert (row.title, row.words) == (RULE, words)
+    assert row.line.endswith("It is on the card.")
+    assert row.came == "You had not read it. This came back, for less than one cent:"
     assert row.reply.startswith(CLAUDE)
     assert day.browser.told("REQUEST_VIEW") == day.browser.told("WENT_VIEW") == []
+
+
+async def test_the_list_says_what_became_of_each(begin: Begin) -> None:
+    day = await begin(Reply(), Reply(), Reply(message(text(NOTHING))))
+    await day.chooses(suggestions_an_hour=6)
+    await day.says_go_ahead()
+
+    async def last() -> str:
+        """Behind where it was, and when."""
+
+        return (await day.what_went()).rows[0].line.split(". ", 2)[2]
+
+    await day.an_error_appears()
+    await day.browser.press("do")
+    await day.browser.sees("done")
+    assert await last() == "You opened it."
+    await day.passes(30 * MINUTE)
+    await day.an_error_appears("/work/shop/lexer.py", 12)
+    await day.window.press("not_now")
+    assert await last() == "You passed over it."
+    await day.pauses("resume")
+    await day.passes(30 * MINUTE)
+    await day.an_error_appears("/work/shop/tree.py", 40)
+    assert await last() == "The step of Cortex came instead."
 
 
 async def test_it_still_holds_after_a_restart(begin: Begin) -> None:
@@ -188,7 +197,9 @@ async def test_it_still_holds_after_a_restart(begin: Begin) -> None:
 async def test_without_go_ahead_nothing_goes(begin: Begin) -> None:
     day = await begin(Reply())
     await day.an_error_appears()
-    assert (day.window.cards[0].title, day.server.seen) == (RULE, [])
+    [card] = day.window.cards
+    assert (card.title, day.server.seen) == (RULE, [])
+    assert "Written by Claude." not in card.text
     assert (await day.what_went()).rows == ()
 
 
@@ -201,9 +212,9 @@ async def test_a_pause_that_is_pressed_while_it_is_on_its_way_breaks_it_off(begi
     await writing
     await day.server.is_left()
     assert day.window.views == [], "and nothing is said"
-    [row] = (await day.what_went()).rows
-    assert row.came == "It was broken off."
-    assert "for five cents at most" in row.line, "nobody will ever know what it was"
+    went = await day.what_went()
+    assert went.rows[0].came == "You had not read it. It was broken off."
+    assert went.text.endswith("for five cents at most."), "nobody will ever know what it was"
 
 
 async def test_taken_back_while_it_is_on_its_way_the_rule_speaks_for_itself(begin: Begin) -> None:
@@ -221,60 +232,122 @@ async def test_taken_back_while_it_is_on_its_way_the_rule_speaks_for_itself(begi
 async def test_an_answer_that_comes_too_late_is_thrown_away(
     begin: Begin, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(parts, "ClaudeWriter", lambda *args: ClaudeWriter(*args, patience=1.5))
+    monkeypatch.setitem(claude.Claude.__init__.__kwdefaults__, "patience", 1.0)  # type: ignore[index]
     day = await begin(Reply(held=True))
     await day.says_go_ahead()
     await day.an_error_appears()
     [card] = day.window.cards
     assert card.title == RULE
     day.server.let_go()
-    await until(lambda: not day.parts.claude.client._inner._on_the_way)  # type: ignore[attr-defined]
+    planner: Any = day.parts.claude._planner
+    await until(lambda: not planner._on_the_way)
     [row] = (await day.what_went()).rows
-    assert (row.came, row.reply) == ("The answer came too late, and was thrown away.", "")
-    assert day.parts.spending.spent().micros == PRICE
+    assert row.line.endswith("The step of Cortex came instead.")
+    assert "The answer came too late, for less than one cent, and was thrown away." in row.came
+    assert (row.reply, day.parts.spending.spent().micros) == ("", PRICE)
     assert day.window.card.title == RULE
 
 
-async def test_an_answer_without_a_step_is_none(begin: Begin) -> None:
-    nothing = {**ANSWER, "step": {**dict.fromkeys(STEP), "kind": "nothing"}}
-    day = await begin(Reply(message(text(nothing))))
+async def test_if_claude_knows_nothing_better_nobody_asks_it_again(begin: Begin) -> None:
+    day = await begin(Reply(message(text(NOTHING))))
     await day.says_go_ahead()
     await day.an_error_appears()
     [card] = day.window.cards
     assert card.title == RULE
-    assert "ask" not in [choice.act for choice in card.asides], "it knows nothing about this one"
+    assert "ask" not in [choice.act for choice in card.asides], "it has been asked about this one"
 
 
-async def test_settings_knows_what_was_last_said_to_the_key(begin: Begin) -> None:
-    """Otherwise it would say that Claude writes each suggestion, and none of them ever did."""
+async def test_what_is_over_when_the_answer_comes_is_not_said_any_more(begin: Begin) -> None:
+    """They have found it themselves while Claude wrote."""
 
-    no_more = Reply(refused("authentication_error"), 401)
-    day = await begin(no_more, Reply())
+    day = await begin(Reply(held=True))
     await day.says_go_ahead()
-    assert (await day.provider())["key"] is None, "nobody has asked anything with it yet"
+    writing = asyncio.create_task(day.an_error_appears())
+    await until(lambda: day.server.seen)
+    day.editor.file.diagnostics.clear()
+    day.server.let_go()
+    await writing
+    assert day.window.cards == []
+    [row] = (await day.what_went()).rows
+    assert row.line.endswith("It was over before anything could be shown.")
+
+
+async def test_a_lid_that_was_closed_meanwhile_ends_it(begin: Begin) -> None:
+    """For the event loop no time has gone by. For them it is three hours later."""
+
+    day = await begin(Reply(held=True))
+    await day.says_go_ahead()
+    writing = asyncio.create_task(day.an_error_appears())
+    await until(lambda: day.server.seen)
+    day.clock.sleep(3 * 3_600_000)
+    day.server.let_go()
+    await writing
+    assert all(card.title != CLAUDE for card in day.window.cards)
+    [row] = (await day.what_went()).rows
+    assert "The answer came too late" in row.came
+
+
+async def test_after_a_refusal_nothing_goes_unread_and_settings_says_so(begin: Begin) -> None:
+    day = await begin(NO_KEY, NO_KEY, Reply())
+    await day.chooses(suggestions_an_hour=6)
+    await day.says_go_ahead()
+    assert await day.first_line() == "Claude is asked beforehand."
     await day.an_error_appears()
     assert day.window.cards[0].title == RULE
-    said = await day.provider()
-    assert (said["key"], said["ok"]) == ("refused", True), "it is asked again the next time"
-    assert (await day.provider("bedrock"))["key"] is None, "that would be another key"
-    await day.asks_of_themselves()
-    assert (await day.provider())["key"] == "works"
+    assert await day.first_line() == "Anthropic does not take the key."
+    await day.window.press("not_now")
+    await day.pauses("resume")
+    await day.passes(30 * MINUTE)
+    await day.an_error_appears("/work/shop/lexer.py", 12)
+    assert [one.method for one in day.server.seen] == ["POST", "GET"], "only about the key"
+    assert len((await day.what_went()).rows) == 1
+    # A request that they send themselves goes all the same, and its answer says that it works.
+    await day.window.press("ask")
+    day.presses_send(await day.request("shown"))
+    await day.request("gone")
+    assert day.window.card.title == CLAUDE
+    assert await day.first_line() == "Claude is asked beforehand."
+
+
+@pytest.mark.parametrize("what", ["they press Pause", "others begin to look"])
+async def test_what_comes_between_while_the_key_is_asked_about_keeps_it_here(
+    begin: Begin, what: str
+) -> None:
+    """The request has not left by then, so nobody could break it off. It is asked at the last moment
+    whether it may go."""
+
+    day = await begin(NO_KEY, Reply({"id": "claude", "type": "model"}, held=True), Reply())
+    await day.chooses(suggestions_an_hour=6)
+    await day.says_go_ahead()
+    await day.an_error_appears()
+    await day.window.press("not_now")
+    await day.pauses("resume")
+    await day.passes(30 * MINUTE)
+    writing = asyncio.create_task(day.an_error_appears("/work/shop/lexer.py", 12))
+    await until(lambda: len(day.server.seen) == 2)
+    if what == "they press Pause":
+        await day.pauses()
+    else:
+        day.played.mirrored = True
+        day.parts.today.look_now()
+    day.server.let_go()
+    await writing
+    assert [one.method for one in day.server.seen] == ["POST", "GET"]
+    assert len((await day.what_went()).rows) == (1 if what == "they press Pause" else 0)
 
 
 async def test_what_was_said_to_one_key_is_never_said_of_the_next(begin: Begin) -> None:
     """They paste another one, and look at the page while Anthropic is asked about it."""
 
-    day = await begin(Reply(refused("authentication_error"), 401))
+    day = await begin(NO_KEY)
     await day.says_go_ahead()
     await day.an_error_appears()
-    assert (await day.provider())["key"] == "refused"
-    day.server.replies = [Reply({"data": [], "has_more": False}, held=True)]
-    before = len(day.server.seen)
+    day.server.replies = [Reply({"id": "claude", "type": "model"}, held=True)]
     day.window.say("SETTINGS_SYNC", new_key=True)
-    await until(lambda: len(day.server.seen) > before)
-    assert (await day.provider())["key"] is None
+    await until(lambda: len(day.server.seen) == 2)
+    assert await day.first_line() == "Claude is asked beforehand."
     day.server.let_go()
-    await until(lambda: day.window.told("TEST_PROVIDER_RESULT")[-1]["key"] == "works")
+    await until(lambda: day.window.told("CLAUDE_VIEW")[-1]["came"] == "works")
 
 
 async def test_a_second_suggestion_within_the_same_hour_asks_nobody(begin: Begin) -> None:
@@ -339,8 +412,7 @@ async def test_go_ahead_is_over_when_somebody_else_would_get_it(begin: Begin) ->
     told = await day.chooses(claude_through="vertex")
     assert told["settings"]["claude_ahead"] is None
     assert told["troubles"]["claude_ahead"] == (
-        "“Go ahead” was for Anthropic. It ended when Google Vertex AI, wherever there is room took"
-        " its place."
+        "“Go ahead” was for Anthropic. It ended when you chose Google Vertex AI."
     )
     await day.chooses(claude_through="direct")
     await day.parts.claude.ready()
@@ -348,103 +420,151 @@ async def test_go_ahead_is_over_when_somebody_else_would_get_it(begin: Begin) ->
     assert (day.window.cards[0].title, day.server.seen) == (RULE, [])
 
 
+async def test_go_ahead_is_over_when_the_code_would_go_along_and_nobody_has_read_that(
+    begin: Begin,
+) -> None:
+    day = await begin(Reply(), Reply())
+    await day.chooses(suggestions_an_hour=6)
+    await day.says_go_ahead()
+    told = await day.chooses(claude_code=True)
+    assert told["settings"]["claude_ahead"] is None
+    assert "without the code in sight" in told["troubles"]["claude_ahead"]
+    # Once they have read one with it, it goes along. Without it, less goes than they have allowed.
+    await day.says_go_ahead(code=True)
+    await day.an_error_appears(code=CODE)
+    assert day.words[-1].endswith("88      return str(count)")
+    await day.window.press("not_now")
+    await day.pauses("resume")
+    assert (await day.chooses(claude_code=False))["settings"]["claude_ahead"] is not None
+    await day.passes(30 * MINUTE)
+    await day.an_error_appears("/work/shop/lexer.py", 88, CODE)
+    assert len(day.words) == 2 and "return str(count)" not in day.words[-1]
+
+
 async def test_an_example_that_is_gone_is_no_permission(begin: Begin) -> None:
     day = await begin()
-    day.window.say("SETTINGS_SYNC", go_ahead="ctx_" + "x" * 40)
+    day.window.say("REQUEST_ACT", act="go ahead", id="ask_" + "x" * 40)
     await until(lambda: day.settings["refused"])
-    assert list(day.settings["refused"]) == ["claude_ahead"]
+    assert day.settings["refused"] == {
+        "claude_ahead": "The example was no longer there. Read another one"
+    }
     assert day.settings["settings"]["claude_ahead"] is None
 
 
+async def test_about_where_somebody_is_claude_hears_nothing(begin: Begin) -> None:
+    """Only they know why they watch a video, and which goal they have is their own business."""
+
+    day = await begin(Reply())
+    await day.says_go_ahead(code=True)
+    day.window.say("GOAL_SET", title="finish the parser")
+    await until(lambda: day.window.day.title == "finish the parser")
+    await day.passes(5 * MINUTE)
+    day.played.front = CHROME
+    day.browser.shows(VIDEO.title)
+    day.touched = 400.0
+    await day.passes(21 * MINUTE)
+    [card] = day.window.cards
+    assert card.title == "Twenty minutes on youtube.com."
+    assert "ask" not in [choice.act for choice in card.asides]
+    assert (day.server.seen, (await day.what_went()).rows) == ([], ())
+
+
 # -- "Ask Claude" ----------------------------------------------------------------
-
-
-def _kinds(*names: str) -> dict[str, bool]:
-    return ContextSourceSelection(**dict.fromkeys(names, True)).model_dump()
 
 
 async def test_somebody_asks_claude_from_the_card_in_the_browser(begin: Begin) -> None:
     """The desktop shows what would go. Nothing goes before they have pressed there."""
 
     day = await begin(Reply())
-    await day.chooses(claude_kinds=_kinds("editor_metadata"))
-    await day.an_error_appears()
+    await day.chooses(claude_code=True)
+    await day.an_error_appears(code=CODE)
     before = day.browser.card
     assert [choice.label for choice in before.asides] == ["Not now", "Ask Claude", "Why this?"]
     await day.browser.press("ask")
     view = await day.request("shown")
     assert day.browser.told("REQUEST_VIEW") == [], "in the browser there is not a word of it"
     assert (view.about, view.send) == (before.id, "Send it once")
-    assert RULE in view.words and "File: parser.py" in view.words
+    assert view.words.startswith(f"{RULE}\nparser.py, line 88") and "count = row[1]" in view.words
     assert day.server.seen == []
 
-    assert (await day.sends(view)).phase == "gone"
+    day.presses_send(view)
+    await day.request("gone")
     assert day.words == [view.words]
     after = day.browser.card
-    assert (after.id, after.title) == (before.id, CLAUDE)
+    assert (after.id, after.title, after.text) == (before.id, CLAUDE, WROTE)
     assert after.manifest_sha256 != before.manifest_sha256
     addresses = day.browser.addresses
     await day.browser.press("do", before)
     assert day.browser.addresses == addresses, "the old card says something else"
     await day.browser.press("do")
     await day.browser.sees("done")
-    assert day.browser.addresses[-1] == STEP["address"]
+    assert day.browser.addresses[-1] == ANSWER["page"]
     [row] = (await day.what_went()).rows
-    assert row.line.endswith("You had read it.")
+    assert row.line.endswith("You opened it.") and row.came.startswith("You had read it.")
 
 
-async def test_what_looked_like_a_secret_goes_only_if_somebody_has_read_it(begin: Begin) -> None:
+async def test_the_switch_in_the_window_changes_what_stands_there(begin: Begin) -> None:
     day = await begin(Reply())
-    await day.says_go_ahead(editor_content=True)
+    without = await day.is_asked_about(code=CODE)
+    assert "count = row[1]" not in without.words
+    await day.chooses(claude_code=True)
+    await until(lambda: "count = row[1]" in day.window.told("REQUEST_VIEW")[-1]["words"])
+    day.presses_send(without)
+    assert (await day.request("failed")).text == "The suggestion is over by now."
+    assert day.server.seen == [], "that one had other words"
+
+
+async def test_what_was_taken_for_a_secret_goes_only_if_somebody_has_read_it(begin: Begin) -> None:
+    day = await begin(Reply())
+    await day.says_go_ahead(code=True)
     await day.an_error_appears(code=f'client = connect("{KEY}")')
     [card] = day.window.cards
     assert (card.title, day.server.seen) == (RULE, []), "nobody had read it"
-    await day.chooses(claude_kinds=_kinds("editor_content"))
     await day.window.press("ask")
     view = await day.request("shown")
     assert "[REDACTED:ANTHROPIC_KEY]" in view.words and KEY not in view.words
-    assert view.kinds[-1].note == "One secret was taken out"
-    await day.sends(view)
+    assert view.secret == "One secret was taken out."
+    day.presses_send(view)
+    await day.request("gone")
     assert day.window.card.title == CLAUDE
 
 
-async def test_whoever_agrees_to_the_rule_meanwhile_has_the_answer_in_words(begin: Begin) -> None:
+async def test_whoever_takes_the_step_of_cortex_meanwhile_finds_the_answer_in_settings(
+    begin: Begin,
+) -> None:
     day = await begin(Reply(held=True))
-    await day.an_error_appears()
-    await day.window.press("ask")
-    view = await day.request("shown")
-    sending = asyncio.create_task(day.sends(view))
+    view = await day.is_asked_about()
+    day.presses_send(view)
     await until(lambda: day.server.seen)
     await day.browser.press("do")
     day.server.let_go()
-    answer = await sending
-    assert answer.phase == "answered" and answer.reply is not None
-    assert answer.reply.headline == CLAUDE
+    answer = await day.request("failed")
+    assert answer.title == "The suggestion is over."
+    [row] = (await day.what_went()).rows
+    assert row.reply.startswith(CLAUDE)
     await day.browser.sees("done")
     assert day.browser.addresses[-1] == PYRIGHT
 
 
 async def test_a_pause_takes_the_request_off_the_screen(begin: Begin) -> None:
     day = await begin()
-    await day.an_error_appears()
-    await day.window.press("ask")
-    view = await day.request("shown")
+    view = await day.is_asked_about()
     await day.pauses()
     assert (await day.request("gone")).about == view.about
-    assert (await day.sends(view)).phase == "failed"
+    day.presses_send(view)
+    await day.request("failed")
     assert day.server.seen == []
 
 
 async def test_a_request_goes_from_the_screen_once_somebody_else_would_get_it(begin: Begin) -> None:
-    """It says who would, and that is not so any more."""
+    """It says how long they keep it, and that is not so any more."""
 
     day = await begin()
-    await day.an_error_appears()
-    await day.window.press("ask")
-    view = await day.request("shown")
+    view = await day.is_asked_about()
     await day.chooses(claude_through="vertex")
     assert (await day.request("gone")).about == view.about
-    assert (await day.sends(view)).phase == "failed"
+    day.presses_send(view)
+    await day.request("failed")
     assert day.server.seen == []
 
 
@@ -460,11 +580,16 @@ async def test_without_a_window_nobody_can_ask(begin: Begin) -> None:
     await until(lambda: "ask" not in [choice.act for choice in day.browser.card.asides])
 
 
-async def test_at_the_limit_nobody_can_ask(begin: Begin) -> None:
+@pytest.mark.parametrize("change", [{"dollars_a_day": 0.01}, {"claude": False}])
+async def test_nobody_is_offered_what_cannot_be_done(begin: Begin, change: dict[str, Any]) -> None:
+    """At the limit, or while Claude is off, the button would only lead to a window that says no."""
+
     day = await begin()
-    await day.chooses(dollars_a_day=0.01)
     await day.an_error_appears()
-    assert "ask" not in [choice.act for choice in day.window.card.asides]
+    assert "ask" in [choice.act for choice in day.window.card.asides]
+    await day.chooses(**change)
+    await day.parts.card.look_again()
+    await until(lambda: "ask" not in [choice.act for choice in day.window.card.asides])
 
 
 # -- the list --------------------------------------------------------------------
@@ -472,28 +597,34 @@ async def test_at_the_limit_nobody_can_ask(begin: Begin) -> None:
 
 async def test_the_list_can_be_forgotten_and_goes_with_everything_else(begin: Begin) -> None:
     day = await begin(Reply(), Reply())
+    await day.chooses(suggestions_an_hour=6)
     for program in (day.browser, day.editor):
         # Nobody waits for them to forget something as well.
         await program.goes()
-    for forget in (
-        lambda: day.what_went(forget=True),
-        lambda: day.http.post("/storage/delete", json=EVERYTHING),
+    await day.comes(day.editor)
+    for file, forget in (
+        (PARSER, lambda: day.what_went(forget=True)),
+        ("/work/shop/lexer.py", lambda: day.http.post("/storage/delete", json=EVERYTHING)),
     ):
-        await day.asks_of_themselves()
+        day.presses_send(await day.is_asked_about(file=file))
+        await day.request("gone")
         [row] = (await day.what_went()).rows
-        assert row.title == "A question of yours"
+        assert row.title == RULE
+        await day.window.press("not_now")
+        await day.pauses("resume")
+        await day.passes(30 * MINUTE)
         await forget()
         assert (await day.what_went()).rows == ()
 
 
 @pytest.mark.parametrize("what", ["Forget it", "Erase everything"])
 async def test_what_waits_for_its_second_attempt_does_not_go_once_all_of_it_is_forgotten(
-    begin: Begin, what: str
+    begin: Begin, monkeypatch: pytest.MonkeyPatch, what: str
 ) -> None:
     """Otherwise it would go, and the list would say that nothing did."""
 
-    busy = Reply(refused("overloaded_error"), 529, headers={"retry-after": "1"})
-    day = await begin(busy, Reply())
+    monkeypatch.setattr(anthropic_planner, "_PAUSE", (0.3, 0.3))
+    day = await begin(Reply(refused("overloaded_error"), 529), Reply())
     await day.browser.goes()
     await day.says_go_ahead()
     writing = asyncio.create_task(day.an_error_appears())
@@ -503,20 +634,33 @@ async def test_what_waits_for_its_second_attempt_does_not_go_once_all_of_it_is_f
     else:
         await day.daemon.home.maintenance.erase(("all",))
     await writing
-    await asyncio.sleep(1.2)
+    await asyncio.sleep(0.4)
     assert len(day.server.seen) == 1
+    assert (await day.what_went()).rows == ()
+
+
+async def test_what_is_on_its_way_is_broken_off_once_all_of_it_is_forgotten(begin: Begin) -> None:
+    """Otherwise the card would have what Claude wrote, and the list would say that nothing went."""
+
+    day = await begin(Reply(held=True))
+    await day.says_go_ahead()
+    writing = asyncio.create_task(day.an_error_appears())
+    await until(lambda: day.server.seen)
+    assert (await day.what_went(forget=True)).rows == ()
+    day.server.let_go()
+    await writing
+    assert day.window.cards[0].title == RULE
     assert (await day.what_went()).rows == ()
 
 
 async def test_a_request_that_is_on_the_screen_goes_with_everything_else(begin: Begin) -> None:
     day = await begin()
-    await day.an_error_appears()
-    await day.window.press("ask")
-    view = await day.request("shown")
+    view = await day.is_asked_about()
     assert RULE in view.words
     await day.daemon.home.maintenance.erase(("all",))
     assert (await day.request("gone")).words == ""
-    assert (await day.sends(view)).phase == "failed"
+    day.presses_send(view)
+    await day.request("failed")
     assert day.server.seen == []
 
 
@@ -541,22 +685,25 @@ async def test_what_went_before_everything_was_erased_on_another_mac_goes_here_t
     """What somebody has asked here since then is theirs to keep."""
 
     day = await begin(Reply(), Reply())
-    await day.asks_of_themselves()
-    await day.passes(MINUTE)
+    await day.chooses(suggestions_an_hour=6)
+    day.presses_send(await day.is_asked_about())
+    await day.request("gone")
+    await day.window.press("not_now")
+    await day.pauses("resume")
+    await day.passes(30 * MINUTE)
     moment = day.clock.unix_ms()
-    await day.passes(MINUTE)
-    await day.asks_of_themselves()
+    day.presses_send(await day.is_asked_about(file="/work/shop/lexer.py", line=12))
+    await until(lambda: len(day.server.seen) == 2)
+    await day.request("gone")
     assert len((await day.what_went()).rows) == 2
     await day.daemon.home.maintenance.erase_before(moment)
     [row] = (await day.what_went()).rows
-    assert row.came == "This came back:"
+    assert "lexer.py, line 12" in row.words
 
 
 async def test_a_window_that_comes_later_is_told_how_it_stands(begin: Begin) -> None:
     day = await begin()
-    await day.an_error_appears()
-    await day.window.press("ask")
-    view = await day.request("shown")
+    view = await day.is_asked_about()
     another = Window("desktop_2")
     await day.comes(another)
     told = RequestView.model_validate(await another.hears("REQUEST_VIEW"))
@@ -566,5 +713,5 @@ async def test_a_window_that_comes_later_is_told_how_it_stands(begin: Begin) -> 
 async def test_while_others_see_the_screen_the_list_is_not_told(begin: Begin) -> None:
     day = await begin()
     day.played.mirrored = True
-    told: Any = await day.what_went()
-    assert (told.rows, told.withheld) == ((), True)
+    told = await day.what_went()
+    assert (told.rows, told.title) == ((), "Others may see this screen.")

@@ -63,9 +63,8 @@ class MessageType(str, Enum):  # noqa: UP042 — StrEnum is written differently 
     """The answer: ``SessionsReply``."""
 
     REQUEST_VIEW = "REQUEST_VIEW"
-    """A request to Claude that somebody wants to read before it goes, and how it stands:
-    ``RequestView``. To the desktop alone, whoever has pressed "Ask Claude" and wherever. What
-    somebody does with it there goes over HTTP."""
+    """A request to Claude that somebody reads, and how it stands: ``RequestView``. To the desktop
+    alone, whoever has pressed "Ask Claude" and wherever."""
 
     REQUEST_WENT = "REQUEST_WENT"
     """The desktop asks what went to Claude in the last seven days, and may want it forgotten
@@ -73,6 +72,14 @@ class MessageType(str, Enum):  # noqa: UP042 — StrEnum is written differently 
 
     WENT_VIEW = "WENT_VIEW"
     """The answer: ``WentView``."""
+
+    REQUEST_CLAUDE = "REQUEST_CLAUDE"
+    """The desktop wants to know how it stands with Claude. A key that was missing is looked for once
+    more, and nothing is sent to find out."""
+
+    CLAUDE_VIEW = "CLAUDE_VIEW"
+    """How it stands: ``ClaudeView``. Also without being asked, when something else is so. To the
+    desktop alone."""
 
     PAGE_WATCH = "PAGE_WATCH"
     """Somebody looks at a page now, or does not any more: ``PageWatch``. While the day is seen, or
@@ -95,6 +102,10 @@ class MessageType(str, Enum):  # noqa: UP042 — StrEnum is written differently 
     """A button on the suggestion: ``SuggestionAct``. ``do`` names exactly what was on the
     screen, and is the only thing in the product that lets anything be changed. ``ask`` has the
     desktop show what Claude would get, and sends nothing."""
+
+    REQUEST_ACT = "REQUEST_ACT"
+    """A button on a request to Claude: ``RequestAct``. ``send`` names the very words that somebody has
+    read, and nothing else lets them go. From the desktop alone."""
 
     PICK_UP_ACT = "PICK_UP_ACT"
     """Rows to go on with: ``PickUpAct``. It is the permission to open exactly these."""
@@ -206,18 +217,6 @@ class MessageType(str, Enum):  # noqa: UP042 — StrEnum is written differently 
 
     STATE_UPDATE = "STATE_UPDATE"
     """How Cortex is doing, only to windows that have asked for it: ``StateUpdatePayload``."""
-
-    COST_REQUEST = "COST_REQUEST"
-    """What has Claude cost?"""
-
-    COST_RESPONSE = "COST_RESPONSE"
-    """The answer: ``CostResponse``."""
-
-    TEST_PROVIDER = "TEST_PROVIDER"
-    """Could Claude be asked now? ``TestProviderRequest``. Nothing is sent to find out."""
-
-    TEST_PROVIDER_RESULT = "TEST_PROVIDER_RESULT"
-    """The answer: ``TestProviderResult``."""
 
 
 __all__ = ["MessageType"]

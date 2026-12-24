@@ -37,16 +37,28 @@ CHINESE = "把分布式系统那一章写完"
 MIXED = "写完 chapter two 的初稿"
 
 
-def field(text: str = "write chapter two", **more: object) -> tuple[Field, list[str]]:
-    """One that has the keyboard, and what it tells the view."""
+class Noted(Field):
+    """It writes down what has counted, each time."""
 
-    made = Field("Goal", text, **more)  # type: ignore[arg-type]
-    heard: list[str] = []
-    made.committed.connect(lambda said: heard.append(said))
+    def __init__(self, text: str, **more: object) -> None:
+        super().__init__("Goal", text, **more)  # type: ignore[arg-type]
+        self.counted: list[str] = []
+
+    def commit(self) -> None:
+        before = self._in_force
+        super().commit()
+        if self._in_force != before:
+            self.counted.append(self._in_force)
+
+
+def field(text: str = "write chapter two", **more: object) -> tuple[Field, list[str]]:
+    """One that has the keyboard, and what has counted in it."""
+
+    made = Noted(text, **more)
     shown(made)
     made.line.setFocus()
     made.line.selectAll()
-    return made, heard
+    return made, made.counted
 
 
 def press(made: Field, key: Qt.Key) -> None:

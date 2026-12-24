@@ -13,13 +13,13 @@ from typing import Any, Final
 from cortex.libs.config.settings import LLMConfig
 from cortex.libs.llm.models import Used, cost
 from cortex.libs.llm.providers import Route, route
-from cortex.services.llm_engine.plan_draft import structured_output_schema
+from cortex.services.llm_engine.plan_draft import FORM
 from cortex.services.llm_engine.prompts import SYSTEM_PROMPT
 
 LONGEST_ANSWER: Final = 4_096
 """Tokens, for what Claude thinks and what it writes together."""
-_USUAL: Final = 8_000
-"""Bytes of words: everything is ticked, with a page of code and thirty tabs."""
+_USUAL: Final = 5_000
+"""Bytes of words: an error, and as much code as may go along."""
 _ADDED: Final = 500
 """Tokens that a provider puts around a request by itself when the answer has to have a form."""
 
@@ -32,10 +32,7 @@ def request_for(way: Route, words: str) -> dict[str, Any]:
         "max_tokens": LONGEST_ANSWER,
         "system": SYSTEM_PROMPT,
         "messages": [{"role": "user", "content": words}],
-        "output_config": {
-            "effort": "low",
-            "format": {"type": "json_schema", "schema": structured_output_schema()},
-        },
+        "output_config": {"effort": "low", "format": {"type": "json_schema", "schema": FORM}},
     }
 
 
@@ -49,7 +46,7 @@ def costs_at_most(config: LLMConfig, words: str | None = None) -> int:
     """
 
     size = _USUAL if words is None else len(words.encode())
-    own = len(SYSTEM_PROMPT.encode()) + len(json.dumps(structured_output_schema()))
+    own = len(SYSTEM_PROMPT.encode()) + len(json.dumps(FORM))
     way = route(config)
     return cost(way.model, Used(own + size + _ADDED, LONGEST_ANSWER), share=way.place.share)
 

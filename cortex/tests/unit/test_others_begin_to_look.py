@@ -8,13 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from cortex.libs.config.settings import LLMConfig
-from cortex.libs.schemas.privacy import ContextSourceSelection
+from cortex.libs.config.settings import TERMS
 from cortex.services.keeping.today import IN_SIGHT
-from cortex.services.llm_engine.context_broker import PrivacyAwarePlanner
 from cortex.services.presentation.words import LOOKED_ON
-from cortex.tests.support.claude import AGREED
+from cortex.tests.support.claude import FACTS
 from cortex.tests.support.daemon import Wire, running
+from cortex.tests.support.planner import PlayedPlanner
 from cortex.tests.support.played import PlayedMac
 from cortex.tests.support.played_time import PlayedTime, in_played_time
 from cortex.tests.support.programs import Editor, Window
@@ -57,21 +56,6 @@ def test_the_words_are_gone_within_five_seconds_while_somebody_sees_the_page(
     in_played_time(story, within=40)
 
 
-class Nobody:
-    """Stands where Claude would be. Nothing goes in here."""
-
-    model, state = "Claude Sonnet 5.6", "ready"
-
-    def reload_credentials(self) -> bool:
-        return True
-
-    def break_off(self) -> None:
-        """Nothing is on its way."""
-
-    async def close(self) -> None:
-        """And nothing will be."""
-
-
 def test_a_request_to_claude_is_looked_after_like_the_day_for_as_long_as_it_stands_there(
     tmp_path: Path,
 ) -> None:
@@ -84,26 +68,23 @@ def test_a_request_to_claude_is_looked_after_like_the_day_for_as_long_as_it_stan
         def words() -> str:
             return str(window.told("REQUEST_VIEW")[-1]["words"])
 
-        planner = PrivacyAwarePlanner(LLMConfig(privacy=AGREED), Nobody(), clock=time.clock)  # type: ignore[arg-type]
         async with running(
-            tmp_path, clock=time.clock, mac=mac, planner=lambda *_, **__: planner
+            tmp_path, clock=time.clock, mac=mac, planner=PlayedPlanner()
         ) as daemon:
             await window.comes(Wire(daemon))
-            terms = daemon.config.llm.privacy.required_consent_revision
-            window.say("SETTINGS_SYNC", change={"claude": True, "claude_terms": terms})
+            window.say("SETTINGS_SYNC", change={"claude": True, "claude_terms": TERMS})
             await time.passes(2 * MINUTE)
             before = len(await time.passes(10 * MINUTE))
-            note = ContextSourceSelection(extra_context=True)
-            view = await daemon.parts.asking.show(note, note="a private note")
+            await daemon.parts.asking.show("int_1", FACTS)
             await time.passes(1)
             for _ in range(5):
-                assert "a private note" in words()
+                assert "'str' object is not callable" in words()
                 mac.mirrored = True
                 await time.passes(IN_SIGHT + 0.1)
                 assert words() == ""
                 mac.mirrored = False
                 await time.passes(IN_SIGHT + 7)
-            await daemon.parts.asking.close(view.id)
+            await daemon.parts.asking.close("int_1")
             await time.passes(1)
             assert len(await time.passes(10 * MINUTE)) <= before + 1, "nobody wakes up for it now"
             await window.goes()

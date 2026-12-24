@@ -103,16 +103,16 @@ class LLMPrivacyConfig(BaseModel):
 
     ``no_llm`` is the default: suggestions are made on this Mac and nothing is sent
     anywhere. ``external_redacted`` counts only together with
-    ``external_context_enabled``, and even then every request is shown first, word for
-    word, and sent once if the person confirms it.
+    ``external_context_enabled``, and even then each request is shown first, word for
+    word, unless the person has said "Go ahead" to an example in the window.
 
     Agreeing holds for ``consent_revision``, and counts as long as that is ``TERMS``.
     """
 
     planner_mode: Literal["no_llm", "external_redacted"] = Field(
         "no_llm",
-        description="With `external_redacted` Claude is asked for better words, if the next one is on"
-        " as well",
+        description="With `external_redacted` Claude can be asked about an error or a hard problem, if"
+        " the next one is on as well",
     )
     external_context_enabled: bool = Field(
         False,

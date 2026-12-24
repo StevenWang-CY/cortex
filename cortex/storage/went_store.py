@@ -11,7 +11,6 @@ import logging
 import sqlite3
 from functools import partial
 from typing import Final
-from uuid import uuid4
 
 from cortex.application.clock import Clock
 from cortex.libs.ports.went import UNKNOWN, Question, Went
@@ -21,10 +20,12 @@ logger = logging.getLogger(__name__)
 
 TABLE: Final = "claude_requests"
 KEPT_DAYS: Final = 7
-"""Whatever is older is not shown any more. :mod:`cortex.storage.maintenance` removes it."""
+"""Whatever is older is not shown any more. :mod:`cortex.storage.maintenance` has it swept away."""
 MOST: Final = 50
 """So many rows at once. An older one goes for a newer one."""
-_DAY_MS: Final = 86_400_000
+_WEEK_MS: Final = KEPT_DAYS * 86_400_000
+_APART_MS: Final = 60_000
+"""A clock is set right by less than that all the time."""
 
 
 class WentStore:
@@ -38,11 +39,10 @@ class WentStore:
 
     # -- writing -------------------------------------------------------------
 
-    async def goes(self, question: Question, micros: int) -> str:
-        name = uuid4().hex
+    async def goes(self, name: str, question: Question, micros: int) -> None:
         row = (
-            name, self._clock.unix_ms(), question.rule, question.receiver, question.model,
-            question.words, int(question.read), micros,
+            name, self._clock.unix_ms(), question.receiver, question.model, question.words,
+            int(question.read), micros,
         )  # fmt: skip
         self._on_the_way.add(name)
         try:
@@ -50,12 +50,11 @@ class WentStore:
         except BaseException:
             self._on_the_way.discard(name)
             raise
-        return name
 
     async def ends(
         self, name: str, came: str, *, answer: str = "", micros: int = 0, at_most: bool = False
     ) -> bool:
-        said = "UPDATE claude_requests SET came=?, answer=?, micros=?, at_most=? WHERE id=?"
+        said = "UPDATE claude_requests SET came=?, answer=?, micros=?, at_most=? WHERE name=?"
         row = came, answer, micros, int(at_most), name
         try:
             found = await self._database.transaction(
@@ -68,7 +67,7 @@ class WentStore:
 
     async def stays(self, name: str) -> None:
         try:
-            await self._database.transaction(lambda connection: remove(connection, "id=?", name))
+            await self._database.transaction(lambda connection: remove(connection, "name=?", name))
         finally:
             self._on_the_way.discard(name)
 
@@ -77,17 +76,20 @@ class WentStore:
     async def of_the_week(self) -> list[Went]:
         """The latest first."""
 
-        since = self._clock.unix_ms() - KEPT_DAYS * _DAY_MS
-        rows = await self._database.read(partial(_since, since))
+        now = self._clock.unix_ms()
+        rows = await self._database.read(partial(_since, now - _WEEK_MS))
+        if rows and rows[0]["at_unix_ms"] > now + _APART_MS:
+            await self._database.transaction(lambda connection: sweep(connection, now))
+            rows = await self._database.read(partial(_since, now - _WEEK_MS))
         return [self._went(row) for row in rows]
 
     def _went(self, row: sqlite3.Row) -> Went:
         question = Question(
-            row["rule"], row["receiver"], row["model"], row["words"], read=bool(row["was_read"])
+            row["receiver"], row["model"], row["words"], read=bool(row["was_read"])
         )
-        came = row["came"] or ("" if row["id"] in self._on_the_way else UNKNOWN)
+        came = row["came"] or ("" if row["name"] in self._on_the_way else UNKNOWN)
         return Went(
-            row["id"], row["at_unix_ms"], question, came, row["answer"], row["micros"],
+            row["name"], row["at_unix_ms"], question, came, row["answer"], row["micros"],
             at_most=bool(row["at_most"]),
         )  # fmt: skip
 
@@ -121,10 +123,21 @@ def remove(connection: sqlite3.Connection, which: str, *values: str | int) -> in
         connection.execute("PRAGMA secure_delete=FAST")
 
 
+def sweep(connection: sqlite3.Connection, now: int) -> int:
+    """Let go of what is older than a week. Returns how many went.
+
+    A row that says it is from tomorrow was written by a clock that was wrong. Nobody can tell when it
+    was, so its week begins now, as if it had gone at this moment. Otherwise it would stay until then.
+    """
+
+    connection.execute(f"UPDATE {TABLE} SET at_unix_ms=? WHERE at_unix_ms > ?", (now, now + _APART_MS))
+    return remove(connection, "at_unix_ms <= ?", now - _WEEK_MS)
+
+
 def _add(row: tuple[str | int, ...], connection: sqlite3.Connection) -> None:
     connection.execute(
-        "INSERT INTO claude_requests(id, at_unix_ms, rule, receiver, model, words, was_read, micros)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO claude_requests(name, at_unix_ms, receiver, model, words, was_read, micros)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
         row,
     )
     latest = f"SELECT rowid FROM {TABLE} ORDER BY rowid DESC LIMIT ?"
@@ -138,4 +151,4 @@ def _since(moment: int, connection: sqlite3.Connection) -> list[sqlite3.Row]:
     ).fetchall()
 
 
-__all__ = ["KEPT_DAYS", "MOST", "TABLE", "WentStore", "remove"]
+__all__ = ["KEPT_DAYS", "MOST", "TABLE", "WentStore", "remove", "sweep"]

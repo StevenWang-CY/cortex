@@ -10,7 +10,7 @@ The [architecture guide](../architecture.md) describes what the code does today.
 | [0001](0001-conservative-support-inference.md) | Conservative support inference and claim boundary | Accepted; suggest-only default superseded by 0010, what starts a proposal by 0012, its rules by 0013 |
 | [0002](0002-observations-and-dual-clocks.md) | Observation envelopes and dual clocks | Accepted |
 | [0003](0003-transactional-authority-and-sqlite.md) | Exact action authority and SQLite lifecycle | Accepted; default mode superseded by 0010 |
-| [0004](0004-privacy-context-broker.md) | Preview-bound external context disclosure | Accepted; reading each request first is one of two ways since 0014 |
+| [0004](0004-privacy-context-broker.md) | Preview-bound external context disclosure | Accepted; since 0014 less can go, and reading each request first is one of two ways |
 | [0005](0005-application-kernel-and-task-ownership.md) | Modular monolith, application kernel, structured ownership | Accepted; "no network" superseded by 0009 |
 | [0006](0006-traceable-macos-release.md) | Locked, signed, notarized, attestable macOS releases | Accepted |
 | [0007](0007-tiered-release-assurance.md) | Tiered release assurance for a solo-maintained project | Accepted |

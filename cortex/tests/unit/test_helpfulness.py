@@ -19,6 +19,7 @@ from cortex.services.eval.helpfulness import (
     Outcome,
     what_became_of,
 )
+from cortex.services.presentation.request import Fate
 from cortex.services.presentation.spoken import Spoken
 from cortex.tests.support.shelf import Shelf
 from cortex.tests.unit.transaction_desk import MINUTE_MS, Desk
@@ -328,6 +329,26 @@ async def test_how_it_was_is_written_beside_it_until_somebody_wants_that_forgott
     assert said.knows.may_say("adrift")
     kept = json.loads(said.shelf.written["what_was_said"])["said"][0]
     assert (kept["how"]["deep"], kept["how"]["hard"]) == (False, False)
+
+
+async def test_of_a_request_to_claude_is_known_what_became_of_its_suggestion(said: Said) -> None:
+    await said.knows.shown("a", "same error", asked="ask_1", by_claude=True)
+    await said.knows.shown("b", "same error", asked="ask_2")
+    await said.knows.shown("c", "same error")
+    await said.starts_again()
+    assert said.knows.fate("ask_1") == Fate(True, None, open=True)
+    await said.knows.agreed("a")
+    assert said.knows.fate("ask_1") == Fate(True, "kept", open=True)
+    await said.knows.ended("a", "undone")
+    await said.knows.agreed("a")
+    assert said.knows.fate("ask_1") == Fate(True, "undone"), "it was over by then"
+    await said.knows.ended("b", "run_out")
+    assert said.knows.fate("ask_2") == Fate(False, "run_out")
+    # Somebody has asked from the card, and the answer has taken the place of what stood there.
+    await said.knows.written_by_claude("c", "ask_3")
+    await said.starts_again()
+    assert said.knows.fate("ask_3") == Fate(True, None, open=True)
+    assert said.knows.fate("ask_4") is None and said.knows.fate("") is None
 
 
 async def test_what_was_said_long_ago_goes_on_the_daily_round_and_not_before(said: Said) -> None:

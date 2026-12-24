@@ -6,7 +6,6 @@ import asyncio
 import json
 import re
 from contextlib import suppress
-from dataclasses import replace
 from pathlib import Path
 from typing import Any, get_args
 
@@ -14,14 +13,13 @@ import pytest
 
 from cortex.libs.config.settings import LLMConfig, LogicalModelId
 from cortex.libs.llm import providers, wire
-from cortex.libs.llm.google import SignIn
-from cortex.libs.llm.keys import Pass
 from cortex.services.llm_engine import anthropic_planner
 from cortex.services.llm_engine.client import FOR_A_CARD, PlannerError
 from cortex.services.llm_engine.prompts import SYSTEM_PROMPT
 from cortex.tests.support.claude import (
     KEY,
     NEVER,
+    NOTHING,
     Desk,
     Reply,
     Server,
@@ -34,71 +32,28 @@ from cortex.tests.support.claude import (
 )
 from cortex.tests.support.google import TOKEN, signed_in
 
-STEP = {
-    "type": "object",
-    "description": "What the button does.",
-    "properties": {
-        "kind": {"type": "string", "enum": ["open_page", "search", "go_to_tab", "show_line", "nothing"]},
-        "address": {
-            "anyOf": [{"type": "string"}, {"type": "null"}],
-            "description": "For open_page: the whole https address, without a question mark",
-        },
-        "name": {
-            "anyOf": [{"type": "string"}, {"type": "null"}],
-            "description": "For open_page: what the page is called",
-        },
-        "search": {
-            "anyOf": [{"type": "string"}, {"type": "null"}],
-            "description": "For search, and for open_page as well: what to look for",
-        },
-        "tab": {
-            "anyOf": [{"type": "integer"}, {"type": "null"}],
-            "description": "For go_to_tab: the number after the word Tab",
-        },
-        "line": {
-            "anyOf": [{"type": "integer"}, {"type": "null"}],
-            "description": "For show_line: the number of the line",
-        },
-    },
-    "required": ["kind", "address", "name", "search", "tab", "line"],
-    "additionalProperties": False,
-}  # fmt: skip
+FIELDS = ["headline", "summary", "page", "name", "search"]
 SCHEMA = {
-    "$defs": {"DraftStep": STEP},
     "type": "object",
-    "description": "One suggestion.",
-    "properties": {
-        "headline": {
-            "type": "string",
-            "description": "What is wrong or has happened, in at most twelve words",
-        },
-        "step": {"$ref": "#/$defs/DraftStep"},
-        "summary": {"type": "string", "description": "What helps with it, in one sentence"},
-    },
-    "required": ["headline", "step", "summary"],
+    "properties": {name: {"type": "string"} for name in FIELDS},
+    "required": FIELDS,
     "additionalProperties": False,
 }
 WORDS = """\
-<NOTICED>
 The same error for eight minutes.
-parser.py, line 88: 'str' object is not callable
-The error came up at 15:19 in parser.py, and has been there since.
-</NOTICED>
-<CONTEXT>
-In front: the editor
-They are working on: finish the parser
-File: parser.py
-In: parse_row
-Error in line 88: 'str' object is not callable
-Code in sight:
-str = row[0]
-return str(row[1])
-Tab 0 [other, in front]: Rain, https://www.youtube.com
-Tab 1 [other]: str.split, https://docs.python.org
-</CONTEXT>
-<NOTE>
-Is there a shorter way?
-</NOTE>"""
+parser.py, line 88 (Pyright, reportCallIssue): 'str' object is not callable
+Cortex would open reportCallIssue in the Pyright manual, github.com.
+Another error in line 87 (Pyright): "log" is not defined
+The code in sight, in parse_row:
+80  def parse_row(row):
+81      str = row[0]
+82      name = str.strip()
+83      if not name:
+84          return None
+85      # The second cell is a number.
+86      count = row[1]
+87      log(name)
+88      return str(count)"""
 BODY: dict[str, Any] = {
     "max_tokens": 4_096,
     "system": SYSTEM_PROMPT,
@@ -157,13 +112,11 @@ async def test_a_request_is_exactly_this(
 ) -> None:  # fmt: skip
     signed_in(monkeypatch, tmp_path, project="a-shop")
     desk = await sit(Reply(), model_default=model, **config)
-    await desk.asks(what=outbound(note="Is there a shorter way?"))
+    await desk.asks(what=outbound())
     [arrived] = desk.server.seen
     assert (arrived.method, arrived.path) == ("POST", path.format(model=model))
     assert arrived.body == json.loads(json.dumps(body).replace("{model}", model))
-    assert list(arrived.body["output_config"]["format"]["schema"]["properties"]) == [
-        "headline", "step", "summary",
-    ], "in this order Claude writes them"  # fmt: skip
+    assert [*arrived.body["output_config"]["format"]["schema"]["properties"]] == FIELDS, "in this order"
     ours = {name: value for name, value in arrived.headers.items() if name not in FROM_THE_SDK}
     assert ours == headers, "whatever ANTHROPIC_CUSTOM_HEADERS says"
     for name, value in arrived.headers.items() - ours.items():
@@ -222,7 +175,7 @@ async def test_whoever_cannot_prove_to_be_the_provider_learns_nothing(
     async with Server(Reply(), Reply(), tls=certificate(tmp_path)) as somebody:
         desk = Desk(monkeypatch, somebody)
         error = await desk.fails()
-        assert await desk.planner.does_the_key_work() == "no_answer"
+        assert await desk.planner.ask_about_the_key() == "no_connection"
         assert (error.reason, error.went, desk.spent) == ("no_connection", False, 0)
         assert somebody.seen == [], "neither the key nor the words"
 
@@ -274,24 +227,29 @@ FOR_ALL_OF_IT = refused(
 @pytest.mark.parametrize(
     ("reply", "said"),
     [
-        (Reply({"data": [], "has_more": False}), "works"),
+        (Reply({"id": "claude", "type": "model"}), "works"),
         (Reply(FOR_ALL_OF_IT, 400), "workspace_missing"),
-        *((Reply({}, status), "refused") for status in (400, 401, 402, 403, 404, 422)),
-        *((Reply({}, status), "no_answer") for status in (307, 408, 409, 429, 500, 503, 529)),
+        (Reply({}, 401), "auth_error"),
+        (Reply({}, 403), "auth_error"),
+        (Reply({}, 402), "account_limit"),
+        (Reply({}, 404), "model_unavailable"),
+        (Reply({}, 422), "bad_request"),
+        (Reply({}, 429), "busy"),
+        (Reply({}, 529), "busy"),
+        (Reply({}, 500), "server_error"),
         (Reply(cut=True), "no_answer"),
-        (Reply("<html>", kind="text/html"), "no_answer"),
     ],
     ids=lambda case: f"{case.status}" if isinstance(case, Reply) else case,
 )
-async def test_anthropic_says_whether_a_key_works_and_hears_nothing_else(
+async def test_anthropic_says_whether_a_key_opens_the_model_and_hears_nothing_else(
     sit: Sit, reply: Reply, said: str
 ) -> None:
-    desk = await sit(reply)
-    assert await desk.planner.does_the_key_work() == said
+    desk = await sit(reply, model_default="claude-opus-5-6")
+    assert await desk.planner.ask_about_the_key() == said
     [arrived] = desk.server.seen
-    assert (arrived.method, arrived.path, arrived.body) == ("GET", "/v1/models?limit=1", b"")
+    assert (arrived.method, arrived.path, arrived.body) == ("GET", "/v1/models/claude-opus-5-6", b"")
     assert arrived.headers["x-api-key"] == KEY
-    assert desk.spent == 0
+    assert (desk.spent, desk.paper.went) == (0, {})
 
 
 async def test_somebody_who_has_pasted_a_key_does_not_wait_for_ever(
@@ -300,7 +258,7 @@ async def test_somebody_who_has_pasted_a_key_does_not_wait_for_ever(
     monkeypatch.setattr(anthropic_planner, "_ABOUT_A_KEY", 0.5)
     desk = await sit(NEVER)
     async with asyncio.timeout(10):
-        assert await desk.planner.does_the_key_work() == "no_answer"
+        assert await desk.planner.ask_about_the_key() == "out_of_time"
     await desk.server.is_left()
 
 
@@ -310,7 +268,7 @@ async def test_the_others_have_no_such_question(
     signed_in(monkeypatch, tmp_path)
     for provider in ("bedrock", "vertex"):
         desk = await sit(provider=provider)
-        assert await desk.planner.does_the_key_work() == "unknown"
+        assert await desk.planner.ask_about_the_key() == ""
         assert desk.server.seen == []
 
 
@@ -318,56 +276,40 @@ NOT_NOW = Reply(refused("overloaded_error"), 529)
 
 
 @pytest.mark.parametrize(
-    ("replies", "said"),
+    ("replies", "heard"),
     [
-        ([Reply()], "works"),
-        ([Reply(message(text("not json")))] * 2, "works"),
-        ([Reply(refused("authentication_error"), 401)], "refused"),
-        ([Reply(refused("permission_error"), 403)], "refused"),
-        ([Reply(FOR_ALL_OF_IT, 400)], "workspace_missing"),
-        ([Reply(refused("billing_error"), 402)], "account_limit"),
-        ([Reply(refused("invalid_request_error"), 400)], None),
-        ([NOT_NOW, NOT_NOW], None),
-        ([Reply(cut=True)] * 2, None),
+        ([Reply()], ["works"]),
+        ([Reply(message(text(NOTHING)))], ["works"]),
+        ([Reply(message(text("not json"))), Reply()], ["invalid_response", "works"]),
+        ([Reply(refused("authentication_error"), 401)], ["auth_error"]),
+        ([Reply(refused("permission_error"), 403)], ["auth_error"]),
+        ([Reply(FOR_ALL_OF_IT, 400)], ["workspace_missing"]),
+        ([Reply(refused("billing_error"), 402)], ["account_limit"]),
+        ([Reply(refused("invalid_request_error"), 400)], ["bad_request"]),
+        ([NOT_NOW, NOT_NOW], ["busy", "busy"]),
+        ([Reply(cut=True)] * 2, ["no_answer"] * 2),
     ],
 )
-async def test_every_request_says_something_about_the_key_as_well(
-    sit: Sit, replies: list[Reply], said: str | None
+async def test_every_request_says_how_it_is_with_claude(
+    sit: Sit, replies: list[Reply], heard: list[str]
 ) -> None:
     desk = await sit(*replies)
-    assert desk.planner.key_answer is None, "it was not asked anything yet"
     with suppress(PlannerError):
         await desk.asks()
-    assert desk.planner.key_answer == said
+    assert desk.heard == heard
 
 
-async def test_what_was_said_last_to_the_key_that_is_there_holds(sit: Sit) -> None:
-    refuses, does_not_answer = Reply(refused("authentication_error"), 401), Reply({}, 500)
-    desk = await sit(refuses, does_not_answer)
-    await desk.fails()
-    assert await desk.planner.does_the_key_work() == "no_answer"
-    assert desk.planner.reload_credentials() and desk.planner.key_answer == "refused", "the same one"
-    desk.server.replies = [Reply({"data": [], "has_more": False})]
-    assert await desk.planner.does_the_key_work() == desk.planner.key_answer == "works"
-    desk.keychain.keep("direct", f"{KEY}-another")
-    assert desk.planner.reload_credentials() and desk.planner.key_answer is None
-    # Somebody puts a third one in its place while the second is still on its way.
-    desk.server.replies = [replace(refuses, held=True)]
+async def test_what_was_said_to_a_key_that_is_not_there_any_more_is_not_passed_on(sit: Sit) -> None:
+    """Somebody has put another one in its place while a request with the first was on its way."""
+
+    desk = await sit(Reply(refused("authentication_error"), 401, held=True), Reply())
     asking = asyncio.create_task(desk.fails())
-    while len(desk.server.seen) < 4:
+    while not desk.server.seen:
         await asyncio.sleep(0.005)
-    desk.keychain.keep("direct", f"{KEY}-the-third")
+    desk.keychain.keep("direct", f"{KEY}-another")
     desk.planner.reload_credentials()
     desk.server.let_go()
     assert (await asking).reason == "auth_error"
-    assert desk.planner.key_answer is None
-
-
-async def test_of_a_sign_in_nothing_is_said_as_if_it_were_a_key(
-    sit: Sit, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    signed_in(monkeypatch, tmp_path)
-    monkeypatch.setattr(SignIn, "show", lambda self: Pass("a-pass"))
-    desk = await sit(Reply(refused("permission_error"), 403), provider="vertex")
-    assert (await desk.fails()).reason == "auth_error"
-    assert desk.planner.key_answer is None
+    assert desk.heard == []
+    await desk.asks()
+    assert desk.heard == ["works"]

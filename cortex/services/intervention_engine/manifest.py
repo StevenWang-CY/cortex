@@ -10,7 +10,7 @@ which lines were folded before.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any, Literal
@@ -49,7 +49,6 @@ CAPABILITIES: Mapping[str, Capability] = MappingProxyType(
 
 def build_action_manifest(
     plan: InterventionPlan,
-    _commands: Sequence[object] = (),
     *,
     consent_policy: ConsentPolicy,
     clock: Clock | None = None,
@@ -58,8 +57,7 @@ def build_action_manifest(
 
     Every step carries the whole suggestion as it is shown, so that nobody acts
     on a copy that has changed since. What cannot be done, or is switched off here,
-    is left out, and the plan says so in its warnings. ``_commands`` is not read: a
-    planner cannot order anything.
+    is left out, and the plan says so in its warnings.
     """
 
     now = clock or SYSTEM_CLOCK

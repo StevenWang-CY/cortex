@@ -29,8 +29,7 @@ type Others =
     | "BREATHING_SCREEN" | "RAISE_DASHBOARD" | "STATE_WATCH" | "STATE_UPDATE" | "CONNECTED" | "MAC_NEWS"
     | "PAGE_WATCH" | "FOCUS_VIEW" | "SPOKEN_VIEW" | "SAID_ACT" | "SPEAK_ACT" | "FORGET_FOCUS"
     | "CAMERA_ACT" | "LOOK_VIEW" | "BREATH" | "IN_FRONT" | "STEP"
-    | "REQUEST_VIEW" | "REQUEST_WENT" | "WENT_VIEW"
-    | "COST_REQUEST" | "COST_RESPONSE" | "TEST_PROVIDER" | "TEST_PROVIDER_RESULT";
+    | "REQUEST_VIEW" | "REQUEST_ACT" | "REQUEST_WENT" | "WENT_VIEW" | "REQUEST_CLAUDE" | "CLAUDE_VIEW";
 
 type Nothing<Forgotten extends never> = Forgotten;
 /** Does not compile once Cortex has a message that is in neither list. */
