@@ -2,6 +2,7 @@
  * How a page learns what to draw: it reads what the worker has written and
  * follows it. It never asks the worker. The worker learns in turn that it is seen.
  */
+import { typefaceIsThere } from "@shared/ui/measure";
 import { IN_SIGHT } from "../between/messages";
 import { DAY, type DayView, NEW_TAB, type Snapshot, SNAPSHOT, UNKNOWN } from "../between/snapshot";
 
@@ -54,6 +55,7 @@ export async function follow(draw: (stored: Stored) => void): Promise<void> {
     const [session, local] = await Promise.all([
         chrome.storage.session.get(SNAPSHOT),
         chrome.storage.local.get([DAY, NEW_TAB]),
+        typefaceIsThere(),
     ]);
     // What changed while we were reading is newer than what we read.
     take({ ...session, ...local, ...changed });

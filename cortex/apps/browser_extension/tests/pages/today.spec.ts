@@ -99,7 +99,10 @@ describe("the day", () => {
 describe("what is stored", () => {
     let chrome: Chrome, drawn: Stored[];
     beforeEach(() => { chrome = Chrome.install(); drawn = []; });
-    afterEach(() => { vi.useRealTimers(); });
+    afterEach(() => {
+        vi.useRealTimers();
+        Reflect.deleteProperty(document, "fonts");
+    });
     const start = () => follow((stored) => { drawn.push(stored); });
 
     it("is drawn once at first, and then whenever it changes", async () => {
@@ -116,6 +119,20 @@ describe("what is stored", () => {
         await chrome.session.set({ [SNAPSHOT]: { ...UNKNOWN, link: "up" } });
         await reading;
         expect(drawn.at(-1)?.ui.link).toBe("up");
+    });
+
+    it.each([["is drawn as soon as the typeface has come", true], ["is drawn without the typeface if that takes a second", false]])("%s", async (_, comes) => {
+        vi.useFakeTimers();
+        let hasCome: (faces: readonly unknown[]) => void = () => undefined;
+        const load = () => new Promise((resolve) => { hasCome = resolve; });
+        Object.defineProperty(document, "fonts", { configurable: true, value: { load } });
+        const reading = start();
+        await vi.advanceTimersByTimeAsync(900);
+        expect(drawn).toEqual([]);
+        if (comes) hasCome([]);
+        else await vi.advanceTimersByTimeAsync(100);
+        await reading;
+        expect(drawn).toHaveLength(1);
     });
 
     it("counts as unknown before the worker has said anything", async () => {

@@ -8,3 +8,17 @@ export function lengthOf(words: string, letters: "--label" | "--hour" = "--label
     ruler.font = getComputedStyle(document.documentElement).getPropertyValue(letters);
     return ruler.measureText(words).width;
 }
+
+const NOBODY_WAITS_LONGER_MS = 1_000;
+
+/**
+ * The typeface has come, the Chinese letters beside it as well. Whatever is measured before that is some
+ * pixels too wide, and moves with the next picture. So a page draws nothing until then: some three
+ * milliseconds, and on a Mac that has much to do a few more.
+ */
+export async function typefaceIsThere(): Promise<void> {
+    if (!("fonts" in document)) return;
+    const letters = getComputedStyle(document.documentElement).getPropertyValue("--label");
+    const come = document.fonts.load(letters, "a字").catch(() => undefined);
+    await Promise.race([come, new Promise((resolve) => { setTimeout(resolve, NOBODY_WAITS_LONGER_MS); })]);
+}
