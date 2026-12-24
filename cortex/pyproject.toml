@@ -182,10 +182,7 @@ addopts = [
 faulthandler_timeout = 300
 faulthandler_exit_on_timeout = true
 markers = [
-    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
-    "integration: marks tests as integration tests",
-    "requires_webcam: marks tests that require a webcam",
-    "requires_gpu: marks tests that require GPU",
+    "to_the_moment: asks for one exact moment, or counts them, and is left out with --busy",
 ]
 
 [tool.uv]

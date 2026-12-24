@@ -13,8 +13,10 @@ import random
 import signal
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
 from contextlib import asynccontextmanager, contextmanager, suppress
+from dataclasses import fields
 from pathlib import Path
 from typing import Any
+from weakref import WeakSet
 
 from cortex.application.clock import FakeClock
 from cortex.libs.utils.hardware import Computer
@@ -23,11 +25,12 @@ from cortex.link.connection import Patience
 from cortex.link.envelope import Identity
 from cortex.link.meeting import Admission, Arrival
 from cortex.link.service import LinkService
-from cortex.link.shared import MacInfo
+from cortex.link.shared import MacInfo, Shared
 from cortex.link.vault import Keys
 from cortex.services import runtime_daemon
 from cortex.storage.database import SQLiteDatabase
-from cortex.tests.link.driver import DOOR_KEY, Program, until
+from cortex.tests.link.driver import DOOR_KEY, Program, how_things_stand, until
+from cortex.tests.support import busy
 from cortex.tests.support.mac import Mac
 
 _FOR_MANY = """
@@ -120,12 +123,12 @@ class AtWork:
     """Counts what threads are doing for this event loop, such as writing something down."""
 
     def __init__(self) -> None:
-        self.many = 0
+        self._many = 0
         loop = asyncio.get_running_loop()
         hand_over = loop.run_in_executor
 
         def counted(thread: Any, work: Any, *about: Any) -> asyncio.Future[Any]:
-            self.many += 1
+            self._many += 1
             done = hand_over(thread, work, *about)
             done.add_done_callback(self._is_done)
             return done
@@ -133,7 +136,11 @@ class AtWork:
         loop.run_in_executor = counted  # type: ignore[assignment]
 
     def _is_done(self, _: object) -> None:
-        self.many -= 1
+        self._many -= 1
+
+    @property
+    def many(self) -> int:
+        return self._many + busy.held_back
 
 
 class Pocket:
@@ -229,6 +236,7 @@ class LinkedMac:
         self.link.set_limits(an_hour=self.an_hour, micros=self.micros)
         self.was_new = not await self.link.load()
         self._life = asyncio.create_task(self.link.run())
+        _alive.add(self)
         return self
 
     async def ends(self) -> None:
@@ -240,6 +248,7 @@ class LinkedMac:
     async def dies(self) -> None:
         """At once, and nobody is told."""
 
+        _alive.discard(self)
         if self._life is not None:
             self._life.cancel()
             await asyncio.gather(self._life, return_exceptions=True)
@@ -316,6 +325,7 @@ class WholeMac:
             asyncio.create_task(loop())
             for loop in (self.link.run, self.sharing.run, self.parts.quiet.run)
         ]
+        _alive.add(self)
         return self
 
     async def ends(self) -> None:
@@ -327,6 +337,7 @@ class WholeMac:
         await self.dies()
 
     async def dies(self) -> None:
+        _alive.discard(self)
         life, self._life = self._life, []
         await self._stop(life)
         if life:
@@ -352,6 +363,29 @@ class WholeMac:
         self.mac.played.was_left(idle)
         self.link.look_now()
         await until(lambda: self.link.status().macs[0].speaks)
+
+
+_alive: WeakSet[LinkedMac | WholeMac] = WeakSet()
+
+
+def _how_they_stand() -> str:
+    """What each Mac knows of the link, and of itself what it has not told yet. A line for each."""
+
+    said: list[str] = []
+    for mac in _alive:
+        said += [mac.name, f"  link: {mac.link.status()}", *_lines("agreed", mac.link.state)]
+        if isinstance(mac, WholeMac):
+            said += _lines("not told yet", mac.sharing._waiting)
+            said += [f"  {day}: {page}" for day, page in mac.parts.day.pages().items()]
+    return "\n".join(said)
+
+
+def _lines(what: str, shared: Shared) -> list[str]:
+    there = {field.name: getattr(shared, field.name) for field in fields(shared)}
+    return [f"  {what}, {name}: {value}" for name, value in there.items() if value]
+
+
+how_things_stand.append(_how_they_stand)
 
 
 async def let_in(

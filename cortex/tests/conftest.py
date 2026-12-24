@@ -109,6 +109,28 @@ _install_screen()
 _detach_developer_env_files()
 
 
+def pytest_addoption(parser: pytest.Parser) -> None:
+    much_to_do = parser.getgroup("a Mac that has much to do", "see tests/support/busy.py")
+    much_to_do.addoption(
+        "--busy", type=float, default=0.0, metavar="MS", help="answers come up to so many ms late"
+    )
+    much_to_do.addoption("--busy-seed", type=int, default=1, help="chooses which, and how late")
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    if most := config.getoption("--busy"):
+        from cortex.tests.support import busy
+
+        busy.begins(most / 1000, config.getoption("--busy-seed"))
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    if config.getoption("--busy"):
+        for item in items:
+            if item.get_closest_marker("to_the_moment"):
+                item.add_marker(pytest.mark.skip(reason="on a busy Mac there is no exact moment"))
+
+
 def pytest_unconfigure(config: pytest.Config) -> None:
     """Remove the sandbox home once the session is over."""
 

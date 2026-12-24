@@ -71,6 +71,7 @@ async def _is_over(daemon: CortexDaemon, life: asyncio.Task[None]) -> None:
         socket.create_server(("127.0.0.1", port)).close()
 
 
+@pytest.mark.to_the_moment
 async def test_the_end_comes_at_whichever_step_it_is_wanted(tmp_path: Path) -> None:
     """And nothing is lost by it, or there twice."""
 

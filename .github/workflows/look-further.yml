@@ -1,9 +1,10 @@
 name: look-further
 
 # What takes longer than a pull request should wait for. The simulator goes where
-# nobody has been yet, with new random hours every time, and the wide models run
-# to their end. A story that breaks is printed in its shortest form: it becomes a
-# scene in the tests before the mistake is repaired.
+# nobody has been yet, with new random hours every time, the wide models run to
+# their end, and every answer comes late by chance as on a Mac that has much to
+# do. A story that breaks is printed in its shortest form: it becomes a scene in
+# the tests before the mistake is repaired.
 
 on:
   schedule:
@@ -53,6 +54,27 @@ jobs:
         run: |
           uv run --project cortex --locked --extra dev pytest -s \
             "cortex/tests/simulation/test_${{ matrix.about }}_hold.py"
+
+  busy:
+    name: a-mac-that-has-much-to-do
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_PRIMARY }}
+          enable-cache: true
+      - name: Install from lock
+        run: uv sync --project cortex --locked --extra dev
+      - name: Every answer comes late, by another chance each week
+        run: |
+          uv run --project cortex --locked --extra dev pytest \
+            cortex/tests/unit cortex/tests/link cortex/tests/integration \
+            --busy 25 --busy-seed "${{ github.run_number }}"
 
   models:
     name: every-model

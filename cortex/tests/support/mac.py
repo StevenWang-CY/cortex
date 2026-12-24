@@ -14,7 +14,9 @@ from cortex.application.clock import FakeClock
 from cortex.application.task_supervisor import TaskGroupName
 from cortex.libs.config.settings import CortexConfig, StorageConfig
 from cortex.libs.schemas.views import RequestView
+from cortex.libs.schemas.ws_message import Identify
 from cortex.link.vault import Secrets
+from cortex.services.api_gateway.line import Line
 from cortex.services.claude import Planner
 from cortex.services.keeping.local_time import this_mac
 from cortex.services.llm_engine.client import NO_KEY
@@ -59,6 +61,14 @@ class Mac:
         self.parts = self.daemon.parts
         self.parts.link._computer = the_computer
         self._there: list[Surface] = []
+        self._welcomed: set[str] = set()
+        identify = self.daemon.server._identify
+
+        async def welcome(line: Line, who: Identify) -> None:
+            await identify(line, who)
+            self._welcomed.add(line.id)
+
+        self.daemon.server._identify = welcome  # type: ignore[method-assign]
 
     async def begins(self, *surfaces: Surface) -> None:
         """Cortex starts, and then the desktop and these connect to it."""
@@ -68,7 +78,12 @@ class Mac:
             await self.comes(surface)
 
     async def comes(self, surface: Surface) -> None:
+        """It has connected, and Cortex has told it how things stand. Only then does it hear what
+        comes next, and on a busy machine an hour that is played would be over by that time."""
+
+        self._welcomed.discard(surface.name)
         await surface.comes(self.daemon.server)
+        await until(lambda: surface.name in self._welcomed)
         self._there.append(surface)
 
     async def ends(self) -> None:

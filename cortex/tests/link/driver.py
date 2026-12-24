@@ -39,13 +39,19 @@ DOOR_KEY = "a key for this test only"
 AGAIN_S = 0.1
 
 
+how_things_stand: list[Callable[[], str]] = []
+"""Whoever can say that is asked when somebody has waited in vain. A wait that is in vain once in a
+while is no slow Mac: what was said at that moment shows who has lost something."""
+
+
 async def until(true: Callable[[], Any], *, within: float = 20.0) -> None:
     """Wait for something to become true."""
 
     ends = time.monotonic() + within
     while not true():
         if time.monotonic() > ends:
-            raise AssertionError(f"it did not happen within {within} seconds")
+            stands = "\n".join(tell() for tell in how_things_stand)
+            raise AssertionError(f"it did not happen within {within} seconds\n{stands}")
         await asyncio.sleep(0.01)
 
 

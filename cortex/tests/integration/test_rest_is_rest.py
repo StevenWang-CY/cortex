@@ -17,6 +17,8 @@ from cortex.tests.support.played import PlayedMac
 from cortex.tests.support.played_time import PlayedTime, in_played_time
 from cortex.tests.support.programs import Browser, Editor, Tab, Window
 
+pytestmark = pytest.mark.to_the_moment
+
 MINUTE = 60.0
 DOCS = Tab(1, "str.split", "https://docs.python.org/3/library/stdtypes.html", "documentation")
 

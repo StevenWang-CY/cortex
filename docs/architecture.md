@@ -188,6 +188,7 @@ edited: `make generate` writes all of it again.
 | Tests of one module | `cortex/tests/unit`, and beside each extension | that it does not do what it says |
 | Stories | `cortex/tests/link`, `cortex/tests/unit/test_story_of_a_suggestion.py` | that something a person would describe goes another way |
 | A played Mac | `cortex/tests/support`, `cortex/tests/integration/test_a_week.py` | what goes wrong between the owners. The daemon is real; the clock, the hands and the camera are played. |
+| A Mac that has much to do | `pytest --busy 25`, for any of these | something said during a wait that is written over by what comes back from it, and an answer that is older than the news before it |
 | Simulation | `cortex/tests/simulation`, `packages/countermand/tests` | orders of events that nobody has thought of: crashes, lost and doubled messages, closed lids, wrong clocks |
 | Planted mistakes | the same places | a simulation that is blind. Forty-one errors are put into the link and others into the undo, one at a time, and each has to be noticed. |
 | Killed processes | `cortex/tests/link/test_service_end_to_end.py`, `packages/countermand/tests/test_ledger_killed.py` | what only a real process, a real disk and a real end can show |
