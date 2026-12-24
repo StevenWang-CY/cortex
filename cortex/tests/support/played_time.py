@@ -25,6 +25,8 @@ _A_MOMENT = 0.001
 _ON_ITS_WAY = 0.2
 """The same for what was written and not read yet. It is there long before, also on a Mac that has
 much to do. Only what goes to somebody outside of this loop is never read here."""
+_FOR_EVER = 300.0
+"""Real seconds. A story that hangs ends then. What takes 5 here took 45 on an Intel Mac of GitHub's."""
 
 
 class PlayedTime:
@@ -109,17 +111,15 @@ class _Selector(selectors.DefaultSelector):
         return ready
 
 
-def in_played_time(
-    story: Callable[[PlayedTime], Coroutine[Any, Any, T]], *, within: float = 30.0
-) -> T:
-    """Run it from beginning to end. ``within`` are real seconds."""
+def in_played_time(story: Callable[[PlayedTime], Coroutine[Any, Any, T]]) -> T:
+    """Run it from beginning to end."""
 
     time = PlayedTime()
 
     async def told() -> T:
         this, loop = asyncio.current_task(), asyncio.get_running_loop()
         assert this is not None
-        too_long = threading.Timer(within, lambda: loop.call_soon_threadsafe(this.cancel))
+        too_long = threading.Timer(_FOR_EVER, lambda: loop.call_soon_threadsafe(this.cancel))
         too_long.start()
         try:
             return await story(time)

@@ -90,7 +90,7 @@ def test_what_is_chosen_while_it_is_full_is_there_after_the_next_start(
             assert window.told("SETTINGS_SYNC")[-1]["settings"]["suggestions"] is False
             await window.goes()
 
-    in_played_time(story, within=30)
+    in_played_time(story)
 
 
 async def _nothing() -> None:
@@ -201,7 +201,7 @@ def test_the_end_is_an_opportunity_too(tmp_path: Path, monkeypatch: pytest.Monke
         async with running(tmp_path, clock=time.clock, mac=PlayedMac(time.clock)) as daemon:
             assert daemon.parts.quiet.paused
 
-    in_played_time(story, within=30)
+    in_played_time(story)
 
 
 # -- trying again ------------------------------------------------------------

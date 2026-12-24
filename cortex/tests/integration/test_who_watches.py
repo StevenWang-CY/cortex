@@ -51,7 +51,7 @@ def test_a_lecture_about_the_goal_counts_to_it(tmp_path: Path) -> None:
         assert her.eyes.uses == [], "and no light was needed for that"
         await her.ends()
 
-    in_played_time(story, within=60)
+    in_played_time(story)
 
 
 @pytest.mark.parametrize("estimate", [True, False])
@@ -75,7 +75,7 @@ def test_a_film_that_somebody_has_left_running_ends_after_half_an_hour(
         assert 35 * MINUTE_MS <= stroke.end - stroke.start <= 40 * MINUTE_MS, line(her)
         await her.ends()
 
-    in_played_time(story, within=60)
+    in_played_time(story)
 
 
 def test_a_mac_that_is_kept_awake_plays_nothing(tmp_path: Path) -> None:
@@ -94,7 +94,7 @@ def test_a_mac_that_is_kept_awake_plays_nothing(tmp_path: Path) -> None:
         assert second.start - first.end >= 19 * MINUTE_MS
         await her.ends()
 
-    in_played_time(story, within=60)
+    in_played_time(story)
 
 
 @pytest.mark.parametrize("covered", [False, True], ids=["in a window", "over the whole display"])
@@ -115,7 +115,7 @@ def test_twenty_minutes_of_videos_need_no_touch(tmp_path: Path, covered: bool) -
         assert her.day.detail in ("Nineteen minutes on it, since 9:00.", "Twenty minutes on it, since 9:00.")
         await her.ends()
 
-    in_played_time(story, within=60)
+    in_played_time(story)
 
 
 @pytest.mark.parametrize("shown", [RAIN, LECTURE], ids=["a film", "a lecture about the goal"])
@@ -141,7 +141,7 @@ def test_a_film_is_a_break_and_a_lecture_about_the_goal_is_work(tmp_path: Path, 
             assert breaks == ["One hour thirty without a break."]
         await her.ends()
 
-    in_played_time(story, within=60)
+    in_played_time(story)
 
 
 def test_a_film_in_the_afternoon_is_somewhere_else_as_well(tmp_path: Path) -> None:
@@ -162,7 +162,7 @@ def test_a_film_in_the_afternoon_is_somewhere_else_as_well(tmp_path: Path) -> No
         ]
         await her.ends()
 
-    in_played_time(story, within=60)
+    in_played_time(story)
 
 
 def test_a_pause_and_a_lid_during_a_film(tmp_path: Path) -> None:
@@ -193,7 +193,7 @@ def test_a_pause_and_a_lid_during_a_film(tmp_path: Path) -> None:
         )
         await her.ends()
 
-    in_played_time(story, within=60)
+    in_played_time(story)
 
 
 def test_a_call_is_over_after_two_hours_also_if_it_keeps_the_display_awake(tmp_path: Path) -> None:
@@ -208,7 +208,7 @@ def test_a_call_is_over_after_two_hours_also_if_it_keeps_the_display_awake(tmp_p
         assert 119 * MINUTE_MS <= stroke.end - stroke.start <= 121 * MINUTE_MS, line(her)
         await her.ends()
 
-    in_played_time(story, within=60)
+    in_played_time(story)
 
 
 def test_whoever_breathes_along_is_on_a_break(tmp_path: Path) -> None:
@@ -227,4 +227,4 @@ def test_whoever_breathes_along_is_on_a_break(tmp_path: Path) -> None:
         assert len(her.day.table.strokes) == 2, line(her)
         await her.ends()
 
-    in_played_time(story, within=60)
+    in_played_time(story)

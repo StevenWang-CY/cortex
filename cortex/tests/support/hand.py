@@ -205,7 +205,7 @@ def _little_time() -> None:
     """Nobody wants to wait eighteen seconds in a test. How many there are really is looked at in
     ``test_the_times.py``."""
 
-    module.WITHIN = 1.0  # type: ignore[misc]
+    module.WITHIN = 4.0  # type: ignore[misc]
 
 
 def _names_nobody() -> None:
@@ -253,7 +253,7 @@ PLANTED: Mapping[str, Callable[[], None]] = {
     "the start waits for ever": _start_that_hangs,
     "the start stands still": _start_that_stands_still,
     "the end stands still": _end_that_stands_still,
-    "one second is enough": _little_time,
+    "four seconds are enough": _little_time,
     "it says what is loaded": _says_what_is_loaded,
     "it has started something": _starts_something,
     "macOS names nobody who listens": _names_nobody,

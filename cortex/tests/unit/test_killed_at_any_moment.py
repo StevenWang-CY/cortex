@@ -49,7 +49,7 @@ def test_a_stay_has_one_session_whenever_cortex_was_killed(tmp_path: Path) -> No
         return left
 
     began: list[int] = []
-    left = in_played_time(works, within=40)
+    left = in_played_time(works)
 
     async def goes_on(there: Path, at: int) -> tuple[int, int, int]:
         """How many stays and sessions there are then, and how many minutes of them."""

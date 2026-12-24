@@ -246,4 +246,8 @@ async def test_macos_lets_the_program_be_awake_as_long_as_it_works(
     owner, _, _ = played(alive(), finder=Finder, scene=Scene(frames=90, then="lid"))
     for wish in (owner.there(), owner.look(3), owner.follow(lambda _: None)):
         await wish
+    # That the lid is closed is said at once, and not only when the last picture has been looked at.
+    for _ in range(500):
+        if held:
+            await asyncio.sleep(0.01)
     assert len(seen) >= 3 and all(seen) and not held

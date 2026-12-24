@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -17,6 +18,9 @@ pytestmark = only_on_a_mac
 
 LETTER, PAGE = "https://letter.test/", "https://docs.test/one"
 MINUTE = 60_000
+SLOW = 120.0
+"""Seconds. Whatever Cortex says there it has forced onto the disk before, and that is a file on another
+one. An Intel Mac of GitHub's took half a minute only to make it, for what takes a second here."""
 
 
 @pytest.fixture
@@ -33,24 +37,25 @@ async def test_what_somebody_says_holds_and_a_change_waits_for_room(disk: Path) 
         browser = await FarBrowser(mac, Tab(1, "A letter", LETTER)).comes()
         await mac.does(works=12)
         assert await mac.does(offers=PAGE) is None
-        await until(lambda: mac.card["phase"] == "proposed")
+        await until(lambda: mac.card["phase"] == "proposed", within=SLOW)
         await mac.answers("do")
-        await until(lambda: mac.card["phase"] == "done")
+        await until(lambda: mac.card["phase"] == "done", within=SLOW)
 
-        ballast = fill(disk)
+        # There it takes longer than Cortex waits for a sign of life from whoever is connected.
+        ballast = await asyncio.to_thread(fill, disk)
         await mac.answers("undo")
-        await until(lambda: "Look whether the disk is full." in mac.card["text"])
+        await until(lambda: "Look whether the disk is full." in mac.card["text"], within=SLOW)
         assert mac.card["main"]["act"] == "undo" and browser.addresses == [LETTER, PAGE]
         await mac.names_a_goal("Write the thesis")
-        await mac.comes_to(goal="Write the thesis")
+        await mac.comes_to(goal="Write the thesis", within=SLOW)
         await mac.does(works=12)
         await mac.pauses(60)
-        await until(lambda: "or until Cortex is started again" in mac.quieted)
+        await until(lambda: "or until Cortex is started again" in mac.quieted, within=SLOW)
 
         ballast.unlink()
         await mac.answers("undo")
-        await until(lambda: browser.addresses == [LETTER])
-        await until(lambda: "Paused" in mac.quieted and "started again" not in mac.quieted)
+        await until(lambda: browser.addresses == [LETTER], within=SLOW)
+        await until(lambda: "Paused" in mac.quieted and "started again" not in mac.quieted, within=SLOW)
         mac.is_killed()
         await mac.begins()
         there = await mac.tells()

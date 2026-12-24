@@ -88,7 +88,7 @@ def test_every_kind_of_answer_that_qt_wants_is_there(written: pytest.LogCaptureF
 
 EVERY_ONE = """
 import faulthandler, sys
-faulthandler.dump_traceback_later(55, exit=True)
+faulthandler.dump_traceback_later(290, exit=True)
 import cortex.tests.conftest
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtTest import QTest
@@ -146,7 +146,7 @@ def test_the_program_outlives_an_error_in_any_of_them() -> None:
     ran = subprocess.run(
         [sys.executable, "-c", EVERY_ONE, "suggestion, why", "today, writing another goal",
          "setup, browser and editor", "interruptions, by the keyboard", "all days, some days"],
-        capture_output=True, text=True, timeout=60,
+        capture_output=True, text=True, timeout=300,
     )  # fmt: skip
     told = dict(line.split() for line in ran.stdout.splitlines()[:-1])
     assert ran.returncode == 0 and ran.stdout.endswith("alive\n"), ran.stderr[-2000:]

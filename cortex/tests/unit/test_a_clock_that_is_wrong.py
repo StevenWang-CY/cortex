@@ -66,7 +66,7 @@ def test_what_somebody_did_outlives_a_clock_that_is_months_ahead(tmp_path: Path)
             await time.passes(1 * HOUR)
             assert await here.is_left(daemon) == (3, 3)
 
-    in_played_time(story, within=40)
+    in_played_time(story)
 
 
 def test_the_clock_jumps_while_cortex_runs(tmp_path: Path) -> None:
@@ -82,7 +82,7 @@ def test_the_clock_jumps_while_cortex_runs(tmp_path: Path) -> None:
             await time.passes(1 * HOUR)
             assert await here.is_left(daemon) == (3, 3)
 
-    in_played_time(story, within=40)
+    in_played_time(story)
 
 
 def test_a_program_that_was_away_still_hears_that_it_has_to_forget(tmp_path: Path) -> None:
@@ -104,7 +104,7 @@ def test_a_program_that_was_away_still_hears_that_it_has_to_forget(tmp_path: Pat
             await editor.hears("FORGET_EVERYTHING")
             await editor.goes()
 
-    in_played_time(story, within=40)
+    in_played_time(story)
 
 
 def test_what_is_really_old_goes_once_the_clock_has_stood_there(tmp_path: Path) -> None:
@@ -133,4 +133,4 @@ def test_what_is_really_old_goes_once_the_clock_has_stood_there(tmp_path: Path) 
             await time.passes(1 * HOUR)
             assert await here.is_left(daemon) == (0, 0)
 
-    in_played_time(story, within=50)
+    in_played_time(story)

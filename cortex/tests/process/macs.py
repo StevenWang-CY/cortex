@@ -21,13 +21,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
+from weakref import WeakSet
 
 import httpx
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed
 
 from cortex.libs.auth import AUTH_TOKEN_FILENAME
-from cortex.tests.link.driver import DOOR_KEY, ROOT, free_port, until
+from cortex.tests.link.driver import DOOR_KEY, ROOT, free_port, how_things_stand, until
 from cortex.tests.process.way import Way
 from cortex.tests.support.greeting import greets
 from cortex.tests.support.linked import Patient
@@ -55,6 +56,7 @@ class Mac:
         self._reads: asyncio.Task[None] | None = None
         self._http: httpx.AsyncClient | None = None
         self._turn = asyncio.Lock()
+        _made.add(self)
 
     # -- its process ----------------------------------------------------------------
 
@@ -241,6 +243,21 @@ class Mac:
         """The last word about a suggestion. ``phase`` is "gone" if there is none."""
 
         return dict(self.told.get("SUGGESTION_VIEW", {"phase": "gone", "id": ""}))
+
+
+_made: WeakSet[Mac] = WeakSet()
+
+
+def _how_they_stand() -> str:
+    """What was said last on each of those that run, and the end of what it has written down."""
+
+    return "\n".join(
+        f"{mac.name}: {mac.card}\n  {mac.told.get('DAY_VIEW', {}).get('quieted')}\n{mac.log[-2000:]}"
+        for mac in _made if mac._process is not None
+    )  # fmt: skip
+
+
+how_things_stand.append(_how_they_stand)
 
 
 async def link(host: Mac, guest: Mac, relay: Patient) -> None:

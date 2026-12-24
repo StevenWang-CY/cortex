@@ -18,14 +18,14 @@ def small_disk(folder: Path) -> Iterator[Path]:
     image, at = folder / "small.dmg", folder / "small"
     at.mkdir()
     new = ("-size", "16m", "-fs", "HFS+", "-volname", "cortex-small")
-    subprocess.run(["hdiutil", "create", "-quiet", *new, str(image)], check=True, timeout=60)
+    subprocess.run(["hdiutil", "create", "-quiet", *new, str(image)], check=True, timeout=300)
     there = ("-nobrowse", "-noautofsck", "-mountpoint", str(at))
-    subprocess.run(["hdiutil", "attach", "-quiet", *there, str(image)], check=True, timeout=60)
+    subprocess.run(["hdiutil", "attach", "-quiet", *there, str(image)], check=True, timeout=300)
     try:
         yield at
     finally:
         for force in ((), ("-force",)):
-            gone = subprocess.run(["hdiutil", "detach", "-quiet", *force, str(at)], timeout=60)
+            gone = subprocess.run(["hdiutil", "detach", "-quiet", *force, str(at)], timeout=300)
             if gone.returncode == 0:
                 break
 

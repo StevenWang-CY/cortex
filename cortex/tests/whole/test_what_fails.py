@@ -33,7 +33,7 @@ def test_it_ends_whatever_hangs(opens: Opens, tmp_path: Path) -> None:
     was, the next start is well."""
 
     homes = {planted: Home(tmp_path / planted) for planted in HANGS}
-    programs = {planted: opens(planted, "one second is enough", at=home) for planted, home in homes.items()}
+    programs = {planted: opens(planted, "four seconds are enough", at=home) for planted, home in homes.items()}
     for planted, program in programs.items():
         if planted.startswith("the start"):
             program.until((homes[planted].support / "daemon.pid").exists, "it begins")

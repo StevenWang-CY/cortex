@@ -157,7 +157,7 @@ def test_a_morning_with_cortex(tmp_path: Path) -> None:
         working.cancel()
         assert eyes.uses == ["look", "breath"] and not eyes.is_open
 
-    in_played_time(story, within=20)
+    in_played_time(story)
 
 
 async def _offers_to_show_a_file(

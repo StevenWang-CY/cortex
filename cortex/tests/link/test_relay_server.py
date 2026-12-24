@@ -425,6 +425,7 @@ def frames(opcode: Opcode, content: bytes = b"", *, fin: bool = True, times: int
     return Frame(opcode, content, fin).serialize(mask=True) * times
 
 
+@pytest.mark.to_the_moment
 async def test_pings_count_like_letters(tmp_path: Path) -> None:
     """Forty thousand of them fit into what is read at once, and each wants an answer."""
 

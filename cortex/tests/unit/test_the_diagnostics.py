@@ -43,7 +43,7 @@ def played(story: Callable[[World], Awaitable[None]]) -> Callable[[], None]:
             finally:
                 running.cancel()
 
-        in_played_time(life, within=20)
+        in_played_time(life)
 
     test.__name__, test.__doc__ = story.__name__, story.__doc__
     return test

@@ -127,7 +127,7 @@ def test_a_day_and_the_morning_after_it(tmp_path: Path, estimate: bool) -> None:
         assert page.title == ("With one thing since 7:58." if estimate else "Switched off.")
         await her.ends()
 
-    in_played_time(story, within=100)
+    in_played_time(story)
 
 
 def test_a_film_in_the_evening_is_no_work_on_the_goal(tmp_path: Path) -> None:
@@ -159,7 +159,7 @@ def test_a_film_in_the_evening_is_no_work_on_the_goal(tmp_path: Path) -> None:
         assert her.day.begin is not None and her.day.begin.title == "parser.py, line 40"
         await her.ends()
 
-    in_played_time(story, within=60)
+    in_played_time(story)
 
 
 def test_whoever_listens_on_calls_all_morning_is_at_their_mac_and_offered_a_break(
@@ -182,7 +182,7 @@ def test_whoever_listens_on_calls_all_morning_is_at_their_mac_and_offered_a_brea
         assert a_break.title == "One hour forty-five without a break."
         await her.ends()
 
-    in_played_time(story, within=60)
+    in_played_time(story)
 
 
 @pytest.mark.to_the_moment
@@ -208,7 +208,7 @@ def test_a_night_that_goes_on_past_four_is_one(tmp_path: Path) -> None:
         assert him.day.title == "Working since 20:58."
         await him.ends()
 
-    in_played_time(story, within=60)
+    in_played_time(story)
 
 
 # -- killed at any moment ------------------------------------------------------
@@ -284,7 +284,7 @@ def test_whoever_is_killed_at_any_moment_of_the_day_repeats_nothing(tmp_path: Pa
         for killed in left:
             await goes_on(killed)
 
-    left = in_played_time(day, within=60)
+    left = in_played_time(day)
     assert len(left) > 15
     asyncio.run(each(left))
 

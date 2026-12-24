@@ -53,7 +53,7 @@ def test_the_words_are_gone_within_five_seconds_while_somebody_sees_the_page(
                 typing.cancel()
             await window.goes()
 
-    in_played_time(story, within=40)
+    in_played_time(story)
 
 
 def test_a_request_to_claude_is_looked_after_like_the_day_for_as_long_as_it_stands_there(
