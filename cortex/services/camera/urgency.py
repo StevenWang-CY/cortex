@@ -19,9 +19,9 @@ from typing import Any
 UTILITY, BACKGROUND = 0x11, 0x09
 """macOS's numbers for work that somebody wants done, and for work that nobody waits for."""
 
-AT_FIRST, AFTERWARDS = 3.0, 10.0
-"""Seconds for which calls are made at the pace of ``utility``: from the beginning, for
-somebody waits for the first answer, and after one that was late."""
+AT_FIRST = 3.0
+"""Seconds from the beginning for which calls are made at the pace of ``utility``: somebody
+waits for the first answer."""
 LATE = 0.1
 """Seconds. On a Mac that has time a call takes a tenth of that, or a fifth."""
 
@@ -29,8 +29,8 @@ LATE = 0.1
 class Aside:
     """Has methods of macOS called on a thread that knows nothing of Python.
 
-    It is of class ``background``. If it gets no time, only the one who has asked waits, and
-    the calls after that one are made faster for a while.
+    It is of class ``background``. If it gets no time, only the one who has asked waits. Then
+    this Mac is busy, and all the calls after that one are made faster.
     """
 
     def __init__(self) -> None:
@@ -38,7 +38,8 @@ class Aside:
 
         self._macos = Foundation
         self._queue = Foundation.NSOperationQueue.alloc().init()
-        self._faster_until = time.monotonic() + AT_FIRST
+        self._first_until = time.monotonic() + AT_FIRST
+        self._is_busy = False
 
     def call(self, whom: Any, method: bytes, *what: Any) -> None:
         """Call this method and wait until it is through.
@@ -47,6 +48,7 @@ class Aside:
         """
 
         begun = time.monotonic()
+        faster = self._is_busy or begun < self._first_until
         call = self._macos.NSInvocation.invocationWithMethodSignature_(
             whom.methodSignatureForSelector_(method)
         )
@@ -56,12 +58,11 @@ class Aside:
             call.setArgument_atIndex_(each, place)
         call.retainArguments()
         work = self._macos.NSInvocationOperation.alloc().initWithInvocation_(call)
-        work.setQualityOfService_(UTILITY if begun < self._faster_until else BACKGROUND)
+        work.setQualityOfService_(UTILITY if faster else BACKGROUND)
         self._queue.addOperation_(work)
         work.waitUntilFinished()
-        now = time.monotonic()
-        if now - begun > LATE:
-            self._faster_until = now + AFTERWARDS
+        if not faster and time.monotonic() - begun > LATE:
+            self._is_busy = True
 
 
 @contextmanager

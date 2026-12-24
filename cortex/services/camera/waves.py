@@ -7,6 +7,17 @@ from numpy.typing import NDArray
 
 Array = NDArray[np.float64]
 
+HOLE = 1.0
+"""Seconds. In a longer gap nobody was seen. Over each of them the values are joined by straight
+lines, and in a straight line there is neither a pulse nor a breath."""
+
+
+def seconds_seen(times: Array) -> float:
+    """How long it is from the first moment to the last, without the holes."""
+
+    steps = np.diff(times)
+    return float(steps[steps <= HOLE].sum())
+
 
 def even(times: Array, values: Array, fs: float) -> Array:
     """Straight lines between the values, read ``fs`` times a second."""

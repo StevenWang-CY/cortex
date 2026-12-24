@@ -26,6 +26,8 @@ face of 36 people, made alike on both sides."""
 
 LEFT_EYE, RIGHT_EYE, NOSE_TIP, MOUTH = slice(0, 6), slice(7, 13), 49, (26, 34)
 """Which of Vision's 76 points these are."""
+STEADY = [46, 47, 48, 49, 0, 7]
+"""The ridge of the nose and a corner of each eye. They move with the head and nothing else."""
 
 QUICK, CALM, GIVE = 0.12, 0.6, 1.5
 AHEAD, BEHIND = 0.5, 1.8
@@ -58,6 +60,13 @@ BESIDE: Array = np.array(
 )
 """The upper left corners of those beside the head."""
 SAMPLES = _samples(6)
+
+
+def head(points: Array) -> Array:
+    """Where the head is, from the left and from the top, and how wide the face, in pixels.
+    More than these three numbers is not kept of a face."""
+
+    return np.array([*points[STEADY].mean(0), np.ptp(points[:, 0])])
 
 
 def to_face(points: Array) -> Array:

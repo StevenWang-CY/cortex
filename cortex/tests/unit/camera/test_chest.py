@@ -78,9 +78,56 @@ def test_the_reasons_for_nothing() -> None:
     assert rate_of_breathing(trace(t, skin(t), rises=0 * breath, light=20.0)) == Nothing("too dark")
 
 
-def test_missing_moments_count_as_no_movement_and_keep_the_time() -> None:
+@pytest.mark.parametrize("rate", [7.0, 7.6, 8.0, 8.5, 8.8, 31.0, 32.5, 35.0])
+def test_just_outside_of_what_can_be_told_nothing_is_said(rate: float) -> None:
+    """And not the nearest rate that could be."""
+
+    t = times(60, 15.0)
+    for seed in range(3):
+        height = 0.15 * np.sin(2 * np.pi * rate / 60 * t + seed)
+        said = rate_of_breathing(trace(t, skin(t), rises=rises(height, t, seed=seed)))
+        assert said == Nothing("not sure"), seed
+
+
+def test_moments_that_nobody_has_seen_keep_the_time() -> None:
     watched = Chest()
-    for at in (0.0, 0.1, 0.25, 1.3, 1.45):
-        watched.add(at, up(0.0))
-    # The fifths from 0 to 1.4 that are over, less the first one, which has none before it.
-    assert len(watched.rises) == 6
+    for at in (0.0, 0.1, 0.25, 1.05, 1.25, 1.45):
+        watched.add(at, up(at))
+    # The fifths from 0 to 1.4 that are over. Before the first there is none, and of the third
+    # to the fifth there is no picture.
+    seen = np.isfinite(watched.rises)
+    assert seen.tolist() == [False, True, False, False, False, True, True]
+    assert watched.rises[5] > 0.6  # all that it has gone up since
+    assert np.array_equal(watched.since(1.0), watched.rises[5:])
+
+
+def test_where_a_chest_has_gone_while_somebody_was_away_is_no_breath() -> None:
+    watched = Chest()
+    for at in (0.0, 0.25, 2.05, 2.25, 2.45):
+        watched.add(at, up(3.0 if at > 1 else 0.0))
+    assert np.nanmax(np.abs(watched.rises)) < 0.01
+
+
+def test_a_short_absence_does_not_spoil_a_minute() -> None:
+    t = times(66)
+    height = 0.15 * np.sin(2 * np.pi * 14 / 60 * t)
+    away = (t > 30) & (t < 33)
+    watched = Chest()
+    for at, h in zip(t[~away], (height + 2.0 * (t >= 33))[~away], strict=True):
+        watched.add(float(at), up(h))
+    said = rate_of_breathing(trace(t, skin(t), rises=watched.since(0.0)))
+    assert isinstance(said, Value) and said.value == pytest.approx(14, abs=0.7)
+    # What was not seen does not count, though the time has gone by.
+    short = np.where(np.arange(66 * 5) % 5 == 0, np.nan, 0.1)
+    assert rate_of_breathing(trace(t, skin(t), rises=short)) == Nothing("too short")
+
+
+@pytest.mark.parametrize("height", [0.001, 0.2])
+def test_a_chest_that_moves_is_told_from_a_picture_that_trembles(height: float) -> None:
+    """At any pace of a breath, and be it by a hundredth of a pixel."""
+
+    t = times(60)
+    for rate in (5.0, 9.0, 15.0, 25.0):
+        breath = height * np.sin(2 * np.pi * rate / 60 * t)
+        assert chest.moves(rises(breath, t, seed=int(rate)))
+        assert not chest.moves(rises(0 * breath, t, seed=int(rate)))

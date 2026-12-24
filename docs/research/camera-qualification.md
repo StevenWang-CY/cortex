@@ -1,55 +1,51 @@
 # What the camera can read
 
-How well Cortex reads a pulse and a breath from the camera, and how we know. When the camera
-opens is decided in [ADR 0015](../adr/0015-the-camera-looks-when-there-is-a-reason.md); the
-code is `cortex/services/camera/`. All of this comes from recordings. Nobody has tried it on a
-live camera yet.
+How well Cortex reads a pulse and a breath from the camera, and how we know. When it opens is
+decided in [ADR 0015](../adr/0015-the-camera-looks-when-there-is-a-reason.md). All of this comes
+from recordings. Nobody has tried a live camera yet.
 
 ## How well it reads
 
-Forty people sit before a webcam for three minutes, ten of them once more after some squats. A
-sensor on the finger says what is true. *Read* is how often there was a value, *right* how many
-of the values were within five beats or two breaths a minute.
+Forty people sit still before a webcam for three minutes, ten of them once more after some
+squats. A sensor on the finger says what is true. *Read* is how often there was a value, *right*
+how many of the values were within five beats or two breaths a minute.
 
 | | Looks | Read | Right |
 | --- | ---: | ---: | ---: |
-| Pulse, from a minute | 441 | 84 % | 99 % |
-| Pulse, from forty seconds | 496 | 81 % | 98 % |
-| Pulse before and after, as the breathing screen tells it | 68 | 91 % | 98 % |
-| Breathing, from a minute | 454 | 28 % | 98 % |
-| The line of the breath, there for a whole minute | 454 | 21 % | 86 % |
+| Pulse, from a minute | 453 | 95 % | 98 % |
+| Pulse, from forty seconds | 513 | 93 % | 99 % |
+| Pulse before and after, as the breathing screen tells it | 70 | 97 % | 96 % |
+| Breathing, from a minute | 345 | 34 % | 97 % |
+| The line of the breath, for a whole minute | 345 | 37 % | 93 % |
 
-The rates are 1.0 a minute wrong on average, and the worst by 8. In 3 of the 50 recordings no
-pulse was ever read. Another 159 looks of a minute were left out because the sensor gave no rate
-that its own signs agree on; in 147 of them Cortex would have told one, and nobody knows how
-often rightly. Whether somebody is there was tried on 828 single pictures: a face was found in
-all of them, and in none once the head was covered.
+Another 147 looks of a minute were left out, because the sensor gave no rate that its own signs
+agree on. These forty were easy: of the 116 people with whom the code was made it reads 85 looks
+in 100, and 99 in 100 rightly. That somebody is there was seen in each of 960 pictures, and in
+none once the head was covered.
 
-These people had been asked to sit still. Of 70 others at the wheel of a
-[driving simulator](https://doi.org/10.5281/zenodo.16414188) 9 looks in 100 could be read, 98 in
-100 of them rightly. Somebody at work will be somewhere between the two.
+Instead of a number there may be "too dark", "you moved", "too short", "no face", "no shoulders"
+or "not sure": also when a head nods in time, when two faces are about the same size, when the
+wall beats as well, and below nine breaths a minute.
 
-**Where it says nothing.** Instead of a number there is "too dark", "you moved", "too short",
-"no face", "no shoulders" or "not sure": also when a head nods in time, when two faces are about
-the same size, when the rate is seen on the wall as well or is as even as a machine, and when
-somebody breathes less than nine times a minute. A pulse before and after needs two readings
-from different seconds that agree, and a third of all readings sure.
+What the table does not say:
+
+- **No pulse to be seen.** One look in seventy at such a face gives a number all the same.
+- **Slow hearts.** Nobody in the set was below 49. Of slower ones that were made up, three in ten
+  are read at 45 and hardly any below 43, one in a hundred as its double.
+- **Other cameras.** One webcam filmed them all, and only for it is known how far the doubt can
+  be trusted. Of ten people whom two others filmed as well, 39 and 25 looks in 100 were read.
+- **People who move.** At the wheel of a
+  [driving simulator](https://doi.org/10.5281/zenodo.16414188) 64 people were read in 9 looks of
+  100, 98 in 100 rightly, with the strict limit for heads that move; with the one for still heads
+  it is about 20 and 91. Somebody at work will be between the wheel and the table.
 
 ## How it was checked
 
 The videos are those of [MCD-rPPG](https://huggingface.co/datasets/kyegorov/mcd_rppg), which may
-be passed on under CC BY 4.0. With 36 of its people the numbers in the code were chosen. The
-forty who judge were picked by their place in the list, and nobody had looked at them before.
-The code sees them as it would see a camera: 640 x 480, fifteen pictures a second, nothing taken
-out.
-
-The pulse was judged once. The look at the wall was added later, and the figures stayed the
-same. Breathing failed at first: 73 of 100 values were right, against 96 for the 36. The fault
-lay in the reference. Blood vessels have slow waves of their own, and two of the three signs of
-breath in the finger agreed about those. Half a minute of ECG sided with the chest for four of
-the nine people in doubt, with the finger for one, with neither for four. Now the signs are read
-by how fast they move and not how far, which makes all three agree more often, and so is the
-chest. That was decided on the 36, but the forty had been seen by then.
+be passed on under CC BY 4.0. With 36 people the numbers in the code were chosen, on 80 more it
+was tried and mended. The forty who judge were drawn by lot from the other 484, and looked at
+when nothing changed any more. Only the line was mended once after that, for whoever sits back in
+the first seconds. The code gets 640 x 480 pictures, fifteen a second, as from a camera.
 
 ```bash
 uv run --project cortex --with av python -m cortex.scripts.qualify_camera --files > files.txt
@@ -58,30 +54,29 @@ mkdir -p videos && cd videos && xargs -I{} curl -fL --create-dirs -o {} \
 uv run --project cortex --with av python -m cortex.scripts.qualify_camera videos
 ```
 
-That fetches 2.2 GB, prints the table and ends with 1 if fewer than 80 of 100 looks of a minute
-are read, fewer than 97 of 100 of these are right, or fewer than 90 of 100 for breathing.
+That fetches 2.6 GB, prints the table, and ends with 1 if fewer than 80 of 100 looks of a minute
+are read, or fewer than 97 of 100 rates or 90 of 100 breaths are right.
 
 ## Darker skin
 
 Three people of [another set](https://doi.org/10.4121/uuid:2ac74fbd-2276-44ad-aff1-2f68972b7b51)
-sat still in light from 35 to 2720 lux, one with light, one with intermediate and one with dark
-skin. Those videos are for research only. Neither they nor anything made from them may be passed
-on, and nothing of them is in the code, in the tests or in the marks above.
+sat still in light from 35 to 2720 lux. Those videos are for research only: nothing made from them
+may be passed on, and nothing of them is in the code or its tests.
 
-Of the first person 46 looks in 100 were read, of the second 39, of the third none, and 94 in 100
-rightly. These files were coded twice, and the coder beats in them 50, 125 and 150 times a
-minute. Cortex finds that on the wall beside the head as well, and says nothing. With the rhythm
-taken out by hand it reads 98, 96 and 60, and 98 in 100 rightly. A live camera has no coder, but
-nobody knows to which of the two it comes nearer.
+With light skin 46 looks in 100 were read, with intermediate skin 39, with dark skin none, and 94
+in 100 rightly. The coder of these files beats in them, on the wall as well. With its rhythm taken
+out by hand 98, 96 and 60 are read. Nobody knows to which of the two a live camera comes nearer.
+At 5 lux an earlier version gave 15 numbers in 100 looks, and none was right.
 
 ## What nobody has tried
 
-- A live camera: whether it has a rhythm of its own, and how long the light takes to be right.
-- People at work: typing hands, two displays, glasses with reflections, a lamp or a window
-  behind them. More than one person with dark skin.
-- Slow breathing. With six breaths a minute a heart may swing by ten beats and more. Such hearts
-  were made up and put into the noise of the 36 faces: 93 to 100 values in 100 were right, against
-  1 before the reading knew about it.
+- A live camera: its pace, its own rhythm, how long its light takes to be right.
+- People at work: typing hands, two displays, glasses with reflections, a lamp or a window behind
+  them. More than one person with dark skin.
+- Slow breathing. With six breaths a minute a heart may swing by ten beats and more, and Cortex
+  turns that back. In hearts made up to swing by fifteen, 95 to 100 values in 100 were right.
+- Somebody who does not breathe. A breath that is held ends the line after eight seconds, but a
+  picture that sways a little from the beginning looks like shallow breathing.
 
 ## What was tried and left out
 
@@ -89,18 +84,18 @@ nobody knows to which of the two it comes nearer.
 | --- | --- |
 | Variability of the pulse | 17 ms wrong for a minute; people at rest differ by about 20 |
 | Blinks | the count of one minute is 3.4 away from that of three |
-| Thirty pictures a second | reads 91 looks in 100 instead of 87; nobody knows what the camera takes for it |
-| One mean colour of the face instead of 58 patches | reads 81 in 100 instead of 86 |
-| Another projection (CHROM) instead of POS | reads 73 in 100 |
-| Threads of the lowest class | on a busy Mac the whole program stood still for up to 9.8 s |
+| Thirty pictures a second | reads 90 looks in 100, not 86, at a price nobody knows |
+| One mean colour of the face, not 58 patches | reads 82 |
+| Another projection (CHROM), not POS | reads 72 |
 
 ## What it costs
 
-On an Apple M4, with pictures from a file at their own pace and no camera, a look takes 42 mW and
-4.5 % of one core, following a breath 52 mW and 4.8 %, and a glance whether somebody is there
-0.04 J. The first one after a start takes 0.6 J, and 50 MB of memory that stay. What the camera
-draws comes on top, and nobody has measured it. If it is 3 W, ten looks and ten glances a day
-take about one per cent of a laptop's battery.
+On an Apple M4 with little else to do, with pictures from a file, a look takes 45 mW and a breath
+to follow 70, both under 5 % of one core; with much to do up to 70 and 95. A glance whether
+somebody is there takes 0.04 J, the first after a start 0.5 to 0.7, and about 40 MB stay in memory.
+What the camera draws comes on top, and nobody has measured it. If it is 3 W, ten looks and ten
+glances a day take one per cent of a laptop's battery at most, and every five minutes of
+breathing half a per cent more.
 
 ## Ten minutes with your own Mac
 
@@ -109,7 +104,7 @@ uv run --project cortex python -m cortex.scripts.qualify_camera --live    # ten 
 uv run --project cortex python -m cortex.scripts.qualify_camera --power   # what it draws
 ```
 
-Both say that they open the camera, and wait for a "yes". For the first put on a pulse oximeter
-or a watch. The second needs a Mac on its battery. Worth a look beside them: a call that is
-muted, the lid closed in the middle of a look, a camera that is unplugged, a phone that wakes up
-nearby, and a look with every window of Cortex closed.
+Both open the camera, and ask before. For the first put on a pulse oximeter or a watch; the second
+needs half an hour on the battery. Then try a muted call, a lid that closes in the middle of a
+look, a camera that is unplugged, a phone that wakes up nearby, and a look with every window of
+Cortex closed.

@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-from cortex.services.camera import quality
-from cortex.services.camera.quality import AFTERWARDS, AT_FIRST, BACKGROUND, UTILITY, Aside, awake
+from cortex.services.camera import urgency
+from cortex.services.camera.urgency import AT_FIRST, BACKGROUND, UTILITY, Aside, awake
 
 if sys.platform != "darwin":
     pytest.skip("asks macOS", allow_module_level=True)
@@ -24,13 +24,15 @@ class Watch:
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.now = 100.0
         self.classes: list[int] = []
+        self.held: list[bool] = []
         self.lasts = 0.01
-        monkeypatch.setattr(quality.time, "monotonic", lambda: self.now)
+        monkeypatch.setattr(urgency.time, "monotonic", lambda: self.now)
         self.aside = Aside()
         self.aside._queue = self  # type: ignore[assignment]
 
     def addOperation_(self, work: Any) -> None:  # noqa: N802
         self.classes.append(work.qualityOfService())
+        self.held.append(work.invocation().argumentsRetained())
         self.now += self.lasts
         work.start()
 
@@ -46,15 +48,44 @@ def test_it_begins_quickly_and_then_spares_the_battery(monkeypatch: pytest.Monke
     assert watch.call() == BACKGROUND
 
 
-def test_after_a_call_that_was_late_it_hurries_for_a_while(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_once_a_call_was_late_all_that_follow_are_made_faster(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Or somebody who watches their breath would see it stop every few seconds."""
+
     watch = Watch(monkeypatch)
     watch.now += AT_FIRST
-    watch.lasts = 0.5
+    watch.lasts = 0.05
+    assert watch.call() == watch.call() == BACKGROUND
+    watch.lasts = 0.2
     assert watch.call() == BACKGROUND
     watch.lasts = 0.02
     assert watch.call() == UTILITY
-    watch.now += AFTERWARDS
+    watch.now += 300
+    assert watch.call() == UTILITY
+
+
+def test_that_the_very_first_call_takes_long_says_nothing_about_this_mac(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Vision has to be loaded for it."""
+
+    watch = Watch(monkeypatch)
+    watch.lasts = 0.6
+    assert watch.call() == UTILITY
+    watch.now += AT_FIRST
+    watch.lasts = 0.02
     assert watch.call() == BACKGROUND
+
+
+def test_nothing_that_a_call_needs_is_gone_before_it_is_through(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The one who has asked holds it as well, but macOS does not know that."""
+
+    watch = Watch(monkeypatch)
+    watch.call()
+    assert watch.held == [True]
 
 
 def test_what_the_method_says_is_there_when_it_is_through() -> None:

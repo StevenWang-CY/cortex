@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import pytest
 
@@ -37,6 +39,37 @@ def test_on_a_picture_without_a_face_vision_finds_none_and_points_are_not_believ
     assert faces.find(luma, chroma) == []
     for x, y, side in ((40, 30, 160), (300, 200, 220), (420, 60, 120)):
         assert faces.points(luma, chroma, Box(x, y, side, side)) is None
+
+
+def test_if_vision_fails_that_is_not_the_same_as_nobody(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without memory, or when its engine is gone. Here it is shown what is no picture."""
+
+    vision = pytest.importorskip("Vision")
+    import Foundation
+
+    from cortex.services.camera import faces as module
+
+    faces = module.Faces()
+    planes = Studio(Person(here=lambda t: False)).picture(0.0)
+    assert faces.find(*planes) == []
+    handler = vision.VNImageRequestHandler
+
+    class Broken:
+        @staticmethod
+        def alloc() -> Broken:
+            return Broken()
+
+        def initWithCVPixelBuffer_options_(self, *_: object) -> Any:  # noqa: N802
+            no_picture = Foundation.NSData.dataWithBytes_length_(b"xx", 2)
+            return handler.alloc().initWithData_options_(no_picture, None)
+
+    monkeypatch.setattr(vision, "VNImageRequestHandler", Broken)
+    with pytest.raises(module.VisionFailed):
+        faces.find(*planes)
+    with pytest.raises(module.VisionFailed):
+        faces.points(*planes, Box(220, 140, 200, 200))
+    monkeypatch.undo()
+    assert faces.find(*planes) == []  # and it can work again
 
 
 def test_the_same_buffer_serves_pictures_of_the_same_size() -> None:

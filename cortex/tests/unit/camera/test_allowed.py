@@ -59,10 +59,11 @@ def test_macos_asks_the_person_only_when_they_have_just_pressed_something(
     ("left", "asked_for", "why"),
     [
         (None, False, None),
-        (0.05, True, "The battery is nearly empty."),
-        (0.05, False, "The battery is nearly empty."),
-        (0.2, True, None),
-        (0.2, False, "The battery is low."),
+        (0.09, True, "The battery is nearly empty."),
+        (0.09, False, "The battery is nearly empty."),
+        (0.11, True, None),
+        (0.11, False, "The battery is low."),
+        (0.29, False, "The battery is low."),
         (0.31, False, None),
     ],
 )

@@ -4,19 +4,31 @@ from __future__ import annotations
 
 import asyncio
 import ctypes
+import gc
 import logging
 import os
 import random
 import sys
 import threading
 import time
+import weakref
 from collections.abc import Callable, Coroutine
 from typing import Any
 
 import numpy as np
 import pytest
 
-from cortex.services.camera import Camera, Followed, Moment, Nothing, Reading, Refused, Value
+from cortex.services.camera import (
+    Camera,
+    Followed,
+    Moment,
+    Nothing,
+    Reading,
+    Refused,
+    Value,
+    frames,
+    verbs,
+)
 from cortex.services.camera import camera as camera_module
 from cortex.services.camera import use as use_module
 from cortex.services.camera.session import Patience
@@ -29,10 +41,9 @@ from cortex.tests.unit.camera.double import (
     Person,
     Scene,
     SkinFinder,
-    Studio,
     somebody,
 )
-from cortex.tests.unit.camera.signals import beats
+from cortex.tests.unit.camera.signals import alive as made_alive
 
 QUICK = Patience(first=0.4, next=0.3, look=0.02)
 
@@ -118,13 +129,7 @@ async def test_there_is_an_answer_in_time_however_long_the_work_stands_still(
 def alive() -> Callable[[float, int], tuple[np.ndarray, np.ndarray]]:
     """Somebody with a pulse of 66 who breathes twelve times a minute."""
 
-    t = np.arange(0, 131, 1 / PACE)
-    heart = beats(t, 66, seed=2, drift=4.0)
-    person = Person(
-        heart=lambda at: float(np.interp(at, t, heart)),
-        chest=lambda at: 3.0 * float(np.sin(2 * np.pi * 0.2 * at)),
-    )
-    return Studio(person).picture
+    return made_alive(breath=5.0)
 
 
 async def test_a_look_gives_two_numbers_and_then_the_light_is_off(alive: Any) -> None:
@@ -383,7 +388,8 @@ async def test_work_that_hangs_does_not_keep_anybody_waiting(
         said = await answer(owner_.look(0.1) if wish == "look" else owner_.follow(print, 0.1))
         assert time.monotonic() - began < 0.6
         nothing = Nothing("not sure")
-        assert said == ("This Mac is too busy." if wish == "look" else Followed(nothing, nothing))
+        busy = "This Mac is too busy."
+        assert said == (busy if wish == "look" else Followed(nothing, nothing, ended=busy))
         await asyncio.sleep(0.05)
         assert not mac.light
 
@@ -448,6 +454,138 @@ async def test_a_listener_that_fails_ends_the_breathing() -> None:
     assert said == Followed(Nothing("not sure"), Nothing("not sure"))
     await asyncio.sleep(0.1)
     assert not mac.light
+
+
+async def test_without_a_thread_it_says_so_and_can_be_asked_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """macOS may have none to give for a moment."""
+
+    start, none_left = threading.Thread.start, set[str]()
+
+    def refuse(self: threading.Thread) -> None:
+        if self.name in none_left:
+            none_left.clear()
+            raise RuntimeError("can't start new thread")
+        start(self)
+
+    monkeypatch.setattr(threading.Thread, "start", refuse)
+    for name in ("look", "camera"):
+        none_left.add(name)
+        owner_, mac = camera(Scene())
+        said = await answer(owner_.look(3))
+        assert said == {
+            "look": "This Mac is too busy.", "camera": "The camera could not be used."
+        }[name]
+        assert mac.ledger.opened == 0
+        assert isinstance(await answer(owner_.look(3)), Reading)
+        assert mac.ledger.opened == mac.ledger.released == 1
+
+
+async def test_who_loses_patience_with_the_release_calls_nothing_off() -> None:
+    owner_, mac = camera(Scene(speed=1.0, ends_after=0.4), Scene())
+    looking = asyncio.create_task(answer(owner_.look()))
+    await asyncio.sleep(0.1)
+    released = owner_.end()
+    assert released is not None
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(asyncio.wrap_future(released), 0.05)
+    assert await looking == "It was stopped."
+    assert isinstance(await answer(owner_.look(3)), Reading)
+    assert await owner_.stop() and mac.ledger.most == 1
+
+
+# -- what is left ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("verb", ["there", "look", "follow"])
+@pytest.mark.parametrize(
+    "end",
+    ["well", "lid", "gone", "taken", "stopped", "silence", "error", "a pause", "a call", "stop",
+     "nobody waits", "a fault"],
+)
+async def test_of_a_face_nothing_is_left_however_it_has_ended(
+    end: str, verb: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No picture, no colours and no points, and not what has found the face either: Vision
+    keeps the last picture that it was shown."""
+
+    seen: list[weakref.ref[Any]] = []
+    cut, traces = frames.cut, verbs.Traces
+
+    def cut_and_noted(frame: frames.Frame, window: frames.Window | None) -> frames.Cut:
+        kept = cut(frame, window)
+        seen.append(weakref.ref(kept.luma))
+        return kept
+
+    def made_and_noted(*args: Any, **more: Any) -> Any:
+        made = traces(*args, **more)
+        seen.append(weakref.ref(made))
+        return made
+
+    class Finder(SkinFinder):
+        def __init__(self) -> None:
+            super().__init__()
+            seen.append(weakref.ref(self))
+
+        def find(self, *planes: Any) -> Any:
+            if verb == "there" and end != "well":
+                return []  # it goes on until something ends it
+            return super().find(*planes)
+
+        def points(self, *planes: Any) -> Any:
+            if end == "a fault" and self.asked > 20:
+                raise ValueError
+            return super().points(*planes)
+
+    monkeypatch.setattr(frames, "cut", cut_and_noted)
+    monkeypatch.setattr(verbs, "Traces", made_and_noted)
+    monkeypatch.setattr(verbs, "EMPTY", 10_000)
+    monkeypatch.setattr(use_module, "ASK", 0.02)
+    facts = FakeFacts()
+    by_itself = end in {"lid", "gone", "taken", "stopped", "silence", "error"}
+    scene = Scene(frames=70, then=end) if by_itself else Scene(speed=20.0)  # type: ignore[arg-type]
+    owner_, mac = camera(scene, facts=facts, finder=Finder)
+    wish: dict[str, Callable[[], Any]] = {
+        "there": owner_.there, "look": lambda: owner_.look(3 if end == "well" else 60),
+        "follow": lambda: owner_.follow(lambda _: None, 0.5 if end == "well" else 60),
+    }
+    asked = asyncio.create_task(answer(wish[verb]()))
+    if not by_itself and end not in {"well", "a fault"}:
+        await asyncio.sleep(0.25)
+        facts.is_paused, facts.calling = end == "a pause", end == "a call"
+        if end == "stop":
+            await owner_.stop()
+        if end == "nobody waits":
+            asked.cancel()
+    await asyncio.wait({asked})
+    del asked
+    for _ in range(100):
+        gc.collect()
+        if all(one() is None for one in seen):
+            break
+        await asyncio.sleep(0.02)
+    assert len(seen) >= 2 and [one() for one in seen] == [None] * len(seen)
+    assert not mac.light
+
+
+async def test_nobody_but_who_has_asked_keeps_what_was_found() -> None:
+    """If they forget it, it is forgotten."""
+
+    def readings() -> int:
+        gc.collect()
+        return sum(type(each) is Reading for each in gc.get_objects())
+
+    before = readings()
+    owner_, _ = camera()
+    said = await owner_.look(3)
+    assert readings() == before + 1
+    del said
+    for _ in range(100):  # its thread is about to end
+        if readings() == before:
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("the camera still knows it")
 
 
 # -- stop ----------------------------------------------------------------------

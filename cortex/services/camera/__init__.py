@@ -9,12 +9,15 @@
 ======================  ====================================================
 
 Inside, a frame goes this way: :mod:`~.capture` (AVFoundation) and :mod:`~.session` (how long,
-and what has become of it), :mod:`~.frames` (what is kept, for a second and a half),
-:mod:`~.faces` (Vision), :mod:`~.skin` and :mod:`~.chest`, :mod:`~.traces` (what is left of
-it). At the end :mod:`~.reading` makes two numbers of that, or :mod:`~.breath` a line.
+and what has become of it), :mod:`~.frames` (what is needed of it), :mod:`~.faces` (Vision),
+:mod:`~.skin` and :mod:`~.chest`, :mod:`~.traces` (what is left of it). At the end
+:mod:`~.reading` makes two numbers of that, or :mod:`~.breath` a line.
 
-No picture is kept, written or sent, and no feature of a face either. Nothing here writes a
-file or opens a connection, and no log names a person, a camera or a value.
+No picture is written or sent, and each is gone within two seconds, on a busy Mac within five.
+The points of the face go after four. What stays until there is an answer are for every frame
+the colours of 70 small patches, a few times a second where the head was and how wide, and how
+far the chest went up. Nothing here writes a file or opens a connection, and no log names a
+person, a camera or a value.
 """
 
 from cortex.services.camera.allowed import Facts, why_not

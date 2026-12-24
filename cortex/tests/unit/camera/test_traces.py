@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable, Iterable
+from typing import Any
 
 import numpy as np
 import pytest
 
-from cortex.services.camera import traces as traces_module
-from cortex.services.camera.answers import Nothing, Value
+from cortex.services.camera.answers import Nothing, Reading, Value
 from cortex.services.camera.boxes import Box
-from cortex.services.camera.frames import SIDE, Cut, Frame, Window, cut
+from cortex.services.camera.frames import SIDE, Frame, Ring, Window
 from cortex.services.camera.traces import Traces
-from cortex.tests.unit.camera.double import PACE, Person, SkinFinder, Studio, somebody
+from cortex.tests.unit.camera.double import PACE, WIDE, Person, SkinFinder, Studio, somebody
 from cortex.tests.unit.camera.signals import beats
 
 
@@ -24,16 +25,13 @@ def run(
 ) -> list[Window | None]:
     """The way of the frames in the app, without the waiting."""
 
-    window: Window | None = None
-    windows: list[Window | None] = []
-    cuts: list[Cut] = []
+    ring, windows = Ring(), list[Window | None]()
     for k, at in enumerate(stamps):
-        cuts.append(cut(Frame(at, *picture(at, k)), window))
-        if len(cuts) == batch:
-            window = traces.add(cuts)
-            windows.append(window)
-            cuts = []
-    windows.append(traces.add(cuts))
+        ring.put(Frame(at, *picture(at, k)))
+        if k % batch == batch - 1:
+            ring.window = traces.add(ring.take(0.0, 0.0))
+            windows.append(ring.window)
+    windows.append(traces.add(ring.take(0.0, 0.0)))
     return windows
 
 
@@ -63,14 +61,35 @@ def test_from_pictures_to_two_numbers(look: Traces) -> None:
     assert said.breathing.value == pytest.approx(15, abs=0.5)
 
 
-def test_what_is_left_is_no_picture(look: Traces) -> None:
+def test_what_is_left_is_no_picture_and_no_face(look: Traces) -> None:
     left = look.trace()
     assert left is not None and left.rises is not None
     assert left.cells.shape[1:] == (58, 3) and left.beside.shape[1:] == (12, 3)
-    assert left.points.shape[1:] == (76, 2)
+    assert left.head.shape[1:] == (3,)  # where it is, and how wide
+    assert left.head[0] == pytest.approx([320, 190, 170], abs=30)
     assert left.rises.ndim == 1
-    # The frames themselves are gone, except for those whose colours are not read yet.
+    # Of the frames themselves only those wait whose colours are not read yet, and the points
+    # of the face are there for no longer than a frame needs them.
     assert len(look._waiting) <= 0.5 * PACE + 4
+    assert len(look._now.points) <= (0.5 + 1.8 + 1.0) * 6 + 2
+
+
+def test_in_the_whole_memory_of_a_long_use_there_is_no_shape_of_a_face_that_is_old() -> None:
+    """Whatever it is called: nothing with 76 points in it that is older than a few seconds."""
+
+    traces = Traces(SkinFinder(tremble=0.4), keep=60.0)
+    run(traces, somebody(), even(40), batch=3)
+    held = [
+        each for each in vars(traces).values()
+        for each in ([each] if not dataclasses.is_dataclass(each) else
+                     [getattr(each, field.name) for field in dataclasses.fields(each)])
+    ]
+    shapes = [
+        np.shape(one) for some in held if isinstance(some, list | tuple) for one in some
+        if isinstance(one, np.ndarray)
+    ]
+    assert len(shapes) > 600
+    assert sum(76 in shape for shape in shapes) <= 20
 
 
 @pytest.mark.parametrize("batch", [3, 22])
@@ -100,15 +119,16 @@ def test_frames_that_come_late_or_twice_are_left_out() -> None:
     assert traces.frames == len(stamps) - 2
 
 
-def test_a_short_hole_is_bridged_and_a_long_one_begins_anew() -> None:
+def test_frames_that_are_missing_for_some_seconds_do_no_harm_and_for_longer_it_begins_anew() -> None:
     short, long = Traces(SkinFinder()), Traces(SkinFinder())
-    run(short, somebody(), even(4) + even(4, begin=1004.8))
-    run(long, somebody(), even(4) + even(5, begin=1005.5))
+    run(short, somebody(), even(4) + even(4, begin=1007.0))
+    run(long, somebody(), even(4) + even(5, begin=1010.0))
     a, b = short.trace(), long.trace()
     assert a is not None and b is not None
-    assert a.times[-1] - a.times[0] > 7.5
-    assert b.times[0] >= 1005.5  # the longer of the two
-    assert b.times[-1] - b.times[0] < 5
+    assert a.times[0] < 1001 and a.times[-1] > 1010
+    assert a.seconds == pytest.approx(7.5, abs=0.3)  # what was seen, without the hole
+    assert b.times[0] >= 1010.0  # the longer of the two
+    assert b.seconds < 5
 
 
 @pytest.mark.parametrize("jump", [-3000.0, -5.0, 3000.0])
@@ -133,14 +153,31 @@ def test_a_hand_before_the_face_for_a_moment_is_no_break() -> None:
     assert traces.seconds > 7
 
 
-def test_who_goes_away_leaves_a_break_and_is_found_again() -> None:
-    person = Person(here=lambda t: not 1004 <= t < 1007)
+@pytest.mark.parametrize("gone", [1.2, 3.0])
+def test_who_looks_away_for_a_moment_is_the_same_person_afterwards(gone: float) -> None:
+    person = Person(here=lambda t: not 1004 <= t < 1004 + gone)
     traces = Traces(SkinFinder())
-    windows = run(traces, Studio(person).picture, even(16))
+    windows = run(traces, Studio(person).picture, even(12))
     assert None in windows  # then whole frames are asked for, to find the face again
     left = traces.trace()
-    assert left is not None
-    assert left.times[0] >= 1007
+    assert left is not None and left.rises is not None
+    assert left.times[0] < 1001 and left.times[-1] > 1011
+    assert traces.seconds == pytest.approx(12 - gone, abs=1.6)
+    # Nothing was read of a wall.
+    assert not ((left.times > 1004) & (left.times < 1004 + gone)).any()
+    assert left.cells.std(0).max() < 3
+    # The chest is looked at where it was. What it did after the first second nobody knows.
+    assert len({window.chest for window in windows if window is not None}) == 1
+    assert np.isnan(left.rises[1:]).sum() == pytest.approx(5 * (gone - 0.9), abs=2)
+
+
+def test_who_is_gone_for_longer_may_be_somebody_else_when_they_are_back() -> None:
+    person = Person(here=lambda t: not 1004 <= t < 1011)
+    traces = Traces(SkinFinder())
+    run(traces, Studio(person).picture, even(20))
+    left = traces.trace()
+    assert left is not None and left.times[0] >= 1011
+    assert traces.longest == pytest.approx(3.4, abs=0.4)
     assert traces.reading().rate == Nothing("too short")
 
 
@@ -155,24 +192,66 @@ def test_nobody_and_darkness_have_names() -> None:
 
 
 class Two(SkinFinder):
-    """A second face in the picture, so much as large as the first."""
+    """A second face in the picture, so much as large as the first, in some of the seconds."""
 
-    def __init__(self, share: float) -> None:
-        super().__init__()
-        self.share = share
+    def __init__(self, share: float, begin: float = 0.0, end: float = 1e9) -> None:
+        super().__init__(tremble=0.3)
+        self.share, self.begin, self.end = share, begin, end
+        self.now = 0.0
 
     def find(self, luma: np.ndarray, chroma: np.ndarray) -> list[Box]:
         first = super().find(luma, chroma)
-        width = first[0].width * self.share
-        return [*first, Box(500, 100, width, width)]
+        width = first[0].width * self.share if first else 0.0
+        there = first and luma.shape[1] == WIDE and self.begin <= self.now < self.end
+        return [*first, Box(500, 100, width, width)] if there else first
+
+    def seen_by(self, picture: Callable[[float, int], Any]) -> Callable[[float, int], Any]:
+        """The same pictures. With each of them time goes on."""
+
+        def show(at: float, k: int) -> Any:
+            self.now = at - 1000.0
+            return picture(at, k)
+
+        return show
 
 
-def test_of_two_people_nobody_says_whose_pulse_it_is(look: Traces) -> None:
-    beside, behind = Traces(Two(0.8)), Traces(Two(0.3))
-    run(beside, somebody(), even(3))
-    run(behind, somebody(), even(3))
-    assert beside.crowded and not behind.crowded
-    assert beside.reading().rate == Nothing("not sure")
+def test_of_two_people_nobody_says_whose_pulse_it_is() -> None:
+    beside, behind = Two(0.8), Two(0.45)  # that is still large enough to sit at this Mac
+    crowd, alone = Traces(beside), Traces(behind)
+    run(crowd, beside.seen_by(somebody()), even(12))
+    run(alone, behind.seen_by(somebody()), even(12))
+    assert crowd.crowded and not alone.crowded
+    assert crowd.trace() is None and crowd.recent(60) is None
+    assert crowd.reading() == Reading(Nothing("not sure"), Nothing("not sure"))
+    assert alone.seconds > 11
+
+
+def test_somebody_who_comes_later_is_seen_within_seconds() -> None:
+    """Only a frame now and then is kept whole. That is enough for it."""
+
+    finder, watched = Two(0.9, begin=20.0), list[bool]()
+
+    class Watcher:
+        def add(self, at: float, picture: object) -> None:
+            watched.append(picture is not None)
+
+    traces = Traces(finder, watcher=Watcher())
+    run(traces, finder.seen_by(somebody()), even(40))
+    assert traces.crowded and traces.recent(60) is None
+    left = traces.trace()
+    assert left is not None and 19 < left.times[-1] - 1000 < 26
+    assert not any(watched[26 * 15 :])  # and nobody's breath is drawn either
+
+
+def test_what_was_seen_before_somebody_came_or_after_they_went_counts() -> None:
+    finder = Two(0.9, begin=4.0, end=14.0)
+    traces = Traces(finder)
+    run(traces, finder.seen_by(somebody()), even(40))
+    left = traces.trace()
+    assert left is not None and left.times[0] > 1013
+    assert left.seconds > 24 and traces.crowded
+    # It is too short, but whoever sat there all the time need not be told that.
+    assert traces.reading().rate == Nothing("not sure")
 
 
 def test_a_face_far_away_does_not_sit_at_this_mac() -> None:
@@ -194,6 +273,21 @@ def test_the_cut_out_follows_the_face_and_the_chest_stays_where_it_is() -> None:
     assert left.cells.std(0).max() < 3  # it is the skin that was read all the time
 
 
+def test_the_face_stays_near_the_middle_of_the_cut_out() -> None:
+    """At its edge the forehead or the chin would be missing."""
+
+    person = Person(where=lambda t: (320.0 + 90 * np.sin(0.7 * (t - 1000)), 190.0))
+    draw, traces, away = Studio(person).picture, Traces(SkinFinder()), list[float]()
+
+    def show(at: float, k: int) -> tuple[np.ndarray, np.ndarray]:
+        if traces._window is not None:
+            away.append(abs(person.where(at)[0] - traces._window.corner[0] - SIDE / 2))
+        return draw(at, k)
+
+    run(traces, show, even(12), batch=3)
+    assert len(away) > 150 and max(away) < 45
+
+
 def test_a_picture_that_ends_at_the_chin_has_no_shoulders() -> None:
     person = Person(where=lambda t: (320.0, 330.0), width=200.0)
     traces = Traces(SkinFinder())
@@ -213,12 +307,11 @@ def test_a_picture_that_is_less_high_is_no_trouble() -> None:
     assert traces.seconds > 3
 
 
-def test_only_the_last_minute_is_kept_of_a_long_use(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(traces_module.skin, "BEHIND", 1.0)
+def test_only_the_last_minute_is_kept_of_a_long_use() -> None:
     traces = Traces(SkinFinder(), keep=5.0)
     run(traces, somebody(), even(30))
     assert traces.seconds <= 10.1
     recent = traces.recent(4.0)
     assert recent is not None and recent.seconds == pytest.approx(4.0, abs=0.1)
     assert recent.seen[0] >= recent.times[0]
-    assert len(traces._now.seen) < 12 * 7.5
+    assert len(traces._now.seen) == len(traces._now.head) < 12 * 7.5

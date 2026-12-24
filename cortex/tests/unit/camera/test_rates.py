@@ -39,8 +39,10 @@ def test_one_that_no_other_bears_out_is_left_out() -> None:
     assert rates((0, 60, 120.0), (60, 120, 72.0)).before_and_after() == NEITHER
 
 
-def test_where_hardly_any_reading_is_sure_two_that_agree_are_chance() -> None:
-    seldom = [(10.0 * k, 10.0 * k + 60, 72.0 if k in (2, 15) else None) for k in range(20)]
+def test_where_few_readings_are_sure_those_that_agree_are_chance() -> None:
+    """A quarter of them is too few, a third is enough."""
+
+    seldom = [(10.0 * k, 10.0 * k + 60, 72.0 if k % 4 == 0 else None) for k in range(20)]
     often = [(10.0 * k, 10.0 * k + 60, 72.0 if k % 3 == 0 else None) for k in range(20)]
     assert rates(*seldom).before_and_after() == NEITHER
     assert rates(*often).before_and_after() == (Value(72.0, 0.95), Value(72.0, 0.95))

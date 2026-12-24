@@ -1,9 +1,10 @@
 """What is left of the frames of one use, a batch at a time.
 
-Each batch is worked on and let go. What is kept of it are the colours of 58 patches of skin
-and of twelve beside the head for every frame, the points of the face a few times a second,
-and how far the chest has gone up. When the camera closes, a look becomes two numbers, and
-this goes too.
+Each batch is worked on and let go. The points of the face are needed two seconds longer, to
+follow it calmly. What stays until the camera closes are numbers: for every frame the colours
+of 58 patches of skin and of twelve beside the head, a few times a second where the head was
+and how wide, and how far the chest has gone up. Then a look becomes two values, and the
+numbers go too.
 """
 
 from __future__ import annotations
@@ -15,26 +16,29 @@ from typing import Protocol
 import numpy as np
 
 from cortex.services.camera import skin
-from cortex.services.camera.answers import Nothing, Reading
+from cortex.services.camera.answers import Nothing, Reading, Why
 from cortex.services.camera.boxes import Box, FindsFaces, next_box
 from cortex.services.camera.chest import Chest, Coarse
-from cortex.services.camera.frames import BLOCK, SIDE, Cut, Window, coarse
+from cortex.services.camera.frames import BLOCK, SIDE, WHOLE_EVERY, Cut, Window, coarse
 from cortex.services.camera.reading import DARK, Trace, read
-from cortex.services.camera.waves import Array
+from cortex.services.camera.waves import Array, seconds_seen
 
-GAP = 1.0
-"""Seconds. Over a shorter hole the values are joined by straight lines. After a longer one,
-or when the camera's clock was set, everything begins anew."""
+AWAY = 5.0
+"""Seconds. Whoever looks away for less is the same person afterwards, and what was seen before
+belongs to what is seen then. After more it begins anew."""
+SET = 1.0
+"""Seconds. A frame that comes so much late is left out. If it is more, the camera's clock was
+set, and it begins anew as well."""
 POINTS_EVERY = 1 / 6
 """Seconds between two looks for the points of the face. They take three quarters of all the
 energy. At this pace a nodding head is seen up to 160 times a minute."""
 FACE_EVERY = 0.25
 """Seconds between two looks for a face, while there is none."""
 PATIENCE = 0.5
-"""Seconds for which the points may be missing: a hand, a quick turn. Then the face is gone."""
+"""Seconds for which the points may be missing: a hand, a quick turn. Then the face is lost."""
 SMALLEST = 60.0
 """Pixels. Who is so far away does not sit at this Mac. It may be a picture on the wall."""
-SAME = 0.6
+ALIKE = 0.6
 """If a second face is so much as large as the first, nobody can say whose pulse it is."""
 STRAY = 24.0
 """Pixels that the face may move from the middle of the cut-out until that follows."""
@@ -49,18 +53,22 @@ class WatchesTheChest(Protocol):
 
 @dataclass(slots=True)
 class _Stretch:
-    """What is known of the frames since the last break."""
+    """What is known of one person since they were found, with holes in which they were away."""
 
     times: list[float] = field(default_factory=list)
     cells: list[Array] = field(default_factory=list)
     seen: list[float] = field(default_factory=list)
-    points: list[Array] = field(default_factory=list)
+    head: list[Array] = field(default_factory=list)
     light: list[float] = field(default_factory=list)
     chests: list[Chest] = field(default_factory=list)
+    points: list[Array] = field(default_factory=list)
+    """Those of the last moments in ``seen``. The others are gone."""
 
     @property
     def seconds(self) -> float:
-        return self.times[-1] - self.times[0] if self.times else 0.0
+        """How long they were seen."""
+
+        return seconds_seen(np.array(self.times))
 
     def trace(self, last: float = float("inf")) -> Trace | None:
         """What a reading needs of it, or of its last seconds. ``None``: there is too little."""
@@ -79,8 +87,8 @@ class _Stretch:
             cells=colours[:, : skin.PATCHES],
             beside=colours[:, skin.PATCHES :],
             seen=seen[m:],
-            points=np.array(self.points[m:]),
-            rises=None if chest is None else np.array(chest.rises),
+            head=np.array(self.head[m:]),
+            rises=None if chest is None else chest.since(times[n]),
             light=float(np.median(self.light[m:])),
         )
 
@@ -105,17 +113,21 @@ class Traces:
         self._longest = _Stretch()
         self._box: Box | None = None
         self._window: Window | None = None
+        self._chest: tuple[int, int, int, int] | None = None
         self._size = (0, 0)
         self._waiting: list[Cut] = []
         self._last: float | None = None
         self._next = -np.inf
+        """When the points of the face are looked for again, or the face if it is lost."""
+        self._alone_until = -np.inf
+        """When it is seen again whether somebody else has come."""
         self._missed = 0.0
         """Seconds for which the points of the face have been missing."""
         self._light = 255.0
         self.frames = 0
         self.with_a_face = 0
         self.crowded = False
-        """There were two faces of about the same size."""
+        """There were two faces of about the same size at some time."""
 
     def add(self, cuts: Sequence[Cut]) -> Window | None:
         """Work on a batch, and say how the next frames are to be cut."""
@@ -124,9 +136,14 @@ class Traces:
             if not self._in_order(each.at):
                 continue
             self.frames += 1
+            if self._now.seen and each.at - self._now.seen[-1] > AWAY:
+                self._begin_anew()
             if self._box is None:
-                self._look_for_a_face(each)
-            picture = self._follow(each) if self._box is not None else None
+                if each.at >= self._next:
+                    self._look_for_faces(each)
+            elif each.window is None and each.at >= self._alone_until:
+                self._look_for_faces(each)
+            picture = None if self._box is None else self._follow(each, self._box)
             if self._watcher is not None:
                 self._watcher.add(each.at, picture)
         self._read_colours()
@@ -136,12 +153,18 @@ class Traces:
 
     @property
     def seconds(self) -> float:
-        """How long the present stretch is."""
+        """How long somebody was seen in the present stretch."""
 
         return self._now.seconds
 
+    @property
+    def longest(self) -> float:
+        """The same in the longest one that is over."""
+
+        return self._longest.seconds
+
     def trace(self) -> Trace | None:
-        """The longest stretch without a break."""
+        """The longest stretch."""
 
         return max(self._now, self._longest, key=lambda stretch: stretch.seconds).trace()
 
@@ -151,59 +174,60 @@ class Traces:
         return self._now.trace(seconds)
 
     def reading(self) -> Reading:
-        if self.crowded:
-            return Reading(Nothing("not sure"), Nothing("not sure"))
         trace = self.trace()
-        if trace is None or self.with_a_face < self.frames / 2:
-            why = Nothing("too dark" if self._light < DARK else "no face")
-            return Reading(why, why)
-        return read(trace)
+        if trace is not None and self.with_a_face >= self.frames / 2:
+            said = read(trace)
+            if not (self.crowded and said.rate == Nothing("too short")):
+                return said
+        why: Why = "too dark" if self._light < DARK else "no face"
+        nothing = Nothing("not sure" if self.crowded else why)
+        return Reading(nothing, nothing)
 
     # -- one frame ---------------------------------------------------------
 
     def _in_order(self, at: float) -> bool:
         """Whether it comes after the others. A frame that was overtaken is left out."""
 
-        last = self._last
-        if last is not None and 0 <= last - at <= GAP:
+        late = 0.0 if self._last is None else self._last - at
+        if self._last is not None and 0 <= late <= SET:
             return False
-        if last is not None and abs(at - last) > GAP:
-            self._break()
+        if late > SET:
+            self._begin_anew()
         self._last = at
         return True
 
-    def _look_for_a_face(self, each: Cut) -> None:
-        """In the whole frame, or after a break in the cut-outs that are still there."""
+    def _look_for_faces(self, each: Cut) -> None:
+        """Find the one to follow, and see now and then whether there are two."""
 
-        if each.at < self._next:
-            return
-        self._next = each.at + FACE_EVERY
+        if each.window is None:
+            self._size = each.luma.shape
+            self._alone_until = each.at + WHOLE_EVERY - 1.0
         self._light = float(each.luma[::16, ::16].mean())
         found = self._faces.find(each.luma, each.chroma)
         faces = [box for box in found if box.width >= SMALLEST]
-        if not faces:
-            return
-        if each.window is None:
-            self._size = each.luma.shape
-            self.crowded = len(faces) > 1 and faces[1].width > SAME * faces[0].width
-        self._box, self._next = faces[0].moved(*each.corner), each.at
+        if len(faces) > 1 and faces[1].width > ALIKE * faces[0].width:
+            self.crowded = True
+            self._begin_anew()
+        elif self._box is None and faces:
+            self._box, self._next = faces[0].moved(*each.corner), each.at
+        if self._box is None:
+            self._next = each.at + FACE_EVERY
 
-    def _follow(self, each: Cut) -> Coarse | None:
+    def _follow(self, each: Cut, box: Box) -> Coarse | None:
         """Look where the face is now, and return the picture of the chest."""
 
-        assert self._box is not None
         if each.at >= self._next - 1e-3:
-            if self._see_points(each):
+            if self._see_points(each, box):
                 self._missed = 0.0
             elif self._window is None or self._missed > PATIENCE:
-                self._break()
+                self._lose()
                 return None
             else:
                 self._missed += POINTS_EVERY
                 self._next = each.at + POINTS_EVERY
         self.with_a_face += 1
         self._waiting.append(each)
-        chest = None if self._window is None else self._window.chest
+        chest = self._chest
         if chest is None:
             return None
         if each.window is None:
@@ -215,10 +239,9 @@ class Traces:
         self._now.chests[-1].add(each.at, picture)
         return picture
 
-    def _see_points(self, each: Cut) -> bool:
-        assert self._box is not None
+    def _see_points(self, each: Cut, box: Box) -> bool:
         x, y = each.corner
-        points = self._faces.points(each.luma, each.chroma, self._box.moved(-x, -y))
+        points = self._faces.points(each.luma, each.chroma, box.moved(-x, -y))
         if points is None or np.ptp(points[:, 0]) < SMALLEST / 2:
             return False
         points = points + np.array([x, y], float)
@@ -229,6 +252,7 @@ class Traces:
         self._next = each.at + POINTS_EVERY - (late if 0 < late < POINTS_EVERY else 0.0)
         self._now.seen.append(each.at)
         self._now.points.append(points)
+        self._now.head.append(skin.head(points))
         self._now.light.append(float(each.luma[::16, ::16].mean()))
         if self._window is None:
             self._window = self._around(points)
@@ -240,30 +264,33 @@ class Traces:
         """Of the frames for which the points of the next half second are known."""
 
         now = self._now
-        if not now.seen:
+        if not now.points:
             return
         ready = [each for each in self._waiting if each.at <= now.seen[-1] - skin.AHEAD]
         if not ready:
             return
         self._waiting = self._waiting[len(ready) :]
-        times, seen = np.array([each.at for each in ready]), np.array(now.seen)
-        # A little more than is looked at, or rounding would decide about the oldest.
-        first = int(np.searchsorted(seen, times[0] - skin.BEHIND - POINTS_EVERY))
-        places = skin.steady(times, seen[first:], np.array(now.points[first:]))
+        times, seen = np.array([each.at for each in ready]), np.array(now.seen[-len(now.points) :])
+        places = skin.steady(times, seen, np.array(now.points))
         planes = [(each.luma, each.chroma) for each in ready]
         now.cells.extend(skin.colours(planes, places, [each.corner for each in ready]))
         now.times.extend(times.tolist())
 
     def _forget(self) -> None:
-        """What is older than anybody will ask for."""
+        """The points that no frame needs any more, and what is older than anybody will ask for."""
 
         now = self._now
-        if now.seconds <= self._keep + 5:
+        if not now.times:
             return
-        old = int(np.searchsorted(now.times, now.times[-1] - self._keep))
-        del now.times[:old], now.cells[:old]
-        old = int(np.searchsorted(now.seen, now.times[0] - skin.BEHIND - POINTS_EVERY))
-        del now.seen[:old], now.points[:old], now.light[:old]
+        # A little more than is looked at, or rounding would decide about the oldest.
+        needed = now.times[-1] - skin.BEHIND - POINTS_EVERY
+        old = int(np.searchsorted(now.seen[len(now.seen) - len(now.points) :], needed))
+        del now.points[:old]
+        if now.times[-1] - now.times[0] > self._keep + 5:
+            old = int(np.searchsorted(now.times, now.times[-1] - self._keep))
+            del now.times[:old], now.cells[:old]
+            old = min(int(np.searchsorted(now.seen, now.times[0])), len(now.seen) - len(now.points))
+            del now.seen[:old], now.head[:old], now.light[:old]
 
     def _aim(self) -> None:
         """Move the window if the face has strayed from the middle of it."""
@@ -282,26 +309,34 @@ class Traces:
         low, up = points.max(0), points.min(0)
         x, y = (low + up) / 2
         chin, tall, broad = low[1], low[1] - up[1], low[0] - up[0]
-        chest = None if self._window is None else self._window.chest
         # As long as the chin does not come down into it, the chest is looked at where it was.
-        if chest is None or chin >= chest[1]:
+        if self._chest is None or chin >= self._chest[1]:
             top = int(np.ceil((chin + BELOW * tall) / BLOCK)) * BLOCK
             left = int(max(0.0, x - ASIDE * broad)) // BLOCK * BLOCK
             across = int(min(float(wide), x + ASIDE * broad) - left) // BLOCK
             down = (high - top) // BLOCK
-            chest = (left, top, across, down) if down >= ROWS else None
-            if chest is not None:
+            self._chest = (left, top, across, down) if down >= ROWS else None
+            if self._chest is not None:
                 self._now.chests.append(Chest())
-        return Window((_place(x, wide), _place(y, high)), chest)
+        return Window((_place(x, wide), _place(y, high)), self._chest)
 
-    def _break(self) -> None:
-        """Begin anew. The longest stretch until now is kept for the reading."""
+    # -- when the face is gone ---------------------------------------------
+
+    def _lose(self) -> None:
+        """It is not to be seen, and may come back."""
 
         self._read_colours()
-        self._longest = max(self._now, self._longest, key=lambda stretch: stretch.seconds)
-        self._now, self._waiting = _Stretch(), []
+        self._now.points.clear()
+        self._waiting = []
         self._box = self._window = None
         self._next, self._missed = -np.inf, 0.0
+
+    def _begin_anew(self) -> None:
+        """Who is seen next may be somebody else. The longest stretch until now is kept."""
+
+        self._lose()
+        self._longest = max(self._now, self._longest, key=lambda stretch: stretch.seconds)
+        self._now, self._chest = _Stretch(), None
 
 
 def _place(middle: float, end: int) -> int:

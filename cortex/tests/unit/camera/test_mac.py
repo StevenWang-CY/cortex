@@ -8,18 +8,68 @@ from typing import Any
 
 import pytest
 
-from cortex.services.camera import mac
+from cortex.application.clock import SYSTEM_CLOCK
+from cortex.libs.utils import listening
+from cortex.libs.utils import this_mac as this_mac_of_the_daemon
+from cortex.services.camera import Refused, mac
 from cortex.services.camera.allowed import Permission, why_not
-from cortex.services.camera.mac import ThisMac
+from cortex.services.camera.mac import FactsOfThisMac
+from cortex.services.this_camera import ThisCamera
+from cortex.tests.unit.camera.double import FakeHardware
 
 
-def this_mac(*, paused: bool = False, on_a_call: bool = False) -> ThisMac:
-    return ThisMac(lambda: paused, lambda: on_a_call)
+def this_mac(*, paused: bool = False, on_a_call: bool = False) -> FactsOfThisMac:
+    return FactsOfThisMac(lambda: paused, lambda: on_a_call)
 
 
-def test_whether_it_is_paused_and_whether_somebody_calls_the_daemon_knows() -> None:
-    assert not this_mac().paused() and not this_mac().on_a_call()
-    assert this_mac(paused=True).paused() and this_mac(on_a_call=True).on_a_call()
+def test_whether_it_is_paused_the_daemon_knows() -> None:
+    assert this_mac(paused=True).paused() and not this_mac().paused()
+
+
+@pytest.mark.parametrize(
+    ("daemon", "listening", "older", "answer"),
+    [
+        (False, frozenset(), None, False),
+        (False, {"us.zoom.xos"}, None, True),
+        (False, {"com.electron.wispr-flow.helper"}, None, False),
+        (False, None, True, True),
+        (False, None, False, False),
+        (True, frozenset(), None, True),
+        (True, None, None, True),
+    ],
+)
+def test_who_is_on_a_call(
+    monkeypatch: pytest.MonkeyPatch, daemon: bool, listening: Any, older: bool | None,
+    answer: bool,
+) -> None:
+    """If the daemon says so, or if a program listens. An older macOS only knows whether the
+    microphone runs."""
+
+    monkeypatch.setattr(mac, "listeners", lambda: listening)
+    monkeypatch.setattr(mac, "the_usual_microphone_runs", lambda: older)
+    assert this_mac(on_a_call=daemon).on_a_call() is answer
+
+
+@pytest.mark.parametrize("error", [LookupError, OSError])
+async def test_if_macos_cannot_say_whether_somebody_calls_the_light_stays_off(
+    monkeypatch: pytest.MonkeyPatch, error: type[Exception]
+) -> None:
+    """As the daemon wires it. Its own question says that there is no call if nobody can tell,
+    and that is enough to say something, but not to open a camera."""
+
+    def broken(*_: object) -> bytes:
+        raise error
+
+    monkeypatch.setattr(listening, "_read", broken)
+    monkeypatch.setattr(FactsOfThisMac, "locked", lambda self: False)
+    monkeypatch.setattr(FactsOfThisMac, "lid_closed", lambda self: False)
+    hardware = FakeHardware()
+    daemons = this_mac_of_the_daemon.ThisMac().microphone_in_use
+    eyes = ThisCamera(SYSTEM_CLOCK, lambda: False, daemons, hardware=hardware)
+    assert not daemons()
+    with pytest.raises(Refused, match="can’t tell"):
+        await eyes.look(lambda: None, ())
+    assert not hardware.devices
 
 
 @pytest.mark.parametrize(
@@ -77,17 +127,26 @@ def test_the_battery_counts_only_while_it_is_needed(
 
 
 def test_a_camera_that_runs_anywhere_is_in_use(monkeypatch: pytest.MonkeyPatch) -> None:
-    runs: dict[int, list[int]] = {31: [0], 44: [1]}
+    runs = {31: 0, 44: 1}
 
-    def ask_all(whom: int, what: int) -> list[int]:
-        return list(runs) if whom == 1 else runs[whom]
+    def ask(whom: int, what: int) -> list[int]:
+        if whom != 1 and whom not in runs:
+            raise LookupError
+        return [31, 44] if whom == 1 else [runs[whom]]
 
-    monkeypatch.setattr(mac, "_ask_all", ask_all)
+    monkeypatch.setattr(mac, "_ask", ask)
     assert this_mac().in_use()
-    runs[44] = [0]
+    del runs[44]  # it was unplugged between the two questions
     assert not this_mac().in_use()
-    runs[44] = []  # it was unplugged between the two questions
+    runs[44] = 0
     assert not this_mac().in_use()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="asks macOS")
+def test_if_macos_does_not_say_which_cameras_run_one_may(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mac, "_DEVICES", int.from_bytes(b"nono"))
+    with pytest.raises(LookupError):
+        this_mac().in_use()
 
 
 @pytest.mark.parametrize(
@@ -110,12 +169,11 @@ def test_macos_answers_every_question_and_opens_nothing_for_it() -> None:
     """The names of the services and of the numbers are only right if a real Mac knows them."""
 
     facts = this_mac()
-    for said in (facts.locked(), facts.lid_closed(), facts.in_use(), facts.saving_power(),
-                 facts.too_warm()):
+    for said in (facts.locked(), facts.lid_closed(), facts.on_a_call(), facts.in_use(),
+                 facts.saving_power(), facts.too_warm()):
         assert isinstance(said, bool)
     left = facts.battery()
     assert left is None or 0 <= left <= 1
     assert facts.permission() in {"granted", "refused", "not asked"}
-    assert mac._ask_all(mac._SYSTEM, int.from_bytes(b"nono")) == []
     why = why_not(facts, asked_for=True)
     assert why != "Cortex can’t tell whether it may use the camera."

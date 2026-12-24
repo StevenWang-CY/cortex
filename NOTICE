@@ -57,9 +57,9 @@ MCD-rPPG                 CC BY 4.0     https://huggingface.co/datasets/kyegorov/
     https://creativecommons.org/licenses/by/4.0/
     Changed: the numbers in cortex/services/camera were chosen with it, as
     docs/research/camera-qualification.md tells. Three minutes of it, as mean
-    colours of 70 patches, eight points of the face and the movement of the
-    chest, are in cortex/tests/unit/camera/excerpts. No picture is in this
-    repository.
+    colours of 70 patches, where the head was and how wide, and the movement
+    of the chest, are in cortex/tests/unit/camera/excerpts. No picture is in
+    this repository.
 
 ## What the camera's arithmetic follows
 

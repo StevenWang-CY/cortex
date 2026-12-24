@@ -17,8 +17,8 @@ import numpy as np
 from cortex.application.clock import FakeClock
 from cortex.services.camera.allowed import Permission
 from cortex.services.camera.boxes import Box
-from cortex.services.camera.frames import Frame, Ring
-from cortex.services.camera.session import Lost, Trouble
+from cortex.services.camera.frames import Frame
+from cortex.services.camera.session import Lost, Session, Trouble
 
 HIGH, WIDE, PACE = 480, 640, 15.0
 """Pixels, and pictures a second."""
@@ -243,6 +243,19 @@ class Life(FakeClock):
         return self.monotonic_ns() + self.slept_ns
 
 
+class Played(FakeClock):
+    """A clock that goes on with every picture, so a minute of them is over in a moment."""
+
+    def pictures(
+        self, show: Callable[[float, int], tuple[np.ndarray, np.ndarray]]
+    ) -> Callable[[float, int], tuple[np.ndarray, np.ndarray]]:
+        def shown(t: float, k: int) -> tuple[np.ndarray, np.ndarray]:
+            self.advance(monotonic_ns=round(1e9 / PACE))
+            return show(t, k)
+
+        return shown
+
+
 class FakeDevice:
     """A camera as ``session.Device`` wants it. It is honest about when the light is on."""
 
@@ -256,6 +269,8 @@ class FakeDevice:
         self.scene = scene
         self._now = now
         self.light = False
+        self.came = self.went = 0.0
+        """When the light came on and went out, on the clock that it was given."""
         self._picture = picture
         self._ledger = ledger
         self._stop = threading.Event()
@@ -268,7 +283,7 @@ class FakeDevice:
             raise Trouble(self.scene.refuses)
 
     def start(self, deliver: Callable[[Frame], None]) -> None:
-        self.light = True
+        self.light, self.came = True, self._now()
         self._ledger.open()
         time.sleep(self.scene.begins_after)
         if self.scene.then == "error" and not self.scene.frames:
@@ -286,7 +301,7 @@ class FakeDevice:
         time.sleep(self.scene.ends_after)
         self._stop.set()
         if self.light:
-            self.light = False
+            self.light, self.went = False, self._now()
             self._ledger.release()
         if self.scene.late and self._deliver is not None:
             threading.Thread(target=self._too_late, args=(self._deliver,), daemon=True).start()
@@ -300,7 +315,7 @@ class FakeDevice:
             self._deliver(Frame(at, *self._picture(t, k)))
             if scene.speed and self._stop.wait(max(0.0, began + t / scene.speed - time.monotonic())):
                 return
-            while not scene.speed and _waiting(self._deliver) > 1.5:
+            while not scene.speed and not _wanted(self._deliver):
                 if self._stop.wait(0.001):
                     return
             if self._stop.is_set():
@@ -315,14 +330,16 @@ class FakeDevice:
             deliver(Frame(self._now(), *self._picture(0.0, k)))
 
 
-def _waiting(deliver: Callable[[Frame], None]) -> float:
-    """How many seconds of frames wait to be worked on, if they go into a ring."""
+def _wanted(deliver: Callable[[Frame], None]) -> bool:
+    """Whether to go on, for a camera that sends its pictures as fast as they are worked on:
+    not while more of them wait in the ring than are asked for, and not once it is about to be
+    closed."""
 
-    ring = getattr(getattr(getattr(deliver, "__self__", None), "_sink", None), "__self__", None)
-    if not isinstance(ring, Ring):
-        return 0.0
-    with ring._news:
-        return abs(ring._cuts[-1].at - ring._cuts[0].at) if ring._cuts else 0.0
+    session = getattr(deliver, "__self__", None)
+    if not isinstance(session, Session):
+        return True
+    ring = getattr(getattr(session._sink, "__self__", None), "ring", None)
+    return not session._enough.is_set() and (ring is None or ring._long <= ring._wanted + 0.2)
 
 
 class FakeHardware:

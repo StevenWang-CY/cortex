@@ -19,7 +19,7 @@ from itertools import pairwise
 import numpy as np
 from numpy.typing import NDArray
 
-from cortex.services.camera.waves import Array, band, even, pieces, power
+from cortex.services.camera.waves import HOLE, Array, band, even, pieces, power
 
 FS = 15.0
 """How many samples a second are looked at."""
@@ -36,7 +36,7 @@ OVERTONE = 0.5
 would be confirmed by the true one."""
 KAPPA = 0.20
 """How much one sample counts. The noise of a face is not white, so it is not one whole. With
-0.3 one look in fourteen that holds no pulse would be given one, with this one in 150."""
+0.3 one look in fourteen that holds no pulse would be given one, with this one in seventy."""
 CHANGE = 1.4
 """Beats a minute by which a heart changes from one stretch to the next."""
 USUAL: Array = np.exp(-0.5 * ((RATES - 80.0) / 18.0) ** 2) + 1e-4
@@ -45,14 +45,23 @@ beat 82 times a minute, give or take 12. This is half as wide again."""
 QUIET, MOST = 10.0, 4.0
 """Every so many seconds it is seen anew how quiet each cell is, and none counts for more than
 so many times the usual one."""
-SLOW_BREATHS = (8.4, 9.2, 10.0, 10.9, 11.9)
-"""Seconds. The breathing screen asks for ten, and not everybody keeps to it."""
-SWINGS, PHASES = (5.0, 10.0, 15.0, 20.0), 8
-"""Beats a minute to each side, and in how many places of a breath they may begin."""
+SWINGS, PHASES = (4.0, 8.0, 12.0, 16.0, 20.0), 8
+"""Beats a minute to each side by which a heart may swing with a slow breath, and in how many
+places of the breath it may be the fastest."""
+GUESSED = tuple(float(each) for each in np.geomspace(6.5, 20, 14))
+"""Seconds. How long a slow breath may be, for somebody whose chest cannot be seen."""
 CLEAR, CLEARER = 0.3, 1.4
 """It is believed that a heart has swung if its line holds so much of the signal once the swing
 is turned back, and so many times what it held before. In noise some swing always makes some
 line, but hardly ever one that holds a quarter."""
+AROUND, LINE_OF_ONE = 0.42, 0.05
+"""Hertz to each side, 25 and three beats a minute: what a heart that swings is spread over, and
+where it is once its swing is turned back."""
+SLOWER, HALF = 0.5, 0.55
+"""Hertz. For the look at half the rate that was found the signal begins at the first, and no
+heart beats less often than the second, 33 times a minute."""
+AT_HALF = 3.5
+"""How far a line has to stand out there to be one."""
 MACHINE, NARROW = 0.4, 0.8
 """Beats a minute. A line that moves by no more than this, and holds so much of what is around
 it, is one of a machine."""
@@ -78,7 +87,7 @@ def wave(cells: Array) -> Array:
     return _weighed(_each(cells))
 
 
-def _each(cells: Array) -> Array:
+def _each(cells: Array, low: float = LOW) -> Array:
     """How the colour of each cell changes at the pace of a heart, by the projection POS (Wang
     et al., 2017): light that becomes stronger or weaker changes nothing in it."""
 
@@ -97,17 +106,25 @@ def _each(cells: Array) -> Array:
             weight[length // 2 :] = 1
         total[s : s + length] += (h - h.mean(0)) * weight[:, None]
         count[s : s + length] += weight
-    return band(total / np.maximum(count, 1e-9)[:, None], LOW, HIGH, FS)
+    return band(total / np.maximum(count, 1e-9)[:, None], low, HIGH, FS)
 
 
-def without_the_swing(pulse: Array) -> Array:
+def guessed(at: Array) -> NDArray[np.complex128]:
+    """Slow breaths of every length, as :func:`~cortex.services.camera.chest.turning` gives
+    the one that was seen."""
+
+    return np.array([np.exp(2j * np.pi * at / breath) for breath in GUESSED])
+
+
+def without_the_swing(pulse: Array, breaths: NDArray[np.complex128]) -> Array:
     """The same signal as if the heart had not swung with a slow breath.
 
     It is faster while somebody breathes in, and slower while they breathe out. At six breaths
     a minute that can be ten beats and more to each side. Then most of the signal lies at the
     turning points and little at the mean, and the upper one would be taken for the rate, with
-    hardly a doubt. So the signal is turned back by swings of several sizes. If one of them
-    makes one clear line of it, that was the swing.
+    hardly a doubt. So the signal is turned back by swings of several sizes that follow the
+    breath, or each of some breaths. If one of them makes one clear line of it, that was the
+    swing.
     """
 
     n = len(pulse)
@@ -115,11 +132,10 @@ def without_the_swing(pulse: Array) -> Array:
     half[1 : n // 2] *= 2
     half[n // 2 + 1 :] = 0
     turning = np.fft.ifft(half)
-    t = np.arange(n) / FS
-    back = np.array([
-        swing / 60 * breath * np.sin(2 * np.pi * (t / breath + phase / PHASES))
-        for breath in SLOW_BREATHS for swing in SWINGS for phase in range(PHASES)
-    ])
+    begins = np.exp(2j * np.pi * np.arange(PHASES) / PHASES)
+    way = (np.atleast_2d(breaths)[:, None] * begins[None, :, None]).real.reshape(-1, n)
+    gone = 2 * np.pi / 60 / FS * np.cumsum(way - way.mean(1, keepdims=True), 1)
+    back = (np.array(SWINGS)[:, None, None] * gone[None]).reshape(-1, n)
     tried = turning * np.exp(-1j * back)
     clear = _clearness(np.concatenate([turning[None], tried]))
     best = int(np.argmax(clear[1:]))
@@ -149,7 +165,7 @@ def rate(pulse: Array) -> Rate:
     # Neighbouring stretches share most of their samples. Each counts for what is new in it.
     share = HOP / STRETCH + (1 - HOP / STRETCH) / m
     fall = _fall_of_noise(pulse)
-    said = np.array([_evidence(pulse[s : s + length], fall) for s in starts]) * share
+    said = share * np.array([_evidence(pulse[s : s + length], fall) for s in starts])
     e = np.exp(said - said.max(1, keepdims=True))
     step = np.exp(-0.5 * ((RATES[:, None] - RATES[None]) / CHANGE) ** 2) + 1e-6
     step /= step.sum(1, keepdims=True)
@@ -168,6 +184,38 @@ def rate(pulse: Array) -> Rate:
     at = (p * near * RATES).sum(1) / (p * near).sum(1)
     sure = (p * (np.abs(RATES[None] - at[:, None]) <= 5)).sum(1)
     return Rate(float(at.mean()), float(sure.min() if m < 3 else sure.mean()))
+
+
+def on_one_line(pulse: Array, found: Rate) -> float:
+    """How much of the heart lies at the rate that was found, and not around it."""
+
+    f, p = power(pulse, FS, int(600 * FS))
+    middle = found.per_minute / 60
+    apart = np.abs(f - middle)
+    top = float(f[int(np.argmax(np.where(apart <= 0.12, p, 0.0)))])
+    elsewhere = (apart > AROUND) & (np.abs(f - 2 * middle) > AROUND)
+    noise = np.median(p[elsewhere & (f > LOW + 0.1) & (f < HIGH - 0.2)]) / np.log(2)
+    above = np.maximum(p - noise, 0)
+    return float(above[np.abs(f - top) <= LINE_OF_ONE].sum() / max(above[apart <= AROUND].sum(), 1e-30))
+
+
+def is_an_overtone(cells: Array, found: Rate) -> bool:
+    """Whether the heart beats half as often, and what was found is its second tone.
+
+    The hearts of some trained people beat 40 times a minute and less. So slowly there is more
+    that is no heart, and it is not read. But if a line stands out at half the rate and is
+    stronger than the one at the rate, that is the heart.
+    """
+
+    half = found.per_minute / 120
+    if half < HALF:
+        return False
+    wide = _weighed(_each(cells, SLOWER))
+    f, p = power(wide, FS, int(600 * FS))
+    there, here = np.abs(f - half) <= LINE_OF_ONE, np.abs(f - 2 * half) <= LINE_OF_ONE
+    around = (f > SLOWER) & (f < 1.2) & (np.abs(f - half) > 0.08) & (np.abs(f - 2 * half) > 0.1)
+    noise = np.median(p[around]) / np.log(2)
+    return bool(p[there].mean() > AT_HALF * noise and p[there].sum() > p[here].sum())
 
 
 def regular_as_a_machine(pulse: Array, found: Rate) -> bool:
@@ -208,16 +256,15 @@ def beats_beside(pulse: Array, beside: Array, found: Rate) -> bool:
     return float(np.minimum(stands, 20).mean()) > STANDS_OUT
 
 
-def movement(seen: Array, points: Array, found: Rate) -> tuple[float, float]:
+def movement(seen: Array, head: Array, found: Rate) -> tuple[float, float]:
     """How much the head moves at the pace of a heart, and how much of that at this rate.
 
     The first is a share of the face's width. A head that nods in time looks like a pulse.
     """
 
-    fs = float((len(seen) - 1) / (seen[-1] - seen[0]))
-    p = np.asarray(points, float)
-    width = float(np.median(np.ptp(p[:, :, 0], axis=1)))
-    middle = p[:, [46, 47, 48, 49, 0, 7]].mean(1) / width
+    steps = np.diff(seen)
+    fs = float(1 / steps[steps <= HOLE].mean())
+    middle = head[:, :2] / np.median(head[:, 2])
     xy = band(even(seen, middle, fs), LOW, min(HIGH, 0.45 * fs), fs)
     f, q = power(xy, fs, int(120 * fs))
     each = np.where((f >= LOW) & (f <= HIGH), q.sum(1), 0.0)

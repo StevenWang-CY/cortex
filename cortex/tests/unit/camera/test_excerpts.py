@@ -5,8 +5,8 @@ A. Kolsanov and A. Savchenko (2025, doi:10.1145/3746027.3758255), which they giv
 CC BY 4.0 at https://huggingface.co/datasets/kyegorov/mcd_rppg.
 
 Of the videos nothing is here but what the app itself keeps of a frame: the mean colours of 58
-patches of skin and twelve beside the head, to half a level, eight points of the face, and how
-far the chest has moved.
+patches of skin and twelve beside the head, to half a level, where the head was and how wide,
+and how far the chest has moved.
 """
 
 from __future__ import annotations
@@ -22,8 +22,6 @@ from cortex.services.camera.answers import Nothing, Value
 from cortex.services.camera.reading import Trace, evenly, read
 
 FOLDER = Path(__file__).with_name("excerpts")
-ASKED = [46, 47, 48, 49, 0, 7]
-"""Six of the eight points are these. The others are the edges of the face."""
 
 
 def excerpt(name: str) -> tuple[Trace, float, float]:
@@ -34,12 +32,10 @@ def excerpt(name: str) -> tuple[Trace, float, float]:
             first, then = kept[f"{key}_first"], kept[f"{key}_then"]
             return np.cumsum(np.concatenate([first[None], then.astype(np.int64)]), 0)
 
-        eight = whole("points") / 4
-        points = np.repeat(eight.mean(1, keepdims=True), 76, 1)
-        points[:, ASKED], points[:, [60, 74]] = eight[:, :6], eight[:, 6:]
         trace = Trace(
             whole("at") / 1000, whole("cells") / 2, whole("beside") / 2,
-            whole("seen") / 1000, points, kept["rises"].astype(float), float(kept["light"]),
+            whole("seen") / 1000, whole("head") / 16, kept["rises"].astype(float),
+            float(kept["light"]),
         )
         return trace, float(kept["pulse"]), float(kept["breathing"])
 
@@ -63,12 +59,12 @@ def test_of_somebody_who_cannot_be_read_nothing_is_said() -> None:
 
 
 def test_the_same_minute_with_a_nod_in_it_is_refused() -> None:
-    """The points of a real face tremble. Added to that, four pixels up and down in time."""
+    """A real head trembles. Added to that, four pixels up and down in time."""
 
     trace, beats, _ = excerpt("5044_after")
     nod = 4 * np.sin(2 * np.pi * beats / 60 * trace.seen)
-    points = trace.points + np.stack([0 * nod, nod], 1)[:, None]
-    assert read(replace(trace, points=points)).rate == Nothing("you moved")
+    nods = trace.head + np.stack([0 * nod, nod, 0 * nod], 1)
+    assert read(replace(trace, head=nods)).rate == Nothing("you moved")
 
 
 def test_what_a_camera_adds_to_skin_and_wall_alike_is_told_from_a_heart() -> None:
@@ -92,4 +88,4 @@ def test_there_is_no_picture_in_them_and_they_are_small() -> None:
     for file in files:
         with np.load(file) as kept:
             assert all(kept[key].ndim <= 3 and max(kept[key].shape, default=0) < 1000 for key in kept)
-            assert kept["cells_then"].shape[1:] == (58, 3) and kept["points_then"].shape[1:] == (8, 2)
+            assert kept["cells_then"].shape[1:] == (58, 3) and kept["head_then"].shape[1:] == (3,)

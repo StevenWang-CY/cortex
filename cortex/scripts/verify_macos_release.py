@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from cortex import __version__
+from cortex.services.camera.session import OPEN_FOR, UNUSABLE
 
 _CREDENTIAL_PATTERNS: tuple[tuple[str, re.Pattern[bytes]], ...] = (
     (
@@ -507,21 +508,11 @@ def _tail_text(path: Path, limit: int = 8000) -> str:
     return path.read_text(encoding="utf-8", errors="replace")[-limit:]
 
 
-_HEADLESS_CAMERA_ACTIVITY_MARKERS: tuple[str, ...] = (
-    "Enumerated ",
-    "Could not enumerate macOS cameras via AVFoundation",
-    "Failed to enumerate macOS cameras via AVFoundation",
-    "Trying camera candidate:",
-    "Opened camera device ",
-)
+def _uses_of_the_camera(diagnostics: str) -> list[str]:
+    """What the log says after a use of the camera. A probe must have none."""
 
-
-def _headless_camera_activity_markers(diagnostics: str) -> list[str]:
-    """Return camera discovery/open markers forbidden in a headless probe."""
-
-    return [
-        marker for marker in _HEADLESS_CAMERA_ACTIVITY_MARKERS if marker in diagnostics
-    ]
+    said = (words.partition("%")[0] for words in (OPEN_FOR, UNUSABLE))
+    return [words for words in said if words in diagnostics]
 
 
 def _probe_native_host_executable(
@@ -630,9 +621,6 @@ def _probe_frozen_startup(
                 "CORTEX_API__HOST": "127.0.0.1",
                 "CORTEX_API__PORT": str(http_port),
                 "CORTEX_API__WS_PORT": str(ws_port),
-                # Defense in depth if the explicit headless hardware boundary
-                # ever regresses; this index must never resolve to a device.
-                "CORTEX_CAPTURE__DEVICE_ID": "2147483647",
                 "CORTEX_HEADLESS_STARTUP": "1",
             }
         )
@@ -717,12 +705,9 @@ def _probe_frozen_startup(
                     matched_markers
                 )
         if failure is None:
-            camera_markers = _headless_camera_activity_markers(combined_diagnostics)
-            if camera_markers:
-                failure = (
-                    "headless packaged probe touched camera discovery/acquisition: "
-                    + ", ".join(camera_markers)
-                )
+            uses = _uses_of_the_camera(combined_diagnostics)
+            if uses:
+                failure = "the packaged app used the camera in the probe: " + ", ".join(uses)
         required_log_markers = (
             "startup.ready name=qt_event_loop",
             "Cortex daemon started",

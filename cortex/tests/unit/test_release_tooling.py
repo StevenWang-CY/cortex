@@ -42,12 +42,12 @@ from cortex.scripts.verify_macos_release import (
     ReleaseVerificationError,
     _default_personal_roots,
     _detach_mounted_dmg,
-    _headless_camera_activity_markers,
     _mounted_app_signature_verification,
     _notarized_container_verification_commands,
     _probe_native_host_executable,
     _remove_detached_mountpoint,
     _scan_forbidden,
+    _uses_of_the_camera,
     _verify_gui_info_plist,
     _verify_installer_layout,
     _verify_size,
@@ -55,6 +55,7 @@ from cortex.scripts.verify_macos_release import (
 from cortex.scripts.verify_repository_contracts import (
     _dependency_audit_calls_missing_summary,
 )
+from cortex.services.camera.session import OPEN_FOR, UNUSABLE
 
 _ROOT = Path(__file__).resolve().parents[3]
 
@@ -63,20 +64,10 @@ def _credential_environment(names: tuple[str, ...]) -> dict[str, str]:
     return {name: f"fixture-for-{name.lower()}" for name in names}
 
 
-def test_headless_release_probe_rejects_camera_discovery_and_opening() -> None:
-    diagnostics = "\n".join(
-        (
-            "Enumerated 2 camera(s): built_in=1 other=0 continuity=1",
-            "Trying camera candidate: device_id=0",
-            "Opened camera device 0 (builtin_mac_camera)",
-        )
-    )
-    assert _headless_camera_activity_markers(diagnostics) == [
-        "Enumerated ",
-        "Trying camera candidate:",
-        "Opened camera device ",
-    ]
-    assert _headless_camera_activity_markers("WebcamCapture stopped") == []
+def test_the_check_of_a_finished_app_notices_every_use_of_the_camera() -> None:
+    log = "\n".join((OPEN_FOR % 12.3, UNUSABLE % "PermissionError"))
+    assert _uses_of_the_camera(log) == ["The camera was open for ", "The camera could not be used: "]
+    assert _uses_of_the_camera("The camera stays closed: Cortex is paused.") == []
 
 
 def test_notary_auth_selector_accepts_each_complete_mode() -> None:
@@ -187,11 +178,13 @@ def test_nobody_packs_settings_into_the_app() -> None:
         assert not [line for line in used if re.search(r"""["'/ ]\.env\b""", line)]
 
 
-def test_the_app_asks_for_the_camera_and_for_nothing_else() -> None:
+def test_the_app_asks_for_the_camera_and_a_relay_at_home_and_for_nothing_else() -> None:
     entitlements = plistlib.loads((_ROOT / "cortex/scripts/cortex_entitlements.plist").read_bytes())
     assert entitlements == {"com.apple.security.device.camera": True}
     spec = (_ROOT / "cortex/scripts/cortex.spec").read_text(encoding="utf-8")
-    assert re.findall(r"NS\w+UsageDescription", spec) == ["NSCameraUsageDescription"]
+    assert re.findall(r"NS\w+UsageDescription", spec) == [
+        "NSCameraUsageDescription", "NSLocalNetworkUsageDescription",
+    ]  # fmt: skip
 
 
 def test_macos_builder_signs_and_architecture_checks_native_host() -> None:
@@ -926,8 +919,10 @@ def test_source_release_smoke_covers_critical_resources() -> None:
     assert report.checks["migration_0002"] != ""
     assert report.checks["migration_0003"] != ""
     assert report.checks["migration_0004"] != ""
+    assert report.checks["migration_0005"] != ""
     assert report.checks["browser_source"] == "present"
     assert report.checks["daemon"] == "constructed"
+    assert report.checks["link"] == "loaded"
 
 
 @pytest.mark.parametrize("name", [".env", ".env.local"])
@@ -938,6 +933,7 @@ def test_an_app_with_settings_of_its_own_is_refused(tmp_path: Path, name: str) -
         "cortex/storage/migrations/0002.sql",
         "cortex/storage/migrations/0003.sql",
         "cortex/storage/migrations/0004.sql",
+        "cortex/storage/migrations/0005.sql",
         "cortex/scripts/native_host.py",
         "cortex/scripts/install_native_host.py",
         "cortex/assets/fonts/YsabeauOffice[wght].ttf",

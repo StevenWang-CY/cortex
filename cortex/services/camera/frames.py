@@ -1,13 +1,13 @@
 """Frames on their way from the camera to the work.
 
 The camera's own thread cuts each frame down at once to what is needed of it, and the rest
-is never copied. What is kept waits here until its batch is full. The room is limited: if
-the work falls behind, the use of the camera ends, and the light with it.
+is never copied. What is kept waits here until its batch is full. The room is limited, and
+when it is full nobody wants another frame: then the work has fallen behind or stands still,
+the use of the camera ends, and the light goes out.
 """
 
 from __future__ import annotations
 
-from collections import deque
 from dataclasses import dataclass
 from threading import Condition
 
@@ -21,10 +21,17 @@ SIDE = 352
 BLOCK = 8
 """Pixels that become one value of the coarse grey picture, in each direction."""
 
+WHOLE_EVERY = 5.0
+"""Seconds. So often one frame is kept whole, to see whether somebody else has come."""
+
 ROOM = 4.0
 """Seconds of frames that may wait,"""
 MOST = 160
 """and how many, whatever the camera's clock says."""
+STEP = 1.0
+"""Seconds. If two frames lie further apart, the camera's clock was set, or it has slept."""
+NEARLY = 0.03
+"""Seconds. The stamps of frames tremble. A batch that lacks so little is a whole one."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,7 +65,8 @@ class Cut:
     luma: Plane
     chroma: Plane
     window: Window | None
-    """``None``: this is the whole frame, because nobody knows yet where the face is."""
+    """``None``: this is the whole frame. Nobody knows yet where the face is, or it is time to
+    look around."""
     chest: Coarse | None = None
 
     @property
@@ -85,10 +93,6 @@ def coarse(luma: Plane, x: int, y: int, across: int, down: int) -> Coarse:
     return np.asarray(rows.reshape(down, across, half).sum(2) / half**2, np.float32)
 
 
-class Behind(Exception):
-    """More frames have come than were worked on."""
-
-
 class Ring:
     """The frames that wait. The camera's thread puts them in, one other takes them out."""
 
@@ -98,27 +102,35 @@ class Ring:
         self.every = 0.0
         """Seconds that have to lie between two of them. The others are not needed."""
         self._last: float | None = None
-        self._cuts: deque[Cut] = deque()
+        self._whole = -np.inf
+        self._cuts: list[Cut] = []
+        self._long = 0.0
+        """How many seconds of frames have come since the last ones were taken out."""
         self._news = Condition()
         self._wanted = 0.0
-        self._behind = False
         self._closed = False
 
-    def put(self, frame: Frame) -> None:
+    def put(self, frame: Frame) -> bool:
+        """Keep what is needed of it. Say whether there is room for more, and need of it."""
+
         with self._news:
-            if self._closed or self._behind:
-                return
-            if self._last is not None and 0 <= frame.at - self._last < self.every:
-                return
+            step = 0.0 if self._last is None else frame.at - self._last
+            if self._last is not None and 0 <= step < self.every:
+                return not self._closed
             self._last = frame.at
-        kept = cut(frame, self.window)
+            window = self.window
+            if window is None or not 0 <= frame.at - self._whole < WHOLE_EVERY:
+                window, self._whole = None, frame.at
+        kept = cut(frame, window)
         with self._news:
+            if self._closed:  # perhaps while it was cut
+                return False
             self._cuts.append(kept)
-            waiting = self._waiting()
-            self._behind = waiting > ROOM or len(self._cuts) > MOST
+            self._long += step if 0 < step <= STEP else 0.0
             # Whoever waits is woken for a whole batch and not for every frame.
-            if waiting >= self._wanted or self._behind:
+            if self._full():
                 self._news.notify()
+            return self._long <= ROOM and len(self._cuts) < MOST
 
     def take(self, seconds: float, patience: float) -> list[Cut]:
         """Wait for so many seconds of frames, at most for as long as ``patience``.
@@ -128,12 +140,8 @@ class Ring:
 
         with self._news:
             self._wanted = seconds
-            self._news.wait_for(lambda: self._closed or self._behind or self._full(), patience)
-            if self._behind:
-                self._cuts.clear()
-                raise Behind
-            cuts = list(self._cuts)
-            self._cuts.clear()
+            self._news.wait_for(lambda: self._closed or self._full(), patience)
+            cuts, self._cuts, self._long = self._cuts, [], 0.0
             return cuts
 
     def close(self) -> None:
@@ -141,13 +149,8 @@ class Ring:
 
         with self._news:
             self._closed = True
-            self._cuts.clear()
+            self._cuts = []
             self._news.notify_all()
 
     def _full(self) -> bool:
-        return bool(self._cuts) and self._waiting() >= self._wanted
-
-    def _waiting(self) -> float:
-        """How many seconds of frames wait."""
-
-        return abs(self._cuts[-1].at - self._cuts[0].at) if self._cuts else 0.0
+        return bool(self._cuts) and self._long >= self._wanted - NEARLY

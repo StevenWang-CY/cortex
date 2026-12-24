@@ -19,11 +19,12 @@ import logging
 import threading
 from collections.abc import Callable, Iterable
 from concurrent.futures import Future, InvalidStateError
+from functools import partial
 from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeVar
 
 from cortex.services.camera.allowed import Facts
 from cortex.services.camera.answers import Followed, Moment, Reading, Refused, There
-from cortex.services.camera.quality import awake
+from cortex.services.camera.urgency import awake
 
 if TYPE_CHECKING:
     from cortex.application.clock import Clock
@@ -52,6 +53,7 @@ RELEASED = 1.0
 HANDED_OVER = 2.0
 """Seconds that a use waits until the one before it has released the camera."""
 
+_TOO_BUSY = "This Mac is too busy."
 _BUSY: dict[Verb, str] = {
     "there": "Cortex is just looking whether you are there.",
     "look": "Diagnostics is using the camera.",
@@ -87,27 +89,39 @@ class OfThisMac:
 
 
 class Turn:
-    """One thing that was asked for, until it has its answer."""
+    """One thing that was asked for, until it has its answer. It is made in the event loop of
+    whoever asks."""
 
     def __init__(self, verb: Verb) -> None:
         self.verb = verb
         self.answer: Future[Any] = Future()
         self.ended: str | None = None
-        """Why, if somebody has ended it, or nobody waits for it any more."""
-        self.so_far: Callable[[], Any] | None = None
-        """What the answer is if it is ended early, if it is worth something then."""
+        """Why, if it was ended early."""
+        self.so_far: Callable[[str], Any] | None = None
+        """What the answer is then, if it is worth something. It is given the reason that the
+        person is to hear, or nothing if it is their own."""
+        self._loop = asyncio.get_running_loop()
         self._close: Callable[[float], object] | None = None
         self._lock = threading.Lock()
 
-    def end(self, why: str) -> None:
-        """Whoever waits gets an answer at once, and the camera closes. For any thread."""
+    def is_waited_for(self) -> bool:
+        """Not if their loop has stopped or was closed, for then nobody can say any more that
+        they have had enough."""
+
+        return self._loop.is_running()
+
+    def end(self, why: str, *, told: bool = False) -> None:
+        """Whoever waits gets an answer at once, and the camera closes. For any thread.
+
+        ``told``: nobody has wanted this, so what there is so far comes with the reason.
+        """
 
         with self._lock:
             if self.ended is None:
                 self.ended = why
         if self.so_far is not None:
-            self.done(self.so_far())
-        self.failed(Refused(why))
+            self.done(self.so_far(why if told else ""))
+        self.failed(why)
         self.close(0.0)
 
     def closes(self, close: Callable[[float], object]) -> None:
@@ -132,9 +146,9 @@ class Turn:
         except InvalidStateError:
             pass  # It has one already.
 
-    def failed(self, refused: Refused) -> None:
+    def failed(self, why: str) -> None:
         try:
-            self.answer.set_exception(refused)
+            self.answer.set_exception(Refused(why))
         except InvalidStateError:
             pass
 
@@ -178,8 +192,9 @@ class Camera:
     async def there(self) -> There:
         """Whether somebody is in front of the camera. The answer comes within three seconds.
 
-        If the work is not through by then, on a Mac that is busy, nobody can tell. The same
-        is said if somebody else needs the camera.
+        It is :class:`Refused` if the camera may not be opened. Whatever happens after that,
+        nobody can tell: the Mac is too busy, the lid is closed, the breathing screen needs
+        the camera.
         """
 
         known: list[There] = ["cannot tell"]
@@ -191,7 +206,7 @@ class Camera:
             return known[0]
 
         turn = Turn("there")
-        turn.so_far = lambda: known[0]
+        turn.so_far = lambda _: known[0]
         return await self._run(turn, work, PEEK)
 
     async def look(self, seconds: float = LOOK, earlier: Iterable[float] = ()) -> Reading:
@@ -270,10 +285,14 @@ class Camera:
                     raise Refused(_BUSY[now.verb])
                 now.end("The breathing screen needs the camera.")
             self._turn = turn
-        threading.Thread(
-            target=self._work, args=(turn, work), name=turn.verb, daemon=True
-        ).start()
-        late = asyncio.get_running_loop().call_later(longest, turn.end, "This Mac is too busy.")
+        too_long = partial(turn.end, _TOO_BUSY, told=True)
+        late = asyncio.get_running_loop().call_later(longest, too_long)
+        try:
+            threading.Thread(
+                target=self._work, args=(turn, work), name=turn.verb, daemon=True
+            ).start()
+        except RuntimeError:  # There is no thread to be had.
+            turn.failed(_TOO_BUSY)
         try:
             answer: T = await asyncio.wrap_future(turn.answer)
             return answer
@@ -281,21 +300,27 @@ class Camera:
             late.cancel()
             # Also if whoever has asked is gone.
             turn.end("Nobody waits for it any more.")
+            with self._lock:
+                if self._turn is turn:
+                    self._turn = None
 
     def _work(self, turn: Turn, work: Callable[[Turn], object]) -> None:
-        """The thread of a turn. Everything that takes time is done in it."""
+        """The thread of a turn. Everything that takes time is done in it.
+
+        Of an error only the sentence or the kind goes on. The error itself holds on to the
+        pictures that were being worked on.
+        """
 
         try:
             with awake():
                 answer = work(turn)
         except Refused as refused:
             turn.close(RELEASED)
-            turn.failed(refused)
+            turn.failed(refused.why)
         except Exception as error:
-            # Its text may tell of the person or the camera, so only its kind is kept.
             logger.warning("The work on the pictures failed: %s", type(error).__name__)
             turn.close(RELEASED)
-            turn.failed(Refused("The camera could not be used."))
+            turn.end("The camera could not be used.", told=True)
         else:
             turn.close(RELEASED)
             turn.done(answer)

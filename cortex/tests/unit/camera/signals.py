@@ -6,10 +6,14 @@ Without that they would be refused, and rightly.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 import numpy as np
 
+from cortex.services.camera import skin as skin_of
 from cortex.services.camera.reading import Trace
-from cortex.tests.unit.camera.double import PACE, TALL, template
+from cortex.tests.unit.camera.double import PACE, TALL, Person, Studio, template
 
 SKIN = np.array([170.0, 120.0, 100.0])
 BLOOD = np.array([0.33, 0.77, 0.53])
@@ -22,21 +26,40 @@ def times(seconds: float, pace: float = PACE) -> np.ndarray:
 
 def beats(
     t: np.ndarray, rate: float, *, seed: int = 0, drift: float = 2.0, swing: float = 0.0,
-    breath: float = 10.0,
+    breath: float | np.ndarray = 10.0,
 ) -> np.ndarray:
     """The wave of a heart. ``drift`` is by how much its rate changes in a minute, ``swing`` by
-    how much it is faster and slower with each slow breath of so many seconds: up while they
-    breathe in for four tenths of it, and down for the rest."""
+    how much it is faster and slower with each slow breath. That is one of so many seconds, up
+    while they breathe in for four tenths of it and down for the rest, or how high the chest is
+    at each of these moments."""
 
     rng = np.random.default_rng(seed)
     sway = rng.uniform(1.0, 2.0) * np.sin(2 * np.pi * (rng.uniform(0.2, 0.3) * t + rng.random()))
     slow = np.cumsum(rng.normal(0, 0.03, len(t)))
     now = rate + drift * (t - t.mean()) / 60 * rng.choice((-1, 1)) + sway + slow - slow.mean()
-    at = (t / breath + rng.random()) % 1
-    way = np.where(at < 0.4, -np.cos(np.pi * at / 0.4), np.cos(np.pi * (at - 0.4) / 0.6))
+    if isinstance(breath, np.ndarray):
+        way = breath
+    else:
+        at = (t / breath + rng.random()) % 1
+        way = np.where(at < 0.4, -np.cos(np.pi * at / 0.4), np.cos(np.pi * (at - 0.4) / 0.6))
     now += swing * (way - way.mean())
     turn = 2 * np.pi * np.cumsum(now / 60 * np.gradient(t)) + rng.uniform(0, 2 * np.pi)
     return np.asarray(0.85 * np.sin(turn) + 0.3 * np.sin(2 * turn + 0.8))
+
+
+def alive(
+    *, rate: float = 66.0, swing: float = 0.0, breath: float = 4.0, **more: Any
+) -> Callable[[float, int], tuple[np.ndarray, np.ndarray]]:
+    """Two minutes of somebody with this pulse, who breathes in so many seconds in and out.
+    ``more`` is for :class:`Person`."""
+
+    t = times(131)
+    heart = beats(t, rate, seed=2, drift=4.0, swing=swing, breath=breath)
+    person: dict[str, Any] = {
+        "heart": lambda at: float(np.interp(at, t, heart)),
+        "chest": lambda at: 3.0 * float(np.sin(2 * np.pi * at / breath)),
+    }
+    return Studio(Person(**(person | more))).picture
 
 
 def noise(shape: tuple[int, ...], *, fall: float = 0.0, seed: int = 0) -> np.ndarray:
@@ -85,6 +108,12 @@ def wall(
     return np.asarray(paint * beat * (1 + grain * noise((len(t), 12, 3), fall=1.0, seed=seed + 3)))
 
 
+def head(seen: np.ndarray, **more: object) -> np.ndarray:
+    """What is kept of the points of such a face."""
+
+    return np.array([skin_of.head(points) for points in face(seen, **more)])  # type: ignore[arg-type]
+
+
 def face(
     seen: np.ndarray, *, nod: np.ndarray | float = 0.0, tremble: float = 0.3, seed: int = 0
 ) -> np.ndarray:
@@ -98,9 +127,9 @@ def face(
     return np.asarray(all_)
 
 
-def trace(t: np.ndarray, cells: np.ndarray, points: np.ndarray | None = None, **more: object) -> Trace:
+def trace(t: np.ndarray, cells: np.ndarray, where: np.ndarray | None = None, **more: object) -> Trace:
     seen = t[:: max(1, round(len(t) / (t[-1] - t[0]) / 7.5))]
     known = {"beside": wall(t), "rises": None, "light": 120.0} | more
     return Trace(  # type: ignore[arg-type]
-        t, cells, seen=seen, points=face(seen) if points is None else points, **known
+        t, cells, seen=seen, head=head(seen) if where is None else where, **known
     )

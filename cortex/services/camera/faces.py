@@ -15,20 +15,25 @@ import Vision
 
 from cortex.services.camera.boxes import Box
 from cortex.services.camera.planes import F420V, plane_of
-from cortex.services.camera.quality import Aside
 from cortex.services.camera.skin import Plane
+from cortex.services.camera.urgency import Aside
 from cortex.services.camera.waves import Array
 
 REVISION, POINTS = 3, 76
 
-SURE, SPREAD = 0.75, 0.6
+CONFIDENT, SPREAD = 0.75, 0.6
 """Vision always answers with points, also for a piece of wall. But there it is less sure of
 them, and they lie crowded in the middle of the box. Of 652 boxes on walls, furniture and
 clothes none passed both, and each of 126 faces did."""
 
 
+class VisionFailed(Exception):
+    """Vision could not look at a picture. That is not the same as a picture of nobody."""
+
+
 class Faces:
-    """Vision, made ready for the length of one use. One thread at a time."""
+    """Vision, made ready for the length of one use. One thread at a time. If it cannot do its
+    work, it raises :class:`VisionFailed`."""
 
     def __init__(self) -> None:
         self._find = Vision.VNDetectFaceRectanglesRequest.alloc().init()
@@ -71,7 +76,7 @@ class Faces:
             self._mark.setInputFaceObservations_([here])
             found = self._ask(self._mark, luma, chroma)
             marks = found[0].landmarks() if found else None
-            if marks is None or marks.confidence() < SURE:
+            if marks is None or marks.confidence() < CONFIDENT:
                 return None
             region = marks.allPoints()
             if region is None or region.pointCount() != POINTS:
@@ -89,7 +94,11 @@ class Faces:
         handler = Vision.VNImageRequestHandler.alloc().initWithCVPixelBuffer_options_(picture, None)
         only_this = Foundation.NSArray.arrayWithObject_(request)
         self._aside.call(handler, b"performRequests:error:", only_this, None)
-        return list(request.results() or ())
+        # It leaves an empty list if it has found nobody, and nothing at all if it has failed.
+        found = request.results()
+        if found is None:
+            raise VisionFailed
+        return list(found)
 
     def _picture(self, luma: Plane, chroma: Plane) -> Any:
         """The planes in a buffer of macOS's own. There is one for each size, used again."""

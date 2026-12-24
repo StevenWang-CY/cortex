@@ -5,7 +5,10 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Sequence
 
-from cortex.services.camera import Followed, Moment, Nothing, Point, Reading, Refused, Value
+from cortex.services.camera import Followed, Moment, Nothing, Point, Reading, Refused, There, Value
+from cortex.services.camera.allowed import Permission
+from cortex.services.camera.cameras import Found
+from cortex.services.looking import Light
 
 FOUND = Reading(Value(71.6, 0.97), Value(14.2, 0.8))
 NOT_ALLOWED = "macOS doesn’t let Cortex use the camera."
@@ -23,10 +26,16 @@ class PlayedEyes:
         self.releases_after = 0.0
         self.earlier: tuple[float, ...] = ()
         """What it was told that earlier looks have found."""
+        self.somebody: There | None = "there"
+        """What a glance finds, at once. With ``None`` it goes on until it is stopped."""
+        self.allowed: Permission = "granted"
+        self.known = [Found("built-in", "MacBook Pro Camera", True)]
         self.breath = Followed(Nothing("too short"), Nothing("too short"))
         """What is known of the pulse when somebody has stopped breathing along."""
-        self._answer: asyncio.Future[Reading | Followed] | None = None
-        self._opened: Callable[[], None] | None = None
+        self._answer: asyncio.Future[Reading | Followed | There] | None = None
+        self.light: Light | None = None
+        """That of the present use, or of the last one."""
+        self._since = 0.0
         self._tell: Callable[[Moment], None] | None = None
 
     # -- what the test does -------------------------------------------------
@@ -36,9 +45,14 @@ class PlayedEyes:
         return self._answer is not None and not self._answer.done()
 
     def opens(self) -> None:
-        self.is_open = True
-        if self._opened is not None:
-            self._opened()
+        assert self.light is not None, "nobody has asked for anything"
+        self.is_open, self._since = True, asyncio.get_running_loop().time()
+        self.light.on()
+
+    def _closes(self) -> None:
+        if self.is_open and self.light is not None:
+            self.is_open = False
+            self.light.off(asyncio.get_running_loop().time() - self._since)
 
     def finds(self, reading: Reading = FOUND) -> None:
         self._is_over(reading)
@@ -59,28 +73,49 @@ class PlayedEyes:
         """Before it has opened, or while it is open."""
 
         assert self._answer is not None, "nobody has asked for anything"
-        self.is_open = False
+        self._closes()
         self._answer.set_exception(Refused(why))
 
     # -- the port -----------------------------------------------------------
 
-    async def look(self, opened: Callable[[], None], earlier: Sequence[float]) -> Reading:
-        self._opened, self.earlier = opened, tuple(earlier)
+    async def look(self, light: Light, earlier: Sequence[float]) -> Reading:
+        self.light, self.earlier = light, tuple(earlier)
         answer = await self._use("look")
         assert isinstance(answer, Reading)
         return answer
 
-    async def follow(self, tell: Callable[[Moment], None]) -> Followed:
-        self._tell = tell
+    async def follow(self, light: Light, tell: Callable[[Moment], None]) -> Followed:
+        self.light, self._tell = light, tell
         answer = await self._use("breath")
         assert isinstance(answer, Followed)
         return answer
+
+    async def there(self, light: Light) -> There:
+        if self.allowed != "granted":
+            raise Refused(NOT_ALLOWED)
+        self.light = light
+        if self.somebody is not None:
+            self.uses.append("glance")
+            self.opens()
+            self._closes()
+            return self.somebody
+        answer = await self._use("glance")
+        assert isinstance(answer, str)
+        return answer
+
+    async def permission(self) -> Permission:
+        return self.allowed
+
+    async def cameras(self) -> Sequence[Found]:
+        return self.known
 
     async def stop(self) -> bool:
         await asyncio.sleep(self.releases_after)
         if self.is_at_work:
             if self.uses[-1] == "breath" and self.is_open:
                 self.ends()
+            elif self.uses[-1] == "glance":
+                self._is_over("cannot tell")
             else:
                 self.refuses("It was stopped.")
         return True
@@ -88,7 +123,7 @@ class PlayedEyes:
     async def is_by_macos(self, why: str) -> bool:
         return why == NOT_ALLOWED
 
-    async def _use(self, what: str) -> Reading | Followed:
+    async def _use(self, what: str) -> Reading | Followed | There:
         assert self._answer is None and not self.is_open, "it can do one thing at a time"
         self.uses.append(what)
         self._answer = asyncio.get_running_loop().create_future()
@@ -97,12 +132,12 @@ class PlayedEyes:
         try:
             return await self._answer
         finally:
-            self._answer = self._opened = self._tell = None
-            self.is_open = False
+            self._answer = self._tell = None
+            self._closes()
 
-    def _is_over(self, answer: Reading | Followed) -> None:
+    def _is_over(self, answer: Reading | Followed | There) -> None:
         assert self._answer is not None, "nobody has asked for anything"
-        self.is_open = False
+        self._closes()
         self._answer.set_result(answer)
 
 

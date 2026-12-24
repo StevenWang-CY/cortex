@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+import weakref
 from collections.abc import Callable
 
 import numpy as np
@@ -17,19 +18,24 @@ from cortex.tests.unit.camera.double import IDENTIFIER, FakeDevice, Ledger, Scen
 QUICK = Patience(first=0.15, next=0.08, look=0.02)
 
 
+def takes_all(_: Frame) -> bool:
+    return True
+
+
 class Watched:
     """A session over a camera that follows a scene, and all that it said."""
 
     def __init__(
-        self, scene: Scene, *, longest: float = 30.0, sink: Callable[[Frame], None] | None = None
+        self, scene: Scene, *, longest: float = 30.0, sink: Callable[[Frame], object] | None = None
     ) -> None:
         self.ledger = Ledger()
         self.device = FakeDevice(scene, somebody(), self.ledger)
         self.frames: list[float] = []
         self.ends: list[Lost | None] = []
+        note = sink or (lambda frame: self.frames.append(frame.at))
         self.session = Session(
             self.device,
-            sink or (lambda frame: self.frames.append(frame.at)),
+            lambda frame: note(frame) is not False,
             longest=longest,
             clock=time.monotonic,
             ended=lambda: self.ends.append(self.session.lost),
@@ -104,6 +110,71 @@ def test_whoever_gets_the_frames_can_close_it_from_there() -> None:
     assert not use.device.light
 
 
+def test_when_nobody_wants_another_frame_the_light_goes_out_at_once() -> None:
+    use = Watched(slow_life(), sink=lambda frame: False)
+    began = time.monotonic()
+    use.session.open()
+    assert use.wait() == "unread"
+    assert time.monotonic() - began < 1.0
+    assert not use.device.light and use.ledger.released == 1
+
+
+def test_who_closes_it_while_it_does_not_open_has_closed_it() -> None:
+    """What macOS says of a camera that is taken away from it again is no news for anybody."""
+
+    use = Watched(Scene(begins_after=0.2, frames=0, then="error"))
+    use.session.open()
+    time.sleep(0.05)
+    use.session.close()
+    assert use.wait() == "closed"
+
+
+def test_nobody_who_waits_for_the_release_can_call_it_off() -> None:
+    use = Watched(slow_life(ends_after=0.1))
+    use.session.open()
+    time.sleep(0.05)
+    use.session.close()
+    assert not use.session.released.cancel()
+    assert use.wait() == "closed" and use.session.close()
+
+
+def test_without_a_thread_nothing_is_opened_and_all_is_released(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def refuse(_: threading.Thread) -> None:
+        raise RuntimeError("can't start new thread")
+
+    use = Watched(slow_life())
+    monkeypatch.setattr(threading.Thread, "start", refuse)
+    with pytest.raises(RuntimeError):
+        use.session.open()
+    assert use.session.close() and use.session.lost == "broken"
+    assert use.ledger.opened == 0 and use.ends == ["broken"]
+
+
+def test_when_all_is_over_it_holds_on_to_nobody() -> None:
+    """A session is remembered until the next one. What it brought its frames to is not."""
+
+    class Work:
+        def take(self, frame: Frame) -> bool:
+            return True
+
+        def over(self) -> None: ...
+
+    work = Work()
+    gone = weakref.ref(work)
+    session = Session(
+        FakeDevice(slow_life(), somebody(), Ledger()), work.take,
+        longest=9, clock=time.monotonic, ended=work.over, patience=QUICK,
+    )
+    session.open()
+    time.sleep(0.05)
+    session.close(1.0)
+    del work
+    time.sleep(0.05)
+    assert gone() is None
+
+
 def test_no_frame_is_handed_over_after_the_release() -> None:
     use = Watched(slow_life(late=50))
     use.session.open()
@@ -149,8 +220,13 @@ def test_another_program_that_sets_the_camera_to_another_picture_has_taken_it() 
         ledger,
     )
     sizes: list[tuple[int, ...]] = []
+
+    def note(frame: Frame) -> bool:
+        sizes.append(frame.luma.shape)
+        return True
+
     session = Session(
-        device, lambda f: sizes.append(f.luma.shape),
+        device, note,
         longest=9, clock=time.monotonic, patience=QUICK,
     )
     session.open()
@@ -172,7 +248,7 @@ def test_the_time_limit_goes_on_while_the_mac_sleeps() -> None:
     now = [100.0]
     ledger = Ledger()
     session = Session(
-        FakeDevice(slow_life(), somebody(), ledger), lambda _: None,
+        FakeDevice(slow_life(), somebody(), ledger), takes_all,
         longest=60.0, patience=QUICK, clock=lambda: now[0],
     )
     session.open()
@@ -204,7 +280,7 @@ def test_a_release_that_fails_or_an_end_nobody_can_take_does_not_hang() -> None:
         raise ValueError
 
     session = Session(
-        Stubborn(slow_life(), somebody(), ledger), lambda _: None,
+        Stubborn(slow_life(), somebody(), ledger), takes_all,
         longest=9, clock=time.monotonic, ended=nobody, patience=QUICK,
     )
     session.open()
@@ -215,19 +291,30 @@ def test_a_release_that_fails_or_an_end_nobody_can_take_does_not_hang() -> None:
 def test_it_remembers_how_long_ago_it_had_the_camera() -> None:
     now = [100.0]
     session = Session(
-        FakeDevice(slow_life(), somebody(), Ledger()), lambda _: None,
+        FakeDevice(slow_life(), somebody(), Ledger()), takes_all,
         longest=60.0, patience=QUICK, clock=lambda: now[0],
     )
     assert session.had_it(1.0)  # it still has it, or is about to
     session.open()
+    time.sleep(0.05)
     session.close(1.0)
     assert session.had_it(3.0)
     now[0] += 5.0
     assert not session.had_it(3.0)
 
 
+@pytest.mark.parametrize("scene", [Scene(refuses="lid"), slow_life(frames=3, then="taken")])
+def test_a_camera_that_it_never_had_or_that_was_taken_from_it_was_not_its_own(scene: Scene) -> None:
+    """Then a camera that is in use is in use by somebody else."""
+
+    use = Watched(scene)
+    use.session.open()
+    use.wait()
+    assert not use.session.had_it(3.0)
+
+
 def test_a_sink_that_fails_does_not_stop_the_camera_from_being_closed() -> None:
-    def fail(_: Frame) -> None:
+    def fail(_: Frame) -> bool:
         raise RuntimeError
 
     show = somebody()

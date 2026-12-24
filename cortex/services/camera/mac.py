@@ -1,7 +1,8 @@
 """The facts about this Mac that decide whether the camera may be opened.
 
 macOS answers all of them at once and without a permission, and none of them touches the
-camera. Whether Cortex is paused and whether somebody is on a call the daemon knows better.
+camera. Whether Cortex is paused only the daemon knows. If macOS has no answer to one of them,
+the question fails, and that speaks against the camera.
 """
 
 from __future__ import annotations
@@ -11,11 +12,13 @@ from collections.abc import Callable
 from functools import cache
 from typing import Any
 
+from cortex.libs.utils.listening import DICTATION, listeners, the_usual_microphone_runs
 from cortex.services.camera.allowed import Permission
 
 
-class ThisMac:
-    """Asks macOS, and for two of the facts whoever has built it."""
+class FactsOfThisMac:
+    """Asks macOS. What it cannot say, and what it may not notice of a call, it is told by
+    whoever has built it."""
 
     def __init__(self, paused: Callable[[], bool], on_a_call: Callable[[], bool]) -> None:
         self._paused = paused
@@ -25,7 +28,7 @@ class ThisMac:
         return self._paused()
 
     def on_a_call(self) -> bool:
-        return self._on_a_call()
+        return self._on_a_call() or _somebody_listens()
 
     def locked(self) -> bool:
         import Quartz
@@ -44,7 +47,7 @@ class ThisMac:
         return bool(_of_the_mac("AppleClamshellState"))
 
     def in_use(self) -> bool:
-        return any(_ask(camera, _RUNNING_SOMEWHERE) for camera in _ask_all(_SYSTEM, _DEVICES))
+        return any(_runs(camera) for camera in _ask(_SYSTEM, _DEVICES))
 
     def saving_power(self) -> bool:
         import Foundation
@@ -72,6 +75,22 @@ class ThisMac:
         if said == AV.AVAuthorizationStatusAuthorized:
             return "granted"
         return "not asked" if said == AV.AVAuthorizationStatusNotDetermined else "refused"
+
+
+# -- CoreAudio, for a call ------------------------------------------------------
+
+
+def _somebody_listens() -> bool:
+    """Whether a program listens to a microphone, other than one that writes down what it
+    hears."""
+
+    who = listeners()
+    if who is not None:
+        return any(not name.startswith(DICTATION) for name in who)
+    runs = the_usual_microphone_runs()  # which is all that an older macOS says
+    if runs is None:
+        raise LookupError("macOS does not say whether somebody listens")
+    return runs
 
 
 # -- IOKit, for the lid and the battery --------------------------------------
@@ -181,19 +200,27 @@ def _cameras() -> ctypes.CDLL:
     )
 
 
-def _ask_all(whom: int, what: int) -> list[int]:
-    """The numbers that CoreMediaIO gives as an answer. None, if it does not know."""
+def _ask(whom: int, what: int) -> list[int]:
+    """The numbers that CoreMediaIO gives as an answer."""
 
     kit, address, size = _cameras(), _Address(what, _EVERYWHERE, 0), ctypes.c_uint32()
     where = ctypes.byref(address)
-    if kit.CMIOObjectGetPropertyDataSize(whom, where, 0, None, ctypes.byref(size)):
-        return []
+    failed = kit.CMIOObjectGetPropertyDataSize(whom, where, 0, None, ctypes.byref(size))
     said, used = (ctypes.c_uint32 * (size.value // 4))(), ctypes.c_uint32()
-    room = size.value
-    if kit.CMIOObjectGetPropertyData(whom, where, 0, None, room, ctypes.byref(used), said):
-        return []
+    if not failed:
+        room = size.value
+        failed = kit.CMIOObjectGetPropertyData(
+            whom, where, 0, None, room, ctypes.byref(used), said
+        )
+    if failed:
+        raise LookupError(f"CoreMediaIO has no answer: {failed}")
     return list(said[: used.value // 4])
 
 
-def _ask(whom: int, what: int) -> int:
-    return next(iter(_ask_all(whom, what)), 0)
+def _runs(camera: int) -> bool:
+    """One that was unplugged since the question before does not run."""
+
+    try:
+        return any(_ask(camera, _RUNNING_SOMEWHERE))
+    except LookupError:
+        return False
