@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-import re
 import struct
-import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QPointF, QSize
-from PySide6.QtGui import QColor, QImage, QPainterPath
+from PySide6.QtCore import QSize
+from PySide6.QtGui import QColor, QImage
 
 from cortex.apps.desktop_shell.theme.palette import DAY
 from cortex.apps.desktop_shell.ui import mark
@@ -48,7 +46,7 @@ def test_the_files_are_what_the_script_draws(tmp_path: Path) -> None:
             white = QColor("white")
             apart = np.abs(seen_on(read(drawn), white) - seen_on(read(kept), white))
             assert apart.max() <= 4, f"{kept.name} is not what draw_icons draws"
-        elif drawn.name != "banner.svg" or sys.platform == "darwin":  # its letters come from the system
+        else:
             assert drawn.read_text() == kept.read_text(), f"{kept.name} is not what draw_icons draws"
 
 
@@ -211,26 +209,3 @@ def test_the_editor_can_give_its_glyph_any_colour() -> None:
     assert (root.get("width"), root.get("height"), root.get("viewBox")) == ("24", "24", "0 0 24 24")
     colours = {value for part in root.iter() for name, value in part.attrib.items() if name in ("fill", "stroke")}
     assert colours == {"none", "currentColor"}
-
-
-@pytest.mark.parametrize("name", ["logo.svg", "banner.svg"])
-def test_a_picture_for_a_page_needs_nothing_from_outside(name: str) -> None:
-    """GitHub shows an SVG without loading fonts, scripts or other files for it."""
-
-    text = (draw_icons.ASSETS / name).read_text()
-    kinds = {part.tag.rpartition("}")[2] for part in ET.fromstring(text).iter()}
-    assert not kinds & {"text", "image", "script", "use", "foreignObject"}
-    assert "font" not in text and "url(http" not in text and "href" not in text
-
-
-def test_the_text_of_a_path_is_the_same_path() -> None:
-    drawn = draw_icons.tile()
-    again = QPainterPath()
-    for letter, numbers in re.findall(r"([MLC])([^MLC]+)", draw_icons.svg_of(drawn)):
-        at = [float(number) for number in numbers.split()]
-        points = [QPointF(x, y) for x, y in zip(at[::2], at[1::2], strict=True)]
-        {"M": again.moveTo, "L": again.lineTo, "C": again.cubicTo}[letter](*points)
-    assert again.length() == pytest.approx(drawn.length(), rel=1e-4)
-    for share in np.linspace(0, 1, 50):
-        apart = again.pointAtPercent(share) - drawn.pointAtPercent(share)
-        assert apart.manhattanLength() < 0.5

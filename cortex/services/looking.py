@@ -36,8 +36,9 @@ logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
-LOOK_MS = 64_000
-"""How long the camera is open for a look, so that a window can say what is left of it."""
+LOOK_MS = 60_000
+"""How long somebody has to sit still for a look, so that a window can count down. The camera is
+open for a few seconds more: it waits for the light at first, and works out at the end."""
 REMEMBERED = 10
 """Looks. Of somebody who can hardly be read, a sure pulse is wrong now and then. The camera
 is told what the last ones have found, and says whether one of them bears this one out."""

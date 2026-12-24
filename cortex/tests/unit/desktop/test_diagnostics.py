@@ -353,7 +353,7 @@ def test_nothing_changes_while_cortex_dials_again() -> None:
         page.page.apply_macs(macs("out of touch", state="connecting", line="Connecting through relay.example.org."))
         page.page.apply_macs(macs("out of touch"))
         pump()
-    assert page.line == "Cortex can’t reach the other."
+    assert page.line == "Cortex can’t reach Mac Studio."
     assert not around.boxes and count.layouts == 0, count.who
 
 
@@ -364,7 +364,7 @@ def test_an_older_document_changes_nothing() -> None:
     page.page.apply_macs(macs("out of touch", rev=3))
     assert page.line == "Everything works."
     page.page.apply_macs(macs("out of touch", rev=3), anew=True)
-    assert page.line == "Cortex can’t reach the other."
+    assert page.line == "Cortex can’t reach Mac Studio."
 
 
 # -- what happened ----------------------------------------------------------

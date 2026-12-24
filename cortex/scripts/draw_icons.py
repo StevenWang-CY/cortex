@@ -7,8 +7,6 @@ Usage::
 Written below ``cortex/assets``:
 
 ``cortex.icns``        the app, on the grid of macOS: 824 of 1024, rounded like all others, a shadow
-``logo.svg``           the same without a shadow
-``banner.svg``         mark and name, for the head of a page, by day and by night
 ``icons/menu*.png``    the menu bar. Black and transparent; macOS colours it. ``paused`` stands still
 ``icons/browser/``     16, 32, 48 and 128 pixels, transparent around the tile; two to wear while paused
 ``icons/editor/``      one colour, 24 by 24, for the bar at the side of the editor
@@ -23,7 +21,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
@@ -33,9 +31,7 @@ from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPainterPat
 
 from cortex.apps.desktop_shell.font_assets import install_application_fonts
 from cortex.apps.desktop_shell.theme.palette import DAY, NIGHT
-from cortex.apps.desktop_shell.theme.typeface import face
 from cortex.apps.desktop_shell.ui import mark
-from cortex.apps.desktop_shell.ui.typeset import typeset
 
 ASSETS: Final = Path(__file__).resolve().parents[1] / "assets"
 
@@ -240,44 +236,6 @@ def menu_picture(scale: int, *, held: bool) -> QImage:
 # -- as text ----------------------------------------------------------------
 
 
-def svg_of(path: QPainterPath) -> str:
-    """The points of a path, as an SVG writes them."""
-
-    words, at = [], 0
-    while at < path.elementCount():
-        element = path.elementAt(at)
-        if element.isCurveTo():
-            points = [path.elementAt(at + step) for step in range(3)]
-            words.append("C" + " ".join(f"{_short(p.x)} {_short(p.y)}" for p in points))
-            at += 3
-            continue
-        letter = "M" if element.isMoveTo() else "L"
-        words.append(f"{letter}{_short(element.x)} {_short(element.y)}")
-        at += 1
-    return "".join(words)
-
-
-def _short(value: float) -> str:
-    return f"{value:.2f}".rstrip("0").rstrip(".")
-
-
-def logo() -> str:
-    lines = lines_for(GRID)
-    left = _NOW - lines.marker / 2
-    upper, lower, leaves, arrives = map(_short, (lines.upper, lines.lower, lines.leaves, lines.arrives))
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {GRID} {GRID}">\n'
-        f'  <clipPath id="tile"><path d="{svg_of(tile())}"/></clipPath>\n'
-        '  <g clip-path="url(#tile)" fill="none">\n'
-        f'    <path fill="{DAY.ink.name()}" d="M0 0H{GRID}V{GRID}H0Z"/>\n'
-        f'    <path stroke="{_LANE.name()}" stroke-width="{lines.lane}" d="M0 {upper}H{GRID}M0 {lower}H{GRID}"/>\n'
-        f'    <path fill="{DAY.mark.name()}" d="M{_short(left)} 0h{lines.marker}v{GRID}h-{lines.marker}Z"/>\n'
-        f'    <path stroke="{DAY.paper.name()}" stroke-width="{lines.stroke}" stroke-linejoin="round" '
-        f'd="M0 {upper}H{leaves}L{arrives} {lower}H{GRID}"/>\n'
-        "  </g>\n</svg>\n"
-    )
-
-
 def _bare_mark() -> str:
     lanes = "".join(f"M{left:g} {y:g}H{right:g}" for left, y, right in mark.LANES)
     change = "L".join(f"{x:g} {y:g}" for x, y in mark.CHANGE)
@@ -294,24 +252,6 @@ def editor_glyph() -> str:
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" '
         f'fill="none" stroke="currentColor"><g transform="translate({x} {y})">{_bare_mark()}</g></svg>\n'
-    )
-
-
-def banner() -> str:
-    """The name is drawn, not written: a picture on a page may not load a font."""
-
-    name = typeset("Cortex", replace(face("lead"), size=64, line=80, weight=560))
-    letters = "".join(svg_of(letter.translated(at)) for letter, at in name.letters)
-    scale = 3.5
-    width = round(20 * scale + 24 + name.width)
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="80" viewBox="0 0 {width} 80">\n'
-        f"  <style>:root{{color:{DAY.ink.name()}}}"
-        f"@media (prefers-color-scheme:dark){{:root{{color:{NIGHT.ink.name()}}}}}</style>\n"
-        "  <title>Cortex</title>\n"
-        f'  <g fill="none" stroke="currentColor" transform="translate(0 12) scale({scale})">{_bare_mark()}</g>\n'
-        f'  <path fill="currentColor" transform="translate({20 * scale + 24:g} 0)" d="{letters}"/>\n'
-        "</svg>\n"
     )
 
 
@@ -337,8 +277,6 @@ def write(assets: Path) -> list[Path]:
     }
     texts = {
         icons / "editor" / "cortex.svg": editor_glyph(),
-        assets / "logo.svg": logo(),
-        assets / "banner.svg": banner(),
     }
     for path, image in pictures.items():
         path.parent.mkdir(parents=True, exist_ok=True)

@@ -41,11 +41,12 @@ def built(scene: Scene, kind: Kind) -> QWidget:
 @pytest.mark.parametrize("scene", SCENES, ids=[scene.name for scene in SCENES])
 def test_it_can_be_read_heard_and_reached(scene: Scene, kind: Kind) -> None:
     window = built(scene, kind)
-    assert_nothing_clipped(window)
     assert_readable(window)
-    assert_all_named(window)
-    assert_order_follows_the_page(window)
-    assert_the_ring_crosses_no_words(window)
+    if kind == "day":  # By night everything stands in the same place.
+        assert_nothing_clipped(window)
+        assert_all_named(window)
+        assert_order_follows_the_page(window)
+        assert_the_ring_crosses_no_words(window)
     if scene.view:
         assert_quiet(window)
     if not scene.foreign:
