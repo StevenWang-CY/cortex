@@ -140,7 +140,7 @@ def test_whoever_asks_the_system_for_contrast_has_it_at_once() -> None:
     asked.emit(Qt.ContrastPreference.HighContrast)
     for of, plain in ((window, DAY), (night, NIGHT)):
         strong = palette_of(of)
-        assert (strong.rule, strong.rule_2, strong.ink_3) == (plain.lane, plain.rule, plain.ink_2)
+        assert (strong.rule, strong.rule_2, strong.ink_3) == (plain.lane, plain.lane, plain.ink_2)
         assert (strong.kind, strong.paper, strong.ink) == (plain.kind, plain.paper, plain.ink)
         assert css(plain.lane) in of.styleSheet() and css(plain.ink_3) not in of.styleSheet()
     assert len(heard) == 1 and QApplication.palette().color(QPalette.ColorRole.PlaceholderText) == DAY.ink_2

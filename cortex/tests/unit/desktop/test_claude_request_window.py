@@ -42,8 +42,8 @@ class Desk:
         for name in ("wanted", "sent", "agreed", "closed"):
             getattr(self.page, name).connect(lambda what, name=name: self.said.append((name, what)))
         self.later = 0
-        clock = self.page.asking.now
-        self.page.asking.now = lambda: clock() + self.later
+        clock = self.page.asking.clock
+        self.page.asking.clock = lambda: clock() + self.later
         self._rev = 0
 
     def document(self, state: str = "shown", name: str = "a", **changed: Any) -> RequestView:
