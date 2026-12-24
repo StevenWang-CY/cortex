@@ -140,6 +140,11 @@ Paths begin in `cortex/`. `browser_extension/` and `desktop_shell/` are in `cort
 - **`LSBackgroundOnly` is `False`, written out.** Otherwise the last program in the bundle
   decides, which is the native host, and the app has no icon in the Dock and no keyboard.
   (`scripts/cortex.spec`, and the check of the finished image)
+- **What Qt calls visible, nobody need have seen.** A window that opens behind a locked screen
+  is exposed for Qt, and nothing says otherwise until it was in sight once. Whoever takes
+  something for read asks `Seen`, which asks macOS. The page about what is new was over before
+  its reader had come back. (`desktop_shell/views/seen.py`,
+  `tests/unit/desktop/test_setup_from_before.py`)
 - **No key in the app.** Anybody can unpack it. Keys are the person's own, in the Keychain.
 - **No name, no machine and no home folder in a file that git tracks**, and nothing that a
   build or a test has made.
