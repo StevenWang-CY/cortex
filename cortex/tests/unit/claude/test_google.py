@@ -3,18 +3,21 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import parse_qs
 
 import pytest
 
 from cortex.libs.config.settings import LLMConfig
+from cortex.libs.llm import google
 from cortex.libs.llm.google import NobodyPays, SignedOut, SignIns
 from cortex.services.llm_engine.anthropic_planner import AnthropicPlanner
-from cortex.tests.support.claude import ANSWER, Desk, Reply, Sit
+from cortex.tests.support.claude import ANSWER, NEVER, Desk, Reply, Sit
 from cortex.tests.support.google import write_sign_in
 
-pytestmark = pytest.mark.filterwarnings("ignore:The load_credentials_from_file:DeprecationWarning")
+pytestmark = pytest.mark.filterwarnings("ignore:The load_credentials_from_dict:DeprecationWarning")
 PASS = Reply({"access_token": "a-pass", "expires_in": 3_600, "token_type": "Bearer"})
 
 
@@ -62,6 +65,44 @@ async def test_a_sign_in_that_is_over_says_so_before_anything_goes(
     assert refused.value.__context__ is None
 
 
+async def test_whoever_has_signed_in_again_is_let_in_at_once(
+    sit: Sit, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Until then nobody is told that Claude could be asked."""
+
+    desk = await sits(sit, monkeypatch, tmp_path, Reply({"error": "invalid_grant"}, 400))
+    await desk.fails()
+    assert desk.planner.state == "credentials_missing"
+    assert not desk.planner.reload_credentials(), "it is still the same sign-in"
+    assert (await desk.fails()).reason == "credentials_missing"
+    write_sign_in(monkeypatch, tmp_path, refresh_token="1//another-long-word")
+    assert desk.planner.reload_credentials()
+    desk.server.replies = [PASS, Reply()]
+    assert (await desk.asks()).headline == ANSWER["headline"]
+    shown = [parse_qs(one.body.decode())["refresh_token"][0] for one in desk.server.seen[:2]]
+    assert shown == ["1//a-long-word", "1//another-long-word"]
+
+
+async def test_two_at_once_share_a_pass(
+    sit: Sit, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    desk = await sits(sit, monkeypatch, tmp_path, replace(PASS, after=0.2), Reply(), Reply())
+    await asyncio.gather(desk.asks(), desk.asks())
+    assert [one.path for one in desk.server.seen].count("/token") == 1
+
+
+async def test_google_is_not_waited_for_for_ever(
+    sit: Sit, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(google, "_WITHIN", 0.2)
+    desk = await sits(sit, monkeypatch, tmp_path, *[NEVER] * 9)
+    signed_in = SignIns().find(desk.config)
+    assert signed_in is not None
+    async with asyncio.timeout(10):
+        with pytest.raises(ConnectionError):
+            await asyncio.to_thread(signed_in.show)
+
+
 async def test_without_a_connection_to_google_nothing_goes(
     sit: Sit, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -86,20 +127,29 @@ async def test_trouble_at_google_is_no_sign_in_that_is_over(
 # -- what is known without asking anybody -----------------------------------
 
 
+def _who_pays(config: LLMConfig) -> str:
+    signed_in = SignIns().find(config)
+    assert signed_in is not None
+    signed_in._credentials = SimpleNamespace(valid=True, token="a-pass")
+    return signed_in.show().project
+
+
 def test_who_pays_is_said_by_a_setting_or_by_the_sign_in(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    google = LLMConfig(provider="vertex")
+    nobody_chose = LLMConfig(provider="vertex")
     write_sign_in(monkeypatch, tmp_path, project="")
     with pytest.raises(NobodyPays):
-        SignIns().find(google)
-    assert AnthropicPlanner(google).state == "project_missing"
-    assert SignIns().find(LLMConfig(provider="vertex", google_project="a-shop")) is not None
-    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "a-shop")
-    assert SignIns().find(google) is not None
+        SignIns().find(nobody_chose)
+    assert AnthropicPlanner(nobody_chose).state == "project_missing"
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "one-of-the-environment")
+    write_sign_in(monkeypatch, tmp_path, project="one-of-the-sign-in")
+    chosen = LLMConfig(provider="vertex", google_project="one-of-the-settings")
+    assert _who_pays(chosen) == "one-of-the-settings"
+    assert _who_pays(nobody_chose) == "one-of-the-environment"
     monkeypatch.delenv("GOOGLE_CLOUD_PROJECT")
-    write_sign_in(monkeypatch, tmp_path, project="a-shop")
-    assert AnthropicPlanner(google).state == "ready"
+    assert _who_pays(nobody_chose) == "one-of-the-sign-in"
+    assert AnthropicPlanner(nobody_chose).state == "ready"
 
 
 @pytest.mark.parametrize("written", [None, "{", "[]", ""])

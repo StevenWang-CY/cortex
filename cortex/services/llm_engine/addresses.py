@@ -1,7 +1,9 @@
-"""Which addresses a suggestion may open.
+"""Which pages a suggestion of Claude's may open, and what is an address in what it writes.
 
-An address that Claude names was not looked up by anybody. So it has to be one of a public page
-that somebody can see is one. Everything else is worse than a search.
+Nobody has looked up an address that Claude names. It may lead nowhere, or into this house, and a
+page on the screen may have talked Claude into it, so that whoever is behind that one learns what
+else is in the address. So a button opens only the sites below. For everything else there is a
+search, which shows all of its words and finds the page if there is one.
 """
 
 from __future__ import annotations
@@ -9,56 +11,91 @@ from __future__ import annotations
 import hashlib
 import re
 from typing import Final
-from urllib.parse import SplitResult, urlsplit
+
+SITES: Final = frozenset(
+    """
+    docs.python.org peps.python.org packaging.python.org typing.python.org pip.pypa.io
+    setuptools.pypa.io docs.astral.sh python-poetry.org docs.conda.io mypy.readthedocs.io
+    microsoft.github.io black.readthedocs.io pylint.readthedocs.io docs.pytest.org
+    docs.djangoproject.com django-rest-framework.org flask.palletsprojects.com
+    jinja.palletsprojects.com werkzeug.palletsprojects.com click.palletsprojects.com
+    fastapi.tiangolo.com docs.pydantic.dev pydantic.dev starlette.dev uvicorn.dev
+    requests.readthedocs.io python-httpx.org docs.aiohttp.org docs.celeryq.dev docs.scrapy.org
+    docs.sqlalchemy.org alembic.sqlalchemy.org
+
+    numpy.org pandas.pydata.org docs.scipy.org matplotlib.org seaborn.pydata.org scikit-learn.org
+    pytorch.org docs.pytorch.org tensorflow.org keras.io docs.jax.dev docs.jupyter.org
+    ipython.readthedocs.io networkx.org docs.sympy.org docs.opencv.org pillow.readthedocs.io
+    docs.polars.io plotly.com docs.bokeh.org docs.dask.org docs.ray.io spacy.io docs.streamlit.io
+
+    developer.mozilla.org tc39.es html.spec.whatwg.org drafts.csswg.org w3.org web.dev
+    developer.chrome.com nodejs.org typescriptlang.org docs.npmjs.com pnpm.io yarnpkg.com
+    docs.deno.com bun.com eslint.org typescript-eslint.io prettier.io babeljs.io webpack.js.org
+    vite.dev rollupjs.org esbuild.github.io vitest.dev jestjs.io playwright.dev docs.cypress.io
+    testing-library.com storybook.js.org react.dev reactrouter.com reactnative.dev docs.expo.dev
+    nextjs.org vuejs.org router.vuejs.org nuxt.com angular.dev svelte.dev docs.astro.build
+    remix.run electronjs.org expressjs.com fastify.dev docs.nestjs.com socket.io graphql.org
+    trpc.io redux.js.org tanstack.com rxjs.dev d3js.org threejs.org chartjs.org mui.com zod.dev
+    lodash.com axios.rest api.jquery.com tailwindcss.com getbootstrap.com sass-lang.com
+
+    doc.rust-lang.org clippy.rust-lang.org rust-lang.github.io tokio.rs go.dev pkg.go.dev
+    docs.oracle.com dev.java maven.apache.org docs.gradle.org docs.junit.org docs.spring.io
+    spring.io hibernate.org kotlinlang.org docs.scala-lang.org learn.microsoft.com
+    code.visualstudio.com en.cppreference.com isocpp.github.io gcc.gnu.org clang.llvm.org llvm.org
+    cmake.org swift.org docs.swift.org developer.apple.com php.net getcomposer.org docs.phpunit.de
+    laravel.com symfony.com developer.wordpress.org docs.ruby-lang.org guides.rubyonrails.org
+    api.rubyonrails.org docs.rubocop.org lua.org docs.julialang.org elixir-lang.org erlang.org
+    clojure.org ocaml.org dart.dev api.flutter.dev docs.flutter.dev perldoc.perl.org ziglang.org
+
+    git-scm.com docs.github.com docs.gitlab.com gnu.org man7.org pubs.opengroup.org shellcheck.net
+    zsh.sourceforge.io fishshell.com docs.brew.sh neovim.io vimhelp.org docs.kernel.org systemd.io
+    docs.docker.com kubernetes.io helm.sh developer.hashicorp.com docs.ansible.com nginx.org
+    httpd.apache.org docs.aws.amazon.com docs.cloud.google.com cloud.google.com
+    developers.google.com firebase.google.com developers.cloudflare.com docs.sentry.io grafana.com
+    prometheus.io opentelemetry.io selenium.dev docs.stripe.com platform.claude.com
+
+    postgresql.org dev.mysql.com mariadb.com sqlite.org duckdb.org redis.io mongodb.com elastic.co
+    prisma.io orm.drizzle.team kafka.apache.org spark.apache.org airflow.apache.org
+    arrow.apache.org rabbitmq.com rfc-editor.org datatracker.ietf.org json-schema.org yaml.org
+    spec.openapis.org swagger.io grpc.io protobuf.dev
+
+    doc.qt.io docs.unity.com docs.unity3d.com docs.godotengine.org docs.vulkan.org docs.arduino.cc
+    docs.espressif.com mathworks.com reference.wolfram.com latex-project.org overleaf.com
+    typst.app docs.mathjax.org
+
+    cp-algorithms.com usaco.guide
+    """.split()
+)
+"""Of those who make a thing, and textbooks, without ``www.``. On none of them can a stranger see
+who has come and with which words, or put a program into a page, but where programs are tried out."""
+_TRIED_OUT: Final = re.compile(
+    r"(?:/[\w-]+)?/play(?:ground)?(?:\.html)?(?:/.*)?", re.IGNORECASE | re.ASCII
+)
+"""There the address brings a program along, or names one that somebody has left there, and some of
+them run as soon as the page is open."""
 
 _LONGEST: Final = 500
-_HOST: Final = re.compile(r"(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
-"""At least two parts, and the last one has only letters. So it is no number in any notation."""
-_FOUR_NUMBERS: Final = re.compile(r"(?:^|\.)\d{1,3}(?:\.\d{1,3}){3}(?:\.|$)")
-_NOT_PUBLIC: Final = frozenset(
-    {
-        "alt", "arpa", "corp", "example", "home", "internal", "intranet", "invalid", "lan", "local",
-        "localdomain", "localhost", "onion", "private", "test",
-    }
-)  # fmt: skip
-"""How names end that are good only on this Mac, in this house, or nowhere."""
-_FOR_EXAMPLES: Final = re.compile(r"(?:^|\.)example\.(?:com|net|org)$")
+_PAGE: Final = re.compile(
+    r"https://(?P<site>[a-z0-9.-]+)(?P<path>(?:/(?!/)[\w.~%!$&'()*+,;=:@-]*)*)",
+    re.IGNORECASE | re.ASCII,
+)
+"""Without a name, a port and a question mark. What stands behind one can be anything, and without
+it the page is often another."""
+_PLAIN: Final = re.compile(r"[\w.:-]+", re.ASCII)
 
 
-def public_page(address: str) -> str:
-    """The address as it is opened. Raises ``ValueError``, with a word on what is wrong with it.
+def known_page(address: str) -> str | None:
+    """The address as it is opened, if it is one of a site that is known here."""
 
-    What stands behind a question mark is cut off. A page of documentation is found without it,
-    and it could carry words to a place without the card showing any of them.
-    """
-
-    text = address.strip()
-    if len(text) > _LONGEST or not text.isascii() or not text.isprintable() or " " in text:
-        raise ValueError("it is not written like an address")
-    parts = urlsplit(text)
-    _check(parts, text)
-    path = parts.path or "/"
-    return f"https://{parts.hostname}{path}" + (f"#{parts.fragment}" if parts.fragment else "")
-
-
-def _check(parts: SplitResult, text: str) -> None:
-    host = parts.hostname or ""
-    if parts.scheme != "https" or "\\" in text:
-        raise ValueError("it is not https")
-    if "@" in parts.netloc:
-        raise ValueError("there is a name or a password in it")
-    if not re.fullmatch(r"[^:]*(?::(?:443)?)?", parts.netloc):
-        raise ValueError("it asks for a port")
-    if (
-        not _HOST.fullmatch(host)
-        or _FOUR_NUMBERS.search(host)
-        or host.rpartition(".")[2] in _NOT_PUBLIC
-        or _FOR_EXAMPLES.search(host)
-    ):
-        raise ValueError("it is not on the public web")
-    if any(part.startswith("xn--") for part in host.split(".")):
-        # Such a name shows letters that look like others.
-        raise ValueError("its name is written in other letters")
+    page, _, part = address.strip().partition("#")
+    found = _PAGE.fullmatch(page)
+    if found is None or len(address) > _LONGEST or _bare(found["site"]) not in SITES:
+        return None
+    if _TRIED_OUT.fullmatch(found["path"]):
+        return None
+    # A part of the page that is not named plainly is left out. It is the same page without it.
+    anchor = f"#{part}" if _PLAIN.fullmatch(part) else ""
+    return f"https://{found['site'].lower()}{found['path'] or '/'}{anchor}"
 
 
 def digests_of(address: str) -> frozenset[str]:
@@ -70,18 +107,54 @@ def digests_of(address: str) -> frozenset[str]:
     return frozenset(hashlib.sha256(way.encode()).hexdigest()[:16] for way in ways)
 
 
-def says_something_else(name: str, address: str) -> bool:
-    """Whether the name of a page names something that its address does not have.
+def _bare(site: str) -> str:
+    return site.lower().removeprefix("www.")
 
-    A name with a dot in it is a site, a version or a call. If it is not in the address, either
-    the one or the other is wrong, and nobody who sees the card could tell which.
+
+# -- in a text --------------------------------------------------------------
+
+_NAME: Final = r"[\w-]+(?:\.[\w-]+)*"
+_ENDINGS: Final = (
+    "com|net|org|edu|gov|biz|io|ai|dev|co|tv|us|uk|de|fr|es|nl|be|ch|eu|se|dk|pl|cz|ru|ua|tr|cn|jp"
+    "|kr|br|mx|au|nz|ca|za|xyz|site|online|shop|club|website|cloud|tech|icu|vip"
+)
+_FILES: Final = "[jt]sx?|json|html?|css|py|rb|rs|go|php|md|txt|ya?ml|toml|sh"
+_ADDRESS: Final = re.compile(
+    rf"[a-z][a-z0-9+.-]{{0,15}}:/+(?:[^\s/@]{{0,64}}@)?(?P<whole>{_NAME})"
+    rf"|[^\s@]{{1,64}}@(?P<mail>{_NAME}\.[a-z]{{2,}})"
+    rf"|(?<![\w.-])(?P<www>www\.{_NAME})"
+    rf"|(?<![\w.-])(?P<bare>{_NAME}\.(?:{_ENDINGS}))(?![\w(-]|\.\w)"
+    rf"|(?<![\w.-])(?P<path>{_NAME}\.(?!(?:{_FILES})\b)[^\W\d_]{{2,}})/\w"
+    r"|(?<![\w.-])(?P<numbers>\d{1,3}(?:\.\d{1,3}){3})(?![\w-]|\.\d)",
+    re.IGNORECASE,
+)
+"""Whatever somebody could type into a browser. ``parser.py`` and ``asyncio.run`` are written like
+one and are none. So without a path behind it only the usual endings count."""
+
+
+def sites_in(text: str) -> frozenset[str]:
+    """The sites that a text names, in whatever way."""
+
+    found = _ADDRESS.finditer(text.replace("\u3002", "."))
+    return frozenset(_bare(next(filter(None, match.groups()))) for match in found)
+
+
+def fits(name: str, address: str) -> bool:
+    """Whether the address of a page bears out what it is said to be called.
+
+    A site or a version in the name has to be that of the address, and at least one word of the
+    name has to stand in it. Nobody who sees the card could tell which of the two is wrong.
     """
 
-    if "://" in name or "@" in name:
-        return True
-    has = re.sub(r"[^a-z0-9]", "", address.lower())
-    dotted = re.findall(r"\w+(?:\.\w+)+", name.lower())
-    return any(re.sub(r"[^a-z0-9]", "", word) not in has for word in dotted)
+    site, _, path = address.partition("://")[2].lower().partition("/")
+    has = f"{_bare(site).rpartition('.')[0]}/{path}"
+    versions = re.findall(r"\d+(?:\.\d+)+", name)
+    words = re.findall(r"[^\W_]{3,}", name.lower())
+    return (
+        sites_in(name) <= {_bare(site)}
+        and all(version in has for version in versions)
+        and any(word in has for word in words)
+    )
 
 
-__all__ = ["digests_of", "public_page", "says_something_else"]
+__all__ = ["SITES", "digests_of", "fits", "known_page", "sites_in"]

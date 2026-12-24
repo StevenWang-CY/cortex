@@ -19,6 +19,7 @@ from cortex.apps.desktop_shell.views.claude.model import (
     FIRST,
     LACKS,
     LOCKED,
+    NOT_GOOD,
     Provider,
     about_the_key,
     needs,
@@ -154,7 +155,7 @@ class KeyRow(QWidget):
         typing = at is not None and self.field.isAncestorOf(at)
         removable = provider.takes_a_key and there is True
         # The next one takes the place of one that nobody takes.
-        wanted = provider.takes_a_key and (there is False or answer == "refused")
+        wanted = provider.takes_a_key and (there is False or answer in NOT_GOOD)
         if not removable:
             hand_on(self.remove, self.row.title)
         present(self.remove, removable)

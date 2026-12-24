@@ -1,8 +1,9 @@
 """Takes out of a text what must not leave this Mac.
 
 Paths are cut down to their last part and addresses to their site. Characters that cannot be
-seen go, and whatever looks like a secret is replaced by a word that says what was there. Not
-every secret looks like one, so this is no promise: the text is shown before it goes.
+seen go, and whatever looks like a secret, or stands where one belongs, is replaced by a word that
+says what was there. Not every secret looks like one, so this is no promise: the text is shown
+before it goes. Rather a word too many is taken out than one too few.
 """
 
 from __future__ import annotations
@@ -16,15 +17,22 @@ from pathlib import PureWindowsPath
 from typing import Final
 from urllib.parse import urlsplit, urlunsplit
 
-INVISIBLE: Final = re.compile("[\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]")
-"""Characters of no width, and those that turn the order of others around."""
+INVISIBLE: Final = re.compile(
+    "[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e"
+    "\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8\U0001bca0-\U0001bca3"
+    "\U0001d173-\U0001d17a\U000e0000-\U000e0fff]"
+)
+"""Those that Unicode itself calls ignorable (``Default_Ignorable_Code_Point``): they are not
+drawn, and some of them turn the order of others around."""
 
-_POSIX_PATH: Final = re.compile(r"(?<![\w:/.])/(?:[^\s:'\"<>|/]+/)+[^\s:'\"<>|/]+")
+_POSIX_PATH: Final = re.compile(
+    r"(?:\bfile:(?://)?|(?<![\w:/.]))/(?:[^\s:'\"<>|/]+/)+[^\s:'\"<>|/]+"
+)
 """At least two parts, from the root. What stands before it tells a path from the end of an
 address: there it is a letter, a colon or another slash."""
 _WINDOWS_PATH: Final = re.compile(r"(?i)(?<![\w])(?:[a-z]:\\|\\\\)[^\s:'\"<>|]+")
 _NAME_AND_PASSWORD: Final = re.compile(
-    r"(?P<scheme>[a-z][a-z0-9+.-]*://)(?P<userinfo>[^/@\s:]+:[^/@\s]+)@", re.IGNORECASE
+    r"(?<![a-z0-9+.-])(?P<scheme>[a-z][a-z0-9+.-]*://)[^/@\s:]*:[^/@\s]+@", re.IGNORECASE
 )
 _SECRETS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
     (
@@ -40,16 +48,53 @@ _SECRETS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
         "GITHUB_TOKEN",
         re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,255}|github_pat_[A-Za-z0-9_]{20,255})\b"),
     ),
-    ("SLACK_TOKEN", re.compile(r"\bxox(?:a|b|p|r|s)-[A-Za-z0-9-]{10,}\b")),
+    ("SLACK_TOKEN", re.compile(r"\b(?:xox[a-z]|xapp)-[A-Za-z0-9-]{10,}\b")),
+    ("WEBHOOK", re.compile(r"\bhooks\.slack\.com/[\w/+-]{10,}")),
     ("ANTHROPIC_KEY", re.compile(r"\bsk-ant-[A-Za-z0-9_-]{16,}\b")),
     ("API_KEY", re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b")),
     ("GOOGLE_KEY", re.compile(r"\bAIza[A-Za-z0-9_-]{30,}")),
     ("JWT", re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b")),
+    # As curl is given it. A number and a number are a user and a group.
+    ("LOGIN", re.compile(r"(?<!\S)(?:-u|--user)[ =][\"']?(?!\d+:\d+\b)[^\s:\"']+:[^\s\"']+")),
 )
 _NAMED_SECRET: Final = re.compile(
-    r"(?i)\b(api[_-]?key|access[_-]?token|auth(?:orization)?|bearer|client[_-]?secret|password"
-    r"|passwd|secret|token)(\s*[=:]\s*|\s+)([\"']?)([^\s\"',;]{8,})([\"']?)"
+    r"""
+    (?<![\w-])
+    (?P<loud> (?-i: (?= [A-Z0-9_]+ (?: = | :[ ]+\S+[ ]*(?:\#.*)?$ ) ) ) )?
+    (?P<name>
+        [\w-]*(?:passw(?:or)?d|passphrase|secret|token|(?:api|access|account|private)[_-]?key)
+        (?:[_-][\w-]*+)?+
+        | (?:[\w-]*_)?(?:auth(?:orization)?|bearer|pass|pwd)
+    )
+    (?:
+        (?P<sign>
+            \s*:[^\n:="'`]{1,40}=\s*(?=["'`])
+            | ["'`]?[ \t]*(?:=>(?=\s*["'`])|:=|[=:])(?:\s*(?=["'`])|[ \t]*)
+              (?:(?:basic|bearer|digest|token)[ \t]+)?
+        )
+        (?P<given>
+            "[^"\n]+" | '[^'\n]+' | `[^`\n]+`
+            | (?(loud) [^\s"'`]+ | ["'`]?[^\s"'`]{7,}[^\s"'`,;] )
+        )
+        | \s+
+        (?P<said>
+            "[^"\n]{8,}" | '[^'\n]{8,}' | `[^`\n]{8,}` | ["'`]?[^\s"'`]{7,}[^\s"'`,;]
+        )
+    )
+    """,
+    re.IGNORECASE | re.MULTILINE | re.VERBOSE,
 )
+"""What stands behind such a name: ``given`` to it with a sign, as in a ``.env``, in a program
+(there may be a type between the two), in YAML or in JSON, or ``said`` behind a word such as
+"password" in a sentence. In quotes, or behind a name that is ``loud`` like those of an
+environment, it may be as short as people make them. Elsewhere a short word is about something
+else."""
+_ONLY_TALK: Final = frozenset(
+    "argument authentication attribute confirmation encryption incorrect management mismatch"
+    " parameter property protected protection provided required strength validation variable"
+    " verification".split()
+)
+"""What programs say about a password, without saying it."""
 _LONG_WORD: Final = re.compile(r"(?<![A-Za-z0-9])[A-Za-z0-9_+/=-]{24,}(?![A-Za-z0-9])")
 _DISORDER: Final = 4.2
 """Bits for each letter. Words and names have less, and keys that were drawn by lot have more."""
@@ -75,10 +120,12 @@ def redact_text(value: str, *, max_chars: int) -> RedactedText:
 
     def after_its_name(match: re.Match[str]) -> str:
         nonlocal found
-        if "[REDACTED:" in match[0] or _is_only_talk(*match.group(1, 2, 4)):
+        name, sign, given, said = match.group("name", "sign", "given", "said")
+        harmless = _is_only_code(name, sign, given) if given else _is_only_talk(name, said)
+        if harmless or "[REDACTED:" in match[0]:
             return match[0]
         found += 1
-        return f"{match[1]}{match[2]}[REDACTED:SECRET]"
+        return f"{match[0].removesuffix(given or said)}[REDACTED:SECRET]"
 
     def drawn_by_lot(match: re.Match[str]) -> str:
         nonlocal found
@@ -132,13 +179,23 @@ def _last_part(path: str) -> str:
     return path.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
 
 
-def _is_only_talk(name: str, between: str, word: str) -> bool:
-    """``Unexpected token 'function'`` is about a language, and nobody's secret. Without a sign
-    between the two, only a word with a digit in it is taken for one."""
+def _is_only_talk(name: str, word: str) -> bool:
+    """``Unexpected token 'function'`` is about a language, and nobody's secret. There the word
+    has to have a digit in it to be taken for one."""
 
-    if between.strip() or name.lower() == "bearer":
-        return False
-    return not any(char.isdigit() for char in word)
+    if name.lower() in {"pass", "pwd"}:
+        return True
+    if name.lower() in {"token", "auth", "authorization"}:
+        return not any(char.isdigit() for char in word)
+    return word.strip("\"'`.,:;!?()").lower() in _ONLY_TALK
+
+
+def _is_only_code(name: str, sign: str, word: str) -> bool:
+    """``nextToken = read()``. In a program that writes its names like this, a secret stands in
+    quotes."""
+
+    in_quotes = word[0] in "\"'`"
+    return sign in {" = ", " := "} and not in_quotes and bool(re.search("[a-z][A-Z]", name))
 
 
 def _is_random(word: str) -> bool:

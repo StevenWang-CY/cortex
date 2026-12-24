@@ -12,7 +12,7 @@ import logging
 import os
 import re
 from dataclasses import dataclass, field
-from typing import Final, Literal, Protocol
+from typing import Final, Protocol
 
 from cortex.libs.config.settings import LLMConfig
 from cortex.libs.utils import secrets
@@ -20,10 +20,22 @@ from cortex.libs.utils.secrets import KeychainSilent
 
 logger = logging.getLogger(__name__)
 
-_SHORTEST: Final = 20
-"""A key is about a hundred letters long. Less than this is a copy that went wrong."""
-
-Place = Literal["keychain", "environment"]
+_SHORTEST: Final = 80
+"""A key has a hundred letters and more. Less than this is a part of one, or something else."""
+_AGAIN: Final = "Copy it again, from its first letter to its last."
+_NO_KEY: Final = (
+    (
+        r".*(\.\.\.|…)",
+        "This is the short form from a list of keys. The whole key is shown only once, when it is"
+        " made.",
+    ),
+    (r"[a-z][a-z0-9+.-]*://|arn:", "This is an address and no key."),
+    (
+        r"(export\s+)?[A-Z][A-Z0-9]*_[A-Z0-9_]*=",
+        "This is a whole line. Paste only what stands behind the “=”.",
+    ),
+)
+"""What people take for a key of whomever, as the beginning of a pattern, and what to tell them."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,7 +57,6 @@ class Opener(Protocol):
 @dataclass(frozen=True, slots=True)
 class Key:
     value: str = field(repr=False)
-    found: Place
 
     def show(self) -> Pass:
         return Pass(self.value)
@@ -60,10 +71,12 @@ class Keys:
     """Under these two names it is in the Keychain."""
     variable: str
     """Under this name it may be in the environment."""
+    letters: str
+    """Of what they are made, as a class in a pattern."""
     begins: str = ""
     """How each of them begins, if the provider says so."""
     others: tuple[tuple[str, str], ...] = ()
-    """What people take for one of them, as the beginning of a pattern, and what to tell them."""
+    """What people take for one of these, as the beginning of a pattern, and what to tell them."""
 
     def find(self, config: LLMConfig) -> Key | None:
         """The key, or ``None`` if there is none.
@@ -76,11 +89,11 @@ class Keys:
         silent: str | None = None
         if config.use_keychain:
             try:
-                if kept := self._usable(secrets.read(self.service, self.account), "keychain"):
+                if kept := _usable(secrets.read(self.service, self.account), "Keychain"):
                     return kept
             except KeychainSilent as error:
                 silent = str(error)
-        if given := self._usable(os.environ.get(self.variable), "environment"):
+        if given := _usable(os.environ.get(self.variable), "environment"):
             return given
         if silent is not None:
             raise KeychainSilent(silent)
@@ -91,31 +104,33 @@ class Keys:
         one. What was pasted is never repeated."""
 
         text = pasted.strip()
-        if not _is_one_word(text):
-            return "A key has no spaces in it. Copy it again, from its first letter to its last."
-        for pattern, why in self.others:
+        if not text:
+            return "Nothing was pasted."
+        for pattern, why in _NO_KEY + self.others:
             if re.match(pattern, text):
                 return why
+        if any(char.isspace() for char in text):
+            return f"A key has no spaces in it. {_AGAIN}"
+        if not re.fullmatch(f"[{self.letters}]+", text):
+            return f"There is something in it that no key has. {_AGAIN}"
         if not text.startswith(self.begins):
-            begins = f"A key begins with {self.begins}."
-            return f"{begins} Copy it again, from its first letter to its last."
+            return f"A key begins with {self.begins}. {_AGAIN}"
         if len(text) < _SHORTEST:
-            return "That is too short for a key. They have about a hundred letters."
+            return "That is too short for a key. They have more than a hundred letters."
+        if self.begins and text.count(self.begins) > 1:
+            return "This is more than one key."
         return ""
 
-    def _usable(self, value: str | None, place: Place) -> Key | None:
-        text = (value or "").strip()
-        if not text:
-            return None
-        if not _is_one_word(text):
-            # Sent in a header, it would break the request, and the error would repeat it.
-            logger.warning("What is kept as a key in the %s cannot be one", place)
-            return None
-        return Key(text, place)
+
+def _usable(value: str | None, where: str) -> Key | None:
+    text = (value or "").strip()
+    if not text:
+        return None
+    if not text.isascii() or not text.isprintable() or " " in text:
+        # Sent in a header, it would break the request, and the error would repeat it.
+        logger.warning("What is kept as a key in the %s cannot be one", where)
+        return None
+    return Key(text)
 
 
-def _is_one_word(text: str) -> bool:
-    return bool(text) and text.isascii() and text.isprintable() and " " not in text
-
-
-__all__ = ["Key", "Keys", "Opener", "Pass", "Place"]
+__all__ = ["Key", "Keys", "Opener", "Pass"]

@@ -120,7 +120,7 @@ Cortex is a macOS research prototype for local behavioral support and optional e
 
 36. **Tests must never touch the real user profile.** `cortex/tests/conftest.py` installs a session `HOME` sandbox (with `XDG_*` variables) before any Cortex import; before it existed, the suite overwrote the real goals file, cost ledger, onboarding marker, and native-host log under `~/Library/Application Support/Cortex`. Do not add fixtures that bypass it; opt out only with `CORTEX_TEST_REAL_HOME=1` for a deliberate local experiment.
 
-37. **Current Claude models reject sampling parameters and forced tool choice.** `temperature`/`top_p`/`top_k` return HTTP 400 on Opus 4.7+ and Sonnet 5, and forced `tool_choice` is refused on the newest models. The planner uses structured outputs (`output_config.format`) with no sampling parameters, treats 400/404/422 and `stop_reason` `refusal`/`max_tokens` as terminal, and keeps one circuit breaker per model tier so a broken tier cannot silence the others.
+37. **Current Claude models reject sampling parameters and forced tool choice.** `temperature`/`top_p`/`top_k` return HTTP 400 on Opus 4.7+ and Sonnet 5, and forced `tool_choice` is refused on the newest models. Cortex asks one model, with structured outputs (`output_config.format`) and `effort: low`. 400, 401, 402, 403, 404, 413, 422 and `stop_reason` `refusal`/`max_tokens` end a request. 408, 409, 424, 429, 5xx, a broken connection and an answer in no form are tried once more if three seconds and the money are left. `schema_enforcement_failed` is an answer in no form, and Bedrock says it with a 400. There is no circuit breaker.
 
 ### Evidence, presentation and task lifetime
 

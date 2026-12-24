@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from cortex.libs.schemas.privacy import ContextPreviewResponse, ContextSourceSelection
+from cortex.services.llm_engine.catalogue import CONTEXT_FIELD_CATALOG
 from cortex.services.presentation.words import count
 
 
@@ -154,14 +155,10 @@ def time_left(milliseconds: int) -> tuple[str, int]:
 
 
 def kind_of(field_path: str) -> str:
-    """Which kind a field of a request belongs to."""
+    """Which kind a field of a request belongs to, as Cortex sees it too."""
 
-    if field_path in ("editor_context.visible_code", "editor_context.diagnostics[].message"):
-        return "editor_content"
-    return {
-        "noticed": "noticed", "active_app": "workspace_aggregates", "goal": "user_goal",
-        "editor_context": "editor_metadata", "browser_context": "browser_metadata", NOTE: NOTE,
-    }.get(field_path.partition(".")[0], "")
+    field = CONTEXT_FIELD_CATALOG.get(field_path)
+    return (field.selection_key or "") if field else ""
 
 
 def _became(seen: ContextPreviewResponse) -> tuple[Became, ...]:

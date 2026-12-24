@@ -19,7 +19,7 @@ build and release scripts; matching them exactly avoids lockfile drift.
 | Python | `3.11.15` (`.python-version`; CI also validates 3.12.13 on Intel) | `uv python install 3.11.15` |
 | Node.js | `22.23.2` (`.node-version`) | your version manager (`fnm`, `mise`, `nvm`) |
 | pnpm | `9.15.9` (`packageManager` in the extension `package.json`) | `corepack prepare pnpm@9.15.9 --activate` |
-| Claude access (optional) | — | Bedrock bearer token in Keychain, GCP Vertex ADC, or `ANTHROPIC_API_KEY`; the default planner mode makes no network call and the daemon falls back to deterministic plans without credentials |
+| Claude access (optional) | — | `ANTHROPIC_API_KEY`, `AWS_BEARER_TOKEN_BEDROCK` or `gcloud auth application-default login`; a key that was pasted into the app is in the Keychain and goes first. Until somebody switches Claude on, nobody is asked, and Cortex writes by itself |
 
 ## One-time setup
 

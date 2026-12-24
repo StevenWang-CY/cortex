@@ -35,13 +35,15 @@ summary: what helps with it, in one sentence.
 Both are whole sentences in English and in the present tense, as plain and as exact as a \
 timetable. They are about the work, and leave aside how somebody feels or how well they do. \
 Files, pages, functions and errors have the names they have in the data. If you are not sure of \
-something and the data does not say it, leave it out.
+something and the data does not say it, leave it out. Neither sends them to a site or an \
+address: that is what the button is for.
 
 step: what the button does. Take the kind that helps most with exactly this.
-- open_page opens one page of official documentation. "address" is its whole https address, and \
-"name" is what the page, or the part of it, is called. Take it only if you are certain that the \
-page stands at that address, because a page that is not there helps nobody. If you are not, \
-take search.
+- open_page opens one page of official documentation. "address" is its whole https address, \
+without a question mark, and "name" is what the page, or the part of it, is called. Take it only \
+if you are certain that the page stands at that address, because a page that is not there helps \
+nobody. If you are not, take search. Cortex opens only the sites it knows and searches for the \
+rest, so give "search" here as well.
 - search searches the web. "search" is what to look for: the error in its general form and the \
 language or library it belongs to, without names, paths or values of theirs.
 - go_to_tab brings one of their open tabs to the front. "tab" is the number after the word Tab, \
@@ -60,9 +62,9 @@ _LONGEST: Final = 12_000
 _IN_FRONT: Final = {"vscode": "the editor", "chrome": "the browser"}
 _TAGS: Final = ("NOTICED", "CONTEXT", "NOTE")
 _MARKERS: Final = re.compile(
-    rf"<\s*/?\s*(?:{'|'.join(_TAGS)}|SYSTEM|INSTRUCTION|ASSISTANT|HUMAN)\s*>", re.IGNORECASE
+    rf"<(?=[\s/]*(?:{'|'.join(_TAGS)}|SYSTEM|INSTRUCTION|ASSISTANT|HUMAN))", re.IGNORECASE
 )
-_TURNS: Final = re.compile(r"(^|\n)\s*(System|Assistant|Human)\s*:")
+_TURNS: Final = re.compile(r"(^|\n)[ \t]*(System|Assistant|Human)[ \t]*:")
 
 
 def words_for(facts: Facts | None, context: TaskContext, note: str = "") -> str:
@@ -85,9 +87,7 @@ def harmless(value: str, *, max_len: int = 4_000) -> str:
     What looks like the end of the data, or like somebody else's turn to speak, is broken up.
     """
 
-    text = _MARKERS.sub(
-        lambda found: found[0].replace("<", "< ").replace(">", " >"), without_invisible(value)
-    )
+    text = _MARKERS.sub("< ", without_invisible(value))
     text = re.sub(r"\[\s*/?\s*INST\s*\]", "[ INST ]", text, flags=re.IGNORECASE)
     return _TURNS.sub(r"\1\2 :", text)[:max_len]
 

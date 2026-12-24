@@ -1,4 +1,5 @@
-"""What Claude is told, and what stays here to see whether its answer can be true.
+"""What Claude is told, the request that is made of it, and what stays here to see whether the
+answer can be true.
 
 The words in here are the person's, or come from their screen. Nothing that prints an object
 prints them.
@@ -37,6 +38,8 @@ class Here:
     """The file in front of the editor, as the editor calls it, with its folders."""
     tabs: tuple[OpenTab, ...] = ()
     """In the order in which Claude is shown them, if it is."""
+    sites: frozenset[str] = field(default=frozenset(), repr=False)
+    """Those that their own work names, and not only the title of a page."""
 
 
 @dataclass(frozen=True, slots=True)

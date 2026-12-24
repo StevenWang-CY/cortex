@@ -108,6 +108,14 @@ _AFTERWARDS: Final[Mapping[str, Trouble]] = {
     # Afterwards.
     "no_answer": Trouble(_WENT, "The connection broke before there was an answer.", again=True),
     "auth_error": Trouble(_WENT, "The key was not accepted. Look at it in Settings, under Claude."),
+    "workspace_missing": Trouble(
+        _WENT, "The key is for a whole organization. Make one for a single workspace."
+    ),
+    "retention_too_short": Trouble(
+        _WENT,
+        "This model is only for accounts that let what is sent be kept for 30 days, and yours does"
+        " not.",
+    ),
     "account_limit": Trouble(
         _WENT, "The account behind the key has no money left, or has reached a limit of its own."
     ),

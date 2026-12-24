@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from cortex.libs.ports.spending import MICROS, Spending, Spent, Verdict
+from cortex.libs.ports.spending import MICROS, NotKept, Spending, Spent, Verdict
 from cortex.services.keeping.spending import OneMac
 from cortex.tests.support.shelf import Shelf
 from cortex.tests.unit.keeping.conftest import Time
@@ -111,11 +111,19 @@ async def test_no_limit_is_no_limit(shelf: Shelf, clock: Time) -> None:
     assert limits.spent() == Spent(10**12, None)
 
 
-async def test_what_cannot_be_written_down_is_not_said(shelf: Shelf, clock: Time) -> None:
-    limits = await begin(shelf, clock)
+async def test_what_cannot_be_written_down_is_not_said_and_not_used_up(
+    shelf: Shelf, clock: Time
+) -> None:
+    limits = await begin(shelf, clock, an_hour=1, dollars=1.0)
     shelf.broken = True
-    assert not (await limits.speak("error")).may
-    assert not await limits.reserve(1)
+    for _ in range(3):
+        assert await limits.speak("error") == Verdict(False, "not kept")
+        with pytest.raises(NotKept):
+            await limits.reserve(1_000_000)
+    assert limits.spent().micros == 0
+    shelf.broken = False
+    assert (await limits.speak("error")).may
+    assert await limits.reserve(1_000_000)
 
 
 # -- spending ---------------------------------------------------------------

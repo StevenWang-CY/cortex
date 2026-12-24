@@ -4,14 +4,17 @@ An answer has a headline, a sentence and one step, in a form that both sides enf
 else in a plan belongs to Cortex. Of the step, Claude says only which kind it is and what it is
 about. What stands on the button is said by Cortex, from what the button does. Only a page has a
 name that nobody here could know, and that is taken only if its address bears it out.
+
+A page on the screen may have had a hand in every word of it. So nothing of it comes to a card with
+letters that nobody sees, and none of its words sends somebody to a site.
 """
 
 from __future__ import annotations
 
 import copy
-from typing import Any, Final, Literal
+from typing import Annotated, Any, Final, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
 
 from cortex.libs.llm.wire import Heard
 from cortex.libs.schemas.context import llm_visible_tab_indices
@@ -22,13 +25,22 @@ from cortex.libs.schemas.intervention import (
     UIPlan,
 )
 from cortex.services.intervention_engine.planner import prepare_plan
-from cortex.services.llm_engine.addresses import digests_of, public_page, says_something_else
+from cortex.services.llm_engine.addresses import SITES, digests_of, fits, known_page, sites_in
 from cortex.services.llm_engine.client import PlannerError
 from cortex.services.llm_engine.facts import Here, Outbound
-from cortex.services.llm_engine.redaction import redact_text
+from cortex.services.llm_engine.redaction import redact_text, without_invisible
 from cortex.services.presentation.words import sentence
 
 # -- the form of an answer --------------------------------------------------
+
+
+def _as_it_looks(text: str) -> str:
+    """On one line, and without a letter that nobody sees."""
+
+    return " ".join(without_invisible(text).split())
+
+
+Said = Annotated[str, AfterValidator(_as_it_looks)]
 
 
 class _Closed(BaseModel):
@@ -40,9 +52,13 @@ class DraftStep(_Closed):
     """What the button does."""
 
     kind: Literal["open_page", "search", "go_to_tab", "show_line", "nothing"]
-    address: str | None = Field(description="For open_page: the whole https address")
-    name: str | None = Field(description="For open_page: what the page is called")
-    search: str | None = Field(description="For search: what to look for")
+    address: Said | None = Field(
+        description="For open_page: the whole https address, without a question mark"
+    )
+    name: Said | None = Field(description="For open_page: what the page is called")
+    search: Said | None = Field(
+        description="For search, and for open_page as well: what to look for"
+    )
     tab: int | None = Field(description="For go_to_tab: the number after the word Tab")
     line: int | None = Field(description="For show_line: the number of the line")
 
@@ -50,9 +66,9 @@ class DraftStep(_Closed):
 class PlanDraft(_Closed):
     """One suggestion."""
 
-    headline: str = Field(description="What is wrong or has happened, in at most twelve words")
+    headline: Said = Field(description="What is wrong or has happened, in at most twelve words")
     step: DraftStep
-    summary: str = Field(description="What helps with it, in one sentence")
+    summary: Said = Field(description="What helps with it, in one sentence")
 
 
 _NOT_IN_THE_GRAMMAR: Final = frozenset(
@@ -126,10 +142,10 @@ def draft_to_plan(draft: PlanDraft, outbound: Outbound) -> InterventionPlan:
     if draft.step.kind == "nothing":
         raise PlannerError("no_step", went=True)
     headline, summary = _headline(draft.headline), _sentence(draft.summary, 500)
-    if not headline or not summary:
+    if not (_says_something(headline) and _says_something(summary)):
         raise _unusable("it says nothing")
-    if "://" in headline or "://" in summary:
-        # The one address on a card is that of the button, and the card says whose it is.
+    if _strange_sites(f"{headline} {summary}", outbound):
+        # The one site that a card sends somebody to is that of its button.
         raise _unusable("there is an address in the text")
     step = _step(draft.step, outbound)
     plan = InterventionPlan(
@@ -158,9 +174,9 @@ def _unusable(why: str) -> PlannerError:
 def _step(step: DraftStep, outbound: Outbound) -> SuggestedAction:
     match step.kind:
         case "open_page" if step.address:
-            return _page(step.address, step.name or "", outbound)
+            return _page(step.address, step, outbound)
         case "search" if step.search:
-            return _search(step.search)
+            return _search(step.search, outbound)
         case "go_to_tab" if step.tab is not None:
             return _shown_tab(step.tab, outbound)
         case "show_line" if step.line is not None:
@@ -168,34 +184,29 @@ def _step(step: DraftStep, outbound: Outbound) -> SuggestedAction:
     raise _unusable(f"{step.kind} without what belongs to it")
 
 
-def _page(address: str, name: str, outbound: Outbound) -> SuggestedAction:
-    try:
-        target = public_page(address)
-    except ValueError as error:
-        why = str(error)
-    else:
-        same = digests_of(target) | digests_of(address.strip())
-        for number, tab in enumerate(outbound.here.tabs):
-            if tab.page in same:
-                # Nobody needs a page twice.
-                return _tab(number, outbound.here)
-        site = target.split("/")[2].removeprefix("www.")
-        called = _on_one_line(name, 80)
-        if not called or says_something_else(called, target):
-            called = site
-        return SuggestedAction(action_type="open_url", target=target, label=called)
-    raise _unusable(f"no page can be there: {why}")
+def _page(address: str, step: DraftStep, outbound: Outbound) -> SuggestedAction:
+    target = known_page(address)
+    same = digests_of(address) | (digests_of(target) if target else frozenset())
+    for number, tab in enumerate(outbound.here.tabs):
+        if tab.page in same:
+            # Nobody needs a page twice.
+            return _tab(number, outbound.here)
+    if target is None:
+        return _search(step.search or step.name or "", outbound)
+    called = step.name or ""
+    if not fits(called, target):
+        called = target.removeprefix("https://").removeprefix("www.").rstrip("/")
+    return SuggestedAction(action_type="open_url", target=target, label=_cut(called, 80))
 
 
-def _search(words: str) -> SuggestedAction:
-    cleaned = redact_text(_on_one_line(words, 160), max_chars=160)
-    if not cleaned.value or cleaned.redactions or "[REDACTED" in words or "://" in words:
+def _search(words: str, outbound: Outbound) -> SuggestedAction:
+    cleaned = redact_text(_cut(words, 160), max_chars=160)
+    if not _says_something(cleaned.value) or cleaned.redactions or "[REDACTED" in words:
         raise _unusable("nobody should look for that")
+    if _strange_sites(cleaned.value, outbound):
+        raise _unusable("there is an address in what to look for")
     return SuggestedAction(
-        action_type="search_error",
-        target=cleaned.value,
-        label=f"Search for {cleaned.value}",
-        metadata={"search_query": cleaned.value},
+        action_type="search_error", target=cleaned.value, label=f"Search for {cleaned.value}"
     )
 
 
@@ -212,7 +223,7 @@ def _tab(number: int, here: Here) -> SuggestedAction:
     tab = here.tabs[number]
     if tab.in_front:
         raise _unusable("that is in front already")
-    name = _on_one_line(tab.title, 200) or "that tab"
+    name = _cut(_as_it_looks(tab.title), 200) or "that tab"
     return SuggestedAction(action_type="highlight_tab", tab_index=number, label=name)
 
 
@@ -234,27 +245,37 @@ def _line(number: int, outbound: Outbound) -> SuggestedAction:
 # -- the words --------------------------------------------------------------
 
 
+def _says_something(text: str) -> bool:
+    return any(char.isalnum() for char in text)
+
+
+def _strange_sites(text: str, outbound: Outbound) -> frozenset[str]:
+    """Those that a text names, and that neither the work of the person does nor anybody here
+    knows. An error may well be about a site."""
+
+    return sites_in(text) - outbound.here.sites - SITES
+
+
 def _headline(text: str) -> str:
     """At most as many words as a card has room for. A good answer is not thrown away for a word
     too many."""
 
     words = text.split()
-    return _sentence(" ".join(words) if len(words) <= 15 else f"{' '.join(words[:15])}…", 100)
+    return _sentence(text if len(words) <= 15 else f"{' '.join(words[:15])}…", 100)
 
 
 def _sentence(text: str, longest: int) -> str:
-    """On one line, and it begins and ends like one of Cortex's own."""
+    """It begins and ends like one of Cortex's own."""
 
-    return _on_one_line(sentence(text.strip().rstrip("!")), longest)
+    return _cut(sentence(text.rstrip("!")), longest)
 
 
-def _on_one_line(text: str, longest: int) -> str:
-    """Cut between two words if it is too long."""
+def _cut(text: str, longest: int) -> str:
+    """Between two words, if it is too long."""
 
-    line = " ".join(text.split())
-    if len(line) <= longest:
-        return line
-    head = line[: longest - 1]
+    if len(text) <= longest:
+        return text
+    head = text[: longest - 1]
     return f"{head[: head.rfind(' ')] if ' ' in head[longest // 2 :] else head}…"
 
 

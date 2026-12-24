@@ -7,8 +7,9 @@ who draws it. Nothing is decided in here.
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -103,12 +104,19 @@ class Requests:
 
 class Reception:
     def __init__(
-        self, server: WebSocketServer, clock: Clock, owners: Owners, requests: Requests
+        self,
+        server: WebSocketServer,
+        clock: Clock,
+        owners: Owners,
+        requests: Requests,
+        spawn: Callable[[Coroutine[Any, Any, object], str], asyncio.Task[object]],
     ) -> None:
         self._server = server
         self._clock = clock
         self._has = owners
         self._ask = requests
+        self._spawn = spawn
+        self._about_a_key: asyncio.Task[object] | None = None
         self._there: dict[Client, Program] = {}
         """The browsers and editors that are connected, as far as the desktop has been told."""
         server.bind(self._table(), arrived=self.greet, gone=self._gone)
@@ -265,10 +273,19 @@ class Reception:
             self._has.card.nudge()
         await self.tell_settings(refused)
         if act.new_key:
-            said = await self._ask.use_new_key()
-            now = await self._could_be_asked(self._has.settings.now.claude_through)
-            answer = now.model_copy(update={"key": said})
-            client.say(MessageType.TEST_PROVIDER_RESULT.value, answer.model_dump(mode="json"))
+            if self._about_a_key is not None:
+                # What is said to the one before concerns nobody any more.
+                self._about_a_key.cancel()
+            through = self._has.settings.now.claude_through
+            self._about_a_key = self._spawn(self._does_it_work(client, through), "cortex-claude-key")
+
+    async def _does_it_work(self, client: Client, provider: str) -> None:
+        """Tell whoever has given a key what the ``provider`` says to it. That takes some seconds,
+        and a press on Pause does not wait for it."""
+
+        said = await self._ask.use_new_key()
+        answer = await self._could_be_asked(provider, said)
+        client.say(MessageType.TEST_PROVIDER_RESULT.value, answer.model_dump(mode="json"))
 
     async def tell_settings(self, refused: Mapping[str, str] | None = None) -> None:
         """Everybody hears how the settings are now, each as much as concerns them."""
@@ -332,12 +349,14 @@ class Reception:
     ) -> TestProviderResult:
         return await self._could_be_asked(request.provider)
 
-    async def _could_be_asked(self, provider: str) -> TestProviderResult:
+    async def _could_be_asked(
+        self, provider: str, key: KeyAnswer | None = None
+    ) -> TestProviderResult:
         state = await self._ask.claude()
         if provider != self._has.settings.now.claude_through:
             state = "another provider is chosen"
         ok = state == "ready"
-        return TestProviderResult(provider=provider, ok=ok, error=None if ok else state)
+        return TestProviderResult(provider=provider, ok=ok, error=None if ok else state, key=key)
 
     # -- the camera, and Diagnostics ----------------------------------------
 

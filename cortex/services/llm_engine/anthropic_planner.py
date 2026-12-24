@@ -9,6 +9,8 @@
 *   **Whoever stops waiting still pays.** A request that has left goes on to its end after its
     caller has given up, because only its answer says what it costs. The answer itself is thrown
     away. A request that has not left by then does not leave any more.
+*   **Whoever is closed is silent.** What is on its way is broken off, nothing is tried once more,
+    and nobody is asked again.
 *   **Every error says whether something went,** in any of the attempts.
 """
 
@@ -17,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
+from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Final
 
@@ -40,7 +43,7 @@ from cortex.services.llm_engine.client import (
     PlannerError,
 )
 from cortex.services.llm_engine.facts import Outbound
-from cortex.services.llm_engine.plan_draft import STOPPED, read_answer
+from cortex.services.llm_engine.plan_draft import read_answer
 from cortex.services.llm_engine.request import costs_at_most, request_for
 
 logger = logging.getLogger(__name__)
@@ -49,14 +52,9 @@ _LEAST: Final = 3.0
 """Seconds. With less than that left, a second attempt would only cost something."""
 _PAUSE: Final = (0.4, 0.9)
 """Seconds between two attempts, if the provider does not say how long. Never quite the same."""
-_ENDS: Final = 60.0
-"""Seconds after which a request is broken off, whether or not somebody still waits for it."""
 _ABOUT_A_KEY: Final = 8.0
 """Seconds. Somebody has just pasted it and looks at the page."""
 _NOT_PAID: Final = frozenset({"budget_reached", "budget_unaccountable"})
-
-# The names by which a desktop knows the reasons for which Claude stops.
-_TERMINAL: Final = STOPPED
 
 
 @dataclass(slots=True)
@@ -99,8 +97,11 @@ class AnthropicPlanner:
         self._spending = spending
         self.route = route(config)
         self._opener: Opener | None = None
+        self._refused: Opener | None = None
+        """A sign-in that is over. It counts for none until there is another one."""
         self._state = TRANSPORT_CREDENTIALS_MISSING
         self._on_the_way: dict[asyncio.Task[Heard | Trouble], _Attempt] = {}
+        self._closed = asyncio.Event()
         self.reload_credentials()
 
     # -- the key, or the sign-in ------------------------------------------
@@ -132,18 +133,20 @@ class AnthropicPlanner:
             state = TRANSPORT_KEYCHAIN_SILENT
         except NobodyPays:
             state = TRANSPORT_PROJECT_MISSING
-        if opener is not None:
-            wire.load()
+        if ready := opener is not None and opener != self._refused:
             state = TRANSPORT_READY
-        self._opener, self._state = opener, state
-        return opener is not None
+        # Before the SDK is loaded: whoever looks meanwhile may find a newer key.
+        self._opener, self._state = opener if ready else None, state
+        if ready:
+            wire.load()
+        return ready
 
     async def does_the_key_work(self) -> KeyAnswer:
         """Ask the provider, if it has a question that costs nothing. Nothing of the person's goes
         along."""
 
-        opener = self._opener
-        if opener is None or not self.route.provider.tells_whether_a_key_works:
+        opener, has_one = self._opener, self.route.provider.tells_whether_a_key_works
+        if opener is None or not has_one or self._closed.is_set():
             return "unknown"
         try:
             async with asyncio.timeout(_ABOUT_A_KEY):
@@ -176,9 +179,10 @@ class AnthropicPlanner:
         pause = 0.0 if first.reason == "invalid_response" else random.uniform(*_PAUSE)
         pause = max(pause, first.after)
         ends = limit.when() or 0.0
-        if first.passes and asyncio.get_running_loop().time() + pause + _LEAST <= ends:
+        if first.temporary and asyncio.get_running_loop().time() + pause + _LEAST <= ends:
             asking.first = first.reason
-            await asyncio.sleep(pause)
+            with suppress(TimeoutError):
+                await asyncio.wait_for(self._closed.wait(), pause)
             second = await self._once(outbound, asking)
             if isinstance(second, InterventionPlan):
                 return second
@@ -187,6 +191,8 @@ class AnthropicPlanner:
         raise PlannerError(first.reason, went=asking.went)
 
     async def _once(self, outbound: Outbound, asking: _Asking) -> InterventionPlan | Trouble:
+        if self._closed.is_set():
+            return Trouble("broken_off")
         attempt = _Attempt(costs_at_most(self._config, outbound.words))
         asking.attempts.append(attempt)
         carrying = asyncio.create_task(self._carry(outbound, attempt), name="cortex-claude-asks")
@@ -205,7 +211,7 @@ class AnthropicPlanner:
             return read_answer(heard, outbound)
         except PlannerError as error:
             logger.info("What Claude wrote cannot be used: %s", error)
-            return Trouble(error.reason, passes=error.reason == "invalid_response")
+            return Trouble(error.reason, temporary=error.reason == "invalid_response")
 
     # -- one request -------------------------------------------------------
 
@@ -240,16 +246,15 @@ class AnthropicPlanner:
             shown = await asyncio.to_thread(opener.show)
         except SignedOut:
             logger.warning("Google does not take the sign-in on this Mac any more")
+            if self._opener is opener:
+                # The next one who asks looks whether the person has signed in again.
+                self._opener, self._refused = None, opener
+                self._state = TRANSPORT_CREDENTIALS_MISSING
             return Trouble(TRANSPORT_CREDENTIALS_MISSING)
         except ConnectionError:
-            return Trouble("no_connection", passes=True)
-        try:
-            async with asyncio.timeout(_ENDS):
-                return await wire.ask(
-                    self.route, shown, request_for(self.route, outbound.words), attempt.departure
-                )
-        except TimeoutError:
-            return Trouble("out_of_time", may_cost=True)
+            return Trouble("no_connection", temporary=True)
+        body = request_for(self.route, outbound.words)
+        return await wire.ask(self.route, shown, body, attempt.departure)
 
     async def _reserve(self, most: int) -> bool | None:
         """``None`` if it cannot be written down. Then it is as if nobody kept account."""
@@ -291,9 +296,10 @@ class AnthropicPlanner:
         return attempt.most if came.may_cost or came.reason == "broken_off" else 0
 
     async def close(self) -> None:
-        """Break off whatever is on its way. Its price is not known then, so it counts at the
-        most it can have been."""
+        """Nobody asks this one any more. Whatever is on its way is broken off. Its price is not
+        known then, so it counts at the most it can have been."""
 
+        self._closed.set()
         carrying = dict(self._on_the_way)
         for attempt in carrying.values():
             attempt.break_off()

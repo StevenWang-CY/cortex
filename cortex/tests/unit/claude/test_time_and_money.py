@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import threading
 import time
 from dataclasses import replace
@@ -13,6 +14,7 @@ from typing import Any
 import pytest
 
 from cortex.libs.config.settings import LLMConfig
+from cortex.libs.llm import wire
 from cortex.libs.llm.keys import Key, Pass
 from cortex.libs.llm.providers import route
 from cortex.libs.ports.spending import MICROS, Spent
@@ -22,6 +24,7 @@ from cortex.services.llm_engine.client import PlannerError
 from cortex.services.llm_engine.request import costs_at_most, one_more_fits, request_for
 from cortex.tests.support.claude import (
     ANSWER,
+    KEY,
     NEVER,
     Desk,
     NoKeychain,
@@ -32,6 +35,7 @@ from cortex.tests.support.claude import (
     refused,
     text,
 )
+from cortex.tests.support.google import signed_in
 
 PRICE = 1_200 * 2 + 180 * 10
 """Of the answer that a test gets if it asks for nothing else, in millionths of a dollar."""
@@ -104,11 +108,12 @@ async def test_if_the_second_attempt_takes_too_long_the_error_says_how_the_first
     assert (error.reason, error.first, error.went) == ("out_of_time", "invalid_response", True)
 
 
+@pytest.mark.parametrize("reply", [NEVER, Reply(drips=True)], ids=["silence", "no end"])
 async def test_a_request_that_nobody_ends_ends_by_itself(
-    sit: Sit, monkeypatch: pytest.MonkeyPatch
+    sit: Sit, monkeypatch: pytest.MonkeyPatch, reply: Reply
 ) -> None:
-    monkeypatch.setattr(anthropic_planner, "_ENDS", 1.0)
-    desk = await sit(NEVER)
+    monkeypatch.setattr(wire, "_ENDS", 1.0)
+    desk = await sit(reply)
     await desk.fails(within=0.5)
     await desk.settled()
     await desk.server.is_left()
@@ -152,12 +157,29 @@ async def test_what_has_not_left_when_nobody_waits_any_more_does_not_leave(
     assert (desk.server.seen, desk.spent) == ([], 0)
 
 
+async def test_what_waits_for_its_money_when_nobody_waits_any_more_does_not_leave(sit: Sit) -> None:
+    desk = await sit(Reply())
+    written, reserve = asyncio.Event(), desk.money.reserve
+
+    async def slowly(micros: int) -> bool:
+        await written.wait()
+        return await reserve(micros)
+
+    desk.money.reserve = slowly  # type: ignore[method-assign]
+    error = await desk.fails(within=0.1)
+    assert (error.reason, error.went) == ("out_of_time", False)
+    written.set()
+    await desk.settled()
+    assert (desk.server.seen, desk.spent) == ([], 0)
+
+
 async def test_what_is_on_its_way_can_be_broken_off(sit: Sit) -> None:
     desk = await sit(NEVER)
     asking = asyncio.create_task(desk.fails())
     while not desk.server.seen:
         await asyncio.sleep(0.005)
-    await desk.planner.close()
+    async with asyncio.timeout(5):
+        await desk.planner.close()
     error = await asking
     assert (error.reason, error.went) == ("broken_off", True)
     assert desk.spent == most(desk), "nobody will ever know what it was"
@@ -171,6 +193,32 @@ async def test_a_late_one_is_broken_off_too(sit: Sit) -> None:
     assert desk.server.left == 0
     await desk.planner.close()
     await desk.server.is_left()
+
+
+async def test_between_two_attempts_it_can_be_broken_off_as_well(sit: Sit) -> None:
+    """Somebody has pressed Send, the provider is busy, and they switch Claude off."""
+
+    later = Reply(refused("rate_limit_error"), 429, {"retry-after": "3"})
+    desk = await sit(later, Reply())
+    asking = asyncio.create_task(desk.fails(within=30.0))
+    while not desk.server.left:
+        await asyncio.sleep(0.005)
+    await desk.settled()
+    began = time.monotonic()
+    await desk.planner.close()
+    error = await asking
+    assert time.monotonic() - began < 1
+    assert (error.reason, error.first, error.went) == ("broken_off", "busy", True)
+    assert (len(desk.server.seen), desk.spent) == (1, 0)
+
+
+async def test_whoever_is_closed_asks_nobody_any_more(sit: Sit) -> None:
+    desk = await sit(Reply(), Reply())
+    await desk.planner.close()
+    error = await desk.fails()
+    assert (error.reason, error.went, desk.spent) == ("broken_off", False, 0)
+    assert await desk.planner.does_the_key_work() == "unknown"
+    assert desk.server.seen == []
 
 
 async def test_a_mistake_of_our_own_is_told_like_any_other_and_repeats_nothing(
@@ -218,6 +266,17 @@ async def test_if_nobody_keeps_account_nothing_goes(sit: Sit) -> None:
     assert desk.server.seen == []
 
 
+async def test_on_a_disk_that_is_full_nothing_goes_and_nothing_is_used_up(sit: Sit) -> None:
+    desk = await sit(Reply())
+    desk.allow(most(desk) / MICROS)
+    desk.shelf.broken = True
+    for _ in range(3):
+        error = await desk.fails()
+        assert (error.reason, error.went, desk.spent) == ("budget_unaccountable", False, 0)
+    desk.shelf.broken = False
+    assert (await desk.asks()).headline == ANSWER["headline"]
+
+
 @pytest.mark.parametrize("first", [UNREADABLE, Reply(cut=True)], ids=["unreadable", "cut off"])
 async def test_if_a_second_attempt_cannot_be_paid_the_first_one_is_told(
     sit: Sit, first: Reply
@@ -231,6 +290,24 @@ async def test_if_a_second_attempt_cannot_be_paid_the_first_one_is_told(
         "invalid_response" if first is UNREADABLE else "no_answer", True,
     )  # fmt: skip
     assert len(desk.server.seen) == 1
+
+
+async def test_if_the_second_attempt_reaches_nobody_the_first_one_still_went(sit: Sit) -> None:
+    desk = await sit(Reply(refused("overloaded_error"), 529, last=True))
+    error = await desk.fails()
+    assert (error.reason, error.first, error.went) == ("no_connection", "busy", True)
+    assert str(error) == "no_connection, after busy"
+
+
+async def test_an_answer_whose_price_cannot_be_written_down_is_still_one(sit: Sit) -> None:
+    desk = await sit(Reply())
+
+    async def breaks(reserved: int, micros: int) -> None:
+        raise OSError("the disk is full")
+
+    desk.money.settle = breaks  # type: ignore[method-assign]
+    assert (await desk.asks()).headline == ANSWER["headline"]
+    assert desk.spent == most(desk), "nobody can say what it was"
 
 
 async def test_while_it_is_on_its_way_the_most_it_can_cost_is_set_aside(sit: Sit) -> None:
@@ -255,9 +332,12 @@ async def test_while_it_is_on_its_way_the_most_it_can_cost_is_set_aside(sit: Sit
         (Reply(message(usage={"input_tokens": 12, "output_tokens": -3})), {}),
         (Reply({}), {}),
         (Reply("<html>", kind="text/html"), {}),
+        (Reply('{"id": "msg_1", "content": ['), {}),
         (Reply(refused("timeout_error"), 504), {}),
         (Reply(refused("timeout_error"), 408), {}),
         (Reply(refused("timeout_error"), 500), {}),
+        (Reply("<html>", 504, kind="text/html"), {}),
+        (Reply({"message": "The model has timed out."}, 408), {"provider": "bedrock"}),
         (
             Reply({"message": "the response could not be completed to match the schema"}, 400),
             {"provider": "bedrock"},
@@ -291,11 +371,28 @@ async def test_an_answer_nobody_can_use_is_paid_like_a_good_one(sit: Sit) -> Non
     assert desk.spent == PRICE
 
 
-async def test_to_stay_in_one_part_of_the_world_costs_a_tenth_more(sit: Sit) -> None:
-    for region, price in ("us-east-2", round(PRICE * 1.1)), ("eu-west-1", PRICE):
-        desk = await sit(Reply(), provider="bedrock", bedrock={"aws_region": region})
-        await desk.asks()
-        assert desk.spent == price, region
+@pytest.mark.filterwarnings("ignore:The load_credentials_from_dict:DeprecationWarning")
+@pytest.mark.parametrize(
+    ("config", "share"),
+    [
+        ({"provider": "direct"}, 1),
+        ({"provider": "bedrock", "bedrock": {"aws_region": "us-east-2"}}, 1.1),
+        ({"provider": "bedrock", "bedrock": {"aws_region": "eu-west-1"}}, 1),
+        ({"provider": "vertex", "google_region": "us"}, 1.1),
+        ({"provider": "vertex", "google_region": "eu"}, 1.1),
+        ({"provider": "vertex", "google_region": "global"}, 1),
+    ],
+)
+async def test_to_stay_in_one_part_of_the_world_costs_a_tenth_more(
+    sit: Sit, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, config: dict[str, Any], share: float
+) -> None:
+    """And as much more is set aside for it, or the limit would not hold."""
+
+    signed_in(monkeypatch, tmp_path)
+    desk = await sit(Reply(), **config)
+    await desk.asks()
+    assert desk.spent == round(PRICE * share)
+    assert most(desk) == math.ceil(round(costs_at_most(LLMConfig(), WORDS) * share, 6))
 
 
 async def test_what_came_out_of_a_cache_has_a_price_of_its_own(sit: Sit) -> None:
@@ -354,6 +451,32 @@ async def test_the_limit_holds_if_every_byte_is_a_token_and_the_answer_is_as_lon
 
 
 # -- without a key ----------------------------------------------------------
+
+
+def test_of_two_who_look_for_a_key_whoever_looked_last_is_right(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Somebody pastes one, and at once another. The SDK is still being loaded for the first."""
+
+    loading, loaded = threading.Event(), threading.Event()
+
+    def load() -> None:
+        if not loading.is_set():
+            loading.set()
+            assert loaded.wait(5)
+
+    keychain = NoKeychain(monkeypatch)
+    planner = AnthropicPlanner(LLMConfig())
+    monkeypatch.setattr(wire, "load", load)
+    keychain.keep("direct", KEY)
+    first = threading.Thread(target=planner.reload_credentials)
+    first.start()
+    assert loading.wait(5)
+    keychain.keep("direct", f"{KEY}-another")
+    assert planner.reload_credentials()
+    loaded.set()
+    first.join(5)
+    assert planner._opener == Key(f"{KEY}-another")
 
 
 def test_a_planner_without_a_key_loads_nothing_and_says_so(

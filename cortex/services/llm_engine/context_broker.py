@@ -16,26 +16,23 @@ from dataclasses import dataclass, field
 from typing import Final, Protocol
 
 from cortex.application.clock import SYSTEM_CLOCK, BoundedDeadline, Clock
-from cortex.libs.config.settings import LLMConfig
+from cortex.libs.config.settings import TERMS, LLMConfig
 from cortex.libs.llm.providers import route
 from cortex.libs.llm.wire import KeyAnswer
 from cortex.libs.ports.spending import MICROS
 from cortex.libs.schemas.context import TaskContext
 from cortex.libs.schemas.intervention import InterventionPlan
 from cortex.libs.schemas.privacy import (
-    CONTEXT_DISCLOSURE_REVISION,
     CONTEXT_SEND_CONFIRMATION,
     ContextPreviewRequest,
     ContextPreviewResponse,
     ContextPrivacyStatusResponse,
     ProviderRetentionDisclosure,
 )
-from cortex.services.llm_engine.catalogue import CONTEXT_FIELD_CATALOG, ContextFieldPolicy
 from cortex.services.llm_engine.cleaning import clean
 from cortex.services.llm_engine.client import (
     AFTER_SEND,
     FOR_A_CARD,
-    TRANSPORT_CREDENTIALS_MISSING,
     TRANSPORT_DISABLED,
     TRANSPORT_READY,
     PlannerError,
@@ -47,8 +44,6 @@ logger = logging.getLogger(__name__)
 
 _LONGEST: Final = 24_000
 """Letters. More than that nobody reads before they send it."""
-_LARGEST: Final = 4 * _LONGEST
-"""Bytes."""
 _AT_ONCE: Final = 16
 """So many requests can wait to be confirmed. The oldest is forgotten for a newer one."""
 
@@ -121,8 +116,7 @@ class PrivacyAwarePlanner:
 
     @property
     def pending_preview_count(self) -> int:
-        self._forget_old_ones()
-        return len(self._pending)
+        return sum(not shown.deadline.expired(self._clock) for shown in self._pending.values())
 
     def privacy_status(self) -> ContextPrivacyStatusResponse:
         return ContextPrivacyStatusResponse.from_clock(
@@ -144,10 +138,11 @@ class PrivacyAwarePlanner:
 
         Switching Claude on allows it to be asked, and no more. It is no permission to
         send whatever will be on the screen later (ADR 0004). Whoever asks here is not
-        the person, so the rule has to speak for itself.
+        the person, so the rule has to speak for itself, and nobody looks for a key.
         """
 
-        await self._require_transport()
+        if self._inner is None:
+            raise ExternalContextDisabledError(TRANSPORT_DISABLED)
         raise PreviewAuthorizationError("context_preview_required")
 
     async def preview_external_request(
@@ -164,24 +159,19 @@ class PrivacyAwarePlanner:
             request.task_context, request.selection, facts=facts, note=request.extra_context
         )
         words = cleaned.outbound.words
-        size = len(words.encode("utf-8"))
-        if len(words) > _LONGEST or size > _LARGEST:
+        if len(words) > _LONGEST:
             raise ValueError("redacted outbound prompt exceeds the hard privacy bound")
-        name = f"ctx_{secrets.token_urlsafe(32)}"
-        deadline = BoundedDeadline.after(
-            self._clock, self._config.privacy.preview_ttl_seconds * 1000
-        )
-        way = route(self._config)
-        self._forget_old_ones()
+        name, lasts = f"ctx_{secrets.token_urlsafe(32)}", self._config.privacy.preview_ttl_seconds
+        deadline, way = BoundedDeadline.after(self._clock, lasts * 1000), route(self._config)
         while len(self._pending) >= _AT_ONCE:
             self._pending.popitem(last=False)
         self._pending[name] = _Shown(deadline, cleaned.outbound)
+        # What can no longer be sent is not kept either.
+        asyncio.get_running_loop().call_later(lasts, self._pending.pop, name, None)
         return ContextPreviewResponse.from_clock(
             self._clock,
             preview_id=name,
-            request_digest=_digest(
-                CONTEXT_DISCLOSURE_REVISION, way.receiver, way.model_there, words
-            ),
+            request_digest=_digest(TERMS, way.receiver, way.model_there, words),
             expires_at_unix_ms=deadline.expires_at_unix_ms,
             provider=self._config.provider,
             model=inner.model,
@@ -192,7 +182,7 @@ class PrivacyAwarePlanner:
             field_disclosures=list(cleaned.disclosures),
             redaction_count=cleaned.redaction_count,
             omitted_field_count=sum(one.disposition == "omitted" for one in cleaned.disclosures),
-            outbound_utf8_bytes=size,
+            outbound_utf8_bytes=len(words.encode()),
             same_words_as_before=self._are_the_last(about, words),
             costs_at_most_usd=costs_at_most(self._config, words) / MICROS,
         )
@@ -255,10 +245,6 @@ class PrivacyAwarePlanner:
             raise ExternalContextDisabledError(state)
         return self._inner
 
-    def _forget_old_ones(self) -> None:
-        for name in [n for n, kept in self._pending.items() if kept.deadline.expired(self._clock)]:
-            del self._pending[name]
-
     def _are_the_last(self, about: str, words: str) -> bool:
         now = _digest(words)
         before = self._last.pop(about, None)
@@ -285,9 +271,7 @@ def provider_retention_disclosure(config: LLMConfig) -> ProviderRetentionDisclos
         configured_mode=config.privacy.provider_retention_mode,
         summary=says,
         documentation_url=way.provider.rules,
-        verified_on="2026-12-24",
-        account_contract_must_be_verified=True,
-        zero_retention_asserted_by_cortex=False,
+        verified_on=way.provider.read_on,
     )
 
 
@@ -296,7 +280,6 @@ def _digest(*parts: str) -> str:
 
 
 __all__ = [
-    "CONTEXT_FIELD_CATALOG", "TRANSPORT_CREDENTIALS_MISSING", "TRANSPORT_DISABLED",
-    "TRANSPORT_READY", "ContextFieldPolicy", "ExternalContextDisabledError", "ExternalPlanner",
-    "PreviewAuthorizationError", "PrivacyAwarePlanner", "provider_retention_disclosure",
+    "ExternalContextDisabledError", "ExternalPlanner", "PreviewAuthorizationError",
+    "PrivacyAwarePlanner", "provider_retention_disclosure",
 ]  # fmt: skip

@@ -58,7 +58,7 @@ dependencies = [
 
     # Claude. Bedrock is asked over the same connection and needs nothing more; Vertex signs in
     # with Google's library. The next major version of the SDK is a step of its own.
-    "anthropic[vertex]>=0.91.0,<1",
+    "anthropic[vertex]>=0.125.0,<1",
     "httpx>=0.26.0",
 
     # The windows. The other half of Qt (a browser, charts, maps) is not installed.

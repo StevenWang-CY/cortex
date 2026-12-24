@@ -2,17 +2,30 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import re
 from pathlib import Path
 from typing import Any, get_args
 
 import pytest
 
 from cortex.libs.config.settings import LLMConfig, LogicalModelId
-from cortex.libs.llm import providers
+from cortex.libs.llm import providers, wire
+from cortex.services.llm_engine import anthropic_planner
 from cortex.services.llm_engine.client import FOR_A_CARD
 from cortex.services.llm_engine.prompts import SYSTEM_PROMPT
-from cortex.tests.support.claude import KEY, Reply, Sit, outbound
+from cortex.tests.support.claude import (
+    KEY,
+    NEVER,
+    Desk,
+    Reply,
+    Server,
+    Sit,
+    certificate,
+    outbound,
+    refused,
+)
 from cortex.tests.support.google import TOKEN, signed_in
 
 STEP = {
@@ -22,7 +35,7 @@ STEP = {
         "kind": {"type": "string", "enum": ["open_page", "search", "go_to_tab", "show_line", "nothing"]},
         "address": {
             "anyOf": [{"type": "string"}, {"type": "null"}],
-            "description": "For open_page: the whole https address",
+            "description": "For open_page: the whole https address, without a question mark",
         },
         "name": {
             "anyOf": [{"type": "string"}, {"type": "null"}],
@@ -30,7 +43,7 @@ STEP = {
         },
         "search": {
             "anyOf": [{"type": "string"}, {"type": "null"}],
-            "description": "For search: what to look for",
+            "description": "For search, and for open_page as well: what to look for",
         },
         "tab": {
             "anyOf": [{"type": "integer"}, {"type": "null"}],
@@ -88,15 +101,19 @@ BODY: dict[str, Any] = {
 }
 
 FROM_THE_SDK = {
-    "accept", "accept-encoding", "connection", "content-length", "content-type", "host",
-    "user-agent", "x-stainless-arch", "x-stainless-async", "x-stainless-lang", "x-stainless-os",
-    "x-stainless-package-version", "x-stainless-retry-count", "x-stainless-runtime",
-    "x-stainless-runtime-version", "x-stainless-timeout",
+    "accept": "application/json", "accept-encoding": "gzip, deflate", "connection": "keep-alive",
+    "content-length": r"\d+", "content-type": "application/json", "host": r"127\.0\.0\.1:\d+",
+    "user-agent": r"AsyncAnthropic(Bedrock|Vertex)?/Python [\d.]+", "x-stainless-arch": r"\w+",
+    "x-stainless-async": "async:asyncio", "x-stainless-lang": "python", "x-stainless-os": r"\w+",
+    "x-stainless-package-version": r"[\d.]+", "x-stainless-read-timeout": r"180\.0",
+    "x-stainless-retry-count": "0", "x-stainless-runtime": "CPython",
+    "x-stainless-runtime-version": r"3\.\d+\.\d+", "x-stainless-timeout": r"180\.0",
 }  # fmt: skip
-"""Which SDK it is, and which kind of computer. Nothing about the person or this Mac."""
+"""Which SDK it is, which kind of computer, and how long it waits. Nothing about the person or this
+Mac."""
 
 
-@pytest.mark.filterwarnings("ignore:The load_credentials_from_file:DeprecationWarning")
+@pytest.mark.filterwarnings("ignore:The load_credentials_from_dict:DeprecationWarning")
 @pytest.mark.parametrize("model", get_args(LogicalModelId))
 @pytest.mark.parametrize(
     ("config", "path", "body", "headers"),
@@ -142,7 +159,9 @@ async def test_a_request_is_exactly_this(
         "headline", "step", "summary",
     ], "in this order Claude writes them"  # fmt: skip
     ours = {name: value for name, value in arrived.headers.items() if name not in FROM_THE_SDK}
-    assert ours == headers
+    assert ours == headers, "whatever ANTHROPIC_CUSTOM_HEADERS says"
+    for name, value in arrived.headers.items() - ours.items():
+        assert re.fullmatch(FROM_THE_SDK[name], value), name
 
 
 def test_somebody_who_waits_for_a_card_waits_for_eight_seconds() -> None:
@@ -172,20 +191,6 @@ def test_it_goes_to_the_address_of_the_receiver(config: dict[str, Any], address:
     assert providers.route(LLMConfig(**config)).address == address
 
 
-async def test_nothing_in_the_environment_sends_it_elsewhere(
-    sit: Sit, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The SDK listens to these. Whoever has set one for another program has not agreed that
-    their screen goes there."""
-
-    for name in ("ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL"):
-        monkeypatch.setenv(name, "http://127.0.0.1:9")
-    for provider in ("direct", "bedrock"):
-        desk = await sit(Reply(), provider=provider)
-        await desk.asks()
-        assert len(desk.server.seen) == 1
-
-
 async def test_it_does_not_follow_whoever_sends_it_on(sit: Sit) -> None:
     elsewhere = await sit(Reply())
     desk = await sit(Reply("", 307, {"location": f"{elsewhere.server.address}/v1/messages"}))
@@ -202,19 +207,75 @@ async def test_each_question_has_a_connection_of_its_own_and_leaves_none_behind(
     await desk.server.is_left(2)
 
 
+# -- somebody in between ----------------------------------------------------
+
+
+async def test_whoever_cannot_prove_to_be_the_provider_learns_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    async with Server(Reply(), Reply(), tls=certificate(tmp_path)) as somebody:
+        desk = Desk(monkeypatch, somebody)
+        error = await desk.fails()
+        assert await desk.planner.does_the_key_work() == "no_answer"
+        assert (error.reason, error.went, desk.spent) == ("no_connection", False, 0)
+        assert somebody.seen == [], "neither the key nor the words"
+
+
+async def test_a_proxy_that_refuses_has_not_got_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """It is asked for a way first, and learns the name of the provider. That is not the request."""
+
+    async with Server(*[Reply(b"", 407)] * 2) as proxy, Server(tls=certificate(tmp_path)) as behind:
+        desk = Desk(monkeypatch, behind)
+        monkeypatch.delenv("NO_PROXY")
+        monkeypatch.setenv("HTTPS_PROXY", proxy.address)
+        error = await desk.fails()
+    assert (error.reason, error.went, desk.spent) == ("no_connection", False, 0)
+    assert [asked.method for asked in proxy.seen] == ["CONNECT"] * 2
+    assert KEY not in repr(proxy.seen) and behind.seen == []
+
+
+class Mute(Server):
+    """Takes a connection, and has nothing to say to somebody who wants to speak in secret."""
+
+    @property
+    def address(self) -> str:
+        return f"https://127.0.0.1:{self.port}"
+
+
+async def test_whoever_lets_a_connection_wait_is_not_waited_for(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(wire, "_CONNECTS_WITHIN", 0.2)
+    monkeypatch.setattr(anthropic_planner, "_LEAST", 100.0)
+    async with asyncio.timeout(20), Mute() as somebody:
+        desk = Desk(monkeypatch, somebody)
+        error = await desk.fails(within=15)
+    assert (error.reason, error.went) == ("no_connection", False)
+
+
 # -- whether a key works ----------------------------------------------------
+
+FOR_ALL_OF_IT = refused(
+    "invalid_request_error",
+    "This API key is not scoped to a workspace, so this request must include the"
+    " anthropic-workspace-id header with the ID of the workspace to use. Add the header, or use an"
+    " API key that is scoped to a workspace.",
+)
 
 
 @pytest.mark.parametrize(
     ("reply", "said"),
     [
         (Reply({"data": [], "has_more": False}), "works"),
-        (Reply({}, 401), "refused"),
-        (Reply({}, 403), "refused"),
-        (Reply({}, 429), "no_answer"),
-        (Reply({}, 529), "no_answer"),
+        (Reply(FOR_ALL_OF_IT, 400), "workspace_missing"),
+        *((Reply({}, status), "refused") for status in (400, 401, 402, 403, 404, 422)),
+        *((Reply({}, status), "no_answer") for status in (307, 408, 409, 429, 500, 503, 529)),
         (Reply(cut=True), "no_answer"),
+        (Reply("<html>", kind="text/html"), "no_answer"),
     ],
+    ids=lambda case: f"{case.status}" if isinstance(case, Reply) else case,
 )
 async def test_anthropic_says_whether_a_key_works_and_hears_nothing_else(
     sit: Sit, reply: Reply, said: str
@@ -225,6 +286,16 @@ async def test_anthropic_says_whether_a_key_works_and_hears_nothing_else(
     assert (arrived.method, arrived.path, arrived.body) == ("GET", "/v1/models?limit=1", b"")
     assert arrived.headers["x-api-key"] == KEY
     assert desk.spent == 0
+
+
+async def test_somebody_who_has_pasted_a_key_does_not_wait_for_ever(
+    sit: Sit, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(anthropic_planner, "_ABOUT_A_KEY", 0.5)
+    desk = await sit(NEVER)
+    async with asyncio.timeout(10):
+        assert await desk.planner.does_the_key_work() == "no_answer"
+    await desk.server.is_left()
 
 
 async def test_the_others_have_no_such_question(

@@ -14,12 +14,12 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, HttpUrl
 
-from cortex.libs.config.settings import ProviderId
+from cortex.libs.config.settings import TERMS, ProviderId, Terms
 from cortex.libs.schemas.context import TaskContext
 from cortex.libs.schemas.intervention import InterventionPlan
 from cortex.libs.schemas.temporal import DualClockModel
 
-CONTEXT_DISCLOSURE_REVISION = "context-disclosure-v1"
+CONTEXT_DISCLOSURE_REVISION = TERMS
 CONTEXT_SEND_CONFIRMATION = "SEND PREVIEWED CONTEXT ONCE"
 
 ContextClassification = Literal[
@@ -89,8 +89,6 @@ class ProviderRetentionDisclosure(BaseModel):
         pattern=r"^\d{4}-\d{2}-\d{2}$",
         description="When somebody last looked whether they still say so",
     )
-    account_contract_must_be_verified: bool = True
-    zero_retention_asserted_by_cortex: bool = False
 
 
 class ContextPreviewRequest(BaseModel):
@@ -115,7 +113,7 @@ class CurrentContextPreviewRequest(BaseModel):
 class ContextPreviewResponse(DualClockModel):
     """A request to read, and the name under which it can be sent once."""
 
-    disclosure_revision: Literal["context-disclosure-v1"] = "context-disclosure-v1"
+    disclosure_revision: Terms = TERMS
     preview_id: str = Field(..., min_length=20, max_length=160, repr=False)
     request_digest: str = Field(..., min_length=64, max_length=64)
     expires_at_unix_ms: int = Field(..., ge=0)
@@ -142,17 +140,6 @@ class ContextPreviewResponse(DualClockModel):
     costs_at_most_usd: float | None = Field(
         None, ge=0, description="What this request can cost. Usually it is a small part of that"
     )
-    raw_context_retained: bool = False
-    prepared_payload_retained_in_memory: bool = True
-    prepared_payload_cancellable: bool = True
-    authority_granted: bool = False
-    note: str = Field(
-        default=(
-            "Previewing does not send data or authorize workspace actions. "
-            "Confirmation authorizes this exact redacted payload once."
-        ),
-        max_length=400,
-    )
 
 
 class ContextPrivacyStatusResponse(DualClockModel):
@@ -160,7 +147,7 @@ class ContextPrivacyStatusResponse(DualClockModel):
 
     planner_mode: Literal["no_llm", "external_redacted"]
     network_allowed_by_configuration: bool = False
-    disclosure_revision: Literal["context-disclosure-v1"] = "context-disclosure-v1"
+    disclosure_revision: Terms = TERMS
     pending_previews: int = Field(default=0, ge=0, le=64)
     provider: ProviderId
     retention: ProviderRetentionDisclosure
@@ -184,28 +171,10 @@ class ContextPreviewCancellationResponse(DualClockModel):
 
     preview_id: str = Field(..., min_length=20, max_length=160, repr=False)
     cancelled: bool
-    sent: bool = False
-    authority_granted: bool = False
-    note: str = Field(
-        default=(
-            "The handle can no longer send a provider request. Nothing was sent "
-            "and no workspace action was authorized."
-        ),
-        max_length=300,
-    )
 
 
 class ContextPreviewConfirmationResponse(DualClockModel):
     """What Claude wrote to one request that somebody has confirmed. It is a proposal."""
 
     preview_id: str = Field(..., min_length=20, max_length=160, repr=False)
-    sent: bool = True
     plan: InterventionPlan = Field(..., repr=False)
-    authority_granted: bool = False
-    note: str = Field(
-        default=(
-            "The response was schema-validated locally. It is a proposal only; "
-            "workspace actions still require a separate exact authorization."
-        ),
-        max_length=400,
-    )

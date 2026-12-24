@@ -199,6 +199,65 @@ async def test_a_new_key_is_used_at_once(mac: Mac, monkeypatch: pytest.MonkeyPat
     assert (told["key"], told["ok"]) == ("refused", False), "and whoever gave it hears that"
 
 
+async def test_nobody_waits_until_a_provider_has_said_whether_a_key_works(
+    mac: Mac, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    said = asyncio.Event()
+
+    async def use() -> str:
+        await said.wait()
+        return "works"
+
+    monkeypatch.setattr(mac.parts.reception, "_ask", _with(mac, use_new_key=use))
+    mac.window.say("SETTINGS_SYNC", new_key=True)
+    await mac.pauses()
+    assert mac.window.told("TEST_PROVIDER_RESULT") == []
+    said.set()
+    await until(lambda: mac.window.told("TEST_PROVIDER_RESULT"))
+
+
+async def test_what_is_said_to_a_key_is_never_said_of_another_provider(
+    mac: Mac, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Somebody pastes a key of Anthropic, and goes on through Amazon before there is an answer."""
+
+    asked, said = asyncio.Event(), asyncio.Event()
+
+    async def use() -> str:
+        asked.set()
+        await said.wait()
+        return "refused"
+
+    monkeypatch.setattr(mac.parts.reception, "_ask", _with(mac, use_new_key=use))
+    mac.window.say("SETTINGS_SYNC", new_key=True)
+    await asked.wait()
+    await mac.chooses(claude_through="bedrock")
+    said.set()
+    await until(lambda: mac.window.told("TEST_PROVIDER_RESULT"))
+    [told] = mac.window.told("TEST_PROVIDER_RESULT")
+    assert (told["provider"], told["ok"], told["key"]) == ("direct", False, "refused")
+
+
+async def test_of_two_keys_only_what_is_said_to_the_last_one_is_told(
+    mac: Mac, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answers = ["workspace_missing", "refused"]
+
+    async def use() -> str:
+        answer = answers.pop()
+        if answers:
+            await asyncio.sleep(0.05)
+        return answer
+
+    monkeypatch.setattr(mac.parts.reception, "_ask", _with(mac, use_new_key=use))
+    mac.window.say("SETTINGS_SYNC", new_key=True)
+    await until(lambda: len(answers) == 1)
+    mac.window.say("SETTINGS_SYNC", new_key=True)
+    await asyncio.sleep(0.1)
+    told = mac.window.told("TEST_PROVIDER_RESULT")
+    assert [one["key"] for one in told] == ["workspace_missing"]
+
+
 # -- questions --------------------------------------------------------------
 
 

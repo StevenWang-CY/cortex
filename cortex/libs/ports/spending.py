@@ -30,6 +30,10 @@ class Spent:
     """``None``: there is no limit."""
 
 
+class NotKept(Exception):
+    """What would be used cannot be written down. So nothing was used, and nothing may be."""
+
+
 class Spending(Protocol):
     """Takes from the limits. A yes is written down before it is given."""
 
@@ -40,7 +44,8 @@ class Spending(Protocol):
         """Ask directly before something is shown, and show it only after a yes."""
 
     async def reserve(self, micros: int) -> bool:
-        """Set aside the most that a request can cost, before it is sent."""
+        """Set aside the most that a request can cost, before it is sent. ``False``: there is no
+        room for it below the limit. Raises :class:`NotKept`."""
 
     async def settle(self, reserved: int, micros: int) -> None:
         """Replace what was set aside with what it has cost."""
@@ -48,4 +53,4 @@ class Spending(Protocol):
     def spent(self) -> Spent: ...
 
 
-__all__ = ["MICROS", "Spending", "Spent", "Verdict"]
+__all__ = ["MICROS", "NotKept", "Spending", "Spent", "Verdict"]

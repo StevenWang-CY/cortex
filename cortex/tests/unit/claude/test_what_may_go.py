@@ -202,6 +202,28 @@ def test_without_a_choice_nothing_goes() -> None:
     assert {field.disposition for field in cleaned.disclosures} == {"omitted"}
 
 
+def test_of_what_an_editor_reports_the_first_three_errors_go_and_no_warning() -> None:
+    context = hostile()
+    assert context.editor_context is not None
+    context.editor_context.diagnostics = [
+        Diagnostic(severity="warning", message="an import is not used", line=1),
+        *(Diagnostic(severity="error", message=f"mistake {n}", line=n) for n in range(2, 6)),
+    ]
+    words = clean(context, EVERYTHING).outbound.words
+    assert [n for n in range(9) if f"Error in line {n}: mistake {n}" in words] == [2, 3, 4]
+    assert "not used" not in words and "mistake 5" not in words
+
+
+def test_what_goes_belongs_to_what_was_chosen() -> None:
+    """The person reads under which of their choices a field goes."""
+
+    for choice in ContextSourceSelection.model_fields:
+        cleaned = clean(hostile(), ContextSourceSelection(**{choice: True}), facts=FACTS, note=NOTE)
+        for field in cleaned.disclosures:
+            if field.disposition != "omitted":
+                assert CONTEXT_FIELD_CATALOG[field.field_path].selection_key == choice
+
+
 def test_what_only_this_mac_needs_stays_here() -> None:
     cleaned = clean(hostile(), EVERYTHING, facts=FACTS, note=NOTE)
     never = {
@@ -263,6 +285,96 @@ def test_whatever_looks_like_a_secret_is_replaced(secret: str) -> None:
     assert "[REDACTED:" in result.value
 
 
+WRITTEN = {
+    ".env": """\
+DB_HOST=db.internal
+DB_USER=shop
+DB_PASSWORD=Sommerregen
+export GITHUB_TOKEN=Rumpelstilzchen
+SECRET_KEY="ein Satz, der lang ist"
+PGPASSWORD=geheim,1234 psql shop
+DB_PASS=abc12345
+REDIS_URL=redis://:geheim1234@cache:6379
+""",
+    "settings.py": """\
+DEBUG = True
+SECRET_KEY = "django-insecure-geheim"
+DATABASES = {"default": {"USER": "shop", "PASSWORD": "Sommerregen"}}
+connect(user="shop", password="Rumpelstilzchen", port=5432)
+smtpPassword = "ein Satz, der lang ist"
+aws_session_token = 'geheim,1234'
+API_KEY: str = "abc12345"
+headers = {"Authorization": "Basic geheim1234"}
+""",
+    "docker-compose.yml": """\
+services:
+  db:
+    environment:
+      MYSQL_ROOT_PASSWORD: Sommerregen
+      - POSTGRES_PASSWORD=Rumpelstilzchen
+      adminPassword: "ein Satz, der lang ist"
+      JWT_SECRET: geheim,1234
+      client-secret: abc12345
+    command: curl -u anna:geheim1234 https://shop.internal
+""",
+    "config.json": """\
+{"user": "shop", "password": "Sommerregen", "accessToken": "Rumpelstilzchen",
+ "clientSecret": "ein Satz, der lang ist", "api_key": "geheim,1234", "auth": "abc12345",
+ "Authorization": "Bearer geheim1234"}
+""",
+    "a shell": """\
+curl -H "Authorization: Basic Sommerregen" https://api.shop.internal
+curl -H 'Authorization: Bearer Rumpelstilzchen' https://api.shop.internal
+mysqldump --password='ein Satz, der lang ist' shop
+psql "host=db password=geheim,1234 user=shop"
+login shop --token abc12345 --user shop:geheim1234
+""",
+    "a note": """\
+My password Sommerregen does not work, and client_secret Rumpelstilzchen neither.
+passphrase "ein Satz, der lang ist", and the api_key geheim,1234 is for the shop.
+token abc12345, Bearer geheim1234
+""",
+}  # fmt: skip
+"""The same secrets, as people write them down. None of them looks like one."""
+
+
+@pytest.mark.parametrize("text", WRITTEN.values(), ids=WRITTEN)
+def test_what_stands_where_a_secret_belongs_is_replaced(text: str) -> None:
+    result = redact_text(text, max_chars=3_000)
+    for secret in ("Sommerregen", "Rumpelstilzchen", "ein Satz", "1234", "abc12345"):
+        assert secret not in result.value, secret
+    assert "shop" in result.value
+    assert result.redactions >= 5
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "DB_PASSWORD=root", "export PGPASSWORD=root", "DB_PASS=root", "PGPASSWORD=root psql shop",
+        "  POSTGRES_PASSWORD: root", "  POSTGRES_PASSWORD: root  # at home", "JWT_SECRET: 'root'",
+        "  - MYSQL_ROOT_PASSWORD=root",
+        '{"password": "root"}', "connect(user, password='root')", 'client_secret = "root"',
+        'API_KEY: str = "root"', '"password":\n  "root"',
+    ],
+)  # fmt: skip
+def test_a_short_one_is_known_by_its_name_as_well(line: str) -> None:
+    """At home and for trials they are short, and some of them open more than that."""
+
+    result = redact_text(f"{line}\nand the roots of it", max_chars=500)
+    assert (result.value.count("root"), result.redactions) == (1, 1), result.value
+
+
+def test_a_file_full_of_secrets_goes_without_them_and_says_how_many_there_were() -> None:
+    context = hostile()
+    assert context.editor_context is not None
+    context.editor_context.visible_code = WRITTEN[".env"]
+    context.editor_context.diagnostics = []
+    cleaned = clean(context, ContextSourceSelection(editor_content=True))
+    assert "DB_USER=shop" in cleaned.outbound.words
+    assert "geheim" not in cleaned.outbound.words
+    assert cleaned.redaction_count == 6
+
+
 def test_a_secret_at_the_edge_of_what_may_go_is_known_for_one() -> None:
     text = "x" * 90 + " ghp_abcdefghijklmnopqrstuvwxyz123456"
     result = redact_text(text, max_chars=100)
@@ -278,6 +390,7 @@ def test_a_secret_at_the_edge_of_what_may_go_is_known_for_one() -> None:
         ("/root/.ssh/id_rsa", "id_rsa", "/root/"),
         ("/workspace/client-x/main.py", "main.py", "client-x"),
         ("/Users/alice/private/notes.md", "notes.md", "alice"),
+        ("file:///Users/alice/private/index.js", "index.js", "alice"),
     ],
 )
 def test_of_a_path_only_the_last_part_stays(raw: str, name: str, leaked: str) -> None:
@@ -327,6 +440,14 @@ def test_of_an_address_only_the_site_stays(address: str, site: str) -> None:
         "the internationalization_of_configuration_files",
         "SyntaxError: Unexpected token 'function'",
         "Authorization required. The password was refused",
+        'FATAL: password authentication failed for user "postgres"',
+        "def f(password: str, max_tokens=4096, tokens: list[Token]) -> None:\n    pass\n\nclass Token:",
+        "const nextToken = tokenizer.next(); words.map(token => token.trim())",
+        "showPassword: boolean; type PasswordField = HTMLInputElement",
+        "docker run -u 1000:1000 -p 8080:80 shop",
+        "def connect(password: str, token=None): ...",
+        "ANTHROPIC_API_KEY=\nDB_PASSWORD=\nDB_HOST=localhost\npassword:\n  description: short",
+        "TOKENS=4096\nREDACTED: Final = 1\nif token: return",
     ],
 )
 def test_what_is_no_path_and_no_secret_stays(text: str) -> None:

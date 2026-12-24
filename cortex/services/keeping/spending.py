@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from cortex.application.clock import Clock
-from cortex.libs.ports.spending import MICROS, Spent, Verdict
+from cortex.libs.ports.spending import MICROS, NotKept, Spent, Verdict
 from cortex.libs.ports.store import Store
 from cortex.link.purse import two_purses
 from cortex.link.shared import INTERRUPTIONS, MONEY
@@ -28,8 +28,8 @@ _NO_LIMIT = 1 << 53
 class OneMac:
     """The limits of a Mac that is linked to no other: all of each is its own.
 
-    If a use cannot be written down, the answer is no. Otherwise a restart would hand out
-    the same again. ``older`` is the file in which versions up to 0.6 added up the cost.
+    If a use cannot be written down, there is none. Otherwise a restart would hand out the
+    same again. ``older`` is the file in which versions up to 0.6 added up the cost.
     """
 
     def __init__(self, store: Store, clock: Clock, *, older: Path | None = None) -> None:
@@ -64,10 +64,15 @@ class OneMac:
     async def speak(self, kind: str) -> Verdict:
         if not self._take(INTERRUPTIONS, 1):
             return Verdict(False, "enough")
-        return Verdict(True) if await self._record.write() else Verdict(False, "not kept")
+        return Verdict(True) if await self._kept(INTERRUPTIONS, 1) else Verdict(False, "not kept")
 
     async def reserve(self, micros: int) -> bool:
-        return self._take(MONEY, max(1, micros)) and await self._record.write()
+        units = max(1, micros)
+        if not self._take(MONEY, units):
+            return False
+        if not await self._kept(MONEY, units):
+            raise NotKept
+        return True
 
     async def settle(self, reserved: int, micros: int) -> None:
         self._purses[MONEY].correct(max(1, reserved), micros, self._steady())
@@ -87,6 +92,14 @@ class OneMac:
 
     def _take(self, name: str, units: int) -> bool:
         return self._purses[name].spend(units, self._steady(), self._whole(name))
+
+    async def _kept(self, name: str, units: int) -> bool:
+        """Write down what was taken just now, or give it back."""
+
+        if await self._record.write():
+            return True
+        self._purses[name].correct(units, 0, self._steady())
+        return False
 
     def _steady(self) -> int:
         return self._clock.continuous_ns() // 1_000_000

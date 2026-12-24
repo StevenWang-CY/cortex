@@ -18,6 +18,7 @@ from cortex.libs.schemas.context import (
     TaskContext,
 )
 from cortex.libs.schemas.privacy import ContextFieldDisclosure, ContextSourceSelection
+from cortex.services.llm_engine.addresses import sites_in
 from cortex.services.llm_engine.catalogue import CONTEXT_FIELD_CATALOG, ContextFieldPolicy
 from cortex.services.llm_engine.facts import Facts, Here, OpenTab, Outbound
 from cortex.services.llm_engine.prompts import words_for
@@ -71,12 +72,14 @@ def clean(
             _browser(browser, ledger) if browser and selection.browser_metadata else None
         ),
     )
+    work = cleaned.model_copy(update={"browser_context": None})
     here = Here(
         file=editor.file_path if editor else "",
         tabs=tuple(
             OpenTab(tab.page, tab.title, tab.is_active)
             for tab in (browser.all_tabs if browser else ())
         ),
+        sites=sites_in(words_for(noticed, work, own_words)),
     )
     return Cleaned(
         Outbound(words_for(noticed, cleaned, own_words), cleaned, here),

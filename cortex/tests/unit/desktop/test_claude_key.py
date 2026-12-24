@@ -212,15 +212,16 @@ def test_the_line_takes_only_the_key_of_whom_claude_goes_through() -> None:
     assert drawer.kept == {"bedrock": FOR_BEDROCK} and told == ["kept bedrock"]
 
 
-def test_whoever_pastes_another_one_is_left_alone_by_the_news() -> None:
+@pytest.mark.parametrize("answer", ["refused", "workspace_missing"])
+def test_whoever_pastes_another_one_is_left_alone_by_the_news(answer: str) -> None:
     """The key is there and nobody takes it. The line stays until there is another one."""
 
     made, _ = row(Drawer("direct"))
-    made.show_key(DIRECT, True, READY, "refused")
+    made.show_key(DIRECT, True, READY, answer)
     pump()
     assert made.field.isVisible() and made.remove.isVisible()
     paste(made.field, "sk-ant")
-    made.show_key(DIRECT, True, READY, "refused")
+    made.show_key(DIRECT, True, READY, answer)
     pump()
     assert made.window().focusWidget() is made.field.line.line and made.field.line.text == "sk-ant"
 

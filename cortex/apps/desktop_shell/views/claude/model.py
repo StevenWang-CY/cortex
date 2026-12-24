@@ -33,7 +33,8 @@ def provider_of(through: str) -> Provider:
 # -- a key, or a sign-in ----------------------------------------------------
 
 _FROM: Final[Mapping[str, str]] = {
-    "direct": "From the Claude Console, under “API keys”. It stays in the Keychain of this Mac.",
+    "direct": "From the Claude Console, under “API keys”. Make it for a single workspace. It stays in"
+    " the Keychain of this Mac.",
     "bedrock": "From your Amazon account. It stays in the Keychain of this Mac.",
     "vertex": "Cortex uses the sign-in that Google’s command line keeps on this Mac.",
 }
@@ -49,9 +50,13 @@ _UNLOCK: Final = "Open Keychain Access, unlock “login” there, and try again.
 _IN_THE_KEYCHAIN: Final[Mapping[str, str]] = {
     "works": "There is one in the Keychain, and it works.",
     "refused": "There is one in the Keychain, and {name} does not take it. Paste another one here.",
+    "workspace_missing": "There is one in the Keychain, and it is for a whole organization. Make one"
+    " for a single workspace, and paste that here.",
     "no_answer": "There is one in the Keychain. {name} could not be asked whether it works.",
 }
 """By what whoever it is for has said to it."""
+NOT_GOOD: Final = frozenset({"refused", "workspace_missing"})
+"""With one of these answers the key opens nothing, and another one has to take its place."""
 
 
 def whose(key: str) -> Provider:
@@ -160,8 +165,8 @@ class Facts:
     state: str = ""
     """``READY`` if it could be asked now, or one of ``LACKS``. Empty as long as nobody knows."""
     answer: str = ""
-    """What whoever the key is for has said to it: ``works``, ``refused`` or ``no_answer``. With
-    anything else nobody knows, because nobody could be asked."""
+    """What whoever the key is for has said to it: ``works``, one of ``NOT_GOOD`` or ``no_answer``.
+    With anything else nobody knows, because nobody could be asked."""
     money: Money = Money()
 
 
@@ -186,6 +191,11 @@ def first_line(facts: Facts) -> tuple[str, str]:
     if facts.state in LACKS:
         what = "project at Google" if facts.state == NO_PROJECT else needs(facts.provider)
         return f"Claude needs a {what}.", "Until there is one, Cortex writes by itself."
+    if facts.answer == "workspace_missing":
+        return (
+            "The key is for a whole organization.",
+            "Until there is one for a single workspace, Cortex writes by itself.",
+        )
     if facts.answer == "refused":
         return (
             f"{facts.provider.name} does not take the key.",
@@ -197,7 +207,8 @@ def first_line(facts: Facts) -> tuple[str, str]:
 
 
 __all__ = [
-    "FIRST", "LACKS", "LOCKED", "NO_KEY", "NO_PROJECT", "OFF", "ON", "PROVIDERS", "READY", "TERMS",
+    "FIRST", "LACKS", "LOCKED", "NOT_GOOD", "NO_KEY", "NO_PROJECT", "OFF", "ON", "PROVIDERS", "READY",
+    "TERMS",
     "Facts", "Money", "Provider", "about_the_key", "dollars", "first_line", "needs", "not_a_key",
     "provider_of", "whose",
 ]

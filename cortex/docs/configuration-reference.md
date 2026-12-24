@@ -4,7 +4,7 @@
 
 `CortexConfig` is the runtime source of truth. YAML uses dotted paths below; environment overrides use the corresponding `CORTEX_…` name and double underscores. Secrets are deliberately not fields on `CortexConfig`.
 
-This reference contains **45 runtime settings**.
+This reference contains **44 runtime settings**.
 
 | YAML path | Environment variable | Type | Default | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
@@ -15,7 +15,6 @@ This reference contains **45 runtime settings**.
 | `llm.privacy.planner_mode` | `CORTEX_LLM__PRIVACY__PLANNER_MODE` | `Literal[no_llm, external_redacted]` | `"no_llm"` | — | — |
 | `llm.privacy.external_context_enabled` | `CORTEX_LLM__PRIVACY__EXTERNAL_CONTEXT_ENABLED` | `bool` | `false` | — | — |
 | `llm.privacy.consent_revision` | `CORTEX_LLM__PRIVACY__CONSENT_REVISION` | `str` | `""` | length ≤ 64 | — |
-| `llm.privacy.required_consent_revision` | `CORTEX_LLM__PRIVACY__REQUIRED_CONSENT_REVISION` | `Literal[context-disclosure-v1]` | `"context-disclosure-v1"` | — | — |
 | `llm.privacy.preview_ttl_seconds` | `CORTEX_LLM__PRIVACY__PREVIEW_TTL_SECONDS` | `int` | `600` | ≥ 15; ≤ 600 | So long a request that was shown can be sent |
 | `llm.privacy.provider_retention_mode` | `CORTEX_LLM__PRIVACY__PROVIDER_RETENTION_MODE` | `Literal[unverified, provider_default, zero_data_retention_contract]` | `"unverified"` | — | What you have agreed with whoever receives the requests. Cortex can check none of it, and says so where it repeats it |
 | `llm.use_keychain` | `CORTEX_LLM__USE_KEYCHAIN` | `bool` | `true` | — | Look for the key in the Keychain. Without it, only a key in the environment counts, which is meant for those who develop |

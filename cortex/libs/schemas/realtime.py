@@ -82,10 +82,11 @@ class TestProviderResult(BaseModel):
     provider: str
     ok: bool = Field(..., description="Claude could be asked now")
     error: str | None = Field(None, description="Why not, in one word")
-    key: Literal["works", "refused", "no_answer", "unknown"] | None = Field(
+    key: Literal["works", "refused", "workspace_missing", "no_answer", "unknown"] | None = Field(
         None,
-        description="What the provider said to a key that was kept a moment ago. Unknown: it has no"
-        " such question, and the first request will show it",
+        description="What the provider said to a key that was kept a moment ago. Workspace missing:"
+        " it is for a whole organization, and works only for a single workspace. Unknown: the"
+        " provider has no such question, and the first request will show it",
     )
 
 

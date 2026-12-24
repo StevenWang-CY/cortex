@@ -7,15 +7,20 @@ from typing import Any, get_args
 import pytest
 from pydantic import ValidationError
 
-from cortex.libs.config.settings import CortexConfig, LLMConfig, LogicalModelId, ProviderId
-from cortex.libs.llm import wire
+from cortex.libs.config.settings import (
+    TERMS,
+    CortexConfig,
+    LLMConfig,
+    LogicalModelId,
+    ProviderId,
+)
 from cortex.libs.llm.models import MODELS, Used, cost
 from cortex.libs.llm.providers import PROVIDERS, route
 from cortex.services.llm_engine.context_broker import provider_retention_disclosure
 
 
 def test_every_provider_and_every_model_that_can_be_set_has_its_row() -> None:
-    assert list(PROVIDERS) == list(get_args(ProviderId)) == list(wire._SPEAKERS)
+    assert list(PROVIDERS) == list(get_args(ProviderId))
     assert [row.id for row in PROVIDERS.values()] == list(PROVIDERS)
     assert list(MODELS) == list(get_args(LogicalModelId))
 
@@ -115,9 +120,34 @@ def test_a_model_of_no_family_is_a_mistake() -> None:
         LLMConfig(model_default="gpt-5")  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize("older", ["azure", "local", "remote", "openai_compat"])
-def test_a_provider_there_was_once_is_nobody_s_way_any_more(older: str) -> None:
+@pytest.mark.parametrize("written", ["Bedrock", " BEDROCK", "bedrock"])
+def test_a_provider_is_known_however_somebody_writes_it(
+    written: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Otherwise Anthropic would get what they wanted Amazon to have."""
+
+    assert LLMConfig(provider=written).provider == "bedrock"  # type: ignore[arg-type]
+    assert caplog.text == ""
+
+
+@pytest.mark.parametrize("older", ["azure", "local", "remote", "openai_compat", "AWS Bedrock"])
+def test_whoever_has_set_one_that_is_none_hears_who_is_asked_now(
+    older: str, caplog: pytest.LogCaptureFixture
+) -> None:
     assert LLMConfig(provider=older).provider == "direct"  # type: ignore[arg-type]
+    assert "Claude is asked through Anthropic" in caplog.text and older not in caplog.text
+
+
+def test_nobody_can_set_what_others_have_to_agree_to(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CORTEX_LLM__PRIVACY__REQUIRED_CONSENT_REVISION", "older")
+    monkeypatch.setenv("CORTEX_LLM__PRIVACY__CONSENT_REVISION", "older")
+    monkeypatch.setenv("CORTEX_LLM__PRIVACY__PLANNER_MODE", "external_redacted")
+    monkeypatch.setenv("CORTEX_LLM__PRIVACY__EXTERNAL_CONTEXT_ENABLED", "true")
+    privacy = CortexConfig().llm.privacy
+    assert privacy.required_consent_revision == TERMS == "context-disclosure-v1"
+    assert not privacy.external_transport_enabled
+    monkeypatch.setenv("CORTEX_LLM__PRIVACY__CONSENT_REVISION", TERMS)
+    assert CortexConfig().llm.privacy.external_transport_enabled
 
 
 def test_settings_that_are_gone_stop_nothing() -> None:
@@ -127,10 +157,7 @@ def test_settings_that_are_gone_stop_nothing() -> None:
         "bedrock": {"keychain_service": "somewhere", "keychain_account": "else"},
         "privacy": {"max_pending_previews": 16},
     }  # fmt: skip
-    config = LLMConfig.model_validate(older)
-    assert (config.bedrock.keychain_service, config.bedrock.keychain_account) == (
-        "cortex.bedrock", "bearer_token",
-    )  # fmt: skip
+    assert LLMConfig.model_validate(older) == LLMConfig()
 
 
 # -- what it costs ----------------------------------------------------------
@@ -171,5 +198,4 @@ def test_nobody_is_told_that_nothing_is_kept_because_a_setting_says_so() -> None
             )
             assert "30 days" in said.summary and "Cortex can’t see it" in said.summary
             assert said.documentation_url.scheme == "https"
-            assert not said.zero_retention_asserted_by_cortex
             assert ("Cortex can’t check that." in said.summary) is (mode != "unverified")

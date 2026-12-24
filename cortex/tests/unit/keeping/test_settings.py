@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from cortex.libs.config import settings
 from cortex.libs.config.settings import CortexConfig
 from cortex.libs.schemas.settings import Chosen
 from cortex.services.keeping.record import Record
@@ -108,13 +109,13 @@ async def test_claude_needs_a_yes_to_the_terms_that_hold(shelf: Shelf) -> None:
     assert (await begin(shelf)).settings.now.claude
 
 
-async def test_an_update_of_the_terms_switches_claude_off(shelf: Shelf) -> None:
+async def test_an_update_of_the_terms_switches_claude_off(
+    shelf: Shelf, monkeypatch: pytest.MonkeyPatch
+) -> None:
     world = await begin(shelf)
     await world.settings.change({"claude": True, "claude_terms": TERMS})
-    later = World(shelf)
-    later.config.llm.privacy.__dict__["required_consent_revision"] = "context-disclosure-v2"
-    later.settings = Settings(shelf, later.config, later.heard.append)
-    await later.settings.load()
+    monkeypatch.setattr(settings, "TERMS", "context-disclosure-v2")
+    later = await begin(shelf)
     assert not later.settings.now.claude
 
 

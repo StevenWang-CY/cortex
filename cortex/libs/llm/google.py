@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+from collections.abc import Mapping
 from functools import partial
 from pathlib import Path
 from typing import Any, Final
@@ -32,13 +33,16 @@ class NobodyPays(Exception):
 
 
 class SignIn:
-    """What opens Google, as it is kept in ``file``."""
+    """What opens Google, as it stood in the file. Two of them are the same if the file was."""
 
-    def __init__(self, file: Path, project: str) -> None:
-        self._file = file
+    def __init__(self, says: Mapping[str, Any], project: str) -> None:
+        self._says = says
         self._project = project
         self._credentials: Any = None
         self._one_at_a_time = threading.Lock()
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, SignIn) and other._says == self._says
 
     def show(self) -> Pass:
         """A pass that is good now. Raises :class:`SignedOut`, or ``ConnectionError`` if Google
@@ -59,24 +63,23 @@ class SignIn:
 
         try:
             if self._credentials is None:
-                self._credentials = _load(self._file)
+                self._credentials = _load(self._says)
             if not self._credentials.valid:
                 self._credentials.refresh(partial(Request(), timeout=_WITHIN))
         except (exceptions.GoogleAuthError, OSError, ValueError) as error:
-            passes = isinstance(error, exceptions.TransportError)
-            if passes or getattr(error, "retryable", False):
+            if isinstance(error, exceptions.TransportError) or getattr(error, "retryable", False):
                 return ConnectionError("Google does not answer now")
             return SignedOut(type(error).__name__)
         return None
 
 
-def _load(file: Path) -> Any:
+def _load(says: Mapping[str, Any]) -> Any:
     from google import auth
     from google.auth import credentials
 
     library: Any = auth
     kinds: Any = credentials
-    found, _ = library.load_credentials_from_file(str(file))
+    found, _ = library.load_credentials_from_dict(says)
     return kinds.with_scopes_if_required(found, [_MAY])
 
 
@@ -106,7 +109,7 @@ class SignIns:
         )
         if not project:
             raise NobodyPays
-        return SignIn(file, str(project))
+        return SignIn(says, str(project))
 
 
 __all__ = ["NobodyPays", "SignIn", "SignIns", "SignedOut"]

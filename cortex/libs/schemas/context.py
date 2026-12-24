@@ -153,33 +153,6 @@ class TaskContext(BaseModel):
 
         return self.editor_context.error_count if self.editor_context else 0
 
-    def to_llm_context(self) -> str:
-        """The same as text, for a prompt. Tabs have the numbers of their places."""
-
-        parts = [f"In front: {_IN_FRONT[self.active_app]}"]
-        if self.goal:
-            parts.append(f"Goal: {self.goal}")
-        if (editor := self.editor_context) is not None:
-            parts.append(f"File: {editor.file_path}")
-            if editor.symbol_at_cursor:
-                parts.append(f"At: {editor.symbol_at_cursor}")
-            errors = [found for found in editor.diagnostics if found.severity == "error"]
-            parts += [f"Error in line {found.line}: {found.message}" for found in errors[:3]]
-            if editor.visible_code:
-                parts.append(f"Code in sight:\n{editor.visible_code}")
-        if (browser := self.browser_context) is not None:
-            shown = _select_tabs_for_llm(browser.all_tabs)
-            for place, tab in shown:
-                front = ", in front" if tab.is_active else ""
-                topic = f" ({tab.topic_hint})" if tab.topic_hint else ""
-                parts.append(f"Tab {place} [{tab.tab_type}{front}]: {tab.title}{topic}, {tab.url}")
-            if len(browser.all_tabs) > len(shown):
-                parts.append(f"And {len(browser.all_tabs) - len(shown)} more tabs")
-        return "\n".join(parts)
-
-
-_IN_FRONT = {"vscode": "the editor", "chrome": "the browser", "other": "another program"}
-
 
 _TAB_TYPE_PRIORITY: dict[str, int] = {
     "goal_relevant": 0,
@@ -204,7 +177,7 @@ _TAB_TYPE_PRIORITY: dict[str, int] = {
 
 
 def llm_visible_tab_indices(tabs: list[TabInfo], *, max_tabs: int = 30) -> frozenset[int]:
-    """The numbers of the tabs that ``to_llm_context`` shows.
+    """The numbers of the tabs that Claude is shown, which are their places.
 
     A plan that names another one names a tab the model could not see.
     """

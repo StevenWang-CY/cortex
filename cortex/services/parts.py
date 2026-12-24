@@ -236,6 +236,7 @@ class Parts:
                 model=lambda: config.llm.model_default, claude=self.claude.state,
                 one_more_fits=lambda: one_more_fits(self.spending.spent(), config.llm),
             ),
+            spawn,
         )  # fmt: skip
 
         # Consent that was withdrawn a moment ago still has something taken back.

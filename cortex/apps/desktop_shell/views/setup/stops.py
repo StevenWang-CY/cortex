@@ -167,7 +167,8 @@ class ClaudeStop(SetupStop):
         self.how.title.setText(f"A key from {self._there.name}" if self._there else "A key")
         self.how.set_help(
             about_the_key(self._there, True, "") if self._there else (
-                "From the Claude Console, or for Amazon Bedrock. It stays in the Keychain of this Mac."
+                "From the Claude Console, for a single workspace, or for Amazon Bedrock. It stays in"
+                " the Keychain of this Mac."
                 " If it is from Anthropic, Cortex asks there once whether it works. Nothing but the"
                 " key goes along."
             )

@@ -34,7 +34,7 @@ _EDITOR: Final = {
     "file_path": _Line(_NAME, "editor", "editor_metadata"),
     "visible_range": _Line(_NAME, "editor"),
     "symbol_at_cursor": _Line(_NAME, "editor", "editor_metadata"),
-    "diagnostics[].severity": _Line(_NAME, "editor", "editor_metadata"),
+    "diagnostics[].severity": _Line(_NAME, "editor", "editor_content"),
     "diagnostics[].message": _Line(_CONTENT, "editor", "editor_content"),
     "diagnostics[].line": _Line(_NAME, "editor", "editor_metadata"),
     "diagnostics[].column": _Line(_NAME, "editor"),

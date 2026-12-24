@@ -11,10 +11,11 @@ Cortex starts would inherit.
 
 from __future__ import annotations
 
+import logging
 import sys
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, get_args
+from typing import TYPE_CHECKING, Any, Final, Literal, get_args
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -28,6 +29,8 @@ from cortex.libs.config.ports import HTTP_API_PORT, WEBSOCKET_PORT
 
 if TYPE_CHECKING:
     from cortex.libs.schemas.policy import MRTStudySpecification
+
+logger = logging.getLogger(__name__)
 
 _DEFAULTS = Path(__file__).with_name("defaults.yaml")
 
@@ -68,6 +71,11 @@ ProviderId = Literal["direct", "bedrock", "vertex"]
 """Through whom Claude can be asked, the usual way first. ``direct`` is Anthropic itself. What
 each of them is stands in ``cortex.libs.llm.providers``."""
 
+Terms = Literal["context-disclosure-v1"]
+TERMS: Final[Terms] = "context-disclosure-v1"
+"""What may be sent to Claude, as the name of a list. Whoever switches Claude on agrees to it. When
+something is added to the list, it gets another name, and nobody has agreed to that one yet."""
+
 
 class BedrockConfig(BaseModel):
     """Claude through Amazon Bedrock."""
@@ -84,19 +92,6 @@ class BedrockConfig(BaseModel):
     def _left_empty(cls, value: object) -> object:
         return "us-east-2" if value == "" else value
 
-    # Where the key is kept is no setting. The windows ask here until they ask the table.
-    @property
-    def keychain_service(self) -> str:
-        from cortex.libs.llm.providers import BEDROCK_KEY
-
-        return BEDROCK_KEY.service
-
-    @property
-    def keychain_account(self) -> str:
-        from cortex.libs.llm.providers import BEDROCK_KEY
-
-        return BEDROCK_KEY.account
-
 
 class LLMPrivacyConfig(BaseModel):
     """Whether Claude may be asked, and under which terms.
@@ -106,14 +101,12 @@ class LLMPrivacyConfig(BaseModel):
     ``external_context_enabled``, and even then every request is shown first, word for
     word, and sent once if the person confirms it.
 
-    Agreeing holds for one revision of the terms. When what may be sent changes,
-    ``required_consent_revision`` changes, and nobody has agreed to that yet.
+    Agreeing holds for ``consent_revision``, and counts as long as that is ``TERMS``.
     """
 
     planner_mode: Literal["no_llm", "external_redacted"] = "no_llm"
     external_context_enabled: bool = False
     consent_revision: str = Field(default="", max_length=64)
-    required_consent_revision: Literal["context-disclosure-v1"] = "context-disclosure-v1"
     preview_ttl_seconds: int = Field(
         600, ge=15, le=600, description="So long a request that was shown can be sent"
     )
@@ -133,6 +126,12 @@ class LLMPrivacyConfig(BaseModel):
         """Settings may still hold ``no_content``, which was another one."""
 
         return "no_llm" if value == "no_content" else value
+
+    @property
+    def required_consent_revision(self) -> Terms:
+        """No setting: nobody can choose what others have to agree to."""
+
+        return TERMS
 
     @property
     def external_transport_enabled(self) -> bool:
@@ -196,9 +195,14 @@ class LLMConfig(BaseModel):
     @field_validator("provider", mode="before")
     @classmethod
     def _of_those_there_are(cls, value: object) -> object:
-        """Settings may still name a provider there was once."""
+        """Settings may still name a provider there was once, or one that was written by hand.
+        Whoever has meant somebody else has to hear who is asked now."""
 
-        return value if value in get_args(ProviderId) else "direct"
+        named = str(value).strip().lower()
+        if named in get_args(ProviderId):
+            return named
+        logger.warning("The provider in the settings is none. Claude is asked through Anthropic")
+        return "direct"
 
     @field_validator("model_default", mode="before")
     @classmethod

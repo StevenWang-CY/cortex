@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import pytest
@@ -116,7 +117,6 @@ async def test_what_was_read_goes_however_the_day_has_gone_on(world: World) -> N
     context = WORK.model_copy(deep=True)
     shown = await world.shows(context, note="Is there a shorter way?")
     assert world.transport.sent == []
-    assert (shown.authority_granted, shown.raw_context_retained) == (False, False)
     assert shown.outbound_utf8_bytes == len(shown.outbound_user_prompt.encode())
     # Meanwhile they work on, and what was handed over is changed in place.
     assert context.editor_context is not None
@@ -138,8 +138,17 @@ async def test_after_ten_minutes_it_has_to_be_shown_anew(world: World) -> None:
     world.wait(600)
     assert await world.cannot_send(shown) == "context_preview_expired"
     await world.shows()
-    assert world.planner.pending_preview_count == 1, "the old one is forgotten"
+    world.wait(600)
+    await world.shows()
+    assert world.planner.pending_preview_count == 1, "the old one does not count"
     assert world.transport.sent == []
+
+
+async def test_words_that_can_no_longer_be_sent_are_not_kept() -> None:
+    world = World(AGREED.model_copy(update={"preview_ttl_seconds": 0}))
+    await world.shows()
+    await asyncio.sleep(0.01)
+    assert len(world.planner._pending) == 0
 
 
 async def test_a_wrong_phrase_uses_it_up(world: World) -> None:
@@ -168,10 +177,11 @@ async def test_it_can_be_thrown_away(world: World) -> None:
 async def test_whoever_presses_for_the_person_gets_nothing_sent(world: World) -> None:
     """Switching Claude on is no permission to send whatever will be on the screen."""
 
+    world.transport.state = world.transport.finds = "keychain_silent"
     with pytest.raises(PreviewAuthorizationError) as error:
         await world.planner.write_plan(FACTS, WORK, within=8.0)
     assert (error.value.reason, error.value.went) == ("context_preview_required", False)
-    assert world.transport.sent == []
+    assert (world.transport.sent, world.transport.looked) == ([], 0), "macOS asks nobody for a card"
 
 
 async def test_more_than_somebody_would_read_is_not_prepared(
@@ -217,6 +227,13 @@ async def test_what_was_shown_about_something_else_does_not_count(world: World) 
     await world.shows(about="two", note="Why?")
     assert (await world.shows(about="one")).same_words_as_before
     assert not (await world.shows(about="three")).same_words_as_before
+
+
+async def test_only_the_last_of_so_many_things_are_remembered(world: World) -> None:
+    for number in range(17):
+        await world.shows(about=f"{number}")
+    assert (await world.shows(about="1")).same_words_as_before
+    assert not (await world.shows(about="0")).same_words_as_before
 
 
 async def test_after_everything_is_forgotten_nothing_is_the_same_as_before(world: World) -> None:

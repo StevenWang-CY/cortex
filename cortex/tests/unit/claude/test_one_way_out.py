@@ -46,6 +46,28 @@ def test_there_is_one_place_for_each_part_of_the_way(name: str, where: str) -> N
     assert calling == {where}
 
 
+def test_only_one_module_speaks_to_whoever_sends() -> None:
+    """Others may know how an answer looks, or what came of a question about a key."""
+
+    speaking = {
+        file
+        for file, node in program()
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+        if (node.module == "cortex.libs.llm" and alias.name in ("wire", "*"))
+        or (
+            node.module == "cortex.libs.llm.wire"
+            and alias.name not in ("Departure", "Heard", "KeyAnswer", "Trouble")
+        )
+    } | {
+        file
+        for file, node in program()
+        if isinstance(node, ast.Import)
+        and any(alias.name == "cortex.libs.llm.wire" for alias in node.names)
+    }
+    assert speaking == {f"{ENGINE}/anthropic_planner.py"}
+
+
 def test_only_one_module_knows_the_library_that_sends() -> None:
     importing = {
         file

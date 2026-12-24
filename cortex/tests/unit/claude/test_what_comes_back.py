@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import gzip
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -17,6 +19,7 @@ from cortex.tests.support.claude import (
     refused,
     text,
 )
+from cortex.tests.support.google import signed_in
 
 
 async def test_an_answer_becomes_a_plan_with_one_step(sit: Sit) -> None:
@@ -211,26 +214,54 @@ async def test_another_400_is_a_mistake_of_ours_and_stays_one(sit: Sit) -> None:
     assert len(desk.server.seen) == 1
 
 
+@pytest.mark.filterwarnings("ignore:The load_credentials_from_dict:DeprecationWarning")
 @pytest.mark.parametrize(
-    ("status", "answered"),
+    ("reason", "provider", "status", "answered"),
     [
-        (429, refused("rate_limit_error", error_code="enforced_spend_limit_reached")),
-        (
-            400,
-            refused("invalid_request_error", "You have reached your specified API usage limits."),
+        *(
+            ("account_limit", "direct", 429, refused("rate_limit_error", error_code=code))
+            for code in ("enforced_spend_limit_reached", "contract_spend_limit_reached")
         ),
-        (400, refused("invalid_request_error", "You have reached your specified workspace API")),
-        (400, refused("invalid_request_error", "Your credit balance is too low to access the")),
+        *(
+            ("account_limit", "direct", 400, refused("invalid_request_error", words))
+            for words in (
+                "You have reached your specified API usage limits. You will regain access on",
+                "You have reached your specified workspace API usage limits.",
+                "Your credit balance is too low to access the Anthropic API.",
+            )
+        ),
+        (
+            "workspace_missing", "direct", 400,
+            refused(
+                "invalid_request_error",
+                "This API key is not scoped to a workspace, so this request must include the"
+                " anthropic-workspace-id header with the ID of the workspace to use.",
+            ),
+        ),
+        (
+            "retention_too_short", "direct", 400,
+            refused(
+                "invalid_request_error",
+                "In order to access this model, your organization or workspace must have data"
+                " retention enabled.",
+            ),
+        ),
+        (
+            "retention_too_short", "vertex", 403,
+            {"error": {"code": 403, "message": "The model requires data sharing to be on."}},
+        ),
     ],
-    ids=["the cap of its tier", "a limit of its own", "a limit of a part of it", "no money left"],
-)
-async def test_what_the_account_has_no_money_for_does_not_pass_in_a_moment(
-    sit: Sit, status: int, answered: dict[str, Any]
-) -> None:
-    """By its status it would be too many requests, or a mistake of ours."""
+)  # fmt: skip
+async def test_what_an_account_lacks_is_named_and_not_asked_for_again(
+    sit: Sit, monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+    reason: str, provider: str, status: int, answered: dict[str, Any],
+) -> None:  # fmt: skip
+    """By its status it would be too many requests, a wrong key, or a mistake of ours."""
 
-    desk = await sit(Reply(answered, status), Reply())
-    assert (await desk.fails()).reason == "account_limit"
+    signed_in(monkeypatch, tmp_path)
+    desk = await sit(Reply(answered, status), Reply(), provider=provider)
+    error = await desk.fails()
+    assert (error.reason, error.went, desk.spent) == (reason, True, 0)
     assert len(desk.server.seen) == 1
 
 
@@ -252,6 +283,19 @@ async def test_an_answer_that_ends_in_the_middle_went_and_is_asked_for_again(sit
     desk.server.replies = [Reply(cut=True), Reply(cut=True)]
     error = await desk.fails()
     assert (error.reason, error.went) == ("no_answer", True)
+
+
+@pytest.mark.parametrize("status", [200, 500])
+@pytest.mark.parametrize("packed", [False, True])
+async def test_one_that_does_not_stop_is_broken_off(sit: Sit, status: int, packed: bool) -> None:
+    """Nothing else goes on in Cortex while somebody makes sense of it."""
+
+    body = json.dumps(message(junk="a" * 3_000_000)).encode()
+    headers = {"content-encoding": "gzip"} if packed else {}
+    endless = Reply(gzip.compress(body) if packed else body, status, headers)
+    desk = await sit(endless, endless)
+    error = await desk.fails()
+    assert (error.reason, error.first, error.went) == ("no_answer", "no_answer", True)
 
 
 async def test_one_that_never_comes_went(sit: Sit) -> None:

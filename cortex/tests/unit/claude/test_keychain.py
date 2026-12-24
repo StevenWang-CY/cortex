@@ -1,4 +1,5 @@
-"""The Keychain is asked for so long and no longer, and its silence is never taken for "none"."""
+"""The Keychain is waited for so long and no longer, and its silence is never taken for "none". What
+somebody has wished for last holds, and macOS asks them once."""
 
 from __future__ import annotations
 
@@ -7,6 +8,7 @@ import sys
 import threading
 import time
 from collections.abc import Iterator
+from contextlib import suppress
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -22,8 +24,10 @@ class Drawer:
     kept: ClassVar[dict[tuple[str, str], str]] = {}
     before: ClassVar[Any] = None
     """Happens before each answer."""
+    asked: ClassVar[int] = 0
 
     def _wait(self) -> None:
+        Drawer.asked += 1
         if Drawer.before is not None:
             Drawer.before()
 
@@ -56,8 +60,38 @@ def drawer(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[type[Dra
     monkeypatch.setattr(macOS, "Keyring", Drawer)
     monkeypatch.setattr(Drawer, "kept", {})
     monkeypatch.setattr(Drawer, "before", None)
+    monkeypatch.setattr(Drawer, "asked", 0)
+    monkeypatch.setattr(secrets, "_OPEN", {})
     yield Drawer
     # Whoever is still asking has to find this one, and not the one of this Mac.
+    _nobody_asks()
+
+
+class Dialog:
+    """What macOS puts in front of the person, who takes their time over it."""
+
+    def __init__(self, drawer: type[Drawer]) -> None:
+        self._answered = threading.Event()
+        self._refused = False
+        drawer.before = self._ask
+
+    def _ask(self) -> None:
+        assert self._answered.wait(10)
+        if self._refused:
+            raise RuntimeError("the person has refused")
+
+    def allow(self) -> None:
+        self._answered.set()
+        _nobody_asks()
+
+    def refuse(self) -> None:
+        self._refused = True
+        self.allow()
+
+
+def _nobody_asks() -> None:
+    """Wait until whoever still asks has got an answer."""
+
     for asking in threading.enumerate():
         if asking.name == "cortex-keychain":
             asking.join(15)
@@ -97,7 +131,6 @@ def test_in_a_home_without_a_keychain_nothing_is_written(tmp_path: Path, sign: s
         Drawer.kept["cortex.test", "a"] = "one"
         with pytest.raises(KeychainSilent, match="^FileNotFoundError$"):
             secrets.keep("cortex.test", "a", "two")
-        assert not secrets.set_password_safe("cortex.test", "a", "two")
         secrets.forget("cortex.test", "a")
         assert Drawer.kept == {("cortex.test", "a"): "one"}
     else:
@@ -130,6 +163,85 @@ def test_somebody_who_does_not_answer_the_question_of_macos_holds_nobody_up(
     drawer.kept["cortex.test", "b"] = "there"
     assert secrets.read("cortex.test", "b", within=1) == "there"
     go_on.set()
+
+
+# -- somebody who takes longer ----------------------------------------------
+
+
+def test_an_answer_that_comes_too_late_is_there_for_whoever_reads_next(
+    drawer: type[Drawer],
+) -> None:
+    """The person needs longer for the question of macOS than anybody waits here."""
+
+    drawer.kept["cortex.test", "a"] = "one"
+    dialog = Dialog(drawer)
+    with pytest.raises(KeychainSilent):
+        secrets.read("cortex.test", "a", within=0.05)
+    dialog.allow()
+    assert secrets.read("cortex.test", "a") == "one"
+    assert drawer.asked == 1, "they have answered it once"
+    drawer.kept["cortex.test", "a"] = "two"
+    assert secrets.read("cortex.test", "a") == "two", "nobody has kept the first one"
+
+
+def test_whoever_reads_meanwhile_waits_for_the_same_answer(drawer: type[Drawer]) -> None:
+    drawer.kept["cortex.test", "a"] = "one"
+    dialog = Dialog(drawer)
+    found: list[str | None] = []
+    reading = [
+        threading.Thread(target=lambda: found.append(secrets.read("cortex.test", "a", within=9)))
+        for _ in range(3)
+    ]
+    for one in reading:
+        one.start()
+    time.sleep(0.1)
+    dialog.allow()
+    for one in reading:
+        one.join(5)
+    assert (found, drawer.asked) == (["one"] * 3, 1)
+
+
+def test_a_refusal_that_comes_too_late_is_there_for_whoever_reads_next(
+    drawer: type[Drawer],
+) -> None:
+    """Whoever has just said no does not find the same question before them once more."""
+
+    drawer.kept["cortex.test", "a"] = "one"
+    dialog = Dialog(drawer)
+    with pytest.raises(KeychainSilent):
+        secrets.read("cortex.test", "a", within=0.05)
+    dialog.refuse()
+    with pytest.raises(KeychainSilent, match="^RuntimeError$"):
+        secrets.read("cortex.test", "a")
+    assert drawer.asked == 1
+    drawer.before = None
+    assert secrets.read("cortex.test", "a") == "one", "somebody has tried it once more"
+
+
+@pytest.mark.parametrize("last", ["another one", None])
+def test_what_somebody_has_wished_for_last_holds(drawer: type[Drawer], last: str | None) -> None:
+    """The first wish is held up by the question of macOS. The person thinks better of it."""
+
+    drawer.kept["cortex.test", "a"] = "an old one"
+    dialog = Dialog(drawer)
+    with pytest.raises(KeychainSilent):
+        secrets.read("cortex.test", "a", within=0.05)
+    with pytest.raises(KeychainSilent):
+        secrets.keep("cortex.test", "a", "the wrong one", within=0.05)
+    drawer.before = None
+    with suppress(KeychainSilent):
+        if last is None:
+            secrets.forget("cortex.test", "a", within=0.05)
+        else:
+            secrets.keep("cortex.test", "a", last, within=0.05)
+    dialog.allow()
+    assert secrets.read("cortex.test", "a") == last
+    assert Drawer.kept.get(("cortex.test", "a")) == last
+
+
+def test_an_empty_secret_is_none(drawer: type[Drawer]) -> None:
+    drawer.kept["cortex.test", "a"] = ""
+    assert secrets.read("cortex.test", "a") is None
 
 
 def test_one_that_refuses_is_not_empty_and_its_words_are_not_repeated(
@@ -169,15 +281,3 @@ def test_a_question_without_an_answer_does_not_keep_cortex_from_ending() -> None
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=25)
     assert (done.returncode, done.stdout) == (0, "silent\n"), done.stderr
     assert time.monotonic() - began < 15
-
-
-def test_the_older_names_say_none_and_no_to_silence(drawer: type[Drawer]) -> None:
-    assert secrets.set_password_safe("cortex.test", "a", "one", timeout=1)
-    assert secrets.get_password_safe("cortex.test", "a", timeout=1) == "one"
-
-    def refuses() -> None:
-        raise RuntimeError("locked")
-
-    drawer.before = refuses
-    assert secrets.get_password_safe("cortex.test", "a") is None
-    assert secrets.set_password_safe("cortex.test", "a", "two") is False

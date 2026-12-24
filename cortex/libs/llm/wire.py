@@ -6,9 +6,11 @@ the key in its headers.
 
 *   **A connection for one question.** It is opened for it and closed after it. A few times a day
     somebody asks, and a connection that is kept from one time to the next is a dead one.
-*   **To the address that was read, and nowhere else.** The SDK would take another one from the
-    environment and follow a redirect with the key in its hand. It does neither here.
+*   **To the address that was read, with what is ours, and nothing else.** The SDK would take
+    another address and more headers from the environment, and follow a redirect with the key in
+    its hand. It does none of that here.
 *   **The network says whether anything went.** An error can only guess at it.
+*   **It ends.** Neither a provider that never answers nor one that never stops can hold Cortex up.
 *   **Nobody tries twice in here**, neither the SDK nor this module.
 """
 
@@ -16,27 +18,33 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from functools import lru_cache
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Final, Literal
 
-from cortex.libs.config.settings import ProviderId
 from cortex.libs.llm.keys import Pass
 from cortex.libs.llm.models import Used
-from cortex.libs.llm.providers import Route
+from cortex.libs.llm.providers import Provider, Route
 
 if TYPE_CHECKING:
     import httpx
 
 _CONNECTS_WITHIN: Final = 10.0
 """Seconds."""
+_ENDS: Final = 180.0
+"""Seconds after which a request is broken off, whether or not somebody still waits for it. Before
+Claude begins, the form of the answer has to be prepared. Amazon needs up to ninety for that, once
+a day, and asks for two minutes of patience."""
+_LARGEST: Final = 1_000_000
+"""Bytes, as they are when they are unpacked. An answer has some thousand."""
 
-KeyAnswer = Literal["works", "refused", "no_answer", "unknown"]
-"""``no_answer``: the provider could not be asked. ``unknown``: it has no such question, and only
-the first request will show it."""
+KeyAnswer = Literal["works", "refused", "workspace_missing", "no_answer", "unknown"]
+"""``refused``: with this key nobody can ask Claude. ``workspace_missing``: neither with this one,
+because it is for a whole organization. ``no_answer``: the provider could not be asked. ``unknown``:
+it has no such question, and only the first request will show it."""
 
 
 class Departure:
@@ -71,8 +79,8 @@ class Trouble:
 
     reason: str
     """One of those that :mod:`cortex.services.llm_engine.client` explains."""
-    passes: bool = False
-    """It may pass by itself, so the same question may be answered a little later."""
+    temporary: bool = False
+    """The same question may be answered a little later."""
     after: float = 0.0
     """So many seconds the provider wants somebody to wait."""
     status: int | None = None
@@ -83,24 +91,32 @@ class Trouble:
 async def ask(
     route: Route, shown: Pass, body: Mapping[str, Any], departure: Departure
 ) -> Heard | Trouble:
-    """Send one request. It takes as long as it takes: whoever calls this sets the limit."""
+    """Send one request. How long somebody waits for it is for whoever calls this."""
 
     try:
-        async with _connected(route, shown, departure) as client:
-            answer = await client.messages.create(**body)
+        async with asyncio.timeout(_ENDS), _connected(route, shown, departure) as client:
+            # The SDK tells the provider how long it is waited for, but only if it is said here.
+            answer = await client.messages.create(**body, timeout=client.timeout)
+    except TimeoutError:
+        return Trouble("out_of_time", may_cost=True)
     except Exception as error:
-        return _trouble(error, departure.went)
+        return _trouble(error, departure.went, route.provider)
     return _heard(answer)
 
 
 async def ask_about_the_key(route: Route, shown: Pass) -> KeyAnswer:
     """Whether a key works, by a question that costs nothing. Only the key goes along."""
 
+    departure = Departure()
     try:
-        async with _connected(route, shown, Departure()) as client:
-            await client.models.list(limit=1)
+        async with _connected(route, shown, departure) as client:
+            await client.models.list(limit=1, timeout=client.timeout)
     except Exception as error:
-        return "refused" if getattr(error, "status_code", None) in (401, 403) else "no_answer"
+        trouble = _trouble(error, departure.went, route.provider)
+        if trouble.reason == "workspace_missing":
+            return "workspace_missing"
+        turned_away = trouble.status in range(400, 500) and not trouble.temporary
+        return "refused" if turned_away else "no_answer"
     return "works"
 
 
@@ -124,57 +140,45 @@ def load() -> None:
 @asynccontextmanager
 async def _connected(route: Route, shown: Pass, departure: Departure) -> AsyncIterator[Any]:
     await asyncio.to_thread(load)
+    import anthropic
     import httpx
 
     async with httpx.AsyncClient(
         verify=_certificates(),
         follow_redirects=False,
-        timeout=httpx.Timeout(None, connect=_CONNECTS_WITHIN),
-        event_hooks={"request": [departure.attach]},
+        timeout=httpx.Timeout(_ENDS, connect=_CONNECTS_WITHIN),
+        event_hooks={"request": [departure.attach], "response": [_read]},
     ) as http:
-        yield _SPEAKERS[route.provider.id](route, shown, http)
+        client: Any = getattr(anthropic, route.provider.speaker)(
+            **route.provider.shows(shown, route.region), base_url=route.address, max_retries=0,
+            http_client=http,
+        )  # fmt: skip
+        # These come from ANTHROPIC_CUSTOM_HEADERS. Whoever has set that meant another program.
+        client._custom_headers = {}
+        yield client
 
 
 @lru_cache(maxsize=1)
 def _certificates() -> Any:
-    """Whom this Mac trusts. To read them takes longer than anything else about a connection."""
+    """Who can prove to be the provider. It goes by the list that comes with the library, or by
+    the file that SSL_CERT_FILE names. The Keychain is not asked, so somebody in between is not
+    trusted, even if a company has seen to it that its Macs do. To read the list takes longer than
+    anything else about a connection."""
 
     import httpx
 
     return httpx.create_ssl_context()
 
 
-def _anthropic(route: Route, shown: Pass, http: httpx.AsyncClient) -> Any:
-    from anthropic import AsyncAnthropic
+async def _read(response: httpx.Response) -> None:
+    """Read an answer to its end, or to where it is longer than any can be."""
 
-    return AsyncAnthropic(
-        api_key=shown.secret, base_url=route.address, max_retries=0, http_client=http
-    )
-
-
-def _bedrock(route: Route, shown: Pass, http: httpx.AsyncClient) -> Any:
-    from anthropic import AsyncAnthropicBedrock
-
-    # With a region and a key it never looks for boto3.
-    return AsyncAnthropicBedrock(
-        api_key=shown.secret, aws_region=route.region, base_url=route.address, max_retries=0,
-        http_client=http,
-    )  # fmt: skip
-
-
-def _google(route: Route, shown: Pass, http: httpx.AsyncClient) -> Any:
-    from anthropic import AsyncAnthropicVertex
-
-    return AsyncAnthropicVertex(
-        access_token=shown.secret, project_id=shown.project, region=route.region,
-        base_url=route.address, max_retries=0, http_client=http,
-    )  # fmt: skip
-
-
-_SPEAKERS: Final[Mapping[ProviderId, Callable[[Route, Pass, httpx.AsyncClient], Any]]] = (
-    MappingProxyType({"direct": _anthropic, "bedrock": _bedrock, "vertex": _google})
-)
-"""The class of the SDK that speaks to each provider."""
+    read = bytearray()
+    async for part in response.aiter_bytes():
+        read += part
+        if len(read) > _LARGEST:
+            raise ValueError("no answer is as long as that")
+    response._content = bytes(read)
 
 
 # -- the answer -------------------------------------------------------------
@@ -224,62 +228,40 @@ _BY_STATUS: Final[Mapping[int, str]] = MappingProxyType(
     }
 )  # fmt: skip
 """Everything else from 500 on is an error of the server, and every other one of ours."""
-_PASSES: Final = frozenset({"busy", "server_error", "invalid_response"})
+_TEMPORARY: Final = frozenset({"busy", "server_error", "invalid_response"})
 _RAN_OUT_THERE: Final = frozenset({408, 504})
 """Claude has worked on it until somebody at the provider broke it off."""
-_SCHEMA_ON_BEDROCK: Final = "could not be completed to match the schema"
-"""Where the others answer with a reason for having stopped, Amazon sends a 400 with these words
-in it. There is no other sign."""
-_NO_MONEY_LEFT: Final = ("You have reached your specified ", "Your credit balance is too low")
-"""How Anthropic begins a 400 that is about the account and not about the request. The first is a
-limit that somebody has set there. Here too there is no other sign."""
 
 
-def _trouble(error: Exception, went: bool) -> Trouble:
+def _trouble(error: Exception, went: bool, provider: Provider) -> Trouble:
     import anthropic
 
     if isinstance(error, anthropic.APIStatusError):
-        return _refused(error)
+        return _refused(error, provider)
     if isinstance(error, anthropic.APIConnectionError):
         # Before anything went, nobody was there. After it, somebody may be at work on it.
         reason = "no_answer" if went else "no_connection"
-        return Trouble(reason, passes=True, may_cost=went)
+        return Trouble(reason, temporary=True, may_cost=went)
     if went:
         # There was an answer, and it is not in the form that every answer has.
-        return Trouble("invalid_response", passes=True, may_cost=True)
+        return Trouble("invalid_response", temporary=True, may_cost=True)
     return Trouble("failed")
 
 
-def _refused(error: Any) -> Trouble:
+def _refused(error: Any, provider: Provider) -> Trouble:
     status: int = error.status_code
-    if status == 400 and _SCHEMA_ON_BEDROCK in str(error):
-        return Trouble("invalid_response", passes=True, status=status, may_cost=True)
-    reason = _BY_STATUS.get(status, "server_error" if status >= 500 else "bad_request")
-    if _is_about_money(error):
-        reason = "account_limit"
+    usual = _BY_STATUS.get(status, "server_error" if status >= 500 else "bad_request")
+    reason = next((reason for words, reason in provider.says if words in str(error)), usual)
     headers = error.response.headers
     return Trouble(
         reason,
-        passes=reason in _PASSES and headers.get("x-should-retry") != "false",
+        temporary=reason in _TEMPORARY and headers.get("x-should-retry") != "false",
         after=_seconds(headers.get("retry-after")),
         status=status,
-        may_cost=status in _RAN_OUT_THERE or _says(error, "type") == "timeout_error",
+        may_cost=reason == "invalid_response"
+        or status in _RAN_OUT_THERE
+        or error.type == "timeout_error",
     )
-
-
-def _is_about_money(error: Any) -> bool:
-    if error.status_code == 429:
-        return _says(error, "details", "error_code") == "enforced_spend_limit_reached"
-    return error.status_code == 400 and str(_says(error, "message")).startswith(_NO_MONEY_LEFT)
-
-
-def _says(error: Any, *names: str) -> object:
-    """What stands under these names in an error, as Anthropic writes one."""
-
-    found = error.body
-    for name in ("error", *names):
-        found = found.get(name) if isinstance(found, dict) else None
-    return found
 
 
 def _seconds(wanted: str | None) -> float:

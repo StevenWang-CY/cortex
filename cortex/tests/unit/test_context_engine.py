@@ -11,8 +11,6 @@ import pytest
 from cortex.application.clock import FakeClock
 from cortex.libs.schemas.context import (
     BrowserContext,
-    Diagnostic,
-    EditorContext,
     InFront,
     TabInfo,
     TaskContext,
@@ -371,43 +369,3 @@ def test_a_page_nobody_can_read_leaves_the_attempt_as_it_was() -> None:
     attempts.hear(None)
     attempt = attempts.at(on("https://leetcode.cn"))
     assert attempt is not None and attempt.problem_id == "two-sum"
-
-
-# -- as text ----------------------------------------------------------------
-
-
-def test_the_context_as_text_names_what_is_there_and_numbers_the_tabs() -> None:
-    context = TaskContext(
-        active_app="vscode",
-        goal="fix the parser",
-        editor_context=EditorContext(
-            file_path="parser.py",
-            visible_range=(1, 50),
-            symbol_at_cursor="read_header",
-            diagnostics=[
-                Diagnostic.model_validate({"severity": "error", "message": "bad", "line": 88}),
-                Diagnostic.model_validate({"severity": "hint", "message": "unused", "line": 2}),
-            ],
-            visible_code="def read_header(): ...",
-        ),
-        browser_context=BrowserContext(
-            active_tab_title="str.split",
-            active_tab_url="",
-            all_tabs=[
-                TabInfo(title="str.split", url="https://docs.python.org", is_active=True),
-                TabInfo(title="Rain", url="https://www.youtube.com", tab_type="video"),
-            ],
-        ),
-    )
-    text = context.to_llm_context()
-    assert text.splitlines() == [
-        "In front: the editor",
-        "Goal: fix the parser",
-        "File: parser.py",
-        "At: read_header",
-        "Error in line 88: bad",
-        "Code in sight:",
-        "def read_header(): ...",
-        "Tab 0 [other, in front]: str.split, https://docs.python.org",
-        "Tab 1 [video]: Rain, https://www.youtube.com",
-    ]

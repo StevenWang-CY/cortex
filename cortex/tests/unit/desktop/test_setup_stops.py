@@ -62,8 +62,9 @@ def test_a_key_is_kept_and_claude_switched_on_with_one_press(
     assert day.buttons() == ["Go on without it"], "without a key there is nothing to begin with"
     assert "A key" in day.words and "Keep it" not in day.words, "one press does both"
     assert (
-        "From the Claude Console, or for Amazon Bedrock. It stays in the Keychain of this Mac. If it is"
-        " from Anthropic, Cortex asks there once whether it works. Nothing but the key goes along."
+        "From the Claude Console, for a single workspace, or for Amazon Bedrock. It stays in the Keychain"
+        " of this Mac. If it is from Anthropic, Cortex asks there once whether it works. Nothing but the"
+        " key goes along."
     ) in day.words
     line = day.key_line
     line.setFocus()

@@ -16,13 +16,13 @@ from cortex.apps.desktop_shell.views.claude.outcome import (
 )
 from cortex.scripts.desktop_scenes.claude import answer
 from cortex.services.llm_engine import anthropic_planner
-from cortex.services.llm_engine.anthropic_planner import _TERMINAL
 from cortex.services.llm_engine.client import (
     TRANSPORT_CREDENTIALS_MISSING,
     TRANSPORT_DISABLED,
     TRANSPORT_KEYCHAIN_SILENT,
     TRANSPORT_PROJECT_MISSING,
 )
+from cortex.services.llm_engine.plan_draft import STOPPED
 from cortex.tests.support.claude import NEVER, Desk, Reply, Server, message, refused, text
 
 WENT, STAYED, WHO_KNOWS = (
@@ -99,9 +99,10 @@ BEFORE = {
     "context_preview_missing_or_replayed": True, "context_preview_confirmation_invalid": True,
 }
 AFTERWARDS = {
-    **dict.fromkeys(_TERMINAL.values(), False), "auth_error": False, "account_limit": False,
+    **dict.fromkeys(STOPPED.values(), False), "auth_error": False, "account_limit": False,
     "model_unavailable": False, "bad_request": False, "no_step": False, "no_answer": True, "busy": True,
-    "server_error": True, "invalid_response": True,
+    "server_error": True, "invalid_response": True, "workspace_missing": False,
+    "retention_too_short": False,
 }
 EITHER = {"broken_off": True, "out_of_time": True, "failed": True}
 """Every reason in ``llm_engine/client.py``, and whether something else may come of it if the same

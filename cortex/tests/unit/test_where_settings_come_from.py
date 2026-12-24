@@ -73,8 +73,7 @@ def test_to_read_the_settings_puts_nothing_into_the_environment(
     """Every program that Cortex starts would inherit it, a key among them."""
 
     monkeypatch.setattr(
-        "cortex.libs.utils.secrets.get_password_safe",
-        lambda *_: pytest.fail("a setting is no key"),
+        "cortex.libs.utils.secrets.read", lambda *_, **__: pytest.fail("a setting is no key")
     )
     get_config.cache_clear()
     before = dict(os.environ)

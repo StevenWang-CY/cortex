@@ -401,7 +401,6 @@ async def test_it_is_shown_confirmed_and_sent_once(asked: Asked) -> None:
     assert (await asked.http.post(CONFIRM, json={"preview_id": name})).status_code == 422
     answer = await asked.confirms(name)
     assert (answer.status_code, answer.json()["plan"]["headline"]) == (200, "From Claude")
-    assert (answer.json()["sent"], answer.json()["authority_granted"]) == (True, False)
     assert (await asked.confirms(name)).status_code == 409
     assert len(asked.transport.sent) == 1
 
@@ -427,7 +426,7 @@ async def test_while_cortex_is_paused_nothing_is_prepared(asked: Asked) -> None:
 async def test_what_was_shown_can_be_thrown_away(asked: Asked) -> None:
     name = (await asked.previews()).json()["preview_id"]
     thrown_away = await asked.http.delete(f"/privacy/context/preview/{name}")
-    assert (thrown_away.json()["cancelled"], thrown_away.json()["sent"]) == (True, False)
+    assert thrown_away.json()["cancelled"] is True
     assert (await asked.confirms(name)).status_code == 409
     assert asked.transport.sent == []
 

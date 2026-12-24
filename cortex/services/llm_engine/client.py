@@ -1,11 +1,12 @@
 """What the rest of Cortex knows of Claude: it writes a plan, or there is none, and why.
 
-Every reason says as well whether a request had left this Mac. Of a request that somebody has
-read and sent, that is the first thing they want to know.
+Every reason says as well whether that request had left this Mac. Of a request that somebody has
+read and sent, that is the first thing they want to know. If it was tried twice, the first time
+may have gone although the second did not. ``PlannerError.went`` is about both.
 
-=============================  =================================================  =========
+=============================  =================================================  ======
 Reason                         What it means                                      It went
-=============================  =================================================  =========
+=============================  =================================================  ======
 ``claude_is_off``              Nobody has switched it on.                         no
 ``external_context_disabled``  Or not under the terms that hold now.              no
 ``credentials_missing``        There is no key, or no sign-in.                    no
@@ -19,6 +20,10 @@ Reason                         What it means                                    
 ``out_of_time``                It took longer than anybody wanted to wait.        either
 ``no_answer``                  The connection broke before the answer was there.  yes
 ``auth_error``                 The key was refused, or may not do this.           yes
+``workspace_missing``          The key is for a whole organization, and nobody    yes
+                               knows for which part of it somebody asks.
+``retention_too_short``        The model is only for those who let what is sent   yes
+                               be kept for 30 days, and the account does not.
 ``account_limit``              The account has no money left, or a limit of its   yes
                                own is reached.
 ``model_unavailable``          The provider does not have the model for this key. yes
@@ -31,7 +36,7 @@ Reason                         What it means                                    
 ``invalid_response``           The answer cannot be used.                         yes
 ``failed``                     Cortex itself made a mistake.                      either
 ``no_step``                    Claude knows nothing that would help.              yes
-=============================  =================================================  =========
+=============================  =================================================  ======
 """
 
 from __future__ import annotations
@@ -60,7 +65,8 @@ class PlannerError(RuntimeError):
     def __init__(
         self, reason: str, detail: str = "", *, went: bool = False, first: str = ""
     ) -> None:
-        super().__init__(f"{reason}: {detail}" if detail else reason)
+        said = f"{reason}: {detail}" if detail else reason
+        super().__init__(f"{said}, after {first}" if first else said)
         self.reason = reason
         self.went = went
         """Whether a request had left this Mac, or a part of one."""

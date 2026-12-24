@@ -9,12 +9,19 @@ from __future__ import annotations
 
 import asyncio
 import json
+import ssl
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Self
 
 import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
 
 from cortex.application.clock import FakeClock
 from cortex.libs.config.settings import LLMConfig, LLMPrivacyConfig
@@ -126,6 +133,10 @@ class Reply:
     """Seconds until it comes."""
     cut: bool = False
     """The connection ends in the middle of it."""
+    drips: bool = False
+    """It comes letter by letter, and never ends."""
+    last: bool = False
+    """After it nobody is there any more."""
     kind: str = "application/json"
 
 
@@ -140,20 +151,45 @@ class Arrived:
     body: Any
 
 
+def certificate(folder: Path) -> ssl.SSLContext:
+    """With this a server says that it is ``localhost``, and nobody else says so."""
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
+    now = datetime.now(UTC)
+    signed = (
+        x509.CertificateBuilder(name, name, key.public_key(), x509.random_serial_number())
+        .not_valid_before(now - timedelta(days=1))
+        .not_valid_after(now + timedelta(days=1))
+        .add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost")]), critical=False)
+        .sign(key, hashes.SHA256())
+    )
+    file = folder / "localhost.pem"
+    pem = serialization.Encoding.PEM
+    file.write_bytes(
+        key.private_bytes(pem, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+        + signed.public_bytes(pem)
+    )
+    context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    context.load_cert_chain(file)
+    return context
+
+
 class Server:
     """``replies`` in the order in which they are given. ``seen`` is what has arrived."""
 
-    def __init__(self, *replies: Reply) -> None:
+    def __init__(self, *replies: Reply, tls: ssl.SSLContext | None = None) -> None:
         self.replies = list(replies)
         self.seen: list[Arrived] = []
         self.left = 0
         """Connections that the other side has closed."""
         self.port = 0
+        self._tls = tls
         self._server: asyncio.Server | None = None
         self._talking: set[asyncio.Task[Any]] = set()
 
-    async def __aenter__(self) -> Server:
-        self._server = await asyncio.start_server(self._talk, "127.0.0.1", 0)
+    async def __aenter__(self) -> Self:
+        self._server = await asyncio.start_server(self._talk, "127.0.0.1", 0, ssl=self._tls)
         self.port = self._server.sockets[0].getsockname()[1]
         return self
 
@@ -166,7 +202,7 @@ class Server:
 
     @property
     def address(self) -> str:
-        return f"http://127.0.0.1:{self.port}"
+        return f"https://localhost:{self.port}" if self._tls else f"http://127.0.0.1:{self.port}"
 
     async def is_left(self, times: int = 1) -> None:
         """Wait until so many connections were closed by the other side. This side hears of it a
@@ -187,9 +223,13 @@ class Server:
                 reply = self.replies.pop(0) if self.replies else Reply(refused("api_error"), 500)
                 if not await self._waited(reply.after, reader):
                     return
+                if reply.last and self._server is not None:
+                    self._server.close()
                 writer.write(_written(reply))
                 await writer.drain()
-                if reply.cut:
+                while reply.drips and await self._waited(0.05, reader):
+                    writer.write(b" ")
+                if reply.cut or reply.drips:
                     return
         except (asyncio.IncompleteReadError, ConnectionError):
             self.left += 1
@@ -227,8 +267,9 @@ def _written(reply: Reply) -> bytes:
     body = reply.body if isinstance(reply.body, bytes) else (
         reply.body if isinstance(reply.body, str) else json.dumps(reply.body)
     ).encode()  # fmt: skip
+    length = 10**9 if reply.drips else len(body)
     headers = {
-        "content-type": reply.kind, "content-length": str(len(body)), "connection": "keep-alive",
+        "content-type": reply.kind, "content-length": str(length), "connection": "keep-alive",
         **reply.headers,
     }  # fmt: skip
     lines = [
@@ -267,7 +308,7 @@ class NoKeychain:
 def stand_in(patch: pytest.MonkeyPatch, address: str) -> None:
     """Whoever is asked from now on, it is ``address``."""
 
-    patch.setenv("NO_PROXY", "127.0.0.1")
+    patch.setenv("NO_PROXY", "127.0.0.1,localhost")
     table = {
         name: replace(
             row,
@@ -292,7 +333,8 @@ class Desk:
         self.server = server
         self.keychain = NoKeychain(patch)
         self.clock = FakeClock(wall_unix_ms=1_900_000_000_000, mono_ns=10**12)
-        self.money = OneMac(Shelf(), self.clock)
+        self.shelf = Shelf()
+        self.money = OneMac(self.shelf, self.clock)
         self.allow(dollars)
         self.config = LLMConfig(**{"privacy": AGREED, **config})
         if self.config.provider != "vertex":

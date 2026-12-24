@@ -52,6 +52,9 @@ REPLIES = {
     "a step that leads nowhere": [
         Reply(message(text({**ANSWER, "step": {**STEP, "address": f"http://{ECHO}"}})))
     ] * 2,
+    "an address that is none": [
+        Reply(message(text({**ANSWER, "step": {**STEP, "address": "https://[parser.py]/shop"}})))
+    ] * 2,
     "a refusal": [Reply(message(stopped="refusal", stop_details={"explanation": ECHO}))],
     "a reason nobody knows": [Reply(message(stop_reason=ECHO))] * 2,
     "a wrong key": [Reply(refused("authentication_error", ECHO), 401)],
@@ -247,6 +250,6 @@ async def test_with_a_key_nobody_needs_the_library_of_amazon(
 
 
 def test_the_settings_alone_load_nothing(tmp_path: Path) -> None:
-    code = "from cortex.libs.config.settings import get_config; get_config().llm.bedrock.keychain_service"
+    code = "from cortex.libs.config.settings import get_config; get_config().llm.bedrock.aws_region"
     assert loaded(code, tmp_path, CORTEX_LLM__PROVIDER="bedrock") == set()
     assert LLMConfig().provider == "direct"
