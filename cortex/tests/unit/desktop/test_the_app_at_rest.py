@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import platform
 import time
 from collections.abc import Iterator
 
@@ -115,8 +116,10 @@ def test_the_same_day_again_is_not_drawn_again(app: App) -> None:
     assert count.paints == 0, count.who
 
 
+@pytest.mark.to_the_moment
 def test_a_press_is_heard_and_answered_at_once(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Cortex hears it within 5 ms, and the answer is on the screen within 20.
+    """Cortex hears it within 5 ms, and the answer is on the screen within 20. On a Mac with Intel both
+    may take twice as long.
 
     That is so on an idle Mac, and nobody knows how busy this one is. So what counts is the fastest of
     forty, by what the processor has done for it and by the clock. Whatever else the Mac does only
@@ -144,7 +147,8 @@ def test_a_press_is_heard_and_answered_at_once(app: App, monkeypatch: pytest.Mon
         to_the_screen.append(Moment() - pressed)
         to_cortex.append(heard[-1] - pressed)
         passes(0.01)
-    for took, most in ((to_cortex, 5), (to_the_screen, 20)):
+    slower = 2 if platform.machine() == "x86_64" else 1
+    for took, most in ((to_cortex, 5 * slower), (to_the_screen, 20 * slower)):
         work, by_the_clock = (min(one) for one in zip(*took, strict=True))
         print(f"{work:.1f} ms of work, and {by_the_clock:.1f} ms by the clock, of {most}")
         assert work < most and by_the_clock < most

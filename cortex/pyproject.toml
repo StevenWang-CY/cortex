@@ -231,7 +231,7 @@ exclude_lines = [
 ]
 # A floor under what the tests run through. It is set anew, upwards only, when a measurement
 # on both runners allows it; run_python_gate.sh passes this file to coverage by name.
-fail_under = 65
+fail_under = 90
 
 [tool.mypy]
 python_version = "3.11"

@@ -73,8 +73,9 @@ def test_system_continuous_clock_never_lags_the_monotonic_clock() -> None:
     assert clock.continuous_ns() >= first
     if sys.platform == "darwin":
         # mach_continuous_time() is mach_absolute_time() plus every second the
-        # machine has slept since boot, so it can only be ahead.
-        assert clock.continuous_ns() >= clock.monotonic_ns()
+        # machine has slept since boot, so it can only be ahead. By nothing, if it never slept.
+        awake = clock.monotonic_ns()
+        assert clock.continuous_ns() >= awake
 
 
 # -- an end that nobody can put off ------------------------------------------

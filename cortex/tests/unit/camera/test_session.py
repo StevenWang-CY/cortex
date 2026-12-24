@@ -15,7 +15,10 @@ from cortex.services.camera.frames import Frame
 from cortex.services.camera.session import Lost, Patience, Session
 from cortex.tests.unit.camera.double import IDENTIFIER, FakeDevice, Ledger, Scene, somebody
 
-QUICK = Patience(first=0.15, next=0.08, look=0.02)
+PATIENT = Patience(first=3.0, next=3.0, look=0.02)
+"""Pictures come late if the Mac has much to do. That must not look as if none came any more."""
+QUICK = Patience(first=0.4, next=0.4, look=0.02)
+"""For whoever waits until none comes."""
 
 
 def takes_all(_: Frame) -> bool:
@@ -26,7 +29,12 @@ class Watched:
     """A session over a camera that follows a scene, and all that it said."""
 
     def __init__(
-        self, scene: Scene, *, longest: float = 30.0, sink: Callable[[Frame], object] | None = None
+        self,
+        scene: Scene,
+        *,
+        longest: float = 30.0,
+        sink: Callable[[Frame], object] | None = None,
+        patience: Patience = PATIENT,
     ) -> None:
         self.ledger = Ledger()
         self.device = FakeDevice(scene, somebody(), self.ledger)
@@ -39,12 +47,17 @@ class Watched:
             longest=longest,
             clock=time.monotonic,
             ended=lambda: self.ends.append(self.session.lost),
-            patience=QUICK,
+            patience=patience,
         )
 
     def wait(self) -> Lost | None:
-        self.session.released.result(3.0)
+        self.session.released.result(6.0)
         return self.session.lost
+
+    def until_one_comes(self) -> None:
+        end = time.monotonic() + 3.0
+        while not self.frames and time.monotonic() < end:
+            time.sleep(0.005)
 
 
 def slow_life(**more: object) -> Scene:
@@ -54,7 +67,7 @@ def slow_life(**more: object) -> Scene:
 def test_frames_come_until_it_is_closed_and_then_the_light_is_off() -> None:
     use = Watched(slow_life())
     use.session.open()
-    time.sleep(0.15)
+    use.until_one_comes()
     assert use.device.light and use.frames
     assert use.session.close(1.0)
     assert not use.device.light
@@ -165,7 +178,7 @@ def test_when_all_is_over_it_holds_on_to_nobody() -> None:
     gone = weakref.ref(work)
     session = Session(
         FakeDevice(slow_life(), somebody(), Ledger()), work.take,
-        longest=9, clock=time.monotonic, ended=work.over, patience=QUICK,
+        longest=9, clock=time.monotonic, ended=work.over, patience=PATIENT,
     )
     session.open()
     time.sleep(0.05)
@@ -195,10 +208,10 @@ def test_it_says_what_has_become_of_the_camera_and_releases_it(what: Lost) -> No
 
 
 def test_a_camera_that_sends_nothing_or_nothing_more_is_given_up() -> None:
-    never = Watched(slow_life(frames=0))
+    never = Watched(slow_life(frames=0), patience=QUICK)
     never.session.open()
     assert never.wait() == "silent"
-    then_not = Watched(slow_life(frames=5))
+    then_not = Watched(slow_life(frames=5), patience=QUICK)
     then_not.session.open()
     assert then_not.wait() == "silent"
     assert len(then_not.frames) == 5
@@ -227,7 +240,7 @@ def test_another_program_that_sets_the_camera_to_another_picture_has_taken_it() 
 
     session = Session(
         device, note,
-        longest=9, clock=time.monotonic, patience=QUICK,
+        longest=9, clock=time.monotonic, patience=PATIENT,
     )
     session.open()
     session.released.result(3.0)
@@ -249,7 +262,7 @@ def test_the_time_limit_goes_on_while_the_mac_sleeps() -> None:
     ledger = Ledger()
     session = Session(
         FakeDevice(slow_life(), somebody(), ledger), takes_all,
-        longest=60.0, patience=QUICK, clock=lambda: now[0],
+        longest=60.0, patience=PATIENT, clock=lambda: now[0],
     )
     session.open()
     time.sleep(0.05)
@@ -281,7 +294,7 @@ def test_a_release_that_fails_or_an_end_nobody_can_take_does_not_hang() -> None:
 
     session = Session(
         Stubborn(slow_life(), somebody(), ledger), takes_all,
-        longest=9, clock=time.monotonic, ended=nobody, patience=QUICK,
+        longest=9, clock=time.monotonic, ended=nobody, patience=PATIENT,
     )
     session.open()
     time.sleep(0.05)
@@ -292,7 +305,7 @@ def test_it_remembers_how_long_ago_it_had_the_camera() -> None:
     now = [100.0]
     session = Session(
         FakeDevice(slow_life(), somebody(), Ledger()), takes_all,
-        longest=60.0, patience=QUICK, clock=lambda: now[0],
+        longest=60.0, patience=PATIENT, clock=lambda: now[0],
     )
     assert session.had_it(1.0)  # it still has it, or is about to
     session.open()
@@ -338,7 +351,7 @@ def test_a_sink_that_fails_does_not_stop_the_camera_from_being_closed() -> None:
     ledger = Ledger()
     session = Session(
         Tough(slow_life(), show, ledger), fail,
-        longest=9, clock=time.monotonic, patience=QUICK,
+        longest=9, clock=time.monotonic, patience=PATIENT,
     )
     session.open()
     time.sleep(0.05)

@@ -384,7 +384,7 @@ async def test_a_mac_that_cannot_keep_its_key_says_what_to_do(
     await pressing(studio).answer(True)
     await reads(book, "This Mac could not keep its key.")
     assert page(book).state == "alone"
-    assert [mac.line for mac in page(studio).macs[1:]] == ["Not here yet"]
+    await until(lambda: [mac.line for mac in page(studio).macs[1:]] == ["Not here yet"])
 
 
 async def test_linking_can_be_forbidden(tmp_path: Path, relay: str) -> None:

@@ -1,7 +1,8 @@
 """What only the limits that ship can show. All of it happens at the pace of life, and side by
 side, so that it takes no longer than the longest of it.
 
-Whatever stands still, and whoever is gone, the light goes out by itself.
+Whatever stands still, and whoever is gone, the light goes out by itself. Nothing else may run
+meanwhile, or it is the pace of the Mac that is measured.
 """
 
 from __future__ import annotations
@@ -27,6 +28,8 @@ from cortex.tests.unit.camera.double import (
     SkinFinder,
     somebody,
 )
+
+pytestmark = pytest.mark.to_the_moment
 
 GOES_WELL = 3.0
 """Seconds of light, after which something goes wrong."""

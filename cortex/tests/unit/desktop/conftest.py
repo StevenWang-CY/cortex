@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
-from PySide6.QtGui import QCursor
+from PySide6.QtGui import QCursor, QFontDatabase
 from PySide6.QtWidgets import QApplication
 
 from cortex.apps.desktop_shell import mac_native, mistakes
@@ -46,6 +46,15 @@ def qt(monkeypatch: pytest.MonkeyPatch) -> Iterator[QApplication]:
     if wrong:
         raise ExceptionGroup("while Qt was running", [err for err in wrong if isinstance(err, Exception)])
     assert mistakes.how_many() == gone_wrong, "a part of the app has failed: the log has more"
+
+
+@pytest.fixture
+def chinese_face(qt: QApplication) -> None:
+    """macOS has it where somebody reads Chinese. Elsewhere it takes the letters from another one, which
+    is wider and has other weights."""
+
+    if "PingFang SC" not in QFontDatabase.families():
+        pytest.skip("PingFang is not on this Mac")
 
 
 @pytest.fixture

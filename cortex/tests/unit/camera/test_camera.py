@@ -45,14 +45,17 @@ from cortex.tests.unit.camera.double import (
 )
 from cortex.tests.unit.camera.signals import alive as made_alive
 
-QUICK = Patience(first=0.4, next=0.3, look=0.02)
+PATIENT = Patience(first=3.0, next=3.0, look=0.02)
+"""Pictures come late if the Mac has much to do. That must not look as if none came any more."""
+QUICK = Patience(first=0.4, next=0.4, look=0.02)
+"""For whoever waits until none comes."""
 
 
 def camera(
-    *scenes: Scene, facts: FakeFacts | None = None, **more: Any
+    *scenes: Scene, facts: FakeFacts | None = None, patience: Patience = PATIENT, **more: Any
 ) -> tuple[Camera, FakeHardware]:
     hardware = FakeHardware(*scenes, **more)
-    return Camera(facts or FakeFacts(), Life(), hardware=hardware, patience=QUICK), hardware
+    return Camera(facts or FakeFacts(), Life(), hardware=hardware, patience=patience), hardware
 
 
 async def answer(what: Coroutine[Any, Any, Any]) -> Any:
@@ -272,7 +275,7 @@ async def test_a_mac_that_has_slept_does_not_wake_up_with_the_light_on() -> None
     """The time of a use is counted on a clock that goes on while the lid is closed."""
 
     clock, mac = Life(), FakeHardware(Scene(speed=1.0))
-    owner_ = Camera(FakeFacts(), clock, hardware=mac, patience=QUICK)
+    owner_ = Camera(FakeFacts(), clock, hardware=mac, patience=PATIENT)
     breathing = asyncio.create_task(answer(owner_.follow(lambda _: None)))
     await asyncio.sleep(0.15)
     assert mac.light
@@ -339,7 +342,7 @@ async def test_facts_that_cannot_be_told_speak_against_it() -> None:
 async def test_whatever_becomes_of_the_camera_there_is_a_sentence_and_no_light(
     scene: Scene, why: str
 ) -> None:
-    owner_, mac = camera(scene)
+    owner_, mac = camera(scene, patience=QUICK if "no picture" in why else PATIENT)
     assert await answer(owner_.look()) == why
     assert not mac.light and mac.ledger.opened == mac.ledger.released
     assert await answer(owner_.look()) == why  # and it can be asked again
@@ -663,7 +666,7 @@ async def test_the_camera_that_was_chosen_is_asked_for() -> None:
     mac = FakeHardware()
     chosen: list[str | None] = [None, "a-camera-on-the-desk"]
     owner_ = Camera(
-        FakeFacts(), Life(), chosen=lambda: chosen.pop(0), hardware=mac, patience=QUICK
+        FakeFacts(), Life(), chosen=lambda: chosen.pop(0), hardware=mac, patience=PATIENT
     )
     await owner_.there()
     await owner_.there()

@@ -12,9 +12,11 @@ import asyncio
 import selectors
 import threading
 from collections.abc import Callable, Coroutine
+from datetime import datetime
 from typing import Any, TypeVar
 
 from cortex.application.clock import FakeClock
+from cortex.services.keeping.local_time import this_mac
 
 T = TypeVar("T")
 
@@ -26,10 +28,14 @@ much to do. Only what goes to somebody outside of this loop is never read here."
 
 
 class PlayedTime:
-    """``clock`` goes with the clock of the event loop."""
+    """``clock`` goes with the clock of the event loop. It is nine in the morning, wherever this Mac is,
+    so a story of some hours ends on the day on which it began."""
 
     def __init__(self) -> None:
-        self.clock = FakeClock(wall_unix_ms=1_900_000_000_000, mono_ns=1_000_000 * 1_000_000_000)
+        nine = datetime(2030, 3, 18, 9, tzinfo=this_mac().zone)
+        self.clock = FakeClock(
+            wall_unix_ms=round(nine.timestamp() * 1000), mono_ns=1_000_000 * 1_000_000_000
+        )
         self.woke: list[float] = []
         """When the Mac would have woken up, in seconds on that clock."""
 

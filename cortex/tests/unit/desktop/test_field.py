@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import random
-import sys
 from collections.abc import Callable
 
 import numpy as np
@@ -246,7 +245,7 @@ def ink(part: QWidget, width: int) -> tuple[float, int]:
     return float(dark[:, :width].sum()), int(np.nonzero(dark.sum(axis=0) > 0.3)[0].max())
 
 
-@pytest.mark.skipif(sys.platform != "darwin", reason="the Chinese face is the Mac's")
+@pytest.mark.usefixtures("chinese_face")
 @pytest.mark.parametrize("typing", [False, True], ids=["at rest", "typing"])
 @pytest.mark.parametrize("role", ["title", "head", "body"])
 @pytest.mark.parametrize("words", [CHINESE, MIXED, "finish the parser test"], ids=["Chinese", "mixed", "Latin"])
@@ -452,7 +451,7 @@ def test_chinese_is_composed_as_in_any_other_field(seed: int) -> None:
     assert told_by(made.line, steps) == told_by(theirs, steps)
 
 
-@pytest.mark.skipif(sys.platform != "darwin", reason="the Chinese face is the Mac's")
+@pytest.mark.usefixtures("chinese_face")
 def test_what_stands_there_keeps_its_size_while_more_is_composed() -> None:
     goal = Field("Goal", CHINESE, role="head")
     shown(goal)

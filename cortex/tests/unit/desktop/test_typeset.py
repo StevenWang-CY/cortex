@@ -381,7 +381,7 @@ def test_line_breaks_in_a_text_count() -> None:
 # -- other scripts ----------------------------------------------------------
 
 
-@pytest.mark.skipif(sys.platform != "darwin", reason="the Chinese face is the Mac's")
+@pytest.mark.usefixtures("chinese_face")
 def test_chinese_is_as_heavy_as_the_voice_and_a_little_smaller() -> None:
     lead = face("lead")
     assert natural_width(CHINESE, lead) == pytest.approx(len(CHINESE) * round(lead.size * 0.92), abs=1)

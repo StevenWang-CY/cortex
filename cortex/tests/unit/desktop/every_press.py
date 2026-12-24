@@ -36,6 +36,7 @@ from cortex.apps.desktop_shell.views.setup.progress import STOPS
 from cortex.libs.config.settings import CortexConfig
 from cortex.scripts.desktop_scenes import documents
 from cortex.scripts.desktop_scenes.programs import NOT_THERE, AtOnce, OneMac
+from cortex.services.keeping import local_time
 from cortex.tests.support.desktop import application, parts, pump, spoken
 from cortex.tests.support.reading import read
 from cortex.tests.unit.desktop.drawer import FROM_ANTHROPIC, Drawer
@@ -85,6 +86,8 @@ class Hand:
         if not first:
             over.write_text("completed 2\n")
         patch.setattr(privacy._Erase, "JUST_NOW", 0.0)
+        # The hours of the week are called as they are written here, on every Mac.
+        patch.setattr(local_time, "_hours24", lambda: True)
         patch.setattr(BreathSound, "play_from", lambda *_: note("a breath to be heard"))
         patch.setattr(BreathSound, "stop", lambda _: None)
         patch.setattr(progress, "finished_path", lambda: over)
