@@ -439,9 +439,11 @@ it("Chrome closes our pages when it loads the extension anew, but not its own ne
         await real.worker(`chrome.tabs.create({ url: "chrome://newtab/" })`);
         await sleep(300);
         // Its files are read from the folder, not from what the browser has loaded.
-        const file = path.join(copy, "build.json");
-        writeFileSync(file, readFileSync(file, "utf8").replace(/"build":"\w+"/, '"build":"another"'));
+        const file = path.join(copy, "build.json"), mark = readFileSync(file, "utf8");
+        writeFileSync(file, mark.replace(/"build":"\w+"/, '"build":"another"'));
         expect(await real.worker(`fetch(chrome.runtime.getURL("build.json")).then((found) => found.json()).then(({ build }) => build)`)).toBe("another");
+        // With another mark beside it, it would load itself anew a second time in the middle of this.
+        writeFileSync(file, mark);
         await real.loadsAnew();
         await sleep(1_000);
         const urls = await real.urls();

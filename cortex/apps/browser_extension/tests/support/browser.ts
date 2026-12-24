@@ -40,13 +40,14 @@ const FLAGS = [
 
 export const sleep = (milliseconds: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, milliseconds); });
 
-/** Look again and again until there is something, but not for ever. An error means that there is nothing yet. */
+/** Look again and again until there is something, but not for ever. An error means that there is nothing yet, and the last one is told. */
 async function until<Found>(what: string, look: () => Promise<Found | undefined | false> | Found | undefined | false): Promise<Found> {
     const end = Date.now() + STEP_MS;
     for (;;) {
-        const found = await Promise.resolve().then(look).catch(() => undefined);
+        let why: unknown;
+        const found = await Promise.resolve().then(look).catch((error: unknown) => { why = error; return undefined; });
         if (found !== undefined && found !== false) return found;
-        if (Date.now() > end) throw new Error(what);
+        if (Date.now() > end) throw new Error(what, { cause: why });
         await sleep(40);
     }
 }

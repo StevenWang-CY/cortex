@@ -50,7 +50,7 @@ export const sites = (exceptions: Readonly<Record<string, Site["waits"]>> = {}, 
 export class Gallery {
     private readonly contexts: BrowserContext[] = [];
 
-    private constructor(private readonly browser: Browser, private readonly home: string) {}
+    private constructor(private readonly browser: Browser, private readonly home: string, private readonly bars: boolean) {}
 
     /** `bars`: with scrollbars, which a browser without a screen leaves out otherwise. */
     static async open({ bars = false } = {}): Promise<Gallery> {
@@ -62,7 +62,7 @@ export class Gallery {
             // Every page is served from here. Whatever is asked for otherwise is nowhere, and that is known at once.
             args: ["--host-resolver-rules=MAP * ~NOTFOUND"], ...(bars ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}),
         });
-        return new Gallery(browser, home);
+        return new Gallery(browser, home, bars);
     }
 
     async show(look: Look): Promise<Page> {
@@ -75,6 +75,8 @@ export class Gallery {
         this.contexts.push(context);
         context.setDefaultTimeout(10_000);
         await context.route(`${SITE}/**`, (route) => route.fulfill({ path: path.join(BUILT, new URL(route.request().url()).pathname) }));
+        // On a Mac with a mouse the room for a scrollbar is kept, also where none is drawn.
+        if (!this.bars) await context.addInitScript(withoutRoomForBars);
         await context.addInitScript(pretend, {
             session: {
                 [SNAPSHOT]: {
@@ -105,6 +107,12 @@ export class Gallery {
     async clear(): Promise<void> {
         for (const context of this.contexts.splice(0)) await context.close();
     }
+}
+
+function withoutRoomForBars(): void {
+    const style = new CSSStyleSheet();
+    style.replaceSync(":root { scrollbar-gutter: auto !important; }");
+    document.adoptedStyleSheets = [style];
 }
 
 /** What the page has said to the worker, but for that it is open. */
