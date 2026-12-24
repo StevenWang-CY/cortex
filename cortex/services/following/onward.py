@@ -18,7 +18,7 @@ from cortex.libs.ports.store import Store
 from cortex.libs.schemas.intervention import SuggestedAction
 from cortex.libs.schemas.views import PickUp
 from cortex.link.shared import goal_key
-from cortex.services.following.places import Place, Places, Span, place_of
+from cortex.services.following.places import A_PIECE, Place, Places, Span, place_of
 from cortex.services.keeping.record import Record
 from cortex.services.noticing.about import is_the_same_goal
 from cortex.services.presentation.facts import Begin
@@ -27,8 +27,6 @@ from cortex.storage.key_value_store import ONWARD
 
 ENOUGH = 2 * HOUR_MS
 """Whoever has worked for so long today has begun somewhere."""
-A_PIECE = 15 * MINUTE_MS
-"""So long somebody has to be with one thing, and its place is where they were with their goal."""
 KEPT_FOR = 28 * 24 * HOUR_MS
 GOALS = 20
 KEEP_EVERY = 5 * MINUTE_MS

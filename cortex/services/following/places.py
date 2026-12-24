@@ -19,10 +19,12 @@ from cortex.libs.schemas.context import FileInFront, InFront, TabInfo
 from cortex.libs.schemas.intervention import SuggestedAction
 from cortex.services.estimate.fronts import ABSENCE
 from cortex.services.keeping.rows import Page
-from cortex.services.presentation.words import HOUR_MS
+from cortex.services.presentation.words import HOUR_MS, MINUTE_MS
 from cortex.services.steps import a_line, open_file, open_page, show_line
 
 LATELY = 3 * HOUR_MS
+A_PIECE = 15 * MINUTE_MS
+"""So long somebody has to be with one thing, and its place is where they were."""
 STAYED = 30_000
 """Milliseconds. Whatever was in front for less somebody has only passed by."""
 
@@ -161,23 +163,25 @@ class Places:
         return self._place(self._visits[-1])
 
     def last(self, pieces: Callable[[int, int], Iterable[Span]]) -> Place | None:
-        """Where the longest piece of the last three hours was, or else where they were last.
-        ``pieces`` tells the pieces of time with one thing between two moments. Of one that began
-        before, only what lies within the three hours counts."""
+        """Where they stopped: at the last place where they were with one thing for ``A_PIECE``. If
+        there is none, where the longest piece was, or else where they were last. ``pieces`` tells the
+        pieces of time with one thing between two moments. Of one that began before the last three
+        hours, only what lies within them counts."""
 
         there = self._stays()
         if not there:
             return None
         until = there[-1].end
         since = until - LATELY
-        longest = max(
-            pieces(since, until + 1),
-            key=lambda span: span.end_ms - max(span.start_ms, since),
-            default=None,
-        )
-        within = None if longest is None else self.within(longest)
-        if within is not None:
-            return within
+
+        def lasted(piece: Span) -> int:
+            return piece.end_ms - max(piece.start_ms, since)
+
+        by_length = sorted(pieces(since, until + 1), key=lasted, reverse=True)
+        long = [piece for piece in by_length if lasted(piece) >= A_PIECE]
+        for piece in (*sorted(long, key=lambda piece: -piece.end_ms), *by_length):
+            if (place := self.within(piece)) is not None:
+                return place
         return next((place for v in reversed(there) if (place := self._place(v)) is not None), None)
 
     def within(self, piece: Span) -> Place | None:
@@ -227,4 +231,4 @@ def place_of(kept: dict[str, Any]) -> Place:
     return replace(Place(""), **kept)
 
 
-__all__ = ["LATELY", "Place", "Places", "place_of"]
+__all__ = ["A_PIECE", "LATELY", "Place", "Places", "place_of"]

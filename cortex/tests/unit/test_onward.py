@@ -126,22 +126,43 @@ def person() -> Person:
 # -- where tomorrow could begin ---------------------------------------------
 
 
-async def test_it_is_where_the_longest_piece_of_the_last_hours_was(person: Person) -> None:
-    await person.is_at_one_thing(file(LEXER), 20, line=12)
-    await person.is_at_one_thing(file(PARSER), 60, line=88)
-    await person.is_at(file("README.md"), 10, line=1)
+async def test_it_is_where_they_were_last_for_a_quarter_of_an_hour(person: Person) -> None:
+    """They were with something else for longer, but it is this that they stop at."""
+
+    await person.is_at_one_thing(file(PARSER), 90, line=88)
+    await person.is_at_one_thing(file(LEXER), 15, line=12)
+    await person.is_at_one_thing(file("README.md"), 14, line=1)
     begin = person.onward.begin()
-    assert begin is not None and (begin.place, begin.chosen) == ("parser.py, line 88", False)
+    assert begin is not None and (begin.place, begin.chosen) == ("lexer.py, line 12", False)
+
+
+async def test_if_nothing_took_so_long_it_is_what_took_longest(person: Person) -> None:
+    await person.is_at_one_thing(file(PARSER), 8, line=88)
+    await person.is_at_one_thing(file(LEXER), 14, line=12)
+    await person.is_at_one_thing(file("README.md"), 10, line=1)
+    begin = person.onward.begin()
+    assert begin is not None and begin.place == "lexer.py, line 12"
 
 
 async def test_of_a_piece_only_what_lies_in_the_last_hours_counts(person: Person) -> None:
-    """A long morning is no reason to begin there after an afternoon with something else."""
+    """A long morning is no reason to begin there after an afternoon with little else."""
 
     await person.is_at_one_thing(file(PARSER), 190, line=120)
-    person.passes(55)
-    await person.is_at_one_thing(file(LEXER), 100, line=70)
+    person.passes(155)
+    await person.is_at_one_thing(file(LEXER), 14, line=70)
     begin = person.onward.begin()
     assert begin is not None and begin.place == "lexer.py, line 70"
+
+
+async def test_what_nobody_can_be_led_back_to_is_passed_over(person: Person) -> None:
+    """The last half hour went to a program that says nothing."""
+
+    await person.is_at_one_thing(file(PARSER), 60, line=88)
+    await person.is_at(file("README.md"), 2, line=1)
+    person.spans.append(Piece(person.now, person.now + HOUR_MS // 2, 1_800))
+    await person.is_at(None, 30)
+    begin = person.onward.begin()
+    assert begin is not None and begin.place == "parser.py, line 88"
 
 
 async def test_it_is_the_line_at_which_they_were_there_last(person: Person) -> None:

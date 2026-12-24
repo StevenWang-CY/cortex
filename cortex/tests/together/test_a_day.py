@@ -274,8 +274,8 @@ def after_lunch(whole: Whole, table: Table) -> None:
 
 def the_afternoon(whole: Whole, table: Table) -> None:
     whole.hands(at_the_keys(11))
-    whole.passes(60)
-    moment = table.looks("an hour more, in another file")
+    whole.passes(40)
+    moment = table.looks("forty minutes more, in another file")
     assert len(moment.day.table.strokes) >= 2
 
 
@@ -284,6 +284,7 @@ def the_evening(whole: Whole, table: Table) -> None:
     until(lambda: whole.day.quieted is not None, 10)
     moment = table.looks("she ends the day")
     begin = moment.day.begin
+    # In the last three hours she was longer in the other file, but this is where she stops.
     assert begin is not None and begin.title.startswith("lexer.py")
     whole.beside.presses("newtab", f"{begin.title} {begin.detail}")
     until(lambda: whole.day.begin is not None and whole.day.begin.note is not None, 10)
