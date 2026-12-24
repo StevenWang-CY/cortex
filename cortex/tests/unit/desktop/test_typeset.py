@@ -340,6 +340,16 @@ def test_of_two_lines_the_first_ends_with_its_sentence(sentences: tuple[str, str
         assert typeset(text, body, width).lines == sentences, width
 
 
+@pytest.mark.parametrize("role", ["body", "row"])
+def test_keys_that_are_pressed_together_stay_together(role: Role) -> None:
+    text = "Set up. Open VS Code, or if it is open, press Shift-Command-P there and choose “Reload Window”."
+    for width in range(130, 420, 7):
+        block = typeset(text, face(role), width)
+        assert [line for line in block.lines if "Shift-" in line and "Shift-Command-P" not in line] == []
+        assert " ".join(block.lines) == text
+    assert typeset(text, face(role), 40).width <= 44, "unless there is no room for them at all"
+
+
 def test_a_sentence_that_is_too_short_for_a_line_does_not_get_one() -> None:
     text = "Done. One tab opened, one file shown, and nothing else has changed."
     for width in range(240, 420, 9):

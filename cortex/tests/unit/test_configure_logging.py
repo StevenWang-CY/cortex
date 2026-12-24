@@ -23,10 +23,14 @@ Written = pytest.CaptureFixture[str]
 def written(capsys: Written) -> Iterator[Written]:
     """What this process writes."""
 
-    level = logging.getLogger().level
+    root = logging.getLogger()
+    level = root.level
     yield capsys
-    logging.getLogger().setLevel(level)
+    root.setLevel(level)
     write_more(False)
+    # Ours writes to what pytest closes now. The next test would hear of that.
+    for ours in [one for one in root.handlers if type(one).__module__.startswith("cortex.")]:
+        root.removeHandler(ours)
 
 
 def begin(**how: Any) -> None:

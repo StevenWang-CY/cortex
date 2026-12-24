@@ -138,7 +138,7 @@ class ClaudePage(QWidget):
         """When this changes, all that is known here is about something else."""
 
         now = self._store.now
-        return now.claude, now.claude_through, now.bedrock_region, self._store.running is False
+        return now.claude, now.claude_through, now.bedrock_region, self._store.running
 
     def _look(self) -> None:
         """Somebody has come, or come back. They may have signed in elsewhere meanwhile."""
@@ -154,9 +154,11 @@ class ClaudePage(QWidget):
                 self, partial(self._keys.there, provider), partial(self._found, provider),
                 lambda _: self._found(provider, False),
             )
-        if self._store.running is False or self._state == LOCKED:
-            # Of a Keychain that is locked macOS asks for the password, in a window of its own.
-            # Whoever closes that one comes back here, and would find the next one before them.
+        if not self._store.running or self._state == LOCKED:
+            # Before Cortex has said how the settings are, a change still waits, and the question
+            # would be there before it. And of a Keychain that is locked macOS asks for the password,
+            # in a window of its own. Whoever closes that one comes back here, and would find the
+            # next one before them.
             return
         self.silence.clear()
         self._answer.begin()

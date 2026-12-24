@@ -57,6 +57,9 @@ from shaking. There are eight roles and no others: `lead`, `title`, `head`,
 full page scale with the window up to 84 px. Nothing is set in capitals, nothing
 is letter-spaced, and italics are not used.
 
+The lines of a headline are about equally long. In the app the first of two lines ends with
+its sentence, if both are long enough then, and no word hangs alone in the last one.
+
 Chinese and Japanese come from the system's own face at a matching weight.
 
 ## A page

@@ -11,10 +11,16 @@ from typing import Final
 JOINER: Final = "\u2060"
 """Takes no room and keeps a line from ending where it stands."""
 
-HAN: Final = re.compile(
-    f"[\u2e80-\u2fdf\u3000-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef{JOINER}]+"
-)
+_LETTERS: Final = "\u2e80-\u2fdf\u3000-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef"
+HAN: Final = re.compile(f"[{_LETTERS}][{_LETTERS}{JOINER}]*")
 """Chinese and Japanese, words held together included."""
+_KEYS: Final = re.compile(r"\b(?:Shift|Control|Option|Command)-(?=\w)")
+
+
+def with_keys_together(text: str) -> str:
+    """Keys that are pressed together stay in one line: "Shift-Command-P"."""
+
+    return _KEYS.sub(rf"\g<0>{JOINER}", text)
 
 
 @lru_cache(maxsize=64)

@@ -20,6 +20,9 @@ def folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     """The logs of one start. Afterwards all is as it was."""
 
     folder, root = tmp_path / "logs", logging.getLogger()
+    # A daemon in a test before this one may have left a listener, which writes to nobody by now.
+    for left in [one for one in root.handlers if type(one).__module__.startswith("cortex.")]:
+        root.removeHandler(left)
     before, level = list(root.handlers), root.level
     monkeypatch.setattr(mistakes, "_written", set())
     monkeypatch.setattr(mistakes, "_counted", [0])

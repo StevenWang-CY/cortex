@@ -22,7 +22,7 @@ from cortex.apps.desktop_shell.views import over_others
 from cortex.apps.desktop_shell.views.keyboard import is_by_key
 from cortex.apps.desktop_shell.views.suggestion import card as card_module
 from cortex.apps.desktop_shell.views.suggestion.card import RINGS, SuggestionCard
-from cortex.apps.desktop_shell.views.suggestion.model import SPOKEN
+from cortex.apps.desktop_shell.views.suggestion.model import SPOKEN, TOO_LATE
 from cortex.apps.desktop_shell.views.waiting import Waiting
 from cortex.libs.schemas.views import SuggestionAct, SuggestionView
 from cortex.scripts.desktop_scenes import LONG, documents
@@ -136,12 +136,19 @@ def test_the_browser_says_and_waits_the_same() -> None:
     """It draws the same documents, and has this in its own language."""
 
     web = Path(__file__).resolve().parents[4] / "cortex/apps/shared/src/ui"
-    slip, pressed = ((web / name).read_text(encoding="utf-8") for name in ("slip.tsx", "pressed.ts"))
-    said = re.search(r"const SPOKEN\b.*? = \{(.*?)\};", slip, re.DOTALL)
+    slip, card, pressed = (
+        (web / name).read_text(encoding="utf-8") for name in ("slip.tsx", "card.ts", "pressed.ts")
+    )
+
+    def named(name: str, text: str) -> dict[str, str]:
+        found = re.search(rf"const {name}\b.*? = \{{(.*?)\}};", text, re.DOTALL)
+        assert found, name
+        return dict(re.findall(r'(\w+): "(.*?)"', found[1]))
+
     there = re.search(r"const THERE\b.*? = new Set\(\[(.*?)\]\);", slip)
     lost = re.search(r"const LOST_MS = ([\d_]+);", pressed)
-    assert said and there and lost
-    assert SPOKEN.items() <= dict(re.findall(r'(\w+): "(.*?)"', said[1])).items()
+    assert there and lost
+    assert named("SPOKEN", slip) == SPOKEN and named("TOO_LATE", card) == TOO_LATE
     assert set(re.findall(r'"(\w+)"', there[1])) == {state for state in RINGS if RINGS[state] == "full"}
     assert int(lost[1]) == Waiting.LOST_MS
 

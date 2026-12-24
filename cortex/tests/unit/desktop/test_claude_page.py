@@ -588,6 +588,20 @@ def test_a_cortex_that_is_not_running_is_not_asked() -> None:
 # -- the money --------------------------------------------------------------
 
 
+def test_whether_there_is_a_key_is_asked_after_cortex_has_heard_that_it_is_on() -> None:
+    """Whoever opens Cortex and switches it on at once is faster than the first word about the
+    settings. The change waits for that. Asked before, Cortex would say that it is off."""
+
+    desk = Desk(claude=False)
+    desk.store.find()
+    [switch] = [part for part in parts(desk.window) if isinstance(part, Switch)]
+    switch.click()
+    assert desk.sent == []
+    desk.asked.clear()
+    desk.settings()
+    assert desk.sent[-1]["change"]["claude"] is True and "ready? direct" in desk.asked
+
+
 def test_the_limit_is_chosen_with_one_press_and_can_be_none() -> None:
     desk = Desk()
     desk.press("$1.50")

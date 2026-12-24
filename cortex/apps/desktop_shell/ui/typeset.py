@@ -31,7 +31,13 @@ from PySide6.QtGui import (
 
 from cortex.apps.desktop_shell.theme.typeface import Face, han
 from cortex.apps.desktop_shell.ui.letters import letter
-from cortex.apps.desktop_shell.ui.phrases import HAN, JOINER, held_together, word_starts
+from cortex.apps.desktop_shell.ui.phrases import (
+    HAN,
+    JOINER,
+    held_together,
+    with_keys_together,
+    word_starts,
+)
 
 _ENDLESS: Final = 1_000_000.0
 _MOST_EVEN: Final = 6
@@ -112,7 +118,7 @@ def typeset(
     hang alone in the last one.
     """
 
-    text = _clean(text)
+    text = with_keys_together(_clean(text))
     if even:
         text = held_together(text)
     room = _ENDLESS if width is None else max(1.0, width)
