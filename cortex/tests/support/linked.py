@@ -12,7 +12,7 @@ import os
 import random
 import signal
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager, contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
@@ -47,8 +47,16 @@ class Time:
     def clock_gettime_ns(self, clock):
         return time.clock_gettime_ns(clock) + int(later.read_text())
 
+at_the_door = server.Server._at_the_door
+
+async def once_it_is_written(self, socket, request):
+    # There is one thread for the disk, and it does one thing after the other.
+    await self.on_disk(int)
+    return at_the_door(self, socket, request)
+
 server.time = Time()
 server.VISITS_A_MINUTE = 100_000
+server.Server._at_the_door = once_it_is_written
 sys.exit(server.main())
 """
 
@@ -87,11 +95,45 @@ class Patient(Program):
         finally:
             os.killpg(self._process.pid, signal.SIGCONT)
 
+    async def has_had_a_turn(self) -> None:
+        """It has written down whatever came before, and has answered somebody else after that. So this
+        is long enough also on a machine that has much to do. If the relay is not there any more, it
+        is a short moment."""
+
+        await asyncio.sleep(0.005)
+        with suppress(OSError):
+            hears, says = await asyncio.open_connection("127.0.0.1", self.port)
+            try:
+                says.write(f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n\r\n".encode())
+                await hears.read(100)
+            finally:
+                says.close()
+
     @property
     def address(self) -> str:
         """As a Mac knows it."""
 
         return self.url.removeprefix("ws://")
+
+
+class AtWork:
+    """Counts what threads are doing for this event loop, such as writing something down."""
+
+    def __init__(self) -> None:
+        self.many = 0
+        loop = asyncio.get_running_loop()
+        hand_over = loop.run_in_executor
+
+        def counted(thread: Any, work: Any, *about: Any) -> asyncio.Future[Any]:
+            self.many += 1
+            done = hand_over(thread, work, *about)
+            done.add_done_callback(self._is_done)
+            return done
+
+        loop.run_in_executor = counted  # type: ignore[assignment]
+
+    def _is_done(self, _: object) -> None:
+        self.many -= 1
 
 
 class Pocket:
@@ -378,6 +420,6 @@ async def _know_the_same(macs: Sequence[LinkedMac] | Sequence[WholeMac]) -> None
 
 
 __all__ = [
-    "LinkedMac", "Patient", "Pocket", "Soon", "Wall", "WholeMac", "let_in", "linked",
+    "AtWork", "LinkedMac", "Patient", "Pocket", "Soon", "Wall", "WholeMac", "let_in", "linked",
     "runs_on", "two_linked", "two_whole",
 ]  # fmt: skip

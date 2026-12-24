@@ -3,7 +3,6 @@ Macs and for eight, and also when none of them can reach the others."""
 
 from __future__ import annotations
 
-import asyncio
 import signal
 from collections.abc import AsyncIterator, Callable, Sequence
 from pathlib import Path
@@ -13,7 +12,7 @@ import pytest
 from cortex.libs.ports.spending import Verdict
 from cortex.link.service import MOST_FOR_ONE_REQUEST
 from cortex.tests.link.driver import until
-from cortex.tests.support.linked import LinkedMac, Patient, linked
+from cortex.tests.support.linked import AtWork, LinkedMac, Patient, linked
 
 A_MINUTE = 61.0
 """Seconds. Whoever has got less than it wanted asks for the rest a minute later."""
@@ -37,6 +36,7 @@ class Somebody:
 
     def __init__(self, relay: Patient, macs: Sequence[LinkedMac]) -> None:
         self.relay, self.macs = relay, macs
+        self.at_work = AtWork()
         self.at: LinkedMac | None = None
 
     async def works(self, seconds: float) -> None:
@@ -48,9 +48,9 @@ class Somebody:
         # For the relay and the Macs this is a moment in which all that has to be said is said.
         before, still = None, 0
         while still < 4:
-            await asyncio.sleep(0.01)
+            await self.relay.has_had_a_turn()
             now = [self._stands(mac) for mac in self.macs]
-            answered = not any(waits for *_, waits in now)
+            answered = not self.at_work.many and not any(waits for *_, waits in now)
             before, still = now, still + 1 if now == before and answered else 0
 
     def _stands(self, mac: LinkedMac) -> tuple[object, ...]:
