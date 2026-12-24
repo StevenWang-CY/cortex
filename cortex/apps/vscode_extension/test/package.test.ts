@@ -16,9 +16,9 @@ const at = (file: string): string => path.join(HERE, file);
 beforeAll(() => { execFileSync(process.execPath, [at("build.mjs")]); });
 
 describe("the package", () => {
-    it("holds what runs, the licences that come with it, and nothing else", async () => {
+    it("holds what runs, the page about it, the licences that come with it, and nothing else", async () => {
         expect((await listFiles({ cwd: HERE })).sort()).toEqual([
-            "LICENSE", "out/NOTICES.txt", "out/cortex.svg", "out/extension.js",
+            "LICENSE", "README.md", "out/NOTICES.txt", "out/cortex.svg", "out/extension.js",
             "out/panel/OFL.txt", "out/panel/panel.css", "out/panel/panel.js", "out/panel/voice.woff2", "package.json",
         ]);
     });

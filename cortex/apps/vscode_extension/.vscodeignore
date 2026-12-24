@@ -1,6 +1,7 @@
-# Nothing but what runs, and the licences that come with it.
+# Nothing but what runs, the page about it, and the licences that come with it.
 **
 !LICENSE
+!README.md
 !out/cortex.svg
 !out/extension.js
 !out/NOTICES.txt

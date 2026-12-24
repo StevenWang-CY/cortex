@@ -66,14 +66,14 @@
           "type": "boolean",
           "default": true,
           "scope": "machine",
-          "description": "When Cortex asks what you are working on, tell it the code you can see. When off, it learns the path of the file in front, which lines are visible, the function you are in, and the problems VS Code lists. Of a file that Git ignores, it learns the path and the lines only. Unless it is paused, this window also tells it whenever another file is in front, and that something was saved or has ended, but not what."
+          "description": "Let Cortex see the code in sight. When this is off, it still learns which file is in front, the lines, the function you are in, and the problems VS Code lists. Of a file that Git ignores it only ever learns the path and the lines."
         },
         "cortex.shareUntitledDocuments": {
           "order": 2,
           "type": "boolean",
           "default": false,
           "scope": "machine",
-          "description": "Tell it about files you have never saved as well. Settings, output and comparisons are never included."
+          "description": "Include files that you have never saved. Settings, output and comparisons are never included."
         },
         "cortex.address": {
           "order": 3,
