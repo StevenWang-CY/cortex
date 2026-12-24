@@ -8,14 +8,15 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Iterator, Mapping
+import time
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from PySide6.QtWidgets import QWidget
 
 from cortex.libs.schemas.views import DayView, SuggestionView
-from cortex.tests.support.desktop import until
+from cortex.tests.support.desktop import passes, until
 from cortex.tests.support.reading import read
 from cortex.tests.together.beside import Page
 from cortex.tests.together.whole import Whole
@@ -24,6 +25,9 @@ _SITES_WAIT = re.compile(r"\bsites? waits? until\b")
 """In the popup that stands where the day has its second line."""
 _HOURS = {*map(str, range(25)), "noon", "midnight"}
 _TELL_THE_DAY = ("window", "menu", "newtab", "popup", "panel", "status bar")
+_WITHIN = 3.0
+"""Seconds. The clock goes on while the popup opens, so another day may be on its way just then, and
+whoever is asked first has not heard of it yet. After this everybody has, on a slow Mac as well."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,13 +62,23 @@ class Table:
         until(lambda: beside.browser()["rev"] >= whole.day.rev, 10)
         beside.popup()
         whole.comes_to_rest()
-        pages = {name: beside.page(name) for name in ("popup", "newtab", "panel", *also)}
+        moment, end = self._as_it_is(step, also), time.monotonic() + _WITHIN
+        while (wrong := list(differences(moment))) and time.monotonic() < end:
+            passes(0.05)
+            moment = self._as_it_is(step, also)
         beside.closes("popup")
+        self.moments.append(moment)
+        assert not wrong, "\n".join([f"after {step!r} at {moment.at}:", *wrong])
+        return moment
+
+    def _as_it_is(self, step: str, also: Sequence[str]) -> Moment:
+        whole, beside = self.whole, self.whole.beside
+        pages = {name: beside.page(name) for name in ("popup", "newtab", "panel", *also)}
         app, editor = whole.app, beside.editor()
         windows = {
             "window": app.life.windows._main, "card": app.card, "request": app.life.windows._request,
         }  # fmt: skip
-        moment = Moment(
+        return Moment(
             whole.now, step, whole.day, whole.suggestion,
             {
                 **{name: _words_of(window) for name, window in windows.items()},
@@ -73,10 +87,6 @@ class Table:
             pages, tuple(f"{one['text']} {one['tooltip']}" for one in editor["bar"]),
             tuple(editor["boxes"]), beside.browser()["mark"],
         )  # fmt: skip
-        self.moments.append(moment)
-        wrong = list(differences(moment))
-        assert not wrong, "\n".join([f"after {step!r} at {moment.at}:", *wrong])
-        return moment
 
     def writes_down(self, name: str) -> None:
         """For whoever wants to read it, into the folder that ``TABLE`` names."""

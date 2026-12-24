@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import random
+import time
 from collections.abc import Callable
 from datetime import datetime
 
@@ -21,6 +22,7 @@ from cortex.libs.schemas.realtime import BreathingDone
 from cortex.tests.support.desktop import passes, until
 from cortex.tests.support.played import CHROME, CODE, TERMINAL, ZOOM
 from cortex.tests.support.somebody import at_the_keys, now_and_then
+from cortex.tests.together.beside import Page
 from cortex.tests.together.conftest import Begin
 from cortex.tests.together.said import Moment, Table
 from cortex.tests.together.whole import FILES, Whole
@@ -186,8 +188,7 @@ class Somebody:
             except AssertionError:
                 assert words not in beside.page(name).buttons, f"{words!r} cannot be pressed: {name}"
                 return f"{name}: {words!r} has gone before they could press it"
-            passes(0.1)
-            now = beside.page(name)
+            now = self._what_comes_of_it(name, before)
             opened = [one for one in now.buttons if one not in before.buttons]
             if "Never mind" not in opened:
                 self.expects = now == before
@@ -196,6 +197,15 @@ class Somebody:
         finally:
             if name == "popup":
                 beside.closes("popup")
+
+    def _what_comes_of_it(self, name: str, before: Page) -> Page:
+        """On a busy Mac it takes its time. A page that stays as it was has not answered."""
+
+        end = time.monotonic() + 3
+        passes(0.1)
+        while (now := self._beside.page(name)) == before and time.monotonic() < end:
+            passes(0.05)
+        return now
 
     def _answers(self, name: str, choices: list[str]) -> str:
         """A question has opened on that page."""

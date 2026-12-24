@@ -8,7 +8,7 @@ import os
 import pwd
 import subprocess
 import threading
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import suppress
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -123,6 +123,22 @@ class Beside:
         return Page(
             tuple(seen["words"]), tuple(seen["buttons"]), seen["line"], parted["marker"], parted["mark"]
         )
+
+    def page_when(self, name: str, is_so: Callable[[Page], bool]) -> Page:
+        """That page, once this is so. It draws what it has heard a moment later, and on a busy Mac that
+        moment is longer than the way of a test from a press to a look."""
+
+        seen: list[Page] = []
+
+        def looks() -> bool:
+            seen[:] = [self.page(name)]
+            return is_so(seen[0])
+
+        try:
+            until(looks, 10)
+        except AssertionError:
+            raise AssertionError(f"{name} only says: {' / '.join(seen[0].words)}") from None
+        return seen[0]
 
     def browser(self) -> dict[str, Any]:
         """Its ``tabs``, what the ``mark`` in the toolbar is called, and which day (``rev``) the

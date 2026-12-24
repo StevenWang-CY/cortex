@@ -57,7 +57,9 @@ class _Deaf(QObject):
     def __init__(self, part: QWidget) -> None:
         super().__init__(part)
         part.installEventFilter(self)
-        QTimer.singleShot(round(1000 * Ask.JUST_NOW), self, self.deleteLater)
+        over = QTimer(self, singleShot=True, interval=round(1000 * Ask.JUST_NOW))
+        over.timeout.connect(self.deleteLater)
+        over.start()
 
     @called_by_qt
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802

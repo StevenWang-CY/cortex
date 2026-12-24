@@ -21,7 +21,7 @@ from cortex.apps.desktop_shell.ui.switch import Switch
 from cortex.apps.desktop_shell.ui.text import LiveText, Text
 from cortex.apps.desktop_shell.ui.timetable import Hours, Timetable
 from cortex.libs.schemas.views import DayView
-from cortex.tests.support.desktop import counted, pump, shown
+from cortex.tests.support.desktop import counted, notice_the_wait, pump, shown
 
 VIEWS = Path(__file__).resolve().parents[4] / "contracts" / "views.json"
 
@@ -61,9 +61,11 @@ def every_part() -> dict[str, tuple[QWidget, Callable[[], object]]]:
 
 def test_what_a_part_is_told_again_draws_nothing_and_moves_nothing(stillness: None) -> None:
     parts = every_part()
-    shown(*(part for part, _ in parts.values()), height=1200)
+    window = shown(*(part for part, _ in parts.values()), height=1200)
     for _, tell in parts.values():
         tell()
+    # On a busy Mac the button would say in the middle of it that it waits.
+    notice_the_wait(window)
     pump()
     costly = {}
     for name, (_, tell) in parts.items():

@@ -53,11 +53,14 @@ async function until<Found>(what: string, look: () => Promise<Found | undefined 
 
 // -- what a person does on a page, and sees there
 
-/** They see it, and then they press it. What has only just come cannot be pressed. */
+/** They see it, and then they press it. What has only just come cannot be pressed, nor what has moved or says something else since. */
 export async function press(page: Page, name: string | RegExp, kind: "button" | "link" = "button"): Promise<void> {
-    const one = page.getByRole(kind, { name, exact: true });
+    const one = page.getByRole(kind, { name, exact: true }), look = async (): Promise<string> => JSON.stringify([await one.boundingBox(), await one.textContent()]);
     await one.waitFor();
-    await sleep(JUST_NOW_MS + 50);
+    for (let seen = "", now = await look(); now !== seen; now = await look()) {
+        seen = now;
+        await sleep(JUST_NOW_MS + 50);
+    }
     await one.click();
 }
 export const says = (page: Page, words: string | RegExp): Promise<void> => page.getByText(words).first().waitFor();

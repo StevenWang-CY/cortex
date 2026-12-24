@@ -34,8 +34,7 @@ def test_whoever_ends_it_in_the_browser_starts_it_there_and_it_is_still_paused(b
     until(lambda: whole.app.is_over, 20)
     until(lambda: GONE[0] in beside.browser()["mark"], 10)
     for name in ("popup", "newtab", "panel"):
-        page = beside.page(name)
-        assert all(words in page.text for words in GONE), (name, page.words)
+        page = beside.page_when(name, lambda page: all(words in page.text for words in GONE))
         assert page.buttons == ("Start Cortex",), name
     [bar] = beside.editor()["bar"]
     assert (bar["text"], bar["tooltip"]) == ("Cortex isn’t running", GONE[0])
@@ -45,7 +44,7 @@ def test_whoever_ends_it_in_the_browser_starts_it_there_and_it_is_still_paused(b
     beside.presses("popup", "Start Cortex")
     until(lambda: beside.wanted == ["stop", "start"], 10)
     for name in ("popup", "newtab"):
-        assert "Starting Cortex." in beside.page(name).text
+        beside.page_when(name, lambda page: "Starting Cortex." in page.text)
     beside.closes("popup")
     whole.is_opened_again()
     after = table.looks("it is there again, and still paused")

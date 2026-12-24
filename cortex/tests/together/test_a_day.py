@@ -117,7 +117,7 @@ def a_site_of_her_own(whole: Whole, table: Table) -> None:
     # Nothing was written there yet, so that press has only brought the cursor.
     beside.writes("popup", "forum.example")
     beside.presses("popup", "Done")
-    assert "Twelve sites will wait." in beside.page("popup").buttons
+    beside.page_when("popup", lambda page: "Twelve sites will wait." in page.buttons)
     beside.presses("popup", "Never mind")
     beside.closes("popup")
 
