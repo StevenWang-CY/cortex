@@ -35,7 +35,7 @@ from cortex.link.chain import NO_ENTRY, Entry
 from cortex.link.envelope import MAX_SEALED_BYTES, SealBroken, canonical, decode
 from cortex.link.roster import MAX_MACS, Roster, fingerprint
 from cortex.link.stamps import Stamp
-from cortex.link.wire import Refused, is_id
+from cortex.link.wire import MAX_TOKEN, Refused, is_id
 
 PROTOCOL = 1
 
@@ -59,8 +59,6 @@ UNKNOWN = "?"
 MAX_HOLD_MS = 24 * 3_600_000
 MAX_WINDOW_MS = 25 * 3_600_000
 """A day, and the little by which the Macs count it longer, because no clock is exact."""
-MAX_TOKEN = 1 << 52
-"""Half of what a letter can hold, so that there is always a next one."""
 MAX_HEAD_CHARS = 64 * 1024
 MAX_USED = 64
 PAGE_CHARS = 256 * 1024

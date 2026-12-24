@@ -32,7 +32,7 @@ from cortex.application.clock import Clock
 from cortex.application.pace import look_again
 from cortex.libs.ports.clients import BROWSERS, EDITORS, Client, Clients
 from cortex.libs.schemas.intervention import SuggestedAction
-from cortex.libs.schemas.views import OpenPage, PickUp, WorkspaceReport
+from cortex.libs.schemas.views import OpenFile, OpenPage, PickUp, WorkspaceReport
 from cortex.link.driver import Shut
 from cortex.link.service import LinkService
 from cortex.services.following import Onward, WhyNot
@@ -115,9 +115,9 @@ class Row:
 
 class Handoff:
     """``idle`` says for how many seconds nobody has touched this Mac, and ``used`` when somebody
-    was in a window last. ``why_not`` says what stands in the way of opening something here now.
-    ``came`` says since when somebody is here, if anybody is, and ``so_far`` has the others told how
-    long that is by now."""
+    was in a window last. While ``paused`` says so, no program is asked anything, and the Mac neither.
+    ``why_not`` says what stands in the way of opening something here now. ``came`` says since when
+    somebody is here, if anybody is, and ``so_far`` has the others told how long that is by now."""
 
     def __init__(
         self,
@@ -129,6 +129,7 @@ class Handoff:
         clock: Clock,
         *,
         idle: Callable[[], float | None],
+        paused: Callable[[], bool],
         used: Callable[[Client], int],
         came: Callable[[], int | None],
         so_far: Callable[[], None],
@@ -143,15 +144,17 @@ class Handoff:
         self._pages = pages
         self._clock = clock
         self._idle = idle
+        self._paused = paused
         self._used = used
         self._came = came
         self._so_far = so_far
         self._why_not = why_not
         self._changed = changed
         self._spawn = spawn
-        self._said_at: float | None = None
-        """When the others were told last, in seconds of the clock that nobody sets."""
         self._said: dict[str, Any] | None = None
+        self._said_at: float | None = None
+        """What the others were told last, and when, in seconds of the clock that nobody sets."""
+        self._news = asyncio.Event()
         self._open_here: dict[str, str] = {}
         """The repositories that are open in an editor here, by what the Macs call them."""
         self._gone_on_with = 0
@@ -162,37 +165,50 @@ class Handoff:
 
     async def run(self) -> NoReturn:
         while True:
-            pause = AWAY
+            self._news.clear()
+            again: float | None = AWAY
             try:
-                pause = await self.look()
+                again = await self.look()
             except Exception as error:
                 logger.warning("What is open here is told later: %s", type(error).__name__)
-            await look_again(pause)
+            if again is None:
+                await self._news.wait()
+            else:
+                await look_again(again, self._news)
 
-    async def look(self) -> float:
-        """Tell the others what is open, if it is time. Says after how many seconds to come back."""
+    def look_now(self) -> None:
+        """Somebody has pressed a switch or Pause, or the link stands otherwise now."""
+
+        self._news.set()
+
+    async def look(self) -> float | None:
+        """Tell the others what is open, if it is time. Says after how many seconds to come back, or
+        nothing if there is no reason to before something happens."""
 
         if not self._may_tell():
             await self._take_back()
-            return AWAY
-        idle, now = self._idle(), self._now()
+            return None
+        if self._paused():
+            return None
+        idle, now, said = self._idle(), self._now(), self._said_at
         if idle is None:
             return AWAY
-        news = self._said_at is None or now - idle > self._said_at
-        if news and (idle >= RESTS or self._said_at is None or now - self._said_at >= AT_LEAST_EVERY):
+        if self._link.offers != self._said:
+            said = None  # It never came there, or somebody has been at another Mac since.
+        news = said is None or now - idle > said
+        if news and (idle >= RESTS or said is None or now - said >= AT_LEAST_EVERY):
             await self.tell()
         return IN_USE if idle < 60.0 else AWAY
 
     async def tell(self) -> None:
         """Ask the programs, and tell the others, if this is the Mac that somebody is at."""
 
-        if not self._may_tell() or not self._link.speaks:
+        if self._paused() or not self._may_tell() or not self._link.may_offer:
             return
         at, workspace = self._now(), await self._what_is_open()
-        if workspace != self._said:
-            await self._link.left_off(workspace)
-            self._said = workspace
-        self._said_at = at
+        # A pause may have been pressed meanwhile, or the switch.
+        if not self._paused() and self._may_tell() and await self._link.left_off(workspace):
+            self._said, self._said_at = workspace, at
 
     async def tell_before_sleep(self) -> None:
         """The lid is being closed. macOS waits, but not for long. How long somebody was here comes
@@ -213,18 +229,15 @@ class Handoff:
     async def _take_back(self) -> None:
         """Somebody shares this no longer."""
 
-        if self._said is not None and self._link.is_open:
-            await self._link.left_off(None)
         self._said = self._said_at = None
+        if self._link.offers is not None:
+            await self._link.left_off(None)
 
-    async def forget(self) -> None:
-        """Everything is to be erased, also with whoever keeps it for the others."""
+    def forget(self) -> None:
+        """Everything is erased. The link has taken back what was offered."""
 
         self._open_here = {}
-        try:
-            await self._take_back()
-        except (Shut, StorageError) as error:
-            logger.warning("What was open here goes within a day: %s", type(error).__name__)
+        self._said = self._said_at = None
 
     async def _what_is_open(self) -> dict[str, Any]:
         reports = await self._ask()
@@ -232,7 +245,10 @@ class Handoff:
         for page in sorted((p for _, said in reports for p in said.pages), key=lambda p: -p.seen):
             if _is_clean(page.url):
                 pages.setdefault(page.url, page)
-        files = [(self._used(client), said.file) for client, said in reports if said.file is not None]
+        files = [
+            (self._used(client), said.file) for client, said in reports
+            if said.file is not None and _step_to(said.file) is not None
+        ]  # fmt: skip
         told: dict[str, Any] = {
             "v": _VERSION, "pages": [page.model_dump() for page in [*pages.values()][:PAGES]]
         }  # fmt: skip
@@ -268,9 +284,9 @@ class Handoff:
     # -- what was open there -------------------------------------------------------
 
     def look_soon(self) -> None:
-        """An editor has come or gone, or another Mac has told something new."""
+        """An editor has come or gone, another Mac has told something new, or a pause is over."""
 
-        if self._link.offered() is not None:
+        if self._link.offered() is not None and not self._paused():
             self._spawn(self.look_what_is_open_here(), "cortex-what-is-open")
         self._changed()
 
@@ -351,10 +367,8 @@ class Handoff:
         why_not = self._why_not().file or ""
         if repository is None:
             return Row(title, detail, seen, None, why_not or "Open its project in the editor first")
-        try:
-            step = open_file(repository, file.path, file.line)
-        except ValidationError:
-            # It leads out of the repository, or nowhere.
+        step = _step_to(file.model_copy(update={"repository": repository}))
+        if step is None:
             return Row(title, detail, seen, None, "This file has no place in its project")
         return Row(title, detail, seen, step, why_not)
 
@@ -367,6 +381,16 @@ def _read(workspace: Mapping[str, Any]) -> _Workspace | None:
         return _Workspace.model_validate(workspace)
     except ValidationError as error:
         logger.warning("Another Mac has described what was open badly (%d mistakes)", error.error_count())
+        return None
+
+
+def _step_to(file: _File | OpenFile) -> SuggestedAction | None:
+    """What opens it, or nothing if it is not named by its place in a repository. One that leads out
+    of that, or begins at the root of a disk, is neither opened nor told of."""
+
+    try:
+        return open_file(file.repository, file.path, file.line)
+    except ValidationError:
         return None
 
 

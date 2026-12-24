@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
 from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import timedelta
@@ -33,9 +33,9 @@ from cortex.libs.schemas.settings import MOST_AN_HOUR
 from cortex.libs.schemas.views import RequestView, SuggestionView, WentView
 from cortex.libs.schemas.ws_message_types import MessageType
 from cortex.link import shared_json
-from cortex.link.driver import Shut, Told
+from cortex.link.driver import Told
 from cortex.link.outcome import LeftOff
-from cortex.link.service import Ended, LinkService
+from cortex.link.service import Ended, LinkService, Status
 from cortex.link.vault import Secrets
 from cortex.services.api_gateway.websocket_server import WebSocketServer
 from cortex.services.asking import Asking
@@ -96,7 +96,7 @@ from cortex.services.suggesting.moment import Moment
 from cortex.services.suggesting.suggestions import Suggestions
 from cortex.services.suggesting.writer import ClaudeWriter
 from cortex.services.surroundings import Surroundings
-from cortex.storage.database import SQLiteDatabase, StorageError
+from cortex.storage.database import SQLiteDatabase
 from cortex.storage.estimate_store import EstimateStore
 from cortex.storage.key_value_store import LASTING, Firmly, SQLiteKeyValueStore
 from cortex.storage.maintenance import Erased, StorageMaintenance
@@ -319,7 +319,7 @@ class Parts:
         )  # fmt: skip
         self.handoff = Handoff(
             self.link, self.sharing, server, self.onward, self.rows, clock,
-            idle=self.presence.idle, used=self.programs.used,
+            idle=self.presence.idle, paused=lambda: self.quiet.paused, used=self.programs.used,
             came=lambda: self.day.stay[0] if self.day.stay else None,
             so_far=self.day.tell_so_far, why_not=self._why_not,
             changed=lambda: self.today.changed(), spawn=spawn,
@@ -520,39 +520,44 @@ class Parts:
 
     async def erase_everything(self, everywhere: bool) -> Erased:
         """Here and in the programs, and on the other Macs too if that is wanted. Raises as
-        :meth:`StorageMaintenance.erase` does, and then nobody else has been told anything."""
+        :meth:`StorageMaintenance.erase` does, and then nobody else has been told anything.
 
+        The link goes first. What it has written down would bring all of it back, if Cortex ended
+        before that was erased as well."""
+
+        await self._home.maintenance.nothing_is_being_made()
+        was_linked = self.link.has_one
         async with self.sharing.holds_still():
-            erased = await self._home.maintenance.erase({"all"})
-            await self.handoff.forget()
-            said = await self._forget_with_the_others(everywhere)
-        whole = erased.vacuumed and await self._home.maintenance.write_anew()
-        stays = (*erased.may_stay, *said, *await self.forgetting.everything())
-        return Erased(erased.counts, whole, stays)
-
-    async def _forget_with_the_others(self, everywhere: bool) -> tuple[str, ...]:
-        if not self.link.belongs:
-            await self.link.forget_the_past()
-            return ()
-        away = [mac.name for mac in self.link.status().macs[1:] if not mac.connected]
-        try:
             if everywhere:
                 await self.sharing.erase_everywhere()
-                late = f"{listed(away)} {'erases' if len(away) == 1 else 'erase'} it as soon as"
-                return (f"{late} {'it is' if len(away) == 1 else 'they are'} back.",) if away else ()
-            # What they have told this Mac goes with the link, and what it has told them stays there.
-            await self.link.leave()
-            await self.link.forget_the_past()
-        except (Shut, StorageError) as error:
-            logger.warning("The other Macs were not told: %s", type(error).__name__)
-            return ("Your other Macs could not be told. Erase it there, too.",)
-        return ("This Mac is not linked any more. The others keep what they had from it.",)
+            else:
+                # What they have told this Mac goes with the link. What it has told them stays there.
+                await self.link.leave(forget=True)
+            erased = await self._home.maintenance.erase({"all"})
+            self.handoff.forget()
+            await self.sharing.has_erased()
+        whole = erased.vacuumed and await self._home.maintenance.write_anew()
+        there = self._what_the_others_do(everywhere) if was_linked else ()
+        return Erased(erased.counts, whole, (*erased.may_stay, *there, *await self.forgetting.everything()))
+
+    def _what_the_others_do(self, everywhere: bool) -> tuple[str, ...]:
+        """In words, once it is erased here."""
+
+        if not everywhere:
+            return ("This Mac is not linked any more. The others keep what they had from it.",)
+        if not self.link.belongs:
+            return (
+                "Your other Macs hear of it only when linking is switched on again. Erase it there, too.",
+            )
+        status = self.link.status()
+        away = [mac.name for mac in status.macs[1:] if not mac.connected]
+        return (_when_they_erase_it(away, status),) if away else ()
 
     async def _erase_before(self, moment: int) -> None:
         """Somebody had everything erased on all their Macs at that moment."""
 
         await self._home.maintenance.erase_before(moment)
-        await self.handoff.forget()
+        self.handoff.forget()
         await self.forgetting.everything(before=moment)
 
     def _what_the_macs_know(self) -> object | None:
@@ -655,6 +660,7 @@ class Parts:
     def _link_changed(self) -> None:
         self.macs.changed()
         self.today.changed()
+        self.handoff.look_now()
 
     def _stop_at_once(self) -> None:
         """There is a pause. It may not be on the disk yet, and nobody has read of it, but from now
@@ -673,6 +679,9 @@ class Parts:
 
     def _quiet_changed(self) -> None:
         self.today.changed()
+        if not self.quiet.paused:
+            self.handoff.look_soon()
+            self.handoff.look_now()
         self.following.changed()
         self.pages.tell()
 
@@ -864,6 +873,20 @@ class Parts:
 
         self._server.say(MessageType.REQUEST_VIEW.value, view.model_dump(mode="json"), "desktop")
         self.today.look_now()
+
+
+def _when_they_erase_it(away: Sequence[str], status: Status) -> str:
+    """Those that cannot be told now that everything is to go."""
+
+    trouble = status.trouble[0] if status.trouble else ""
+    if trouble in ("lost", "copied"):
+        return "Your other Macs could not be told. Erase it there, too."
+    who = f"{listed(away)} {'erases' if len(away) == 1 else 'erase'} it"
+    if trouble == "keychain":
+        return f"{who} once the keychain of this Mac is unlocked."
+    if not status.connected:
+        return f"{who} as soon as this Mac can reach {'it' if len(away) == 1 else 'them'}."
+    return f"{who} as soon as {'it is' if len(away) == 1 else 'they are'} back."
 
 
 def _facts_of(suggestion: Suggestion) -> Facts | None:

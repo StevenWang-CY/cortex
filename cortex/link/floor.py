@@ -16,6 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from cortex.link.wire import MAX_TOKEN, Malformed
+
 MARGIN = 0.02
 """Two clocks never run at quite the same rate. This is a hundred times more
 than any Mac's crystal drifts, and still less than two seconds of a grant."""
@@ -77,7 +79,7 @@ class Floor:
     def hear(self, message: dict[str, Any], steady_ms: int) -> None:
         """Take in the relay's word on who holds the floor."""
 
-        token = int(message["token"])
+        token = read_token(message["token"])
         if token < self.token:
             return
         holder, number = message["holder"], message.get("n")
@@ -131,3 +133,13 @@ class Floor:
 
         self._asked.clear()
         self._last_ask = None
+
+
+def read_token(value: Any) -> int:
+    """The number of a turn. With one that is too large this Mac would not be let in any more, for it
+    tells the relay the latest that it knows."""
+
+    token = int(value)
+    if not 0 <= token <= MAX_TOKEN:
+        raise Malformed("no such turn")
+    return token

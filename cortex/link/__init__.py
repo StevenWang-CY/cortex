@@ -29,6 +29,7 @@ part of it:
 ``vault``       this Mac's keys in the Keychain, and whether all here is its own
 ``connection``  the way to the relay
 ``driver``      runs the node: keeps, then sends, then tells
+``account``     the two limits, for as long as there is no node that keeps them
 ``service``     what the rest of Cortex talks to, linked or not
 ``server``      the relay, as a program anyone can run
 """

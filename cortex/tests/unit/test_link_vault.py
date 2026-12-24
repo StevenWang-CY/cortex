@@ -42,6 +42,32 @@ async def test_there_are_three_answers_and_none_is_another(keys: Keys) -> None:
     assert await at(pocket).keys(mac) == "silent"
 
 
+async def test_a_silent_keychain_is_worth_another_question_once_nobody_is_bothered_by_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    state, answered = ["open"], set[str]()
+
+    def refuses(service: str, name: str) -> str | None:
+        raise KeychainSilent("the person has refused")
+
+    monkeypatch.setattr(secrets, "read", refuses)
+    monkeypatch.setattr(secrets, "has_answered", lambda service, name: name in answered)
+    monkeypatch.setattr(vault.keychain, "state", lambda: state[0])
+    there = Vault(Keychain(), number=lambda: "A")
+    assert await there.keys("0" * 32) == "silent" and not there.says_more_now()
+    # The person was asked, and has answered by now.
+    answered.add("door key")
+    assert there.says_more_now()
+    # Or it was locked, and somebody has opened it.
+    answered.clear()
+    state[0] = "locked"
+    assert await there.keys("0" * 32) == "silent" and not there.says_more_now()
+    state[0] = "open"
+    assert there.says_more_now()
+    assert await there.keys("0" * 32) == "silent"
+    assert not there.says_more_now(), "they have said no, and nobody asks them again and again"
+
+
 async def test_the_same_keys_on_another_computer_are_a_copy(keys: Keys) -> None:
     pocket = Pocket()
     await at(pocket, "A").keep(keys)

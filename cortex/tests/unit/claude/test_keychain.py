@@ -354,3 +354,18 @@ def test_a_question_without_an_answer_does_not_keep_cortex_from_ending() -> None
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=25)
     assert (done.returncode, done.stdout) == (0, "silent\n"), done.stderr
     assert time.monotonic() - began < 15
+
+
+def test_whoever_was_not_answered_in_time_can_see_when_the_answer_is_there(drawer: type[Drawer]) -> None:
+    """And has not to ask again to find that out."""
+
+    drawer.kept["cortex.test", "a"] = "one"
+    assert not secrets.has_answered("cortex.test", "a"), "nobody has asked"
+    dialog = Dialog(drawer)
+    with pytest.raises(KeychainSilent):
+        secrets.read("cortex.test", "a", within=0.05)
+    assert not secrets.has_answered("cortex.test", "a")
+    dialog.allow()
+    assert secrets.has_answered("cortex.test", "a") and not secrets.has_answered("cortex.test", "b")
+    assert secrets.read("cortex.test", "a") == "one" and drawer.asked == 1
+    assert not secrets.has_answered("cortex.test", "a"), "it is given out once"

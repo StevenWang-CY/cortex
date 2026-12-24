@@ -148,7 +148,7 @@ async def test_nobody_is_spoken_to_more_than_six_times_an_hour(
 
     mac = await begin()
     await mac.chooses(suggestions_an_hour=chosen)
-    spoken = [(await mac.parts.spending.speak("adrift")).may for _ in range(7)]
+    spoken = [(await mac.parts.spending.speak()).may for _ in range(7)]
     assert spoken == [True] * 6 + [False]
 
 
@@ -156,7 +156,7 @@ async def test_the_limits_in_the_settings_are_those_that_hold(begin: Begin) -> N
     mac = await begin()
     await mac.chooses(suggestions_an_hour=1, dollars_a_day=2.0)
     assert mac.parts.spending.spent().limit == 2_000_000
-    await mac.parts.spending.speak("adrift")
+    await mac.parts.spending.speak()
     assert not mac.parts.spending.may_speak().may
     await mac.chooses(suggestions_an_hour=None, dollars_a_day=None)
     assert mac.parts.spending.may_speak().may

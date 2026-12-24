@@ -107,14 +107,14 @@ class Gate:
             return Closed("others see the display, or another program covers it", held=True)
         return None
 
-    async def speak(self, kind: str, *, asked_for: bool = False) -> str | None:
+    async def speak(self, *, asked_for: bool = False) -> str | None:
         """The last question, directly before something is shown. After ``None`` it counts
         as said."""
 
         closed = self.closed(asked_for=asked_for)
         why = closed.why if closed is not None else None
         if why is None and not asked_for:
-            if not (verdict := await self._spending.speak(kind)).may:
+            if not (verdict := await self._spending.speak()).may:
                 why = _WHY.get(verdict.why, verdict.why)
         # It took a moment to write that down. A pause that was pressed meanwhile holds.
         if why is None and self._quiet.on:

@@ -19,6 +19,10 @@ from typing import Any
 MAX_APART_MS = 5 * 60_000
 """Two clocks further apart than this do not show the same time."""
 
+LATEST_MS = 4_102_444_800_000
+"""The year 2100. A relay that knows of anything later is wrong, and not every date after it can be
+written on a page."""
+
 _LAST_MOMENT = 1 << 53
 """No date a clock can show. JSON would not carry it to another language whole."""
 _MAX_TICK = 1 << 20
@@ -172,4 +176,4 @@ class Daytime:
         return max(now.wall_ms, self._range[1] + now.steady_ms)
 
 
-__all__ = ["MAX_APART_MS", "Daytime", "HybridClock", "Instant", "Stamp"]
+__all__ = ["LATEST_MS", "MAX_APART_MS", "Daytime", "HybridClock", "Instant", "Stamp"]

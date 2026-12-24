@@ -13,13 +13,13 @@ from cortex.libs.schemas.views import (
     MacView,
     TroubleView,
 )
-from cortex.services.presentation.words import Calendar
+from cortex.services.presentation.words import Calendar, listed, number
 
 What = Literal[
     "copied", "unlinked", "clocks disagree", "needs update", "broken entry", "relay differs",
-    "kept back", "full", "not let in", "no network", "proxy", "refused", "keychain", "lost",
+    "kept back", "full", "not let in", "gone", "no network", "proxy", "refused", "keychain", "lost",
     "not told", "switched off", "not trusted", "no relay", "no room", "other version",
-    "code over", "code lost", "declined", "no answer there", "key not kept",
+    "code over", "code lost", "declined", "no answer there", "key not kept", "told nothing", "changed",
 ]
 
 
@@ -47,7 +47,7 @@ class LinkFacts:
     joining: bool = False
     trouble: tuple[What, str] | None = None
     """What went wrong, and which Mac it is about. For "clocks disagree", by how
-    much, in words."""
+    much, in words. For "changed", what is another now, in sentences."""
     shares_day: bool = True
     shares_goals: bool = True
     shares_workspace: bool = False
@@ -63,6 +63,22 @@ def tell_arrival(name: str, model: str) -> ArrivalView:
         label=name or "Another Mac",
         model=f"{kind} with {article} {chip}" if chip else kind or "Mac of a kind it does not name",
     )
+
+
+def tell_changed(*, an_hour: int | None, dollars: float | None, limits_of: str, week_of: str) -> str:
+    """What holds here since these Macs were linked. Of two limits it is the stricter one, and of two
+    weeks that of whoever was there first. ``None`` and nothing: that has stayed as it was."""
+
+    limits = []
+    if an_hour is not None:
+        times = {1: "once", 2: "twice"}.get(an_hour, f"{number(an_hour)} times")
+        limits.append(f"Cortex speaks at most {times} an hour")
+    if dollars is not None:
+        limits.append(f"Claude may cost ${dollars:.2f} a day")
+    said = [f"{listed(limits)}, as on {limits_of}."] if limits else []
+    if week_of:
+        said.append(f"The quiet hours are those of {week_of}.")
+    return " ".join(said)
 
 
 def compose_macs(facts: LinkFacts, calendar: Calendar, *, rev: int) -> MacsView:
@@ -155,6 +171,11 @@ def _trouble(facts: LinkFacts) -> TroubleView | None:
             "Nothing has changed. Show a new code and try once more.",
             "retry", "Show a new code",
         ),
+        "gone": (
+            "The other Mac was gone.",
+            "It did not wait for its keys. Nothing has changed. Show a new code and try once more.",
+            "retry", "Show a new code",
+        ),
         "needs update": (
             f"{name} has a newer Cortex.",
             "Part of what it sends can’t be read here yet. Nothing is lost; update this one.",
@@ -167,9 +188,9 @@ def _trouble(facts: LinkFacts) -> TroubleView | None:
         ),
         "relay differs": (
             "The relay tells a different story.",
-            "It is not the one these Macs were linked through, or it has lost its memory."
-            " Cortex takes nothing from it.",
-            "link_again", "Link through another relay",
+            "It has lost its memory, was put back from an old copy, or is not the one these Macs were"
+            " linked through. Each of them still knows everything, so link them again.",
+            "link_again", "Link them again",
         ),
         "no network": ("No network.", "Your day goes on. The Macs catch up later.", "retry", "Try now"),
         "proxy": (
@@ -245,6 +266,17 @@ def _trouble(facts: LinkFacts) -> TroubleView | None:
             "The keychain did not take it, so this Mac is not linked. The other one lists it already:"
             " unlink it there, then try again.",
             "link_again", "Try again",
+        ),
+        "told nothing": (
+            "The other Mac has told nothing yet.",
+            "A pause reaches it already. Everything else waits here until it does. Perhaps its clock is"
+            " wrong: “Your Macs” says so there.",
+            None, None,
+        ),
+        "changed": (
+            "Linking has changed what you had chosen here.",
+            f"{about} You can change that in Settings, for all of them.",
+            "retry", "All right",
         ),
         "keychain": (
             "The keychain is locked.",

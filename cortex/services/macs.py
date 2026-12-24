@@ -27,6 +27,7 @@ from cortex.libs.utils.secrets import KeychainSilent
 from cortex.link.connection import Unreached
 from cortex.link.driver import Shut
 from cortex.link.service import LinkService, NotLetIn, Status
+from cortex.link.shared import DAY_MS, INTERRUPTIONS, MONEY
 from cortex.link.vault import Keys
 from cortex.services.keeping.today import HERE, Elsewhere
 from cortex.services.presentation.facts import MacLane, Stay
@@ -37,11 +38,11 @@ from cortex.services.presentation.macs import (
     What,
     compose_macs,
     tell_arrival,
+    tell_changed,
 )
-from cortex.services.presentation.quieted import tell_apart
+from cortex.services.presentation.quieted import tell_apart, tell_locked
 from cortex.services.presentation.words import MINUTE_MS, Calendar, duration
-from cortex.services.sharing import Sharing
-from cortex.services.sharing import What as Shared
+from cortex.services.sharing import Sharing, Switch
 from cortex.storage.database import StorageError
 
 if TYPE_CHECKING:
@@ -55,6 +56,9 @@ MOST: Final = 8
 LONGEST_NAME: Final = 40
 _SAY_SO_AFTER: Final = 2 * MINUTE_MS
 """A connection comes and goes. That nothing is suggested without it is worth a word after so long."""
+_NOBODY_KNOWS_YET: Final = DAY_MS
+"""What lies further ahead than this was written while a clock was wrong. The clocks of two Macs differ
+by minutes, and what cannot be written on a page would cost the whole of it."""
 _ABOUT_THEN: Final = 5_000
 """Milliseconds. This Mac's clock and the relay's do not end the ten minutes of a code at once."""
 
@@ -75,6 +79,7 @@ _NO_WAY: Final[Mapping[str, str]] = {
     "over": "This code is worth nothing any more. Show a new one on the other Mac.",
 }
 """Why a code could not be shown, or did not lead anywhere."""
+_NOT_LET_IN: Final[Mapping[str, What]] = {"full": "full", "gone": "gone"}
 _TROUBLES: Final[Mapping[str, What]] = {"door key": "refused"}
 """What the page calls otherwise than the link does."""
 
@@ -171,13 +176,27 @@ class Macs:
         if self._trouble is not None:
             return self._trouble, ""
         if status.trouble is None:
-            return None
+            if status.connected and self._sharing.waits_in_vain:
+                return "told nothing", ""
+            return ("changed", self._what_has_changed()) if self._sharing.changed_here else None
         what, mac, detail = status.trouble
         if what == "needs update" and not mac:
             return "other version", ""
         if what == "clocks disagree":
             return "clocks disagree", duration(abs(int(detail)))
         return cast(What, _TROUBLES.get(what, what)), mac
+
+    def _what_has_changed(self) -> str:
+        """Linking has replaced something that somebody had chosen here."""
+
+        changed, now = self._sharing.changed_here, self._settings()
+        limits = {mac for name, mac in changed.items() if name != "week"}
+        return tell_changed(
+            an_hour=now.suggestions_an_hour if INTERRUPTIONS in changed else None,
+            dollars=now.dollars_a_day if MONEY in changed else None,
+            limits_of=self._called(*limits) if len(limits) == 1 else "your other Macs",
+            week_of=self._called(changed["week"]) if "week" in changed else "",
+        )
 
     # -- the day of the other Macs ---------------------------------------------
 
@@ -195,12 +214,14 @@ class Macs:
             name = self._called(mac)
             return lanes.setdefault(name, MacLane(mac, name, gone=True)).id
 
-        known = link.known()
+        known, until = link.known(), now + _NOBODY_KNOWS_YET
         stays = [
             Stay(lane(mac), start, end) for (mac, start), end in known.stretches.items()
-            if mac != link.mac and end >= since
+            if mac != link.mac and since <= end <= until
         ]  # fmt: skip
-        marks = [(lane(mac), at) for mac, at in known.marks if mac != link.mac and at >= since]
+        marks = [
+            (lane(mac), at) for mac, at in known.marks if mac != link.mac and since <= at <= until
+        ]  # fmt: skip
         here = lanes.pop(own) if len(lanes) > 1 else HERE
         others = [one for one in lanes.values() if not one.here]
         return Elsewhere(here, others, stays, marks, self._apart(status, now))
@@ -217,7 +238,9 @@ class Macs:
             start, end = session.get("started_at"), session.get("ended_at")
             if mac == self._link.mac or not (isinstance(goal, str) and goal.strip()):
                 continue
-            if isinstance(start, int) and isinstance(end, int) and start < ends and end > begins:
+            if not (isinstance(start, int) and isinstance(end, int)):
+                continue
+            if start < ends and begins < end <= self._clock.unix_ms() + _NOBODY_KNOWS_YET:
                 found.append(GoalElsewhere(mac=self._called(mac), start=start, end=end, goal=goal))
         return sorted(found, key=lambda one: one.start)
 
@@ -229,6 +252,8 @@ class Macs:
             return None
         if self._link.may_speak().why != "out of touch" or not self._settings().suggestions:
             return None
+        if self._is_locked:
+            return tell_locked()
         names = [mac.name for mac in status.macs[1:]]
         return tell_apart(names, status.since, now, self._calendar())
 
@@ -242,10 +267,12 @@ class Macs:
         async with self._turn:
             await self._make_room()
             if not relay:
+                if self._is_locked:
+                    raise Refused(_NO_KEYCHAIN)
                 relay, door_key = self._link.relay, self._link.door
             if not relay or not door_key:
                 raise Refused("Which relay? Its address and its door key are needed.")
-            if relay == self._link.relay and len(self._link.status().macs) >= MOST:
+            if self._link.is_known_at(relay) and len(self._link.status().macs) >= MOST:
                 raise Refused("Eight Macs are linked. Unlink one to link another.")
             try:
                 invitation = await Invitation.open(
@@ -299,14 +326,9 @@ class Macs:
         arrival = invitation.arrival
         assert arrival is not None
         try:
-            admission = await self._link.let_in(arrival, self._relay, self._door)
-            if await invitation.admit(admission):
-                return
-            # It was gone, and does not know that it belongs.
-            self._trouble = "not let in"
-            await self._link.unlink(arrival.card.mac, has_come=False)
+            await self._link.let_in(arrival, self._relay, self._door, invitation.admit)
         except NotLetIn as error:
-            self._trouble = "full" if error.why == "full" else "not let in"
+            self._trouble = _NOT_LET_IN.get(error.why, "not let in")
         except KeychainSilent as error:
             raise Refused(_NO_KEYCHAIN) from error
         except (Shut, StorageError) as error:
@@ -396,20 +418,31 @@ class Macs:
         others = [mac.name for mac in self._link.status().macs[1:]]
         if name.casefold() in {other.casefold() for other in others}:
             raise Refused("Another of your Macs has this name.")
-        await _written(self._link.rename(name))
+        await self._written(self._link.rename(name))
 
     async def unlink(self, mac: str) -> None:
-        if mac not in self._link.others():
+        if mac not in {other.id for other in self._link.status().macs[1:]}:
             raise Refused("This Mac is not linked any more.")
-        await _written(self._link.unlink(mac))
+        await self._written(self._link.unlink(mac))
         self.changed()
 
     async def leave(self) -> None:
         self._forget_the_trouble()
-        await _written(self._link.leave())
+        await self._written(self._link.leave())
         self.changed()
 
-    async def share(self, what: Shared, on: bool) -> None:
+    @property
+    def _is_locked(self) -> bool:
+        trouble = self._link.status().trouble
+        return trouble is not None and trouble[0] == "keychain"
+
+    async def _written(self, change: Coroutine[Any, Any, object]) -> None:
+        try:
+            await change
+        except (Shut, StorageError) as error:
+            raise Refused(_NO_KEYCHAIN if self._is_locked else _NOT_WRITTEN) from error
+
+    async def share(self, what: Switch, on: bool) -> None:
         await self._sharing.choose(what, on)
         self.changed()
 
@@ -426,7 +459,10 @@ class Macs:
     async def retry(self) -> None:
         """What the page has offered against the trouble that it shows."""
 
-        if self._trouble in ("not let in", "code over", "code lost") and self._relay:
+        what, _ = self._in_the_way(self._link.status()) or ("", "")
+        if what == "changed":
+            await self._sharing.has_read()
+        elif what in ("not let in", "gone", "code over", "code lost") and self._relay:
             await self.show_code(self._relay, self._door)
         else:
             self._link.try_again()
@@ -435,13 +471,6 @@ class Macs:
         """Cortex ends, and with it whatever was going on with another Mac."""
 
         await self._end_the_meeting()
-
-
-async def _written(change: Coroutine[Any, Any, object]) -> None:
-    try:
-        await change
-    except (Shut, StorageError) as error:
-        raise Refused(_NOT_WRITTEN) from error
 
 
 __all__ = ["Macs", "Refused"]

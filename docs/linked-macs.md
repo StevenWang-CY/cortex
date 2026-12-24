@@ -46,6 +46,7 @@ How to run either is in [the relay's own guide](../relay/README.md).
 | `vault` | the Keychain: the keys of this Mac, and whether all that lies here is its own |
 | `connection` | the way to the relay |
 | `driver` | clock and disk. It runs the node: keeps, then sends, then tells. |
+| `account` | the disk: both limits, for as long as there is no node that keeps them |
 | `service` | the rest of Cortex, which talks to nobody else here, also on a Mac that is not linked |
 | `server` | the network, as the relay |
 
@@ -231,7 +232,7 @@ another: the other Mac shows what is offered, and only a press there does it.
 | --- | --- |
 | The relay is down | "Cortex can't reach Mac Studio." The day goes on. No suggestions, unless you chose otherwise. Changes wait and arrive later. |
 | The relay lost everything | Link the Macs again. Each of them has the whole history. |
-| The relay was restored from an old copy | It learns the latest token from the first Mac that connects, and nobody gets the floor until any forgotten lease is over. |
+| The relay was restored from an old copy | It learns the latest token from the first Mac that connects, and nobody gets the floor until any forgotten lease is over. If a Mac was let in or unlinked since the copy, or one has written more than the 256 entries it keeps of its own, the Macs say that the relay tells a different story. Then link them again, through the same relay if you like. Each of them has the whole history. |
 | A Mac was away for more than a month | It starts again from a summary the others wrote, and adds what it did meanwhile. |
 | A Mac was lost or sold | Unlink it on any other. It gets nothing new. What it had read it has read. |
 | A Mac was copied by Migration Assistant | It notices that it is a copy and asks to be linked under its own name. |
@@ -246,7 +247,7 @@ another: the other Mac shows what is offered, and only a press there does it.
   back, somebody hopping between two desks, Macs that come and Macs that go. A run is
   a tape of choices, so it can be played again and shortened.
   `cortex/tests/simulation`.
-- **Planted mistakes.** Forty errors a careful person could make are put back
+- **Planted mistakes.** Forty-one errors a careful person could make are put back
   into the code, one at a time. Each has to be noticed. A simulation that finds
   nothing when something is wrong says nothing when it finds nothing.
 - **Scenes.** The situations a person would describe, told step by step.

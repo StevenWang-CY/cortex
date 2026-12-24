@@ -113,7 +113,7 @@ def test_the_same_goal_typed_twice_is_one_goal() -> None:
     early, late = Stamp(1, 0, "book"), Stamp(2, 0, "studio")
     here = Shared(goals={goal_key("Write thesis"): Written("Write thesis", early)})
     there = Shared(goals={goal_key(" write  THESIS "): Written("write thesis", late)})
-    assert here.merge(there).recent_goals() == ["write thesis"]
+    assert [goal.value for goal in here.merge(there).goals.values()] == ["write thesis"]
 
 
 def test_a_goal_taken_off_the_list_does_not_come_back() -> None:
@@ -124,7 +124,8 @@ def test_a_goal_taken_off_the_list_does_not_come_back() -> None:
     # Whether the removal is still remembered or not, whoever comes back late.
     for later in (Shared(), many):
         here = old.merge(removed).merge(later).prune(now)
-        assert "Private" not in here.merge(old).prune(now).recent_goals()
+        goals = here.merge(old).prune(now).goals.values()
+        assert "Private" not in [goal.value for goal in goals]
 
 
 def test_forgetting_a_session_wins_over_adding_it_later_and_leaves_no_trace() -> None:
@@ -147,7 +148,7 @@ def test_clearing_the_past_also_forgets_what_arrives_late() -> None:
     )
     together = cleared.merge(late)
     assert set(together.sessions) == {"t"}
-    assert together.recent_goals() == ["New"]
+    assert [goal.value for goal in together.goals.values()] == ["New"]
     assert set(together.marks) == {("studio", 100)}
 
 
@@ -177,7 +178,7 @@ def test_pruning_agrees_on_every_mac() -> None:
     assert together == a.prune(now).merge(b.prune(now))
     assert set(together.sessions) == {"y"} and not together.pauses and not together.marks
     assert together.spent_since(0) == 6
-    assert len(together.recent_goals()) == 50 and together.recent_goals()[0] == "g299"
+    assert set(together.goals) == {f"g{n}" for n in range(100, 300)}, "the latest of them"
 
 
 def test_what_the_person_asked_for_does_not_wait_with_the_rest() -> None:

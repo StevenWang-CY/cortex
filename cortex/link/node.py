@@ -27,7 +27,7 @@ from cortex.link.envelope import (
     seal,
     unseal,
 )
-from cortex.link.floor import Floor
+from cortex.link.floor import Floor, read_token
 from cortex.link.membership import Membership
 from cortex.link.outcome import (
     FloorMoved,
@@ -37,7 +37,7 @@ from cortex.link.outcome import (
     Presence,
     Trouble,
 )
-from cortex.link.purse import two_purses
+from cortex.link.purse import NO_LIMIT, elapsed, two_purses
 from cortex.link.relay import ACTIVE_MS, FLOOR_MS, HEAD_MS, LEAD_MS, PROTOCOL, greeting
 from cortex.link.roster import Roster, Statement
 from cortex.link.shared import (
@@ -50,7 +50,7 @@ from cortex.link.shared import (
     Shared,
     Written,
 )
-from cortex.link.stamps import MAX_APART_MS, Daytime, Instant, Stamp
+from cortex.link.stamps import LATEST_MS, MAX_APART_MS, Daytime, Instant, Stamp
 from cortex.link.wire import Malformed
 
 AT_HAND_MS = 60_000
@@ -61,7 +61,6 @@ READING_MS = 30 * 60_000
 """A Mac keeps the floor this long without a touch. The person may be reading.
 Should they turn up at another Mac, that one asks and this one steps back."""
 
-NO_LIMIT = 1 << 53
 SHARE_AGAIN_MS = 60_000
 FALLING_ASLEEP_MS = 60_000
 """After saying goodbye a Mac asks for nothing. If it then does not sleep after
@@ -69,7 +68,7 @@ all, and nobody says so, it takes part again after this long."""
 
 Alone = Literal["quiet", "share"]
 """What a linked Mac does when it cannot reach the others: stay quiet, or use
-the small share of the hourly limit it already holds."""
+the small share of the hourly limit it already holds. See :meth:`Node._lays_by`."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,7 +123,7 @@ class Node:
         if "purses" in kept:
             record = kept["purses"]
             for name, purse in self.purses.items():
-                purse.remember(record[name], _elapsed(record, now, boot), now.steady_ms)
+                purse.remember(record[name], elapsed(record, now, boot), now.steady_ms)
             if boot and record["boot"] == boot:
                 self._clocks_were = Instant(int(record["wall"]), int(record["steady"]))
                 self._kept_since_the_start = True
@@ -141,8 +140,13 @@ class Node:
         self.here: frozenset[str] = frozenset()
         self.seen: dict[str, int] = {}
         self.head: LeftOff | None = None
+        self.offers: Mapping[str, Any] | None = None
+        """What the relay keeps of this Mac for the others to go on with. Its greeting says so, also
+        to a new process. While there is no connection nobody knows."""
         self._head_token = 0
         self._last_touch = now.steady_ms - AT_HAND_MS
+        self._was_last = False
+        """Nobody has been at another Mac since they were at this one."""
         self._dozing: int | None = None
         self._parting = False
 
@@ -371,6 +375,8 @@ class Node:
         # What the person writes from here on comes after it.
         self.replica.clock.stamp(until)
         out = self.share(Shared(cleared={self.mac: until}), now)
+        if self.offers is not None:
+            out.then(self.left_off(None, now))
         if self.head is not None and self.head.workspace is not None:
             self._throw_away(self.head, out)
         return out
@@ -387,14 +393,22 @@ class Node:
         keys = self.keyring
         head = {"mac": self.mac, "token": self.floor.token, "epoch": keys.epoch}
         if workspace is None:
+            self.offers = None
             out.send.append({"op": "head", **head, "box": None, "sig": None})
-        elif self.floor.held(now.steady_ms) and not self.daytime.apart(now):
+        elif self.may_offer(now):
+            self.offers = dict(workspace)
             bound = canonical({**head, "space": self.space})
             contents = {"at": now.wall_ms, "workspace": dict(workspace)}
             box = seal(keys.for_head(keys.epoch), contents, bound)
             signature = self.replica.identity.sign("head", bound + box)
             out.send.append({"op": "head", **head, "box": encode(box), "sig": encode(signature)})
         return out
+
+    def may_offer(self, now: Instant) -> bool:
+        """Whether :meth:`left_off` would reach anybody at this moment."""
+
+        connected = self.connection == "up" and len(self.macs) > 1
+        return connected and self.floor.held(now.steady_ms) and not self.daytime.apart(now)
 
     # -- coming and going --------------------------------------------------
 
@@ -435,6 +449,7 @@ class Node:
     def disconnected(self) -> None:
         self.connection = "down"
         self.here = frozenset()
+        self.offers = None
         self.floor.lost_touch()
         self.books.went_down()
         self.membership.went_down()
@@ -528,17 +543,17 @@ class Node:
         out.send.append({**hello, "proof": encode(proof), "token": self.floor.token})
 
     def _on_welcome(self, message: Mapping[str, Any], now: Instant, out: Outcome) -> None:
-        self.daytime.answer(int(message["now"]), now)
+        self.daytime.answer(_moment(message["now"]), now)
         apart = self.daytime.apart(now)
         if apart:
             out.news.append(Trouble("clocks disagree", self.mac, str(apart)))
         self._look_at_the_wall(now, out, ahead=apart > 0)
         self._by_the_wall = False
-        self.connection = "up"
-        self.membership.online = True
         if not self.membership.follow(message["roster"], out):
             out.hang_up = True
             return
+        self.connection = "up"
+        self.membership.online = True
         self._who_belongs_changed(out)
         self._on_presence(message, now, out)
         self._hear_floor({**message["floor"], "n": None}, now, out)
@@ -568,11 +583,17 @@ class Node:
                     self._asked_for.pop(name, None)
             self._count_all_as_used(now, out)
             self._look_after_shares(now, out)
+        elif message.get("to") == "head":
+            # Somebody else has the floor by now, and this Mac did not know.
+            self.offers = None
         elif message.get("to") == "roster":
             self.membership.refused(message, out)
-        elif message.get("to") == "hello" and message["why"] == "not linked":
-            # The relay may say so, but only the signed roster can prove it.
-            self.membership.follow(message["roster"], out)
+        elif message.get("to") in ("hello", "found"):
+            if message["why"] == "not linked":
+                # The relay may say so, but only the signed roster can prove it.
+                self.membership.follow(message["roster"], out)
+            else:
+                out.news.append(Trouble("relay differs", self.mac, str(message["why"])[:200]))
 
     # -- the logs ----------------------------------------------------------
 
@@ -614,7 +635,10 @@ class Node:
         """Learn who has the floor. What this Mac still shows has to go if it is another."""
 
         before = self.floor.holder
-        self.floor.hear(dict(message), now.steady_ms)
+        lasts = min(int(message["lasts_ms"]), FLOOR_MS)
+        self.floor.hear({**message, "lasts_ms": lasts}, now.steady_ms)
+        if self.floor.holder is not None:
+            self._was_last = self.floor.holder == self.mac
         if self.floor.holder != before:
             out.news.append(FloorMoved(self.floor.holder))
         return self.floor.holder != before
@@ -622,13 +646,13 @@ class Node:
     def _on_please_yield(self, message: Mapping[str, Any], now: Instant, out: Outcome) -> None:
         """The person is at another Mac. Step back, unless they are here after all."""
 
-        token, idle = int(message["token"]), now.steady_ms - self._last_touch
+        token, idle = read_token(message["token"]), now.steady_ms - self._last_touch
         if token >= self.floor.token and idle >= LEAD_MS:
             self._step_back(now, out, token)
 
     def _on_presence(self, message: Mapping[str, Any], now: Instant, out: Outcome) -> None:
         self.here = frozenset(message["here"]) & self.macs
-        self.seen = {mac: int(at) for mac, at in message["seen"].items() if mac in self.macs}
+        self.seen = {mac: _moment(at) for mac, at in message["seen"].items() if mac in self.macs}
         out.news.append(Presence(self.here, dict(self.seen)))
 
     def _on_head(self, message: Mapping[str, Any], now: Instant, out: Outcome) -> None:
@@ -636,6 +660,8 @@ class Node:
         if mac not in self.macs:
             return
         if message["box"] is None:
+            if mac == self.mac:
+                self.offers = None
             if self.head is not None and self.head.mac == mac:
                 self.head = LeftOff(mac, self.head.at_ms, None)
                 out.news.append(self.head)
@@ -656,7 +682,12 @@ class Node:
         if at <= max(self.state.cleared.values(), default=0):
             self._throw_away(LeftOff(mac, at, None), out)
             return
+        # The relay keeps only the latest. What this Mac has heard of before is no news any more,
+        # and it is still there for whoever has not gone on with it.
         self._head_token = token
+        self.offers = dict(opened["workspace"]) if mac == self.mac else None
+        if mac == self.mac:
+            return
         self.head = LeftOff(mac, at, dict(opened["workspace"]))
         if self.offered(now) is not None:
             out.news.append(self.head)
@@ -684,7 +715,7 @@ class Node:
                 continue
             want = self._wanted(name, whole, now)
             changed = self._asked_for.get(name) != (want, whole)
-            running_out = purse.good_until - now.steady_ms < self._hold_ms(name) // 2
+            running_out = purse.good_until - now.steady_ms < self._hold_ms(name, now) // 2
             short = purse.units < want or (want > 0 and running_out)
             due = now.steady_ms - self._asked_at.get(name, -SHARE_AGAIN_MS) >= SHARE_AGAIN_MS
             if changed or (short and due):
@@ -700,7 +731,27 @@ class Node:
             return purse.wanted(whole, now.steady_ms)
         # Elsewhere one step will do. To keep all that was used here would leave
         # the Mac the person is at now without any.
-        return min(whole, purse.step) if self.alone == "share" else 0
+        return min(whole, purse.step) if self._lays_by(now) else 0
+
+    def _lays_by(self, now: Instant) -> bool:
+        """Whether this Mac keeps something in hand for the time out of touch.
+
+        What it keeps is not there for the others. If each of them kept something,
+        there might be nothing left for the one that the person is at, although it
+        can reach them all. So only the Mac does that where they were last, and the
+        others if there is enough for everybody. None does that nobody has touched
+        for a day.
+        """
+
+        if self.alone == "quiet" or now.steady_ms - self._last_touch > DAY_MS:
+            return False
+        if self.connection != "up" or self._was_last:
+            return True
+        everybody = len(self.macs)
+        return all(
+            (whole := self.limit(name)) is None or whole >= everybody * purse.step
+            for name, purse in self.purses.items()
+        )
 
     def _ask_for_share(self, name: str, now: Instant, out: Outcome) -> None:
         """Ask the relay. A lowered share must be kept before the relay hears of it."""
@@ -709,7 +760,7 @@ class Node:
         if whole is None:
             return
         want = self._wanted(name, whole, now)
-        request = purse.ask(want, whole, self._hold_ms(name), now.steady_ms)
+        request = purse.ask(want, whole, self._hold_ms(name, now), now.steady_ms)
         self._keep_purses(now, out)
         self._asked_for[name] = (want, whole)
         self._asked_at[name] = now.steady_ms
@@ -722,14 +773,14 @@ class Node:
                 since = [0, 0, "-"]
             out.send.append({**request, "purse": self._label(name), "since": since})
 
-    def _hold_ms(self, name: str) -> int:
+    def _hold_ms(self, name: str, now: Instant) -> int:
         """How long a share stays good without the relay.
 
         Money must last through a day out of touch. A Mac that stays quiet out
         of touch needs its interruptions no longer than it has the floor.
         """
 
-        return 2 * FLOOR_MS if name == INTERRUPTIONS and self.alone == "quiet" else DAY_MS
+        return 2 * FLOOR_MS if name == INTERRUPTIONS and not self._lays_by(now) else DAY_MS
 
     def _on_share(self, message: Mapping[str, Any], now: Instant, out: Outcome) -> None:
         for name, purse in self.purses.items():
@@ -828,17 +879,13 @@ _HANDLERS = {
 }
 
 
-def _elapsed(purses: Mapping[str, Any], now: Instant, boot: str) -> int | None:
-    """How long ago the purses were kept, or ``None`` if nobody can tell.
+def _moment(value: Any) -> int:
+    """A date, as the relay says it."""
 
-    The clock that counts sleep begins again when a Mac restarts. Then only the
-    wall clock can say how long it was off, unless it was set back meanwhile.
-    """
-
-    if boot and purses["boot"] == boot:
-        return max(0, now.steady_ms - int(purses["steady"]))
-    off_for = now.wall_ms - int(purses["wall"])
-    return off_for if off_for >= 0 else None
+    at = int(value)
+    if not 0 <= at <= LATEST_MS:
+        raise Malformed("no such time")
+    return at
 
 
 def _set_by(then: Instant, now: Instant) -> int:

@@ -14,6 +14,7 @@ REQUIRED_MEMBERS = frozenset(
         "cortex/application/clock.py",
         "cortex/apps/desktop_shell/main.py",
         "cortex/libs/config/defaults.yaml",
+        "cortex/link/account.py",
         "cortex/link/connection.py",
         "cortex/link/driver.py",
         "cortex/link/node.py",

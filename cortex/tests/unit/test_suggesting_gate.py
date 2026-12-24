@@ -37,18 +37,18 @@ class Limit:
     def __init__(self) -> None:
         self.left = 100
         self.why = "enough"
-        self.kinds: list[str] = []
+        self.taken = 0
         self.meanwhile = lambda: None
 
     def may_speak(self) -> Verdict:
         return Verdict(True) if self.left > 0 else Verdict(False, self.why)
 
-    async def speak(self, kind: str) -> Verdict:
+    async def speak(self) -> Verdict:
         self.meanwhile()
         if self.left < 1:
             return Verdict(False, self.why)
         self.left -= 1
-        self.kinds.append(kind)
+        self.taken += 1
         return Verdict(True)
 
     async def reserve(self, micros: int) -> bool:
@@ -92,15 +92,15 @@ def moment() -> Moment:
 async def test_nothing_speaks_against_it_at_first(moment: Moment) -> None:
     assert moment.gate.closed() is None
     assert moment.gate.closed(asked_for=True) is None
-    assert await moment.gate.speak("error") is None
+    assert await moment.gate.speak() is None
 
 
 async def test_quiet_closes_it_for_everything(moment: Moment) -> None:
     moment.quiet.on = True
     for asked_for in (False, True):
         assert moment.why(asked_for=asked_for) == "it is to be quiet"
-        assert await moment.gate.speak("error", asked_for=asked_for) == "it is to be quiet"
-    assert moment.limit.kinds == []
+        assert await moment.gate.speak(asked_for=asked_for) == "it is to be quiet"
+    assert moment.limit.taken == 0
 
 
 @pytest.mark.parametrize(
@@ -150,7 +150,7 @@ def test_what_holds_for_long_is_said_before_what_is_over_in_a_moment(
 
 
 async def test_after_something_was_said_there_is_silence_for_a_while(moment: Moment) -> None:
-    assert await moment.gate.speak("error") is None
+    assert await moment.gate.speak() is None
     moment.wait(599)
     assert moment.why() == "something was said a moment ago"
     moment.wait(1)
@@ -166,34 +166,21 @@ def test_what_was_said_on_another_mac_or_before_a_restart_counts_as_well(moment:
 
 async def test_only_so_often_in_any_hour(moment: Moment) -> None:
     moment.limit.left = 1
-    assert await moment.gate.speak("error") is None
+    assert await moment.gate.speak() is None
     moment.wait(600)
     assert moment.why() == "enough was said in the last hour"
-    assert await moment.gate.speak("error") == "enough was said in the last hour"
-    assert moment.limit.kinds == ["error"]
-
-
-async def test_a_break_that_cortex_offers_counts_like_everything_it_says_of_itself(
-    moment: Moment,
-) -> None:
-    """The page says how often it speaks at most, and that is true."""
-
-    moment.limit.left = 1
-    assert await moment.gate.speak("break") is None
-    assert moment.limit.kinds == ["break"]
-    moment.wait(600)
-    for kind in ("break", "error"):
-        assert await moment.gate.speak(kind) == "enough was said in the last hour"
+    assert await moment.gate.speak() == "enough was said in the last hour"
+    assert moment.limit.taken == 1
 
 
 async def test_a_break_that_somebody_has_asked_for_waits_for_nothing_and_takes_nothing(
     moment: Moment,
 ) -> None:
     moment.limit.left = 1
-    assert await moment.gate.speak("error") is None
+    assert await moment.gate.speak() is None
     assert moment.why(asked_for=True) is None, "they want to be told just then"
-    assert await moment.gate.speak("break", asked_for=True) is None
-    assert moment.limit.kinds == ["error"]
+    assert await moment.gate.speak(asked_for=True) is None
+    assert moment.limit.taken == 1
     moment.limit.left = 1
     assert moment.why() == "something was said a moment ago", "but the next one keeps its distance"
     moment.limit.left, moment.limit.why = 0, "elsewhere"
@@ -201,7 +188,7 @@ async def test_a_break_that_somebody_has_asked_for_waits_for_nothing_and_takes_n
 
 
 async def test_the_next_card_does_not_come_as_soon_as_the_last_has_gone(moment: Moment) -> None:
-    assert await moment.gate.speak("error") is None
+    assert await moment.gate.speak() is None
     for _ in range(9):
         moment.wait(60)
         moment.gate.is_shown()
@@ -224,10 +211,10 @@ async def test_a_refusal_in_the_last_moment_holds(moment: Moment) -> None:
         moment.limit.left, moment.limit.why = 0, "elsewhere"
 
     moment.limit.meanwhile = another_mac_speaks
-    assert await moment.gate.speak("error") == "they are at another of their Macs"
+    assert await moment.gate.speak() == "they are at another of their Macs"
     moment.limit.left = 100
     moment.limit.meanwhile = lambda: setattr(moment.quiet, "on", True)
-    assert await moment.gate.speak("error") == "it is to be quiet"
+    assert await moment.gate.speak() == "it is to be quiet"
 
 
 async def test_the_dear_questions_come_last(moment: Moment) -> None:

@@ -60,8 +60,12 @@ async def take_over_costs(
     on which it comes."""
 
     ledger = folder / COSTS
-    if micros := _spent(ledger, now):
-        await add(micros)
+    try:
+        if micros := _spent(ledger, now):
+            await add(micros)
+    except StorageError as error:
+        logger.warning("What was spent before the update is not counted yet: %s", error)
+        return
     # Nobody reads it any more. If somebody has locked it, it stays.
     with suppress(OSError):
         ledger.unlink()

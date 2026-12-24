@@ -40,7 +40,7 @@ class Spending(Protocol):
     def may_speak(self) -> Verdict:
         """What :meth:`speak` would say. It takes nothing."""
 
-    async def speak(self, kind: str) -> Verdict:
+    async def speak(self) -> Verdict:
         """Ask directly before something is shown, and show it only after a yes."""
 
     def fits(self, micros: int) -> Verdict:

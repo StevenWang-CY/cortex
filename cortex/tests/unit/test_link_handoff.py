@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import signal
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
@@ -253,6 +254,69 @@ async def test_whoever_shares_it_no_longer_takes_back_what_was_told(
     await offers(studio)
 
 
+@contextlib.asynccontextmanager
+async def goes_on(mac: WholeMac, *loops: str) -> AsyncIterator[None]:
+    """These run by themselves, as in the daemon."""
+
+    running = [asyncio.create_task(mac.parts.loops()[name]()) for name in loops]
+    try:
+        yield
+    finally:
+        for task in running:
+            task.cancel()
+        await asyncio.gather(*running, return_exceptions=True)
+
+
+async def test_the_switch_takes_it_back_at_once_also_when_cortex_was_started_again_since(
+    macs: tuple[WholeMac, WholeMac],
+) -> None:
+    book, studio = macs
+    await book.mac.comes(Reader(book, "paper"))
+    await rests(book)
+    await offers(studio, "The paper")
+    await book.dies()
+    await book.begins()
+    await until(lambda: book.is_up)
+    async with goes_on(book, "handoff"):
+        await asyncio.sleep(0.05)
+        assert studio.link.offered() is not None
+        await book.parts.macs.share("workspace", False)
+        await until(lambda: studio.link.offered() is None, within=3)
+    await offers(studio)
+
+
+async def test_what_never_went_out_is_not_taken_for_told(macs: tuple[WholeMac, WholeMac]) -> None:
+    """The connection is gone for a moment, and this Mac may still speak. Nothing is another then,
+    neither the file nor the line."""
+
+    book, studio = macs
+    await book.mac.comes(Writer(book, at_line=88))
+    await book.is_used(20)
+    driver = book.link._driver
+    assert driver is not None and driver._line is not None
+    driver._line.cut()
+    await until(lambda: not book.is_up)
+    assert book.link.speaks
+    await book.parts.handoff.look()
+    await until(lambda: book.is_up)
+    await rests(book)
+    await offers(studio, "parser.py, line 88")
+
+    # Or it was on its way when the connection broke, and nobody knows that.
+    [writer] = [one for one in book.mac._there if isinstance(one, Writer)]
+    writer.at_line, line, lost = 90, driver._line, []
+    line.say = lost.append  # type: ignore[method-assign, assignment]
+    book.clock.passes(40)
+    book.mac.played.was_left(20)
+    await book.parts.handoff.look()
+    assert "head" in [letter["op"] for letter in lost]
+    line.cut()
+    await until(lambda: not book.is_up)
+    await until(lambda: book.is_up)
+    await rests(book)
+    await offers(studio, "parser.py, line 90")
+
+
 async def test_only_the_mac_they_are_at_says_what_is_open(macs: tuple[WholeMac, WholeMac]) -> None:
     book, studio = macs
     await studio.sharing.choose("workspace", True)
@@ -308,6 +372,65 @@ async def test_whoever_closes_the_lid_finds_it_at_the_other_mac(
     await until(lambda: book.window.told("MAC_NEWS") == [{"what": "falls asleep"}])
     assert not book.link.speaks, "macOS may go on now"
     await offers(studio, "The paper")
+
+
+async def test_during_a_pause_nobody_is_asked_anything(macs: tuple[WholeMac, WholeMac]) -> None:
+    """No browser and no editor, and of the Mac only whether others can see its screen. The page on
+    privacy says so."""
+
+    book, studio = macs
+    await studio.sharing.choose("workspace", True)
+    await book.mac.comes(Reader(book, "paper"))
+    await book.mac.comes(Writer(book, at_line=88))
+    await rests(book)
+    await offers(studio, "parser.py, line 88", "The paper")
+    await book.parts.quiet.hold("pause", 60)
+    await until(lambda: studio.parts.quiet.paused)
+    chrome, code, asked = Browser(studio.clock), Writer(studio), studio.mac.played.asked
+    async with goes_on(studio, "today", "sessions", "card", "suggestions", "handoff", "pages"):
+        await asyncio.sleep(0.05)
+        asked.clear()
+        for surface in (chrome, code):
+            await studio.mac.comes(surface)
+        for what in ("falls asleep", "is awake", "clock was set"):
+            studio.window.say("MAC_NEWS", f"about {what}", what=what)
+            await until(lambda what=what: {"what": what} in studio.window.told("MAC_NEWS"))
+        for _ in range(3):
+            studio.clock.passes(31)
+            studio.link.look_now()
+            studio.parts.day.look()
+            await studio.parts.handoff.look()
+            await studio.parts.handoff.tell()
+        await asyncio.sleep(0.05)
+        questions = ("CONTEXT_REQUEST", "WORKSPACE_REPORT")
+        assert not [what for what in questions for one in (chrome, code) if one.told(what)]
+        assert {*asked} <= {"others_see_it", "listeners"}, asked
+        assert day(studio).pick_up[0].note == "Open its project in the editor first"
+        # What was missed is seen to when the pause is over.
+        await studio.parts.quiet.resume()
+        await until(lambda: day(studio).pick_up[0].note is None)
+        assert code.told("WORKSPACE_REPORT")
+
+
+async def test_nothing_wakes_a_mac_that_has_nobody_to_tell(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    looks: list[float] = []
+
+    async def at_once(every: float, news: asyncio.Event | None = None) -> bool:
+        looks.append(every)
+        await asyncio.sleep(0)
+        return False
+
+    monkeypatch.setattr("cortex.services.handoff.look_again", at_once)
+    mac = await WholeMac(tmp_path, "Mac Studio").begins()
+    try:
+        await mac.sharing.choose("workspace", True)
+        async with goes_on(mac, "handoff"):
+            await asyncio.sleep(0.05)
+        assert not looks
+    finally:
+        await mac.dies()
 
 
 async def test_a_program_that_describes_itself_badly_is_left_out(
@@ -393,6 +516,27 @@ def test_nothing_of_a_workspace_travels_that_is_not_in_this_list() -> None:
     assert set(_File.model_fields) == set(OpenFile.model_fields) == {
         "repository", "path", "line", "branch"
     }  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "path", ["/Users/jane/Secret Client/contract.py", "../Secret Client/contract.py", "src\\contract.py"]
+)
+async def test_a_file_that_is_named_by_its_place_on_the_disk_does_not_travel(
+    macs: tuple[WholeMac, WholeMac], path: str
+) -> None:
+    """Our own editor's extension never says that. An older one may, or another program."""
+
+    book, studio = macs
+    writer = Writer(book, at_line=88)
+    file = {"repository": THESIS, "path": path, "line": 88, "branch": ""}
+    writer.workspace = lambda: {"repositories": [THESIS], "file": file}  # type: ignore[method-assign]
+    await book.mac.comes(writer)
+    await book.mac.comes(Reader(book, "paper"))
+    await rests(book)
+    await offers(studio, "The paper")
+    offer = studio.link.offered()
+    assert offer is not None and offer.workspace is not None
+    assert "contract" not in str(dict(offer.workspace))
 
 
 async def test_the_name_of_a_repository_does_not_travel(macs: tuple[WholeMac, WholeMac]) -> None:

@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from cortex.storage.database import SQLiteDatabase
@@ -19,10 +19,11 @@ class LinkStore:
     def __init__(self, database: SQLiteDatabase) -> None:
         self._database = database
 
-    async def load(self) -> tuple[dict[str, Any], frozenset[str]]:
-        """Every record by its name, and the names of those that are not what was written."""
+    async def load(self, *names: str) -> tuple[dict[str, Any], frozenset[str]]:
+        """Every record by its name, or those that are asked for, and the names of those that are not
+        what was written."""
 
-        return await self._database.read(_read)
+        return await self._database.read(lambda connection: _read(connection, names))
 
     async def keep(self, records: Mapping[str, Any], *, firm: bool = False) -> None:
         """Write these, and remove those that are ``None``. ``firm`` is for what must survive a
@@ -41,11 +42,14 @@ class LinkStore:
         await self._database.transaction(replace, firm=True)
 
 
-def _read(connection: sqlite3.Connection) -> tuple[dict[str, Any], frozenset[str]]:
+def _read(
+    connection: sqlite3.Connection, names: Sequence[str]
+) -> tuple[dict[str, Any], frozenset[str]]:
     found: dict[str, Any] = {}
     damaged = set()
+    these = f"WHERE name IN ({','.join('?' * len(names))}) " if names else ""
     for name, text, digest in connection.execute(
-        "SELECT name, value_json, value_sha256 FROM link_kept ORDER BY name"
+        f"SELECT name, value_json, value_sha256 FROM link_kept {these}ORDER BY name", names
     ):
         if _sha256(text) == digest:
             found[name] = json.loads(text)

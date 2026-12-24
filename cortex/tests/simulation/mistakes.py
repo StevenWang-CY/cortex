@@ -447,7 +447,7 @@ def _hours_by_the_wall() -> Any:
     def elapsed(purses: Any, now: Instant, boot: str) -> int:
         return max(0, now.wall_ms - int(purses["wall"]))
 
-    return patch.object(node_module, "_elapsed", elapsed)
+    return patch.object(node_module, "elapsed", elapsed)
 
 
 def _an_hour_to_the_second() -> Any:
@@ -477,6 +477,12 @@ def _keeping_all_it_used() -> Any:
         return self.purses[name].wanted(whole, now.steady_ms)
 
     return patch.object(Node, "_wanted", wanted)
+
+
+def _everybody_lays_something_by() -> Any:
+    """Keep one step on every Mac for the time out of touch, whoever is where."""
+
+    return patch.object(Node, "_lays_by", lambda self, now: self.alone == "share")
 
 
 def _nobody_asks_what_is_missing() -> Any:
@@ -578,6 +584,10 @@ FOUND_BY_A_SCENE: dict[str, tuple[Mistake, Callable[[], None]]] = {
     ),
     "a Mac nobody is at keeps all that it used": (
         _keeping_all_it_used, scenes.test_a_mac_nobody_is_at_keeps_one_step_and_not_all_it_used,
+    ),
+    "every Mac keeps something for the time out of touch": (
+        _everybody_lays_something_by,
+        scenes.test_what_there_is_for_one_lies_with_the_mac_the_person_was_at_last,
     ),
     "a Mac that starts over goes by its own summary": (
         _its_own_summary_is_as_good,

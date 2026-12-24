@@ -87,6 +87,9 @@ class InAFile:
         found = self._all().get(name)
         return None if found is None else str(found)
 
+    def says_more_now(self, name: str) -> bool:
+        return False
+
     def keep(self, name: str, secret: str) -> None:
         self._write({**self._all(), name: secret})
 
@@ -127,7 +130,7 @@ async def live(folder: Path, port: int, ws_port: int) -> None:
         if "sleeps" in what:
             Ahead.slept_ms += round(what["sleeps"] * 1000)
         if what.get("speaks"):
-            return [(verdict := await link.speak("error")).may, verdict.why]
+            return [(verdict := await link.speak()).may, verdict.why]
         may, status = link.may_speak(), link.status()
         return {
             "may": may.may, "why": may.why, "paused": daemon.parts.quiet.paused,

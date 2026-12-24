@@ -52,8 +52,8 @@ KEEP_MS = 92 * DAY_MS
 """How long days and sessions are kept: one season. It is the same on every
 Mac, because what one Mac dropped early the next merge would only bring back."""
 
-RECENT_GOALS = 50
-_KEPT_GOALS = 4 * RECENT_GOALS
+_KEPT_GOALS = 200
+"""Four times as many as a Mac offers, for the titles that were removed count among them."""
 
 INTERRUPTIONS = "interruptions"
 """The limit on how often Cortex may speak in any hour."""
@@ -268,14 +268,6 @@ class Shared:
         """What a permission for ``scope`` must have known of to be valid."""
 
         return frozenset(name for about, name in self.revoked if about == scope)
-
-    def recent_goals(self) -> list[str]:
-        """Titles, the latest first."""
-
-        kept = [
-            (written.at, written.value) for written in self.goals.values() if written.value is not None
-        ]
-        return [title for _, title in sorted(kept, reverse=True)[:RECENT_GOALS]]
 
     def latest_record(self) -> int:
         """When the latest thing happened that a person could want forgotten."""

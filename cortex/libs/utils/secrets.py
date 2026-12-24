@@ -44,6 +44,15 @@ def read(service: str, account: str, *, within: float = _WITHIN) -> str | None:
     return asked.answer(within) or None
 
 
+def has_answered(service: str, account: str) -> bool:
+    """Whether the answer lies here by now to a question that nobody has waited for. To ask for that
+    secret again takes no time then, and bothers nobody."""
+
+    with _TURN:
+        asked = _OPEN.get((service, account))
+    return asked is not None and asked.reads and asked.is_answered
+
+
 def keep(service: str, account: str, secret: str, *, within: float = _WITHIN) -> None:
     """Put it there, in place of the one before. If this raises, it may still get there later:
     as soon as the person has answered whatever macOS asks them."""
@@ -113,6 +122,10 @@ class _Question:
         else:
             self._came.set_result(answer)
 
+    @property
+    def is_answered(self) -> bool:
+        return self._came.done()
+
     def answer(self, within: float) -> Any:
         """Raises :class:`KeychainSilent`. What came is given out once, and nobody keeps it here."""
 
@@ -141,4 +154,4 @@ def _ask(place: tuple[str, str], ask: Callable[[Any], Any], *, reads: bool = Fal
     return question
 
 
-__all__ = ["KeychainSilent", "NoKeychain", "forget", "keep", "read"]
+__all__ = ["KeychainSilent", "NoKeychain", "forget", "has_answered", "keep", "read"]

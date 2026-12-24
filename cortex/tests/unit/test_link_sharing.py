@@ -19,14 +19,19 @@ from typing import Any
 
 import pytest
 
+from cortex.libs.schemas.realtime import GoalElsewhere
 from cortex.libs.schemas.session_report import SessionReport
 from cortex.libs.schemas.settings import Chosen
+from cortex.link import chain, envelope, node
+from cortex.link.books import SNAPSHOT_EVERY
+from cortex.link.service import SPOKE
 from cortex.link.shared import INTERRUPTIONS, MONEY, Pause, Shared
 from cortex.services.keeping.day import Page
 from cortex.services.keeping.goals import Goal
 from cortex.services.keeping.local_time import this_mac
 from cortex.services.presentation.hours import NIGHT_ENDS, at_hour
 from cortex.storage.database import StorageError
+from cortex.storage.maintenance import ActiveInterventionDataError
 from cortex.tests.link.driver import until
 from cortex.tests.support.linked import Patient, WholeMac, let_in, two_whole
 
@@ -357,6 +362,170 @@ async def test_with_nothing_shared_of_goals_only_those_of_the_others_come(
         assert "Look for another job" not in book.parts.goals.recent()
 
 
+@pytest.fixture
+def sealed(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Everything that is sealed for the others from here on, before it is."""
+
+    found: list[str] = []
+    real = envelope.seal
+
+    def seal(key: bytes, contents: Any, bound: bytes) -> bytes:
+        found.append(json.dumps(contents, ensure_ascii=False))
+        return real(key, contents, bound)
+
+    for module in (chain, node):
+        monkeypatch.setattr(module, "seal", seal)
+    return found
+
+
+JOB = "Look for another job"
+
+
+@pytest.mark.parametrize("day", [True, False])
+@pytest.mark.parametrize("goals", [True, False])
+async def test_linking_tells_what_the_switches_allow_and_nothing_else(
+    tmp_path: Path, relay: str, own: Patient, sealed: list[str], day: bool, goals: bool
+) -> None:
+    """Somebody can set them before the first link. They hold for that one, for the next, and for
+    what this Mac has heard from another that it was linked to before."""
+
+    async def lived(studio: WholeMac, book: WholeMac) -> None:
+        for what, on in (("day", day), ("goals", goals)):
+            await book.sharing.choose(what, on)
+        await works_toward(book, JOB)
+        studio.clock.passes(10 * MINUTE)
+
+    async with two_whole(tmp_path, relay, before=lived) as (studio, book):
+        await book.sharing.settle()
+        assert any(JOB in letter for letter in sealed) is goals
+        assert bool(studio.link.known().stretches) is bool(studio.link.known().sessions) is day
+        assert [one.goal for one in goals_of_today(studio)] == ([JOB] if day and goals else [])
+        assert studio.parts.goals.recent() == ([JOB] if goals else [])
+
+        # The other one has a goal, too, and then this Mac goes on with a third.
+        await works_toward(studio, "Write the thesis")
+        book.clock.passes(10 * MINUTE)
+        await until(lambda: studio.link.mac in {mac for mac, _ in book.link.state.stretches})
+        sealed.clear()
+        await book.link.leave()
+        third = await WholeMac(tmp_path, "MacBook Air").begins()
+        try:
+            await let_in(book, third, own.address)
+            await until(lambda: book.is_up and third.is_up and not book.link.status().unsent)
+            await third.sharing.settle()
+            known = third.link.known()
+            assert len(known.stretches) == len(known.sessions) == (2 if day else 0)
+            told = {str(session.get("goal")) for session in known.sessions.values()}
+            both = {JOB, "Write the thesis"}
+            assert told == (set() if not day else both if goals else {"None"})
+            assert any(JOB in letter or "thesis" in letter for letter in sealed) is goals
+        finally:
+            await third.dies()
+
+
+async def works_toward(mac: WholeMac, goal: str) -> None:
+    await mac.parts.goals.set(goal)
+    await works(mac, 10)
+    await mac.parts.sessions.keep()
+
+
+def goals_of_today(mac: WholeMac) -> list[GoalElsewhere]:
+    return mac.parts.macs.goals_of(date.fromisoformat(mac.parts.today.view().day))
+
+
+@pytest.mark.parametrize("again", ["the same link", "after a restart", "another link"])
+async def test_what_was_kept_back_is_not_told_later_either(
+    tmp_path: Path, relay: str, own: Patient, sealed: list[str], again: str
+) -> None:
+    """Neither the goal, nor that somebody was there for it. Also not of a session that ends only
+    when goals are shared again, or that begins after that and goes on with the same one."""
+
+    async with two_whole(tmp_path, relay) as (studio, book):
+        await book.sharing.choose("goals", False)
+        await works_toward(book, JOB)
+        await works(book, 6, goes_on=True)
+        await book.sharing.choose("goals", True)
+        await works(book, 6)
+        await book.parts.sessions.keep()
+        await works(book, 10)
+        await book.parts.sessions.keep()
+        studio.clock.passes(40 * MINUTE)
+        if again == "after a restart":
+            await book.dies()
+            await book.begins()
+            await until(lambda: book.is_up)
+        elif again == "another link":
+            await book.link.leave()
+            await until(lambda: not studio.link.belongs)
+            await let_in(studio, book, own.address)
+            await until(lambda: studio.is_up and book.is_up)
+        await book.sharing.settle()
+        assert not [letter for letter in sealed if JOB in letter]
+        assert book.parts.goals.title == JOB and JOB not in studio.parts.goals.recent()
+        # Said once more, it is meant for all of them.
+        book.clock.passes(MINUTE)
+        await works_toward(book, JOB)
+        await until(lambda: studio.parts.goals.recent() == [JOB])
+        await until(lambda: [one.goal for one in goals_of_today(studio)] == [JOB])
+
+
+@pytest.mark.parametrize(
+    ("chosen", "there"),
+    [
+        ({"dollars_a_day": 0.5}, 0.5), ({"suggestions_an_hour": 1}, 1),
+        ({"quiet_hours": {"friday": [[0, 24]]}}, {"friday": ((0, 24),)}), ({"goal": JOB}, JOB),
+    ],
+)  # fmt: skip
+async def test_a_choice_that_was_not_written_down_there_does_not_come_back_as_the_old_one(
+    tmp_path: Path, relay: str, chosen: dict[str, Any], there: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The write fails once, and Cortex ends before the next try. The old value still stands on that
+    disk, and it is no new choice of anybody."""
+
+    [(name, _)] = chosen.items()
+
+    def holds(mac: WholeMac) -> Any:
+        return mac.parts.goals.title if name == "goal" else getattr(mac.parts.settings.now, name)
+
+    async with two_whole(tmp_path, relay) as (studio, book):
+        await studio.mac.chooses(
+            dollars_a_day=5.0, suggestions_an_hour=5, quiet_hours={"monday": [[9, 11]]}
+        )
+        await studio.parts.goals.set("Write the thesis")
+        await until(lambda: book.parts.settings.now == studio.parts.settings.now)
+        await until(lambda: book.parts.goals.title == "Write the thesis")
+        await book.sharing.settle()
+        for mac in (studio, book):
+            mac.clock.passes(MINUTE)
+        record = (book.parts.goals if name == "goal" else book.parts.settings)._record
+        store, real, failed = record._store, record._store.set_json, []
+
+        async def fails_once(key: str, value: Any) -> None:
+            about_this = key == record._key and (name != "goal" or value["current"]["title"] == JOB)
+            if about_this and not failed:
+                failed.append(key)
+                raise StorageError("no room for this one")
+            await real(key, value)
+
+        monkeypatch.setattr(store, "set_json", fails_once)
+        monkeypatch.setattr(store, "again", lambda write, error: None)
+        if name == "goal":
+            await studio.parts.goals.set(JOB)
+        else:
+            await studio.mac.chooses(**chosen)
+        await until(lambda: failed and holds(book) == there)
+        await asyncio.sleep(0.05)
+        await book.dies()
+        monkeypatch.undo()
+        for module in ("stamps", "books", "node"):
+            monkeypatch.setattr(f"cortex.link.{module}.MAX_APART_MS", 24 * 3_600_000)
+        await book.begins()
+        await until(lambda: book.is_up)
+        await book.sharing.settle()
+        await until(lambda: holds(book) == there)
+        assert holds(studio) == there
+
+
 # -- the day --------------------------------------------------------------------------------
 
 
@@ -465,6 +634,28 @@ async def test_what_a_mac_knew_before_it_was_linked_comes_along(tmp_path: Path, 
         assert [s["goal"] for s in state.sessions.values()] == ["Write the thesis"]
         await until(lambda: book.parts.goals.title == "Write the thesis")
         # A whole season at once is no problem either: the letter is cut in pieces.
+
+
+async def test_what_was_spent_before_counts_on_both(tmp_path: Path, relay: str) -> None:
+    async def spent(_: WholeMac, book: WholeMac) -> None:
+        assert await book.link.reserve(300_000)
+        await book.link.settle(300_000, 250_000)
+
+    async with two_whole(tmp_path, relay, before=spent) as (studio, book):
+        assert studio.link.spent().micros == book.link.spent().micros == 250_000
+
+
+async def test_the_others_hear_which_cortex_runs_there(
+    tmp_path: Path, relay: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with two_whole(tmp_path, relay) as (studio, book):
+        mac = book.link.mac
+        name = studio.link.state.macs[mac].value.name
+        await book.dies()
+        monkeypatch.setattr("cortex.services.parts.__version__", "9.9.9")
+        await book.begins()
+        await until(lambda: studio.link.state.macs[mac].value.app == "9.9.9")
+        assert studio.link.state.macs[mac].value.name == name
 
 
 async def test_what_happened_while_the_day_was_not_shared_is_never_told(
@@ -621,6 +812,7 @@ async def test_everything_goes_on_every_mac_and_what_came_later_stays(
         estimate, now = book.parts.following.estimate, book.clock.unix_ms()
         estimate.said("hard", now - 19 * 60_000, now - 13 * 60_000)
         await book.dies()
+        await until(lambda: not studio.link.status().macs[1].connected)
         said = (await studio.parts.erase_everything(True)).may_stay
         assert said[0] == "MacBook erases it as soon as it is back."
         assert not studio.link.state.stretches and not studio.link.state.goals
@@ -691,6 +883,133 @@ async def test_the_copy_of_everything_says_what_they_have_told_each_other_and_ha
         secrets = {word for kept in book.pocket.kept.values() for word in re.findall(r"[\w/+=-]{20,}", kept)}
         assert len(secrets - names) >= 4
         assert not [secret for secret in secrets - names if secret in text]
+
+
+async def lives(studio: WholeMac, book: WholeMac) -> None:
+    """Somebody has worked at both of them, each time with a goal. So long ago that the relay has a
+    summary of it, and each Mac what all of it adds up to."""
+
+    for mac, goal in ((studio, "Write the thesis"), (book, "Look for another job")):
+        mac.window.say("GOAL_SET", title=goal)
+        await until(lambda goal=goal: {m.parts.goals.title for m in (studio, book)} == {goal})
+        await works(mac, 10)
+        await mac.parts.sessions.keep()
+        (book if mac is studio else studio).clock.passes(10 * MINUTE)
+    start = book.clock.unix_ms() - 60_000
+    for number in range(SNAPSHOT_EVERY):
+        await book.link.share(lambda *_, at=start + number: Shared(marks={(book.link.mac, at): SPOKE}))
+    await until(lambda: studio.link.state == book.link.state and len(studio.link.state.sessions) == 2)
+    for mac in (studio, book):
+        mac.clock.passes(MINUTE)
+    assert stands_there(studio) == {"Write the thesis", "Look for another job"}
+
+
+def stands_there(mac: WholeMac) -> set[str]:
+    """Which of the goals can be read on its disk, whoever looks at it, in whatever file."""
+
+    text = b"".join(path.read_bytes() for path in mac.folder.rglob("*") if path.is_file())
+    return {goal for goal in ("Write the thesis", "Look for another job") if goal.encode() in text}
+
+
+def knows(mac: WholeMac) -> set[str]:
+    """The goals that somebody can still see there."""
+
+    known, day = mac.link.known(), date.fromisoformat(mac.parts.today.view().day)
+    return {
+        *mac.parts.goals.recent(), *(one.goal for one in mac.parts.macs.goals_of(day)),
+        *(str(session["goal"]) for session in known.sessions.values()),
+    }  # fmt: skip
+
+
+def how_it_was(mac: WholeMac, how: str) -> None:
+    """Why this Mac cannot take part."""
+
+    if how == "the keychain is locked":
+        mac.pocket.silent = True
+    elif how == "the keys are lost":
+        mac.pocket.kept.clear()
+
+
+@pytest.mark.parametrize("how", ["the keychain is locked", "the keys are lost", "it is switched off"])
+@pytest.mark.parametrize("everywhere", [True, False])
+async def test_everything_goes_although_this_mac_cannot_take_part(
+    tmp_path: Path, relay: str, how: str, everywhere: bool
+) -> None:
+    async with two_whole(tmp_path, relay) as (studio, book):
+        await lives(studio, book)
+        await studio.dies()
+        how_it_was(studio, how)
+        await studio.begins(link={"enabled": how != "it is switched off"})
+        await until(lambda: studio.link.status().trouble)
+        said = (await studio.parts.erase_everything(everywhere)).may_stay
+        assert said[0] == {
+            (True, "the keychain is locked"): "MacBook erases it once the keychain of this Mac is unlocked.",
+            (True, "the keys are lost"): "Your other Macs could not be told. Erase it there, too.",
+            (True, "it is switched off"): (
+                "Your other Macs hear of it only when linking is switched on again. Erase it there, too."
+            ),
+        }.get((everywhere, how), "This Mac is not linked any more. The others keep what they had from it.")
+        assert not knows(studio) and not stands_there(studio)
+        assert not studio.link.known().stretches and not studio.link.known().marks
+
+        # What this Mac does from here on stays, whatever becomes of the wish.
+        studio.clock.passes(MINUTE)
+        studio.window.say("GOAL_SET", title="Something new")
+        await until(lambda: studio.parts.goals.title == "Something new")
+        await studio.dies()
+        studio.pocket.silent = False
+        await studio.begins()
+        if everywhere and how != "the keys are lost":
+            await until(lambda: studio.is_up and not book.parts.goals.former[1:])
+            await until(lambda: book.parts.goals.title == "Something new")
+            assert not book.link.state.sessions and not stands_there(book)
+        else:
+            assert "Look for another job" in book.parts.goals.recent(), "nobody has told it"
+            assert studio.link.belongs is everywhere
+        assert knows(studio) == {"Something new"} and not stands_there(studio)
+
+
+@pytest.mark.parametrize("how", ["", "the keychain is locked"])
+async def test_an_end_in_the_middle_of_erasing_leaves_nothing_half_done(
+    tmp_path: Path, relay: str, how: str
+) -> None:
+    """The others were told, or will be. So what stands here goes with the next start, unasked."""
+
+    async with two_whole(tmp_path, relay) as (studio, book):
+        await lives(studio, book)
+        await studio.dies()
+        how_it_was(studio, how)
+        await studio.begins()
+        await until(lambda: studio.is_up or studio.link.status().trouble)
+
+        async def dies(*_: object) -> None:
+            raise SystemExit("in the middle of it")
+
+        studio.mac.daemon.home.maintenance.erase = dies  # type: ignore[method-assign, assignment]
+        with pytest.raises(SystemExit):
+            await studio.parts.erase_everything(True)
+        await studio.dies()
+        await studio.begins()
+        await until(lambda: not studio.parts.goals.recent())
+        await studio.sharing.settle()
+        assert not knows(studio) and not await studio.parts.sessions.ended_since(0)
+        studio.pocket.silent = False
+        studio.link.try_again()
+        await until(lambda: not book.parts.goals.recent() and not book.link.state.sessions)
+
+
+async def test_nobody_is_told_to_erase_what_cannot_be_erased_here_now(
+    tmp_path: Path, relay: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with two_whole(tmp_path, relay) as (studio, book):
+        await lives(studio, book)
+        monkeypatch.setattr("cortex.storage.maintenance._something_is_being_made", lambda *_: True)
+        for everywhere in (True, False):
+            with pytest.raises(ActiveInterventionDataError):
+                await studio.parts.erase_everything(everywhere)
+        await asyncio.sleep(0.1)
+        assert studio.link.belongs and not studio.link.state.cleared
+        assert knows(book) == knows(studio) == {"Write the thesis", "Look for another job"}
 
 
 async def test_what_was_not_told_yet_is_not_told_once_everything_was_erased(

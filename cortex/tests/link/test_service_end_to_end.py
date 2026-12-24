@@ -189,6 +189,16 @@ async def test_two_macs_are_one_desk(linked: tuple[Mac, Mac, Patient]) -> None:
     assert (await book.does(speaks=True))[1] == "enough"
     await studio.comes_to(marks=2)
 
+    # Whoever quits has a last word, and hands the right to speak over at once.
+    await studio.does(idle=11)
+    await book.says("GOAL_SET", title="Sleep on it")
+    assert await book.ends() == 0
+    await studio.comes_to(within=10, holds=True, goal="Sleep on it")
+    # They come back to it, and it gets the right back, for they were at the other one before that.
+    await book.begins()
+    await book.does(idle=0)
+    await book.comes_to(holds=True)
+
     # The lid is closed for longer than the right to speak lasts, and nobody has said so.
     await book.does(sleeps=100)
     assert (await book.does(speaks=True))[0] is False

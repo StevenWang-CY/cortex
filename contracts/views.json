@@ -17776,6 +17776,44 @@
    "shares_workspace": false,
    "speaks_apart": false,
    "relay": "relay.example.org"
+  },
+  "something was changed": {
+   "rev": 1,
+   "state": "connected",
+   "line": "Connected through relay.example.org.",
+   "macs": [
+    {
+     "id": "book",
+     "label": "MacBook Pro",
+     "line": "This Mac",
+     "here": true,
+     "in_use": true,
+     "connected": true,
+     "unlinking": false
+    },
+    {
+     "id": "studio",
+     "label": "Mac Studio",
+     "line": "Last here at 14:02",
+     "here": false,
+     "in_use": false,
+     "connected": false,
+     "unlinking": false
+    }
+   ],
+   "invitation": null,
+   "arrival": null,
+   "trouble": {
+    "title": "Linking has changed what you had chosen here.",
+    "text": "Cortex speaks at most once an hour and Claude may cost $0.50 a day, as on Mac Studio. The quiet hours are those of Mac Studio. You can change that in Settings, for all of them.",
+    "act": "retry",
+    "label": "All right"
+   },
+   "shares_day": true,
+   "shares_goals": true,
+   "shares_workspace": false,
+   "speaks_apart": false,
+   "relay": "relay.example.org"
   }
  },
  "focus": {

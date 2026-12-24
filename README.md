@@ -75,7 +75,7 @@ programs use, that permission still looks good after waking:
   <img src="docs/pictures/lid-mistake.svg" width="760" alt="The MacBook may speak for ninety seconds and its lid closes. Mac Studio waits until they are over and then may speak. The MacBook wakes, believes that it still may, and both speak at once.">
 </picture>
 
-The picture is a recording: the real code, with one mistake planted in it. Forty
+The picture is a recording: the real code, with one mistake planted in it. Forty-one
 such mistakes are put back one at a time, and the simulator has to notice each.
 
 ```

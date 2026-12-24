@@ -8,6 +8,8 @@ import datetime
 import logging
 import socket
 import ssl
+import threading
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from http import HTTPStatus
 from pathlib import Path
@@ -171,7 +173,12 @@ def named(monkeypatch: pytest.MonkeyPatch) -> None:
     )  # fmt: skip
 
 
-async def test_a_relay_has_to_prove_who_it_is(certificate: Path, named: None) -> None:
+async def test_a_relay_has_to_prove_who_it_is(
+    certificate: Path, named: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """To macOS, and to nobody else. Whoever sets a variable here does not speak for it."""
+
+    monkeypatch.setenv("SSL_CERT_FILE", str(certificate))
     server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     server.load_cert_chain(certificate)
     judge = ssl.create_default_context(cafile=str(certificate))
@@ -270,6 +277,56 @@ async def test_letters_go_out_in_the_order_in_which_they_were_said() -> None:
         await line.end()
         await until(lambda: len(heard) == 200)
     assert heard == [*range(200)]
+
+
+async def test_a_whole_season_fits_into_one_letter_and_nothing_larger() -> None:
+    async def talks(line: ServerConnection) -> None:
+        for size in (wire.MAX_FRAME_CHARS - 100, wire.MAX_FRAME_CHARS + 100):
+            await line.send(wire.pack({"op": "entries", "much": "x" * size}))
+        await line.wait_closed()
+
+    async with relay(talks) as there:
+        line = await dial(there, SPACE, door=DOOR)
+        letter = await line.hear()
+        assert letter is not None and len(letter["much"]) == wire.MAX_FRAME_CHARS - 100
+        assert await line.hear() is None
+        await line.end()
+
+
+async def test_a_relay_that_is_busy_for_a_minute_is_not_given_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Its answer to "are you there" waits behind everything else that is on its way. An hour of that
+    takes a quarter of a minute here."""
+
+    faster = 240.0
+    for name in ("ASKS_EVERY", "ANSWERS_WITHIN"):
+        monkeypatch.setattr(connection, name, getattr(connection, name) / faster)
+    begun, done = threading.Event(), threading.Event()
+    there: list[str] = []
+
+    async def busy() -> None:
+        async def talks(line: ServerConnection) -> None:
+            for number in range(3):
+                time.sleep(60 / faster)  # Nobody here does anything meanwhile, not even answer.
+                await line.send(wire.pack({"op": "say", "n": number}))
+                await asyncio.sleep(0.01)
+            await line.wait_closed()
+
+        async with serve(talks, "127.0.0.1", 0) as server:
+            there.append(address(server))
+            begun.set()
+            while not done.is_set():
+                await asyncio.sleep(0.01)
+
+    thread = threading.Thread(target=lambda: asyncio.run(busy()))
+    thread.start()
+    try:
+        await asyncio.to_thread(begun.wait, 10)
+        line = await dial(there[0], SPACE, door=DOOR)
+        assert [await line.hear() for _ in range(3)] == [{"op": "say", "n": n} for n in range(3)]
+        await line.end()
+    finally:
+        done.set()
+        await asyncio.to_thread(thread.join, 10)
 
 
 @pytest.mark.parametrize("number", [1000, 1001, 1008, CLOCK_WAS_SET, 1013])

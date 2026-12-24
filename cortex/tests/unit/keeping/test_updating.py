@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from cortex.services.keeping.updating import COSTS, take_over_costs
+from cortex.storage.database import StorageError
 from cortex.tests.unit.keeping.conftest import at
 
 NOW = at(14)
@@ -35,6 +36,17 @@ async def test_what_an_older_version_had_spent_today_is_taken_over_once(
     (tmp_path / COSTS).write_text(json.dumps({"schema_version": 1, "days": days} if wrapped else days))
     assert await taken_over(tmp_path) == [1_200_000]
     assert await taken_over(tmp_path) == []
+
+
+async def test_what_cannot_be_written_down_is_taken_over_at_the_next_start(tmp_path: Path) -> None:
+    today = datetime.fromtimestamp(NOW / 1000).date().isoformat()
+    (tmp_path / COSTS).write_text(json.dumps({"days": {today: {"total_usd": 1.2}}}))
+
+    async def full(micros: int) -> None:
+        raise StorageError("the disk is full")
+
+    await take_over_costs(full, tmp_path, NOW)
+    assert await taken_over(tmp_path) == [1_200_000]
 
 
 @pytest.mark.parametrize("text", ["", "[]", '{"days": 3}', "{", '{"days": {}}'])

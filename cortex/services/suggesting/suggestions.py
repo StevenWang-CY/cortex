@@ -340,7 +340,7 @@ class Suggestions:
         worked, asked_for = self._breaks.lately().worked, self._breaks.asked_for
 
         async def ask() -> str | None:
-            why = await self._ask(BREAK, asked_for)
+            why = await self._ask(asked_for=asked_for)
             if why is None:
                 await self._breaks.offered()
             return why
@@ -358,7 +358,7 @@ class Suggestions:
         drawn = await self._study.draw(noticed, told.context) if self._study else None
         if drawn is not None and not drawn.speak:
             # It counts as said, so that the next one is as far away as after the others.
-            await self._gate.speak(noticed.rule)
+            await self._gate.speak()
             await self._spoken.left_unsaid(noticed.rule, noticed.about)
             return
         plan, manifest = await self._write(noticed, told.context)
@@ -369,7 +369,7 @@ class Suggestions:
                 about=noticed.about, over_it=noticed.rule == "adrift",
                 why_now=(*noticed.why_now, *_waited(how)), how=how,
             )  # fmt: skip
-            why = await self._card.offer(suggestion, lambda: self._ask(noticed.rule))
+            why = await self._card.offer(suggestion, self._ask)
         if why is None:
             if drawn is not None:
                 await drawn.shown(manifest.intervention_id)
@@ -396,13 +396,13 @@ class Suggestions:
                 return better, manifest
         return rule, self._what_can_be_done(rule)
 
-    async def _ask(self, kind: str, asked_for: bool = False) -> str | None:
+    async def _ask(self, *, asked_for: bool = False) -> str | None:
         """The last question. Writing may have taken a while, and a pause that was pressed
         meanwhile holds."""
 
         if not self._wanted():
             return "no suggestions are wanted"
-        return await self._gate.speak(kind, asked_for=asked_for)
+        return await self._gate.speak(asked_for=asked_for)
 
     def _what_can_be_done(self, plan: InterventionPlan) -> ActionManifest:
         return build_action_manifest(plan, consent_policy=self._consent, clock=self._clock)

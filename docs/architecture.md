@@ -184,7 +184,7 @@ edited: `make generate` writes all of it again.
 | Stories | `cortex/tests/link`, `cortex/tests/unit/test_story_of_a_suggestion.py` | that something a person would describe goes another way |
 | A played Mac | `cortex/tests/support`, `cortex/tests/integration/test_a_week.py` | what goes wrong between the owners. The daemon is real; the clock, the hands and the camera are played. |
 | Simulation | `cortex/tests/simulation`, `packages/countermand/tests` | orders of events that nobody has thought of: crashes, lost and doubled messages, closed lids, wrong clocks |
-| Planted mistakes | the same places | a simulation that is blind. Forty errors are put into the link and others into the undo, one at a time, and each has to be noticed. |
+| Planted mistakes | the same places | a simulation that is blind. Forty-one errors are put into the link and others into the undo, one at a time, and each has to be noticed. |
 | Killed processes | `cortex/tests/link/test_service_end_to_end.py`, `packages/countermand/tests/test_ledger_killed.py` | what only a real process, a real disk and a real end can show |
 | The whole program | `cortex/tests/whole` | that it does not begin, does not end, or does not begin again: after a kill, beside another one, with a part that fails or hangs, after an update |
 | A real browser | `cortex/apps/browser_extension/tests/browser` | what Chromium does otherwise than its documentation says |

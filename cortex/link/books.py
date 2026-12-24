@@ -91,10 +91,7 @@ class Books:
         self._gone_up_to = int(kept.get("gone up to") or 0)
         """Somebody wanted everything forgotten and it could not be told yet. What the
         logs knew then goes up to this date, and is gone from this disk already."""
-        self._waiting = {
-            int(key[8:]): shared_json.from_json(kept[key])
-            for key in sorted(kept) if key.startswith("waiting/")
-        }
+        self._waiting = _what_waits(kept)
         self._unread: dict[tuple[str, int], list[str]] = {}
         """Parts of entries that only a newer Cortex can read, by the entry's place."""
         self._read_what_was_unreadable(kept.get("unread") or [])
@@ -203,7 +200,7 @@ class Books:
 
     def _wait(self, number: int, change: Shared, out: Outcome) -> None:
         self._waiting[number] = change
-        out.keep[f"waiting/{number:010d}"] = shared_json.to_json(change)
+        out.keep[_place(number)] = shared_json.to_json(change)
 
     def tell(self, now: Instant, out: Outcome) -> None:
         """Write down what waits, all in one entry, as far as it may be told now."""
@@ -231,7 +228,7 @@ class Books:
 
     def _no_longer_waits(self, number: int, rest: Shared, out: Outcome) -> None:
         del self._waiting[number]
-        out.keep[f"waiting/{number:010d}"] = None
+        out.keep[_place(number)] = None
         if rest:
             self._wait(number, rest, out)
 
@@ -650,6 +647,60 @@ def _remember(
     return replica
 
 
+# -- while nobody can get at the keys -----------------------------------------
+#
+# Then there are no books, because an entry cannot be opened. But what the logs add up to stands
+# there in plain words, and so does what still waits.
+
+
+def known_without_keys(kept: Mapping[str, Any]) -> Shared:
+    """What this Mac goes by, without the latest entries."""
+
+    state = shared_json.from_json((kept.get("snapshot") or {}).get("state") or {})
+    for change in _what_waits(kept).values():
+        state = state.merge(change)
+    return state
+
+
+def forget_everything_without_keys(
+    kept: Mapping[str, Any], mac: str, now: Instant
+) -> dict[str, Any]:
+    """What to write down so that all of it is forgotten here at once, and on the other Macs as soon
+    as there are books again: the same as if this had been asked of them while they were out of touch."""
+
+    snapshot, waiting = kept.get("snapshot"), _what_waits(kept)
+    known = shared_json.from_json(snapshot["state"]) if snapshot else Shared()
+    written = [int(kept[key]["at"][0]) for key in kept if key.startswith("entry/")]
+    # Nothing in an entry is later than the entry itself.
+    up_to = max(known.latest_record(), *written, int(kept.get("gone up to") or 0) - 1, 0) + 1
+    until = max(now.wall_ms, up_to)
+    last, common = (Stamp.from_json(at) for at in kept.get("clock") or [[0, 0, mac]] * 2)
+    out: dict[str, Any] = {
+        # What waits was written before this, whatever its dates say.
+        _place(number): shared_json.to_json(change.heeding(Shared(cleared={mac: NEVER}))) or None
+        for number, change in waiting.items()
+    }
+    out[_place(max(waiting, default=0) + 1)] = shared_json.to_json(Shared(cleared={mac: until}))
+    out["gone up to"] = up_to
+    # What the person writes from here on comes after it.
+    out["clock"] = [max(last, Stamp(until, 0, mac)).to_json(), common.to_json()]
+    if snapshot:
+        rest = known.heeding(Shared(cleared={mac: until}))
+        out["snapshot"] = {**snapshot, "state": shared_json.to_json(rest)}
+    return out
+
+
+def _what_waits(kept: Mapping[str, Any]) -> dict[int, Shared]:
+    """In the order in which it was written."""
+
+    names = sorted(key for key in kept if key.startswith("waiting/"))
+    return {int(name[8:]): shared_json.from_json(kept[name]) for name in names}
+
+
+def _place(number: int) -> str:
+    return f"waiting/{number:010d}"
+
+
 def _key(entry: Entry) -> str:
     return f"entry/{entry.mac}/{entry.seq:010d}"
 
@@ -660,4 +711,4 @@ def _size(covers: Mapping[str, int] | None) -> int:
     return sum(covers.values()) if covers else 0
 
 
-__all__ = ["Books"]
+__all__ = ["Books", "forget_everything_without_keys", "known_without_keys"]

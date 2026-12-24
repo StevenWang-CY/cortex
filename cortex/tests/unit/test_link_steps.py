@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import signal
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
@@ -18,11 +19,11 @@ import pytest
 
 from cortex.link.connection import Line
 from cortex.link.envelope import Identity
-from cortex.link.meeting import Arrival
+from cortex.link.meeting import Admission, Arrival
 from cortex.link.shared import MacInfo
 from cortex.link.vault import Keys
 from cortex.tests.link.driver import DOOR_KEY, until
-from cortex.tests.support.linked import LinkedMac, Patient, let_in
+from cortex.tests.support.linked import LinkedMac, Patient, let_in, says_yes
 
 AT_ONCE = 12
 """So many of these stories are told beside each other. None of them knows of the others."""
@@ -69,6 +70,8 @@ class Fuse:
 
 
 _burning: list[tuple[LinkedMac, Fuse]] = []
+_mine: ContextVar[Fuse | None] = ContextVar("fuse", default=None)
+"""Of whatever is done by the deed itself, such as a link that it founds beside the old one."""
 
 
 @pytest.fixture(autouse=True)
@@ -76,12 +79,30 @@ def every_letter_is_a_step(monkeypatch: pytest.MonkeyPatch) -> None:
     say = Line.say
 
     def said(line: Line, letter: Any) -> None:
-        for mac, fuse in _burning:
-            if mac.link._driver is not None and line is mac.link._driver._line:
-                fuse.step(f"say {letter['op']}")
+        burn = [
+            fuse for mac, fuse in _burning
+            if mac.link._driver is not None and line is mac.link._driver._line
+        ]  # fmt: skip
+        if fuse := _mine.get() or (burn[0] if burn else None):
+            fuse.step(f"say {letter['op']}")
         say(line, letter)
 
     monkeypatch.setattr(Line, "say", said)
+
+
+class Taken:
+    """The other Mac waits for its keys, and takes them. That is a step like any other."""
+
+    def __init__(self) -> None:
+        self.admission: Admission | None = None
+
+    async def __call__(self, admission: Admission) -> bool:
+        fuse = _mine.get()
+        assert fuse is not None
+        fuse.step("before it has its keys")
+        self.admission = admission
+        fuse.step("after it has its keys")
+        return True
 
 
 async def cut_off(mac: LinkedMac, at: int, deed: Callable[[], Awaitable[object]]) -> list[str]:
@@ -95,7 +116,9 @@ async def cut_off(mac: LinkedMac, at: int, deed: Callable[[], Awaitable[object]]
     for name in ("keep", "keep_door", "forget"):
         fuse.around(mac.link._vault, name)
     _burning.append((mac, fuse))
+    before = _mine.set(fuse)
     doing = asyncio.ensure_future(deed())
+    _mine.reset(before)
     burning = asyncio.create_task(fuse.blown.wait())
     try:
         async with asyncio.timeout(20):
@@ -159,7 +182,7 @@ async def is_sound(mac: LinkedMac) -> None:
     assert bool(mac.pocket.kept) is mac.link.belongs
     assert (mac.folder / "linked-here").exists() is mac.link.belongs
     if not mac.link.belongs:
-        assert (await mac.link.speak("error")).may
+        assert (await mac.link.speak()).may
 
 
 async def every_step(of: Callable[[int], Awaitable[list[str]]], least: int) -> None:
@@ -175,7 +198,7 @@ async def test_letting_another_mac_in(macs: Another, relay: str) -> None:
     async def cut_at(step: int) -> list[str]:
         host = await macs("host")
         arrival = Arrival(Identity.create().card(), MacInfo("guest"))
-        steps = await cut_off(host, step, lambda: host.link.let_in(arrival, relay, DOOR_KEY))
+        steps = await cut_off(host, step, lambda: host.link.let_in(arrival, relay, DOOR_KEY, Taken()))
         await host.begins()
         await is_sound(host)
         # Perhaps a Mac is in the list that never came. The next one comes in all the same.
@@ -197,7 +220,7 @@ async def test_coming_in(macs: Another, relay: str) -> None:
         host, guest = await macs("host"), await macs("guest")
         identity = Identity.create()
         arrival = Arrival(identity.card(), MacInfo("guest"))
-        admission = await host.link.let_in(arrival, relay, DOOR_KEY)
+        admission = await says_yes(host, arrival, relay)
         keys = Keys(identity, admission.keyring)
         steps = await cut_off(guest, step, lambda: guest.link.join(admission, keys))
         await guest.begins()
@@ -267,10 +290,14 @@ async def test_moving_to_another_relay(macs: Another, relay: str, other_relay: s
         host, old, new = await macs("host"), await macs("old"), await macs("new")
         await let_in(host, old, relay)
         await until(lambda: old.is_up and host.link.status().macs[1].connected)
-        arrival = Arrival(Identity.create().card(), MacInfo("new"))
-        steps = await cut_off(host, step, lambda: host.link.let_in(arrival, other_relay, DOOR_KEY))
+        arrival, taken = Arrival(Identity.create().card(), MacInfo("new")), Taken()
+        steps = await cut_off(
+            host, step, lambda: host.link.let_in(arrival, other_relay, DOOR_KEY, taken)
+        )
         await host.begins()
         await is_sound(host)
+        if taken.admission is None:
+            assert host.link.relay == relay and host.link.others() == {old.link.mac}
         await let_in(host, new, other_relay)
         await until(lambda: new.is_up and new.link.mac in host.link.others())
         assert host.link.relay == other_relay

@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Literal, Protocol
 
-from cortex.libs.utils import hardware, secrets
+from cortex.libs.utils import hardware, keychain, secrets
 from cortex.libs.utils.secrets import KeychainSilent
 
 if TYPE_CHECKING:
@@ -52,6 +52,9 @@ class Secrets(Protocol):
 
     def read(self, name: str) -> str | None: ...
 
+    def says_more_now(self, name: str) -> bool:
+        """Whether it is worth reading this again after it was silent, and nobody is bothered by it."""
+
     def keep(self, name: str, secret: str) -> None: ...
 
     def forget(self, name: str) -> None: ...
@@ -60,8 +63,22 @@ class Secrets(Protocol):
 class Keychain:
     """The one of the person. macOS may ask them first, so it can take some seconds."""
 
+    def __init__(self) -> None:
+        self._was_locked = False
+
     def read(self, name: str) -> str | None:
-        return secrets.read(SERVICE, name)
+        try:
+            return secrets.read(SERVICE, name)
+        except KeychainSilent:
+            self._was_locked = keychain.state() == "locked"
+            raise
+
+    def says_more_now(self, name: str) -> bool:
+        """They have answered macOS by now, or it was locked and is open. If they have said no, only
+        they can say something else."""
+
+        opened = self._was_locked and keychain.state() == "open"
+        return opened or secrets.has_answered(SERVICE, name)
 
     def keep(self, name: str, secret: str) -> None:
         secrets.keep(SERVICE, name, secret)
@@ -124,6 +141,11 @@ class Vault:
         await asyncio.to_thread(self._store.keep, _KEYS, json.dumps(item))
         if await self.keys(keys.identity.mac) != keys:
             raise KeychainSilent("it does not give back what it was given")
+
+    def says_more_now(self) -> bool:
+        """After ``silent``: see :meth:`Secrets.says_more_now`."""
+
+        return self._store.says_more_now(_KEYS) or self._store.says_more_now(_DOOR)
 
     async def door(self) -> str | None:
         return await asyncio.to_thread(self._store.read, _DOOR)

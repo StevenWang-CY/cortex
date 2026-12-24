@@ -45,6 +45,15 @@ def tell_apart(macs: Sequence[str], since: int, now: int, calendar: Calendar) ->
     return Quieted(kind="quiet", title=f"Quiet: can’t reach {who} since {when}")
 
 
+def tell_locked() -> Quieted:
+    """The same, because this Mac cannot get at its keys. That is something they can change."""
+
+    return Quieted(
+        kind="quiet", title="Quiet until the keychain is unlocked",
+        detail="Without it Cortex can’t tell which of your Macs may speak.",
+    )  # fmt: skip
+
+
 def _end(until: int, now: int, calendar: Calendar) -> str:
     """The time alone, if it is still today by the calendar, or soon."""
 
@@ -53,4 +62,4 @@ def _end(until: int, now: int, calendar: Calendar) -> str:
     return clock if today or until - now < 12 * HOUR_MS else f"tomorrow at {clock}"
 
 
-__all__ = ["tell_apart", "tell_quiet"]
+__all__ = ["tell_apart", "tell_locked", "tell_quiet"]

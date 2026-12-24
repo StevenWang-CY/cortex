@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from cortex.libs.ports.spending import Verdict
-from cortex.link.service import MOST_FOR_ONE_REQUEST
+from cortex.link.account import MOST_FOR_ONE_REQUEST
 from cortex.tests.link.driver import until
 from cortex.tests.support.linked import AtWork, LinkedMac, Patient, linked
 
@@ -75,7 +75,7 @@ class Somebody:
         assert self.at is not None
         said = silent = 0
         while silent < 2:
-            may = (await self.at.link.speak("error")).may
+            may = (await self.at.link.speak()).may
             said, silent = said + may, 0 if may else silent + 1
             await self.works(A_MINUTE)
         return said

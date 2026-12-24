@@ -225,7 +225,8 @@ has lost. It learns from the first of them how often the floor has changed hands
 and grants it to nobody until any turn it has forgotten is over. Of the shares it
 gave out since the copy it hears only as each Mac asks again. Until then, and at
 most for a day, your Macs together may use more than the limit. If there is no
-copy, link the Macs again: each of them has the whole history.
+copy, or the Macs say afterwards that the relay tells a different story, link them
+again, through the same relay: each of them has the whole history.
 
 A copy tells a stranger nothing but what the relay itself can see. But it still
 holds, sealed, what you have had forgotten since. So do not keep old ones.

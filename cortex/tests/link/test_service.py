@@ -7,6 +7,7 @@ import json
 import signal
 import sqlite3
 import sys
+import time
 from collections.abc import AsyncIterator, Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -16,17 +17,18 @@ import pytest
 
 from cortex.libs.ports.spending import NotKept, Spending, Spent, Verdict
 from cortex.libs.utils.secrets import KeychainSilent
-from cortex.link.connection import CLOCK_WAS_SET, Line, dial
+from cortex.link.account import MOST_FOR_ONE_REQUEST
+from cortex.link.connection import CLOCK_WAS_SET, Line, Unreached, dial
 from cortex.link.driver import PauseOver
 from cortex.link.envelope import Identity
 from cortex.link.meeting import Arrival
 from cortex.link.outcome import Changed, FloorMoved
-from cortex.link.service import MOST_FOR_ONE_REQUEST, Ended, NotLetIn
+from cortex.link.service import Ended, NotLetIn
 from cortex.link.shared import INTERRUPTIONS, MONEY, MacInfo, Pause, Shared
 from cortex.storage.database import StorageError
 from cortex.storage.link_store import LinkStore
-from cortex.tests.link.driver import DOOR_KEY, until
-from cortex.tests.support.linked import LinkedMac, Patient, Soon, let_in, two_linked
+from cortex.tests.link.driver import until
+from cortex.tests.support.linked import LinkedMac, Patient, Soon, let_in, says_yes, two_linked
 
 ENOUGH = Verdict(False, "enough")
 HOUR_AND_A_BIT = 62 * 60.0
@@ -71,7 +73,7 @@ async def test_a_mac_by_itself_opens_nothing(tmp_path: Path) -> None:
     before = asyncio.all_tasks()
     await mac.begins()
     assert mac.was_new
-    assert (await mac.link.speak("error")).may
+    assert (await mac.link.speak()).may
     assert mac.pocket.asked == 0
     assert not list(mac.folder.glob("linked*"))
     # One task waits for a link, and one for news that nobody has. No timer runs.
@@ -105,12 +107,12 @@ async def test_nothing_may_be_used_before_the_limits_are_known(mac: LinkedMac) -
 
 
 async def test_so_often_in_any_hour_and_not_more(mac: LinkedMac) -> None:
-    assert await mac.link.speak("error") == Verdict(True)
+    assert await mac.link.speak() == Verdict(True)
     mac.clock.passes(50 * 60)
-    assert await mac.link.speak("error") == Verdict(True)
-    assert (mac.link.may_speak(), await mac.link.speak("error")) == (ENOUGH, ENOUGH)
+    assert await mac.link.speak() == Verdict(True)
+    assert (mac.link.may_speak(), await mac.link.speak()) == (ENOUGH, ENOUGH)
     mac.clock.passes(12 * 60)
-    assert await mac.link.speak("error") == Verdict(True)
+    assert await mac.link.speak() == Verdict(True)
     assert mac.link.may_speak() == ENOUGH
 
 
@@ -118,13 +120,13 @@ async def test_asking_takes_nothing(mac: LinkedMac) -> None:
     mac.link.set_limits(an_hour=1, micros=None)
     for _ in range(5):
         assert mac.link.may_speak().may
-    assert (await mac.link.speak("error")).may
+    assert (await mac.link.speak()).may
 
 
 async def test_a_restart_fills_nothing_up(mac: LinkedMac) -> None:
     mac.an_hour = 1
     mac.link.set_limits(an_hour=1, micros=None)
-    await mac.link.speak("error")
+    await mac.link.speak()
     mac.clock.jump_wall(5 * 3_600_000)
     await mac.begins_again()
     assert not mac.was_new and mac.link.may_speak() == ENOUGH
@@ -134,7 +136,7 @@ async def test_a_restart_fills_nothing_up(mac: LinkedMac) -> None:
 
 async def test_sleep_counts(mac: LinkedMac) -> None:
     mac.link.set_limits(an_hour=1, micros=None)
-    await mac.link.speak("error")
+    await mac.link.speak()
     mac.clock.sleep(round(HOUR_AND_A_BIT * 1000))
     assert mac.link.may_speak().may
 
@@ -142,7 +144,7 @@ async def test_sleep_counts(mac: LinkedMac) -> None:
 async def test_while_the_mac_is_off_the_clock_on_the_wall_goes_on(mac: LinkedMac) -> None:
     mac.an_hour = 1
     mac.link.set_limits(an_hour=1, micros=None)
-    await mac.link.speak("error")
+    await mac.link.speak()
     mac.clock.reboot()
     mac.clock.jump_wall(30 * 60_000)
     await mac.begins_again()
@@ -156,7 +158,7 @@ async def test_if_nobody_can_tell_how_long_it_was_off_all_counts_as_used_just_no
 ) -> None:
     mac.an_hour = 1
     mac.link.set_limits(an_hour=1, micros=None)
-    await mac.link.speak("error")
+    await mac.link.speak()
     mac.clock.passes(50 * 60)
     mac.clock.reboot()
     mac.clock.jump_wall(-24 * 3_600_000)
@@ -166,7 +168,7 @@ async def test_if_nobody_can_tell_how_long_it_was_off_all_counts_as_used_just_no
 
 
 async def test_a_record_that_is_damaged_counts_as_all_used(mac: LinkedMac) -> None:
-    await mac.link.speak("error")
+    await mac.link.speak()
     await mac.database.transaction(
         lambda c: c.execute("UPDATE link_kept SET value_json='{}' WHERE name='purses'")
     )
@@ -180,7 +182,7 @@ async def test_a_record_that_is_damaged_counts_as_all_used(mac: LinkedMac) -> No
 async def test_no_limit_is_no_limit(mac: LinkedMac) -> None:
     mac.link.set_limits(an_hour=None, micros=None)
     for _ in range(100):
-        assert (await mac.link.speak("error")).may
+        assert (await mac.link.speak()).may
     assert await mac.link.reserve(10**12)
     assert mac.link.spent() == Spent(10**12, None)
 
@@ -246,12 +248,12 @@ async def test_what_cannot_be_written_down_is_not_said_and_not_used_up(mac: Link
     mac.link.set_limits(an_hour=1, micros=1_000_000)
     repaired = breaks(mac)
     for _ in range(3):
-        assert await mac.link.speak("error") == Verdict(False, "not kept")
+        assert await mac.link.speak() == Verdict(False, "not kept")
         with pytest.raises(NotKept):
             await mac.link.reserve(1_000_000)
     assert mac.link.spent().micros == 0
     repaired()
-    assert (await mac.link.speak("error")).may
+    assert (await mac.link.speak()).may
     assert await mac.link.reserve(1_000_000)
 
 
@@ -260,13 +262,64 @@ async def test_nor_is_it_in_a_link(tmp_path: Path, relay: str) -> None:
         await studio.is_used()
         await until(lambda: studio.link.may_speak().may and in_hand(studio) > 0)
         repaired = breaks(studio)
-        assert await studio.link.speak("error") == Verdict(False, "not kept")
+        assert await studio.link.speak() == Verdict(False, "not kept")
         await until(lambda: studio.link.is_open)
         with pytest.raises(NotKept):
             await studio.link.reserve(100_000)
         repaired()
         await until(lambda: studio.is_up)
         assert studio.link.spent().micros == 0 and studio.link.state.marks == {}
+
+
+@pytest.mark.parametrize("comes", ["at once", "a moment later", "while the next one is built"])
+async def test_a_bill_that_comes_in_while_there_is_no_node_changes_nothing_else(
+    tmp_path: Path, relay: str, comes: str
+) -> None:
+    """The node may be gone for a moment: a write has failed, or the relay has said nonsense. What was
+    used is what the last one has written down, and not what stood there when Cortex was started."""
+
+    async with two_linked(tmp_path, relay) as (studio, book):
+        await studio.is_used()
+        await until(lambda: studio.link.may_speak().may and in_hand(studio) > 0)
+        assert (await studio.link.speak()).may
+        assert await studio.link.reserve(300_000)
+        before, driver = used(studio), studio.link._driver
+        assert driver is not None and before[MONEY][0] == 300_000 and before[INTERRUPTIONS][0] == 1
+        node, build, goes_on = driver.node, driver._around.build, asyncio.Event()
+
+        async def later() -> Any:
+            await goes_on.wait()
+            return await build()
+
+        driver._around = replace(driver._around, build=later)
+        async with driver._turn:
+            driver._throw_away()
+        if comes == "at once":
+            asyncio.get_running_loop().call_later(0.01, goes_on.set)
+            await studio.link.settle(300_000, 250_000)
+        else:
+            if comes == "while the next one is built":
+                await until(driver._turn.locked)
+            comes_in = asyncio.create_task(studio.link.settle(300_000, 250_000))
+            await asyncio.sleep(0.01)
+            goes_on.set()
+            await comes_in
+        await until(lambda: studio.link._node not in (None, node))
+        after = used(studio)
+        assert after[MONEY] == (250_000, *before[MONEY][1:])
+        assert after[INTERRUPTIONS] == before[INTERRUPTIONS]
+        kept, _ = await studio.link._store.load()
+        assert sum(units for units, _ in kept["purses"][MONEY]["used"]) == 250_000
+        assert studio.link.spent().micros == 250_000
+        await until(lambda: book.link.spent().micros == 250_000)
+
+
+def used(mac: LinkedMac) -> dict[str, tuple[int, int]]:
+    """Of each limit how much this Mac has used, and how often it has asked for a share."""
+
+    node, now = mac.link._node, mac.clock.continuous_ns() // 1_000_000
+    assert node is not None
+    return {name: (purse.recent(now), purse.number) for name, purse in node.purses.items()}
 
 
 def breaks(mac: LinkedMac) -> Callable[[], None]:
@@ -318,14 +371,14 @@ async def test_two_macs_share_one_pause_and_one_allowance(tmp_path: Path, relay:
         await studio.is_used(12)
         await until(lambda: studio.link.may_speak().may)
         assert book.link.may_speak() == Verdict(False, "elsewhere")
-        assert await studio.link.speak("error") == Verdict(True)
+        assert await studio.link.speak() == Verdict(True)
 
         # Somebody walks over. What was said there counts here, too.
         await book.is_used()
         a_minute_later(studio, book)
         await until(lambda: book.link.may_speak().may)
         assert studio.link.may_speak() == Verdict(False, "elsewhere")
-        assert (await book.link.speak("error")).may
+        assert (await book.link.speak()).may
         assert book.link.may_speak() == ENOUGH
         await until(lambda: len(studio.link.state.marks) == 2)
         marks = studio.link.state.marks
@@ -370,7 +423,7 @@ def test_no_request_costs_more_than_a_mac_keeps_in_hand() -> None:
 async def test_what_was_used_before_counts_in_the_link(tmp_path: Path, relay: str) -> None:
     studio, book = await LinkedMac(tmp_path, "a").begins(), await LinkedMac(tmp_path, "b").begins()
     for _ in range(2):
-        assert (await studio.link.speak("error")).may
+        assert (await studio.link.speak()).may
     await studio.link.reserve(300_000)
     await let_in(studio, book, relay)
     assert studio.link.spent_here() == {
@@ -391,7 +444,7 @@ async def test_two_macs_of_one_kind_have_two_names(tmp_path: Path, relay: str) -
     host = await LinkedMac(tmp_path, "MacBook Pro").begins()
     for _ in range(2):
         arrival = Arrival(Identity.create().card(), MacInfo("MacBook Pro", "MacBook Pro, Apple M4"))
-        await host.link.let_in(arrival, relay, DOOR_KEY)
+        await says_yes(host, arrival, relay)
     names = [mac.name for mac in host.link.status().macs]
     assert names == ["MacBook Pro", "MacBook Pro 2", "MacBook Pro 3"]
     await host.dies()
@@ -401,9 +454,9 @@ async def test_a_ninth_mac_is_not_let_in(tmp_path: Path, relay: str) -> None:
     host = await LinkedMac(tmp_path).begins()
     for number in range(7):
         arrival = Arrival(Identity.create().card(), MacInfo(f"Mac {number}"))
-        await host.link.let_in(arrival, relay, DOOR_KEY)
+        await says_yes(host, arrival, relay)
     with pytest.raises(NotLetIn, match="full"):
-        await host.link.let_in(Arrival(Identity.create().card(), MacInfo("One more")), relay, DOOR_KEY)
+        await says_yes(host, Arrival(Identity.create().card(), MacInfo("One more")), relay)
     assert len(host.link.status().macs) == 8
     await host.dies()
 
@@ -433,12 +486,12 @@ async def test_a_yes_goes_out_although_the_relay_was_away_just_now(
 async def test_a_wrong_door_key_founds_nothing(tmp_path: Path, relay: str) -> None:
     mac = await LinkedMac(tmp_path).begins()
     with pytest.raises(NotLetIn, match="door key"):
-        await mac.link.let_in(
-            Arrival(Identity.create().card(), MacInfo("B")), relay, "a key that opens nothing"
+        await says_yes(
+            mac, Arrival(Identity.create().card(), MacInfo("B")), relay, door="a key that opens nothing"
         )
     assert not mac.link.belongs and mac.pocket.kept == {}
     assert mac.link.status().trouble is None
-    assert (await mac.link.speak("error")).may
+    assert (await mac.link.speak()).may
     await mac.dies()
 
 
@@ -459,7 +512,7 @@ async def test_a_mac_that_leaves_is_gone_for_the_other_too(tmp_path: Path, relay
         assert book.pocket.kept == {} and book.link.status().trouble is None
         assert book.link.known().stretches == {(was, start): start + 1}
         assert book.link.called(was) == "Mac Studio"
-        assert (await book.link.speak("error")).may
+        assert (await book.link.speak()).may
         await book.begins_again()
         assert book.link.known().stretches == {(was, start): start + 1}
 
@@ -471,7 +524,7 @@ async def test_a_mac_that_was_unlinked_says_so_and_goes_on_by_itself(
         await studio.link.unlink(book.link.mac)
         await until(lambda: book.heard(Ended))
         assert book.link.status().trouble == ("unlinked", "", "")
-        assert (await book.link.speak("error")).may
+        assert (await book.link.speak()).may
         await book.begins_again()
         assert book.link.status().trouble == ("unlinked", "", "")
         book.clock.passes(8 * 24 * 3600)
@@ -567,7 +620,7 @@ async def test_after_a_write_that_failed_it_goes_on_from_the_disk(tmp_path: Path
         with pytest.raises(StorageError):
             await studio.link.share(lambda *_: Shared(marks={(studio.link.mac, 1): "suggestion"}))
         assert studio.link._node is not node, "it knew more than the disk"
-        assert not (await studio.link.speak("error")).may, "nobody could write that down"
+        assert not (await studio.link.speak()).may, "nobody could write that down"
         repaired()
         await until(lambda: studio.is_up)
         assert studio.link._node not in (None, node) and not studio.link.state.marks
@@ -576,22 +629,26 @@ async def test_after_a_write_that_failed_it_goes_on_from_the_disk(tmp_path: Path
 
 
 async def test_a_press_that_is_cut_off_has_happened_all_the_same(tmp_path: Path, relay: str) -> None:
-    """Whoever has asked over HTTP may hang up. What is on the disk then has to be told, too."""
+    """Whoever has asked over HTTP may hang up. The database ends what it has begun, so what is on the
+    disk then has to be told, too."""
 
     async with two_linked(tmp_path, relay) as (studio, book):
-        now = studio.clock.unix_ms()
-        for number in range(20):
-            press = asyncio.create_task(
-                studio.link.share(lambda *_: Shared(marks={(studio.link.mac, now): "suggestion"}))
-            )
-            for _ in range(number):
-                await asyncio.sleep(0)
-            press.cancel()
-            await asyncio.gather(press, return_exceptions=True)
-        await until(lambda: not studio.link.status().unsent)
-        there, here = (mac.link.state.marks for mac in (book, studio))
-        await until(lambda: book.link.state.marks == studio.link.state.marks)
-        assert (there or here) is not None and studio.link._node is not None
+        said, keep = (studio.link.mac, studio.clock.unix_ms()), studio.link._store.keep
+        writing = asyncio.Event()
+
+        async def noted(records: Any, **more: Any) -> None:
+            writing.set()
+            await keep(records, **more)
+
+        studio.link._store.keep = noted  # type: ignore[method-assign]
+        press = asyncio.create_task(studio.link.share(lambda *_: Shared(marks={said: "suggestion"})))
+        await writing.wait()
+        press.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await press
+        assert said in studio.link.state.marks
+        await until(lambda: said in book.link.state.marks)
+        assert studio.link.status().unsent == 0
 
 
 async def test_whoever_hears_of_something_may_do_something_at_once(tmp_path: Path, relay: str) -> None:
@@ -623,12 +680,39 @@ async def test_a_keychain_that_does_not_answer_is_no_missing_key(tmp_path: Path,
         assert [mac.name for mac in studio.link.status().macs] == ["Mac Studio", "MacBook"]
         assert studio.link.may_speak() == Verdict(False, "out of touch"), "the others count, too"
         asked = studio.pocket.asked
-        await asyncio.sleep(0.2)
-        assert studio.pocket.asked == asked, "macOS would ask the person again and again"
+        await looks_again(studio)
+        assert studio.pocket.asked == asked, "macOS has asked them already"
+        # They have typed their password. Nobody has to press anything here.
         studio.pocket.silent = False
-        studio.link.try_again()
+        await looks_again(studio)
         await until(lambda: studio.is_up)
         assert studio.pocket.kept == before and studio.link.status().trouble is None
+
+
+async def test_whoever_has_said_no_to_macos_is_not_asked_again_and_again(
+    tmp_path: Path, relay: str
+) -> None:
+    async with two_linked(tmp_path, relay) as (studio, _):
+        studio.pocket.refuses = True
+        await studio.begins_again()
+        await until(lambda: studio.link.status().trouble == ("keychain", "", ""))
+        asked = studio.pocket.asked
+        await looks_again(studio)
+        assert studio.pocket.asked == asked
+        studio.pocket.refuses = False
+        await looks_again(studio)
+        assert studio.pocket.asked == asked and not studio.link.is_open
+        studio.link.try_again()
+        await until(lambda: studio.is_up)
+
+
+async def looks_again(mac: LinkedMac) -> None:
+    """The screen goes on, a clock is set, somebody comes back."""
+
+    for _ in range(5):
+        mac.link.is_awake()
+        mac.link.look_now()
+        await asyncio.sleep(0.02)
 
 
 async def test_a_mac_that_has_lost_its_keys_goes_on_by_itself(tmp_path: Path, relay: str) -> None:
@@ -636,7 +720,7 @@ async def test_a_mac_that_has_lost_its_keys_goes_on_by_itself(tmp_path: Path, re
         studio.pocket.kept.clear()
         await studio.begins_again()
         await until(lambda: studio.link.status().trouble == ("lost", "", ""))
-        assert (await studio.link.speak("error")).may, "nobody will ever hear of this one"
+        assert (await studio.link.speak()).may, "nobody will ever hear of this one"
         await let_in(book, studio, relay)
         await until(lambda: studio.is_up)
         assert len(book.link.status().macs) == 3, "its old name is still in the list"
@@ -650,7 +734,7 @@ async def test_a_copy_does_not_pretend_to_be_the_other(tmp_path: Path, relay: st
         await until(lambda: studio.link.status().trouble == ("copied", "", ""))
         await asyncio.sleep(0.1)
         assert not book.link.status().macs[1].connected
-        assert (await studio.link.speak("error")).may
+        assert (await studio.link.speak()).may
         kept = dict(studio.pocket.kept)
         await let_in(book, studio, relay)
         await until(lambda: studio.is_up and studio.link.status().trouble is None)
@@ -706,7 +790,7 @@ async def test_records_that_were_damaged_are_not_guessed_at(tmp_path: Path, rela
         for name in names:
             await begins_with(name)
             await until(lambda: studio.link.status().trouble == ("lost", "", ""))
-            assert not studio.is_up and (await studio.link.speak("error")).may
+            assert not studio.is_up and (await studio.link.speak()).may
         await begins_with("")
         await until(lambda: studio.is_up)
 
@@ -815,6 +899,133 @@ async def test_macos_goes_on_with_it_once_the_floor_has_really_gone_out(
         assert "yield" in sent
 
 
+async def test_whoever_wakes_does_not_wait_for_a_try_from_before(
+    tmp_path: Path, relay: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nobody answers it any more. It would take a quarter of a minute until that is certain."""
+
+    async with two_linked(tmp_path, relay) as (studio, _):
+        driver, tried = studio.link._driver, 0
+
+        async def dials(*where: Any, **how: Any) -> Any:
+            nonlocal tried
+            tried += 1
+            if tried == 1:
+                await asyncio.sleep(3_600)
+            return await dial(*where, **how)
+
+        monkeypatch.setattr("cortex.link.driver.dial", dials)
+        assert driver is not None and driver._line is not None
+        driver._line.cut()
+        await until(lambda: tried == 1)
+        studio.link.is_awake()
+        await until(lambda: studio.is_up)
+
+
+async def test_a_connection_that_comes_when_the_link_is_over_is_ended(
+    tmp_path: Path, relay: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whoever leaves a link holds the turn, and a new connection waits for that just then."""
+
+    async with two_linked(tmp_path, relay) as (studio, _):
+        driver, made = studio.link._driver, list[Line]()
+        assert driver is not None and driver._line is not None
+
+        async def dials(*where: Any, **how: Any) -> Line:
+            made.append(await dial(*where, **how))
+            await driver._turn.acquire()
+            return made[-1]
+
+        monkeypatch.setattr("cortex.link.driver.dial", dials)
+        driver._line.cut()
+        await until(lambda: made and driver._turn.locked())
+        driver.stop()
+        await asyncio.sleep(0.01)
+        driver._turn.release()
+        await until(made[0]._writing.done)
+        assert made[0]._connection.state.name == "CLOSED"
+
+
+async def test_a_connection_that_the_relay_has_closed_is_let_go_also_if_the_link_ends_just_then(
+    tmp_path: Path, relay: str
+) -> None:
+    """That is so for the last Mac in a link. Whoever ends that one holds the turn."""
+
+    async with two_linked(tmp_path, relay) as (studio, _):
+        driver = studio.link._driver
+        assert driver is not None and (line := driver._line) is not None
+        async with driver._turn:
+            await line._connection.close()
+            await asyncio.sleep(0.01)
+            driver.stop()
+            await asyncio.sleep(0.01)
+        await until(line._writing.done)
+
+
+async def test_no_connection_is_left_behind_whenever_the_link_ends(
+    tmp_path: Path, relay: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In the very moment in which it is there, and at any of the next steps."""
+
+    async with two_linked(tmp_path, relay) as (studio, _):
+        about = studio.link._about
+        assert about is not None
+        for steps in range(12):
+            driver, made = studio.link._driver, list[Any]()
+            assert driver is not None
+
+            async def dials(*where: Any, made: list[Any] = made, **how: Any) -> Any:
+                made.append(await dial(*where, **how))
+                return made[-1]
+
+            monkeypatch.setattr("cortex.link.driver.dial", dials)
+            driver.dial_now()
+            if driver._line is not None:
+                driver._line.cut()
+            while not made:
+                await asyncio.sleep(0)
+            for _ in range(steps):
+                await asyncio.sleep(0)
+            driver.stop()
+            await until(lambda made=made: all(line._writing.done() for line in made))
+            studio.link._drive(about, Shared())
+            await until(lambda: studio.is_up)
+
+
+async def test_whoever_comes_while_a_link_is_being_left_comes_into_a_new_one(
+    tmp_path: Path, relay: str
+) -> None:
+    """The one that is coming to an end is still connected in that moment."""
+
+    async with two_linked(tmp_path, relay) as (studio, book):
+        before, driver = studio.link._about, studio.link._driver
+        assert before is not None and driver is not None
+        await book.link.leave()
+        while studio.link.belongs:
+            await asyncio.sleep(0)
+        assert driver.is_up and studio.link._about is not None, "it is just saying goodbye"
+        await let_in(studio, book, relay)
+        await until(lambda: studio.is_up and book.is_up and len(studio.link.others()) == 1)
+        assert studio.link._about.space != before.space
+
+
+async def test_whoever_quits_in_the_middle_of_leaving_leaves_no_keys(tmp_path: Path, relay: str) -> None:
+    """The page says already that this Mac is by itself."""
+
+    async with two_linked(tmp_path, relay) as (studio, book):
+        forget = studio.pocket.forget
+
+        def slowly(name: str) -> None:
+            time.sleep(0.1)
+            forget(name)
+
+        studio.pocket.forget = slowly  # type: ignore[method-assign]
+        await studio.link.unlink(book.link.mac)
+        await until(lambda: len(studio.link.status().macs) == 1)
+        await studio.ends()
+        assert studio.pocket.kept == {}
+
+
 async def test_a_locked_mac_steps_back_and_asks_again_when_somebody_is_back(
     tmp_path: Path, relay: str
 ) -> None:
@@ -859,21 +1070,6 @@ async def test_while_it_is_paused_nobody_asks_whether_somebody_is_there(
         for studio.paused in (False, True, True, False):
             await driver._look()
         assert asked == [False, False]
-
-
-async def test_only_a_mac_that_is_used_lays_something_by_for_the_time_out_of_touch(
-    tmp_path: Path, relay: str
-) -> None:
-    async with two_linked(tmp_path, relay) as (studio, _):
-        studio.link.set_manner(speaks=True, speaks_apart=True)
-        driver = studio.link._driver
-        assert driver is not None and driver.node is not None
-        await driver._look()
-        assert driver.node.alone == "share"
-        studio.clock.passes(25 * 3600)
-        studio.idle += 25 * 3600
-        await driver._look()
-        assert driver.node.alone == "quiet"
 
 
 async def test_a_clock_that_was_set_is_written_down_at_once(tmp_path: Path, relay: str) -> None:
@@ -1033,6 +1229,36 @@ async def test_what_no_relay_would_write_costs_a_connection_and_nothing_else(
         await until(lambda: studio.is_up)
 
 
+@pytest.mark.parametrize("why", ["a letter that is none", "a write that failed"])
+async def test_whoever_has_to_begin_anew_does_not_go_on_speaking(
+    tmp_path: Path, relay: str, monkeypatch: pytest.MonkeyPatch, why: str
+) -> None:
+    """The next node has not been given the right to speak, and does not know when that is over. So a
+    card that is on the screen goes now, or it would stay while another Mac speaks."""
+
+    async with two_linked(tmp_path, relay) as (studio, _):
+        await studio.is_used()
+        driver = studio.link._driver
+        assert driver is not None and studio.link.speaks
+
+        async def nowhere(*where: Any, **how: Any) -> Any:
+            raise Unreached("no network")
+
+        monkeypatch.setattr("cortex.link.driver.dial", nowhere)
+        await until(lambda: FloorMoved(studio.link.mac) in studio.news)
+        studio.news.clear()
+        if why == "a letter that is none":
+            assert not await driver._read({"op": "floor", "token": "nonsense"})
+        else:
+            repaired = breaks(studio)
+            with pytest.raises(StorageError):
+                await studio.link.share(lambda *_: Shared(marks={(studio.link.mac, 1): "suggestion"}))
+            repaired()
+        await until(lambda: studio.link.is_open)
+        assert not studio.link.may_speak().may
+        assert studio.heard(FloorMoved) == [FloorMoved(None)]
+
+
 async def test_a_mistake_nobody_expected_costs_a_connection_and_nothing_else(
     tmp_path: Path, relay: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1088,7 +1314,7 @@ async def test_a_link_can_be_forbidden_in_the_configuration(tmp_path: Path, rela
         studio.enabled = False
         await studio.begins_again()
         assert not studio.link.belongs and studio.link.status().trouble == ("switched off", "", "")
-        assert (await studio.link.speak("error")).may
+        assert (await studio.link.speak()).may
         studio.enabled = True
         await studio.begins_again()
         await until(lambda: studio.is_up)

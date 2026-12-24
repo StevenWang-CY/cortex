@@ -54,6 +54,7 @@ LINK_SHELLS = {
     # The modules that do input and output, and what of Cortex each may reach. Whoever opens
     # the socket knows no disk, and whoever reads the Keychain knows neither.
     "service.py": ("cortex.application", "cortex.libs", "cortex.link", "cortex.storage"),
+    "account.py": ("cortex.application", "cortex.libs", "cortex.link", "cortex.storage"),
     "driver.py": ("cortex.application", "cortex.link", "cortex.storage"),
     "connection.py": ("cortex.link",),
     "vault.py": ("cortex.libs", "cortex.link"),

@@ -15,9 +15,10 @@ this Mac            its name, what kind of Mac it is, which Cortex runs on it
 ==================  ==========================================================================
 
 A stay and a session go only while the person shares their day, and a goal only while they share
-their goals. What was while that was off is not told later. A pause, the week and the limits are
-always shared. A permission never is. This Cortex has no button that takes one back, but if another
-Mac has, that counts here too.
+their goals. What was while that was off is not told later, to nobody: not when it is on again, and not
+in another link. The same holds for what other Macs have told this one in a link before. A pause, the
+week and the limits are always shared. A permission never is. This Cortex has no button that takes one
+back, but if another Mac has, that counts here too.
 
 What comes from another Mac goes through the owners here, like a press. Nothing of it is sent
 back: of whatever can only be one thing at a time, a goal or a limit, it is written down what was
@@ -32,7 +33,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -45,7 +46,7 @@ from cortex.libs.schemas.session_report import SessionReport
 from cortex.libs.schemas.settings import MOST_AN_HOUR
 from cortex.link.driver import Opened, PauseOver, Shut, Told
 from cortex.link.outcome import Changed, FloorMoved
-from cortex.link.service import Ended, LinkService
+from cortex.link.service import SPOKE, Ended, LinkService
 from cortex.link.shared import (
     DAY_MS,
     INTERRUPTIONS,
@@ -70,13 +71,14 @@ from cortex.storage.database import StorageError
 
 logger = logging.getLogger(__name__)
 
-What = Literal["day", "goals", "workspace"]
-SPOKE: Final = "suggestion"
-"""All that is said about why Cortex spoke."""
+Switch = Literal["day", "goals", "workspace"]
+"""What somebody can have told to their other Macs, or not. The page has one switch for each."""
 _NOT_WRITTEN = (Shut, StorageError)
 _LOOKS_BACK_MS: Final = 7 * DAY_MS
 _AGAIN_AFTER: Final = 10.0
 """Seconds until something is tried once more that could not be done just now."""
+_IN_VAIN_AFTER: Final = 15.0
+"""Seconds. Whoever is let in hears within one of them what holds there, if all is well."""
 
 
 class OnAllMacs:
@@ -127,14 +129,16 @@ async def _done(telling: Awaitable[object]) -> bool:
 class _Register:
     """Something that can only be one thing at a time. ``mine`` is what stands here, as JSON has it.
 
-    ``take`` puts the word of another Mac in its place. ``give`` tells the others what is handed to
-    it, and returns the date of that. Somebody may choose anew in the middle of it: so whatever is
-    noted down is what was taken or given, and not what stands here by then.
+    ``take`` puts the word of another Mac in its place, and ``keep`` writes it down and says whether
+    that worked. ``give`` tells the others what is handed to it, and returns the date of that. Somebody
+    may choose anew in the middle of it: so whatever is noted down is what was taken or given, and not
+    what stands here by then.
     """
 
     mine: Callable[[], Any]
     theirs: Callable[[Shared], Written[Any] | None]
     take: Callable[[Written[Any]], object]
+    keep: Callable[[], Awaitable[bool]]
     give: Callable[[Any], Awaitable[Stamp | None]]
     goes_out: Callable[[], bool] = lambda: True
 
@@ -178,8 +182,10 @@ class Sharing:
 
         self._record = Record(store, "shared", self._to_json)
         self._shares = {"day": True, "goals": True, "workspace": False}
-        self._since: int = 0
+        self._since = 0
         """What was before this moment of the days is not told. Unix milliseconds."""
+        self._goals_since = 0
+        """The same for goals: neither those that were said before, nor what sessions were for."""
         self._speaks_apart = False
         self._of = ""
         """Under which name of this Mac the rest was written down. In another link it has another."""
@@ -189,7 +195,14 @@ class Sharing:
         """Withdrawals from before this Mac was in the link. They mean nothing here."""
         self._erased = 0
         """Everything before this moment was erased on all Macs, and here too."""
+        self._changed_here: dict[str, str] = {}
+        """Which of somebody's choices here linking has replaced, and with that of which Mac, until
+        they have read it."""
 
+        self._comes = False
+        """This Mac is just coming into the link."""
+        self._waits_since: float | None = None
+        """It has come, and the others have told nothing yet. On the clock of the event loop."""
         self._waiting = Shared()
         """What happened here and is not in the log yet."""
         self._look_back = False
@@ -198,17 +211,19 @@ class Sharing:
         self._turn = asyncio.Lock()
         self._registers = {
             "goal": _Register(
-                self._my_goal, lambda s: s.goal, self._take_goal, self._give_goal,
-                lambda: self._shares["goals"],
+                self._my_goal, lambda s: s.goal, self._take_goal, goals.keep, self._give_goal,
+                self._tells_its_goal,
             ),
-            "week": _Register(self._my_week, lambda s: s.week, self._take_week, self._give_week),
+            "week": _Register(
+                self._my_week, lambda s: s.week, self._take_week, self._keep_settings, self._give_week
+            ),
             INTERRUPTIONS: _Register(
                 self._an_hour, lambda s: s.limits.get(INTERRUPTIONS), self._take_an_hour,
-                lambda units: link.limit({INTERRUPTIONS: units}),
+                self._keep_settings, lambda units: link.limit({INTERRUPTIONS: units}),
             ),
             MONEY: _Register(
                 self._a_day, lambda s: s.limits.get(MONEY), self._take_a_day,
-                lambda micros: link.limit({MONEY: micros}),
+                self._keep_settings, lambda micros: link.limit({MONEY: micros}),
             ),
         }  # fmt: skip
 
@@ -217,7 +232,7 @@ class Sharing:
     async def load(self) -> None:
         kept = await self._record.read()
         self._shares |= kept.get("shares", {})
-        self._since = kept.get("since", 0)
+        self._since, self._goals_since = kept.get("since", 0), kept.get("goals since", 0)
         self._speaks_apart = kept.get("speaks apart", False)
         self._of = kept.get("of", "")
         self._same = {
@@ -226,16 +241,17 @@ class Sharing:
         }
         self._known = set(kept.get("known", ()))
         self._erased = kept.get("erased", 0)
+        self._changed_here = dict(kept.get("changed here", {}))
         self._set_manner()
 
-    def shares(self, what: What) -> bool:
+    def shares(self, what: Switch) -> bool:
         return self._shares[what]
 
     @property
     def speaks_apart(self) -> bool:
         return self._speaks_apart
 
-    async def choose(self, what: What, on: bool) -> None:
+    async def choose(self, what: Switch, on: bool) -> None:
         """Share this from now on, or no longer. What the others have stays with them."""
 
         if self._shares[what] is on:
@@ -243,6 +259,9 @@ class Sharing:
         self._shares[what] = on
         if what == "day" and on:
             self._since = self._clock.unix_ms()
+        if what == "goals" and on:
+            self._goals_since = self._clock.unix_ms()
+        self._changed()
         await self._record.write()
 
     async def speak_apart(self, on: bool) -> None:
@@ -254,6 +273,30 @@ class Sharing:
         self._link.set_manner(
             speaks=self._settings.now.suggestions, speaks_apart=self._speaks_apart
         )
+
+    # -- what there is to say about it -----------------------------------------
+
+    @property
+    def changed_here(self) -> Mapping[str, str]:
+        """Limits and the week, by their names in the link, that are not as somebody had chosen them
+        here, because these Macs were linked. And whose they are now."""
+
+        return self._changed_here
+
+    async def has_read(self) -> None:
+        """Somebody knows that now."""
+
+        if self._changed_here:
+            self._changed_here = {}
+            self._changed()
+            await self._record.write()
+
+    @property
+    def waits_in_vain(self) -> bool:
+        """This Mac was let in, and the others tell nothing. It cannot see why."""
+
+        since, now = self._waits_since, asyncio.get_running_loop().time()
+        return since is not None and now - since >= _IN_VAIN_AFTER
 
     # -- what happens here -----------------------------------------------------
 
@@ -285,12 +328,22 @@ class Sharing:
             yield
 
     async def erase_everywhere(self) -> None:
-        """Everything has just been erased here, and this still holds still. Have the other Macs do
-        the same, now or as soon as they can be told. Raises ``Shut`` or ``StorageError`` if they
-        will not hear of it."""
+        """Everything is to go on all Macs, and this still holds still. From here on that happens in
+        any case: if Cortex ends before it is erased here, too, the next start sees to that, as if
+        another Mac had asked for it. Raises ``StorageError``, and then nothing has gone."""
 
         self._waiting = Shared()
-        self._erased = await self._link.forget_everything()
+        await self._link.forget_everything()
+
+    async def has_erased(self) -> None:
+        """And here it is done."""
+
+        await self._is_erased(max(self._link.state.cleared.values(), default=0))
+
+    async def _is_erased(self, since: int) -> None:
+        self._erased = since
+        # Nobody else erases this record, and the last goal stands in it.
+        self._same.pop("goal", None)
         await self._record.write()
 
     def _tells_of(self, start: int) -> bool:
@@ -338,21 +391,37 @@ class Sharing:
         if not self._link.is_open:
             if self._of and not self._link.belongs:
                 await self._begin_anew("")
+            elif self._of == self._link.mac:
+                # Its keys are out of reach. What is to be erased is known all the same.
+                await self._forget_what_was_erased()
             return
         if self._of != self._link.mac:
             await self._begin_anew(self._link.mac)
-        if not self._link.brought:
+        self._comes = not self._link.brought
+        if self._comes:
             # Whoever comes into a link reads first what holds there. It is all there once this
             # Mac can read its own name, which was written last.
             if not self._link.is_first and self._link.mac not in self._link.state.macs:
+                self._wait_for_them()
                 return
             await self._bring()
+        if self._waits_since is not None:
+            self._waits_since = None
+            self._changed()
         await self._forget_what_was_erased()
         await self._take_withdrawals()
         await self._learn_goals(self._link.state)
         for name, register in self._registers.items():
             await self._sync(name, register)
         await self._give_the_rest()
+
+    def _wait_for_them(self) -> None:
+        loop = asyncio.get_running_loop()
+        if self._waits_since is None:
+            self._waits_since = loop.time()
+            loop.call_later(_IN_VAIN_AFTER + 0.01, self._due.set)
+        elif self.waits_in_vain:
+            self._changed()
 
     async def close(self) -> None:
         """Cortex ends. What was over a moment ago is still to be told."""
@@ -365,7 +434,7 @@ class Sharing:
     async def _begin_anew(self, mac: str) -> None:
         self._of, self._same = mac, {}
         self._known.clear()
-        self._erased = 0
+        self._erased, self._waiting, self._waits_since = 0, Shared(), None
         await self._record.write()
 
     # -- one thing at a time ---------------------------------------------------
@@ -385,20 +454,37 @@ class Sharing:
         await self._record.write()
 
     async def _take(self, name: str, theirs: Written[Any]) -> None:
+        """Raises ``StorageError`` if it could not be written down. Then it is taken once more: the
+        next start would find the old one here, and take that for a new choice."""
+
         register, chosen = self._registers[name], self._settings.now
         register.take(theirs)
-        self._same[name] = theirs.at, register.mine()
-        if name == "goal":
-            await self._goals.keep()
-        elif self._settings.now != chosen:
-            await self._settings.write_down()
+        taken = register.mine()
+        if self._settings.now != chosen and self._came_along(theirs.at):
+            self._changed_here[name] = theirs.at.mac
+        kept = await register.keep()
+        if self._settings.now != chosen:
             # The windows here show it, too.
             await self._chosen()
+        if not kept:
+            raise StorageError("what another Mac has chosen is not on the disk")
+        self._same[name] = theirs.at, taken
+
+    def _came_along(self, at: Stamp) -> bool:
+        """It was written before these two were linked: this Mac is just coming, or that one was. It
+        says its own name last, once it has brought everything."""
+
+        name = self._link.state.macs.get(at.mac)
+        return self._comes or name is None or name.at.mac != at.mac or at < name.at
 
     async def _give(self, name: str) -> None:
         register = self._registers[name]
         mine = register.mine()
         self._same[name] = await register.give(mine), mine
+
+    async def _keep_settings(self) -> bool:
+        await self._settings.write_down()
+        return self._settings.written
 
     async def _tell_all(self, made: Callable[[Stamp], Shared]) -> Stamp:
         """Returns the date under which it stands in the log."""
@@ -414,7 +500,18 @@ class Sharing:
 
     def _my_goal(self) -> Any:
         goal = self._goals.said_last
-        return None if goal is None else [goal.title, goal.since]
+        return None if goal is None else [goal.title, goal.since, self._is_private(goal.title)]
+
+    def _tells_its_goal(self) -> bool:
+        goal = self._goals.said_last
+        return self._shares["goals"] and (goal is None or not self._is_private(goal.title))
+
+    def _is_private(self, title: str) -> bool:
+        """It was said last while goals were not shared."""
+
+        key = goal_key(title)
+        said = [goal.since for goal in self._goals.former if goal_key(goal.title) == key]
+        return max(said, default=self._goals_since) < self._goals_since
 
     def _take_goal(self, theirs: Written[str | None]) -> None:
         title = theirs.value
@@ -478,9 +575,11 @@ class Sharing:
         since = max(self._link.state.cleared.values(), default=0)
         if since > self._erased:
             await self._erase_before(since)
-            self._erased = since
-            await self._record.write()
-            self._note("Everything from before was erased, as on another of your Macs.")
+            await self._is_erased(since)
+            if self._link.state.cleared.get(self._link.mac) == since:
+                self._note("Everything was erased. Cortex had ended in the middle of it.")
+            else:
+                self._note("Everything from before was erased, as on another of your Macs.")
 
     async def _give_the_rest(self) -> None:
         """What has happened here, and what an earlier process could not tell any more."""
@@ -527,7 +626,8 @@ class Sharing:
         """Tell what was known here before this Mac was linked, and go by what holds there.
 
         Of two limits the stricter one holds. The week and the goal of the others go before those
-        of this Mac, if they have any. Its own name comes last.
+        of this Mac, if they have any. Names come last: its own, and in a new link that of the Mac
+        that waits for it, to know when it has read everything.
         """
 
         link, mac, state = self._link, self._link.mac, self._link.state
@@ -536,26 +636,25 @@ class Sharing:
         await self._record.write()
         await self._agree_on_limits(state)
 
-        now, past, goal = self._clock.unix_ms(), link.past, self._goals.current
-        if self._shares["goals"] and goal is not None:
+        now, goal = self._clock.unix_ms(), self._goals.current
+        if goal is not None and self._tells_its_goal():
             if state.goal is None or state.goal.at.wall_ms < goal.since:
                 await self._give("goal")
-        change = Shared(
-            sessions=past.sessions, stretches=past.stretches, marks=past.marks, macs=past.macs,
-            spent=link.spent_here(),
-        )  # fmt: skip
+        change = Shared(spent=link.spent_here())
         if self._shares["goals"]:
             former = {goal_key(goal.title): goal for goal in self._goals.former}
             change = change.merge(
                 Shared(
                     goals={
                         key: Written(_whole(goal.title), Stamp(goal.since, 0, mac))
-                        for key, goal in former.items() if key not in state.goals
+                        for key, goal in former.items()
+                        if key not in state.goals and goal.since >= self._goals_since
                     }
                 )
             )  # fmt: skip
         if self._shares["day"]:
             since = max(self._since, now - KEEP_MS)
+            change = change.merge(self._of_a_link_before(since))
             for page in (await self._day.all()).values():
                 change = change.merge(
                     Shared(
@@ -567,9 +666,26 @@ class Sharing:
                 change = change.merge(Shared(sessions=self._of_a_session(report)))
         if change:
             await link.share(lambda *_: change)
-        info = await link.find_out_its_name()
-        await link.share(lambda _, stamp: Shared(macs={mac: Written(info, stamp())}))
+        names = {mac: await link.find_out_its_name()}
+        names |= {other: MacInfo(name) for other, name in link.let_in_here().items()}
+        await link.share(
+            lambda _, stamp: Shared(macs={mac: Written(info, stamp()) for mac, info in names.items()})
+        )
         await link.has_brought()
+
+    def _of_a_link_before(self, since: int) -> Shared:
+        """What others have told this Mac there, as far as it tells such things itself."""
+
+        past = self._link.past
+        return Shared(
+            sessions={
+                name: self._with_its_goal(session, session.get("goal"))
+                for name, session in past.sessions.items() if _began(session) >= since
+            },
+            stretches={key: end for key, end in past.stretches.items() if key[1] >= since},
+            marks={key: what for key, what in past.marks.items() if key[1] >= since},
+            macs=past.macs,
+        )  # fmt: skip
 
     async def _agree_on_limits(self, state: Shared) -> None:
         for name in (INTERRUPTIONS, MONEY):
@@ -580,19 +696,26 @@ class Sharing:
                 await self._take(name, theirs)
 
     def _of_a_session(self, report: SessionReport) -> dict[str, dict[str, Any]]:
-        told: dict[str, Any] = {
-            "started_at": _ms(report.start_time), "ended_at": _ms(report.end_time)
-        }  # fmt: skip
-        if report.goal_title and self._shares["goals"]:
-            told["goal"] = _whole(report.goal_title)
-        return {f"{self._link.mac}-{report.session_id}": told}
+        told = {"started_at": _ms(report.start_time), "ended_at": _ms(report.end_time)}
+        name = f"{self._link.mac}-{report.session_id}"
+        return {name: self._with_its_goal(told, report.goal_title)}
+
+    def _with_its_goal(self, session: Mapping[str, Any], goal: object) -> dict[str, Any]:
+        """Or without it, if that is nobody else's business."""
+
+        told = {name: value for name, value in session.items() if name != "goal"}
+        if not (isinstance(goal, str) and goal and self._shares["goals"]):
+            return told
+        if _began(session) < self._goals_since or self._is_private(goal):
+            return told
+        return {**told, "goal": _whole(goal)}
 
     def _to_json(self) -> dict[str, Any]:
         return {
-            "shares": self._shares, "since": self._since, "speaks apart": self._speaks_apart,
-            "of": self._of,
+            "shares": self._shares, "since": self._since, "goals since": self._goals_since,
+            "speaks apart": self._speaks_apart, "of": self._of,
             "same": {name: [at and at.to_json(), mine] for name, (at, mine) in self._same.items()},
-            "known": sorted(self._known), "erased": self._erased,
+            "known": sorted(self._known), "erased": self._erased, "changed here": self._changed_here,
         }  # fmt: skip
 
 
@@ -606,8 +729,13 @@ def _whole(text: str) -> str:
     return text.encode("utf-8", "replace").decode("utf-8")
 
 
+def _began(session: Mapping[str, Any]) -> int:
+    began = session.get("started_at")
+    return began if isinstance(began, int) else 0
+
+
 def _ms(moment: datetime) -> int:
     return round(moment.timestamp() * 1000)
 
 
-__all__ = ["SPOKE", "OnAllMacs", "Sharing", "What"]
+__all__ = ["OnAllMacs", "Sharing", "Switch"]

@@ -46,6 +46,7 @@ from cortex.services.presentation.macs import (
     Mac,
     compose_macs,
     tell_arrival,
+    tell_changed,
 )
 from cortex.services.presentation.spoken import Silent, Spoken, tell_spoken
 from cortex.services.presentation.suggestion import Step, Story, tell
@@ -408,6 +409,9 @@ def macs() -> dict[str, View]:
         "turned away": LinkFacts(now=now, macs=(here,), trouble=("declined", "")),
         "another door key": replace(linked, connected=False, trouble=("refused", "")),
         "a copy": replace(linked, connected=False, trouble=("copied", "")),
+        "something was changed": replace(linked, trouble=("changed", tell_changed(
+            an_hour=1, dollars=0.5, limits_of="Mac Studio", week_of="Mac Studio",
+        ))),
     }
     return {name: compose_macs(facts, CALENDAR, rev=1) for name, facts in states.items()}
 

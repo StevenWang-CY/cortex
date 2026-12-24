@@ -71,6 +71,9 @@ _IMPORTED_AS: Mapping[str, frozenset[str]] = MappingProxyType(
 """The kinds of file from before the database that hold any of this."""
 
 
+_JUST_NOW = "Something is just being changed. Try again in a moment."
+
+
 class ActiveInterventionDataError(RuntimeError):
     """Something is being changed at this moment, and these rows say what."""
 
@@ -188,6 +191,14 @@ class StorageMaintenance:
         self._last_health_report = report
         return report
 
+    async def nothing_is_being_made(self) -> None:
+        """Otherwise :meth:`erase` would refuse, and this raises what it would raise. For whoever has
+        to do something first that cannot be taken back."""
+
+        now = self._clock.unix_ms()
+        if await self._database.read(lambda connection: _something_is_being_made(connection, now)):
+            raise ActiveInterventionDataError(_JUST_NOW)
+
     async def erase(self, scopes: Collection[StorageDeleteScope]) -> Erased:
         """Erase all of this, on the disk and in the memory of its owners.
 
@@ -257,9 +268,7 @@ class StorageMaintenance:
 
         def erase(connection: Any) -> dict[str, int]:
             if "interventions" in selected and _something_is_being_made(connection, now):
-                raise ActiveInterventionDataError(
-                    "Something is just being changed. Try again in a moment."
-                )
+                raise ActiveInterventionDataError(_JUST_NOW)
             deleted: dict[str, int] = {}
 
             def execute(label: str, sql: str, parameters: tuple[Any, ...] = ()) -> None:

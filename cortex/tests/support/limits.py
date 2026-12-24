@@ -32,7 +32,7 @@ class Limits:
         why = self.against or ("" if left else "enough")
         return Verdict(not why, why)
 
-    async def speak(self, kind: str) -> Verdict:
+    async def speak(self) -> Verdict:
         verdict = self.may_speak()
         if verdict.may and self.broken:
             return Verdict(False, "not kept")

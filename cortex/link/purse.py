@@ -21,8 +21,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from cortex.link.floor import MARGIN
-from cortex.link.shared import DAY_MS, HOUR_MS
+from cortex.link.shared import DAY_MS, HOUR_MS, INTERRUPTIONS, MONEY
+from cortex.link.stamps import Instant
 
+NO_LIMIT = 1 << 53
 _MAX_USED = 60
 _MINUTE_MS = 60_000
 
@@ -40,7 +42,9 @@ class Purse:
     used: list[list[int]] = field(default_factory=list)
     """What was spent, as ``[units, when]`` on the clock that counts sleep."""
     number: int = 0
-    _asked: dict[int, int] = field(default_factory=dict)
+    _asked: tuple[int, int, int, int] | None = None
+    """The latest request, until it is answered: its number, when it was sent, how much this Mac wants
+    and for how long."""
 
     # -- spending ----------------------------------------------------------
 
@@ -81,12 +85,6 @@ class Purse:
             spare -= taken
         self._forget_old(steady_ms)
 
-    def frees_up_in(self, steady_ms: int) -> int:
-        """How long until something spent leaves the window."""
-
-        times = [at for units, at in self.used if units and at > steady_ms - self.window_ms]
-        return min(times) + self.window_ms - steady_ms if times else 0
-
     # -- the share ---------------------------------------------------------
 
     def wanted(self, whole: int, steady_ms: int) -> int:
@@ -109,7 +107,7 @@ class Purse:
         self.units = min(self.units, want)
         self._forget_old(steady_ms)
         self.number += 1
-        self._asked = {self.number: steady_ms}
+        self._asked = self.number, steady_ms, want, hold_ms
         return {
             "op": "share",
             "purse": self.name,
@@ -124,13 +122,15 @@ class Purse:
         }
 
     def hear(self, message: Mapping[str, Any]) -> bool:
-        """Take in the relay's answer. Only the answer to the latest request counts."""
+        """Take in the relay's answer. Only the answer to the latest request counts, and nobody is
+        given more than they have asked for."""
 
-        sent = self._asked.pop(int(message["n"]), None)
-        if sent is None:
+        if self._asked is None or self._asked[0] != int(message["n"]):
             return False
-        self.units = int(message["units"])
-        self.good_until = sent + int(int(message["hold_ms"]) * (1 - MARGIN))
+        _, sent, want, hold_ms = self._asked
+        self._asked = None
+        self.units = min(want, int(message["units"]))
+        self.good_until = sent + int(min(hold_ms, int(message["hold_ms"])) * (1 - MARGIN))
         return True
 
     def catch_up(self, number: int) -> None:
@@ -194,9 +194,20 @@ def two_purses(*, request_ceiling: int) -> dict[str, Purse]:
     two clocks differ.
     """
 
-    from cortex.link.shared import INTERRUPTIONS, MONEY
-
     return {
         INTERRUPTIONS: Purse(INTERRUPTIONS, int(HOUR_MS * (1 + MARGIN))),
         MONEY: Purse(MONEY, int(DAY_MS * (1 + MARGIN)), step=request_ceiling),
     }
+
+
+def elapsed(record: Mapping[str, Any], now: Instant, boot: str) -> int | None:
+    """How long ago the purses were kept, or ``None`` if nobody can tell.
+
+    The clock that counts sleep begins again when a Mac restarts. Then only the
+    wall clock can say how long it was off, unless it was set back meanwhile.
+    """
+
+    if boot and record["boot"] == boot:
+        return max(0, now.steady_ms - int(record["steady"]))
+    off_for = now.wall_ms - int(record["wall"])
+    return off_for if off_for >= 0 else None

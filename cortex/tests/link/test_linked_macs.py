@@ -13,7 +13,12 @@ from unittest.mock import patch
 import pytest
 
 from cortex.link import shared_json
-from cortex.link.books import CHECKPOINT_EVERY, GREET_AGAIN_MS
+from cortex.link.books import (
+    CHECKPOINT_EVERY,
+    GREET_AGAIN_MS,
+    forget_everything_without_keys,
+    known_without_keys,
+)
 from cortex.link.node import READING_MS
 from cortex.link.outcome import Changed, FloorMoved, Instant, Left
 from cortex.link.relay import FLOOR_MS, HEAD_MS
@@ -215,6 +220,30 @@ def test_a_mac_nobody_is_at_keeps_one_step_and_not_all_it_used() -> None:
     macs.sit_down("mac2")
     macs.wait(12_000, awake=("mac2",))
     assert [macs.speak("mac2") for _ in range(3)] == ["", "", "enough"]
+
+
+def test_what_there_is_for_one_lies_with_the_mac_the_person_was_at_last() -> None:
+    """Three Macs that may speak out of touch, and one interruption an hour for all of them."""
+
+    macs = Calm(3, alone="share")
+    macs.do("mac1", lambda node, now: node.set_limits({INTERRUPTIONS: 1}, now))
+
+    def in_hand() -> dict[str, int]:
+        return {name: macs.node(name).purses[INTERRUPTIONS].units for name in macs.names}
+
+    for name in macs.names:
+        macs.sit_down(name)
+        macs.wait(FLOOR_MS + 20_000)
+        assert in_hand() == {other: int(other == name) for other in macs.names}
+    # Nobody has touched it for a day. Then it lays nothing by either.
+    macs.wait(DAY_MS + MINUTE)
+    assert in_hand() == dict.fromkeys(macs.names, 0)
+    # If there is enough for everybody, everybody has one in hand.
+    macs.do("mac1", lambda node, now: node.set_limits({INTERRUPTIONS: 3, MONEY: 10_000_000}, now))
+    for name in macs.names:
+        macs.sit_down(name)
+    macs.wait(FLOOR_MS + 20_000)
+    assert in_hand() == dict.fromkeys(macs.names, 1)
 
 
 def test_a_pause_reaches_every_mac_and_so_does_its_end() -> None:
@@ -1022,6 +1051,50 @@ def test_forgetting_everything_takes_what_another_clock_put_a_little_later() -> 
     macs._end_a_session("mac1")()
     macs.deliver()
     assert len(macs.node("mac2").state.sessions) == 1, "what comes afterwards is kept"
+
+
+@pytest.mark.parametrize("short_logs", [False, True])
+@pytest.mark.parametrize("has_its_keys", [True, False])
+def test_everything_can_be_forgotten_out_of_touch_and_even_without_the_keys(
+    has_its_keys: bool, short_logs: bool
+) -> None:
+    """Somebody has locked the keychain, and wants everything gone. What stands there in plain words
+    goes at once. The others hear of it when this Mac takes part again."""
+
+    macs = Calm(short_logs=short_logs)
+    for name in macs.names * 2:
+        macs._name_a_goal(name)()
+        macs._end_a_session(name)()
+        macs.wait(MINUTE)
+    mac, gone = macs.macs["mac1"], len(macs.node("mac1").state.sessions)
+    assert gone == 4 and ("snapshot" in mac.disk) is short_logs
+    macs._part("mac1")()
+    macs._end_a_session("mac1")()  # Nobody else has heard of this one ...
+    macs._end_a_session("mac2")()  # ... and this one is not known here.
+    macs.world.pass_time(MINUTE)
+    if has_its_keys:
+        macs._forget_everything("mac1")()
+    else:
+        assert len(known_without_keys(mac.disk).sessions) >= (gone if short_logs else 1)
+        for key, record in forget_everything_without_keys(
+            mac.disk, mac.identity.mac, macs.now("mac1")
+        ).items():
+            mac.disk[key] = record
+        mac.disk = {key: record for key, record in mac.disk.items() if record is not None}
+    assert not known_without_keys(mac.disk).sessions and not known_without_keys(mac.disk).goals
+    macs._die("mac1")()
+    assert not macs.node("mac1").state.sessions and not macs.node("mac1").state.goals
+    macs.world.pass_time(50)
+    macs._goal("mac1")()
+    macs._end_a_session("mac1")()
+    macs._rejoin("mac1")()
+    macs.dial("mac1")
+    macs.wait(MINUTE)
+    here, there = macs.node("mac1").state, macs.node("mac2").state
+    assert here == there and not here.goals
+    assert here.goal is not None and len(here.sessions) == 1, "what comes afterwards is kept"
+    for disk in (macs.relay_disk, mac.disk, macs.macs["mac2"].disk):
+        assert macs._sessions_on(disk, "mac1") == set(here.sessions)
 
 
 def test_forgetting_everything_by_a_wrong_clock_means_the_same_on_every_mac() -> None:

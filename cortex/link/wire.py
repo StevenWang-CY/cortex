@@ -17,6 +17,9 @@ MAX_FRAME_CHARS = 1024 * 1024
 MAX_WHOLE = (1 << 53) - 1
 """The largest whole number JavaScript holds exactly. There are no fractions."""
 
+MAX_TOKEN = 1 << 52
+"""Half of what a letter can hold, so that there is always a next one."""
+
 MAX_DEPTH = 16
 """No letter nests deeper than half of this. How deep a parser can go differs
 between languages and even between versions of one, so it is not left to them."""

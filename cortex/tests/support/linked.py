@@ -21,7 +21,7 @@ from cortex.libs.utils.hardware import Computer
 from cortex.libs.utils.secrets import KeychainSilent
 from cortex.link.connection import Patience
 from cortex.link.envelope import Identity
-from cortex.link.meeting import Arrival
+from cortex.link.meeting import Admission, Arrival
 from cortex.link.service import LinkService
 from cortex.link.shared import MacInfo
 from cortex.link.vault import Keys
@@ -142,12 +142,21 @@ class Pocket:
     def __init__(self) -> None:
         self.kept: dict[str, str] = {}
         self.silent = False
-        """It does not answer, as if somebody had locked it."""
+        """It does not answer: macOS asks somebody for their password, and they take their time. Once
+        this is over, they have given it."""
+        self.refuses = False
+        """They have said no."""
         self.asked = 0
+        self._waits: set[str] = set()
 
     def read(self, name: str) -> str | None:
+        # A no is an answer, too.
+        (self._waits.add if self.silent else self._waits.discard)(name)
         self._answers()
         return self.kept.get(name)
+
+    def says_more_now(self, name: str) -> bool:
+        return name in self._waits and not self.silent
 
     def keep(self, name: str, secret: str) -> None:
         self._answers()
@@ -159,7 +168,7 @@ class Pocket:
 
     def _answers(self) -> None:
         self.asked += 1
-        if self.silent:
+        if self.silent or self.refuses:
             raise KeychainSilent("locked")
 
 
@@ -352,8 +361,23 @@ async def let_in(
 
     identity = Identity.create()
     info = MacInfo(guest.name, f"{guest.name}, Apple M4", "0.7.0")
-    admission = await host.link.let_in(Arrival(identity.card(), info), relay, door)
+    admission = await says_yes(host, Arrival(identity.card(), info), relay, door=door)
     await guest.link.join(admission, Keys(identity, admission.keyring))
+
+
+async def says_yes(
+    host: LinkedMac | WholeMac, arrival: Arrival, relay: str, *, door: str = DOOR_KEY
+) -> Admission:
+    """Somebody lets this one in. Returns what it is handed."""
+
+    handed: list[Admission] = []
+
+    async def hand_over(admission: Admission) -> bool:
+        handed.append(admission)
+        return True
+
+    await host.link.let_in(arrival, relay, door, hand_over)
+    return handed[0]
 
 
 @asynccontextmanager
@@ -421,5 +445,5 @@ async def _know_the_same(macs: Sequence[LinkedMac] | Sequence[WholeMac]) -> None
 
 __all__ = [
     "AtWork", "LinkedMac", "Patient", "Pocket", "Soon", "Wall", "WholeMac", "let_in", "linked",
-    "runs_on", "two_linked", "two_whole",
+    "runs_on", "says_yes", "two_linked", "two_whole",
 ]  # fmt: skip

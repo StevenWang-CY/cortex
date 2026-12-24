@@ -12,13 +12,15 @@ import json
 import random
 from typing import Any
 
+import pytest
+
 from cortex.link.books import FETCH_AGAIN_MS
 from cortex.link.envelope import canonical, encode, seal
 from cortex.link.node import Node
-from cortex.link.shared import Pause, Shared
-from cortex.link.wire import Malformed
+from cortex.link.shared import DAY_MS, INTERRUPTIONS, MONEY, Pause, Shared
+from cortex.link.wire import MAX_WHOLE, Malformed
 from cortex.tests.simulation.calm import Calm
-from cortex.tests.simulation.macs import SPACE
+from cortex.tests.simulation.macs import LIMITS, REQUEST_CEILING, SPACE
 
 ODD: list[Any] = [
     None, True, -1, 0, 1, 1 << 53, "", "x", "é", "0" * 32, "0" * 64, [], {}, [[]], {"a": 1}, "?",
@@ -94,6 +96,72 @@ def _spoil(letter: Any, rng: random.Random) -> None:
         else:
             letter[key] = copy.deepcopy(rng.choice(ODD))
         return
+
+
+@pytest.mark.parametrize("letter", [
+    {"op": "floor", "holder": None, "token": MAX_WHOLE, "lasts_ms": 0, "n": None},
+    {"op": "floor", "holder": None, "token": -1, "lasts_ms": 0, "n": None},
+    {"op": "please yield", "token": MAX_WHOLE},
+    {"op": "presence", "here": [], "seen": {"mac2": MAX_WHOLE}},
+    {"op": "presence", "here": [], "seen": {"mac2": -1}},
+])  # fmt: skip
+def test_a_number_that_means_nothing_is_nonsense_like_any_other(letter: dict[str, Any]) -> None:
+    """A Mac that took them would not be let in by an honest relay any more, or could not say when
+    another one was there last."""
+
+    macs = Calm()
+    macs.sit_down("mac1")
+    seen = {macs.node(name).mac: at for name, at in letter.get("seen", {}).items()}
+    node, now = macs.node("mac1"), macs.now("mac1")
+    with pytest.raises(Malformed):
+        node.receive({**letter, "seen": seen}, now)
+    assert node.floor.token < 10 and node.seen.keys() >= seen.keys()
+    assert max(node.seen.values()) <= macs.now("mac1").wall_ms + 60_000
+
+
+def test_a_relay_that_says_it_is_the_year_9999_is_not_believed() -> None:
+    macs = Calm()
+    letters, arrive = list[dict[str, Any]](), macs._arrive
+
+    def listen(flight: Any) -> Any:
+        letters.append(flight.body[1])
+        return arrive(flight)
+
+    macs._arrive = listen  # type: ignore[method-assign]
+    macs._hang_up("mac1")
+    macs.dial("mac1")
+    [welcome] = [letter for letter in letters if letter["op"] == "welcome"]
+    macs._wake("mac1")
+    with pytest.raises(Malformed):
+        macs.node("mac1").receive({**welcome, "now": MAX_WHOLE}, macs.now("mac1"))
+
+
+def test_a_relay_cannot_give_more_than_it_was_asked_for() -> None:
+    macs, to_mac = Calm(), Calm._to_mac
+
+    def generously(line: str, message: dict[str, Any]) -> None:
+        if message["op"] == "share":
+            message = {**message, "units": 10**12, "hold_ms": 10**15}
+        to_mac(macs, line, message)
+
+    macs._to_mac = generously  # type: ignore[method-assign]
+    macs.sit_down("mac1")
+    macs.wait(20_000)
+    purses, now = macs.node("mac1").purses, macs.now("mac1").steady_ms
+    assert (purses[INTERRUPTIONS].units, purses[MONEY].units) == (1, REQUEST_CEILING)
+    assert all(purse.good_until - now <= DAY_MS for purse in purses.values())
+    said = [macs.speak("mac1") for _ in range(20)]
+    assert said.count("") == LIMITS[INTERRUPTIONS] and set(said) == {"", "enough"}
+
+
+@pytest.mark.parametrize("why", ["malformed", "not proven", "who are you"])
+def test_a_relay_that_turns_this_mac_away_is_named(why: str) -> None:
+    """Otherwise it would dial for ever, and nobody would know what is in the way."""
+
+    macs = Calm()
+    macs._hang_up("mac1")
+    macs.do("mac1", lambda node, now: node.receive({"op": "refused", "to": "hello", "why": why}, now))
+    assert macs.troubles("mac1") == ["relay differs"]
 
 
 class Censor(Calm):
