@@ -36,7 +36,8 @@ check: [`cortex/services/noticing`](../../cortex/services/noticing/rules.py).
    reasons on the card are the facts the rule went by.
 3. **Nothing twice.** What was shown is not shown again for hours, whatever came of it.
 4. **The estimate can only hold back.** While it says that somebody works steadily,
-   Cortex waits. It starts nothing.
+   Cortex waits. It starts nothing. What somebody says themselves can do more:
+   [ADR 0013](0013-focus-and-strain.md), point 3.
 5. **Claude writes, it does not decide when.** For those who switch it on, it may
    write a better plan for what a rule has noticed. A plan without a step is replaced
    by that of the rule.

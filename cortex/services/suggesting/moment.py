@@ -33,6 +33,8 @@ HURRY = 90.0
 """The same if they said that it is hard going."""
 
 About = Literal["the task", "the rest"]
+Good = Literal["a step was over", "hands at rest", "something was finished", "waited long enough"]
+"""What makes a moment a good one."""
 
 
 class Moment:
@@ -65,21 +67,26 @@ class Moment:
 
         self._step = at
 
-    def is_now(
+    def good(
         self, at: float, about: About, *, waits_since: float, hands: float, hard: bool = False
-    ) -> bool:
-        """Whether something that ``waits_since`` then should be said now.
+    ) -> Good | None:
+        """Why something that ``waits_since`` then should be said now, or ``None`` if it should
+        not.
 
-        ``hands`` are the seconds since the last key or click.
+        ``hands`` are the seconds since the last key or click, and ``hard`` says that they called
+        it hard going themselves.
         """
 
         if hands < SETTLED:
-            return False
-        if at - waits_since >= (HURRY if hard else PATIENCE):
-            return True
-        if about == "the task":
-            return hands >= AT_REST or _just(self._step, at)
-        return _just(self._finished, at)
+            return None
+        if about == "the task" and _just(self._step, at):
+            return "a step was over"
+        if about == "the task" and hands >= AT_REST:
+            return "hands at rest"
+        if about == "the rest" and _just(self._finished, at):
+            return "something was finished"
+        long = at - waits_since >= (HURRY if hard else PATIENCE)
+        return "waited long enough" if long else None
 
 
 def _just(moment: float | None, at: float) -> bool:

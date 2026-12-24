@@ -80,6 +80,8 @@ class Going:
     """They have been with one thing for a while."""
     hard: bool = False
     """They said, not long ago, that it is hard going."""
+    failed: float | None = None
+    """When something they had started failed last, a test or a build, on the clock of the looks."""
     worked: float = 0.0
     """Seconds of work since they last had a break."""
 

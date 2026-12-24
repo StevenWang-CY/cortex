@@ -38,14 +38,12 @@ from cortex.libs.schemas.intervention_transaction import (
 )
 from cortex.libs.schemas.views import SuggestionAct, SuggestionView
 from cortex.services.consent.policy import ConsentPolicy
-from cortex.services.eval.helpfulness import Helpfulness, what_became_of
+from cortex.services.eval.helpfulness import BREAK, Became, Helpfulness, How, what_became_of
 from cortex.services.intervention_engine.manifest import build_action_manifest
-from cortex.services.keeping.rows import Page
 from cortex.services.keeping.sessions import Ending
 from cortex.services.presentation.breaks import gone, tell_break
 from cortex.services.presentation.story import Program, read_story
 from cortex.services.presentation.suggestion import WAITS_MS, tell
-from cortex.services.suggesting.breaks import LASTS
 
 logger = logging.getLogger(__name__)
 
@@ -60,10 +58,12 @@ REST = 60.0
 """The same while there is nothing on the card, and no program was told anything lately."""
 LATELY = 2 * 60.0
 """Seconds in which it may turn out that a program has not heard what it was told."""
+READS_FOR = 60.0
+"""Seconds that somebody looks at a card after they have asked it something."""
 _SAME_END_MS = 1_000
 _SURFACES = {"desktop": "desktop", "chrome": "browser", "edge": "browser", "vscode": "vscode"}
 _ONLY_SHOWN = "Cortex only shows this. Doing it is switched off in the settings"
-_OPENED = 160
+_NOT_AGREED = (State.PROPOSED, State.DELIVERED)
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +77,11 @@ class Suggestion:
     """The words. They are not kept across a restart."""
     hands: Mapping[str, str] = field(default_factory=dict)
     """The programs that named the tabs and files in it, by what they carry out."""
+    about: str = ""
+    """What exactly the rule has noticed."""
+    why_now: tuple[str, ...] = ()
+    """What has moved the moment. The card says it after the reasons, and nobody else hears it."""
+    how: How = How()
 
     @property
     def id(self) -> str:
@@ -86,8 +91,11 @@ class Suggestion:
 @dataclass(frozen=True, slots=True)
 class _Break:
     id: str
-    worked_minutes: int
+    worked: int
+    """Milliseconds."""
     ends: int
+    over: int
+    """The same moment on the clock that nobody sets."""
 
 
 class Desk(Protocol):
@@ -131,10 +139,12 @@ Question = Callable[[], Awaitable[str | None]]
 
 class Card:
     """``only_shown`` says whether a press may do nothing. ``not_now`` hears that somebody
-    does not want to be spoken to for a while, and ``breathe`` opens the breathing screen
-    and comes back when it is closed. ``has_screen`` says whether there is one. While others
-    can see this screen, as ``watched`` says, there is no card on it. Whatever is still open
-    by then is there again."""
+    does not want to be spoken to for a while, ``rest`` that they take ten minutes, and
+    ``no_break`` that they do not. ``breathe`` opens the breathing screen and comes back when
+    it is closed, and ``has_screen`` says whether there is one. While others can see this
+    screen, as ``watched`` says, there is no card on it. Whatever is still open by then is
+    there again. ``idle`` says for how many seconds nobody has touched this Mac: nobody has
+    passed over a card that they never saw."""
 
     def __init__(
         self,
@@ -148,9 +158,12 @@ class Card:
         diary: Diary,
         only_shown: Callable[[], bool],
         not_now: Callable[[], Awaitable[None]],
+        rest: Callable[[], Awaitable[None]],
+        no_break: Callable[[], Awaitable[None]],
         breathe: Callable[[], Awaitable[object]],
         has_screen: Callable[[], bool],
         watched: Callable[[], bool],
+        idle: Callable[[], float | None],
         say: Callable[[SuggestionView], None],
     ) -> None:
         self._clock = clock
@@ -162,9 +175,12 @@ class Card:
         self._diary = diary
         self._only_shown = only_shown
         self._not_now = not_now
+        self._rest = rest
+        self._no_break = no_break
         self._breathe = breathe
         self._has_screen = has_screen
         self._watched = watched
+        self._idle = idle
         self._say = say
         self._current: Suggestion | None = None
         self._break: _Break | None = None
@@ -186,6 +202,12 @@ class Card:
         self._news = asyncio.Event()
         self._told_at: int | None = None
         """When a program was told last that something is to be undone, or stays for good."""
+        self._asked_at: int | None = None
+        """When somebody asked last why there is a suggestion."""
+        self._shown_at = 0
+        """When what is on the card came there, on the clock that nobody sets."""
+        self._undoing: tuple[str, int, int] | None = None
+        """An undo that waits: whose, since when, and when that was on the clock nobody sets."""
 
     # -- questions ---------------------------------------------------------
 
@@ -231,13 +253,17 @@ class Card:
                 return why
             self._take(suggestion)
             await self._tell()
-        await self._helpfulness.shown(suggestion.id, suggestion.rule)
+        await self._helpfulness.shown(
+            suggestion.id, suggestion.rule, about=suggestion.about, how=suggestion.how
+        )
         title = suggestion.plan.headline if suggestion.plan else suggestion.rule
         self._diary.suggested(suggestion.id, title)
         return None
 
-    async def offer_break(self, worked_seconds: float, ask: Question) -> str | None:
-        """Offer the breathing screen, after so much work."""
+    async def offer_break(
+        self, worked: int, ask: Question, *, asked_for: bool = False, how: How = How()
+    ) -> str | None:
+        """Offer a break, after so many milliseconds of work."""
 
         async with self._turn:
             if self.taken:
@@ -246,23 +272,30 @@ class Card:
                 return "nobody could see it"
             if (why := await ask()) is not None:
                 return why
-            ends = self._clock.unix_ms() + BREAK_MS
-            self._break = _Break(f"break_{uuid4().hex}", round(worked_seconds / 60), ends)
+            self._shown_at, self._asked_at = self._steady(), None
+            self._break = _Break(
+                f"break_{uuid4().hex}", worked, self._clock.unix_ms() + BREAK_MS,
+                self._shown_at + BREAK_MS,
+            )  # fmt: skip
+            name = self._break.id
             await self._tell()
+        await self._helpfulness.shown(name, "" if asked_for else BREAK, how=how)
         self._diary.break_offered()
         return None
 
-    async def pick_up(self, pages: Sequence[Page], request: str, client: Client) -> None:
-        """Somebody wants to go on with these pages. The press was the permission for
+    async def pick_up(
+        self, steps: Sequence[SuggestedAction], request: str, client: Client
+    ) -> None:
+        """Somebody wants to go on with these pages and files. The press was the permission for
         exactly these, so nothing is asked again. The same press twice is one."""
 
         if request == self._picked:
             return
         self._picked = request
-        plan = _going_on(pages)
+        plan = _going_on(steps)
         manifest = build_action_manifest(plan, consent_policy=self._consent, clock=self._clock)
         if not manifest.action_count:
-            logger.info("Opening pages is switched off here")
+            logger.info("Nothing of what was picked up can be opened here")
             return
         async with self._turn:
             await self._make_room()
@@ -270,8 +303,8 @@ class Card:
             await self._write_down(suggestion)
             self._take(suggestion)
             await self._helpfulness.shown(suggestion.id, suggestion.rule)
-            steps = tuple(step.action_id for step in manifest.body.actions)
-            await self._agree(suggestion, manifest.manifest_sha256, steps, request, client)
+            named = tuple(step.action_id for step in manifest.body.actions)
+            await self._agree(suggestion, manifest.manifest_sha256, named, request, client)
             await self._tell(anew=True)
 
     async def withdraw(self, why: str) -> None:
@@ -285,17 +318,29 @@ class Card:
             if self._word is not None and (self._word.ends or 0) > self._clock.unix_ms():
                 self._over(self._word.id)
             if self._break is not None:
-                self._over(self._break.id)
-                self._break = None
+                await self._end_break(self._break, None)
             if self._current is not None and await self._desk.abandon(self._current.id, why):
+                await self._tell()
+
+    async def step_back(self) -> None:
+        """Another Mac speaks now, or nobody can tell which one does. What nobody has touched goes.
+        Whoever has agreed to it or is just reading it is at this Mac, so it stays."""
+
+        async with self._turn:
+            if self._asked_at is not None and self._steady() - self._asked_at < READS_FOR * 1000:
+                return
+            if self._break is not None:
+                await self._end_break(self._break, None)
+            if self._current is not None and await self._desk.abandon(
+                self._current.id, "they are at another Mac"
+            ):
                 await self._tell()
 
     async def _make_room(self) -> None:
         """Somebody asked for something, and that goes before anything Cortex has to say."""
 
         if self._break is not None:
-            self._over(self._break.id)
-            self._break = None
+            await self._end_break(self._break, None)
         if self._current is not None:
             await self._desk.abandon(self._current.id, "something else was asked for")
             await self._settle(self._current)
@@ -309,8 +354,10 @@ class Card:
 
         put_away = False
         async with self._turn:
+            if act.act == "why":
+                self._asked_at = self._steady()
             if self._break is not None and self._break.id == act.id:
-                await self._press_break(act)
+                await self._press_break(self._break, act)
                 return
             match act.act:
                 case "do":
@@ -318,11 +365,12 @@ class Card:
                 case "undo":
                     await self._desk.undo(act.id)
                     await self._tell_programs()
-                case "not_now" | "close":
+                case "not_now" if not await self._is_agreed_to(act.id):
                     put_away = await self._leave(act.id)
-                    if act.act == "not_now":
-                        await self._not_now()
-                case "why":
+                    await self._not_now()
+                case "close":
+                    put_away = await self._leave(act.id)
+                case "not_now" | "why" | "breathe":
                     pass
             if self._is_current(act.id):
                 await self._tell(anew=True, put_away=put_away)
@@ -331,6 +379,13 @@ class Card:
             else:
                 # It was a last word that was still to be read somewhere.
                 self._over(act.id)
+
+    async def _is_agreed_to(self, name: str) -> bool:
+        """Then it cannot be turned down any more. Somebody has pressed that in the moment before
+        the card said so."""
+
+        known = await self._desk.get_transaction(name)
+        return known is not None and known.stage not in (*_NOT_AGREED, *CLOSED)
 
     async def _leave(self, name: str) -> bool:
         """Somebody wants to see no more of it. Says whether the card is done with it.
@@ -385,15 +440,25 @@ class Card:
         self.nudge()
         await self._hands.hand_out(granted, suggestion.hands, client)
 
-    async def _press_break(self, act: SuggestionAct) -> None:
-        if act.act == "why" or self._break is None:
-            return
-        self._over(self._break.id)
+    async def _press_break(self, offered: _Break, act: SuggestionAct) -> None:
+        match act.act:
+            case "do":
+                await self._end_break(offered, "taken_up")
+                await self._rest()
+            case "breathe":
+                await self._end_break(offered, "taken_up")
+                self._breathing = asyncio.create_task(self._breathes(), name="cortex-break")
+            case "not_now" | "close":
+                await self._end_break(offered, "turned_down")
+                await self._no_break()
+                await self._not_now()
+            case "undo" | "why":
+                pass
+
+    async def _end_break(self, offered: _Break, became: Became | None) -> None:
+        self._over(offered.id)
         self._break = None
-        if act.act == "not_now":
-            await self._not_now()
-        if act.act == "do":
-            self._breathing = asyncio.create_task(self._breathes(), name="cortex-break")
+        await self._helpfulness.ended(offered.id, became, seen=self._was_seen(became))
 
     async def _breathes(self) -> object:
         try:
@@ -436,7 +501,7 @@ class Card:
         async with self._turn:
             for name, rule in tuple(self._helpfulness.open.items()):
                 known = await self._desk.get_transaction(name)
-                if known is None or _is_over(known, self._clock.unix_ms()):
+                if known is None or self._is_over(known):
                     await self._settle(Suggestion(rule, known.manifest) if known else None, name)
                 elif self._current is None:
                     self._take(Suggestion(rule, known.manifest))
@@ -496,7 +561,7 @@ class Card:
         """
 
         if self._break is not None:
-            self._tell_break(self._break)
+            await self._tell_break(self._break)
             return
         current = self._current
         if current is None:
@@ -507,11 +572,13 @@ class Card:
             return
         known = await self._desk.get_transaction(current.id)
         now = self._clock.unix_ms()
-        over = known is None or put_away or _is_over(known, now)
+        over = known is None or put_away or self._is_over(known)
         if known is None:
             view = gone(current.id, 0)
         else:
             story = read_story(current.plan, known, self._hands.places(current.hands), now)
+            if current.why_now:
+                story = replace(story, reasons=(*story.reasons, *current.why_now))
             if not story.agreed and story.steps:
                 refused = self._refused or (_ONLY_SHOWN if self._only_shown() else "")
                 story = replace(story, obstacle=refused or story.obstacle)
@@ -535,17 +602,16 @@ class Card:
             # Whoever connects later has nothing to see of it.
             self._last, self._word = None, view
 
-    def _tell_break(self, offered: _Break) -> None:
-        now = self._clock.unix_ms()
-        if now >= offered.ends:
-            self._break = None
-            self._over(offered.id)
+    async def _tell_break(self, offered: _Break) -> None:
+        # Whichever clock says so first: one of them can be set back.
+        if self._clock.unix_ms() >= offered.ends or self._steady() >= offered.over:
+            await self._end_break(offered, "run_out")
             return
-        view = tell_break(
-            offered.id, worked_minutes=offered.worked_minutes, seconds=LASTS, ends=offered.ends,
-            screen=self._has_screen(), rev=0,
-        )  # fmt: skip
-        self._publish(view)
+        self._publish(
+            tell_break(
+                offered.id, worked=offered.worked, ends=offered.ends, screen=self._has_screen(), rev=0
+            )
+        )
 
     def _over(self, name: str) -> None:
         """Whatever the surfaces show under this name is to go."""
@@ -571,10 +637,37 @@ class Card:
 
     def _take(self, suggestion: Suggestion) -> None:
         self._current, self._refused, self._last = suggestion, "", None
+        self._shown_at, self._asked_at = self._steady(), None
         self.nudge()
 
     def _is_current(self, name: str) -> bool:
         return self._current is not None and self._current.id == name
+
+    def _was_seen(self, became: Became | None) -> bool:
+        """Somebody has pressed something on it. Or they have touched this Mac since the card came,
+        and nobody else was looking on. In a pause nobody is to ask for that, and then no card runs
+        out."""
+
+        if became != "run_out":
+            return True
+        idle = self._idle()
+        since = (self._steady() - self._shown_at) / 1000
+        return idle is not None and idle < since and not self._watched()
+
+    def _is_over(self, known: InterventionTransaction) -> bool:
+        """Whether there is nothing left to decide about it here."""
+
+        if known.stage not in (State.RESTORING, State.RESTORE_FAILED):
+            return known.stage in CLOSED
+        name, since = known.intervention_id, known.transitions[-1].at_unix_ms
+        if self._undoing is None or self._undoing[:2] != (name, since):
+            self._undoing = name, since, self._steady()
+        # The clock on the wall also knows of the time before this process. It can be set back.
+        waited = max(self._clock.unix_ms() - since, self._steady() - self._undoing[2])
+        return waited >= PLACE_MS
+
+    def _steady(self) -> int:
+        return self._clock.continuous_ns() // 1_000_000
 
     async def _settle(self, suggestion: Suggestion | None, name: str = "") -> None:
         """Count what became of it, once."""
@@ -585,7 +678,7 @@ class Card:
         if known is not None and known.stage is State.APPLIED:
             # Somebody has seen what was done, and has put the card away with that in place.
             outcome = "kept"
-        await self._helpfulness.ended(name, outcome)
+        await self._helpfulness.ended(name, outcome, seen=self._was_seen(outcome))
         self._diary.became(name, self._ending(known) if known else Ending(None))
 
     async def _end_without_the_card(self, name: str) -> None:
@@ -608,14 +701,6 @@ class Card:
         return Ending(what_became_of(known), said, known.created_at_unix_ms, over)
 
 
-def _is_over(known: InterventionTransaction, now: int) -> bool:
-    """Whether there is nothing left to decide about it here."""
-
-    if known.stage in (State.RESTORING, State.RESTORE_FAILED):
-        return now - known.transitions[-1].at_unix_ms >= PLACE_MS
-    return known.stage in CLOSED
-
-
 def _same(one: SuggestionView, other: SuggestionView) -> bool:
     """Whether they say the same. An end that moved by a moment is no news."""
 
@@ -624,16 +709,10 @@ def _same(one: SuggestionView, other: SuggestionView) -> bool:
     return apart < _SAME_END_MS and one.model_copy(update=alike) == other
 
 
-def _going_on(pages: Sequence[Page]) -> InterventionPlan:
+def _going_on(steps: Sequence[SuggestedAction]) -> InterventionPlan:
     """What somebody chose to go on with, as something that can be done and undone."""
 
-    steps = [
-        SuggestedAction.model_validate(
-            {"action_type": "open_url", "target": page.url, "label": page.title[:_OPENED]}
-        )
-        for page in pages
-    ]
-    headline = pages[0].title[:100] if len(pages) == 1 else "Going on where you left off"
+    headline = steps[0].label[:100] if len(steps) == 1 else "Going on where you left off"
     return InterventionPlan(
         level="overlay_only",
         headline=headline,
@@ -641,7 +720,7 @@ def _going_on(pages: Sequence[Page]) -> InterventionPlan:
         primary_focus=headline,
         micro_steps=[MicroStep.model_validate({"text": headline})],
         ui_plan=UIPlan.model_validate({}),
-        suggested_actions=steps,
+        suggested_actions=list(steps),
         metadata={"source": "person"},
     )
 

@@ -339,6 +339,31 @@ def test_an_attempt_counts_for_a_minute_while_its_page_is_in_front() -> None:
     assert attempts.at(here) is None
 
 
+@pytest.mark.parametrize(
+    ("before", "now", "judged"),
+    [
+        (None, SAID, False),
+        (SAID, SAID, False),
+        (SAID, {**SAID, "wrong_answer_count": 4}, True),
+        (SAID, {**SAID, "accepted": True}, True),
+        ({**SAID, "accepted": True}, {**SAID, "accepted": True}, False),
+        (SAID, {**SAID, "wrong_answer_count": 0}, False),
+        (SAID, {"problem_id": "3sum", "wrong_answer_count": 4}, False),
+        (SAID, {"wrong_answer_count": "many"}, False),
+    ],
+    ids=["first word", "nothing new", "wrong", "accepted", "still so", "begun anew", "another", "nonsense"],
+)  # fmt: skip
+def test_it_says_when_something_was_judged(
+    before: dict[str, object] | None, now: dict[str, object], judged: bool
+) -> None:
+    """The page says the same every ten seconds. Only what is new in it has just happened."""
+
+    attempts = Attempts(FakeClock(mono_ns=10**12))
+    if before is not None:
+        attempts.hear(before)
+    assert attempts.hear(now) is judged
+
+
 def test_it_does_not_count_after_a_night() -> None:
     clock = FakeClock(wall_unix_ms=1_900_000_000_000, mono_ns=10**12)
     attempts = Attempts(clock)

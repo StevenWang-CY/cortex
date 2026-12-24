@@ -77,10 +77,16 @@ export type MessageType =
   | "DAYS_VIEW"
   | "REQUEST_SESSIONS"
   | "SESSIONS"
+  | "PAGE_WATCH"
+  | "FOCUS_VIEW"
+  | "SPOKEN_VIEW"
   | "MACS_VIEW"
   | "SUGGESTION_ACT"
   | "PICK_UP_ACT"
   | "PAUSE_ACT"
+  | "SAID_ACT"
+  | "FINDING_ACT"
+  | "SPEAK_ACT"
   | "GOAL_SET"
   | "SETTINGS_SYNC"
   | "INTERVENTION_APPLY"
@@ -92,6 +98,7 @@ export type MessageType =
   | "CONTEXT_RESPONSE"
   | "WORKSPACE_REPORT"
   | "FORGET_EVERYTHING"
+  | "FORGET_FOCUS"
   | "BREATHING_SCREEN"
   | "ACTIVITY_SYNC"
   | "LEETCODE_CONTEXT_UPDATE"
@@ -99,6 +106,7 @@ export type MessageType =
   | "STEP"
   | "RAISE_DASHBOARD"
   | "CONNECTED"
+  | "MAC_NEWS"
   | "CAMERA_ACT"
   | "LOOK_VIEW"
   | "BREATH"
@@ -211,7 +219,7 @@ export interface ActionReceipt {
   disposition?: ("undone" | "gone" | "left" | "nothing") | null;
 }
 /**
- * Summary of a single learning activity from the browser.
+ * One page, however often somebody was on it.
  */
 export interface ActivitySummary {
   /**
@@ -250,35 +258,6 @@ export interface ActivitySummary {
    * Completion percentage
    */
   completion_pct?: number;
-  /**
-   * Auto-extracted topic tags
-   */
-  topic_tags?: string[];
-  /**
-   * ~200 chars of visible text when leaving
-   */
-  context_snapshot?: string;
-}
-/**
- * Daily activity timeline — aggregated from browser extension syncs.
- */
-export interface ActivityTimeline {
-  /**
-   * Date string YYYY-MM-DD
-   */
-  date: string;
-  /**
-   * Activities for this date
-   */
-  activities?: ActivitySummary[];
-  /**
-   * Total learning seconds for the day
-   */
-  total_learning_s?: number;
-  /**
-   * Most frequent topic tags
-   */
-  dominant_topics?: string[];
 }
 /**
  * A Mac that knows the code and waits for a yes.
@@ -400,56 +379,10 @@ export interface CameraChoice {
   chosen?: boolean;
 }
 /**
- * P0 §3.9: one ranked driver behind the current state transition.
- *
- * The daemon emits a list of these (top 2-3) alongside each
- * :class:`InterventionPlan` so the UI can render a structured "Why?"
- * drilldown — name, current value, baseline, percent change, and a
- * 60-sample 1-Hz sparkline buffer. Unlike the legacy free-text
- * ``causal_explanation`` string this payload is engine-computed, not
- * LLM-composed, and is therefore safe to compare against observable
- * values in the F09 verifier.
- *
- * Privacy: ``samples_60s`` is the most recent 60 seconds of 1-Hz
- * aggregates only; raw frame data never enters this buffer.
- */
-export interface CausalSignal {
-  /**
-   * Signal label (e.g. 'HRV', 'Tab switches')
-   */
-  name: string;
-  /**
-   * Latest 1-Hz aggregate observed by the daemon
-   */
-  current_value: number;
-  /**
-   * User's personal baseline for this signal (None if unknown)
-   */
-  baseline_value?: number | null;
-  /**
-   * Display unit (ms, bpm, /min, °, …)
-   */
-  unit: string;
-  /**
-   * Percent change vs baseline; sign carries direction
-   */
-  delta_pct?: number | null;
-  /**
-   * Last 60 1-Hz samples for sparkline rendering
-   *
-   * @maxItems 60
-   */
-  samples_60s?: number[];
-  /**
-   * Rank of this signal within the explanation (primary first)
-   */
-  severity?: "primary" | "secondary" | "tertiary";
-}
-/**
  * Something the person can press, and what it asks for.
  */
 export interface Choice {
-  act: "do" | "undo" | "not_now" | "why" | "close";
+  act: "do" | "undo" | "not_now" | "why" | "close" | "breathe";
   label: string;
   /**
    * Drawn with the highlighter: it can still be undone.
@@ -821,55 +754,6 @@ export interface EditorContext {
   visible_code?: string;
 }
 /**
- * LLM analysis of the current error.
- */
-export interface ErrorAnalysis {
-  /**
-   * Classified error type (syntax, import, type, runtime, etc.)
-   */
-  error_type: string;
-  /**
-   * Identified root cause
-   */
-  root_cause: string;
-  /**
-   * Suggested code fix or approach
-   */
-  suggested_fix?: string;
-  /**
-   * Pre-crafted search query for this error
-   */
-  search_query?: string;
-  /**
-   * URL to relevant documentation, if identifiable
-   */
-  relevant_doc_url?: string;
-  /**
-   * The specific abstraction or function that is failing
-   */
-  failing_abstraction?: string;
-  /**
-   * File:line location of the failing symbol
-   */
-  symbol_location?: string;
-  /**
-   * Classified root cause category
-   */
-  root_cause_category?:
-    | "type_mismatch"
-    | "null_reference"
-    | "missing_import"
-    | "logic_error"
-    | "api_misuse"
-    | "concurrency"
-    | "config"
-    | "other";
-  /**
-   * Smallest code change that fixes the issue
-   */
-  minimal_edit?: string;
-}
-/**
  * Who was handed each step of a command.
  *
  * Every connected surface can see the ids of a transaction, so knowing them
@@ -926,11 +810,11 @@ export interface FocusView {
   usual_note?: string;
   finding?: Finding | null;
   /**
-   * Which browser or editor does not say what is in it.
+   * Which browser or editor does not say what is in it. Empty if the title says it.
    */
   silent?: string;
   /**
-   * The button for that: 'Connect Chrome'.
+   * The button for that: 'Connect Chrome'. Without `silent` it belongs to the title: nothing can be told without it.
    */
   connect?: string;
   hard?: HardRow | null;
@@ -955,6 +839,10 @@ export interface HardRow {
  */
 export interface LookRow {
   /**
+   * There is a camera. Without one the row has a note and no switch.
+   */
+  there?: boolean;
+  /**
    * 'macOS will ask you first.', or when it last looked.
    */
   note?: string;
@@ -963,12 +851,12 @@ export interface LookRow {
    */
   allow?: string;
   /**
-   * Only if there is a choice. The one of this Mac comes first.
+   * Only if there is a choice. The one of this Mac comes first. While none is chosen, none is used.
    */
   cameras?: CameraChoice[];
 }
 /**
- * The answer to ``FORGET_EVERYTHING``.
+ * The answer to ``FORGET_EVERYTHING``, and to ``FORGET_FOCUS``.
  */
 export interface Forgotten {
   /**
@@ -1053,10 +941,10 @@ export interface InterventionAuthorizationRequest {
   boot_id: string;
 }
 /**
- * Complete intervention plan from LLM engine.
+ * What a rule or a model proposes, in words and as steps.
  *
- * This is the structured output the LLM produces, which is then
- * validated and executed by the intervention engine.
+ * It is shown and carried out by nobody: a person agrees to the ``ActionManifest`` that is made
+ * of its steps.
  */
 export interface InterventionPlan {
   /**
@@ -1086,80 +974,31 @@ export interface InterventionPlan {
    * @maxItems 3
    */
   micro_steps: [MicroStep] | [MicroStep, MicroStep] | [MicroStep, MicroStep, MicroStep];
-  /**
-   * Elements to hide/fold
-   */
-  hide_targets?: string[];
   ui_plan: UIPlan;
-  /**
-   * Tone of intervention text
-   */
-  tone?: "direct" | "supportive" | "minimal";
   /**
    * Executable actions the user can approve
    */
   suggested_actions?: SuggestedAction[];
   /**
-   * Detailed error analysis with suggested fixes
-   */
-  error_analysis?: ErrorAnalysis | null;
-  /**
-   * Per-tab keep/close/group recommendations
-   */
-  tab_recommendations?: TabRecommendations | null;
-  /**
-   * Why Cortex triggered this intervention, referencing specific signals
+   * Why it is proposed: the facts that the rule went by
    */
   causal_explanation?: string;
   /**
-   * URL of the active tab at trigger time, stamped by the daemon so surfaces can scope the intervention to its originating page. None when no active-tab URL was available.
-   */
-  trigger_url?: string | null;
-  /**
-   * 2-3 dominant signals behind the trigger; first is primary
-   *
-   * @maxItems 3
-   */
-  causal_signals?: [] | [CausalSignal] | [CausalSignal, CausalSignal] | [CausalSignal, CausalSignal, CausalSignal];
-  /**
-   * Consent ladder level for this intervention
-   */
-  consent_level?: "observe" | "suggest" | "preview" | "reversible_act" | "autonomous_act";
-  /**
-   * Non-fatal validation or grounding warnings to surface in debug UI
+   * Which of the steps are not offered, and why
    */
   plan_warnings?: string[];
   /**
-   * Daemon-stamped plan metadata (e.g. {'source': 'fallback'}) and prompt-budget telemetry (e.g. {'context_truncated_sections': ['terminal_errors']}). Never trust this field for executor decisions — it is purely an observability hint.
+   * Who has written it: {'source': 'rules', 'rule': 'adrift'}. It is for whoever looks for a mistake, and decides nothing
    */
   metadata?: {
     [k: string]: unknown;
   };
 }
 /**
- * P0 §3.6: a single micro-step with toggleable completion status.
- *
- * Tracks the lifecycle of an intervention's individual next-actions so
- * the daemon can persist progress across reconnects and the surfaces
- * can render check/strike-through state idempotently.
+ * What to do next, in a few words.
  */
 export interface MicroStep {
-  /**
-   * Human-readable step text shown to the user
-   */
   text: string;
-  /**
-   * Current completion status
-   */
-  status?: "pending" | "done" | "skipped";
-  /**
-   * When the user first acted on this step (toggled non-pending)
-   */
-  started_at?: string | null;
-  /**
-   * When the user marked this step done or skipped
-   */
-  completed_at?: string | null;
 }
 /**
  * UI manipulation instructions
@@ -1256,45 +1095,6 @@ export interface SuggestedAction {
    * Optional curated intervention catalog identifier
    */
   catalog_id?: string | null;
-}
-/**
- * Complete tab triage from LLM.
- */
-export interface TabRecommendations {
-  tabs?: TabRecommendation[];
-  /**
-   * Summary of tab triage reasoning
-   */
-  summary?: string;
-}
-/**
- * LLM recommendation for a single tab.
- */
-export interface TabRecommendation {
-  /**
-   * Integer index into the context tab list
-   */
-  tab_index: number;
-  /**
-   * Tab title for display
-   */
-  tab_title?: string;
-  /**
-   * Recommended action for this tab
-   */
-  action: "keep" | "close" | "group" | "bookmark_and_close";
-  /**
-   * Why this recommendation
-   */
-  reason?: string;
-  /**
-   * Relevance to current task
-   */
-  relevance_score?: number;
-  /**
-   * Group name if action is 'group'
-   */
-  group_name?: string | null;
 }
 /**
  * What one participant reports about one command.
@@ -1458,11 +1258,14 @@ export interface MacView {
   id: string;
   label: string;
   /**
-   * 'Speaks for Cortex until you move'.
+   * 'Last here at 14:02'.
    */
   line: string;
   here?: boolean;
-  speaks?: boolean;
+  /**
+   * The person is at this one, as far as anybody knows. One is.
+   */
+  in_use?: boolean;
   connected?: boolean;
   /**
    * Was unlinked here, and the relay does not know yet.
@@ -1491,7 +1294,6 @@ export interface MacsView {
    */
   speaks_apart?: boolean;
   relay?: string;
-  unsent?: number;
 }
 export interface TroubleView {
   title: string;
@@ -1715,7 +1517,7 @@ export interface StopResponse {
  */
 export interface SuggestionAct {
   id: string;
-  act: "do" | "undo" | "not_now" | "why" | "close";
+  act: "do" | "undo" | "not_now" | "why" | "close" | "breathe";
   manifest_sha256?: string | null;
   step_ids?: string[];
   /**

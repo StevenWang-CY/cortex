@@ -55,6 +55,8 @@ class MacLane:
     label: str
     here: bool = False
     away_since: int | None = None
+    gone: bool = False
+    """It is linked no longer, and drawn only on the days on which it was used."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +71,8 @@ class Facts:
     goal_since: int = 0
     goal_before: Stretch | None = None
     """When they last worked on the same goal on an earlier day."""
+    goal_written: bool = True
+    """Otherwise it holds only as long as Cortex runs."""
     quieted: Quieted | None = None
     pick_up: Sequence[PickUp] = ()
     continue_from: str | None = None

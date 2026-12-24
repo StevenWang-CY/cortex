@@ -12,23 +12,23 @@ from cortex.libs.ports.clients import EDITORS, Kind
 
 App = Literal["vscode", "chrome", "other"]
 
-_EDITORS = (
-    "com.microsoft.VSCode",
-    "com.microsoft.VSCodeInsiders",
-    "com.todesktop.230313mzl4w4u92",  # Cursor
-    "com.visualstudio.code.oss",
-    "com.vscodium",
-)
+_EDITORS = {
+    "com.microsoft.VSCode": "VS Code",
+    "com.microsoft.VSCodeInsiders": "VS Code Insiders",
+    "com.todesktop.230313mzl4w4u92": "Cursor",
+    "com.visualstudio.code.oss": "Code - OSS",
+    "com.vscodium": "VSCodium",
+}
 _EDGE = "com.microsoft.edgemac"
-_CHROMIUM = (
-    "com.brave.Browser",
-    "com.google.Chrome",
-    "com.operasoftware.Opera",
-    "com.vivaldi.Vivaldi",
-    "company.thebrowser.Browser",  # Arc
-    "org.chromium.Chromium",
-)
-_OTHER_BROWSERS = ("com.apple.Safari", "org.mozilla.firefox")
+_CHROMIUM = {
+    "com.brave.Browser": "Brave",
+    "com.google.Chrome": "Chrome",
+    "com.operasoftware.Opera": "Opera",
+    "com.vivaldi.Vivaldi": "Vivaldi",
+    "company.thebrowser.Browser": "Arc",
+    "org.chromium.Chromium": "Chromium",
+}
+_OTHER_BROWSERS = {"com.apple.Safari": "Safari", "org.mozilla.firefox": "Firefox"}
 
 
 def what_is(program: str) -> App:
@@ -38,6 +38,13 @@ def what_is(program: str) -> App:
         return "vscode"
     browsers = (_EDGE, *_CHROMIUM, *_OTHER_BROWSERS)
     return "chrome" if any(_is(program, name) for name in browsers) else "other"
+
+
+def name_of(program: str) -> str:
+    """What a person calls this editor or browser. Empty for any other program."""
+
+    names = {**_EDITORS, _EDGE: "Edge", **_CHROMIUM, **_OTHER_BROWSERS}
+    return next((name for known, name in names.items() if _is(program, known)), "")
 
 
 def who_answers(program: str) -> tuple[Kind, ...]:
@@ -56,4 +63,4 @@ def _is(program: str, name: str) -> bool:
     return program == name or program.startswith(f"{name}.")
 
 
-__all__ = ["App", "what_is", "who_answers"]
+__all__ = ["App", "name_of", "what_is", "who_answers"]

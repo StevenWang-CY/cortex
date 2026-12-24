@@ -54,6 +54,20 @@ def duration(milliseconds: int) -> str:
     return f"{spoken} {number(minutes)}" if minutes else spoken
 
 
+def ago(milliseconds: int) -> str:
+    """For sentences: "a moment ago", "twelve minutes ago". From an hour on nobody counts the
+    minutes: "an hour ago", "two and a half hours ago"."""
+
+    minutes = max(0, milliseconds) // MINUTE_MS
+    if minutes < 60:
+        return f"{count(minutes, 'minute')} ago" if minutes else "a moment ago"
+    halves = (minutes + 15) // 30
+    hours, half = divmod(halves, 2)
+    if hours == 1:
+        return "an hour and a half ago" if half else "an hour ago"
+    return f"{number(hours)}{' and a half' if half else ''} hours ago"
+
+
 def short_duration(milliseconds: int) -> str:
     """For columns: "5 h 10", "48 min"."""
 

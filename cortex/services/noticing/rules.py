@@ -12,12 +12,12 @@ import re
 from collections import deque
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal, Protocol, runtime_checkable
+from typing import ClassVar, Literal, Protocol, runtime_checkable
 
 from cortex.libs.schemas.intervention import SuggestedAction
 from cortex.services.noticing.look import Fault, File, Going, Look, Page
 from cortex.services.noticing.pages import page_about_error, page_about_topic, search_for
-from cortex.services.presentation.words import count, duration, listed
+from cortex.services.presentation.words import ago, count, duration, listed
 
 MINUTE = 60.0
 HOUR = 60 * MINUTE
@@ -37,9 +37,18 @@ class Noticed:
     summary: str
     step: SuggestedAction
     reasons: tuple[str, ...]
+    """The facts it goes by, which anybody could check on the screen."""
+    why_now: tuple[str, ...] = ()
+    """What has moved the moment, if that was something about the person. Only the card on this Mac
+    says it: it is told to nobody who is asked for a better plan."""
+
+
+SOONER = "It is said sooner than usual, because you said that it is hard going."
 
 
 class Rule(Protocol):
+    name: ClassVar[Name]
+
     def see(self, look: Look, passed: float) -> Sequence[Noticed]:
         """What is true now and worth saying, the most important first.
 
@@ -63,7 +72,8 @@ class HardGoing:
 
 @runtime_checkable
 class Watching(Protocol):
-    """A rule that also knows what is hard going at the moment."""
+    """A rule that also knows what is hard going at the moment. It is asked for that also if nothing
+    is to be said about it."""
 
     hard: Sequence[HardGoing]
 
@@ -93,9 +103,11 @@ class SameError:
 
     Half of all errors are gone within a few minutes. Whoever has said that it is hard
     going, or has seen the same error come back twice, is told sooner. Whoever has been
-    with one thing for long is left alone for longer.
+    with one thing for long may be writing past it, and is left alone for longer. But if
+    something they ran has failed since, they have run into it.
     """
 
+    name: ClassVar[Name] = "same error"
     WAIT = 8 * MINUTE
     SOON = 5 * MINUTE
     LATE = 20 * MINUTE
@@ -137,7 +149,8 @@ class SameError:
     def _wait(self, struggle: _Struggle, going: Going) -> float:
         if going.hard or struggle.returned >= self.OFTEN:
             return self.SOON
-        return self.LATE if going.deep else self.WAIT
+        ran_into_it = going.failed is not None and going.failed >= struggle.appeared
+        return self.LATE if going.deep and not ran_into_it else self.WAIT
 
     def _follow(
         self, file: File, faults: Mapping[str, Fault], look: Look, passed: float
@@ -167,21 +180,21 @@ class SameError:
     ) -> Noticed:
         worked = _span(struggle.worked)
         reasons = [
-            f"It appeared {_span(look.at - struggle.appeared)} ago, while you were working on {file.name}.",
+            f"It appeared {_ago(look.at - struggle.appeared)}, while you were working on {file.name}.",
             f"You have worked with it in sight for {worked}.",
         ]
         if struggle.returned:
             times = {1: "once", 2: "twice"}.get(struggle.returned, count(struggle.returned, "time"))
             reasons.insert(1, f"You had got rid of it {times}, and it came back.")
-        elif struggle.worked < self.WAIT:
-            reasons.append("It is said sooner than usual, because you said that it is hard going.")
+        hurried = struggle.worked < self.WAIT and struggle.returned < self.OFTEN
         return Noticed(
-            rule="same error",
+            rule=self.name,
             about=f"{file.path}\n{kind}",
             headline=f"The same error for {worked}.",
             summary=f"{file.name}, line {fault.line}: {_first_line(fault.message)}",
             step=step,
             reasons=tuple(reasons),
+            why_now=(SOONER,) if hurried else (),
         )
 
 
@@ -202,13 +215,16 @@ class HardProblem:
     at it for long since the first.
     """
 
+    name: ClassVar[Name] = "hard problem"
     FAILED = 3
     SOON = 2
     LONG = 20 * MINUTE
+    FORGET = 4 * HOUR
+    """Whoever comes back to a problem after so long begins anew with it."""
 
     def __init__(self) -> None:
-        self._first = ("", 0.0)
-        """The problem, and when it was first judged wrong."""
+        self._first: dict[str, tuple[float, float]] = {}
+        """For each problem of the last hours when it was first judged wrong, and seen last."""
         self.hard: Sequence[HardGoing] = ()
 
     def see(self, look: Look, passed: float) -> Sequence[Noticed]:
@@ -218,13 +234,14 @@ class HardProblem:
         if attempt is None or not attempt.problem_id or attempt.accepted:
             return ()
         failed = attempt.wrong_answer_count
-        if failed and self._first[0] != attempt.problem_id:
-            self._first = attempt.problem_id, look.at
+        if not failed:
+            return ()
+        since = self._failed_first(attempt.problem_id, look.at)
         if failed < self.SOON or attempt.last_submission_result is None or not look.working:
             return ()
-        self.hard = [HardGoing(attempt.problem_id, self._first[1], failed=failed)]
-        soon = look.going.hard or look.at - self._first[1] >= self.LONG
-        if failed < (self.SOON if soon else self.FAILED):
+        self.hard = [HardGoing(attempt.problem_id, since, failed=failed)]
+        long = look.at - since >= self.LONG
+        if failed < (self.SOON if long or look.going.hard else self.FAILED):
             return ()
         found = page_about_topic(attempt.tags)
         if found is None:
@@ -234,7 +251,7 @@ class HardProblem:
         named = attempt.title and len(attempt.title.split()) <= 8
         return [
             Noticed(
-                rule="hard problem",
+                rule=self.name,
                 about=attempt.problem_id,
                 headline=f"{times} at {attempt.title}." if named else f"{times}.",
                 summary=f"LeetCode files it under {topic}. This page explains the idea.",
@@ -243,8 +260,17 @@ class HardProblem:
                     f"Your last submission was judged “{attempt.last_submission_result.value}”.",
                     "The page is about the method, not about this problem.",
                 ),
+                why_now=(SOONER,) if failed < self.FAILED and not long else (),
             )
         ]
+
+    def _failed_first(self, problem: str, at: float) -> float:
+        self._first = {
+            name: times for name, times in self._first.items() if at - times[1] < self.FORGET
+        }
+        first, _ = self._first.get(problem, (at, at))
+        self._first[problem] = first, at
+        return first
 
 
 # -- somewhere else than they set out for -----------------------------------
@@ -262,9 +288,10 @@ class Adrift:
     """A goal, and for ten minutes nothing but pages that have nothing to do with it.
 
     Watching a video takes no key, so it is enough that somebody is there. After long work
-    it is a break, and has time.
+    it is a break, and has time. So has whoever comes from a break and has not begun again.
     """
 
+    name: ClassVar[Name] = "adrift"
     WAIT = 10 * MINUTE
     BREAK = 20 * MINUTE
     EARNED = 50 * MINUTE
@@ -296,7 +323,8 @@ class Adrift:
         if page is not None and away:
             self._back = 0.0
             if not self._sites:
-                self._wait = self.BREAK if look.going.worked >= self.EARNED else self.WAIT
+                at_work = self.BACK <= look.going.worked < self.EARNED
+                self._wait = self.WAIT if at_work else self.BREAK
             if look.present:
                 self._sites[page.host] = self._sites.get(page.host, 0.0) + passed
             return self._tell(look)
@@ -319,14 +347,14 @@ class Adrift:
         spent = _span(sum(self._sites[site] for site in sites)).capitalize()
         return [
             Noticed(
-                rule="adrift",
+                rule=self.name,
                 about=look.goal,
                 headline=f"{spent} on {listed(sites)}.",
                 summary=f"On now: {look.goal}",
                 step=_go_to(place.what),
                 reasons=(
                     "You said what you are working on. Nothing in the titles there is about it.",
-                    f"You were last at work here {_span(look.at - place.at)} ago.",
+                    f"You were last at work here {_ago(look.at - place.at)}.",
                 ),
             )
         ]
@@ -345,16 +373,26 @@ def _shares_a_word(goal: str, title: str) -> bool:
 # -- back and forth between many tabs ---------------------------------------
 
 
-class Scattered:
-    """Eight tabs in four minutes, and one that is open where they had stayed."""
+@dataclass(frozen=True, slots=True)
+class _Stay:
+    """With one page: when last, and for how many seconds all in all."""
 
+    at: float
+    stayed: float
+
+
+class Scattered:
+    """Eight tabs in four minutes, and one that is open where they had stayed not long ago."""
+
+    name: ClassVar[Name] = "scattered"
     WINDOW = 4 * MINUTE
     MANY = 8
     STAYED = 3 * MINUTE
+    STALE = 2 * HOUR
 
     def __init__(self) -> None:
         self._in_front: deque[tuple[float, str]] = deque()
-        self._stays: dict[str, float] = {}
+        self._stays: dict[str, _Stay] = {}
 
     def see(self, look: Look, passed: float) -> Sequence[Noticed]:
         page = look.page if look.front == "browser" else None
@@ -365,26 +403,30 @@ class Scattered:
         while look.at - self._in_front[0][0] > self.WINDOW:
             self._in_front.popleft()
         pages = {page.digest: page for page in look.pages}
-        self._stays = {name: stayed for name, stayed in self._stays.items() if name in pages}
+        self._stays = {
+            name: stay for name, stay in self._stays.items()
+            if name in pages and look.at - stay.at <= self.STALE
+        }
         if same and look.working:
-            self._stays[page.digest] = self._stays.get(page.digest, 0.0) + passed
+            before = self._stays.get(page.digest)
+            self._stays[page.digest] = _Stay(look.at, passed + (before.stayed if before else 0.0))
         seen = len({name for _, name in self._in_front})
         if seen < self.MANY or not look.working:
             return ()
         longest = max(
             (
-                name for name, stayed in self._stays.items()
-                if name != page.digest and stayed >= self.STAYED and pages[name].kind not in AWAY
+                name for name, stay in self._stays.items()
+                if name != page.digest and stay.stayed >= self.STAYED and pages[name].kind not in AWAY
             ),
-            key=lambda name: self._stays[name],
+            key=lambda name: self._stays[name].stayed,
             default=None,
         )
         if longest is None:
             return ()
-        stayed = _span(self._stays[longest])
+        stayed = _span(self._stays[longest].stayed)
         return [
             Noticed(
-                rule="scattered",
+                rule=self.name,
                 about=longest,
                 headline=f"{count(seen, 'page').capitalize()} in {_span(self.WINDOW)}.",
                 summary=f"There is one you had stayed with for {stayed}.",
@@ -431,6 +473,10 @@ def _go_to(place: File | Page) -> SuggestedAction:
 
 def _span(seconds: float) -> str:
     return duration(round(seconds * 1000))
+
+
+def _ago(seconds: float) -> str:
+    return ago(round(seconds * 1000))
 
 
 def _first_line(message: str, longest: int = 140) -> str:

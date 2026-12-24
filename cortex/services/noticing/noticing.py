@@ -1,13 +1,12 @@
-"""Asks every rule, says nothing twice, and writes down what is offered."""
+"""Asks the rules, and writes down what is offered."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Collection, Iterator
 
 from cortex.libs.schemas.intervention import InterventionPlan, MicroStep, UIPlan
 from cortex.services.noticing.look import LONGEST_GAP, Look
 from cortex.services.noticing.rules import (
-    HOUR,
     Adrift,
     HardGoing,
     HardProblem,
@@ -18,30 +17,35 @@ from cortex.services.noticing.rules import (
     Watching,
 )
 
-SILENCE = 4 * HOUR
-"""After something was said, for this long nothing more about the same thing."""
+RULES: tuple[type[Rule], ...] = (SameError, HardProblem, Adrift, Scattered)
+"""The most important first."""
 
 
 class Noticing:
     """Look at the screen every few seconds, and ask what is worth saying.
 
     What is noticed stays noticed for as long as it is true. Whoever may not speak
-    now asks again at the next look. Only what has been shown is over::
+    now asks again at the next look::
 
         noticed = noticing.look(look_at(context, at=now, idle=idle, goal=goal))
         if noticed and may_speak():
             show(as_plan(noticed))
-            noticing.shown(noticed, now)
+
+    ``off`` names the rules that somebody has switched off, and ``may_say`` knows what was said
+    already. A rule that is off is not asked, and begins anew once it is on again. Only one that
+    also knows what is hard going is asked for that all the same.
     """
 
-    def __init__(self, rules: Sequence[Rule] | None = None) -> None:
-        self._rules = (
-            tuple(rules)
-            if rules is not None
-            else (SameError(), HardProblem(), Adrift(), Scattered())
-        )
+    def __init__(
+        self,
+        *,
+        off: Callable[[], Collection[str]] = tuple,
+        may_say: Callable[[Noticed], bool] = lambda noticed: True,
+    ) -> None:
+        self._off = off
+        self._may_say = may_say
+        self._rules: dict[type[Rule], Rule] = {}
         self._last: float | None = None
-        self._shown: dict[tuple[str, str], float] = {}
 
     def look(self, look: Look) -> Noticed | None:
         passed = 0.0 if self._last is None else look.at - self._last
@@ -49,24 +53,28 @@ class Noticing:
         if not 0.0 <= passed <= LONGEST_GAP:
             passed = 0.0
         # Every rule sees every look, also after one of them has found something.
-        found = [noticed for rule in self._rules for noticed in rule.see(look, passed)]
-        self._shown = {key: at for key, at in self._shown.items() if look.at - at < SILENCE}
-        return next((noticed for noticed in found if self._key(noticed) not in self._shown), None)
+        found = [noticed for rule in self._asked() for noticed in rule.see(look, passed)]
+        off = self._off()
+        return next(
+            (noticed for noticed in found if noticed.rule not in off and self._may_say(noticed)), None
+        )
 
     @property
     def hard(self) -> tuple[HardGoing, ...]:
         """What was hard going at the last look."""
 
-        return tuple(
-            one for rule in self._rules if isinstance(rule, Watching) for one in rule.hard
-        )
+        rules = self._rules.values()
+        return tuple(one for rule in rules if isinstance(rule, Watching) for one in rule.hard)
 
-    def shown(self, noticed: Noticed, at: float) -> None:
-        self._shown[self._key(noticed)] = at
-
-    @staticmethod
-    def _key(noticed: Noticed) -> tuple[str, str]:
-        return noticed.rule, noticed.about
+    def _asked(self) -> Iterator[Rule]:
+        off = self._off()
+        for make in RULES:
+            rule = self._rules.get(make) or make()
+            if rule.name in off and not isinstance(rule, Watching):
+                self._rules.pop(make, None)
+                continue
+            self._rules[make] = rule
+            yield rule
 
 
 def as_plan(noticed: Noticed) -> InterventionPlan:

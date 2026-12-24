@@ -8,11 +8,11 @@ later is noticed again later.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
+from math import inf
 from typing import Protocol
 
 from cortex.application.clock import Clock
-from cortex.libs.config.settings import InterventionConfig
-from cortex.libs.ports.estimate import Estimate, Reading
 from cortex.libs.ports.mac import Mac
 from cortex.libs.ports.spending import Spending
 from cortex.services.context_engine.known import what_is
@@ -20,6 +20,9 @@ from cortex.services.context_engine.known import what_is
 AT_WORK = 3.0
 """Seconds since the last key, click or turn of the wheel. For less than that somebody is in
 the middle of something. The pointer says nothing about it."""
+APART = 10 * 60.0
+"""Seconds between two suggestions at least. A break that somebody has asked for waits for
+nothing."""
 
 
 class Surroundings(Protocol):
@@ -31,8 +34,8 @@ class Surroundings(Protocol):
     def presenting(self) -> bool:
         """Slides, a film or a call cover the display, or others see it too."""
 
-    def at_work(self) -> bool:
-        """Their hands are, at this very moment."""
+    def hands(self) -> float:
+        """Seconds since they did something last. Very many if nobody can tell."""
 
 
 class Quiet(Protocol):
@@ -61,9 +64,9 @@ class MacSurroundings:
             what_is(self._mac.in_front()) == "other" and self._mac.is_covered()
         )
 
-    def at_work(self) -> bool:
+    def hands(self) -> float:
         since = self._since_hands()
-        return since is not None and since < AT_WORK
+        return inf if since is None else since
 
     def watched(self) -> bool:
         """Others may see this screen. A call can share a window without macOS telling
@@ -72,91 +75,104 @@ class MacSurroundings:
         return self._mac.others_see_it() or self.on_a_call()
 
 
+@dataclass(frozen=True, slots=True)
+class Closed:
+    """Why nothing may be said now."""
+
+    why: str
+    soon: float | None = None
+    """In so many seconds that may be over. ``None``: not before anybody looks again."""
+    held: bool = False
+    """Cortex is to be silent then, whatever they do. So this is no wait for a good moment."""
+
+
 class Gate:
-    """Asks everybody who could have something against it."""
+    """Asks everybody who could have something against it.
+
+    ``spoke`` says how many seconds ago Cortex has said something last, on any of the person's
+    Macs, or ``None`` if nobody knows of anything.
+    """
 
     def __init__(
         self,
         clock: Clock,
-        settings: InterventionConfig,
         *,
         quiet: Quiet,
         spending: Spending,
-        estimate: Estimate,
+        spoke: Callable[[], float | None],
         surroundings: Surroundings,
     ) -> None:
         self._clock = clock
-        self._settings = settings
         self._quiet = quiet
         self._spending = spending
-        self._estimate = estimate
+        self._spoke = spoke
         self._surroundings = surroundings
-        self._spoke_at: float | None = None
+        self._counted = -inf
+        """When something counted as said last. A study can draw that nobody hears of it."""
 
-    @property
-    def is_for_long(self) -> bool:
-        """Closed, and not only for this moment: a quiet hour, or a whole day of them."""
-
-        return self._quiet.on
-
-    def closed(self, *, asked_for: bool = False) -> str | None:
+    def closed(self, *, asked_for: bool = False, a_break: bool = False) -> Closed | None:
         """Why not now, or ``None``. Asking takes nothing from any limit.
 
-        ``asked_for`` is what the person has chosen to be told, a break. It is due when
-        somebody has worked for long, so deep work is no reason against it. The limits are
-        for what nobody has asked for.
+        The limit of the hour is for suggestions, and ``a_break`` is none. But of several Macs
+        only the one that somebody is at says anything. ``asked_for`` is what they have chosen to
+        be told, a break after so many minutes. That does not keep its distance to anything either.
         """
 
+        # What holds for long comes first. Whoever waits for the hands alone asks again soon.
         if self._quiet.on:
-            return "it is to be quiet"
-        if not asked_for and _deep(self._estimate.now()):
-            return "they are deep in their work"
-        if self._surroundings.at_work():
-            return "their hands are at work"
-        if not asked_for and self._said_just_now():
-            return "something was said a moment ago"
-        if not asked_for and not (verdict := self._spending.may_speak()).may:
-            return _WHY.get(verdict.why, verdict.why)
+            return Closed("it is to be quiet", held=True)
+        if not asked_for and self._since_spoke() < APART:
+            return Closed("something was said a moment ago", held=True)
+        verdict = self._spending.may_speak()
+        if not verdict.may and not (a_break and verdict.why == "enough"):
+            return Closed(_WHY.get(verdict.why, verdict.why), held=True)
+        hands = self._surroundings.hands()
+        if hands < AT_WORK:
+            return Closed("their hands are at work", soon=AT_WORK - hands)
         if self._surroundings.on_a_call():
-            return "they are on a call"
+            return Closed("they are on a call")
         if self._surroundings.presenting():
-            return "others see the display, or another program covers it"
+            return Closed("others see the display, or another program covers it")
         return None
 
-    async def speak(self, kind: str, *, asked_for: bool = False) -> str | None:
+    async def speak(
+        self, kind: str, *, asked_for: bool = False, a_break: bool = False
+    ) -> str | None:
         """The last question, directly before something is shown. After ``None`` it counts
-        as said, and a suggestion keeps its distance to it."""
+        as said."""
 
-        why = self.closed(asked_for=asked_for)
-        if why is None and not asked_for:
+        closed = self.closed(asked_for=asked_for, a_break=a_break)
+        why = closed.why if closed is not None else None
+        if why is None and not a_break:
             if not (verdict := await self._spending.speak(kind)).may:
                 why = _WHY.get(verdict.why, verdict.why)
         # It took a moment to write that down. A pause that was pressed meanwhile holds.
         if why is None and self._quiet.on:
             why = "it is to be quiet"
         if why is None:
-            self._spoke_at = self._now()
+            self._counted = self._now()
         return why
 
-    def _said_just_now(self) -> bool:
-        since = None if self._spoke_at is None else self._now() - self._spoke_at
-        return since is not None and since < self._settings.cooldown_seconds
+    def _since_spoke(self) -> float:
+        known, counted = self._spoke(), self._now() - self._counted
+        return counted if known is None else min(known, counted)
 
     def _now(self) -> float:
+        """Seconds on a clock that is never set and goes on while the Mac sleeps."""
+
         return self._clock.continuous_ns() / 1_000_000_000
 
 
 _WHY = {
     "enough": "enough was said in the last hour",
     "not kept": "nobody could write down that it was said",
+    "silent": "suggestions are switched off here",
+    "paused": "it is to be quiet",
+    "elsewhere": "they are at another of their Macs",
+    "not here": "nobody is at this Mac",
+    "out of touch": "their other Macs cannot be reached",
 }
+"""In words, what whoever keeps the limits has against it."""
 
 
-def _deep(reading: Reading | None) -> bool:
-    """While it is hard going help is welcome, however deep they are. A guess holds nobody
-    back, so not knowing is no reason either."""
-
-    return reading is not None and reading.deep and not reading.hard
-
-
-__all__ = ["Gate", "MacSurroundings", "Quiet", "Surroundings"]
+__all__ = ["APART", "Closed", "Gate", "MacSurroundings", "Quiet", "Surroundings"]

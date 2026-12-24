@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from cortex.libs.schemas.views import PickUp, Quieted
+from cortex.libs.schemas.views import MacsView, PickUp, Quieted
 from cortex.scripts import generate_view_contracts as states
 from cortex.services.presentation import words
 from cortex.services.presentation.day import compose_day, compose_days
@@ -44,6 +44,19 @@ HOUR_MS = 60 * MINUTE_MS
 def test_durations(minutes: int, spoken: str, short: str) -> None:
     assert words.duration(minutes * MINUTE_MS) == spoken
     assert words.short_duration(minutes * MINUTE_MS) == short
+
+
+@pytest.mark.parametrize(
+    ("minutes", "spoken"),
+    [
+        (0, "a moment ago"), (1, "one minute ago"), (59, "fifty-nine minutes ago"),
+        (60, "an hour ago"), (63, "an hour ago"), (74, "an hour ago"), (75, "an hour and a half ago"),
+        (104, "an hour and a half ago"), (105, "two hours ago"), (150, "two and a half hours ago"),
+        (26 * 60, "twenty-six hours ago"),
+    ],
+)
+def test_how_long_ago_something_was(minutes: int, spoken: str) -> None:
+    assert words.ago(minutes * MINUTE_MS + 40_000) == spoken
 
 
 def test_sentences() -> None:
@@ -369,7 +382,8 @@ def test_nothing_private_is_in_a_document_that_others_may_see(kind: Any) -> None
     """It is left out where it is made, so it cannot be drawn by mistake."""
 
     private = ("parser", "Mac Studio", "MacBook", "arXiv", "three failed")
-    quieted = kind and Quieted(kind=kind, title="Paused until 16:32", detail="From Mac Studio.")
+    title = "Done for today" if kind == "day" else "Paused until 16:32"
+    quieted = kind and Quieted(kind=kind, title=title, detail="From Mac Studio.")
     facts = replace(
         states.ORDINARY, quieted=quieted,
         begin=Begin("file", "parser.py, line 88"), recent_goals=("the parser",),
@@ -457,16 +471,28 @@ def test_one_highlight_and_one_voice() -> None:
 # -- focus and strain -------------------------------------------------------
 
 
-def test_the_page_says_what_is_true_now_and_why_it_knows() -> None:
+def test_the_page_says_what_is_true_now_and_what_makes_it_hard() -> None:
     views = states.focus()
     assert views["with one thing"].title == "With one thing since 14:20."
-    assert views["hard going"].text.startswith("The same error for 37 minutes. Cortex knows")
+    assert views["hard going"].text == "The same error for 37 minutes."
     said = views["said so"]
     assert said.hard is not None and said.hard.said
-    assert said.hard.text == "Said at 14:32, and good until about 16:30."
-    silent = views["nobody says what is open"]
-    assert (silent.title, silent.connect) == ("Chrome doesn’t say what is in it.", "Connect Chrome")
+    assert said.hard.text == "Said at 14:32, holds until about 16:30."
     assert views["two are silent"].silent.startswith("Chrome and VS Code aren’t connected")
+    assert views["with one thing"].usual_note == "Your usual day, heavier where you stay with one thing."
+
+
+def test_no_fact_stands_on_the_page_twice() -> None:
+    views = states.focus()
+    open_ = views["nobody says what is open"]
+    assert (open_.title, open_.connect) == ("Chrome doesn’t say what is in it.", "Connect Chrome")
+    assert open_.silent == "", "the title says it, and the button belongs to that"
+    said = views["said so"]
+    assert said.text == "" and said.hard is not None and "14:32" in said.hard.text
+    elsewhere = FocusFacts(
+        now=states.at(15), unknown="not told", front="Safari", silent=("Chrome",)
+    )
+    assert compose_focus(elsewhere, BERLIN, rev=1).silent.startswith("Chrome isn’t connected")
 
 
 def test_nobody_is_called_focused_divided_or_stressed() -> None:
@@ -537,6 +563,10 @@ def test_the_camera_row_says_what_stands_in_the_way_and_when_it_looked() -> None
     assert look["it has looked"].note == "It has looked twice today, last at 14:20."
     assert [camera.chosen for camera in look["two cameras"].cameras] == [True, False]
     assert not look["with one thing"].cameras, "one camera is no choice"
+    [other] = look["a camera to be chosen"].cameras
+    assert (other.name, other.chosen) == ("Studio Display Camera", False), "nobody has chosen it yet"
+    assert not look["no camera"].there and look["no camera"].note == "This Mac has no camera."
+    assert all(row.there for name, row in look.items() if name != "no camera")
 
 
 # -- what became of what was said -------------------------------------------
@@ -566,3 +596,11 @@ def test_a_silence_says_until_when_and_why_and_can_be_ended() -> None:
         (silence,) = tell_spoken(spoken, now, BERLIN, rev=1).silent
         assert silence.line == f"Silent until {until}. You let it pass three times in a row."
         assert (silence.reason, silence.label) == ("adrift", "Speak again")
+
+
+@pytest.mark.parametrize("name", sorted(states.macs()))
+def test_the_person_is_at_one_of_their_macs(name: str) -> None:
+    view = states.macs()[name]
+    assert isinstance(view, MacsView)
+    used = [mac for mac in view.macs if mac.in_use]
+    assert len(used) == 1 and used[0].here is (name != "used elsewhere")

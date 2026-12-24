@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from cortex.libs.schemas.ws_message import SettingsSync
 
@@ -16,6 +16,7 @@ Weekday = Literal[
     "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"
 ]
 Hour = Annotated[int, Field(ge=0, le=24)]
+Breaks = Literal["now and then", "every", "never"]
 MOST_AN_HOUR = 6
 """Whoever is spoken to more often than that is not helped, whatever was set once."""
 
@@ -30,12 +31,14 @@ class Chosen(BaseModel):
         "authorized", description="Whether a press carries a suggestion out, or it is only shown"
     )
     suggestions_an_hour: int | None = Field(
-        2, ge=1, le=60, description="None, and more than six, count as six"
-    )
-    cooldown_seconds: int = Field(
-        600, ge=0, le=3_600,
-        description="So long nothing more is suggested after something was said. A break that is"
-        " due waits neither for this nor for the limit",
+        2, ge=1, le=60,
+        description="None, and more than six, count as six. Between two of them are always ten"
+        " minutes. A break counts for neither",
+    )  # fmt: skip
+    reasons_off: tuple[Annotated[str, Field(max_length=40)], ...] = Field(
+        (), max_length=16,
+        description="What Cortex is not to speak about: 'same error', 'hard problem', 'adrift',"
+        " 'scattered'. A name that nobody knows switches nothing off",
     )  # fmt: skip
     quiet_hours: dict[Weekday, tuple[tuple[Hour, Hour], ...]] = Field(
         default_factory=dict,
@@ -44,13 +47,31 @@ class Chosen(BaseModel):
         " mentioned has none",
     )
 
-    breaks: bool = Field(False, description="Offer a break after so many minutes of work")
-    break_after_minutes: int = Field(50, ge=15, le=180)
+    offer_breaks: Breaks = Field(
+        "now and then",
+        description="'now and then' is once a day, after long work and at a good moment. 'every' is"
+        " after as many minutes of work as break_after_minutes says",
+    )
+    break_after_minutes: int = Field(50, ge=15, le=180, description="For 'every'")
+    breaks: bool = Field(
+        False,
+        description="offer_breaks for a window that has one switch for it: on is 'every', and off"
+        " is 'never' once somebody has switched it off",
+    )
 
     keyboard_and_mouse: bool = Field(
         True,
         description="Cortex may estimate how undivided somebody's time is, from what is in front"
-        " and how much goes on at the keys and the pointer",
+        " and whether anything goes on at the keys and the pointer",
+    )
+    look_if_there: bool = Field(
+        False,
+        description="The camera may open at most twice an hour, for two or three seconds, to see"
+        " whether somebody is there whose hands are still",
+    )
+    camera: str = Field(
+        "", max_length=200,
+        description="macOS's name for the camera to use, from FocusView. Empty: the one of this Mac",
     )
 
     claude: bool = Field(False, description="Claude may be asked, one shown request at a time")
@@ -68,6 +89,15 @@ class Chosen(BaseModel):
 
     verbose: bool = Field(False, description="Write more into the log, for support")
 
+    @model_validator(mode="before")
+    @classmethod
+    def _one_switch(cls, values: Any) -> Any:
+        """``breaks`` says the same as ``offer_breaks``, in one word less."""
+
+        if isinstance(values, dict) and "offer_breaks" in values:
+            return {**values, "breaks": values["offer_breaks"] == "every"}
+        return values
+
     @field_validator("verbose", mode="before")
     @classmethod
     def _of_anything(cls, value: object) -> object:
@@ -84,9 +114,6 @@ class SettingsAct(BaseModel):
     change: dict[str, Any] = Field(
         default_factory=dict, description="By their names in Chosen, only those that changed"
     )
-    kinds: dict[str, bool] = Field(
-        default_factory=dict, description="Which kinds of change may be suggested at all"
-    )
     older: dict[str, Any] | None = Field(
         None,
         description="What a window up to 0.6 has kept by itself. It is taken over once, while"
@@ -99,7 +126,6 @@ class SettingsReport(SettingsSync):
     """``SETTINGS_SYNC`` to the desktop, with everything it shows."""
 
     settings: Chosen
-    kinds: dict[str, bool]
     nothing_chosen: bool = Field(
         False, description="The window may send what it has kept itself so far, as older"
     )
@@ -115,6 +141,7 @@ class SettingsReport(SettingsSync):
 
 __all__ = [
     "MOST_AN_HOUR",
+    "Breaks",
     "Chosen",
     "SettingsAct",
     "SettingsReport",

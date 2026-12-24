@@ -16594,6 +16594,36 @@
     "You have worked with it in sight for eight minutes."
    ],
    "ends": 1797949980000
+  },
+  "a break": {
+   "rev": 1,
+   "id": "break",
+   "manifest_sha256": null,
+   "step_ids": [],
+   "phase": "proposed",
+   "title": "Two hours ten without a break.",
+   "text": "Ten minutes, best away from the desk. Everything here stays as it is.",
+   "steps": [],
+   "main": {
+    "act": "do",
+    "label": "Take ten minutes",
+    "marked": false
+   },
+   "note": "",
+   "asides": [
+    {
+     "act": "breathe",
+     "label": "Breathe for five",
+     "marked": false
+    },
+    {
+     "act": "not_now",
+     "label": "Not now",
+     "marked": false
+    }
+   ],
+   "why": [],
+   "ends": 1797950280000
   }
  },
  "macs": {
@@ -16607,7 +16637,7 @@
      "label": "MacBook Pro",
      "line": "This Mac",
      "here": true,
-     "speaks": true,
+     "in_use": true,
      "connected": true,
      "unlinking": false
     }
@@ -16619,8 +16649,7 @@
    "shares_goals": true,
    "shares_workspace": false,
    "speaks_apart": false,
-   "relay": "",
-   "unsent": 0
+   "relay": ""
   },
   "inviting": {
    "rev": 1,
@@ -16632,7 +16661,7 @@
      "label": "MacBook Pro",
      "line": "This Mac",
      "here": true,
-     "speaks": true,
+     "in_use": true,
      "connected": true,
      "unlinking": false
     }
@@ -16647,8 +16676,7 @@
    "shares_goals": true,
    "shares_workspace": false,
    "speaks_apart": false,
-   "relay": "relay.example.org",
-   "unsent": 0
+   "relay": "relay.example.org"
   },
   "somebody at the door": {
    "rev": 1,
@@ -16660,7 +16688,7 @@
      "label": "MacBook Pro",
      "line": "This Mac",
      "here": true,
-     "speaks": true,
+     "in_use": true,
      "connected": true,
      "unlinking": false
     }
@@ -16671,15 +16699,14 @@
    },
    "arrival": {
     "label": "Mac Studio",
-    "model": "Mac14,13"
+    "model": "Mac Studio with an Apple M2 Max"
    },
    "trouble": null,
    "shares_day": true,
    "shares_goals": true,
    "shares_workspace": false,
    "speaks_apart": false,
-   "relay": "relay.example.org",
-   "unsent": 0
+   "relay": "relay.example.org"
   },
   "joining": {
    "rev": 1,
@@ -16691,7 +16718,7 @@
      "label": "MacBook Pro",
      "line": "This Mac",
      "here": true,
-     "speaks": true,
+     "in_use": true,
      "connected": true,
      "unlinking": false
     }
@@ -16703,29 +16730,28 @@
    "shares_goals": true,
    "shares_workspace": false,
    "speaks_apart": false,
-   "relay": "",
-   "unsent": 0
+   "relay": ""
   },
-  "linked": {
+  "connecting": {
    "rev": 1,
-   "state": "connected",
-   "line": "Connected through relay.example.org.",
+   "state": "connecting",
+   "line": "Connecting through relay.example.org.",
    "macs": [
     {
      "id": "book",
      "label": "MacBook Pro",
-     "line": "Speaks for Cortex until you move",
+     "line": "This Mac",
      "here": true,
-     "speaks": true,
+     "in_use": true,
      "connected": true,
      "unlinking": false
     },
     {
      "id": "studio",
      "label": "Mac Studio",
-     "line": "Away, last here at 14:02",
+     "line": "Last here at 14:02",
      "here": false,
-     "speaks": false,
+     "in_use": false,
      "connected": false,
      "unlinking": false
     }
@@ -16737,8 +16763,40 @@
    "shares_goals": true,
    "shares_workspace": false,
    "speaks_apart": false,
-   "relay": "relay.example.org",
-   "unsent": 0
+   "relay": "relay.example.org"
+  },
+  "linked": {
+   "rev": 1,
+   "state": "connected",
+   "line": "Connected through relay.example.org.",
+   "macs": [
+    {
+     "id": "book",
+     "label": "MacBook Pro",
+     "line": "This Mac",
+     "here": true,
+     "in_use": true,
+     "connected": true,
+     "unlinking": false
+    },
+    {
+     "id": "studio",
+     "label": "Mac Studio",
+     "line": "Last here at 14:02",
+     "here": false,
+     "in_use": false,
+     "connected": false,
+     "unlinking": false
+    }
+   ],
+   "invitation": null,
+   "arrival": null,
+   "trouble": null,
+   "shares_day": true,
+   "shares_goals": true,
+   "shares_workspace": false,
+   "speaks_apart": false,
+   "relay": "relay.example.org"
   },
   "both here": {
    "rev": 1,
@@ -16748,18 +16806,18 @@
     {
      "id": "book",
      "label": "MacBook Pro",
-     "line": "Speaks for Cortex until you move",
+     "line": "This Mac",
      "here": true,
-     "speaks": true,
+     "in_use": true,
      "connected": true,
      "unlinking": false
     },
     {
      "id": "studio",
      "label": "Mac Studio",
-     "line": "Listening",
+     "line": "Connected",
      "here": false,
-     "speaks": false,
+     "in_use": false,
      "connected": true,
      "unlinking": false
     }
@@ -16771,8 +16829,7 @@
    "shares_goals": true,
    "shares_workspace": false,
    "speaks_apart": false,
-   "relay": "relay.example.org",
-   "unsent": 0
+   "relay": "relay.example.org"
   },
   "used elsewhere": {
    "rev": 1,
@@ -16784,16 +16841,16 @@
      "label": "MacBook Pro",
      "line": "This Mac",
      "here": true,
-     "speaks": false,
+     "in_use": false,
      "connected": true,
      "unlinking": false
     },
     {
      "id": "studio",
      "label": "Mac Studio",
-     "line": "Speaks for Cortex until you move",
+     "line": "Connected",
      "here": false,
-     "speaks": true,
+     "in_use": true,
      "connected": true,
      "unlinking": false
     }
@@ -16805,29 +16862,28 @@
    "shares_goals": true,
    "shares_workspace": false,
    "speaks_apart": false,
-   "relay": "relay.example.org",
-   "unsent": 0
+   "relay": "relay.example.org"
   },
   "out of touch": {
    "rev": 1,
    "state": "apart",
-   "line": "Cortex can’t reach the other. It makes no suggestions until it can. Three changes wait here.",
+   "line": "Cortex can’t reach Mac Studio. No suggestions until it can.",
    "macs": [
     {
      "id": "book",
      "label": "MacBook Pro",
-     "line": "Speaks for Cortex until you move",
+     "line": "This Mac",
      "here": true,
-     "speaks": true,
+     "in_use": true,
      "connected": true,
      "unlinking": false
     },
     {
      "id": "studio",
      "label": "Mac Studio",
-     "line": "Away, last here at 14:02",
+     "line": "Last here at 14:02",
      "here": false,
-     "speaks": false,
+     "in_use": false,
      "connected": false,
      "unlinking": false
     }
@@ -16839,29 +16895,28 @@
    "shares_goals": true,
    "shares_workspace": false,
    "speaks_apart": false,
-   "relay": "relay.example.org",
-   "unsent": 3
+   "relay": "relay.example.org"
   },
   "out of touch, speaking": {
    "rev": 1,
    "state": "apart",
-   "line": "Cortex can’t reach the other. It makes at most one suggestion an hour here until it can. One change waits here.",
+   "line": "Cortex can’t reach Mac Studio. At most one suggestion an hour until it can.",
    "macs": [
     {
      "id": "book",
      "label": "MacBook Pro",
-     "line": "Speaks for Cortex until you move",
+     "line": "This Mac",
      "here": true,
-     "speaks": true,
+     "in_use": true,
      "connected": true,
      "unlinking": false
     },
     {
      "id": "studio",
      "label": "Mac Studio",
-     "line": "Away, last here at 14:02",
+     "line": "Last here at 14:02",
      "here": false,
-     "speaks": false,
+     "in_use": false,
      "connected": false,
      "unlinking": false
     }
@@ -16873,29 +16928,28 @@
    "shares_goals": true,
    "shares_workspace": false,
    "speaks_apart": true,
-   "relay": "relay.example.org",
-   "unsent": 1
+   "relay": "relay.example.org"
   },
   "to be unlinked": {
    "rev": 1,
    "state": "apart",
-   "line": "Cortex can’t reach the other. It makes no suggestions until it can.",
+   "line": "Cortex can’t reach Mac Studio. No suggestions until it can.",
    "macs": [
     {
      "id": "book",
      "label": "MacBook Pro",
-     "line": "Speaks for Cortex until you move",
+     "line": "This Mac",
      "here": true,
-     "speaks": true,
+     "in_use": true,
      "connected": true,
      "unlinking": false
     },
     {
      "id": "studio",
      "label": "Mac Studio",
-     "line": "Unlinked, as soon as the relay can be reached",
+     "line": "Unlinked as soon as the relay can be reached",
      "here": false,
-     "speaks": false,
+     "in_use": false,
      "connected": false,
      "unlinking": true
     }
@@ -16907,8 +16961,7 @@
    "shares_goals": true,
    "shares_workspace": false,
    "speaks_apart": false,
-   "relay": "relay.example.org",
-   "unsent": 0
+   "relay": "relay.example.org"
   },
   "clocks disagree": {
    "rev": 1,
@@ -16918,18 +16971,18 @@
     {
      "id": "book",
      "label": "MacBook Pro",
-     "line": "Speaks for Cortex until you move",
+     "line": "This Mac",
      "here": true,
-     "speaks": true,
+     "in_use": true,
      "connected": true,
      "unlinking": false
     },
     {
      "id": "studio",
      "label": "Mac Studio",
-     "line": "Away, last here at 14:02",
+     "line": "Last here at 14:02",
      "here": false,
-     "speaks": false,
+     "in_use": false,
      "connected": false,
      "unlinking": false
     }
@@ -16946,8 +16999,7 @@
    "shares_goals": true,
    "shares_workspace": false,
    "speaks_apart": false,
-   "relay": "relay.example.org",
-   "unsent": 0
+   "relay": "relay.example.org"
   },
   "kept back": {
    "rev": 1,
@@ -16957,18 +17009,18 @@
     {
      "id": "book",
      "label": "MacBook Pro",
-     "line": "Speaks for Cortex until you move",
+     "line": "This Mac",
      "here": true,
-     "speaks": true,
+     "in_use": true,
      "connected": true,
      "unlinking": false
     },
     {
      "id": "studio",
      "label": "Mac Studio",
-     "line": "Away, last here at 14:02",
+     "line": "Last here at 14:02",
      "here": false,
-     "speaks": false,
+     "in_use": false,
      "connected": false,
      "unlinking": false
     }
@@ -16985,29 +17037,86 @@
    "shares_goals": true,
    "shares_workspace": false,
    "speaks_apart": false,
-   "relay": "relay.example.org",
-   "unsent": 0
+   "relay": "relay.example.org"
   },
-  "another door key": {
+  "the code is over": {
    "rev": 1,
-   "state": "apart",
-   "line": "Cortex can’t reach the other. It makes no suggestions until it can.",
+   "state": "alone",
+   "line": "Only this Mac so far.",
    "macs": [
     {
      "id": "book",
      "label": "MacBook Pro",
-     "line": "Speaks for Cortex until you move",
+     "line": "This Mac",
      "here": true,
-     "speaks": true,
+     "in_use": true,
+     "connected": true,
+     "unlinking": false
+    }
+   ],
+   "invitation": null,
+   "arrival": null,
+   "trouble": {
+    "title": "Nobody came with the code.",
+    "text": "It works for ten minutes, and is worth nothing now. Nothing has changed.",
+    "act": "retry",
+    "label": "Show a new code"
+   },
+   "shares_day": true,
+   "shares_goals": true,
+   "shares_workspace": false,
+   "speaks_apart": false,
+   "relay": ""
+  },
+  "turned away": {
+   "rev": 1,
+   "state": "alone",
+   "line": "Only this Mac so far.",
+   "macs": [
+    {
+     "id": "book",
+     "label": "MacBook Pro",
+     "line": "This Mac",
+     "here": true,
+     "in_use": true,
+     "connected": true,
+     "unlinking": false
+    }
+   ],
+   "invitation": null,
+   "arrival": null,
+   "trouble": {
+    "title": "The other Mac said no.",
+    "text": "Somebody turned this one away there. Nothing has changed.",
+    "act": "link_again",
+    "label": "Try again"
+   },
+   "shares_day": true,
+   "shares_goals": true,
+   "shares_workspace": false,
+   "speaks_apart": false,
+   "relay": ""
+  },
+  "another door key": {
+   "rev": 1,
+   "state": "apart",
+   "line": "Cortex can’t reach Mac Studio. No suggestions until it can.",
+   "macs": [
+    {
+     "id": "book",
+     "label": "MacBook Pro",
+     "line": "This Mac",
+     "here": true,
+     "in_use": true,
      "connected": true,
      "unlinking": false
     },
     {
      "id": "studio",
      "label": "Mac Studio",
-     "line": "Away, last here at 14:02",
+     "line": "Last here at 14:02",
      "here": false,
-     "speaks": false,
+     "in_use": false,
      "connected": false,
      "unlinking": false
     }
@@ -17024,29 +17133,28 @@
    "shares_goals": true,
    "shares_workspace": false,
    "speaks_apart": false,
-   "relay": "relay.example.org",
-   "unsent": 0
+   "relay": "relay.example.org"
   },
   "a copy": {
    "rev": 1,
    "state": "apart",
-   "line": "Cortex can’t reach the other. It makes no suggestions until it can.",
+   "line": "Cortex can’t reach Mac Studio. No suggestions until it can.",
    "macs": [
     {
      "id": "book",
      "label": "MacBook Pro",
-     "line": "Speaks for Cortex until you move",
+     "line": "This Mac",
      "here": true,
-     "speaks": true,
+     "in_use": true,
      "connected": true,
      "unlinking": false
     },
     {
      "id": "studio",
      "label": "Mac Studio",
-     "line": "Away, last here at 14:02",
+     "line": "Last here at 14:02",
      "here": false,
-     "speaks": false,
+     "in_use": false,
      "connected": false,
      "unlinking": false
     }
@@ -17063,8 +17171,7 @@
    "shares_goals": true,
    "shares_workspace": false,
    "speaks_apart": false,
-   "relay": "relay.example.org",
-   "unsent": 0
+   "relay": "relay.example.org"
   }
  },
  "focus": {
@@ -17072,7 +17179,7 @@
    "rev": 1,
    "on": true,
    "title": "With one thing since 14:20.",
-   "text": "Cortex knows which program and page was in front, and for how long. Nothing more.",
+   "text": "",
    "usual": {
     "start": 1797922800000,
     "end": 1797958800000,
@@ -17150,7 +17257,7 @@
     "parts": [],
     "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
    },
-   "usual_note": "Your usual day, from the last four weeks.",
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
    "finding": null,
    "silent": "",
    "connect": "",
@@ -17160,6 +17267,7 @@
     "label": "Say so"
    },
    "look": {
+    "there": true,
     "note": "",
     "allow": "",
     "cameras": []
@@ -17169,7 +17277,7 @@
    "rev": 1,
    "on": true,
    "title": "With several things in the last minutes.",
-   "text": "Cortex knows which program and page was in front, and for how long. Nothing more.",
+   "text": "",
    "usual": {
     "start": 1797922800000,
     "end": 1797958800000,
@@ -17247,7 +17355,7 @@
     "parts": [],
     "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
    },
-   "usual_note": "Your usual day, from the last four weeks.",
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
    "finding": null,
    "silent": "",
    "connect": "",
@@ -17257,6 +17365,7 @@
     "label": "Say so"
    },
    "look": {
+    "there": true,
     "note": "",
     "allow": "",
     "cameras": []
@@ -17266,7 +17375,7 @@
    "rev": 1,
    "on": true,
    "title": "With one thing since 14:20.",
-   "text": "The same error for 37 minutes. Cortex knows which program and page was in front, and for how long. Nothing more.",
+   "text": "The same error for 37 minutes.",
    "usual": {
     "start": 1797922800000,
     "end": 1797958800000,
@@ -17344,7 +17453,7 @@
     "parts": [],
     "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
    },
-   "usual_note": "Your usual day, from the last four weeks.",
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
    "finding": null,
    "silent": "",
    "connect": "",
@@ -17354,6 +17463,7 @@
     "label": "Say so"
    },
    "look": {
+    "there": true,
     "note": "",
     "allow": "",
     "cameras": []
@@ -17363,7 +17473,7 @@
    "rev": 1,
    "on": true,
    "title": "With one thing since 14:20.",
-   "text": "It is hard going, as you said at 14:32. Cortex knows which program and page was in front, and for how long. Nothing more.",
+   "text": "",
    "usual": {
     "start": 1797922800000,
     "end": 1797958800000,
@@ -17441,16 +17551,17 @@
     "parts": [],
     "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
    },
-   "usual_note": "Your usual day, from the last four weeks.",
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
    "finding": null,
    "silent": "",
    "connect": "",
    "hard": {
-    "text": "Said at 14:32, and good until about 16:30.",
+    "text": "Said at 14:32, holds until about 16:30.",
     "said": true,
     "label": "Take it back"
    },
    "look": {
+    "there": true,
     "note": "",
     "allow": "",
     "cameras": []
@@ -17514,6 +17625,7 @@
     "label": "Say so"
    },
    "look": {
+    "there": true,
     "note": "macOS will ask you first.",
     "allow": "",
     "cameras": []
@@ -17601,9 +17713,9 @@
     "parts": [],
     "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
    },
-   "usual_note": "Your usual day, from the last four weeks.",
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
    "finding": null,
-   "silent": "Chrome isn’t connected, so Cortex can’t tell what you were with there.",
+   "silent": "",
    "connect": "Connect Chrome",
    "hard": {
     "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
@@ -17611,6 +17723,7 @@
     "label": "Say so"
    },
    "look": {
+    "there": true,
     "note": "",
     "allow": "",
     "cameras": []
@@ -17620,7 +17733,7 @@
    "rev": 1,
    "on": true,
    "title": "With one thing since 14:20.",
-   "text": "Cortex knows which program and page was in front, and for how long. Nothing more.",
+   "text": "",
    "usual": {
     "start": 1797922800000,
     "end": 1797958800000,
@@ -17698,7 +17811,7 @@
     "parts": [],
     "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
    },
-   "usual_note": "Your usual day, from the last four weeks.",
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
    "finding": null,
    "silent": "Chrome and VS Code aren’t connected, so Cortex can’t tell what you were with there.",
    "connect": "Connect them",
@@ -17708,6 +17821,7 @@
     "label": "Say so"
    },
    "look": {
+    "there": true,
     "note": "",
     "allow": "",
     "cameras": []
@@ -17717,7 +17831,7 @@
    "rev": 1,
    "on": true,
    "title": "You are on a call.",
-   "text": "Nobody can tell then what you are with, so Cortex doesn’t try.",
+   "text": "Nothing is looked at meanwhile.",
    "usual": {
     "start": 1797922800000,
     "end": 1797958800000,
@@ -17795,7 +17909,7 @@
     "parts": [],
     "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
    },
-   "usual_note": "Your usual day, from the last four weeks.",
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
    "finding": null,
    "silent": "",
    "connect": "",
@@ -17805,6 +17919,7 @@
     "label": "Say so"
    },
    "look": {
+    "there": true,
     "note": "",
     "allow": "",
     "cameras": []
@@ -17892,7 +18007,7 @@
     "parts": [],
     "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
    },
-   "usual_note": "Your usual day, from the last four weeks.",
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
    "finding": null,
    "silent": "",
    "connect": "",
@@ -17902,6 +18017,7 @@
     "label": "Say so"
    },
    "look": {
+    "there": true,
     "note": "",
     "allow": "",
     "cameras": []
@@ -17911,7 +18027,7 @@
    "rev": 1,
    "on": false,
    "title": "Switched off.",
-   "text": "Cortex doesn’t look at how long you stay with one thing, and keeps nothing about it.",
+   "text": "Cortex doesn’t look at how long you stay with one thing. What it knew stays until you forget it.",
    "usual": null,
    "usual_note": "",
    "finding": null,
@@ -17924,7 +18040,7 @@
    "rev": 1,
    "on": true,
    "title": "With one thing since 14:20.",
-   "text": "Cortex knows which program and page was in front, and for how long. Nothing more.",
+   "text": "",
    "usual": {
     "start": 1797922800000,
     "end": 1797958800000,
@@ -18002,7 +18118,7 @@
     "parts": [],
     "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
    },
-   "usual_note": "Your usual day, from the last four weeks.",
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
    "finding": {
     "id": "hours:9-11:found",
     "title": "9 to 11 is your deepest time.",
@@ -18018,6 +18134,7 @@
     "label": "Say so"
    },
    "look": {
+    "there": true,
     "note": "",
     "allow": "",
     "cameras": []
@@ -18027,7 +18144,7 @@
    "rev": 1,
    "on": true,
    "title": "With one thing since 14:20.",
-   "text": "Cortex knows which program and page was in front, and for how long. Nothing more.",
+   "text": "",
    "usual": {
     "start": 1797922800000,
     "end": 1797958800000,
@@ -18105,7 +18222,7 @@
     "parts": [],
     "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
    },
-   "usual_note": "Your usual day, from the last four weeks.",
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
    "finding": {
     "id": "hours:9-11:kept",
     "title": "9 to 11 is your deepest time.",
@@ -18121,6 +18238,7 @@
     "label": "Say so"
    },
    "look": {
+    "there": true,
     "note": "",
     "allow": "",
     "cameras": []
@@ -18130,7 +18248,7 @@
    "rev": 1,
    "on": true,
    "title": "With one thing since 14:20.",
-   "text": "Cortex knows which program and page was in front, and for how long. Nothing more.",
+   "text": "",
    "usual": {
     "start": 1797922800000,
     "end": 1797958800000,
@@ -18208,7 +18326,7 @@
     "parts": [],
     "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
    },
-   "usual_note": "Your usual day, from the last four weeks.",
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
    "finding": null,
    "silent": "",
    "connect": "",
@@ -18218,6 +18336,7 @@
     "label": "Say so"
    },
    "look": {
+    "there": true,
     "note": "It has looked twice today, last at 14:20.",
     "allow": "",
     "cameras": []
@@ -18227,7 +18346,7 @@
    "rev": 1,
    "on": true,
    "title": "With one thing since 14:20.",
-   "text": "Cortex knows which program and page was in front, and for how long. Nothing more.",
+   "text": "",
    "usual": {
     "start": 1797922800000,
     "end": 1797958800000,
@@ -18305,7 +18424,7 @@
     "parts": [],
     "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
    },
-   "usual_note": "Your usual day, from the last four weeks.",
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
    "finding": null,
    "silent": "",
    "connect": "",
@@ -18315,6 +18434,7 @@
     "label": "Say so"
    },
    "look": {
+    "there": true,
     "note": "macOS doesn’t let Cortex use the camera.",
     "allow": "Open System Settings",
     "cameras": []
@@ -18324,7 +18444,7 @@
    "rev": 1,
    "on": true,
    "title": "With one thing since 14:20.",
-   "text": "Cortex knows which program and page was in front, and for how long. Nothing more.",
+   "text": "",
    "usual": {
     "start": 1797922800000,
     "end": 1797958800000,
@@ -18402,7 +18522,7 @@
     "parts": [],
     "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
    },
-   "usual_note": "Your usual day, from the last four weeks.",
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
    "finding": null,
    "silent": "",
    "connect": "",
@@ -18412,6 +18532,7 @@
     "label": "Say so"
    },
    "look": {
+    "there": true,
     "note": "",
     "allow": "",
     "cameras": [
@@ -18426,6 +18547,208 @@
       "chosen": false
      }
     ]
+   }
+  },
+  "a camera to be chosen": {
+   "rev": 1,
+   "on": true,
+   "title": "With one thing since 14:20.",
+   "text": "",
+   "usual": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": null,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "",
+      "note": null,
+      "here": true
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924600000,
+      "end": 1797939000000,
+      "weight": [
+       0,
+       5,
+       23,
+       47,
+       61,
+       53,
+       26,
+       5,
+       0
+      ]
+     },
+     {
+      "lane": 0,
+      "start": 1797942600000,
+      "end": 1797958800000,
+      "weight": [
+       0,
+       2,
+       18,
+       40,
+       50,
+       46,
+       27,
+       7,
+       0,
+       0
+      ]
+     }
+    ],
+    "underlined": [],
+    "marks": [],
+    "parts": [],
+    "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
+   },
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
+   "finding": null,
+   "silent": "",
+   "connect": "",
+   "hard": {
+    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
+    "said": false,
+    "label": "Say so"
+   },
+   "look": {
+    "there": true,
+    "note": "",
+    "allow": "",
+    "cameras": [
+     {
+      "id": "desk",
+      "name": "Studio Display Camera",
+      "chosen": false
+     }
+    ]
+   }
+  },
+  "no camera": {
+   "rev": 1,
+   "on": true,
+   "title": "With one thing since 14:20.",
+   "text": "",
+   "usual": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": null,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "",
+      "note": null,
+      "here": true
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924600000,
+      "end": 1797939000000,
+      "weight": [
+       0,
+       5,
+       23,
+       47,
+       61,
+       53,
+       26,
+       5,
+       0
+      ]
+     },
+     {
+      "lane": 0,
+      "start": 1797942600000,
+      "end": 1797958800000,
+      "weight": [
+       0,
+       2,
+       18,
+       40,
+       50,
+       46,
+       27,
+       7,
+       0,
+       0
+      ]
+     }
+    ],
+    "underlined": [],
+    "marks": [],
+    "parts": [],
+    "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
+   },
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
+   "finding": null,
+   "silent": "",
+   "connect": "",
+   "hard": {
+    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
+    "said": false,
+    "label": "Say so"
+   },
+   "look": {
+    "there": false,
+    "note": "This Mac has no camera.",
+    "allow": "",
+    "cameras": []
    }
   }
  },
@@ -18464,6 +18787,17 @@
      "reason": "break",
      "line": "Silent until 30 December. You let it pass five times in a row.",
      "label": "Speak again"
+    }
+   ]
+  },
+  "no breaks are offered any more": {
+   "rev": 1,
+   "text": "In the last four weeks Cortex spoke eleven times, and you took it up six times.",
+   "silent": [
+    {
+     "reason": "break",
+     "line": "Cortex has stopped offering them. You took one of the last ten.",
+     "label": "Offer them again"
     }
    ]
   }

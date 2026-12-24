@@ -87,17 +87,11 @@ class Day(Mac):
         return self.window.cards
 
     @property
-    def counts(self) -> dict[str, dict[str, int]]:
-        return {
-            rule: {what: number for what, number in counts.items() if number}
-            for rule, counts in self.daemon.desk.helpfulness.summary().items()
-        }
+    def spoken(self) -> tuple[int, int]:
+        """How often Cortex spoke, and on how many of them somebody has taken it up."""
 
-    async def counted(self, **counts: dict[str, int]) -> None:
-        """Wait until this is what became of the suggestions."""
-
-        expected = {rule.replace("_", " "): numbers for rule, numbers in counts.items()}
-        await until(lambda: self.counts == expected)
+        spoken = self.daemon.desk.helpfulness.spoken()
+        return spoken.times, spoken.taken
 
 
 Begin = Callable[..., Awaitable[Day]]
@@ -143,7 +137,7 @@ async def test_an_error_a_card_a_press_and_an_undo(begin: Begin) -> None:
     await day.window.press("undo")
     await day.window.sees("undone")
     assert day.browser.addresses == before
-    await day.counted(same_error={"shown": 1, "done": 1, "undone": 1})
+    await until(lambda: day.spoken == (1, 1))
     await day.passes(30 * MINUTE)
     assert len(day.cards) == 1, "nothing is said twice about the same thing"
 
@@ -226,7 +220,7 @@ async def test_a_pause_takes_an_open_card_away(begin: Begin) -> None:
     )  # fmt: skip
     await day.passes(MINUTE)
     assert day.browser.addresses == [DOCS.address, VIDEO.address]
-    assert day.counts == {"same error": {"shown": 1}}
+    assert day.spoken == (1, 0)
 
 
 async def test_a_pause_leaves_what_was_done_and_its_undo(begin: Begin) -> None:
@@ -252,7 +246,7 @@ async def test_not_now_turns_it_down_and_keeps_quiet_for_a_while(begin: Begin) -
     assert held is not None and held.kind == "quiet"
     assert held.until == day.clock.unix_ms() + 15 * MINUTE * 1000
     await until(lambda: day.window.day.quieted is not None)
-    assert day.counts == {"same error": {"shown": 1, "turned_down": 1}}
+    assert day.spoken == (1, 0)
     assert day.browser.addresses == [DOCS.address, VIDEO.address]
 
 
@@ -263,7 +257,7 @@ async def test_a_card_nobody_answers_goes_away_by_itself(begin: Begin) -> None:
     await day.passes(5 * MINUTE)
     await day.window.sees("gone")
     await day.browser.sees("gone")
-    await day.counted(same_error={"shown": 1, "run_out": 1})
+    assert day.spoken == (1, 0)
 
 
 async def test_a_browser_that_does_not_answer_in_time_has_to_take_it_back(begin: Begin) -> None:
@@ -317,7 +311,7 @@ async def test_to_ask_why_is_not_to_agree(begin: Begin) -> None:
     await day.passes(8 * MINUTE)
     assert (await day.window.press("why")).phase == "proposed"
     assert day.browser.addresses == [DOCS.address, VIDEO.address]
-    assert day.counts == {"same error": {"shown": 1}}
+    assert day.spoken == (1, 0)
 
 
 async def test_whoever_asks_claude_about_the_card_asks_about_what_is_on_it(begin: Begin) -> None:
@@ -354,17 +348,17 @@ async def test_whoever_switches_doing_on_can_press_the_card_that_is_there(begin:
     await day.window.sees("done")
 
 
-async def test_a_card_goes_at_once_when_what_it_would_do_is_switched_off(begin: Begin) -> None:
+async def test_a_card_goes_at_once_when_its_reason_is_switched_off(begin: Begin) -> None:
     day = await begin()
     await day.an_error_appears()
     await day.passes(8 * MINUTE)
     assert day.window.card.phase == "proposed"
-    looking = asyncio.create_task(day.parts.card.run())
-    await day.waits(1)
-    day.window.say("SETTINGS_SYNC", kinds={"open_url": False})
+    await day.chooses(reasons_off=["adrift"])
+    assert day.window.card.phase == "proposed", "that is not what it is about"
+    await day.chooses(reasons_off=["adrift", "same error"])
     await until(lambda: day.window.card.phase == "gone", within=1)
-    await day.counted(same_error={"shown": 1})
-    looking.cancel()
+    await day.passes(30 * MINUTE)
+    assert len(day.cards) == 1
 
 
 async def test_switched_off_suggestions_end_at_once(begin: Begin) -> None:
@@ -373,10 +367,12 @@ async def test_switched_off_suggestions_end_at_once(begin: Begin) -> None:
     await day.passes(8 * MINUTE)
     await day.chooses(suggestions=False)
     await day.window.sees("gone")
-    asked = day.browser.asked
     await day.passes(30 * MINUTE)
     assert len(day.cards) == 1
-    assert day.browser.asked == asked, "and nobody is asked for anything any more"
+    await day.chooses(keyboard_and_mouse=False)
+    asked = day.editor.asked, day.browser.asked
+    await day.passes(30 * MINUTE)
+    assert (day.editor.asked, day.browser.asked) == asked, "nobody wants to know it any more"
 
 
 # -- a goal, and ten minutes of videos --------------------------------------
@@ -390,12 +386,13 @@ async def test_a_goal_and_ten_minutes_of_videos(begin: Begin) -> None:
     day.played.front = CHROME
     day.browser.shows(VIDEO.title)
     day.touched = 400.0  # a video takes no key
-    await day.passes(9.8 * MINUTE)
-    assert day.cards == []
+    await day.passes(13.8 * MINUTE)
+    assert day.cards == [], "ten minutes, and nobody interrupts a film right then"
     await day.passes(MINUTE / 2)
     [card] = day.cards
-    assert card.title == "Ten minutes on youtube.com."
+    assert card.title == "Fourteen minutes on youtube.com."
     assert card.text == "On now: finish the parser."
+    assert card.why[-1] == "It waited four minutes for a good moment."
 
     day.editor.file.path = "/work/shop/notes.md"
     await day.window.press("do")
@@ -404,7 +401,27 @@ async def test_a_goal_and_ten_minutes_of_videos(begin: Begin) -> None:
     await day.window.press("undo")
     await day.window.sees("undone")
     assert day.editor.file.path == "/work/shop/notes.md"
-    await day.counted(adrift={"shown": 1, "done": 1, "undone": 1})
+    await until(lambda: day.spoken == (1, 1))
+
+
+async def test_what_waits_is_said_when_they_go_on_to_something_else(begin: Begin) -> None:
+    day = await begin()
+    day.window.say("GOAL_SET", title="finish the parser")
+    await until(lambda: day.window.day.title == "finish the parser")
+    await day.passes(5 * MINUTE)
+    day.played.front = CHROME
+    day.browser.comes_to_the_front(VIDEO.title)
+    day.touched = 400.0
+    await day.passes(11 * MINUTE)
+    assert day.cards == []
+    another = Tab(3, "Eleven hours of rain", "https://www.youtube.com/watch?v=2", "video")
+    day.browser.tabs.append(another)
+    day.touched = 4.0  # they have picked the next one
+    day.browser.comes_to_the_front(another.title)
+    await day.passes(LOOK)
+    [card] = day.cards
+    assert card.title == "Eleven minutes on youtube.com."
+    assert "waited" not in " ".join(card.why)
 
 
 async def test_without_a_goal_nobody_minds(begin: Begin) -> None:
@@ -516,7 +533,7 @@ async def test_what_was_done_can_still_be_undone_after_a_restart(begin: Begin) -
     await after.window.press("undo")
     await after.window.sees("undone")
     assert after.browser.addresses == before
-    await after.counted(same_error={"shown": 1, "done": 1, "undone": 1})
+    await until(lambda: after.spoken == (1, 1))
 
 
 async def test_a_pause_a_goal_and_the_settings_are_still_there_after_a_restart(
@@ -524,8 +541,7 @@ async def test_a_pause_a_goal_and_the_settings_are_still_there_after_a_restart(
 ) -> None:
     day = await begin()
     day.window.say("GOAL_SET", title="finish the parser")
-    day.window.say("SETTINGS_SYNC", change={"cooldown_seconds": 600}, kinds={"open_url": False})
-    await until(lambda: day.settings["kinds"]["open_url"] is False)
+    await day.chooses(reasons_off=["scattered"], break_after_minutes=75)
     await day.pauses()
     await until(lambda: day.window.day.quieted is not None)
     told = day.window.day.quieted
@@ -535,5 +551,5 @@ async def test_a_pause_a_goal_and_the_settings_are_still_there_after_a_restart(
     assert after.window.day.quieted == told
     await after.pauses("resume")
     await until(lambda: after.window.day.title == "finish the parser")
-    assert after.settings["settings"]["cooldown_seconds"] == 600
-    assert after.settings["kinds"]["open_url"] is False
+    kept = after.settings["settings"]
+    assert (kept["reasons_off"], kept["break_after_minutes"]) == (["scattered"], 75)

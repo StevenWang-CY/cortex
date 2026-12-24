@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from cortex.services.suggesting.moment import AT_REST, HURRY, PATIENCE, About, Moment
+from cortex.services.suggesting.moment import AT_REST, HURRY, PATIENCE, About, Good, Moment
 
 
 class Person:
@@ -18,6 +18,8 @@ class Person:
         self.typed = 0.0
         self.waits_since = waits_since
         self.hard = hard
+        self.why: Good | None = None
+        """What made the moment a good one, once there was one."""
 
     def goes_on(self, seconds: int, front: str = "editor", *, typing: bool = True) -> float | None:
         """When it was said, if it was said during this time."""
@@ -26,10 +28,11 @@ class Person:
             self.now += 1
             self.typed = self.now if typing else self.typed
             self.moment.in_front(front, self.now)
-            if self.moment.is_now(
+            self.why = self.moment.good(
                 self.now, self.about,
                 waits_since=self.waits_since, hands=self.now - self.typed, hard=self.hard,
-            ):
+            )  # fmt: skip
+            if self.why is not None:
                 return self.now
         return None
 
@@ -42,12 +45,14 @@ def test_what_is_about_the_task_is_said_when_a_step_is_over() -> None:
     assert person.goes_on(100) is None
     person.moment.step(person.now)
     assert person.goes_on(5, typing=False) == 102, "not on the very key that saved it"
+    assert person.why == "a step was over"
 
 
 def test_it_is_said_when_their_hands_come_to_rest() -> None:
     person = Person("the task")
     person.goes_on(60)
     assert person.goes_on(20, typing=False) == 60 + AT_REST
+    assert person.why == "hands at rest"
 
 
 def test_it_is_not_said_because_they_turned_to_something_else() -> None:
@@ -75,6 +80,7 @@ def test_the_rest_is_said_when_they_have_finished_with_something() -> None:
     assert person.goes_on(100) is None
     assert person.goes_on(1, "browser") is None, "they pressed a key to get there"
     assert person.goes_on(20, "browser", typing=False) == 103
+    assert person.why == "something was finished"
 
 
 def test_a_hand_that_rests_to_think_is_no_moment_for_a_break() -> None:
@@ -108,6 +114,7 @@ def test_it_does_not_wait_for_ever(about: About, hard: bool, patience: float) ->
     person = Person(about, hard=hard)
     assert person.goes_on(int(patience) + 60) is None, "not in the middle of a word"
     assert person.goes_on(20, typing=False) == patience + 62
+    assert person.why == "waited long enough"
 
 
 def test_what_was_noticed_later_waits_anew() -> None:
@@ -122,4 +129,4 @@ def test_a_moment_that_has_yet_to_come_is_none(about: About) -> None:
     moment = Moment()
     moment.finished(500.0)
     moment.step(500.0)
-    assert not moment.is_now(100.0, about, waits_since=90.0, hands=5.0)
+    assert moment.good(100.0, about, waits_since=90.0, hands=5.0) is None

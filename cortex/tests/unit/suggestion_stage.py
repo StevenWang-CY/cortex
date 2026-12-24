@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from typing import Any
 from uuid import uuid4
@@ -36,7 +37,10 @@ class Stage:
         self.only_shown = False
         self.watched = False
         self.quiet_asked_for = 0
-        self.breaks: list[float] = []
+        self.idle: float | None = 2.0
+        """Seconds since somebody touched this Mac."""
+        self.breaks: list[str] = []
+        """How each break that was taken up is spent, and which were not wanted."""
         self.diary: list[tuple[str, ...]] = []
         self.endings: list[Ending] = []
         self.why_not: str | None = None
@@ -46,7 +50,7 @@ class Stage:
     def begin(self) -> None:
         """A new process begins, with what was stored."""
 
-        self.helpfulness = Helpfulness(self.shelf)
+        self.helpfulness = Helpfulness(self.shelf, self.clock)
         self.messenger = Messenger(
             self.desk.coordinator, self.clients, lambda client: self.used.get(client.id, 0),
             lambda name: self.card.heard(name),
@@ -55,8 +59,9 @@ class Stage:
             clock=self.clock, clients=self.clients, desk=self.desk.coordinator,
             hands=self.messenger, consent=self.desk.policy, helpfulness=self.helpfulness,
             diary=self, only_shown=lambda: self.only_shown, not_now=self._not_now,
-            breathe=self._breathe, has_screen=lambda: self.window in self.clients.there,
-            watched=lambda: self.watched, say=self._say,
+            rest=self._rest, no_break=self._no_break, breathe=self._breathe,
+            has_screen=lambda: self.window in self.clients.there,
+            watched=lambda: self.watched, idle=lambda: self.idle, say=self._say,
         )  # fmt: skip
 
     # -- as those the card talks to --------------------------------------
@@ -68,8 +73,14 @@ class Stage:
     async def _not_now(self) -> None:
         self.quiet_asked_for += 1
 
+    async def _rest(self) -> None:
+        self.breaks.append("ten minutes away")
+
+    async def _no_break(self) -> None:
+        self.breaks.append("none")
+
     async def _breathe(self) -> object:
-        self.breaks.append(self.clock.unix_ms())
+        self.breaks.append("on the breathing screen")
         return None
 
     def suggested(self, suggestion: str, title: str) -> None:
@@ -85,9 +96,18 @@ class Stage:
     async def ask(self) -> str | None:
         return self.why_not
 
+    @property
+    def remembered(self) -> list[tuple[str, str | None]]:
+        """What is kept of everything that was said: the reason, and what became of it."""
+
+        kept = json.loads(self.shelf.written["what_was_said"])
+        return [(said["reason"], said["became"]) for said in kept["said"]]
+
     # -- the story -------------------------------------------------------
 
-    async def offers(self, *steps: str, hands: Mapping[str, str] | None = None) -> str | None:
+    async def offers(
+        self, *steps: str, hands: Mapping[str, str] | None = None, why_now: tuple[str, ...] = ()
+    ) -> str | None:
         """Cortex has something to say, with these steps. Returns why it was not said."""
 
         written = plan(*(steps or ("docs",)), name=f"int_{uuid4().hex[:8]}")
@@ -95,7 +115,7 @@ class Stage:
             written, consent_policy=self.desk.policy, clock=self.clock
         )
         self.desk.name, self.desk.manifest = manifest.intervention_id, manifest
-        suggestion = Suggestion("adrift", manifest, written, hands or {})
+        suggestion = Suggestion("adrift", manifest, written, hands or {}, why_now=why_now)
         return await self.card.offer(suggestion, self.ask)
 
     @property

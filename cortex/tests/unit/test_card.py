@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from cortex.libs.schemas.intervention import SuggestedAction
 from cortex.libs.schemas.views import SuggestionView
 from cortex.services.keeping.rows import Page
 from cortex.storage.database import StorageError
@@ -20,8 +21,8 @@ def stage() -> Stage:
     return Stage()
 
 
-def pages(*names: str) -> list[Page]:
-    return [Page(f"The {name}", f"https://example.com/{name}", "", 40, 0) for name in names]
+def pages(*names: str) -> list[SuggestedAction]:
+    return [Page(f"The {name}", f"https://example.com/{name}", "", 40, 0).step for name in names]
 
 
 # -- the way of a suggestion ------------------------------------------------
@@ -342,7 +343,7 @@ async def test_got_it_leaves_what_was_done_and_the_time_to_undo_it(stage: Stage)
     await stage.says(stage.browser, docs="made")
     assert (await stage.press("close")).phase == "gone"
     assert (await stage.desk.state(), stage.card.taken) == ("applied", False)
-    assert stage.helpfulness.summary()["adrift"]["kept"] == 1
+    assert stage.remembered == [("adrift", "kept")]
     assert (stage.endings[-1].outcome, stage.endings[-1].over) == (None, False)
     released = stage.browser.told("INTERVENTION_TRANSACTION_STATE")
     await stage.card.tend()
@@ -358,7 +359,7 @@ async def test_got_it_leaves_what_was_done_and_the_time_to_undo_it(stage: Stage)
     await stage.card.tend()
     assert await stage.desk.state() == "restoring"
     assert len(stage.undos(stage.browser)) == 1
-    assert stage.helpfulness.summary()["adrift"]["kept"] == 1, "it is counted once"
+    assert stage.remembered == [("adrift", "kept")], "it is counted once"
 
 
 async def test_got_it_is_forgotten_by_the_browser_when_the_time_is_over(stage: Stage) -> None:
@@ -441,11 +442,18 @@ async def test_whoever_puts_one_aside_sees_the_next_one(stage: Stage) -> None:
     assert stage.view.phase == "working"
 
 
-async def test_not_now_while_it_is_being_done_ends_nothing_either(stage: Stage) -> None:
+async def test_not_now_that_comes_after_a_yes_only_tells_the_card_anew(stage: Stage) -> None:
+    """The two were pressed in the same moment, perhaps on two screens. It is agreed to by then,
+    and somebody who sees it being done has to see it through."""
+
     await _is_waited_for(stage, 6)
-    assert (await stage.press("not_now")).phase == "gone"
-    assert (stage.quiet_asked_for, await stage.desk.state()) == (1, "applying")
-    assert (await stage.says(stage.browser, docs="made")).phase == "done"
+    rev = stage.view.rev
+    assert (await stage.press("not_now")).phase == "working"
+    assert stage.view.rev > rev
+    assert (stage.quiet_asked_for, await stage.desk.state()) == (0, "applying")
+    done = await stage.says(stage.browser, docs="made")
+    assert (done.phase, (await stage.press("not_now")).phase) == ("done", "done")
+    assert (stage.quiet_asked_for, await stage.desk.state()) == (0, "applied")
 
 
 # -- not wanting to read it --------------------------------------------------
@@ -505,6 +513,47 @@ async def test_a_last_word_that_has_gone_by_itself_is_not_taken_away_again(stage
     told = len(stage.window.heard)
     await stage.card.withdraw("paused")
     assert len(stage.window.heard) == told
+
+
+# -- another Mac speaks ------------------------------------------------------
+
+
+async def test_what_nobody_has_touched_goes_when_another_mac_speaks(stage: Stage) -> None:
+    await stage.offers("docs")
+    await stage.card.step_back()
+    assert (stage.view.phase, stage.diary[-1]) == ("gone", ("became", "None"))
+    await stage.card.offer_break(TWO_HOURS_TEN, stage.ask)
+    await stage.card.step_back()
+    assert (stage.view.phase, stage.card.taken) == ("gone", False)
+    assert stage.remembered == [("adrift", None), ("break", None)], "nobody has turned them down"
+
+
+async def test_whoever_is_reading_why_is_at_this_mac(stage: Stage) -> None:
+    await stage.offers("docs")
+    await stage.press("why")
+    stage.passes(MINUTE - 1)
+    await stage.card.step_back()
+    assert stage.view.phase == "proposed"
+    stage.passes(1)
+    await stage.card.step_back()
+    assert stage.view.phase == "gone"
+    # The next one is another card, and nobody has begun to read that.
+    await stage.offers("docs")
+    await stage.press("why")
+    await stage.press("not_now")
+    await stage.offers("docs")
+    await stage.card.step_back()
+    assert stage.view.phase == "gone"
+
+
+async def test_what_was_agreed_to_stays_whichever_mac_speaks(stage: Stage) -> None:
+    await stage.offers("docs")
+    await stage.press("do")
+    await stage.card.step_back()
+    assert stage.view.phase == "working"
+    await stage.says(stage.browser, docs="made")
+    await stage.card.step_back()
+    assert stage.view.phase == "done"
 
 
 # -- whether it can be shown, and done --------------------------------------
@@ -666,7 +715,7 @@ async def test_a_page_that_was_opened_can_be_undone_after_a_restart_too(stage: S
     await stage.card.recover()
     assert (stage.view.phase, stage.view.steps[0].text) == ("done", "The talk")
     assert (await stage.press("undo")).phase == "undoing"
-    assert stage.helpfulness.summary() == {}, "nobody has suggested it"
+    assert stage.helpfulness.spoken().times == 0, "nobody has suggested it"
 
 
 async def test_all_pages_together_are_one_press_and_one_undo(stage: Stage) -> None:
@@ -678,9 +727,11 @@ async def test_all_pages_together_are_one_press_and_one_undo(stage: Stage) -> No
 
 
 async def test_the_same_press_twice_opens_a_page_once(stage: Stage) -> None:
-    for _ in range(2):
-        await stage.card.pick_up(pages("talk"), "a" * 32, stage.window)
+    await stage.card.pick_up(pages("talk"), "a" * 32, stage.window)
+    shown = stage.view
+    await stage.card.pick_up(pages("talk"), "a" * 32, stage.window)
     assert len(stage.commands(stage.browser)) == 1
+    assert stage.view == shown, "and the card is still about the page that was opened"
 
 
 async def test_what_somebody_asks_for_goes_before_what_cortex_has_to_say(stage: Stage) -> None:
@@ -699,27 +750,71 @@ async def test_no_page_is_opened_where_that_is_switched_off(stage: Stage) -> Non
 
 # -- a break ----------------------------------------------------------------
 
+TWO_HOURS_TEN = 130 * MINUTE
+
 
 async def test_a_break_is_offered_on_the_same_card(stage: Stage) -> None:
-    assert await stage.card.offer_break(50 * 60.0, stage.ask) is None
+    assert await stage.card.offer_break(TWO_HOURS_TEN, stage.ask) is None
     view = stage.view
-    assert (view.phase, view.title, view.note) == (
-        "proposed", "Fifty minutes of work.", "Five minutes.",
+    assert (view.phase, view.title, view.text, view.note) == (
+        "proposed", "Two hours ten without a break.",
+        "Ten minutes, best away from the desk. Everything here stays as it is.", "",
     )  # fmt: skip
+    assert view.main is not None
+    assert [(choice.act, choice.label) for choice in (view.main, *view.asides)] == [
+        ("do", "Take ten minutes"), ("breathe", "Breathe for five"), ("not_now", "Not now"),
+    ]  # fmt: skip
     assert stage.diary == [("break",)]
-    assert (await stage.press("do")).phase == "gone"
+
+
+@pytest.mark.parametrize(
+    ("act", "spent"), [("do", "ten minutes away"), ("breathe", "on the breathing screen")]
+)
+async def test_a_press_begins_it_and_the_card_goes(stage: Stage, act: str, spent: str) -> None:
+    await stage.card.offer_break(TWO_HOURS_TEN, stage.ask)
+    assert (await stage.press(act)).phase == "gone"
     await asyncio.sleep(0.01)
-    assert (len(stage.breaks), stage.card.taken) == (1, False)
+    assert (stage.breaks, stage.card.taken, stage.quiet_asked_for) == ([spent], False, 0)
+    assert stage.remembered == [("break", "taken_up")]
 
 
-async def test_a_break_that_is_not_wanted_goes_and_so_does_one_nobody_took(stage: Stage) -> None:
-    await stage.card.offer_break(50 * 60.0, stage.ask)
-    assert (await stage.press("not_now")).phase == "gone"
-    assert (stage.quiet_asked_for, stage.breaks) == (1, [])
-    await stage.card.offer_break(50 * 60.0, stage.ask)
+@pytest.mark.parametrize("act", ["not_now", "close"])
+async def test_a_break_that_is_not_wanted_goes(stage: Stage, act: str) -> None:
+    await stage.card.offer_break(TWO_HOURS_TEN, stage.ask)
+    assert (await stage.press(act)).phase == "gone"
+    assert (stage.quiet_asked_for, stage.breaks, stage.card.taken) == (1, ["none"], False)
+    assert stage.remembered == [("break", "turned_down")]
+
+
+async def test_one_that_nobody_takes_goes_after_ten_minutes(stage: Stage) -> None:
+    await stage.card.offer_break(TWO_HOURS_TEN, stage.ask)
+    stage.passes(10 * MINUTE - 1)
+    await stage.card.look_again()
+    assert stage.view.phase == "proposed"
+    stage.passes(1)
+    await stage.card.look_again()
+    assert (stage.view.phase, stage.card.taken) == ("gone", False)
+    assert stage.remembered == [("break", "run_out")]
+
+
+async def test_a_clock_that_is_set_back_holds_no_break_on_the_card(stage: Stage) -> None:
+    await stage.card.offer_break(TWO_HOURS_TEN, stage.ask)
+    stage.clock.jump_wall(-120 * MINUTE)
     stage.passes(10 * MINUTE)
     await stage.card.look_again()
     assert (stage.view.phase, stage.card.taken) == ("gone", False)
+
+
+async def test_a_break_that_somebody_has_asked_for_counts_for_nobody(stage: Stage) -> None:
+    await stage.card.offer_break(TWO_HOURS_TEN, stage.ask, asked_for=True)
+    await stage.press("not_now")
+    assert stage.remembered == [("", "turned_down")]
+
+
+async def test_a_pause_takes_a_break_away_and_nobody_has_turned_it_down(stage: Stage) -> None:
+    await stage.card.offer_break(TWO_HOURS_TEN, stage.ask)
+    await stage.card.withdraw("paused")
+    assert (stage.view.phase, stage.remembered) == ("gone", [("break", None)])
 
 
 async def test_nothing_is_said_while_the_breathing_screen_is_open(
@@ -731,8 +826,8 @@ async def test_nothing_is_said_while_the_breathing_screen_is_open(
         await closed.wait()
 
     monkeypatch.setattr(stage.card, "_breathe", breathes)
-    await stage.card.offer_break(50 * 60.0, stage.ask)
-    await stage.press("do")
+    await stage.card.offer_break(TWO_HOURS_TEN, stage.ask)
+    await stage.press("breathe")
     assert stage.card.on_a_break
     assert await stage.offers("docs") == "something else has the place"
     closed.set()
@@ -742,6 +837,65 @@ async def test_nothing_is_said_while_the_breathing_screen_is_open(
 
 async def test_without_the_window_there_is_no_screen_to_open(stage: Stage) -> None:
     stage.clients.goes(stage.window)
-    await stage.card.offer_break(50 * 60.0, stage.ask)
+    await stage.card.offer_break(TWO_HOURS_TEN, stage.ask)
     view = SuggestionView.model_validate(stage.browser.told("SUGGESTION_VIEW")[-1])
-    assert view.main is None
+    assert view.main is not None and view.main.act == "do"
+    assert [aside.act for aside in view.asides] == ["not_now"]
+
+
+async def test_breathe_on_a_card_that_is_no_break_does_nothing(stage: Stage) -> None:
+    await stage.offers("docs")
+    assert (await stage.press("breathe")).phase == "proposed"
+    assert (stage.breaks, await stage.desk.state()) == ([], "delivered")
+
+
+# -- whether somebody has seen it ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("idle", "watched", "seen"),
+    [(30.0, False, True), (None, False, False), (700.0, False, False), (30.0, True, False)],
+)
+async def test_nobody_has_let_pass_what_they_could_not_see(
+    stage: Stage, idle: float | None, watched: bool, seen: bool
+) -> None:
+    """Nobody was there, or somebody else was looking on and so it was not on the screen."""
+
+    for _ in range(3):
+        await stage.offers("docs")
+        stage.idle, stage.watched = idle, watched
+        stage.passes(6 * MINUTE)
+        await stage.card.tend()
+        assert not stage.card.taken
+        stage.idle, stage.watched = 2.0, False
+    assert stage.helpfulness.may_say("adrift") is not seen
+
+
+# -- why now ------------------------------------------------------------------
+
+
+async def test_what_moved_the_moment_is_told_after_the_reasons_and_to_nobody_else(
+    stage: Stage,
+) -> None:
+    await stage.offers("docs", why_now=("It waited six minutes for a good moment.",))
+    assert stage.view.why[-1] == "It waited six minutes for a good moment."
+    current = stage.card.current
+    assert current is not None and current.plan is not None
+    assert "waited" not in current.plan.causal_explanation
+    assert "waited" not in current.manifest.model_dump_json()
+
+
+async def test_an_undo_that_waits_gives_the_place_back_also_if_the_clock_is_set_back(
+    stage: Stage,
+) -> None:
+    await stage.offers("docs")
+    await stage.press("do")
+    await stage.says(stage.browser, docs="made")
+    stage.clients.goes(stage.browser)
+    await stage.press("undo")
+    stage.clock.jump_wall(-120 * MINUTE)
+    await stage.card.look_again()
+    assert stage.card.taken
+    stage.passes(5 * MINUTE)
+    await stage.card.look_again()
+    assert (stage.card.taken, await stage.desk.state()) == (False, "restoring")

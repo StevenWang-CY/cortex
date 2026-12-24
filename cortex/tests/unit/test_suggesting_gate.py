@@ -2,17 +2,15 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from math import inf
 from types import SimpleNamespace
 
 import pytest
 
 from cortex.application.clock import FakeClock
-from cortex.libs.config.settings import InterventionConfig
-from cortex.libs.ports.estimate import Reading
 from cortex.libs.ports.spending import Spent, Verdict
 from cortex.services.keeping.presence import Presence
-from cortex.services.suggesting.gate import Gate, MacSurroundings
+from cortex.services.suggesting.gate import AT_WORK, Gate, MacSurroundings
 from cortex.tests.support.played import CHROME, CODE, KEYNOTE, PlayedMac, keys
 
 
@@ -20,7 +18,8 @@ class Room:
     """What goes on around somebody."""
 
     def __init__(self) -> None:
-        self.calls = self.presents = self.types = False
+        self.calls = self.presents = False
+        self.since_hands = 60.0
         self.asked: list[str] = []
 
     def on_a_call(self) -> bool:
@@ -31,8 +30,8 @@ class Room:
         self.asked.append("what covers the display")
         return self.presents
 
-    def at_work(self) -> bool:
-        return self.types
+    def hands(self) -> float:
+        return self.since_hands
 
 
 class Limit:
@@ -70,18 +69,19 @@ class Moment:
 
     def __init__(self) -> None:
         self.clock = FakeClock(wall_unix_ms=1_900_000_000_000, mono_ns=10**12)
-        self.settings = InterventionConfig()
         self.quiet = SimpleNamespace(on=False)
         self.limit = Limit()
         self.room = Room()
-        self.reading: Reading | None = None
+        self.spoke: float | None = None
+        """Seconds since something was said on any of their Macs, as the line of the day knows."""
         self.gate = Gate(
-            self.clock, self.settings, quiet=self.quiet, spending=self.limit,
-            estimate=self, surroundings=self.room,
+            self.clock, quiet=self.quiet, spending=self.limit, spoke=lambda: self.spoke,
+            surroundings=self.room,
         )  # fmt: skip
 
-    def now(self) -> Reading | None:
-        return self.reading
+    def why(self, *, asked_for: bool = False, a_break: bool = False) -> str | None:
+        closed = self.gate.closed(asked_for=asked_for, a_break=a_break)
+        return None if closed is None else closed.why
 
     def wait(self, seconds: float) -> None:
         self.clock.advance(wall_ms=int(seconds * 1000), monotonic_ns=int(seconds * 1e9))
@@ -94,14 +94,14 @@ def moment() -> Moment:
 
 async def test_nothing_speaks_against_it_at_first(moment: Moment) -> None:
     assert moment.gate.closed() is None
-    assert moment.gate.closed(asked_for=True) is None
+    assert moment.gate.closed(asked_for=True, a_break=True) is None
     assert await moment.gate.speak("error") is None
 
 
 async def test_quiet_closes_it_for_everything(moment: Moment) -> None:
     moment.quiet.on = True
     for asked_for in (False, True):
-        assert moment.gate.closed(asked_for=asked_for) == "it is to be quiet"
+        assert moment.why(asked_for=asked_for) == "it is to be quiet"
         assert await moment.gate.speak("error", asked_for=asked_for) == "it is to be quiet"
     assert moment.limit.kinds == []
 
@@ -109,43 +109,45 @@ async def test_quiet_closes_it_for_everything(moment: Moment) -> None:
 @pytest.mark.parametrize(
     ("change", "why"),
     [
-        ("types", "their hands are at work"),
-        ("calls", "they are on a call"),
-        ("presents", "others see the display, or another program covers it"),
+        ({"since_hands": 1.0}, "their hands are at work"),
+        ({"calls": True}, "they are on a call"),
+        ({"presents": True}, "others see the display, or another program covers it"),
     ],
 )
 def test_what_goes_on_around_them_closes_it_for_everything(
-    moment: Moment, change: str, why: str
+    moment: Moment, change: dict[str, object], why: str
 ) -> None:
-    setattr(moment.room, change, True)
-    assert moment.gate.closed() == why
-    assert moment.gate.closed(asked_for=True) == why
+    for what, value in change.items():
+        setattr(moment.room, what, value)
+    assert moment.why() == moment.why(a_break=True) == why
+    assert moment.why(asked_for=True, a_break=True) == why
 
 
-# -- how it goes ------------------------------------------------------------
+def test_it_says_when_it_may_be_open_again_if_it_knows(moment: Moment) -> None:
+    """Whoever waits asks again then, and does not wake the Mac before."""
+
+    moment.room.since_hands = 1.2
+    closed = moment.gate.closed()
+    assert closed is not None and closed.soon == pytest.approx(1.8)
+    moment.quiet.on = True
+    closed = moment.gate.closed()
+    assert closed is not None and closed.soon is None
 
 
-@dataclass
-class How:
-    deep: bool
-    hard: bool
-
-
-@pytest.mark.parametrize(
-    ("reading", "alone"),
-    [
-        (How(deep=True, hard=False), True),
-        (How(deep=True, hard=True), False),  # help is welcome
-        (How(deep=False, hard=False), False),
-        (None, False),  # nobody can tell
-    ],
-)
-def test_whoever_is_deep_in_their_work_is_left_alone(
-    moment: Moment, reading: Reading | None, alone: bool
+@pytest.mark.parametrize("change", ["quiet", "spoke", "limit"])
+def test_what_holds_for_long_is_said_before_what_is_over_in_a_moment(
+    moment: Moment, change: str
 ) -> None:
-    moment.reading = reading
-    assert moment.gate.closed() == ("they are deep in their work" if alone else None)
-    assert moment.gate.closed(asked_for=True) is None, "they asked to be told of a break"
+    moment.room.since_hands = 0.0
+    match change:
+        case "quiet":
+            moment.quiet.on = True
+        case "spoke":
+            moment.spoke = 5.0
+        case "limit":
+            moment.limit.left = 0
+    closed = moment.gate.closed()
+    assert closed is not None and closed.soon is None
 
 
 # -- how often --------------------------------------------------------------
@@ -154,33 +156,38 @@ def test_whoever_is_deep_in_their_work_is_left_alone(
 async def test_after_something_was_said_there_is_silence_for_a_while(moment: Moment) -> None:
     assert await moment.gate.speak("error") is None
     moment.wait(599)
-    assert moment.gate.closed() == "something was said a moment ago"
+    assert moment.why() == moment.why(a_break=True) == "something was said a moment ago"
     moment.wait(1)
-    assert moment.gate.closed() is None
-    moment.settings.cooldown_seconds = 900
-    assert moment.gate.closed() == "something was said a moment ago"
+    assert moment.why() is None
+
+
+def test_what_was_said_on_another_mac_or_before_a_restart_counts_as_well(moment: Moment) -> None:
+    moment.spoke = 599.0
+    assert moment.why() == moment.why(a_break=True) == "something was said a moment ago"
+    moment.spoke = 600.0
+    assert moment.why() is None
 
 
 async def test_only_so_often_in_any_hour(moment: Moment) -> None:
     moment.limit.left = 1
     assert await moment.gate.speak("error") is None
     moment.wait(600)
-    assert moment.gate.closed() == "enough was said in the last hour"
+    assert moment.why() == "enough was said in the last hour"
     assert await moment.gate.speak("error") == "enough was said in the last hour"
     assert moment.limit.kinds == ["error"]
 
 
-async def test_a_break_that_is_due_waits_for_no_limit_and_uses_none_up(moment: Moment) -> None:
-    """Somebody has asked to be told of it. A suggestion keeps its distance to it all the same."""
-
+async def test_a_break_waits_for_no_limit_of_the_hour_and_uses_none_up(moment: Moment) -> None:
     moment.limit.left = 1
     assert await moment.gate.speak("error") is None
-    assert moment.gate.closed(asked_for=True) is None
+    assert moment.why(a_break=True) == "something was said a moment ago"
+    assert moment.why(asked_for=True, a_break=True) is None, "they want to be told just then"
     moment.wait(600)
-    assert await moment.gate.speak("break", asked_for=True) is None
+    assert moment.why() == "enough was said in the last hour"
+    assert await moment.gate.speak("break", a_break=True) is None
     assert moment.limit.kinds == ["error"]
     moment.limit.left = 1
-    assert moment.gate.closed() == "something was said a moment ago"
+    assert moment.why() == "something was said a moment ago"
 
 
 def test_asking_whether_it_is_closed_takes_nothing(moment: Moment) -> None:
@@ -196,7 +203,7 @@ async def test_a_refusal_in_the_last_moment_holds(moment: Moment) -> None:
         moment.limit.left, moment.limit.why = 0, "elsewhere"
 
     moment.limit.meanwhile = another_mac_speaks
-    assert await moment.gate.speak("error") == "elsewhere"
+    assert await moment.gate.speak("error") == "they are at another of their Macs"
     moment.limit.left = 100
     moment.limit.meanwhile = lambda: setattr(moment.quiet, "on", True)
     assert await moment.gate.speak("error") == "it is to be quiet"
@@ -205,9 +212,9 @@ async def test_a_refusal_in_the_last_moment_holds(moment: Moment) -> None:
 async def test_the_dear_questions_come_last(moment: Moment) -> None:
     """While something waits to be said it is asked every second."""
 
-    moment.room.types = True
+    moment.room.since_hands = 0.0
     moment.gate.closed()
-    moment.room.types, moment.limit.left = False, 0
+    moment.room.since_hands, moment.limit.left = 60.0, 0
     moment.gate.closed()
     assert moment.room.asked == []
 
@@ -237,25 +244,25 @@ def test_whoever_types_is_left_alone_and_three_seconds_later_no_more(
         while following <= second:
             last, following = following, next(presses)
         mac.was_left(second - last)
-        spoken_to += not room.at_work()
+        spoken_to += room.hands() >= AT_WORK
     assert spoken_to == 0
     mac.is_typed_on()
     mac.wait(2.9)
-    assert room.at_work()
+    assert room.hands() < AT_WORK
     mac.wait(0.2)
-    assert not room.at_work()
+    assert room.hands() >= AT_WORK
 
 
 def test_a_pointer_that_only_moves_keeps_nobody_from_speaking(mac: PlayedMac) -> None:
     room = surroundings(mac)
     mac.was_left(60)
     mac.is_bumped()
-    assert not room.at_work()
+    assert room.hands() == 60
 
 
 def test_nobody_is_at_work_if_nobody_can_tell(mac: PlayedMac) -> None:
     mac.tells = False
-    assert not surroundings(mac).at_work()
+    assert surroundings(mac).hands() == inf
 
 
 def test_slides_are_not_disturbed_and_an_editor_in_full_screen_is_work(mac: PlayedMac) -> None:

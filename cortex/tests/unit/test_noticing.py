@@ -36,9 +36,14 @@ class Desk:
     """Somebody at a Mac, seen every ten seconds."""
 
     def __init__(self) -> None:
-        self.noticing = Noticing()
+        self.off: set[str] = set()
+        self.said: set[tuple[str, str]] = set()
+        self.noticing = Noticing(
+            off=lambda: self.off, may_say=lambda one: (one.rule, one.about) not in self.said
+        )
         self.now = 1_000.0
-        self.look = Look(at=self.now, working=True, present=True)
+        half_an_hour = Going(worked=30 * MINUTE)
+        self.look = Look(at=self.now, working=True, present=True, going=half_an_hour)
 
     def sees(self, seconds: float, **change: object) -> Noticed | None:
         """Let this much time pass with these things in front. The last word counts."""
@@ -63,7 +68,7 @@ class Desk:
         return None
 
     def says(self, noticed: Noticed) -> None:
-        self.noticing.shown(noticed, self.now)
+        self.said.add((noticed.rule, noticed.about))
 
 
 def at_work(file: File = PARSER) -> Desk:
@@ -187,10 +192,28 @@ def test_how_it_goes_for_them_only_moves_the_moment(going: Going, minutes: int, 
     waited, noticed = desk.waits_for(30 * MINUTE, file=with_faults(WRONG), going=going) or (0, None)
     assert noticed is not None
     assert waited == pytest.approx(minutes * MINUTE, abs=TICK)
-    said = [reason for reason in noticed.reasons if "sooner than usual" in reason]
-    assert said == ["It is said sooner than usual, because you said that it is hard going."] * sooner
+    said = ("It is said sooner than usual, because you said that it is hard going.",)
+    assert noticed.why_now == said * sooner
+    assert "sooner" not in as_plan(noticed).causal_explanation, "Claude is told of no such thing"
     # Without an error there is nothing to say, however it goes.
     assert at_work().waits_for(60 * MINUTE, going=going) is None
+
+
+@pytest.mark.parametrize(("failed", "minutes"), [(-1, 20), (3, 8), (12, 12)])
+def test_whoever_runs_into_it_does_not_write_past_it(failed: float, minutes: float) -> None:
+    """Whoever has been in one repository for ten minutes is with one thing, also if they are stuck.
+    A test that fails after the error has appeared tells the two apart."""
+
+    desk = at_work()
+    at = desk.now + failed * MINUTE
+    broken = with_faults(WRONG)
+    waited, noticed = 0.0, None
+    while noticed is None and waited < 30 * MINUTE:
+        known = at if desk.now + TICK >= at else None
+        noticed = desk.sees(TICK, file=broken, going=Going(deep=True, failed=known))
+        waited += TICK
+    assert noticed is not None and noticed.why_now == ()
+    assert waited == pytest.approx(minutes * MINUTE, abs=2 * TICK)
 
 
 def test_an_error_that_came_back_twice_is_told_after_five_minutes() -> None:
@@ -200,7 +223,7 @@ def test_an_error_that_came_back_twice_is_told_after_five_minutes() -> None:
         desk.sees(2 * MINUTE, file=PARSER)
     waited, noticed = desk.waits_for(20 * MINUTE, file=with_faults(WRONG)) or (0, None)
     assert waited == pytest.approx(3 * MINUTE, abs=4 * TICK), "two of the five were before"
-    assert noticed is not None and not any("sooner" in reason for reason in noticed.reasons)
+    assert noticed is not None and noticed.why_now == ()
 
 
 def test_a_word_that_was_taken_back_does_not_hurry_anybody() -> None:
@@ -264,6 +287,22 @@ def test_the_second_is_enough_after_a_long_time_or_a_word() -> None:
     assert told.noticing.hard == (HardGoing("koko-eating-bananas", 1_010.0, failed=2),)
 
 
+def test_whoever_tries_another_problem_in_between_has_not_begun_anew_with_the_first() -> None:
+    desk, other = Desk(), attempt(2, problem_id="two-sum", title="Two Sum")
+    desk.sees(TICK, front="browser", attempt=attempt(1))
+    began = desk.now
+    desk.sees(12 * MINUTE, attempt=other)
+    desk.sees(TICK, attempt=attempt(2))
+    assert desk.noticing.hard == (HardGoing("koko-eating-bananas", began, failed=2),)
+    waited, _ = desk.waits_for(20 * MINUTE) or (0, None)
+    assert waited == pytest.approx(8 * MINUTE, abs=2 * TICK), "twenty since the first"
+
+    desk.sees(TICK, attempt=None)
+    desk.now += 5 * 60 * MINUTE
+    desk.sees(TICK, attempt=attempt(2))
+    assert desk.noticing.hard[0].since == desk.now, "a later day is another beginning"
+
+
 def test_another_problem_begins_anew() -> None:
     desk = Desk()
     desk.sees(30 * MINUTE, front="browser", attempt=attempt(1))
@@ -308,16 +347,17 @@ def test_ten_minutes_elsewhere_and_one_press_back() -> None:
     assert noticed.step.label == "parser.ts, line 90"
 
 
-def test_after_long_work_it_is_a_break_and_has_time() -> None:
+@pytest.mark.parametrize(
+    ("worked", "minutes"), [(51, 20), (49, 10), (4, 10), (2, 20), (0, 20)],
+    ids=["long", "not so long", "begun again", "hardly begun", "straight from a break"],
+)  # fmt: skip
+def test_a_break_has_time_whether_it_begins_or_goes_on(worked: int, minutes: int) -> None:
     desk = set_out()
     away = {"front": "browser", "page": VIDEO, "working": False}
-    waited, _ = desk.waits_for(60 * MINUTE, going=Going(worked=51 * MINUTE), **away) or (0, None)
-    assert waited == pytest.approx(20 * MINUTE, abs=TICK)
-    # What counts is how it was when they left, not what the break itself makes of it.
-    desk = set_out()
-    desk.sees(TICK, going=Going(worked=51 * MINUTE), **away)
-    waited, _ = desk.waits_for(60 * MINUTE, going=Going()) or (0, None)
-    assert waited == pytest.approx(20 * MINUTE, abs=2 * TICK)
+    desk.sees(TICK, going=Going(worked=worked * MINUTE), **away)
+    # What counts is how it was when they came there, not what the time there makes of it.
+    waited, _ = desk.waits_for(60 * MINUTE, going=Going(worked=30 * MINUTE)) or (0, None)
+    assert waited == pytest.approx(minutes * MINUTE, abs=2 * TICK)
 
 
 def test_back_to_the_page_they_worked_with_if_that_was_no_file() -> None:
@@ -402,6 +442,18 @@ def test_eight_tabs_in_four_minutes_and_the_one_they_had_stayed_with() -> None:
     assert noticed.step.label == "RFC 9110: HTTP Semantics"
 
 
+def test_the_page_of_yesterday_is_not_where_they_had_stayed() -> None:
+    desk = Desk()
+    others, paper = tabs(9), replace(SPEC, tab=4, digest="aaaa000000000004", title="A paper")
+    pages = (SPEC, paper, *others)
+    desk.sees(50 * MINUTE, front="browser", page=SPEC, pages=pages)
+    desk.now += 16 * 60 * MINUTE
+    desk.sees(5 * MINUTE, page=paper)
+    for page in others:
+        noticed = desk.sees(20, page=page)
+    assert noticed is not None and noticed.step.label == "A paper"
+
+
 def test_many_tabs_without_one_they_had_stayed_with() -> None:
     desk = Desk()
     others = tabs(12)
@@ -432,6 +484,26 @@ def test_nothing_is_said_twice() -> None:
     assert noticed is not None
     desk.says(noticed)
     assert desk.waits_for(3 * 60 * MINUTE) is None
+
+
+def test_a_reason_that_is_switched_off_is_not_looked_at_and_begins_anew() -> None:
+    desk = at_work()
+    desk.off = {"adrift", "scattered"}
+    desk.sees(2 * MINUTE, goal="write the parser")
+    assert desk.sees(30 * MINUTE, front="browser", page=VIDEO, pages=(VIDEO,)) is None
+    desk.off = set()
+    assert desk.sees(MINUTE) is None, "nobody has counted meanwhile"
+
+
+def test_what_is_hard_going_is_known_whether_or_not_it_may_be_said() -> None:
+    desk = at_work()
+    desk.off = {"same error"}
+    assert desk.waits_for(20 * MINUTE, file=with_faults(WRONG)) is None
+    (hard,) = desk.noticing.hard
+    assert hard.minutes == 19
+    desk.off = set()
+    noticed = desk.sees(TICK)
+    assert noticed is not None and noticed.headline == "The same error for twenty minutes."
 
 
 def test_after_one_thing_was_said_another_can_be() -> None:

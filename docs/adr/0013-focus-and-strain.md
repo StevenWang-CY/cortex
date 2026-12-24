@@ -49,12 +49,15 @@ The numbers, how they were measured and what they do not say are in the
    everybody: measured against each person's own usual it told *less*. Where the browser or
    the editor does not say what is in it, the time is unknown.
 2. **"Deep" is one comparison of two times**: they have been with one thing for ten minutes.
-   Then a break has to wait, and so has an error that they write past. In words Cortex speaks
-   of time "in one piece", and only once it is long.
+   Then a break has to wait, and so has an error that they write past, which means that nothing
+   they ran has failed since. In words Cortex speaks of time "in one piece", and only once it
+   is long.
 3. **Strain is not estimated. It is pointed at.** There is the same error for a long time,
    there are attempts that fail, and there is the person's own word, which holds for two hours
    and is quoted. Without any of these Cortex says nothing about it, and that is most of the
-   time.
+   time. Only that word moves something forward: an error is spoken of after five minutes
+   instead of eight, a problem after the second failed attempt instead of the third, and a break
+   is offered after fifty minutes instead of ninety.
 4. **What helps with the task is said in the middle of it, but not in the middle of a line**:
    when somebody saves, when a run ends or an attempt is judged, or when their hands rest.
    Everything else waits until they have finished with something.
@@ -62,9 +65,10 @@ The numbers, how they were measured and what they do not say are in the
    several facts is worth a line, and how heavy the day's line is drawn. It starts nothing.
    Every sentence and every caption is a fact that can be checked. There is no score, no level
    and no gauge, and nobody is told that they are stressed.
-6. **Nobody's keys are listened to.** macOS counts keys, clicks and turns of the wheel, and
-   tells the counts to anybody without a permission. Which program is in front it tells as
-   well; which page or file, the browser and the editor say.
+6. **Nobody's keys are listened to.** macOS tells anybody without a permission how many
+   seconds ago something was pressed or moved last, and Cortex asks for no more than that.
+   Which program is in front it tells as well; which page or file, the browser and the editor
+   say.
 7. **Unknown is unknown.** Away, locked, on a call and paused are not undivided time. Where too
    little was seen the line stays even, and an even line says nothing.
 8. **The person has the last word.** They can say that a stretch was not in one piece, or was

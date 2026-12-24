@@ -41,8 +41,9 @@ async def database(tmp_path: Path) -> AsyncIterator[SQLiteDatabase]:
 
 
 async def written(store: EstimateStore, *, all_of_it: bool = True) -> None:
-    while all_of_it and store._waiting or store._writer and not store._writer.done():
-        await asyncio.sleep(0.001)
+    async with asyncio.timeout(20):
+        while all_of_it and store._waiting or store._writer and not store._writer.done():
+            await asyncio.sleep(0.001)
 
 
 async def on_disk(database: SQLiteDatabase, table: str) -> list[tuple]:
@@ -569,9 +570,13 @@ async def test_other_things_are_erased_without_it(database) -> None:
 
 
 async def test_no_copy_of_the_database_has_any_of_it(database, tmp_path) -> None:
+    """One is made before each migration, and stays."""
+
     store = await another(database)
     await fill(store, 2)
-    copy = await database.backup(tmp_path / "copy.sqlite3")
+    copy = await database.read(
+        lambda connection: database._backup_sync(tmp_path / "copy.sqlite3", connection=connection)
+    )
     with sqlite3.connect(copy) as found:
         assert [found.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in TABLES] == [0] * 4
         assert found.execute("PRAGMA user_version").fetchone()[0] == CURRENT_SCHEMA_VERSION

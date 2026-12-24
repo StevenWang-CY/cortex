@@ -105,8 +105,9 @@ def table(
 
     first, last = hours
     now = facts.now if day == day_of(facts.now, calendar) else None
-    lanes = {mac.id: index for index, mac in enumerate(facts.macs)}
-    told = {mac.id for mac in facts.macs if mac.here}
+    macs = [mac for mac in facts.macs if not mac.gone or any(stay.mac == mac.id for stay in stays)]
+    lanes = {mac.id: index for index, mac in enumerate(macs)}
+    told = {mac.id for mac in macs if mac.here}
     here = [stay for stay in stays if stay.mac in told]
     readings = {reading.at: reading.undivided for reading in facts.readings} if told else {}
     pieces, hard = (longest(on_the_line(parts, here)) for parts in (facts.pieces, facts.hard))
@@ -116,7 +117,7 @@ def table(
         end=at_hour(day, last, calendar),
         now=now,
         ticks=ticks(day, first, last, calendar),
-        lanes=tuple(_lane(mac, calendar) for mac in facts.macs),
+        lanes=tuple(_lane(mac, calendar) for mac in macs),
         strokes=tuple(
             Stroke(
                 lane=lanes[stay.mac], start=stay.start, end=stay.end,
@@ -132,7 +133,7 @@ def table(
         ),
         marks=tuple(Mark(lane=lanes[mac], at=at) for at, mac in marks),
         parts=_parts(here, facts, calendar) if pressed and not facts.hide_words else (),
-        spoken=_spoken(stays, facts.macs, calendar, pieces, hard),
+        spoken=_spoken(stays, macs, calendar, pieces, hard),
     )
 
 

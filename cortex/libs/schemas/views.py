@@ -216,12 +216,17 @@ class CameraChoice(View):
 class LookRow(View):
     """The row about looking whether somebody is there."""
 
+    there: bool = Field(
+        default=True, description="There is a camera. Without one the row has a note and no switch."
+    )
     note: str = Field(default="", description="'macOS will ask you first.', or when it last looked.")
     allow: str = Field(
         default="", description="Set if macOS forbids it: the button that opens its settings."
     )
     cameras: tuple[CameraChoice, ...] = Field(
-        default=(), description="Only if there is a choice. The one of this Mac comes first."
+        default=(),
+        description="Only if there is a choice. The one of this Mac comes first. While none is"
+        " chosen, none is used."
     )
 
 
@@ -236,9 +241,14 @@ class FocusView(View):
     usual_note: str = ""
     finding: Finding | None = None
     silent: str = Field(
-        default="", description="Which browser or editor does not say what is in it."
+        default="",
+        description="Which browser or editor does not say what is in it. Empty if the title says it.",
     )
-    connect: str = Field(default="", description="The button for that: 'Connect Chrome'.")
+    connect: str = Field(
+        default="",
+        description="The button for that: 'Connect Chrome'. Without `silent` it belongs to the title:"
+        " nothing can be told without it.",
+    )
     hard: HardRow | None = None
     look: LookRow | None = None
 
@@ -277,7 +287,7 @@ class StepView(View):
 class Choice(View):
     """Something the person can press, and what it asks for."""
 
-    act: Literal["do", "undo", "not_now", "why", "close"]
+    act: Literal["do", "undo", "not_now", "why", "close", "breathe"]
     label: str
     marked: bool = Field(default=False, description="Drawn with the highlighter: it can still be undone.")
 
@@ -312,9 +322,11 @@ class SuggestionView(View):
 class MacView(View):
     id: str
     label: str
-    line: str = Field(description="'Speaks for Cortex until you move'.")
+    line: str = Field(description="'Last here at 14:02'.")
     here: bool = False
-    speaks: bool = False
+    in_use: bool = Field(
+        default=False, description="The person is at this one, as far as anybody knows. One is."
+    )
     connected: bool = False
     unlinking: bool = Field(
         default=False, description="Was unlinked here, and the relay does not know yet."
@@ -361,7 +373,6 @@ class MacsView(View):
         default=False, description="May still speak when the others cannot be reached."
     )
     relay: str = ""
-    unsent: int = Field(default=0, ge=0)
 
 
 # -- what comes back --------------------------------------------------------
@@ -374,7 +385,7 @@ class SuggestionAct(View):
     """A person pressed something on a suggestion."""
 
     id: str
-    act: Literal["do", "undo", "not_now", "why", "close"]
+    act: Literal["do", "undo", "not_now", "why", "close", "breathe"]
     manifest_sha256: str | None = None
     step_ids: tuple[str, ...] = ()
     request_id: str = Field(description="The same press twice has the same id.")

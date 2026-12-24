@@ -55,10 +55,13 @@ def _headline(facts: Facts, today: Sequence[Stay], before: Sequence[Stay], calen
     if facts.quieted is not None and facts.quieted.kind != "quiet":
         if _is_over(facts) and today:
             span = calendar.span(today[0].start, today[-1].end)
-            return "Done for today.", False, sentence(f"{duration(total(today))}, from {span}")
+            title = sentence(facts.quieted.title)
+            return title, False, sentence(f"{duration(total(today))}, from {span}")
         return sentence(facts.quieted.title), False, facts.quieted.detail
     if facts.hide_words:
         return LOOKED_ON[0], False, LOOKED_ON[1]
+    if goal and not facts.goal_written:
+        return goal, True, "It holds only until Cortex is started again."
     if not today:
         if goal:
             return goal, True, _last_on_it(facts, calendar) or "Nothing yet today."

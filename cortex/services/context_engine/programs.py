@@ -18,10 +18,10 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ValidationError
 
 from cortex.application.clock import Clock
-from cortex.libs.ports.clients import BROWSERS, EDITORS, Client, Clients
+from cortex.libs.ports.clients import BROWSERS, EDITORS, Client, Clients, called
 from cortex.libs.schemas.context import BrowserContext, EditorContext, InFront, TaskContext
 from cortex.libs.schemas.leetcode import LeetCodeContext
-from cortex.services.context_engine.known import what_is, who_answers
+from cortex.services.context_engine.known import name_of, what_is, who_answers
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +77,24 @@ class Programs:
         for kept in (self._fronts, self._answers, self._used):
             kept.pop(client.id, None)
 
+    def word(self, program: str) -> tuple[Client, InFront] | None:
+        """The window of this program that says that it is in front, and what it shows. ``None`` if
+        none does: it may be on its way, or nobody's business."""
+
+        saying = [c for c in self._answering(program) if (word := self._fronts.get(c.id)) and not word.nothing]
+        window = max(saying, key=self.used, default=None)
+        return None if window is None else (window, self._fronts[window.id])
+
+    def could_say(self, program: str) -> bool:
+        """Whether a window of just this program is connected. Every browser made from Chromium says
+        that it is Chrome, but an editor says which one it is."""
+
+        return any(
+            client.kind not in EDITORS or not client.program
+            or called(client.kind, client.program) == name_of(program)
+            for client in self._answering(program)
+        )  # fmt: skip
+
     # -- asking ------------------------------------------------------------
 
     async def look(self, goal: str = "", *, anew: bool = False) -> Told:
@@ -110,12 +128,13 @@ class Programs:
         """The one window of this program that says so. If none does, those that never say
         anything by themselves. What a private window shows is nobody's business."""
 
+        if (word := self.word(program)) is not None:
+            return [word[0]]
+        return [client for client in self._answering(program) if client.id not in self._fronts]
+
+    def _answering(self, program: str) -> Sequence[Client]:
         kinds = who_answers(program)
-        there = self._clients.connected(*kinds) if kinds else ()
-        says_so = [c for c in there if (front := self._fronts.get(c.id)) and not front.nothing]
-        if says_so:
-            return [max(says_so, key=self.used)]
-        return [client for client in there if client.id not in self._fronts]
+        return self._clients.connected(*kinds) if kinds else ()
 
     async def _ask(self, clients: Sequence[Client], program: str, goal: str) -> Told:
         answers = await asyncio.gather(*(self._answer_of(client) for client in clients))
@@ -187,6 +206,12 @@ def _whole(value: object) -> int:
     return value if isinstance(value, int) and value >= 0 else 0
 
 
+def _is_judged_since(before: LeetCodeContext, now: LeetCodeContext) -> bool:
+    return now.problem_id == before.problem_id and (
+        now.wrong_answer_count > before.wrong_answer_count or now.accepted > before.accepted
+    )
+
+
 class Attempts:
     """The LeetCode problem somebody is at.
 
@@ -201,14 +226,19 @@ class Attempts:
         self._clock = clock
         self._heard: tuple[float, LeetCodeContext] | None = None
 
-    def hear(self, said: object) -> None:
+    def hear(self, said: object) -> bool:
+        """Says whether something they have handed in was judged just now."""
+
         try:
-            self._heard = self._now(), LeetCodeContext.model_validate(said)
+            attempt = LeetCodeContext.model_validate(said)
         except ValidationError as error:
             logger.warning(
                 "A LeetCode page described itself in a form nobody knows (%d mistakes)",
                 error.error_count(),
             )
+            return False
+        before, self._heard = self._heard, (self._now(), attempt)
+        return before is not None and _is_judged_since(before[1], attempt)
 
     def forget(self) -> None:
         self._heard = None

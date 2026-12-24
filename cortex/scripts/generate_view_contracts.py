@@ -27,7 +27,6 @@ from zoneinfo import ZoneInfo
 
 from cortex.libs.design.timetable import Frame, lay_out
 from cortex.libs.schemas.views import (
-    ArrivalView,
     DayView,
     FocusView,
     InvitationView,
@@ -37,11 +36,17 @@ from cortex.libs.schemas.views import (
     SuggestionView,
     View,
 )
+from cortex.services.presentation.breaks import tell_break, tell_stopped
 from cortex.services.presentation.day import compose_day, compose_days
 from cortex.services.presentation.facts import Begin, Facts, MacLane, Reading, Stay, Stretch
 from cortex.services.presentation.findings import DeepestHours, tell_hours
 from cortex.services.presentation.focus import FocusFacts, Look, compose_focus
-from cortex.services.presentation.macs import LinkFacts, Mac, compose_macs
+from cortex.services.presentation.macs import (
+    LinkFacts,
+    Mac,
+    compose_macs,
+    tell_arrival,
+)
 from cortex.services.presentation.spoken import Silent, Spoken, tell_spoken
 from cortex.services.presentation.suggestion import Step, Story, tell
 from cortex.services.presentation.words import HOUR_MS, MINUTE_MS, Calendar
@@ -52,7 +57,7 @@ CALENDAR = Calendar(ZONE)
 FRAMES = {
     "page": Frame(width=1440, top=62.5, gap=76, left=56, right=56, stroke=5.4, under=8.2),
     "window": Frame(width=400, top=46.5, gap=46, left=24, right=24, stroke=3.6, under=6.3),
-    "popup": Frame(width=360, top=18.5, gap=26, left=20, right=20, stroke=3.1, under=5.4),
+    "popup": Frame(width=360, top=42.5, gap=26, left=20, right=20, stroke=3.1, under=5.4),
     "small": Frame(width=112, top=6.5, gap=14, stroke=1.9),
 }
 """The sizes of ``timetable.tsx`` and of the desktop. Their tests look here."""
@@ -275,7 +280,12 @@ def suggestions() -> dict[str, SuggestionView]:
             ),
         ),
     }
-    return {name: tell(story, now, rev=1) for name, story in states.items()}
+    return {
+        **{name: tell(story, now, rev=1) for name, story in states.items()},
+        "a break": tell_break(
+            "break", worked=130 * MINUTE_MS, ends=now + 10 * MINUTE_MS, screen=True, rev=1
+        ),
+    }
 
 
 # -- focus and strain -------------------------------------------------------
@@ -314,7 +324,9 @@ def focus() -> dict[str, FocusView]:
         ),
         "it has looked": replace(ordinary, look=Look(on=True, times=2, last=at(14, 20))),
         "the camera is forbidden": replace(ordinary, look=Look(allowed=False)),
-        "two cameras": replace(ordinary, look=Look(on=True, cameras=(ours, other), chosen=ours[0])),
+        "two cameras": replace(ordinary, look=Look(on=True, cameras=(ours, other), used=ours[0])),
+        "a camera to be chosen": replace(ordinary, look=Look(on=True, cameras=(other,))),
+        "no camera": replace(ordinary, look=Look(cameras=())),
     }
     return {name: compose_focus(facts, CALENDAR, rev=1) for name, facts in states.items()}
 
@@ -327,7 +339,10 @@ def spoken() -> dict[str, SpokenView]:
         "silent about one": Spoken(11, 6, (Silent("adrift", at(9, day=24), 3),)),
         "silent about two": Spoken(9, 0, (Silent("adrift", at(9, day=28), 4), Silent("break", at(9, day=30), 5))),
     }
-    return {name: tell_spoken(facts, now, CALENDAR, rev=1) for name, facts in states.items()}
+    told = {name: tell_spoken(facts, now, CALENDAR, rev=1) for name, facts in states.items()}
+    ordinary = told["taken up now and then"]
+    no_breaks = ordinary.model_copy(update={"silent": (tell_stopped(1, 10),)})
+    return {**told, "no breaks are offered any more": no_breaks}
 
 
 # -- the Macs ---------------------------------------------------------------
@@ -337,28 +352,33 @@ def macs() -> dict[str, View]:
     now = at(15, 28)
     here = Mac("book", "MacBook Pro", here=True, speaks=True, connected=True)
     away = Mac("studio", "Mac Studio", seen=at(14, 2))
-    linked = LinkFacts(now=now, macs=(here, away), relay="relay.example.org", connected=True)
+    linked = LinkFacts(
+        now=now, macs=(here, away), relay="relay.example.org", connected=True,
+    )
     code = InvitationView(code="K7QM-2XPD-9RTW-4HNB", until=now + 9 * MINUTE_MS)
     states = {
         "alone": LinkFacts(now=now, macs=(here,)),
         "inviting": LinkFacts(now=now, macs=(here,), relay="relay.example.org", invitation=code),
         "somebody at the door": LinkFacts(
             now=now, macs=(here,), relay="relay.example.org", invitation=code,
-            arrival=ArrivalView(label="Mac Studio", model="Mac14,13"),
+            arrival=tell_arrival("Mac Studio", "Mac Studio, Apple M2 Max"),
         ),
         "joining": LinkFacts(now=now, macs=(here,), joining=True),
+        "connecting": replace(linked, connected=False, connecting=True),
         "linked": linked,
         "both here": replace(linked, macs=(here, replace(away, connected=True))),
         "used elsewhere": replace(
             linked, macs=(replace(here, speaks=False), replace(away, connected=True, speaks=True)),
         ),
-        "out of touch": replace(linked, connected=False, unsent=3),
-        "out of touch, speaking": replace(linked, connected=False, unsent=1, speaks_apart=True),
+        "out of touch": replace(linked, connected=False),
+        "out of touch, speaking": replace(linked, connected=False, speaks_apart=True),
         "to be unlinked": replace(
             linked, connected=False, macs=(here, replace(away, unlinking=True)),
         ),
         "clocks disagree": replace(linked, trouble=("clocks disagree", "three hours")),
         "kept back": replace(linked, trouble=("kept back", "Mac Studio")),
+        "the code is over": LinkFacts(now=now, macs=(here,), trouble=("code over", "")),
+        "turned away": LinkFacts(now=now, macs=(here,), trouble=("declined", "")),
         "another door key": replace(linked, connected=False, trouble=("refused", "")),
         "a copy": replace(linked, connected=False, trouble=("copied", "")),
     }

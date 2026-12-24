@@ -1,27 +1,27 @@
-"""What became of the suggestions of each rule, read out of the journal and counted once."""
+"""What was said, what the journal says became of it, and what is not said because of that."""
 
 from __future__ import annotations
 
+import asyncio
+import json
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 import pytest
 
-from cortex.services.eval.helpfulness import KEY, OUTCOMES, Helpfulness, Outcome, what_became_of
+from cortex.application.clock import FakeClock
+from cortex.services.eval.helpfulness import (
+    BREAK,
+    DAY_MS,
+    Became,
+    Helpfulness,
+    How,
+    Outcome,
+    what_became_of,
+)
+from cortex.services.presentation.spoken import Spoken
+from cortex.tests.support.shelf import Shelf
 from cortex.tests.unit.transaction_desk import MINUTE_MS, Desk
-
-
-class Memory:
-    def __init__(self) -> None:
-        self.kept: dict[str, dict[str, Any]] = {}
-
-    async def get_json(self, key: str) -> dict[str, Any] | None:
-        return self.kept.get(key)
-
-    async def set_json(self, key: str, value: dict[str, Any]) -> None:
-        # What is stored does not change with what somebody goes on counting.
-        self.kept[key] = {name: dict(what) for name, what in value.items()}
-
 
 # -- what the journal says --------------------------------------------------
 
@@ -132,63 +132,196 @@ async def test_the_journal_says_what_became_of_it(story: Story, outcome: Outcome
     assert what_became_of(await desk.transaction()) == outcome
 
 
-# -- counting ---------------------------------------------------------------
+# -- what was said ----------------------------------------------------------
 
 
-async def test_every_rule_has_its_own_numbers() -> None:
-    counted = Helpfulness(Memory())
-    ends: list[tuple[str, str, Outcome | None]] = [
-        ("a", "same error", "kept"),
-        ("b", "same error", "undone"),
-        ("c", "same error", "run_out"),
-        ("d", "adrift", "turned_down"),
-        ("e", "adrift", None),
-    ]
-    for name, rule, outcome in ends:
-        await counted.shown(name, rule)
-        await counted.ended(name, outcome)
-    nothing = dict.fromkeys(OUTCOMES, 0)
-    assert counted.summary() == {
-        "adrift": {**nothing, "shown": 2, "done": 0, "turned_down": 1},
-        "same error": {**nothing, "shown": 3, "done": 2, "kept": 1, "undone": 1, "run_out": 1},
-    }
+class Said:
+    """What Cortex says over some weeks, and what somebody makes of it."""
+
+    def __init__(self) -> None:
+        self.clock = FakeClock(wall_unix_ms=1_900_000_000_000, mono_ns=10**15)
+        self.shelf = Shelf()
+        self.names = 0
+        self.knows = Helpfulness(self.shelf, self.clock)
+
+    async def starts_again(self) -> None:
+        self.knows = Helpfulness(self.shelf, self.clock)
+        await self.knows.load()
+
+    def passes(self, *, hours: float = 0, days: float = 0) -> None:
+        passed = round((hours + 24 * days) * 3_600_000)
+        self.clock.advance(wall_ms=passed, monotonic_ns=passed * 1_000_000)
+
+    async def says(
+        self, reason: str, became: Became | None, *, about: str = "", seen: bool = True
+    ) -> None:
+        self.names += 1
+        await self.knows.shown(f"int_{self.names}", reason, about=about)
+        await self.knows.ended(f"int_{self.names}", became, seen=seen)
+
+    def silent_for(self, reason: str) -> float | None:
+        """Days."""
+
+        until = {one.reason: one.until for one in self.knows.spoken().silent}.get(reason)
+        return None if until is None else (until - self.clock.unix_ms()) / DAY_MS
 
 
-async def test_an_end_counts_once_however_often_it_is_said() -> None:
-    counted = Helpfulness(Memory())
-    await counted.shown("a", "adrift")
-    await counted.ended("a", "kept")
-    await counted.ended("a", "kept")
-    await counted.ended("nobody knows it", "kept")
-    assert counted.summary()["adrift"]["kept"] == 1
+@pytest.fixture
+def said() -> Said:
+    return Said()
 
 
-async def test_the_numbers_and_what_is_open_outlive_the_process() -> None:
-    memory = Memory()
-    before = Helpfulness(memory)
-    await before.shown("a", "adrift")
-    await before.ended("a", "kept")
-    await before.shown("b", "same error")
-    after = Helpfulness(memory)
-    await after.load()
-    assert dict(after.open) == {"b": "same error"}
-    assert after.summary() == before.summary()
-    await after.ended("b", "undone")
-    assert memory.kept[KEY]["open"] == {}
+async def test_nothing_is_said_twice_about_the_same_thing_for_four_hours(said: Said) -> None:
+    await said.says("same error", "turned_down", about="parser.rs")
+    assert not said.knows.may_say("same error", "parser.rs")
+    assert said.knows.may_say("same error", "lexer.rs")
+    assert said.knows.may_say("adrift", "parser.rs")
+    said.passes(hours=3.9)
+    await said.starts_again()
+    assert not said.knows.may_say("same error", "parser.rs")
+    said.passes(hours=0.1)
+    assert said.knows.may_say("same error", "parser.rs")
 
 
-async def test_what_somebody_asked_for_is_remembered_and_not_counted() -> None:
-    memory = Memory()
-    before = Helpfulness(memory)
-    await before.shown("a", "")
-    after = Helpfulness(memory)
-    await after.load()
-    assert dict(after.open) == {"a": ""}
-    await after.ended("a", "kept")
-    assert (dict(after.open), after.summary()) == ({}, {})
+async def test_a_name_of_somebodys_is_not_written_down(said: Said) -> None:
+    await said.says("same error", "kept", about="src/parser.rs\nrustc E0382")
+    assert "parser" not in str(said.shelf.written)
+    assert "E0382" not in str(said.shelf.written)
 
 
-async def test_nothing_was_counted_yet() -> None:
-    counted = Helpfulness(Memory())
-    await counted.load()
-    assert counted.summary() == {}
+async def test_what_a_study_leaves_unsaid_is_as_far_away_as_what_was_said(said: Said) -> None:
+    await said.knows.left_unsaid("adrift", "write the report")
+    assert not said.knows.may_say("adrift", "write the report")
+    assert (said.knows.spoken(), dict(said.knows.open)) == (Spoken(), {})
+
+
+async def test_two_in_a_row_are_free_and_then_each_silence_is_twice_as_long(said: Said) -> None:
+    for became in ("turned_down", "run_out"):
+        await said.says("adrift", became)
+        assert said.knows.may_say("adrift")
+    for days in (2, 4, 8, 16, 32, 32):
+        await said.says("adrift", "run_out")
+        assert said.silent_for("adrift") == days
+        assert not said.knows.may_say("adrift")
+        assert said.knows.may_say("same error"), "each reason stands for itself"
+        await said.starts_again()
+        said.passes(days=days - 0.01)
+        assert not said.knows.may_say("adrift")
+        said.passes(days=0.01)
+        assert said.knows.may_say("adrift")
+
+
+@pytest.mark.parametrize("became", ["kept", "undone", "failed", "taken_up"])
+async def test_one_press_and_it_begins_anew(said: Said, became: Became) -> None:
+    for _ in range(2):
+        await said.says(BREAK, "turned_down")
+    await said.says(BREAK, became)
+    for _ in range(2):
+        await said.says(BREAK, "turned_down")
+        assert said.knows.may_say(BREAK)
+    await said.says(BREAK, "turned_down")
+    assert said.silent_for(BREAK) == 2
+
+
+async def test_nobody_has_let_pass_what_they_never_saw(said: Said) -> None:
+    for _ in range(5):
+        await said.says("scattered", "run_out", seen=False)
+        await said.says("scattered", None)
+    assert said.knows.may_say("scattered")
+
+
+async def test_whoever_wants_to_hear_of_it_again_does(said: Said) -> None:
+    for _ in range(4):
+        await said.says("adrift", "turned_down")
+    assert said.silent_for("adrift") == 4
+    await said.knows.speak_again("adrift")
+    assert said.knows.may_say("adrift")
+    await said.starts_again()
+    await said.says("adrift", "turned_down")
+    assert said.knows.may_say("adrift"), "it begins anew"
+
+
+async def test_a_clock_that_is_set_back_makes_no_silence_longer(said: Said) -> None:
+    for _ in range(3):
+        await said.says("adrift", "turned_down", about="write the report")
+    said.clock.jump_wall(-30 * DAY_MS)
+    assert said.knows.may_say("adrift", "write the report")
+
+
+async def test_the_sum_of_four_weeks(said: Said) -> None:
+    await said.says("adrift", "kept")
+    said.passes(days=28)
+    for became in ("kept", "undone", "failed", "turned_down", "run_out", None):
+        await said.says("same error", became)
+    await said.says(BREAK, "taken_up")
+    await said.says("", "kept")
+    assert (said.knows.spoken().times, said.knows.spoken().taken) == (6, 3)
+    await said.starts_again()
+    assert (said.knows.spoken().times, said.knows.spoken().taken) == (6, 3)
+
+
+async def test_an_end_counts_once_however_often_it_is_said(said: Said) -> None:
+    await said.knows.shown("a", "adrift")
+    for _ in range(5):
+        await said.knows.ended("a", "turned_down")
+        await said.knows.ended("nobody knows it", "turned_down")
+    assert said.knows.may_say("adrift")
+
+
+async def test_what_is_open_outlives_the_process_and_any_month(said: Said) -> None:
+    await said.says("adrift", "kept")
+    await said.knows.shown("b", "same error")
+    await said.knows.shown("c", "")
+    said.passes(days=60)
+    await said.says("adrift", "kept")
+    await said.starts_again()
+    assert dict(said.knows.open) == {"b": "same error", "c": ""}
+    await said.knows.ended("b", "undone")
+    await said.knows.ended("c", "kept")
+    assert dict(said.knows.open) == {}
+
+
+async def test_how_it_was_is_written_beside_it_until_somebody_wants_that_forgotten(
+    said: Said,
+) -> None:
+    how = How(waited=360, moment="a step was over", deep=True, hard=True)
+    await said.knows.shown("a", "adrift", how=how)
+    [kept] = json.loads(said.shelf.written["what_was_said"])["said"]
+    assert kept["how"] == {
+        "waited": 360, "moment": "a step was over", "deep": True, "hard": True,
+    }  # fmt: skip
+    for _ in range(3):
+        await said.says("adrift", "turned_down")
+    await said.knows.begin_anew()
+    assert said.knows.may_say("adrift")
+    kept = json.loads(said.shelf.written["what_was_said"])["said"][0]
+    assert (kept["how"]["deep"], kept["how"]["hard"]) == (False, False)
+
+
+async def test_what_was_said_long_ago_goes_on_the_daily_round_and_not_before(said: Said) -> None:
+    """The clock may be months ahead for an hour. Then nobody comes round."""
+
+    def written() -> list[str]:
+        return [one["name"] for one in json.loads(said.shelf.written["what_was_said"])["said"]]
+
+    await said.says("adrift", "kept")
+    await said.knows.shown("open", "same error")
+    said.passes(days=28)
+    await said.says("adrift", "kept")
+    assert written() == ["int_1", "open", "int_2"]
+    await said.knows.tidy()
+    assert written() == ["open", "int_2"]
+
+
+async def test_once_everything_is_erased_nothing_is_known_of_it(said: Said) -> None:
+    for _ in range(3):
+        await said.says("adrift", "turned_down", about="write the report")
+    async with said.knows.forget():
+        said.shelf.written.clear()
+        saying = asyncio.create_task(said.says("same error", "kept"))
+        await asyncio.sleep(0.01)
+        assert said.shelf.written == {}, "whoever writes something waits until it is over"
+    await saying
+    assert "adrift" not in str(said.shelf.written)
+    assert said.knows.may_say("adrift", "write the report")
+    assert (said.knows.spoken(), dict(said.knows.open)) == (Spoken(), {})

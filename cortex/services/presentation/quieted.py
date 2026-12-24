@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from cortex.libs.schemas.views import Quieted
 from cortex.link.shared import Pause
 from cortex.services.presentation.words import HOUR_MS, Calendar
@@ -9,19 +11,33 @@ from cortex.services.presentation.words import HOUR_MS, Calendar
 _NOTHING = "Nothing is measured or suggested."
 
 
-def tell_quiet(pause: Pause, now: int, calendar: Calendar) -> Quieted:
-    """``pause.by`` is what the person calls the Mac it was made on, if it is another."""
+def tell_quiet(pause: Pause, now: int, calendar: Calendar, *, written: bool = True) -> Quieted:
+    """``pause.by`` is what the person calls the Mac it was made on, if it is another. One that is
+    not ``written`` down ends with Cortex, and every surface shows the title."""
 
-    ends = "" if pause.until is None else f" until {_end(pause.until, now, calendar)}"
+    ends = [] if pause.until is None else [f"until {_end(pause.until, now, calendar)}"]
+    if not written:
+        ends.append("until Cortex is started again")
+    how_long = f" {', or '.join(ends)}" if ends else ""
     where = f"From {pause.by}, {calendar.when(pause.since, now)}." if pause.by else ""
     if pause.kind == "day":
-        return Quieted(kind="day", until=pause.until, title="Done for today", detail=where)
+        title = "Done for today" if written else "Done for today, or until Cortex is started again"
+        return Quieted(kind="day", until=pause.until, title=title, detail=where)
     if pause.kind == "quiet":
-        return Quieted(kind="quiet", until=pause.until, title=f"No suggestions{ends}", detail=where)
+        title = f"No suggestions{how_long}"
+        return Quieted(kind="quiet", until=pause.until, title=title, detail=where)
     return Quieted(
-        kind="pause", until=pause.until, title=f"Paused{ends}",
+        kind="pause", until=pause.until, title=f"Paused{how_long}",
         detail=f"{where} {_NOTHING}".strip(),
     )  # fmt: skip
+
+
+def tell_apart(macs: Sequence[str], since: int, now: int, calendar: Calendar) -> Quieted:
+    """Nobody can tell whether another Mac speaks, so this one keeps its suggestions to itself."""
+
+    who = macs[0] if len(macs) == 1 else "your other Macs"
+    when = calendar.when(since, now).removeprefix("at ")
+    return Quieted(kind="quiet", title=f"Quiet: can’t reach {who} since {when}")
 
 
 def _end(until: int, now: int, calendar: Calendar) -> str:
@@ -32,4 +48,4 @@ def _end(until: int, now: int, calendar: Calendar) -> str:
     return clock if today or until - now < 12 * HOUR_MS else f"tomorrow at {clock}"
 
 
-__all__ = ["tell_quiet"]
+__all__ = ["tell_apart", "tell_quiet"]
