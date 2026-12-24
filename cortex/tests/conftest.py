@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 _SANDBOX_HOME: Path | None = None
+_MOST_OF_A_NAME = 100
 
 
 def _install_home_sandbox() -> None:
@@ -103,10 +104,19 @@ def _detach_developer_env_files() -> None:
     CortexConfig.model_config["env_file"] = None
 
 
+def _signal_nobody_else() -> None:
+    """Whoever runs the tests may have a Cortex open."""
+
+    from cortex.tests.support import only_ours
+
+    only_ours.begins(os.getpid())
+
+
 _install_home_sandbox()
 _install_preferences_sandbox()
 _install_screen()
 _detach_developer_env_files()
+_signal_nobody_else()
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -129,6 +139,17 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         for item in items:
             if item.get_closest_marker("to_the_moment"):
                 item.add_marker(pytest.mark.skip(reason="on a busy Mac there is no exact moment"))
+
+
+def pytest_make_parametrize_id(val: object) -> str | None:
+    """What a test is given becomes a part of its name, and each name stands on a line of the log.
+    One of a hundred thousand characters made GitHub's runner stand still, without a word, until
+    the time of the whole job was over."""
+
+    if isinstance(val, str | bytes) and len(val) > _MOST_OF_A_NAME:
+        beginning = val[:40] if isinstance(val, str) else val[:40].decode("ascii", "replace")
+        return f"{beginning} and so on, {len(val)} in all"
+    return None
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:

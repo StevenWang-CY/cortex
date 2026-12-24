@@ -12,18 +12,20 @@ from cortex.apps.desktop_shell.ui.page import Page
 
 
 class Edge(QWidget):
-    """Stands between a page and what stays below it. At the end of the page it cannot be seen,
-    and keeps its place all the same: nothing moves when it comes or goes."""
+    """Stands between a page and what stays below it. Once the last words of the page are there it
+    cannot be seen, and keeps its place all the same: nothing moves when it comes or goes."""
 
     def __init__(self, page: Page) -> None:
         super().__init__()
         self._bar = page.verticalScrollBar()
+        self._empty = page.column.contentsMargins().bottom()
+        """So much under the last words is nothing to scroll to."""
         self._cut = False
         self._bar.valueChanged.connect(self._look)
         self._bar.rangeChanged.connect(self._look)
 
     def _look(self, *_: int) -> None:
-        cut = self._bar.value() < self._bar.maximum()
+        cut = self._bar.value() < self._bar.maximum() - self._empty
         if cut != self._cut:
             self._cut = cut
             self.update()

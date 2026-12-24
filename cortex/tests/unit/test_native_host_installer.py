@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from cortex.libs.auth import load_or_create_token
 from cortex.scripts import install_native_host as installer
 
 APP_HOST = Path("Contents") / "MacOS" / installer.PACKAGED_HOST_EXECUTABLE
@@ -25,9 +26,16 @@ def folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
     return found
 
 
-def host(path: Path, says: str = '{"command": "status", "status": "stopped"}', code: int = 0) -> Path:
-    """One that notes what it was asked, and says this."""
+def the_key(key: str = "") -> str:
+    """What the host answers a browser."""
 
+    return json.dumps({"command": "get_key", "status": "ok", "key": key or load_or_create_token()})
+
+
+def host(path: Path, says: str = "", code: int = 0) -> Path:
+    """One that notes what it was asked, and says this, or what it should."""
+
+    says = says or the_key()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         f"#!{sys.executable}\n"
@@ -69,7 +77,7 @@ def test_only_the_browser_that_somebody_has_chosen_is_told(
     }  # fmt: skip
     assert os.stat(installer._manifest_path("chrome")).st_mode & 0o777 == 0o644
     asked = (tmp_path / "Cortex.app" / f"{APP_HOST}.asked").read_text()
-    assert asked == f'{OURS[0]} {{"command": "status"}}', "as the browser asks"
+    assert asked == f'{OURS[0]} {{"command": "get_key"}}', "as the browser asks"
 
 
 def test_no_other_extension_may_ask_whatever_it_is_called(
@@ -100,20 +108,25 @@ def test_a_browser_that_nobody_knows_is_refused(tmp_path: Path) -> None:
         installer.install(project_root=app(tmp_path), target_browsers=("Netscape",))
 
 
+OF_VERSION_0_6 = '{"command": "error", "status": "error", "error": "invalid_message"}'
+"""What a host of then answers whoever asks it for the key by the word of today."""
+
+
 @pytest.mark.parametrize(
     ("says", "code"),
     [
-        ('{"command": "status", "status": "ok"}', 0), ('{"status": "stopped"}', 0), ("[]", 0),
-        ("nothing", 0), ('{"command": "status", "status": "stopped"}', 1),
+        ('{"command": "get_key", "status": "ok"}', 0), ('{"status": "ok"}', 0), ("[]", 0),
+        ("nothing", 0), ("", 1), (OF_VERSION_0_6, 0), (the_key("ab" * 32), 0),
     ],
 )  # fmt: skip
 def test_a_host_that_does_not_answer_is_told_to_nobody(
     tmp_path: Path, folders: dict[str, Path], says: str, code: int
 ) -> None:
     host(tmp_path / "Cortex.app" / APP_HOST, says, code)
-    with pytest.raises(RuntimeError, match="does not answer as it should"):
+    with pytest.raises(RuntimeError, match="does not answer as it should") as refused:
         installer.install(project_root=str(tmp_path / "Cortex.app"), target_browsers=("Chrome",))
     assert not folders[CHROME].exists()
+    assert load_or_create_token() not in str(refused.value)
 
 
 def test_the_app_never_runs_the_host_with_a_python_of_this_mac(tmp_path: Path) -> None:
@@ -201,11 +214,117 @@ def test_a_manifest_that_nobody_can_read_is_none(tmp_path: Path, text: str) -> N
     assert not installer.verify_browser_installation("Chrome").ok
 
 
+def test_a_host_of_an_earlier_version_is_noticed(tmp_path: Path) -> None:
+    """It runs, and it has another key for whoever asks, or none."""
+
+    installer.install(project_root=app(tmp_path), target_browsers=("Chrome",))
+    host(tmp_path / "Cortex.app" / APP_HOST, OF_VERSION_0_6)
+    assert not installer.verify_browser_installation("Chrome").ok
+
+
 def test_an_app_that_has_moved_away_is_noticed(tmp_path: Path) -> None:
     installer.install(project_root=app(tmp_path), target_browsers=("Chrome",))
     (tmp_path / "Cortex.app").rename(tmp_path / "Elsewhere.app")
     found = installer.verify_browser_installation("Chrome")
     assert found.error.startswith("the native host cannot be started")
+
+
+# -- after an update ----------------------------------------------------------
+
+ANOTHER = f"chrome-extension://{'a' * 32}/"
+
+
+def was_told(browser: str, path: Path, *origins: str) -> str:
+    """By an earlier version."""
+
+    file = installer._manifest_path(browser)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(json.dumps({
+        "name": "com.cortex.launcher", "description": "Cortex daemon launcher for browser extension",
+        "path": str(path), "type": "stdio", "allowed_origins": [*OURS, *origins],
+    }))  # fmt: skip
+    return file.read_text()
+
+
+def test_what_an_earlier_version_has_told_a_browser_is_told_anew(tmp_path: Path) -> None:
+    """Others were let in then that only looked like ours, and the app may have been elsewhere."""
+
+    now = tmp_path / "Cortex.app" / APP_HOST
+    was_told(CHROME, now, ANOTHER)
+    was_told(EDGE, tmp_path / "Downloads" / "Cortex.app" / APP_HOST)
+    assert installer.renew(project_root=app(tmp_path)) == (CHROME, EDGE)
+    for browser in (CHROME, EDGE):
+        assert (manifest(browser)["path"], manifest(browser)["allowed_origins"]) == (str(now), OURS)
+        assert installer.verify_browser_installation(browser).ok
+
+
+def test_a_browser_that_nobody_has_connected_is_told_nothing(
+    tmp_path: Path, folders: dict[str, Path]
+) -> None:
+    for folder in folders.values():
+        folder.mkdir(parents=True)
+    assert installer.renew(project_root=app(tmp_path)) == ()
+    assert not any((folder / "NativeMessagingHosts").exists() for folder in folders.values())
+
+
+def test_what_is_right_already_starts_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It is looked at with every start."""
+
+    where = app(tmp_path)
+    was_told(CHROME, tmp_path / "Cortex.app" / APP_HOST)
+    monkeypatch.setattr(installer, "_probe", lambda _: pytest.fail("the host was started"))
+    assert installer.renew(project_root=where) == ()
+
+
+@pytest.mark.parametrize("text", ["", "[]", '{"path": 3}', '{"name": "com.other.host"}'])
+def test_what_is_none_of_ours_stays(tmp_path: Path, text: str) -> None:
+    where = app(tmp_path)
+    somebody = was_told(CHROME, Path("/opt/somebody/else"))
+    was_told(EDGE, tmp_path)
+    installer._manifest_path(EDGE).write_text(text)
+    assert installer.renew(project_root=where) == ()
+    assert installer._manifest_path(CHROME).read_text() == somebody
+    assert installer._manifest_path(EDGE).read_text() == text
+
+
+def test_the_app_leaves_a_checkout_alone_that_works(tmp_path: Path) -> None:
+    where, copy = app(tmp_path), tmp_path / "hosts" / "native_host.py"
+    host(copy)
+    before = was_told(CHROME, copy)
+    assert installer.renew(project_root=where) == ()
+    assert installer._manifest_path(CHROME).read_text() == before
+    host(copy, OF_VERSION_0_6)
+    assert installer.renew(project_root=where) == (CHROME,), "and takes the place of one that does not"
+    assert manifest(CHROME)["path"] == str(tmp_path / "Cortex.app" / APP_HOST)
+
+
+def test_an_app_without_its_host_tells_nobody_anything(tmp_path: Path) -> None:
+    before = was_told(CHROME, tmp_path / "Cortex.app" / APP_HOST, ANOTHER)
+    with pytest.raises(RuntimeError):
+        installer.renew(project_root=str(tmp_path / "Cortex.app"))
+    assert installer._manifest_path(CHROME).read_text() == before
+
+
+def test_a_checkout_renews_only_the_copy_that_it_has_made(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """After a pull the copy asks the package for what it does not have any more."""
+
+    monkeypatch.setenv("CORTEX_NATIVE_HOST_PYTHON", sys.executable)
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(entry for entry in sys.path if entry))
+    in_the_app = was_told(EDGE, tmp_path / "Cortex.app" / APP_HOST, ANOTHER)
+    copy = tmp_path / "hosts" / "native_host.py"
+    copy.parent.mkdir()
+    was_told(CHROME, copy)
+    for first, renewed in ((f"#!{sys.executable}", (CHROME,)), ("#!/work/another/python", ())):
+        copy.write_text(f"{first}\nfrom cortex.libs.schemas.native_messaging import gone\n")
+        assert installer.renew() == renewed
+        assert ("import gone" in copy.read_text()) is not bool(renewed)
+        assert installer._manifest_path(EDGE).read_text() == in_the_app
+    copy.unlink()
+    assert installer.renew() == (), "whose that was nobody can say"
 
 
 @pytest.mark.parametrize(("installed", "code"), [(True, 0), (False, 1)])

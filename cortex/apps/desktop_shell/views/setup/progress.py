@@ -75,6 +75,12 @@ class Progress:
             self._done.add(name)
             self._write()
 
+    def open_again(self, place: int) -> None:
+        """What was answered there does not hold any more. That is not written down: it is asked in
+        this window, and in no other."""
+
+        self._done.discard(STOPS[place][0])
+
     @property
     def is_over(self) -> bool:
         return _generation(self._finished) >= _GENERATION

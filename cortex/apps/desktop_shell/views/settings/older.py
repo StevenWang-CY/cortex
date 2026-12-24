@@ -25,10 +25,12 @@ OLDER: Final[Mapping[str, Callable[[Any], Any] | None]] = {
     "webcam_enabled": None, "sensitivity": None, "entry_threshold": None, "quiet_mode": None,
     "quiet_duration_minutes": None, "llm_context_sources": None,
     "enable_auto_distraction_block": None, "auto_distraction_block_preset": None,
-    "auto_distraction_block_custom_domains": None, "enable_os_notifications": None,
-    "palette_variant": None,
+    "enable_os_notifications": None, "palette_variant": None,
 }
 """Its names, and how each is read. The preferences give back some of them as text."""
+OWN_SITES: Final = "auto_distraction_block_custom_domains"
+"""The sites that somebody had listed there, to have them closed. Cortex takes nothing of it over, so
+it stays where it is until they have read which ones those were."""
 
 
 def older_choices(kept: Mapping[str, Any]) -> dict[str, Any]:
@@ -44,4 +46,12 @@ def older_choices(kept: Mapping[str, Any]) -> dict[str, Any]:
     return found
 
 
-__all__ = ["OLDER", "older_choices"]
+def own_sites(kept: Mapping[str, Any]) -> tuple[str, ...]:
+    """As they were typed. The preferences may give back a single one without a list."""
+
+    found = kept.get(OWN_SITES)
+    typed = found if isinstance(found, (list, tuple)) else (found,)
+    return tuple(site.strip() for site in typed if isinstance(site, str) and site.strip())
+
+
+__all__ = ["OLDER", "OWN_SITES", "older_choices", "own_sites"]

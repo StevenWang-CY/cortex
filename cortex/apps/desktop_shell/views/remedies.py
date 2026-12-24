@@ -12,14 +12,14 @@ from PySide6.QtWidgets import QWidget
 from cortex.apps.desktop_shell.ui.arrange import Bar, present
 from cortex.apps.desktop_shell.ui.ask import Ask
 from cortex.apps.desktop_shell.ui.button import Button
-from cortex.apps.desktop_shell.views.now import Remedy
+from cortex.apps.desktop_shell.views.now import QUIT, Remedy
 
 SAYS: Final[Mapping[Remedy, str]] = MappingProxyType({
-    "start": "Start Cortex", "again": "Try again", "newest": "Get the newest Cortex",
-    "show": "Show in Finder", "anew": "Start with an empty one", "log": "Show the log",
-    "quit": "Quit Cortex",
+    "start": "Start Cortex", "again": "Try again", "replace": "Quit the other one",
+    "newest": "Get the newest Cortex", "show": "Show in Finder", "anew": "Start with an empty one", "log": "Show the log",
+    "quit": QUIT,
 })
-_REPAIR: Final = frozenset({"start", "again", "newest"})
+_REPAIR: Final = frozenset({"start", "again", "replace", "newest"})
 """After these all may be well again. The others lead somewhere."""
 
 

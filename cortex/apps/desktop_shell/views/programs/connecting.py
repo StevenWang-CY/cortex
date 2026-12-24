@@ -49,7 +49,8 @@ class Programs(QObject):
         self._company = Connected(programs=[])
         self.others: tuple[str, ...] = ()
         """Who else is talking to Cortex and is none of these: "a browser", "Windsurf"."""
-        self.misplaced = False
+        self.misplaced = ""
+        """Why nobody can be connected to this copy of Cortex, and what to do about it."""
         self.looked = False
         """Whether anybody has looked yet. Until then "none" means that nobody knows."""
 
@@ -63,6 +64,19 @@ class Programs(QObject):
         self._company = company
         self._settle()
 
+    def renew(self) -> None:
+        """After an update: whoever was connected before still is. Nobody is asked, and if it does not
+        work, the page says how it stands with that one."""
+
+        def told(anew: bool) -> None:
+            if anew and self.looked:
+                self.look()
+
+        self._errands.run(
+            self, self._mac.renew, told,
+            lambda error: logger.warning("A browser was not told anew where Cortex is: %s", error),
+        )
+
     # -- looking ------------------------------------------------------------
 
     def look(self) -> None:
@@ -70,10 +84,10 @@ class Programs(QObject):
 
         self._errands.run(self, self._who_is_here, self._take_in, self._nobody)
 
-    def _who_is_here(self) -> tuple[bool, list[Installed]]:
+    def _who_is_here(self) -> tuple[str, list[Installed]]:
         return self._mac.misplaced, list(self._mac.installed())
 
-    def _take_in(self, seen: tuple[bool, list[Installed]]) -> None:
+    def _take_in(self, seen: tuple[str, list[Installed]]) -> None:
         self.misplaced, here = seen
         self.looked = True
         self._installed = {one.program.id: one for one in here}
@@ -147,7 +161,8 @@ class Programs(QObject):
 
         standing = self._standings.get(name)
         if folder is None or standing is None:
-            self._set(name, doing=False, found=Found(extension=True))
+            still_the_old_one = standing is not None and standing.heard
+            self._set(name, doing=False, handed_over=still_the_old_one, found=Found(extension=True))
         elif standing.found is not None and standing.found.extension:
             self._set(name, doing=False, handed_over=True, page_open=None, found=Found(extension=True))
         else:
@@ -199,7 +214,8 @@ class Programs(QObject):
         for name, before in self._standings.items():
             now = replace(before, heard=name in heard.here)
             if now.heard and not before.heard:
-                now = replace(now, found=Found(True), trouble="", handed_over=False)
+                found = Found(True, old=before.is_old)
+                now = replace(now, found=found, trouble="", handed_over=False)
             if now != before:
                 self._standings[name], tell = now, True
         if tell:

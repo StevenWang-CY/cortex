@@ -56,23 +56,18 @@ def asks(monkeypatch: pytest.MonkeyPatch) -> Asks:
 # -- questions and answers ----------------------------------------------------
 
 
-def test_whether_cortex_runs(asks: Asks, monkeypatch: pytest.MonkeyPatch) -> None:
-    for there, told in (True, "running"), (False, "stopped"):
-        monkeypatch.setattr(native_host, "is_running", lambda there=there: there)
-        assert asks(framed(b'{"command":"status"}')) == {"command": "status", "status": told}
-
-
 @pytest.mark.parametrize(
     ("raw", "error"),
     [
         (b"\x10\x00", "native_message_truncated_header"),
-        (framed(b'{"command":"status"}')[:-5], "native_message_truncated_payload"),
+        (framed(b'{"command":"launch"}')[:-5], "native_message_truncated_payload"),
         (struct.pack("<I", 65_537), "native_message_too_large"),
         (framed(b"{no json"), "invalid_message"),
         (framed(b'["launch"]'), "invalid_message"),
         (framed(b"\xff\xfe"), "invalid_message"),
         (framed(b"{}"), "invalid_message"),
         (framed(b'{"command":"erase"}'), "invalid_message"),
+        (framed(b'{"command":"get_auth_token"}'), "invalid_message"),
         (framed(b'{"command":"launch","project_root":"/tmp"}'), "invalid_message"),
         (framed(b'{"command":"raise_dashboard"}'), "invalid_message"),
     ],
@@ -112,9 +107,8 @@ def test_there_is_an_answer_also_if_not_even_the_form_of_one_is_known(
     def broken(_: object) -> None:
         raise ImportError("/Users/somebody/private")
 
-    monkeypatch.setattr(native_host, "is_running", lambda: False)
     monkeypatch.setattr(native_host, "send", broken)
-    assert asks(framed(b'{"command":"status"}')) == {
+    assert asks(framed(b'{"command":"get_key"}')) == {
         "command": "error", "status": "error", "error": "native_host_initialization_failed",
     }  # fmt: skip
 
@@ -141,7 +135,7 @@ def test_nothing_but_the_answer_is_loaded_for_a_question() -> None:
     [
         {"command": "get_key", "status": "ok", "token": "ab" * 32},
         {"command": "get_key", "status": "ok", "key": "short"},
-        {"command": "status", "status": "probably"},
+        {"command": "stop", "status": "probably"},
         {"status": "ok"},
     ],
 )
@@ -361,5 +355,4 @@ def test_a_log_that_cannot_be_written_is_no_reason_not_to_answer(
 ) -> None:
     (tmp_path / "file").write_text("", encoding="utf-8")
     monkeypatch.setattr(native_host, "LOG", tmp_path / "file" / "native-host.log")
-    monkeypatch.setattr(native_host, "is_running", lambda: False)
-    assert asks(framed(b'{"command":"status"}'))["status"] == "stopped"
+    assert asks(framed(b'{"command":"get_key"}'))["status"] == "ok"

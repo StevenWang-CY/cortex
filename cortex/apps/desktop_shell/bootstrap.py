@@ -29,6 +29,7 @@ _NAME: Final = "the log of the app"
 """This file is loaded twice, as the program and as a module. So it is no use to ask for a class."""
 _AT_MOST: Final = 2 * 1024 * 1024
 _CONTROL_C: Final = 130
+_HELPS: Final = "Nothing was begun. If it is still on the disk image, drag it into Applications first."
 
 
 def log_folder() -> Path:
@@ -88,8 +89,8 @@ def _the_log() -> logging.Handler | None:
 
 
 def report(error: BaseException) -> str:
-    """Write down why the app is not there, and tell the person. Returns what to ask for in the
-    log."""
+    """Write down why the app is not there, and tell the person. An error that knows what they can do
+    about it says so in ``helps``. Returns what to ask for in the log."""
 
     name = f"startup-{uuid4().hex[:12]}"
     logger.critical("startup.failed incident_id=%s", name, exc_info=error)
@@ -102,7 +103,7 @@ def report(error: BaseException) -> str:
         _write(log_folder() / "last-startup-error.txt", words)
     except OSError:
         logger.exception("It could not be written into a file of its own")
-    _tell(name)
+    _tell(name, getattr(error, "helps", _HELPS))
     return name
 
 
@@ -121,7 +122,7 @@ def _version() -> str:
     return __version__
 
 
-def _tell(name: str) -> None:
+def _tell(name: str, helps: str) -> None:
     if os.environ.get("CORTEX_HEADLESS_STARTUP") == "1":
         return
     try:
@@ -133,10 +134,7 @@ def _tell(name: str) -> None:
         app = QApplication.instance() or QApplication(sys.argv[:1])
         box = QMessageBox()
         box.setText("Cortex didn’t start.")
-        box.setInformativeText(
-            "Nothing was begun. If it is still on the disk image, drag it into Applications first."
-            f"\n\nIts log says what happened, under {name}."
-        )
+        box.setInformativeText(f"{helps}\n\nIts log says what happened, under {name}.")
         show = box.addButton("Show the log", QMessageBox.ButtonRole.ActionRole)
         box.addButton("Close", QMessageBox.ButtonRole.RejectRole)
         box.exec()

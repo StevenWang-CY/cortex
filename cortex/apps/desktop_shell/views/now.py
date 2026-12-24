@@ -17,12 +17,14 @@ Running = Literal["starting", "running", "stopping", "stopped"]
 
 Kind = Literal[
     "stopped", "slow", "newer", "unreadable", "full", "rights", "taken",
-    "already", "no window", "other account", "no answer", "unknown",
+    "already", "no window", "other account", "no answer", "older", "giving way", "unknown",
 ]
-"""Why it is not there. The four about another Cortex on this Mac follow one another: "already" at
-once, and one of the others when that one has answered, or has not."""
-Remedy = Literal["start", "again", "newest", "show", "anew", "log", "quit"]
-"""What somebody can press then. To start it "again" is to try once more what has failed."""
+"""Why it is not there. Those about another Cortex on this Mac follow one another: "already" at once,
+one of the next four when that one has answered, or has not, and "giving way" once somebody wants it
+to quit for this one."""
+Remedy = Literal["start", "again", "replace", "newest", "show", "anew", "log", "quit"]
+"""What somebody can press then. To start it "again" is to try once more what has failed, and to
+"replace" is to have the other Cortex quit first."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,8 +47,20 @@ class Away:
     title: str
     text: str
     remedies: tuple[Remedy, ...] = ()
+    lasts: bool = False
+    """It may take so long that somebody wonders, and nothing they could press makes it shorter."""
+    another: bool = False
+    """There are two on this Mac just now, and that is what all of this is about."""
+
+    @property
+    def to_quit(self) -> str:
+        """What ends this program, in words that say which one, if there are two."""
+
+        return "Quit this one" if self.another else QUIT
 
 
+QUIT: Final = "Quit Cortex"
+_THEN_THIS_ONE: Final = "This one begins once it has quit."
 STARTING: Final = Away("Starting Cortex.", "This takes a few seconds.")
 STOPPING: Final = Away("Stopping Cortex.", "It puts things away first.")
 _TROUBLES: Final[Mapping[Kind, Away]] = MappingProxyType({
@@ -68,12 +82,20 @@ _TROUBLES: Final[Mapping[Kind, Away]] = MappingProxyType({
         ("again", "show"),
     ),
     "taken": Away("Cortex didn’t start.", "Another program uses {}, which it needs.", ("again",)),
-    "already": Away("Cortex is already running.", ""),
+    "already": Away("Cortex is already running.", "", another=True),
     "no window": Away(
-        "Cortex is already running.", "It has no window. Quit it first, then start this one.", ("again",)
+        "Cortex is already running.", f"It has no window. {_THEN_THIS_ONE}", ("replace",), another=True
     ),
-    "other account": Away("Cortex is already running.", "Another account of this Mac has it open.", ("again",)),
-    "no answer": Away("Cortex is already running.", "It does not answer.", ("again",)),
+    "other account": Away(
+        "Cortex is already running.", "Another account of this Mac has it open.", ("again",), another=True
+    ),
+    "no answer": Away(
+        "Cortex is already running.", f"It does not answer. {_THEN_THIS_ONE}", ("replace",), another=True
+    ),
+    "older": Away("An older Cortex is still running.", _THEN_THIS_ONE, ("replace",), another=True),
+    "giving way": Away(
+        "Stopping the other Cortex.", "It puts things away first.", lasts=True, another=True
+    ),
     "unknown": Away("Cortex didn’t start.", "Its log says what happened.", ("again", "log")),
 })
 
@@ -89,9 +111,9 @@ def away(running: Running, trouble: Trouble | None = None) -> Away | None:
     text = said.text.format(trouble.what or "its database")
     if trouble.log:
         return replace(said, text=text)
-    return Away(
-        said.title, "" if trouble.kind == "unknown" else text,
-        tuple(remedy for remedy in said.remedies if remedy != "log"),
+    return replace(
+        said, text="" if trouble.kind == "unknown" else text,
+        remedies=tuple(remedy for remedy in said.remedies if remedy != "log"),
     )
 
 
@@ -136,6 +158,6 @@ def unheard(table: Timetable) -> Timetable:
 
 
 __all__ = [
-    "STARTING", "STOPPING", "Away", "Kind", "Remedy", "Running", "Trouble", "away", "is_held", "is_over",
+    "QUIT", "STARTING", "STOPPING", "Away", "Kind", "Remedy", "Running", "Trouble", "away", "is_held", "is_over",
     "marked", "this_moment", "unheard",
 ]

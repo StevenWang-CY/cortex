@@ -25,6 +25,7 @@ from typing import Any
 
 from cortex import __version__
 from cortex.apps.desktop_shell import mistakes
+from cortex.libs.auth import AUTH_TOKEN_FILENAME
 from cortex.services.camera.session import OPEN_FOR, UNUSABLE
 
 _CREDENTIAL_PATTERNS: tuple[tuple[str, re.Pattern[bytes]], ...] = (
@@ -522,14 +523,14 @@ def _probe_native_host_executable(
     base_env: dict[str, str],
     timeout_seconds: float = 12.0,
 ) -> dict[str, Any]:
-    """Execute the bundled browser bridge and validate one framed response.
+    """Start the host as Chrome and Edge do, and ask it for what they ask first: the key.
 
-    This is the exact stdio boundary Chrome and Edge use. The ``status`` command
-    is hardware-free and never launches Cortex, so it is safe in release CI and
-    catches missing imports/dynamic libraries that a file-existence check misses.
+    That starts nothing and uses no camera, and it needs every module and library that the host
+    has to have. The key is that of a home made up for this. It is compared with the file it is
+    from, and is neither in what this returns nor in what it raises.
     """
 
-    request = json.dumps({"command": "status"}, separators=(",", ":")).encode(
+    request = json.dumps({"command": "get_key"}, separators=(",", ":")).encode(
         "utf-8"
     )
     framed_request = struct.pack("<I", len(request)) + request
@@ -547,6 +548,9 @@ def _probe_native_host_executable(
             env=env,
             check=False,
         )
+        key = _tail_text(
+            Path(raw_home, "Library", "Application Support", "Cortex", AUTH_TOKEN_FILENAME)
+        ).strip()
     stderr = completed.stderr.decode("utf-8", errors="replace")[-4000:]
     if completed.returncode != 0:
         raise ReleaseVerificationError(
@@ -570,18 +574,19 @@ def _probe_native_host_executable(
         raise ReleaseVerificationError(
             "bundled native host returned invalid JSON"
         ) from exc
-    if not isinstance(response, dict) or response.get("command") != "status":
-        raise ReleaseVerificationError(
-            f"bundled native host returned the wrong command: {response!r}"
-        )
-    if response.get("status") not in {"running", "stopped"}:
-        raise ReleaseVerificationError(
-            f"bundled native host returned invalid status: {response!r}"
-        )
+    said = (
+        {name: response.get(name) for name in ("command", "status")}
+        if isinstance(response, dict)
+        else {}
+    )
+    if said != {"command": "get_key", "status": "ok"}:
+        raise ReleaseVerificationError(f"bundled native host has no key for a browser: {said}")
+    if not key or response["key"] != key:
+        raise ReleaseVerificationError("bundled native host has another key than Cortex")
     return {
         "command": [str(executable), "<extension-origin>"],
         "returncode": completed.returncode,
-        "response": response,
+        "response": said,
         "stderr": stderr,
     }
 

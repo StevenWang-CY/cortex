@@ -268,7 +268,7 @@ def test_without_cortex_it_says_why_and_offers_what_helps(bar: Bar, kind: Kind) 
     bar.icon.apply_away(away)
     helps = [name for name in away.remedies if name not in ("quit", "anew")]
     words = bar.words()
-    assert words[0] == away.title and words[-len(FIXED) :] == FIXED
+    assert words[0] == away.title and words[-len(FIXED) :] == [*FIXED[:-1], away.to_quit]
     assert "".join(words[1 : -len(FIXED) - len(helps)]).replace(" ", "") == away.text.replace(" ", "")
     for name in helps:
         bar.press(SAYS[name])

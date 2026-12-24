@@ -17,6 +17,7 @@ from cortex.apps.desktop_shell.views.programs.model import (
     first_line,
     if_that_fails,
     steps,
+    to_update,
     who_is_heard,
 )
 from cortex.libs.schemas import realtime
@@ -26,7 +27,7 @@ from cortex.scripts.desktop_scenes.programs import talking
 PROGRAMS = {program.id: program for program in KNOWN}
 CHROME, CURSOR = PROGRAMS["chrome"], PROGRAMS["cursor"]
 NOT_THERE, SET_UP, LOST = Found(False), Found(True), Found(True, reaches=False)
-OFF = Found(True, enabled=False)
+OFF, OLD = Found(True, enabled=False), Found(True, old=True)
 
 
 def standing(program: Program = CHROME, found: Found | None = NOT_THERE, **more: Any) -> Standing:
@@ -48,6 +49,12 @@ def standing(program: Program = CHROME, found: Found | None = NOT_THERE, **more:
     ({"heard": True, "doing": True, "trouble": "It broke."}, "connected", ""),
     ({"trouble": "It broke."}, "apart", "Try again"),
     ({"trouble": "It broke.", "doing": True}, "doing", "Connecting…"),
+    ({"found": OLD}, "old", "Update"),
+    ({"found": OLD, "doing": True}, "doing", "Updating…"),
+    ({"found": OLD, "heard": True}, "connected", "Update"),
+    ({"found": OLD, "heard": True, "doing": True}, "doing", "Updating…"),
+    ({"found": OLD, "heard": True, "trouble": "It broke."}, "connected", "Try again"),
+    ({"found": OLD, "can_connect": False}, "old", ""),
 ])
 def test_how_it_stands_and_what_there_is_to_press(known: dict[str, Any], phase: str, act: str) -> None:
     one = standing(**known)
@@ -90,6 +97,32 @@ def test_from_a_place_where_nothing_can_find_cortex_nothing_is_offered() -> None
             assert standing(found=found, trouble=trouble, can_connect=False).act == ""
     assert standing(can_connect=False).line == "Not connected."
     assert standing(can_connect=False, heard=True).line == "Connected."
+
+
+def test_an_editor_keeps_the_extension_it_has_and_its_row_says_so() -> None:
+    """The app cannot put another one in its place by itself, as it does for a browser. And to load
+    the window anew would only begin the old one once more."""
+
+    old = standing(CURSOR, OLD)
+    assert old.line == "Its extension is from an earlier Cortex."
+    assert standing(CURSOR, OLD, heard=True).line == "Connected. Its extension is from an earlier Cortex."
+    assert standing(CURSOR, OLD, heard=True, trouble="It broke.").line == "It broke."
+    assert "“Reload Window”" in standing(CURSOR, SET_UP).line, "and after that it helps"
+    new = standing(CURSOR, SET_UP, heard=True, handed_over=True)
+    assert (new.line, new.act) == (
+        "Connected. The new extension begins once you press Shift-Command-P there and choose"
+        " “Reload Window”.", "",
+    )
+
+
+def test_who_still_has_an_old_one_is_said_by_name() -> None:
+    code, chrome = standing(PROGRAMS["vscode"], OLD), standing(found=SET_UP)
+    assert to_update([chrome, standing(CURSOR, SET_UP)]) == ""
+    assert to_update([chrome, code]) == "VS Code needs the new extension." == first_line([chrome, code])
+    both = [chrome, code, standing(CURSOR, OLD, heard=True)]
+    assert to_update(both) == "VS Code and Cursor need the new extension."
+    assert first_line(both) == "Cursor is connected.", "what works comes first, and the rows say the rest"
+    assert to_update([standing(CURSOR, OLD, doing=True)]) == "Cursor needs the new extension.", "until it is done"
 
 
 def test_what_is_set_up_says_how_to_wake_it() -> None:

@@ -304,7 +304,6 @@ the length, least first, and then JSON. The forms are in
 | --- | --- |
 | `launch` | starts Cortex, unless it runs, and answers once clients can connect |
 | `stop` | ends Cortex |
-| `status` | says whether it runs |
 | `get_key` | hands over the key |
 | `raise_dashboard` | brings the window forward, on the page that `target` names |
 

@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
+from http import HTTPStatus
 from http.client import HTTPConnection, HTTPException
 from typing import Final
 
@@ -52,6 +53,24 @@ def is_cortex(host: str, port: int, key: str, *, within: float) -> bool:
         return False
 
 
+def is_older(host: str, port: int, *, within: float) -> bool:
+    """Whether whoever listens there knows nothing of proofs, as every Cortex up to 0.6: that did not
+    find what it was asked, or wanted the key first. Any other program may answer like that too."""
+
+    line = HTTPConnection(host, port, timeout=within)
+    try:
+        line.request("GET", _question(Call()))
+        return line.getresponse().status in (HTTPStatus.UNAUTHORIZED, HTTPStatus.NOT_FOUND)
+    except (OSError, HTTPException):
+        return False
+    finally:
+        line.close()
+
+
+def _question(call: Call) -> str:
+    return f"/key/proof?nonce={call.nonce}"
+
+
 @contextmanager
 def _reached(host: str, port: int, key: str, within: float) -> Iterator[HTTPConnection]:
     line, call = HTTPConnection(host, port, timeout=within), Call()
@@ -71,7 +90,7 @@ def _reached(host: str, port: int, key: str, within: float) -> Iterator[HTTPConn
 def _has_proven(line: HTTPConnection, call: Call, key: str) -> bool:
     # A name may lead to several places. This is the one it has led to.
     at = address(*line.sock.getpeername()[:2])
-    line.request("GET", f"/key/proof?nonce={call.nonce}")
+    line.request("GET", _question(call))
     try:
         said = json.loads(line.getresponse().read(_MOST))
     except (ValueError, RecursionError):
@@ -84,4 +103,4 @@ def _has_proven(line: HTTPConnection, call: Call, key: str) -> bool:
             return False
 
 
-__all__ = ["NotCortex", "ask", "is_cortex"]
+__all__ = ["NotCortex", "ask", "is_cortex", "is_older"]

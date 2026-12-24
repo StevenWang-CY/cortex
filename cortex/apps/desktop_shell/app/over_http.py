@@ -107,17 +107,30 @@ def _about_macs(press: linking.MacsPress) -> tuple[str, Mapping[str, object] | N
             return "retry", None
 
 
-def show_the_window(config: CortexConfig) -> Literal["", "no window", "other account", "no answer"]:
+WhyNot = Literal["", "no window", "other account", "no answer", "older"]
+
+
+def show_the_window(config: CortexConfig) -> WhyNot:
     """Of the Cortex that runs already. Says why not, if it has not come."""
 
     try:
         raised = _ask(config, "/dashboard/raise", within=_AT_ONCE)["raised"]
     except Refused as error:
-        # Whoever has opened that one has its key in their home. If they are this account and the
-        # key is another one all the same, it is an earlier version that still runs.
-        ours = error.known or DaemonProcess().is_ours(config.api.port)
-        return "no answer" if ours else "other account"
+        host, port = config.api.host, config.api.port
+        if not (error.known or DaemonProcess().is_ours(port)):
+            return "other account"
+        # Whoever has opened that one has its key in their home. If it lets nobody in all the same,
+        # it is one from before the update that still runs.
+        older = not error.known and calling.is_older(host, port, within=_AT_ONCE)
+        return "older" if older else "no answer"
     return "" if raised else "no window"
+
+
+def end_the_other(config: CortexConfig) -> None:
+    """The one of this account that runs already, so that the one in this program can begin. This comes
+    back once it is gone, or if it cannot be ended."""
+
+    DaemonProcess().end_who_has((config.api.port, config.api.ws_port), logger.info)
 
 
 def why(error: Exception) -> str:
@@ -167,6 +180,6 @@ def _refused(code: int, said: bytes) -> Refused:
 
 
 __all__ = [
-    "Refused", "erase_everything", "make_another_key", "press_about_macs", "save_copy",
-    "show_the_window", "why",
+    "Refused", "WhyNot", "end_the_other", "erase_everything", "make_another_key", "press_about_macs",
+    "save_copy", "show_the_window", "why",
 ]

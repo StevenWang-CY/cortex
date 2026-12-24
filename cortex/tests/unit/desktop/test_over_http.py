@@ -134,6 +134,35 @@ def test_an_earlier_version_that_still_runs_does_not_belong_to_another_account(
     assert (cortex.asked, cortex.keys) == ([], [])
 
 
+@pytest.mark.parametrize("key", ["of today", None])
+@pytest.mark.parametrize(("refuses", "why_not"), [(401, "older"), (404, "older"), (503, "no answer")])
+def test_one_that_knows_nothing_of_proofs_is_an_older_one(
+    cortex: Cortex, monkeypatch: pytest.MonkeyPatch, key: str | None, refuses: int, why_not: str
+) -> None:
+    """0.4 did not know what it was asked, and 0.5 and 0.6 wanted their key first. A Cortex of today
+    that has lost its key says that it has none."""
+
+    cortex.ours = True
+    monkeypatch.setattr(cortex.handler, "do_GET", lambda self: self.says(refuses))
+    monkeypatch.setattr(over_http, "load_token_or_none", lambda: key)
+    assert over_http.show_the_window(cortex.config) == why_not
+    assert (cortex.asked, cortex.keys) == ([], []), "and it does not get to see the key"
+
+
+def test_what_another_account_runs_is_not_looked_at_any_closer(
+    cortex: Cortex, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cortex.handler, "do_GET", lambda self: self.says(401))
+    assert over_http.show_the_window(cortex.config) == "other account"
+
+
+def test_whoever_has_the_ports_is_ended_by_what_it_is(cortex: Cortex, monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[object] = []
+    monkeypatch.setattr(DaemonProcess, "end_who_has", lambda self, ports, note: asked.append(ports))
+    over_http.end_the_other(cortex.config)
+    assert asked == [(cortex.config.api.port, cortex.config.api.ws_port)]
+
+
 def test_nothing_is_asked_while_there_is_no_key(
     cortex: Cortex, monkeypatch: pytest.MonkeyPatch
 ) -> None:

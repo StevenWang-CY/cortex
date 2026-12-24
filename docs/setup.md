@@ -27,8 +27,8 @@ Closing the window does not stop Cortex. It stays in the menu bar, and *Quit Cor
 ## What macOS asks for
 
 For what it does all day, Cortex needs no permission, and you will not find it under
-Accessibility, Input Monitoring or Screen Recording. macOS can ask you something in these
-cases:
+Accessibility, Input Monitoring or Screen Recording, unless [a version up to 0.6](#updating-it) has
+left its name there. macOS can ask you something in these cases:
 
 | When | What it asks | If you say no |
 | --- | --- | --- |
@@ -128,7 +128,12 @@ its own side.
 
 Cortex does not look for new versions by itself. If there is one, quit Cortex and put the new one
 in the place of the old one in Applications. Your days, goals and settings stay. The extension
-in the browser renews itself; an editor says so if it has to be connected again.
+in the browser renews itself. An editor keeps the one it has: Settings, *Browser and editor*, says
+which of them needs the new one, and *Update* beside it puts it in.
+
+Whoever comes from a version up to 0.6 reads once, in the first window, what is new and what has gone.
+Those versions asked macOS for Accessibility, Input Monitoring and notifications. Cortex needs none
+of them any more, and you can take it out of these lists in System Settings.
 
 If you go back to an older Cortex, it may say that your days are from a newer one. It then changes
 nothing in them, and does not start.
@@ -173,8 +178,9 @@ What usually helps, in the order in which to try it:
 | "Cortex and this extension don’t fit together." | One of them is older. Quit the browser and open it again; connect the editor again in Settings. If that does not help, get the latest Cortex. |
 | "Cortex didn’t let this editor in." | Quit Cortex and open it again. It then leaves a new key for the editor. |
 | "Nothing can find Cortex here." | It is not in the folder Applications. Quit it, move it there, and open it from there. |
-| "Cortex didn’t start." | If another program uses port 9472 or 9473, the line below says so. End that program, and try again. If it does not say so, the log has what happened. |
-| "Cortex is already running." | The line below says why that one does not come to the front. If another account of this Mac has it open, quit it there. Otherwise end it in the app Activity Monitor, and then start this one. |
+| "Cortex didn’t start." | If another program uses port 9472 or 9473, the line below says so. End that program, and try again. If it says which setting it can’t read, that is a line in a file of [yours](settings.md). Otherwise the log has what happened. |
+| "Cortex is already running." | The line below says why that one does not come to the front. If another account of this Mac has it open, quit it there. Otherwise press *Quit the other one*: this one begins as soon as that has put everything away. |
+| "An older Cortex is still running." | It was open when you put the new one into Applications. *Quit the other one* ends it, and nothing of your day is lost. |
 | "Your days are from a newer Cortex." | This one is older than the one you had before. Get the newest. Nothing you had was changed. |
 | "Cortex can’t read what it has kept." | The file is damaged, and Cortex has changed nothing in it. *Start with an empty one* puts it aside before, and deletes nothing. |
 | "macOS doesn’t let Cortex use the camera." | *Open System Settings* beside it leads to the switch. |

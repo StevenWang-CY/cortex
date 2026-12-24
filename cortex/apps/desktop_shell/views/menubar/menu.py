@@ -32,7 +32,7 @@ _WIDE: Final = 300
 """Words that need more go on in the next row. Left alone, a menu is as wide as its longest."""
 _PAUSE_OR_RESUME: Final = "Ctrl+Shift+P"
 """What the window does on these keys stands beside what is the same here."""
-_LEADS_ON: Final[tuple[Remedy, ...]] = ("start", "again", "newest", "show", "log")
+_LEADS_ON: Final[tuple[Remedy, ...]] = ("start", "again", "replace", "newest", "show", "log")
 """What helps and needs no question first. To quit stands at the end, always."""
 
 
@@ -166,6 +166,7 @@ class MenuBar(QSystemTrayIcon):
         for name, row in self.remedies.items():
             row.setVisible(name in sight.remedies)
         self.log.setVisible(self._leads_to_the_log and "log" not in sight.remedies)
+        self.quit.setText(sight.to_quit)
         self.quit.setEnabled(not self._heard.is_leaving)
         self.setToolTip(self._name(sight))
         if sight.still != self._still:

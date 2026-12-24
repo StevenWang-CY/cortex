@@ -31,12 +31,6 @@ class StopMessage(_Exactly):
     command: Literal["stop"]
 
 
-class StatusMessage(_Exactly):
-    """Whether it runs."""
-
-    command: Literal["status"]
-
-
 class GetKeyMessage(_Exactly):
     """The key of this Mac, which an extension cannot read by itself. One of version 0.6 asks for it
     by another name and gets none, because it would show it to whoever listens where Cortex does."""
@@ -52,7 +46,7 @@ class RaiseDashboardMessage(_Exactly):
 
 
 NativeMessage = Annotated[
-    LaunchMessage | StopMessage | StatusMessage | GetKeyMessage | RaiseDashboardMessage,
+    LaunchMessage | StopMessage | GetKeyMessage | RaiseDashboardMessage,
     Field(discriminator="command"),
 ]
 
@@ -70,11 +64,6 @@ class StopResponse(_Exactly):
     command: Literal["stop"]
     status: Literal["stopped", "error"]
     error: str | None = Field(default=None, max_length=4096)
-
-
-class DaemonStatusResponse(_Exactly):
-    command: Literal["status"]
-    status: Literal["running", "stopped"]
 
 
 class GetKeyResponse(_Exactly):
@@ -100,7 +89,6 @@ class NativeErrorResponse(_Exactly):
 NativeHostResponse = Annotated[
     LaunchResponse
     | StopResponse
-    | DaemonStatusResponse
     | GetKeyResponse
     | RaiseDashboardResponse
     | NativeErrorResponse,
@@ -140,7 +128,6 @@ def validate_native_response(answer: Any) -> NativeHostResponse:
 
 
 __all__ = [
-    "DaemonStatusResponse",
     "GetKeyMessage",
     "GetKeyResponse",
     "LaunchMessage",
@@ -151,7 +138,6 @@ __all__ = [
     "NotUnderstood",
     "RaiseDashboardMessage",
     "RaiseDashboardResponse",
-    "StatusMessage",
     "StopMessage",
     "StopResponse",
     "read_native_message",

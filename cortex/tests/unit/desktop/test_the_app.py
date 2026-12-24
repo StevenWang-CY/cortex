@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QEvent, QObject, QTimer
+from PySide6.QtCore import QEvent, QObject, QSettings, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QLineEdit, QWidget
 
@@ -25,6 +25,7 @@ from cortex.libs.auth import load_token_or_none
 from cortex.libs.schemas.realtime import BreathingScreen
 from cortex.libs.utils import daemon_process
 from cortex.scripts import native_host
+from cortex.scripts.desktop_scenes.programs import OneMac
 from cortex.services.camera import Reading, Value
 from cortex.services.runtime_daemon import CortexDaemon
 from cortex.storage.database import StorageCapacityError
@@ -290,6 +291,50 @@ def test_after_an_update_somebody_reads_what_is_new_before_anything_else(opens: 
     assert progress.Progress().is_over, "from now on they know"
 
 
+def test_a_list_of_sites_from_before_is_read_out_and_goes_then(opens: Open) -> None:
+    """Not before Cortex has said that nobody else sees the screen, and it is hidden again as soon as
+    somebody does."""
+
+    theirs, asks = "auto_distraction_block_custom_domains", ["example.org", "example.net"]
+    app = opens(first=True, begins=False)
+    kept = QSettings(str(app.folder / "app.ini"), QSettings.Format.IniFormat)
+    kept.setValue(theirs, asks)
+    progress.finished_path().write_text("completed\n")
+    app.life.begins()
+    first = app.life.windows.first_day
+    assert first is not None and "You had sites of your own. Name them" in app.words(first)
+    app.is_("running")
+    app.reads("You had sites of your own: example.org and example.net.", first)
+    mac_of(app).played.mirrored = True
+    app.there(mac_of(app).passes(MINUTE))
+    app.reads("so they are hidden meanwhile", first)
+    first.close()
+    app.goes()
+    assert kept.value(theirs) == asks, "somebody may still have it open"
+    app = opens(first=True)
+    assert app.life.windows.first_day is None and not kept.contains(theirs)
+
+
+def test_after_an_update_whoever_was_connected_still_is(
+    opens: Open, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Once Cortex runs, for the first picture waits for nothing. One that cannot run, because an
+    earlier one still does, tells nobody of itself."""
+
+    told: list[str] = []
+    monkeypatch.setattr(OneMac, "renew", lambda self: bool(told.append("told")))
+    monkeypatch.setattr(over_http, "show_the_window", lambda _: "no answer")
+    first = opens(begins=False)
+    first.life.begins()
+    assert told == []
+    first.is_("running")
+    until(lambda: told == ["told"])
+    second = a_second_one(opens, first, monkeypatch)
+    second.life.begins()
+    second.reads("It does not answer.")
+    assert told == ["told"]
+
+
 # -- when it does not start, or ends ------------------------------------------------
 
 
@@ -394,9 +439,10 @@ def test_a_second_one_shows_the_window_of_the_first_and_goes(
 
 
 @pytest.mark.parametrize(("why_not", "said"), [
-    ("no window", "It has no window. Quit it first, then start this one."),
+    ("no window", "It has no window. This one begins once it has quit."),
     ("other account", "Another account of this Mac has it open."),
-    ("no answer", "It does not answer."),
+    ("no answer", "It does not answer. This one begins once it has quit."),
+    ("older", "An older Cortex is still running."),
 ])
 def test_a_second_one_that_cannot_go_says_why_once_it_knows(
     opens: Open, monkeypatch: pytest.MonkeyPatch, why_not: str, said: str
@@ -413,10 +459,53 @@ def test_a_second_one_that_cannot_go_says_why_once_it_knows(
     second = a_second_one(opens, opens(), monkeypatch)
     second.life.begins()
     second.reads("Cortex is already running.")
-    assert not any(more in second.words() for more in ("Quit it first", "account", "answer"))
+    assert not any(more in second.words() for more in ("has quit", "account", "answer", "older"))
     asked.set()
     second.reads(said)
     assert not second.is_over, "there is something that somebody has to do"
+
+
+def test_an_older_one_is_ended_with_one_press_and_then_this_one_begins(
+    opens: Open, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It takes a moment, for it puts its day away first. Whoever opens this one again meanwhile starts
+    nothing that would find it still there."""
+
+    first, gone, asked = opens(), threading.Event(), list[str]()
+
+    def end_the_other(_: object) -> None:
+        asked.append("to end")
+        gone.wait(10)
+
+    monkeypatch.setattr(over_http, "show_the_window", lambda _: "older")
+    monkeypatch.setattr(over_http, "end_the_other", end_the_other)
+    second = a_second_one(opens, first, monkeypatch)
+    second.life.begins()
+    second.reads("This one begins once it has quit.")
+    button(second.window, "Quit the other one").click()
+    second.reads("Stopping the other Cortex. / It puts things away first.")
+    second.life.comes_back()
+    second.life.remedy("replace")
+    passes(0.3)
+    assert "Stopping the other Cortex." in second.words() and asked == ["to end"]
+    first.goes()
+    gone.set()
+    second.is_("running")
+    second.reads("What are you working on?")
+
+
+def test_one_that_does_not_go_is_said_to_be_there_still(
+    opens: Open, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(over_http, "show_the_window", lambda _: "no answer")
+    monkeypatch.setattr(over_http, "end_the_other", lambda _: None)
+    second = a_second_one(opens, opens(), monkeypatch)
+    second.life.begins()
+    second.reads("It does not answer.")
+    button(second.window, "Quit the other one").click()
+    second.is_("starting")
+    second.reads("It does not answer.")
+    assert not second.is_over
 
 
 @pytest.mark.parametrize("after", [0, 0.02, 0.1, 0.3, 0.6])

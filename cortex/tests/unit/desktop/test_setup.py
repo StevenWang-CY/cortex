@@ -29,7 +29,7 @@ from cortex.tests.support.desktop import (
 )
 from cortex.tests.unit.desktop.at_rest import assert_at_rest_for_a_while
 from cortex.tests.unit.desktop.drawer import FROM_ANTHROPIC, Drawer
-from cortex.tests.unit.desktop.first_day import NAMES, Day, files_in, used_before
+from cortex.tests.unit.desktop.first_day import NAMES, Day, files_in
 
 # -- from stop to stop ------------------------------------------------------
 
@@ -83,39 +83,6 @@ def test_the_last_stop_leads_to_the_day_and_can_lead_on_to_settings(tmp_path: Pa
     assert day.buttons() == ["Show my day", "Link another Mac"]
     day.press("Link another Mac")
     assert day.ended == ["macs"] and day.progress.is_over
-
-
-def test_whoever_knows_an_older_cortex_begins_at_what_is_new(tmp_path: Path) -> None:
-    """And reads at once why there is a window like on the first day."""
-
-    used_before(tmp_path)
-    day = Day(tmp_path)
-    assert day.here == "Focus and strain"
-    assert "New in Cortex: it estimates how long you stay with one thing." in " ".join(day.words)
-    for name, past in (("Focus and strain", "Go on"), ("Another Mac", "Show my day")):
-        assert day.here == name
-        day.press(past)
-    assert day.ended == [""] and Progress(*files_in(tmp_path)).is_over
-
-
-def test_it_counts_as_told_only_once_it_was_on_the_screen(tmp_path: Path) -> None:
-    """Whoever has seen it is not shown it again at every start, whatever they have pressed. Whoever
-    has not, because the window was made and never shown, still is."""
-
-    used_before(tmp_path)
-    day = Day(tmp_path, show=False)
-    assert not Progress(*files_in(tmp_path)).is_over
-    day.window.show()
-    assert Progress(*files_in(tmp_path)).is_over
-    day.window.close()
-    assert day.ended == [""]
-
-
-def test_to_somebody_new_it_is_no_news(tmp_path: Path) -> None:
-    day = Day(tmp_path)
-    day.press("Begin")
-    assert "Cortex can tell how long you stay with one thing." in " ".join(day.words)
-    assert "New in Cortex" not in " ".join(day.words) and not day.progress.is_over
 
 
 def test_nothing_is_looked_at_before_somebody_is_there(tmp_path: Path) -> None:

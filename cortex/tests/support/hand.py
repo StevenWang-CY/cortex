@@ -234,6 +234,15 @@ def _says_what_is_loaded() -> None:
     Life.start = say_and_start  # type: ignore[method-assign]
 
 
+def _signals_only_ours() -> None:
+    """No mistake either: see ``only_ours.py``. It is asked for where another Cortex is to quit,
+    because to load it is something that the program itself does not do so early."""
+
+    from cortex.tests.support import only_ours
+
+    only_ours.begins(only_ours.of_this_group())
+
+
 PLANTED: Mapping[str, Callable[[], None]] = {
     "the window cannot be built": _no_window,
     "the card cannot be built": _no_card,
@@ -248,6 +257,7 @@ PLANTED: Mapping[str, Callable[[], None]] = {
     "it says what is loaded": _says_what_is_loaded,
     "it has started something": _starts_something,
     "macOS names nobody who listens": _names_nobody,
+    "it ends nobody but whom the test has started": _signals_only_ours,
 }
 
 

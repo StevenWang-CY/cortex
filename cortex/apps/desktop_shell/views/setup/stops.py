@@ -7,11 +7,13 @@ from typing import Final
 from PySide6.QtCore import Signal
 
 from cortex.apps.desktop_shell.theme.metrics import BLOCK
+from cortex.apps.desktop_shell.ui.rows import Row
 from cortex.apps.desktop_shell.views.programs.connecting import Programs
-from cortex.apps.desktop_shell.views.programs.model import ABOUT, about, first_line
+from cortex.apps.desktop_shell.views.programs.model import ABOUT, about, first_line, to_update
 from cortex.apps.desktop_shell.views.programs.rows import ProgramRows
 from cortex.apps.desktop_shell.views.settings.leaf import Leaf, on_off
 from cortex.apps.desktop_shell.views.settings.store import Store
+from cortex.apps.desktop_shell.views.setup.gone import what_has_gone
 
 ESTIMATE: Final = "keyboard_and_mouse"
 """The setting that switches the estimate on and off: it knows no more than these two tell."""
@@ -30,6 +32,8 @@ class SetupStop(Leaf):
     left = Signal()
     changed = Signal()
 
+    is_told = True
+    """Whether all of it was on the screen. Before that it is behind nobody."""
     waits = ""
     """What it means for this stop that Cortex is not there. Without words it needs nothing of it."""
 
@@ -81,7 +85,8 @@ class FocusAndStrain(SetupStop):
     waits = WAITS
 
     def __init__(self, store: Store, *, is_new: bool = False) -> None:
-        """``is_new``: for somebody who knows Cortex without it, that is why the window is there."""
+        """``is_new``: for somebody who knows Cortex without it, that is why the window is there. And
+        what they know and this one does not do any more, they read here as well."""
 
         super().__init__(
             "New in Cortex: it estimates how long you stay with one thing." if is_new
@@ -93,6 +98,22 @@ class FocusAndStrain(SetupStop):
             "From which program and page is in front, and for how long. Never which keys, and never"
             " what you write. It stays on this Mac.",
         ), BLOCK)
+        self._sites, self._others = store.own_sites, True
+        self.is_told = not self._sites
+        self.gone = Row("What has gone", what_has_gone(self._sites))
+        if is_new or self._sites:
+            self.add(self.gone, 0)
+
+    def apply_others(self, there: bool) -> None:
+        """Whether others may see the screen."""
+
+        self._others = there
+        self.gone.set_help(what_has_gone(self._sites, others=there))
+
+    def was_seen(self) -> None:
+        """It was on the screen as it is now."""
+
+        self.is_told = self.is_told or not self._others
 
 
 class ProgramsStop(SetupStop):
@@ -113,17 +134,18 @@ class ProgramsStop(SetupStop):
         standings, others = self._programs.standings, self._programs.others
         heard = bool(others) or any(standing.heard for standing in standings)
         if self._programs.looked:
-            asks = standings and not heard
-            self.first_line.tell(_CONNECT if asks else first_line(standings, others))
+            asks = _CONNECT if standings and not heard else ""
+            self.first_line.tell(to_update(standings) or asks or first_line(standings, others))
             self.about.setText(about(standings, others))
         self.changed.emit()
 
     @property
     def ready(self) -> bool:
-        """Something is connected, or there is nothing here that could be."""
+        """Something is connected and nothing is to be updated, or there is nothing here that could be."""
 
         standings = self._programs.standings
-        return not standings or bool(self._programs.others) or any(one.heard for one in standings)
+        heard = bool(self._programs.others) or any(one.heard for one in standings)
+        return not standings or (heard and not to_update(standings))
 
     @property
     def main(self) -> str:

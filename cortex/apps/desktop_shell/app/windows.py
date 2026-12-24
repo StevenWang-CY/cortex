@@ -149,7 +149,11 @@ class Windows(QObject):
         this time."""
 
         if self.first_day is None:
-            if self._had_a_first_day or (progress := Progress()).is_over:
+            if self._had_a_first_day:
+                return False
+            if (progress := Progress()).is_over:
+                # Whatever was to be read there was read.
+                self._shared.store.let_go_of_own_sites()
                 return False
             self._had_a_first_day = True
             self.first_day = self._the_first_day(progress)
@@ -165,6 +169,7 @@ class Windows(QObject):
         )
         window.key_changed.connect(lambda: shared.cortex.change({"new_key": True}))
         window.destroyed.connect(shared.cortex.claude.follow(lambda now: window.claude.apply(now)))
+        window.destroyed.connect(shared.cortex.day.follow(lambda day: window.apply_others(day.hide_words)))
         window.remedy_wanted.connect(shared.remedy)
         window.finished.connect(self._go_on_after_the_first_day)
         return window

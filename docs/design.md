@@ -242,7 +242,7 @@ strain, Claude, Privacy, Diagnostics.
 First run is a line with stops, one question on each: what it does, focus and strain,
 Claude, browser and editor, another Mac. Every stop can be passed, and none of them asks
 macOS for a permission. Closing the window leads to Today. Whoever had Cortex before is
-asked only what is new. The camera is asked for where it is of use, on the breathing screen
+asked only what is new, and reads what has gone. The camera is asked for where it is of use, on the breathing screen
 or beside its switch, and nowhere else.
 
 Under all five stops lies the same example of a day, from edge to edge and at the same place.

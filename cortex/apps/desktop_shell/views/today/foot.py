@@ -119,7 +119,7 @@ class Foot(QWidget):
         self.quiet.tell(sight.quiet)
         self._lacks_a_goal = sight.goal == "" and not (sight.asks or writes)
         self._offer_a_goal()
-        there = sight.main, sight.last, sight.remedies, sight.can_speak
+        there = sight.main, sight.last, sight.remedies, sight.can_speak, sight.to_quit
         if there == self._there:
             return
         self._waiting.hear(there)
@@ -134,6 +134,7 @@ class Foot(QWidget):
             offered.add("speak")
         for name in offered:
             present(self._parts[name], True)
+        self.quit.setText(sight.to_quit)
         self.remedies.offer(sight.remedies)
         self._stay_here(self._first(sight))
         for name, part in self._parts.items():

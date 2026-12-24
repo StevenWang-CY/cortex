@@ -3,9 +3,9 @@
 
 The extension can neither start a program nor read a file. So Chrome or Edge starts this one
 for a single question, writes the question to its input and reads the answer from its output:
-four bytes with the length, least first, and then JSON. It starts Cortex, stops it, says
-whether it runs, brings its window to the front, and hands over the key of this Mac. The
-browser itself has checked that it is the extension that asks.
+four bytes with the length, least first, and then JSON. It starts Cortex, stops it, brings its
+window to the front, and hands over the key of this Mac. The browser itself has checked that it
+is the extension that asks.
 
 Nothing but an answer may be written to the output. What there is to say otherwise goes into
 ``~/Library/Logs/Cortex/native-host.log``.
@@ -256,8 +256,6 @@ def answer_to(message: NativeMessage) -> Answer:
             return {"command": "launch", **launch()}
         case "stop":
             return {"command": "stop", **stop()}
-        case "status":
-            return {"command": "status", "status": "running" if is_running() else "stopped"}
         case "get_key":
             return hand_over_the_key()
         case "raise_dashboard":

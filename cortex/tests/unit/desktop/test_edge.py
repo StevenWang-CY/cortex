@@ -15,9 +15,9 @@ from cortex.tests.support.desktop import picture, place, pump
 class Desk:
     """A page of some height, and something below it that stays."""
 
-    def __init__(self, high: int) -> None:
+    def __init__(self, high: int, *, empty: int = 0) -> None:
         self.window = AppWindow("Test", (300, 200), (1, 1))
-        self.page, self.inside, self.below = Page(), QWidget(), QWidget()
+        self.page, self.inside, self.below = Page(bottom=empty), QWidget(), QWidget()
         self.inside.setFixedHeight(high)
         self.below.setFixedHeight(40)
         self.page.column.put(self.inside)
@@ -55,6 +55,17 @@ def test_it_is_there_as_long_as_the_page_goes_on_behind_it() -> None:
 
 def test_a_page_that_can_be_seen_whole_has_none() -> None:
     assert not Desk(high=60).is_drawn
+
+
+def test_what_is_empty_below_the_last_words_is_nothing_that_goes_on() -> None:
+    desk = Desk(high=1_000, empty=30)
+    bar = desk.page.verticalScrollBar()
+    bar.setValue(bar.maximum() - 31)
+    assert desk.is_drawn
+    bar.setValue(bar.maximum() - 30)
+    assert not desk.is_drawn
+    # Here is room for all but a part of what is empty.
+    assert not Desk(high=150, empty=30).is_drawn and Desk(high=170, empty=30).is_drawn
 
 
 def test_it_comes_and_goes_with_what_is_in_the_page_and_moves_nothing() -> None:

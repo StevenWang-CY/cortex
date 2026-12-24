@@ -141,6 +141,11 @@ take up what they have written down, and whatever the last process left half don
 undone. Only now are the browser and the editor let in, and the loops begin. Nothing waits for the
 network, the Keychain or the camera.
 
+**Two at once.** Whoever opens a second one gets the window of the first, and the second goes. If
+there is none to get, because the first is an older version, has no window or hangs, the second says
+so and offers to have it quit. It ends only the one that listens on these ports and belongs to this
+account, and begins as soon as that is gone (`cortex/libs/utils/daemon_process.py`).
+
 **Resting.** The Mac is asked and never listened to, so nothing of Cortex wakes up when you type.
 Whoever has to look does it every ten seconds, or every thirty while nobody is there, and all of
 them at the same moment (`cortex/application/pace.py`). While something private is to be seen, the
@@ -190,7 +195,7 @@ edited: `make generate` writes all of it again.
 | A played Mac | `cortex/tests/support`, `cortex/tests/integration/test_a_week.py` | what goes wrong between the owners. The daemon is real; the clock, the hands and the camera are played. |
 | A Mac that has much to do | `pytest --busy 25`, for any of these | something said during a wait that is written over by what comes back from it, and an answer that is older than the news before it |
 | Simulation | `cortex/tests/simulation`, `packages/countermand/tests` | orders of events that nobody has thought of: crashes, lost and doubled messages, closed lids, wrong clocks |
-| Planted mistakes | the same places | a simulation that is blind. Forty-one errors are put into the link and others into the undo, one at a time, and each has to be noticed. |
+| Planted mistakes | the same places | a simulation that is blind. Forty-two errors are put into the link and others into the undo, one at a time, and each has to be noticed. |
 | Killed processes | `cortex/tests/link/test_service_end_to_end.py`, `packages/countermand/tests/test_ledger_killed.py` | what only a real process, a real disk and a real end can show |
 | The whole program | `cortex/tests/whole` | that it does not begin, does not end, or does not begin again: after a kill, beside another one, with a part that fails or hangs, after an update |
 | A real browser | `cortex/apps/browser_extension/tests/browser` | what Chromium does otherwise than its documentation says |

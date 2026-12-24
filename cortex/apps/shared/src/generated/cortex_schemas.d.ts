@@ -463,10 +463,6 @@ export interface CortexProof {
   listening_ms: number;
   proof: string;
 }
-export interface DaemonStatusResponse {
-  command: "status";
-  status: "running" | "stopped";
-}
 /**
  * Today: the first thing on every surface.
  */
@@ -1597,12 +1593,6 @@ export interface SpokenView {
     | [Silence, Silence, Silence, Silence, Silence, Silence]
     | [Silence, Silence, Silence, Silence, Silence, Silence, Silence]
     | [Silence, Silence, Silence, Silence, Silence, Silence, Silence, Silence];
-}
-/**
- * Whether it runs.
- */
-export interface StatusMessage {
-  command: "status";
 }
 /**
  * ``STEP``: a step of the work is over in the editor that has the keyboard.

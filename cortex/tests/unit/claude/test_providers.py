@@ -84,10 +84,16 @@ def test_the_person_reads_who_gets_it_and_where_it_is_worked_on(
 
 
 def test_a_region_that_is_none_cannot_send_a_key_to_somebody_else() -> None:
-    for region in ("evil.example/", "us-east-2.evil.example#", "US-EAST-2", "us east", "x"):
+    """Capitals and spaces around it say nothing else, and nothing gets in under their cover."""
+
+    for region in (
+        "evil.example/", "us-east-2.evil.example#", "us east", "x", "US-EAST-2.EVIL.EXAMPLE/",
+        " us-east-2 .evil.example", "us-east-2\n.evil.example", "us-east-2@evil.example",
+    ):  # fmt: skip
         with pytest.raises(ValidationError):
             LLMConfig(bedrock={"aws_region": region})  # type: ignore[arg-type]
-    assert LLMConfig(bedrock={"aws_region": ""}).bedrock.aws_region == "us-east-2"  # type: ignore[arg-type]
+    for region in ("", " ", "US-EAST-2", " us-east-2\n"):
+        assert LLMConfig(bedrock={"aws_region": region}).bedrock.aws_region == "us-east-2"  # type: ignore[arg-type]
     for project in ("a/../../b", "a b", "a?b"):
         with pytest.raises(ValidationError):
             LLMConfig(google_project=project)

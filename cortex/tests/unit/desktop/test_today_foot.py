@@ -489,7 +489,7 @@ def test_what_happened_stands_where_the_goal_would_be_and_below_it_what_helps(ho
     pump()
     words = host.words()
     assert away.title in words and "".join(away.text.split()) in "".join("".join(words).split())
-    first, last = [name for name in away.remedies if name != "quit"], ["Quit Cortex"] if away.remedies else []
+    first, last = [name for name in away.remedies if name != "quit"], [away.to_quit] if away.remedies else []
     assert buttons(host) == [SAYS[name] for name in first] + last
     host.said.clear()
     for name in away.remedies:
@@ -498,6 +498,15 @@ def test_what_happened_stands_where_the_goal_would_be_and_below_it_what_helps(ho
             assert {"Put the old one aside", "Never mind"} <= {*buttons(host)}, "that is a question"
             click(host.button("Put the old one aside"))
     assert host.said == [("remedy_wanted", name) for name in away.remedies]
+
+
+def test_the_words_for_quitting_follow_if_there_is_another_one_or_none_any_more(host: Host) -> None:
+    """Also where the same helps against both."""
+
+    for kind, words in (("other account", "Quit this one"), ("taken", "Quit Cortex"), ("other account", "Quit this one")):
+        host.page.apply_away(after(kind))
+        pump()
+        assert buttons(host) == ["Try again", words]
 
 
 def test_while_it_stops_there_is_nothing_to_press(host: Host) -> None:

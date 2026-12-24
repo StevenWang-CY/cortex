@@ -1,4 +1,5 @@
-"""Settings that no longer exist may still be in somebody's files. They stop nothing."""
+"""Settings that no longer exist may still be in somebody's files, and so may values that older
+versions took. They stop nothing."""
 
 from __future__ import annotations
 
@@ -132,6 +133,49 @@ def test_cortex_starts_with_a_yaml_file_from_before(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(settings, "defaults", lambda: before)
     config = CortexConfig()
     assert (config.intervention.undo_minutes, config.eval.policy) == (7, "deterministic")
+
+
+def _with(folder: Path, name: str, value: str) -> object:
+    """What holds if this line is in somebody's file."""
+
+    file = folder / ".env"
+    file.write_text(f'{name}="{value}"\n', encoding="utf-8")
+    held: object = CortexConfig(_env_file=str(file))  # type: ignore[call-arg]
+    for part in name.removeprefix("CORTEX_").lower().split("__"):
+        held = getattr(held, part)
+    return held
+
+
+@pytest.mark.parametrize(("name", "value", "holds"), [
+    ("CORTEX_LOGGING__LEVEL", "debug", "DEBUG"), ("CORTEX_LOGGING__LEVEL", " Warn ", "WARNING"),
+    ("CORTEX_LOGGING__LEVEL", "CRITICAL", "ERROR"), ("CORTEX_LOGGING__FORMAT", "JSON", "json"),
+    ("CORTEX_STORAGE__SESSION_RETENTION_DAYS", "36500", 3_650),
+    ("CORTEX_STORAGE__ERROR_RETENTION_DAYS", "3651", 3_650),
+    ("CORTEX_STORAGE__SESSION_RETENTION_DAYS", "7", 7),
+    ("CORTEX_LLM__BEDROCK__AWS_REGION", " US-EAST-1 ", "us-east-1"),
+    ("CORTEX_LLM__DAILY_COST_BUDGET_USD", "0", None), ("CORTEX_LLM__DAILY_COST_BUDGET_USD", "0.5", 0.5),
+    ("CORTEX_INTERVENTION__MAX_INTERVENTIONS_PER_HOUR", "0", None),
+])
+def test_a_value_from_before_is_read_as_it_was_meant(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, name: str, value: str, holds: object
+) -> None:
+    assert _with(tmp_path, name, value) == holds and not caplog.messages
+
+
+@pytest.mark.parametrize(("name", "value", "holds"), [
+    ("CORTEX_LOGGING__LEVEL", "loud", "INFO"), ("CORTEX_LOGGING__FORMAT", "pretty", "text"),
+    ("CORTEX_STORAGE__SESSION_RETENTION_DAYS", "0", 180), ("CORTEX_STORAGE__SESSION_RETENTION_DAYS", "-1", 180),
+    ("CORTEX_STORAGE__ERROR_RETENTION_DAYS", "0", 90), ("CORTEX_LLM__DAILY_COST_BUDGET_USD", "-1", 1.5),
+    ("CORTEX_INTERVENTION__MAX_INTERVENTIONS_PER_HOUR", "-1", 2),
+])
+def test_one_that_says_nothing_counts_as_not_set_and_the_log_names_it(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, name: str, value: str, holds: object
+) -> None:
+    """Nobody's days are erased, and nothing costs more, because a number might have meant that."""
+
+    assert _with(tmp_path, name, value) == holds
+    [line] = caplog.messages
+    assert name in line and value not in line
 
 
 def test_a_policy_nobody_knows_is_a_mistake_and_not_an_old_one() -> None:

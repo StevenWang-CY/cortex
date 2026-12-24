@@ -4,6 +4,11 @@ A setting comes from the environment (``CORTEX_LLM__MODEL_DEFAULT``), else from 
 ``.env`` file, else from ``defaults.yaml``, else from here. What somebody chooses in a window
 is kept by the daemon (:mod:`cortex.services.keeping.settings`) and goes before all of these.
 
+Versions up to 0.6 took almost any value. Whatever one of them means is read like that, and one
+that says nothing counts as not set, so that nobody finds after an update that Cortex does not start.
+The log names it, and never says what stood there. Only where a guess could send something elsewhere,
+or change a study, it stays a mistake: :class:`NotUnderstood`.
+
 Keys and tokens are no settings. Whoever needs one reads it from the keychain when it is
 needed, and nothing in here ever puts one into the environment, which every program that
 Cortex starts would inherit.
@@ -18,7 +23,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Literal, get_args
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -33,6 +46,35 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _DEFAULTS = Path(__file__).with_name("defaults.yaml")
+_PREFIX: Final = "CORTEX_"
+_WITHIN: Final = "__"
+
+
+def _called(*path: object) -> str:
+    """What a setting is called in a file and in the environment."""
+
+    return _PREFIX + _WITHIN.join(str(part).upper() for part in path)
+
+
+def _not_set(name: str, holds: object) -> object:
+    """In place of a value that says nothing here."""
+
+    logger.warning("%s says nothing that Cortex knows. It counts as not set", name)
+    return holds
+
+
+class NotUnderstood(ValueError):
+    """Something is set to what it cannot be. ``helps`` says so to a person. Neither that nor the
+    error itself says what stands there."""
+
+    def __init__(self, error: ValidationError) -> None:
+        wrong = {_called(*one["loc"]): one["msg"] for one in error.errors(include_input=False)}
+        super().__init__("; ".join(f"{name}: {why}" for name, why in wrong.items()))
+        names, files = list(wrong), " or ".join(_env_files()).replace(str(Path.home()), "~")
+        self.helps = (
+            f"It can’t read what {' and '.join(names)} {'is' if len(names) == 1 else 'are'} set to."
+            f" Change that in {files}, or in the environment, and open it again."
+        )
 
 
 def _bundle() -> Path | None:
@@ -94,8 +136,8 @@ class BedrockConfig(BaseModel):
 
     @field_validator("aws_region", mode="before")
     @classmethod
-    def _left_empty(cls, value: object) -> object:
-        return US_EAST if value == "" else value
+    def _as_amazon_writes_it(cls, value: object) -> object:
+        return str(value).strip().lower() or US_EAST
 
 
 class LLMPrivacyConfig(BaseModel):
@@ -160,13 +202,17 @@ class LLMPrivacyConfig(BaseModel):
         )
 
 
-def _no_limit(value: object) -> object:
-    """In settings from versions up to 0.6, 0 stands for "no limit"."""
+def _limit(name: str, value: object, holds: object) -> object:
+    """In settings from versions up to 0.6, 0 stands for "no limit". Less than nothing could stand for
+    it as well, or for a mistake, and that one would cost somebody money or peace."""
 
     try:
-        return None if value is not None and float(str(value)) == 0 else value
+        most = float(str(value))
     except ValueError:
         return value
+    if most < 0:
+        return _not_set(name, holds)
+    return None if most == 0 else value
 
 
 class LLMConfig(BaseModel):
@@ -239,7 +285,8 @@ class LLMConfig(BaseModel):
     @field_validator("daily_cost_budget_usd", mode="before")
     @classmethod
     def _nothing_is_no_limit(cls, value: object) -> object:
-        return _no_limit(value)
+        name = _called("llm", "daily_cost_budget_usd")
+        return _limit(name, value, cls.model_fields["daily_cost_budget_usd"].default)
 
 
 class InterventionConfig(BaseModel):
@@ -269,7 +316,8 @@ class InterventionConfig(BaseModel):
     @field_validator("max_interventions_per_hour", mode="before")
     @classmethod
     def _nothing_is_no_limit(cls, value: object) -> object:
-        return _no_limit(value)
+        name = _called("intervention", "max_interventions_per_hour")
+        return _limit(name, value, cls.model_fields["max_interventions_per_hour"].default)
 
     offer_breaks: Literal["now and then", "every", "never"] = Field(
         "now and then",
@@ -441,6 +489,10 @@ class EvalConfig(BaseModel):
         return self
 
 
+_DAYS: Final = 3_650
+"""Ten years. Nothing is kept for longer."""
+
+
 class StorageConfig(BaseModel):
     """Where Cortex writes things down, and for how long they stay."""
 
@@ -466,16 +518,29 @@ class StorageConfig(BaseModel):
     session_retention_days: int = Field(
         180,
         ge=1,
-        le=3_650,
+        le=_DAYS,
         description="For how many days your days and sessions are kept, and any copy of them that"
         " Cortex has made before an update",
     )
     error_retention_days: int = Field(
-        90, ge=1, le=3_650, description="The same for suggestions, and for what a study writes"
+        90, ge=1, le=_DAYS, description="The same for suggestions, and for what a study writes"
     )
     max_total_size_mb: int = Field(
         500, description="So much all sessions may take. If a new one does not fit, the oldest go"
     )
+
+    @field_validator("session_retention_days", "error_retention_days", mode="before")
+    @classmethod
+    def _nothing_goes_by_mistake(cls, value: object, info: ValidationInfo) -> object:
+        """More days than there are to choose means as many as there are. Less than one could mean "none
+        of it" or "all of it", and whatever is erased does not come back."""
+
+        name = str(info.field_name)
+        try:
+            days = int(str(value))
+        except ValueError:
+            return value
+        return min(days, _DAYS) if days >= 1 else _not_set(_called("storage", name), cls.model_fields[name].default)
 
 
 class LinkConfig(BaseModel):
@@ -488,6 +553,10 @@ class LinkConfig(BaseModel):
     )
 
 
+_ALSO: Final = {"WARN": "WARNING", "CRITICAL": "ERROR", "FATAL": "ERROR"}
+"""Other names for a level, as Python knows them. Nothing here is more important than an error."""
+
+
 class LoggingConfig(BaseModel):
     """What the daemon writes about itself, for whoever looks for a mistake."""
 
@@ -498,14 +567,22 @@ class LoggingConfig(BaseModel):
         "text", description="One line for each event, for people or for programs"
     )
 
+    @field_validator("level", "format", mode="before")
+    @classmethod
+    def _in_whichever_letters(cls, value: object, info: ValidationInfo) -> object:
+        name, word = str(info.field_name), str(value).strip()
+        word = _ALSO.get(word.upper(), word.upper()) if name == "level" else word.lower()
+        field = cls.model_fields[name]
+        return word if word in get_args(field.annotation) else _not_set(_called("logging", name), field.default)
+
 
 class CortexConfig(BaseSettings):
     """Everything that can be set. Names that are not here are ignored: an older ``.env``
     does no harm."""
 
     model_config = SettingsConfigDict(
-        env_prefix="CORTEX_",
-        env_nested_delimiter="__",
+        env_prefix=_PREFIX,
+        env_nested_delimiter=_WITHIN,
         env_file=_env_files(),
         env_file_encoding="utf-8",
         extra="ignore",
@@ -554,7 +631,11 @@ def defaults() -> dict[str, Any]:
 def get_config() -> CortexConfig:
     """The configuration of this process, read once."""
 
-    config = CortexConfig()
+    try:
+        config = CortexConfig()
+    except ValidationError as error:
+        # It repeats what stands there, and may end up in a log.
+        raise NotUnderstood(error) from None
     if _bundle() is not None and not Path(config.storage.path).expanduser().is_absolute():
         # An app is started from anywhere, and a folder next to "anywhere" is found by nobody.
         config.storage.path = _data_folder()

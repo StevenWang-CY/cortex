@@ -32,6 +32,8 @@ from cortex.tests.support.held import held_by
 
 THE_PROGRAM = "cortex.apps.desktop_shell.main"
 WITH_A_HAND = "cortex.tests.support.hand"
+ONLY_OURS = "it ends nobody but whom the test has started"
+"""For ``hand.py``, where the program is to end another one."""
 _ROOT = Path(cortex.__file__).resolve().parents[1]
 _LONG = 40.0
 """Seconds. A busy Mac may need many times what an idle one does."""
@@ -206,10 +208,11 @@ class Program:
             os.killpg(self.process.pid, signal.SIGKILL)
         self.process.wait()
 
-    def in_order(self) -> list[str]:
-        """What is not as it should be after somebody has quit. Nothing, if all is well."""
+    def in_order(self, *, ports: bool = True) -> list[str]:
+        """What is not as it should be after somebody has quit. Nothing, if all is well. The next one
+        may have its ``ports`` by now."""
 
-        wrong = [f"port {port} is still open" for port in self.ports if _is_open(port)]
+        wrong = [f"port {port} is still open" for port in self.ports if ports and _is_open(port)]
         if (self.home.support / "daemon.pid").exists():
             wrong.append("daemon.pid is still there")
         if _is_there(self.process.pid):

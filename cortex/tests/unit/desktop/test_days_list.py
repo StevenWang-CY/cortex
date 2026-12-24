@@ -220,7 +220,9 @@ def test_there_is_an_edge_where_the_days_go_on_behind_the_foot() -> None:
     before = life.page.list.foot.geometry()
     bar.setValue(bar.maximum())
     assert not there() and life.page.list.foot.geometry() == before, "this was the last one"
-    bar.setValue(bar.maximum() - 1)
+    bar.setValue(bar.maximum() - GUTTER)
+    assert not there(), "all of it is there still, and below it is nothing"
+    bar.setValue(bar.maximum() - GUTTER - 1)
     assert there()
 
 

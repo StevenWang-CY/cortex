@@ -25,6 +25,8 @@ from cortex.libs.utils.daemon_process import (
     PortTaken,
     Stopped,
 )
+from cortex.tests.support.daemon import a_free_port
+from cortex.tests.support.earlier import Earlier
 from cortex.tests.support.greeting import KnowsTheKey
 
 Line = tuple[str, ...]
@@ -340,6 +342,102 @@ def test_it_is_not_said_to_have_ended_if_nobody_can_tell() -> None:
     not_allowed = System({7: APP}, answers=200, forbidden=True)
     assert not_allowed.stops().outcome == "failed"
     assert "SIGTERM to 7 is not allowed" in not_allowed.notes
+
+
+# -- one that is in the way ----------------------------------------------------
+
+
+PORTS = 1234, 1235
+
+
+def gives_way(there: System) -> Stopped:
+    return there.end_who_has(PORTS, there.notes.append)
+
+
+@_each({**DAEMONS, "the app that macOS runs from another place": MOVED})
+def test_whoever_has_the_ports_is_told_with_a_signal_and_gets_the_time_to_put_everything_away(line: Line) -> None:
+    """An older one knows no key of today, so nobody asks it anything."""
+
+    there = System({7: line}, listen=dict.fromkeys(PORTS, {7}), answers=401, obeys_after=ENDS_WITHIN - 1)
+    assert gives_way(there) == Stopped("stopped", "signalled")
+    assert (there.sent, there.keys) == ([(0.0, 7, signal.SIGTERM)], [])
+    assert there.time >= ENDS_WITHIN - 1, "it is not enough that it has let its ports go"
+
+
+def test_one_that_does_not_obey_is_ended_by_force_and_not_before_its_time_is_over() -> None:
+    there = System({7: APP}, listen={PORTS[1]: {7}})
+    assert gives_way(there) == Stopped("stopped", "killed")
+    assert [(number, what) for _, number, what in there.sent] == [(7, signal.SIGTERM), (7, signal.SIGKILL)]
+    assert there.sent[1][0] >= ENDS_WITHIN
+
+
+@_each(STRANGERS)
+def test_no_other_program_has_to_make_room_whatever_it_is_called(line: Line) -> None:
+    there = System({7: line}, listen=dict.fromkeys(PORTS, {7}), number=7)
+    assert gives_way(there) == Stopped("not running") and there.sent == []
+
+
+def test_a_cortex_that_is_in_nobodys_way_stays() -> None:
+    """One on other ports, one that is only connected to these, and whoever asks."""
+
+    there = System(
+        {7: APP, 8: CHECKOUT, 9: APP, os.getpid(): APP},
+        listen={**dict.fromkeys(PORTS, {7, os.getpid()}), HTTP_API_PORT: {8}},
+        connected={PORTS[0]: {9}}, number=8, obeys_after=1.0,
+    )  # fmt: skip
+    assert gives_way(there) == Stopped("stopped", "signalled")
+    assert {number for _, number, _ in there.sent} == {7}
+
+
+def test_somebody_who_has_got_its_number_meanwhile_is_not_touched() -> None:
+    there = System({7: APP}, listen={PORTS[0]: {7}})
+    waits = there._wait
+
+    def wait(seconds: float) -> None:
+        waits(seconds)
+        there.lines[7] = VIM
+
+    there._wait = wait  # type: ignore[method-assign]
+    assert gives_way(there) == Stopped("stopped", "signalled")
+    assert [what for *_, what in there.sent] == [signal.SIGTERM]
+
+
+def test_one_that_nobody_can_end_has_not_ended() -> None:
+    there = System({7: APP}, listen={PORTS[0]: {7}}, forbidden=True)
+    assert gives_way(there).outcome == "failed"
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="only a Mac has these programs")
+def test_an_earlier_version_ends_in_order_and_its_neighbour_stays(tmp_path: Path) -> None:
+    """Real processes, which macOS calls by the name of the app."""
+
+    ports = a_free_port(), a_free_port()
+    earlier = Earlier(tmp_path / "earlier", ports)
+    beside = Earlier(tmp_path / "beside", (a_free_port(), a_free_port()))
+    notes: list[str] = []
+    try:
+        assert DaemonProcess().at(ports[0]) == earlier.number
+        assert DaemonProcess().end_who_has(ports, notes.append) == Stopped("stopped", "signalled")
+        assert earlier.day.read_text() == "written down" and beside.runs
+        assert notes == [f"SIGTERM to {earlier.number}"]
+        assert DaemonProcess().end_who_has(ports, notes.append) == Stopped("not running")
+    finally:
+        earlier.kill()
+        beside.kill()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="only a Mac has these programs")
+def test_no_test_can_end_a_cortex_that_none_has_started() -> None:
+    """Whoever runs this may have one open."""
+
+    asked = ["/bin/sh", "-c", "sleep 30 >/dev/null 2>&1 & echo $!"]
+    number = int(subprocess.run(asked, capture_output=True, text=True, timeout=5).stdout)
+    try:
+        with pytest.raises(PermissionError):
+            DaemonProcess()._kill(number, signal.SIGTERM)
+        os.kill(number, 0)
+    finally:
+        os.kill(number, signal.SIGKILL)
 
 
 # -- asking it something ------------------------------------------------------

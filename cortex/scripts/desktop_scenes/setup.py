@@ -5,20 +5,25 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from functools import partial
 from pathlib import Path
+from typing import Any
 
 from PySide6.QtWidgets import QWidget
 
 from cortex.apps.desktop_shell.theme.motion import FirstLook
 from cortex.apps.desktop_shell.views.claude.keychain import Drawer
+from cortex.apps.desktop_shell.views.now import Away
 from cortex.apps.desktop_shell.views.programs.connecting import Programs
+from cortex.apps.desktop_shell.views.programs.this_mac import MISPLACED
+from cortex.apps.desktop_shell.views.settings.older import OWN_SITES
 from cortex.apps.desktop_shell.views.settings.store import Store
 from cortex.apps.desktop_shell.views.setup.progress import STOPS, Progress
 from cortex.apps.desktop_shell.views.setup.window import SetupWindow
 from cortex.libs.config.settings import ProviderId
-from cortex.scripts.desktop_scenes import STOPPED, Scene
+from cortex.scripts.desktop_scenes import STOPPED, Scene, after
 from cortex.scripts.desktop_scenes.claude import NoKeys, stands
 from cortex.scripts.desktop_scenes.programs import (
     NOT_THERE,
+    OLD,
     SET_UP,
     AtOnce,
     OneMac,
@@ -48,7 +53,7 @@ def scenes() -> Iterator[Scene]:
         ),
         "browser and editor, none here": lambda: setup_at(3, programs_on(OneMac({}))),
         "browser and editor, in the wrong folder": lambda: setup_at(
-            3, programs_on(OneMac(dict(apart), misplaced=True))
+            3, programs_on(OneMac(dict(apart), misplaced=MISPLACED))
         ),
         "browser and editor, not running": lambda: _not_running(
             setup_at(3, programs_on(OneMac(dict(apart))))
@@ -60,6 +65,16 @@ def scenes() -> Iterator[Scene]:
         "large, what it does": lambda: _large(setup_at(0)),
         "large, focus and strain": lambda: _large(setup_at(1)),
         "after an older version": lambda: setup_at(0, from_before=True),
+        "after an older version, sites of their own": lambda: _with_sites(others=False),
+        "after an older version, others see the screen": lambda: _with_sites(others=True),
+        "after an older version, an editor from before": _an_old_editor,
+        "after an older version, which still runs": lambda: _not_running(
+            setup_at(0, from_before=True), after("older")
+        ),
+        "after an older version, which is quitting": lambda: _not_running(
+            setup_at(0, from_before=True), after("giving way")
+        ),
+        "smallest, after an older version": lambda: _smallest(_with_sites(others=False)),
     }
     for name, make in ways.items():
         yield Scene(f"setup, {name}", partial(_window, make), view=True, foreign="pasted" in name)
@@ -84,15 +99,30 @@ class _Nobodys(Progress):
 
 def setup_at(
     place: int, programs: Programs | None = None, *, claude: bool = False, keys: Drawer | None = None,
-    from_before: bool = False, through: ProviderId = "direct",
+    from_before: bool = False, through: ProviderId = "direct", kept: dict[str, Any] | None = None,
 ) -> SetupWindow:
-    store = Store()
+    store = Store(kept)
     store.hear({"settings": {"claude": claude, "claude_through": through}})
     return SetupWindow(
         _Nobodys(place, from_before=from_before), store,
         programs or programs_on(OneMac({"chrome": NOT_THERE})), keys or NoKeys(),
         calendar=lambda: Calendar(ZONE), errands=AtOnce(), first=FirstLook({FirstLook.KEY: "an example"}),
     )
+
+
+def _with_sites(*, others: bool) -> SetupWindow:
+    """They had more of them than anybody reads."""
+
+    sites = [f"{name}.example" for name in ("news", "video", "chat", "shop", "games", "forum", "maps", "music")]
+    window = setup_at(0, from_before=True, kept={OWN_SITES: sites})
+    window.apply_others(others)
+    return window
+
+
+def _an_old_editor() -> SetupWindow:
+    window = setup_at(0, programs_on(OneMac({"chrome": SET_UP, "vscode": OLD}), ["chrome"]), from_before=True)
+    window.go_to(3)
+    return window
 
 
 def _pasted() -> SetupWindow:
@@ -126,8 +156,8 @@ def _large(window: SetupWindow) -> SetupWindow:
     return window
 
 
-def _not_running(window: SetupWindow) -> SetupWindow:
-    window._store.lose(STOPPED)
+def _not_running(window: SetupWindow, away: Away = STOPPED) -> SetupWindow:
+    window._store.lose(away)
     return window
 
 

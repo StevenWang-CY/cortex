@@ -8,6 +8,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Final
 
+from cortex import __version__
 from cortex.apps.desktop_shell.views.programs.model import Found
 
 _IN_EDITORS: Final = "cortex.cortex-somatic"
@@ -60,9 +61,23 @@ def in_editor(folder: Path) -> Found:
 
     try:
         kept = json.loads((folder / "extensions.json").read_text(encoding="utf-8"))
-        return Found(any(one["identifier"]["id"].lower() == _IN_EDITORS for one in kept))
+        ours = [one for one in kept if one["identifier"]["id"].lower() == _IN_EDITORS]
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return Found(extension=False)
+    return Found(bool(ours), old=any(_is_of_an_earlier_cortex(one.get("version")) for one in ours))
+
+
+def _is_of_an_earlier_cortex(version: object) -> bool:
+    """What is no version says nothing."""
+
+    try:
+        return _parts(version) < _parts(__version__)
+    except ValueError:
+        return False
+
+
+def _parts(version: object) -> tuple[int, ...]:
+    return tuple(int(part) for part in str(version).split("."))
 
 
 __all__ = ["Profiles", "in_editor"]

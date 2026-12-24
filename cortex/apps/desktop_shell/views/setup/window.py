@@ -26,6 +26,7 @@ from cortex.apps.desktop_shell.views.edge import Edge
 from cortex.apps.desktop_shell.views.errands import Errands
 from cortex.apps.desktop_shell.views.keyboard import give_keyboard, hand_on, is_by_key
 from cortex.apps.desktop_shell.views.programs.connecting import Programs
+from cortex.apps.desktop_shell.views.programs.model import to_update
 from cortex.apps.desktop_shell.views.remedies import Remedies
 from cortex.apps.desktop_shell.views.settings.leaf import SIDE, TOP, WIDEST
 from cortex.apps.desktop_shell.views.settings.store import Store
@@ -53,7 +54,7 @@ _SPARE: Final = 30
 class SetupWindow(AppWindow):
     """Five questions, and any of them can be passed. Closing it answers none of them. Somebody who
     knows an older Cortex begins at what is new in this one, and once they have seen that, it is
-    over.
+    over. If an editor still has the extension of that one, they are asked about it as well.
 
     ``finished`` once the window has been closed, with the page of Settings somebody wants to go on
     to, or nothing. Right after that it deletes itself, so whoever has made it lets go of it then.
@@ -76,13 +77,14 @@ class SetupWindow(AppWindow):
         super().__init__("Cortex", (820, _HEIGHT), (640, 480))
         self._progress = progress
         self._store = store
+        self._programs = programs
+        self._looks_for_old_ones = progress.from_before
         self.claude, another = ClaudeStop(store, keys, errands or Errands(self)), AnotherMac()
         self.claude.key_changed.connect(self.key_changed)
         another.link_wanted.connect(lambda: self._finish("macs"))
-        self.stops: list[SetupStop] = [
-            WhatItDoes(), FocusAndStrain(store, is_new=progress.from_before),
-            self.claude, ProgramsStop(programs), another,
-        ]
+        self.news = FocusAndStrain(store, is_new=progress.from_before)
+        self.connect_them = ProgramsStop(programs)
+        self.stops: list[SetupStop] = [WhatItDoes(), self.news, self.claude, self.connect_them, another]
         self._then = ""
         """Where somebody goes on to."""
         self.route = Route([name for _, name in STOPS], "First steps")
@@ -182,11 +184,19 @@ class SetupWindow(AppWindow):
         if (layout := self.layout()) is not None:
             layout.invalidate()
 
+    def apply_others(self, there: bool) -> None:
+        """Whether others may see the screen."""
+
+        self.news.apply_others(there)
+        self._note_what_was_seen()
+
     def _note_what_was_seen(self) -> None:
         """What is new was on the screen, and that is all somebody from before has to hear."""
 
-        if self._progress.from_before and isinstance(self.stops[self.here], FocusAndStrain):
-            self._progress.finish()
+        if self.isVisible() and self.stops[self.here] is self.news:
+            self.news.was_seen()
+            if self._progress.from_before and self.news.is_told:
+                self._progress.finish()
 
     def _mean_something_else(self) -> None:
         """The two buttons do, in the same place, and maybe with the same words. Whoever clicks or
@@ -200,14 +210,15 @@ class SetupWindow(AppWindow):
 
     def _follow(self) -> None:
         """That Cortex is not there is said where something waits for it, and if somebody can do
-        something about it. A few seconds in which it starts are neither."""
+        something about it, or it lasts. A few seconds in which it starts are none of that."""
 
+        self._look_for_old_ones()
         away, waits = self._store.away, self.stops[self.here].waits
         remedies = away.remedies if away is not None and waits else ()
         if remedies != self.remedies.offered:
             hand_on(self.away, self.main if self.main.isEnabled() else self.aside)
         self.remedies.offer(remedies)
-        if away is not None and remedies:
+        if away is not None and waits and (remedies or away.lasts):
             self.away.tell(f"{away.title} {waits}")
         else:
             self.away.clear()
@@ -237,12 +248,32 @@ class SetupWindow(AppWindow):
             self.main.setEnabled(True)
             give_keyboard(self.main, by_key=is_by_key(at))
 
+    # -- an editor from before ----------------------------------------------
+
+    def _look_for_old_ones(self) -> None:
+        """Whoever knows an older Cortex may have its extension in an editor, and that one cannot speak
+        to this Cortex. For the browsers a helper is started, so it waits until Cortex has begun."""
+
+        if self._looks_for_old_ones and self._store.running and self.isVisible():
+            self._looks_for_old_ones = False
+            self._programs.changed.connect(self._ask_about_old_ones)
+            self._programs.look()
+
+    def _ask_about_old_ones(self) -> None:
+        """Once. They may go on without it, and find it in Settings."""
+
+        if to_update(self._programs.standings):
+            self._programs.changed.disconnect(self._ask_about_old_ones)
+            self._progress.open_again(self.stops.index(self.connect_them))
+            self.route.show_at(self.here, self._progress.done)
+
     # -- going on -----------------------------------------------------------
 
     def _leave(self, place: int) -> None:
         """This one is done with. On to the next, or out of here, if somebody is still at it."""
 
-        self._progress.leave(place)
+        if self.stops[place].is_told:
+            self._progress.leave(place)
         after = self._progress.next_after(place)
         if place != self.here:
             self.route.show_at(self.here, self._progress.done)
@@ -253,7 +284,8 @@ class SetupWindow(AppWindow):
 
     def _finish(self, then: str) -> None:
         self._progress.leave(self.here)
-        self._progress.finish()
+        if self.news.is_told:
+            self._progress.finish()
         self._then = then
         self.close()
 
@@ -266,6 +298,7 @@ class SetupWindow(AppWindow):
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
         super().showEvent(event)
         self._note_what_was_seen()
+        self._look_for_old_ones()
 
     @called_by_qt
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802

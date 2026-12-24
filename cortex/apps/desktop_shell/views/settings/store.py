@@ -18,7 +18,12 @@ from typing import Any, Final
 from cortex.apps.desktop_shell.mistakes import apart
 from cortex.apps.desktop_shell.views.now import Away
 from cortex.apps.desktop_shell.views.settings.chosen import NAMES, Chosen, Kept, note, recall, same
-from cortex.apps.desktop_shell.views.settings.older import OLDER, older_choices
+from cortex.apps.desktop_shell.views.settings.older import (
+    OLDER,
+    OWN_SITES,
+    older_choices,
+    own_sites,
+)
 from cortex.services.presentation.words import sentence
 
 Letter = dict[str, Any]
@@ -106,6 +111,16 @@ class Store:
         """What there is to say about a setting that holds: since when, and for what."""
 
         return self._notes.get(name, "")
+
+    @property
+    def own_sites(self) -> tuple[str, ...]:
+        """The sites that somebody had listed in an older window. Nothing here uses them: they are
+        only read out to whoever has listed them, once."""
+
+        return own_sites(self._kept)
+
+    def let_go_of_own_sites(self) -> None:
+        self._kept.pop(OWN_SITES, None)
 
     @property
     def running(self) -> bool | None:

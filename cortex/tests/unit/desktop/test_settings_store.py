@@ -505,6 +505,26 @@ def test_it_is_handed_over_once_and_then_there_is_no_second_copy() -> None:
     assert not OLDER.keys() & kept.keys() and kept["drawn"] == "2026-12-24"
 
 
+@pytest.mark.parametrize(("kept", "sites"), [
+    (["example.org", " example.net ", ""], ("example.org", "example.net")), ("example.org", ("example.org",)),
+    ("", ()), (None, ()), (7, ()),
+])
+def test_a_list_of_their_own_stays_until_somebody_says_that_it_was_read(kept: Any, sites: tuple[str, ...]) -> None:
+    """Nothing takes it over, so nobody but its owner can do something with it."""
+
+    preferences: dict[str, Any] = {"auto_distraction_block_custom_domains": kept, "sensitivity": 4}
+    cortex = Cortex(preferences)
+    assert cortex.store.own_sites == sites
+    cortex.store.hear({"settings": {}, "nothing_chosen": True})
+    cortex.store.lose(STOPPED)
+    cortex.says()
+    assert cortex.store.own_sites == sites and "sensitivity" not in preferences
+    assert cortex.heard == []
+    cortex.store.let_go_of_own_sites()
+    assert cortex.store.own_sites == () and "auto_distraction_block_custom_domains" not in preferences
+    cortex.store.let_go_of_own_sites()
+
+
 def test_a_choice_made_since_goes_with_it() -> None:
     cortex = Cortex({"cooldown_seconds": 120})
     cortex.store.change("look_if_there", True)

@@ -14,7 +14,10 @@ from cortex.apps.desktop_shell.views.programs.known import KNOWN, Program
 from cortex.libs.schemas import realtime
 from cortex.services.presentation.words import listed, sentence
 
-Phase = Literal["looking", "apart", "doing", "yours", "lost", "off", "set up", "connected"]
+Phase = Literal["looking", "apart", "doing", "yours", "lost", "off", "old", "set up", "connected"]
+
+
+_OLD: Final = "Its extension is from an earlier Cortex."
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +30,9 @@ class Found:
     """It can find Cortex. An editor always can; a browser has to be told where it is."""
     enabled: bool = True
     """Nobody has switched the extension off. Of an editor that cannot be seen."""
+    old: bool = False
+    """It came with an earlier Cortex. An editor keeps what was put into it. A browser has it from the
+    folder in the app, and so it gets another one with the app."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +44,8 @@ class Standing:
     doing: bool = False
     """Cortex is connecting it at this moment."""
     handed_over: bool = False
-    """Cortex has done its part, and the rest only a person can do."""
+    """Cortex has done its part, and the rest only a person can do. Of an editor that is connected:
+    a new extension is in it, and the old one runs until they load the window anew."""
     page_open: bool | None = None
     """Whether the page on which they do it could be opened. ``None`` if there was no need,
     because the extension was there already. If it is taken away then, all begins anew."""
@@ -50,8 +57,20 @@ class Standing:
     """Cortex is in a place where others can find it. Elsewhere nothing would come of a press."""
 
     @property
+    def is_old(self) -> bool:
+        """Somebody has to have it replaced, also if it still understands Cortex."""
+
+        return self.found is not None and self.found.old
+
+    @property
+    def _failed(self) -> bool:
+        """The last press came to nothing, and there is still something to press for."""
+
+        return bool(self.trouble) and not self.doing and (self.is_old or not self.heard)
+
+    @property
     def phase(self) -> Phase:
-        if self.heard:
+        if self.heard and not (self.doing and self.is_old):
             return "connected"
         if self.doing:
             return "doing"
@@ -59,8 +78,11 @@ class Standing:
             return "looking"
         if self.found.extension and not self.found.enabled:
             return "off"
-        if self.handed_over and self.found.reaches and (self.found.extension or not self.is_short):
+        is_theirs = self.handed_over and self.program.kind == "browser" and self.found.reaches
+        if is_theirs and (self.found.extension or not self.is_short):
             return "yours"
+        if self.is_old:
+            return "old"
         if self.found.extension:
             return "set up" if self.found.reaches else "lost"
         return "apart"
@@ -76,18 +98,27 @@ class Standing:
         """How it stands, in a sentence or two."""
 
         name = self.program.name
-        if self.trouble and not self.heard and not self.doing:
+        if self._failed:
             return self.trouble
         return {
-            "connected": "Connected.",
+            "connected": self._is_connected,
             "doing": "One moment.",
             "looking": "",
             "yours": self._is_yours,
             "set up": f"Set up. Open {name}, or if it is open, {self._again}",
             "lost": f"The extension is there, but {name} can’t find Cortex.",
             "off": f"Switched off in {name}.",
+            "old": _OLD,
             "apart": self._takes if self.can_connect else "Not connected.",
         }[self.phase]
+
+    @property
+    def _is_connected(self) -> str:
+        if self.is_old:
+            return f"Connected. {_OLD}"
+        if self.handed_over:
+            return f"Connected. The new extension begins once you {self._again}"
+        return "Connected."
 
     @property
     def _is_yours(self) -> str:
@@ -112,11 +143,12 @@ class Standing:
 
         if not self.can_connect:
             return ""
-        if self.trouble and not self.heard and not self.doing:
+        if self._failed:
             return "Try again"
         return {
-            "apart": "Connect", "doing": "Connecting…", "lost": "Connect again",
-            "set up": "Connect again", "off": f"Open {self.program.page}",
+            "apart": "Connect", "doing": "Updating…" if self.is_old else "Connecting…",
+            "lost": "Connect again", "set up": "Connect again", "old": "Update",
+            "connected": "Update" if self.is_old else "", "off": f"Open {self.program.page}",
         }.get(self.phase, "")
 
 
@@ -220,9 +252,20 @@ def first_line(standings: Sequence[Standing], others: Sequence[str] = ()) -> str
         return sentence(f"{listed(names)} {'is' if len(names) == 1 else 'are'} connected")
     if not standings:
         return "Nothing here to connect."
+    if old := to_update(standings):
+        return old
     if any(standing.found is not None and standing.found.extension for standing in standings):
         return "Nothing is connected right now."
     return "Nothing is connected yet."
+
+
+def to_update(standings: Sequence[Standing]) -> str:
+    """Who still has the extension of an earlier Cortex. Nothing, if that is nobody."""
+
+    names = [standing.program.name for standing in standings if standing.is_old]
+    if not names:
+        return ""
+    return sentence(f"{listed(names)} {'needs' if len(names) == 1 else 'need'} the new extension")
 
 
 def about(standings: Sequence[Standing], others: Sequence[str] = ()) -> str:
@@ -233,5 +276,5 @@ def about(standings: Sequence[Standing], others: Sequence[str] = ()) -> str:
 
 __all__ = [
     "ABOUT", "WORKS_WITH", "Found", "Heard", "Phase", "Standing", "Step", "about", "first_line",
-    "if_that_fails", "steps", "who_is_heard",
+    "if_that_fails", "steps", "to_update", "who_is_heard",
 ]

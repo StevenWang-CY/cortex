@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 from pathlib import Path
-from typing import Final, Literal
+from typing import Final
 
 from PySide6.QtCore import QEvent, QEventLoop, QObject, QSettings, QSocketNotifier, QTimer
 from PySide6.QtGui import QGuiApplication
@@ -92,6 +92,8 @@ class Life(QObject):
         super().__init__()
         self._outside, self._end = outside, end
         self._begun = self._leaving = self._gone = False
+        self._waits_for_another = False
+        """Another Cortex is quitting so that this one can begin."""
         self._before_the_end = True, 0
         """Whether Cortex had ended already when somebody quit, and what had gone wrong by then."""
         self._database = Path(outside.config.storage.path).expanduser() / outside.config.storage.sqlite_filename
@@ -100,10 +102,11 @@ class Life(QObject):
         errands = Errands(self)
         self._kept = Preferences(outside.settings)
         self._errands = errands
+        self._programs = Programs(outside.installed or ThisMac(), _put_on_the_clipboard, errands=errands)
         self.windows = Windows(Shared(
             cortex=cortex, config=outside.config,
             store=open_store(outside.settings, cortex.change),
-            programs=Programs(outside.installed or ThisMac(), _put_on_the_clipboard, errands=errands),
+            programs=self._programs,
             keys=outside.keys or Keychain(), errands=errands, kept=self._kept,
             remedy=self.remedy, clock=outside.clock,
         ))  # fmt: skip
@@ -157,13 +160,15 @@ class Life(QObject):
 
     def start(self) -> None:
         self._at_the_latest.stop()
-        if not self._leaving:
+        if not (self._leaving or self._waits_for_another):
             self.engine.start()
 
     def _stand(self, now: Standing) -> None:
         if self._leaving:
             if now.running == "stopped":
                 self._go_soon()
+        elif now.running == "running":
+            self._programs.renew()
         elif now.trouble is not None and now.trouble.kind == "already":
             self._look_for_the_other()
 
@@ -184,6 +189,8 @@ class Life(QObject):
         match name:
             case "start" | "again":
                 self.start()
+            case "replace" if now.running == "stopped":
+                self._replace_the_other()
             case "anew" if now.running == "stopped":
                 self._put_the_database_aside()
                 self.start()
@@ -213,7 +220,7 @@ class Life(QObject):
 
         from cortex.apps.desktop_shell.app import over_http
 
-        def hear(why_not: Literal["", "no window", "other account", "no answer"]) -> None:
+        def hear(why_not: over_http.WhyNot) -> None:
             if why_not:
                 self.engine.explain(Trouble(why_not, log=has_log()))
             else:
@@ -222,6 +229,24 @@ class Life(QObject):
         self._errands.run(
             self, partial(over_http.show_the_window, self._outside.config), hear, lambda _: hear("no answer")
         )
+
+    def _replace_the_other(self) -> None:
+        """Have it quit, and begin once it is gone. It may be an older one that still writes its day
+        down, and until that is done nothing starts this one, whoever opens it again. If it does not go,
+        the next start says so."""
+
+        from cortex.apps.desktop_shell.app import over_http
+
+        if self._waits_for_another:
+            return
+        self._waits_for_another = True
+        self.engine.explain(Trouble("giving way", log=has_log()))
+
+        def begin(_: object) -> None:
+            self._waits_for_another = False
+            self.start()
+
+        self._errands.run(self, partial(over_http.end_the_other, self._outside.config), begin, begin)
 
     # -- the Mac itself -----------------------------------------------------
 

@@ -389,7 +389,7 @@ def test_whoever_has_just_installed_a_browser_finds_it_here(tmp_path: Path) -> N
 def test_from_the_wrong_folder_it_says_what_to_do_and_offers_nothing(tmp_path: Path) -> None:
     """Whoever opens Cortex out of its disk image does so on the first day."""
 
-    mac = OneMac({"chrome": NOT_THERE, "vscode": NOT_THERE}, misplaced=True)
+    mac = OneMac({"chrome": NOT_THERE, "vscode": NOT_THERE}, misplaced=MISPLACED)
     day = Day(tmp_path, mac)
     day.go_to("Browser and editor")
     assert MISPLACED in " ".join(day.words) and day.buttons() == ["Go on"]

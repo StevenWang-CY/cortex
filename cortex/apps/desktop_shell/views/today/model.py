@@ -12,6 +12,7 @@ from types import MappingProxyType
 from typing import Final, Literal
 
 from cortex.apps.desktop_shell.views.now import (
+    QUIT,
     STARTING,
     STOPPING,
     Away,
@@ -91,6 +92,8 @@ class Sight:
     remedies: tuple[Remedy, ...] = ()
     """What helps while Cortex is not there, but for ``last``."""
     last: Last | None = None
+    to_quit: str = QUIT
+    """What stands on that if it is "quit", and in the menu always."""
 
 
 class Heard:
@@ -133,7 +136,7 @@ class Heard:
         return Sight(
             away.title, away.text, table=table, day=day.day if day else "",
             remedies=tuple(remedy for remedy in away.remedies if remedy != "quit"),
-            last="quit" if away.remedies else None,
+            last="quit" if away.remedies else None, to_quit=away.to_quit,
         )
 
 

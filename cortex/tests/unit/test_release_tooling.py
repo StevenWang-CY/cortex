@@ -794,29 +794,44 @@ def test_macos_spec_pins_foreground_application_despite_console_helper() -> None
     assert '"LSUIElement": False' in bundle
 
 
-def test_release_native_host_probe_validates_real_framing(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("answers", "refused"),
+    [
+        ("{'command': 'get_key', 'status': 'ok', 'key': key}", ""),
+        ("{'command': 'get_key', 'status': 'ok', 'key': 'cd' * 32}", "another key"),
+        ("{'command': 'error', 'status': 'error', 'error': 'invalid_message'}", "no key"),
+        ("[key]", "no key"),
+    ],
+)
+def test_the_host_in_a_release_hands_over_the_key_of_its_home(
+    tmp_path: Path, answers: str, refused: str
+) -> None:
+    """One that starts and answers something else is of no use to a browser. What it says is not
+    written down anywhere: some day it is a real key."""
+
     host = tmp_path / "CortexNativeHost"
     host.write_text(
         f"""#!{sys.executable}
-import json
-import struct
-import sys
-size = struct.unpack('<I', sys.stdin.buffer.read(4))[0]
-request = json.loads(sys.stdin.buffer.read(size))
-response = json.dumps({{'command': request['command'], 'status': 'stopped'}}).encode()
+import json, pathlib, struct, sys
+[size] = struct.unpack('<I', sys.stdin.buffer.read(4))
+assert json.loads(sys.stdin.buffer.read(size)) == {{'command': 'get_key'}}
+folder, key = pathlib.Path.home() / 'Library/Application Support/Cortex', 'ab' * 32
+folder.mkdir(parents=True)
+(folder / 'key').write_text(key + '\\n')
+response = json.dumps({answers}).encode()
 sys.stdout.buffer.write(struct.pack('<I', len(response)) + response)
-sys.stdout.buffer.flush()
 """,
         encoding="utf-8",
     )
     host.chmod(0o755)
-
-    evidence = _probe_native_host_executable(
-        host,
-        base_env={"PATH": "/usr/bin:/bin", "TMPDIR": str(tmp_path)},
-    )
-
-    assert evidence["response"] == {"command": "status", "status": "stopped"}
+    env = {"PATH": "/usr/bin:/bin", "TMPDIR": str(tmp_path)}
+    if refused:
+        with pytest.raises(ReleaseVerificationError, match=refused) as why:
+            _probe_native_host_executable(host, base_env=env)
+        assert "abab" not in str(why.value) and "cdcd" not in str(why.value)
+        return
+    evidence = _probe_native_host_executable(host, base_env=env)
+    assert evidence["response"] == {"command": "get_key", "status": "ok"}
     assert evidence["returncode"] == 0
 
 

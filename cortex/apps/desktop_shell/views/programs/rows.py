@@ -19,7 +19,6 @@ from cortex.apps.desktop_shell.views.keyboard import hand_on
 from cortex.apps.desktop_shell.views.programs.connecting import Programs
 from cortex.apps.desktop_shell.views.programs.known import Program
 from cortex.apps.desktop_shell.views.programs.model import Standing, Step, if_that_fails, steps
-from cortex.apps.desktop_shell.views.programs.this_mac import MISPLACED
 from cortex.apps.desktop_shell.views.seen import Seen
 
 _AGAIN_MS: Final = 2_000
@@ -58,9 +57,9 @@ class ProgramRows(QWidget):
                 self.rows[name] = ProgramRow(standing.program, self._programs)
             self.rows[name].show_standing(standing)
         self._listed.set_parts([self.rows[name] for name in standings])
-        present(self._above, self._programs.misplaced)
+        present(self._above, bool(self._programs.misplaced))
         if self._programs.misplaced:
-            self.misplaced.tell(MISPLACED)
+            self.misplaced.tell(self._programs.misplaced)
         self._wait()
 
     def _wait(self) -> None:

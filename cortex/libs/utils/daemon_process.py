@@ -1,7 +1,8 @@
 """The daemon, seen by whoever is not the daemon: finding it, asking it something, stopping it.
 
-The native host of the browser and ``run_dev`` do so. To stop somebody else's process is the
-most dangerous thing they do, so nobody is touched who is not surely the daemon. It is looked for
+The native host of the browser and ``run_dev`` do so, and the app if another Cortex is in its way. To
+stop somebody else's process is the most dangerous thing they do, so nobody is touched who is not
+surely the daemon. It is looked for
 in three places: it writes its number into ``daemon.pid``, it listens on two ports of this Mac,
 and its command line has certain words in it. Whoever is *connected* to those ports is a client, a
 browser for instance, and nobody asks for them.
@@ -24,7 +25,7 @@ import signal
 import subprocess
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
@@ -175,6 +176,27 @@ class DaemonProcess:
             return Stopped("stopped", "killed")
         return Stopped("failed", why="Cortex has not ended. Open it to see how it is doing.")
 
+    def end_who_has(self, ports: Iterable[int], note: Callable[[str], None]) -> Stopped:
+        """End whichever Cortex of this account listens on one of these ports, for one that wants to
+        begin there.
+
+        It may be an older version, which knows no key of today, or one that hangs. So nobody asks it
+        anything: it gets a signal, and after that as long as one that has said that it will end. That
+        it has let its ports go is not enough, for it may still be writing. Nobody else is looked for:
+        whoever asks here is called the same, and one on other ports is in nobody's way.
+        """
+
+        whom = {number for port in ports for number in self._at(port) if self._is_it(number)}
+        if not whom:
+            return Stopped("not running")
+        self._signal(whom, signal.SIGTERM, note)
+        if self._have_ended(whom, ENDS_WITHIN):
+            return Stopped("stopped", "signalled")
+        self._signal(set(filter(self._is_it, whom)), signal.SIGKILL, note)
+        if self._have_ended(whom, IS_GONE_WITHIN):
+            return Stopped("stopped", "killed")
+        return Stopped("failed", why="The other Cortex has not ended.")
+
     def is_there(self, key: str) -> bool:
         """Whether programs can connect to it. That somebody has its ports says nothing: Cortex is
         only who knows the key."""
@@ -205,8 +227,16 @@ class DaemonProcess:
             return 0, b""
 
     def _is_gone(self, within: float) -> bool:
+        return self._comes(lambda: self.ask("GET", "/health") is None and not self.find(), within)
+
+    def _have_ended(self, whom: set[int], within: float) -> bool:
+        """A number that somebody else has got meanwhile is none of them any more."""
+
+        return self._comes(lambda: not any(map(self._is_it, whom)), within)
+
+    def _comes(self, so: Callable[[], bool], within: float) -> bool:
         until = self._now() + within
-        while self.ask("GET", "/health") is not None or self.find():
+        while not so():
             if self._now() >= until:
                 return False
             self._wait(_LOOK)

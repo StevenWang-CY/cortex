@@ -531,9 +531,11 @@ async def test_what_older_versions_have_kept_beside_the_database_does_not_stay_f
         storage / "consent_overrides.json", storage / "policy_log/2026-09-05.jsonl",
         settings / "store.json", settings / "goals.json",
         settings / "auth.token", settings / "dismissal_model.json", settings / "feedback/one.json",
+        settings / "launch.sh", settings / "cortex_daemon.log", settings / "cortex_launcher.log",
+        settings / "NativeMessaging/native_host_debug.log",
     ]  # fmt: skip
-    session = storage / "sessions/session_ab.json"
-    for path in (*goes, session):
+    session, host = storage / "sessions/session_ab.json", settings / "NativeMessaging/native_host.py"
+    for path in (*goes, session, host):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("{}")
     database = _database(storage)
@@ -543,6 +545,8 @@ async def test_what_older_versions_have_kept_beside_the_database_does_not_stay_f
         ).migrate_all()
         assert [path.name for path in goes if path.exists()] == []
         assert session.exists(), "a session is kept in its file"
+        assert host.exists(), "a browser may start this one"
+        assert not (settings / "feedback").exists(), "nor does an empty folder"
     copies = {path.name.split(".")[0] for path in (database.backup_dir / "legacy").iterdir()}
     assert copies >= {
         "consent_overrides_json", "legacy_amip_jsonl", "key_value_json", "goals_json",

@@ -12,11 +12,12 @@ import pytest
 from cortex.apps.desktop_shell.views.errands import Errands
 from cortex.apps.desktop_shell.views.programs.connecting import Programs
 from cortex.apps.desktop_shell.views.programs.model import Found, Standing
-from cortex.apps.desktop_shell.views.programs.this_mac import CannotConnect, Installed
+from cortex.apps.desktop_shell.views.programs.this_mac import MISPLACED, CannotConnect, Installed
 from cortex.scripts.desktop_scenes.programs import (
     LOST,
     NOT_THERE,
     OFF,
+    OLD,
     SET_UP,
     AtOnce,
     OneMac,
@@ -332,6 +333,63 @@ def test_whoever_comes_back_in_the_middle_of_the_steps_keeps_them() -> None:
     assert of(made, "chrome").phase == "yours" and of(made, "chrome").line.startswith("One step is left.")
 
 
+def test_an_old_extension_is_replaced_with_one_press() -> None:
+    mac = Counting({"vscode": OLD})
+    made, _ = programs(mac)
+    assert (of(made, "vscode").phase, of(made, "vscode").act) == ("old", "Update")
+    made.connect_to("vscode")
+    assert mac.asked.count("connect vscode") == 1
+    assert of(made, "vscode").phase == "set up" and "“Reload Window”" in of(made, "vscode").line
+
+
+def test_one_that_talks_all_the_same_is_old_until_it_is_replaced_and_new_once_it_begins() -> None:
+    """After a small update both may understand each other. Whoever is connected still has an old one
+    then, and the new one begins only when they load the window anew."""
+
+    made, _ = programs(OneMac({"vscode": OLD}))
+    made.hear(talking("vscode"))
+    assert of(made, "vscode").line == "Connected. Its extension is from an earlier Cortex."
+    made.look()
+    made.connect_to("vscode")
+    assert of(made, "vscode").line.startswith("Connected. The new extension begins once")
+    made.hear(talking())
+    assert of(made, "vscode").phase == "set up"
+    made.hear(talking("vscode"))
+    assert (of(made, "vscode").line, of(made, "vscode").act) == ("Connected.", "")
+
+
+def test_whoever_was_connected_before_an_update_still_is_and_is_asked_nothing() -> None:
+    """What the page says by then may be from before the browser was told anew."""
+
+    class Moved(Counting):
+        def renew(self) -> bool:
+            self._note("renew")
+            self.found["chrome"], before = SET_UP, self.found["chrome"]
+            return before == LOST
+
+    mac = Moved({"chrome": LOST})
+    made, _ = programs(mac, look=False)
+    made.renew()
+    assert mac.asked == ["renew"], "nobody looks before somebody comes"
+    mac.found["chrome"] = LOST
+    made.look()
+    assert of(made, "chrome").phase == "lost"
+    made.renew()
+    assert of(made, "chrome").phase == "set up"
+
+
+def test_a_browser_that_cannot_be_told_anew_keeps_nobody_from_anything(
+    caplog: pytest.LogCaptureFixture
+) -> None:
+    class Broken(OneMac):
+        def renew(self) -> bool:
+            raise RuntimeError("the native host cannot be started")
+
+    made, _ = programs(Broken({"chrome": SET_UP}))
+    made.renew()
+    assert of(made, "chrome").phase == "set up" and "was not told anew" in caplog.text
+
+
 def test_what_went_wrong_is_said_and_can_be_tried_again() -> None:
     mac = OneMac({"vscode": NOT_THERE}, refuses="VS Code did not finish within a minute.")
     made, _ = programs(mac)
@@ -445,13 +503,13 @@ def test_whoever_is_none_of_these_is_heard_too() -> None:
 
 
 def test_from_a_place_where_nothing_can_find_it_nothing_is_even_tried() -> None:
-    mac = Counting({"chrome": NOT_THERE, "vscode": SET_UP}, misplaced=True)
+    mac = Counting({"chrome": NOT_THERE, "vscode": SET_UP}, misplaced=MISPLACED)
     made, _ = programs(mac)
-    assert made.misplaced and [one.act for one in made.standings] == ["", ""]
+    assert made.misplaced == MISPLACED and [one.act for one in made.standings] == ["", ""]
     for name in ("chrome", "vscode"):
         made.connect_to(name)
     assert not {"connect chrome", "connect vscode"} & set(mac.asked)
-    mac.misplaced = False
+    mac.misplaced = ""
     made.look()
     assert not made.misplaced and [one.act for one in made.standings] == ["Connect", "Connect again"]
 

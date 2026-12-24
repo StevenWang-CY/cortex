@@ -156,7 +156,8 @@ def test_a_copy_that_nothing_can_find_tomorrow_says_so(
 ) -> None:
     app = folders.cortex if there else folders.applications / "Elsewhere.app"
     runs_from = runs_from.replace("/Applications/Cortex.app", str(folders.cortex))
-    assert folders.mac(packaged=packaged, runs_from=runs_from, app=app).misplaced is misplaced
+    why_not = folders.mac(packaged=packaged, runs_from=runs_from, app=app).misplaced
+    assert why_not == (MISPLACED if misplaced else "")
 
 
 def test_an_older_cortex_in_the_right_place_does_not_make_this_one_found(folders: Folders) -> None:
@@ -164,8 +165,23 @@ def test_an_older_cortex_in_the_right_place_does_not_make_this_one_found(folders
 
     assert folders.cortex.is_dir()
     assert folders.mac(runs_from=str(folders.home / "Downloads/Cortex.app/Contents/MacOS/Cortex")).misplaced
-    beside = folders.applications / "Cortex.app copy" / "Contents/MacOS/Cortex"
-    assert folders.mac(runs_from=str(beside)).misplaced
+
+
+def test_one_of_another_name_in_the_right_folder_hears_what_it_has_to_be_called(folders: Folders) -> None:
+    """The Finder calls it "Cortex 2" if somebody keeps both. And it offers that if the old one is open,
+    for then it cannot be replaced."""
+
+    beside = str(folders.applications / "Cortex 2.app" / "Contents/MacOS/Cortex")
+    assert folders.mac(runs_from=beside).misplaced == (
+        "Nothing can find Cortex under this name. Put the older one into the Trash, call this one “Cortex”,"
+        " and open it again."
+    )
+    folders.cortex.rename(folders.home / "Cortex.app")
+    assert folders.mac(runs_from=beside).misplaced == (
+        "Nothing can find Cortex under this name. Call this one “Cortex”, and open it again."
+    )
+    in_a_folder = folders.applications / "Mine/Cortex.app/Contents/MacOS/Cortex"
+    assert folders.mac(runs_from=str(in_a_folder)).misplaced == MISPLACED
 
 
 # -- how each stands --------------------------------------------------------
@@ -180,6 +196,21 @@ def test_an_editor_has_the_extension_if_its_own_list_has_it(folders: Folders) ->
     folders.editor_keeps("vscode", "[]")
     (folders.home / ".vscode/extensions/cortex.cortex-somatic-0.6.0").mkdir()
     assert mac.look(editor) == Found(False), "a folder may stay behind"
+
+
+@pytest.mark.parametrize(("version", "old"), [
+    ("0.4.0", True), ("0.6.0", True), (__version__, False), ("99.0.0", False), ("", False), (None, False),
+    ("next", False),
+])
+def test_an_editor_may_still_have_the_extension_of_an_earlier_cortex(
+    folders: Folders, version: str | None, old: bool
+) -> None:
+    """It keeps what was put into it, whatever becomes of the app. What says nothing that can be read
+    is not called old."""
+
+    ours: dict[str, Any] = {"identifier": {"id": "cortex.cortex-somatic"}}
+    folders.editor_keeps("vscode", json.dumps([ours if version is None else {**ours, "version": version}]))
+    assert folders.mac().glance(folders.install("vscode")) == Found(True, old=old)
 
 
 @pytest.mark.parametrize("text", ["", "{", "{}", "[3]", '[{"identifier": null}]', "null"])
@@ -293,6 +324,29 @@ def test_a_browser_that_cannot_be_told_says_what_to_do(
     monkeypatch.setattr(native_host, "install", install)
     with pytest.raises(CannotConnect, match=r"^Chrome could not be told .* download Cortex again\.$"):
         folders.mac().connect(folders.install("chrome"))
+
+
+@pytest.mark.parametrize("packaged", [True, False])
+def test_after_an_update_the_browsers_are_told_anew_and_nobody_is_asked(
+    folders: Folders, monkeypatch: pytest.MonkeyPatch, packaged: bool
+) -> None:
+    told: list[str | None] = []
+
+    def renew(*, project_root: str | None) -> tuple[str, ...]:
+        told.append(project_root)
+        return ("Google Chrome",) if len(told) == 1 else ()
+
+    monkeypatch.setattr(native_host, "renew", renew)
+    mac = folders.mac(packaged=packaged)
+    assert [mac.renew(), mac.renew()] == [True, False]
+    assert told == [str(folders.cortex) if packaged else None] * 2
+
+
+def test_a_copy_that_nothing_can_find_tomorrow_tells_nobody_of_itself(
+    folders: Folders, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(native_host, "renew", lambda **_: pytest.fail("it is on the disk image"))
+    assert not folders.mac(runs_from="/Volumes/Cortex/Cortex.app/Contents/MacOS/Cortex").renew()
 
 
 def test_nothing_is_connected_to_a_copy_that_nothing_can_find_tomorrow(

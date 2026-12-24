@@ -65,6 +65,12 @@ Paths begin in `cortex/`. `browser_extension/` and `desktop_shell/` are in `cort
   `SIGKILL`. If there is no open line nobody has proven that they are Cortex, and the native
   host begins at once. It has stopped when somebody has seen that the process is gone, and not
   when it stops answering. (`browser_extension/worker/lifecycle`, `libs/utils/daemon_process.py`)
+- **Of two on one Mac, the app ends only the one that is in its way**, and only once somebody has
+  pressed that: it listens on the ports of this one, belongs to this account, and is Cortex by the
+  word of macOS. Whoever is found by the name alone may be the app that asks. It gets `SIGTERM` and
+  twenty seconds, because a version up to 0.6 shows its recap for twelve, and nothing begins before
+  it is gone, though it has let its ports go. (`end_who_has` in `libs/utils/daemon_process.py`,
+  `tests/whole/test_two_of_them.py`)
 - **One thing at a time.** A start that is pressed during a stop waits for its end.
   (`browser_extension/worker/lifecycle`, `desktop_shell/app/engine.py`)
 - **`QApplication.quit()` is a question.** `desktop_shell/app/life.py` takes it, puts everything
@@ -153,6 +159,9 @@ Paths begin in `cortex/`. `browser_extension/` and `desktop_shell/` are in `cort
   `QT_QPA_PLATFORM=offscreen` itself.
 - **Beside an installed Cortex, try yours on other ports**, `CORTEX_API__PORT` and
   `CORTEX_API__WS_PORT`, with a `HOME` and a `CORTEX_STORAGE__PATH` of its own.
+- **No test ends a program that no test has started.** Cortex finds every Cortex on this Mac, and
+  one of them may be yours. (`tests/support/only_ours.py`) So a mistake is put into the code that
+  ends another one only together with that.
 - **A check that cannot fail is none.** Put the mistake in and see it turn red. For linked
   Macs and for undo, `tests/simulation` does that every time.
   `python -m cortex.tests.simulation.tell` lists the mistakes about linked Macs, and tells

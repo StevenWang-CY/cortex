@@ -17,7 +17,7 @@ from cortex.apps.desktop_shell.views.errands import Errands
 from cortex.apps.desktop_shell.views.programs.connecting import Programs
 from cortex.apps.desktop_shell.views.programs.known import KNOWN
 from cortex.apps.desktop_shell.views.programs.model import Found
-from cortex.apps.desktop_shell.views.programs.this_mac import CannotConnect, Installed
+from cortex.apps.desktop_shell.views.programs.this_mac import MISPLACED, CannotConnect, Installed
 from cortex.apps.desktop_shell.views.settings.programs import ProgramsPage
 from cortex.libs.schemas.realtime import Connected
 from cortex.scripts.desktop_scenes import Scene
@@ -25,14 +25,14 @@ from cortex.scripts.desktop_scenes import Scene
 T = TypeVar("T")
 
 NOT_THERE, SET_UP, LOST = Found(False), Found(True), Found(True, reaches=False)
-OFF = Found(True, enabled=False)
+OFF, OLD = Found(True, enabled=False), Found(True, old=True)
 
 
 class OneMac:
     """A Mac on which everything is as the scene says, and nothing takes any time."""
 
     def __init__(
-        self, found: dict[str, Found], *, misplaced: bool = False, opens: bool = True,
+        self, found: dict[str, Found], *, misplaced: str = "", opens: bool = True,
         refuses: str = "",
     ) -> None:
         self.found = found
@@ -59,6 +59,9 @@ class OneMac:
 
     def open_page(self, one: Installed) -> bool:
         return self.opens
+
+    def renew(self) -> bool:
+        return False
 
 
 class AtOnce(Errands):
@@ -111,6 +114,12 @@ def scenes() -> Iterator[Scene]:
         "it was there before": lambda: programs_on(OneMac({"chrome": SET_UP}), press=["chrome"]),
         "set up": lambda: programs_on(OneMac({"chrome": SET_UP, "vscode": SET_UP})),
         "cannot find Cortex": lambda: programs_on(OneMac({"chrome": LOST, "vscode": SET_UP}), ["vscode"]),
+        "an editor from before the update": lambda: programs_on(
+            OneMac({"chrome": SET_UP, "vscode": OLD, "cursor": OLD}), ["cursor"]
+        ),
+        "an editor was updated": lambda: programs_on(
+            OneMac({"vscode": OLD, "cursor": OLD}), ["cursor"], press=["vscode", "cursor"]
+        ),
         "switched off in Chrome": lambda: programs_on(OneMac({"chrome": OFF, "vscode": SET_UP}), ["vscode"]),
         "others that it does not know": lambda: programs_on(OneMac({"vscode": SET_UP}), ["chrome", "Windsurf"]),
         "both connected": lambda: programs_on(OneMac({"chrome": SET_UP, "vscode": SET_UP}), ["chrome", "vscode"]),
@@ -123,7 +132,7 @@ def scenes() -> Iterator[Scene]:
         ),
         "every program there is": lambda: programs_on(OneMac(all_of_them), press=["edge"]),
         "none here": lambda: programs_on(OneMac({})),
-        "in the wrong folder": lambda: programs_on(OneMac(dict(nothing), misplaced=True)),
+        "in the wrong folder": lambda: programs_on(OneMac(dict(nothing), misplaced=MISPLACED)),
     }
     for name, make in ways.items():
         yield Scene(f"browser and editor, {name}", partial(_page, make), view=True)

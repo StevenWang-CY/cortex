@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from cortex.apps.desktop_shell import bootstrap, mistakes
+from cortex.libs.config.settings import get_config
 
 
 @pytest.fixture
@@ -70,10 +71,34 @@ def test_the_exit_code_is_that_of_the_program(folder: Path) -> None:
 def test_somebody_is_told_unless_there_is_no_screen(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    told: list[str] = []
-    monkeypatch.setattr(bootstrap, "_tell", told.append)
+    told: list[tuple[str, str]] = []
+    monkeypatch.setattr(bootstrap, "_tell", lambda *said: told.append(said))
     bootstrap.run_guarded(lambda: 1 // 0)
-    assert len(told) == 1
+    [(name, helps)] = told
+    assert name in (folder / "startup.log").read_text(encoding="utf-8")
+    assert helps == "Nothing was begun. If it is still on the disk image, drag it into Applications first."
+
+
+def test_an_error_that_knows_what_helps_says_so_itself(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A line in a file that cannot be read has nothing to do with a disk image."""
+
+    told: list[str] = []
+    monkeypatch.setattr(bootstrap, "_tell", lambda _, helps: told.append(helps))
+    monkeypatch.setenv("CORTEX_API__PORT", "ninety")
+
+    def program() -> int:
+        get_config.cache_clear()
+        get_config()
+        return 0
+
+    assert bootstrap.run_guarded(program) == 1
+    assert "CORTEX_API__PORT" in told[0] and "disk image" not in told[0]
+    log = (folder / "startup.log").read_text(encoding="utf-8")
+    last = (folder / "last-startup-error.txt").read_text(encoding="utf-8")
+    assert "CORTEX_API__PORT" in log and "CORTEX_API__PORT" in last
+    assert "ninety" not in log + last, "a log says which one, and never what stood there"
 
 
 def test_an_error_later_on_is_written_down_and_disturbs_nobody(
@@ -81,7 +106,7 @@ def test_an_error_later_on_is_written_down_and_disturbs_nobody(
 ) -> None:
     """The app runs. A dialog that says it didn't start would be wrong, and there may be many."""
 
-    monkeypatch.setattr(bootstrap, "_tell", lambda _: pytest.fail("somebody was disturbed"))
+    monkeypatch.setattr(bootstrap, "_tell", lambda *_: pytest.fail("somebody was disturbed"))
 
     def program() -> int:
         def fails() -> None:

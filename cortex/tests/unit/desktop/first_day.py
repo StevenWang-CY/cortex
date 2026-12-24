@@ -49,8 +49,11 @@ class Day:
 
     def __init__(
         self, home: Path, mac: OneMac | None = None, keys: Drawer | None = None, *,
-        errands: Errands | None = None, show: bool = True, **settings: Any,
+        errands: Errands | None = None, show: bool = True, kept: dict[str, Any] | None = None,
+        **settings: Any,
     ) -> None:
+        """``kept``: what this app finds in its preferences."""
+
         self.sent: list[dict[str, Any]] = []
         self.ended: list[str] = []
         self.key_changed = 0
@@ -58,7 +61,7 @@ class Day:
         self.says = "asked when it is wanted"
         """How it stands with Claude once somebody was asked about a key, by its name in the contract.
         Nothing, if that takes longer."""
-        self.store = Store(send=self.sent.append)
+        self.store = Store(kept, self.sent.append)
         self.store.hear({"settings": {"claude": False, **settings}})
         self.keys = keys or Drawer()
         self.programs = Programs(mac or OneMac({"chrome": NOT_THERE}), lambda _: None, errands=AtOnce())

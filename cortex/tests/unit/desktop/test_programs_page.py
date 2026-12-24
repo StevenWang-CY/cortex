@@ -128,11 +128,11 @@ def test_one_that_is_none_of_the_rows_is_connected_all_the_same() -> None:
 
 
 def test_a_copy_in_the_wrong_folder_says_so_before_anybody_tries() -> None:
-    made, window = page(OneMac({"chrome": NOT_THERE, "vscode": SET_UP}, misplaced=True))
+    made, window = page(OneMac({"chrome": NOT_THERE, "vscode": SET_UP}, misplaced=MISPLACED))
     said = " ".join(words(window))
     assert MISPLACED in said and said.index(MISPLACED) < said.index("Chrome") and made.about.text() == ABOUT
     assert chain(window) == [], "there is nothing to press that could work"
-    made, window = page(OneMac({}, misplaced=True))
+    made, window = page(OneMac({}, misplaced=MISPLACED))
     assert MISPLACED in " ".join(words(window)), "somebody may be about to install one"
     made, window = page(OneMac({"chrome": NOT_THERE}))
     assert "Applications" not in " ".join(words(window)) and len(chain(window)) == 1
@@ -249,20 +249,20 @@ def test_it_looks_each_time_somebody_comes() -> None:
 
 
 @pytest.mark.parametrize(("before", "misplaced", "after", "line", "act"), [
-    ({}, False, {"chrome": NOT_THERE}, "It takes about a minute, and some of it is yours to do.", "Connect"),
-    ({"chrome": NOT_THERE}, False, {"chrome": SET_UP}, "Set up.", "Connect again"),
-    ({"chrome": SET_UP}, False, {"chrome": NOT_THERE}, "It takes about a minute", "Connect"),
-    ({"chrome": SET_UP}, False, {"chrome": LOST}, "The extension is there, but Chrome can’t find Cortex.", "Connect again"),
-    ({"chrome": NOT_THERE}, True, {"chrome": NOT_THERE}, "It takes about a minute", "Connect"),
+    ({}, "", {"chrome": NOT_THERE}, "It takes about a minute, and some of it is yours to do.", "Connect"),
+    ({"chrome": NOT_THERE}, "", {"chrome": SET_UP}, "Set up.", "Connect again"),
+    ({"chrome": SET_UP}, "", {"chrome": NOT_THERE}, "It takes about a minute", "Connect"),
+    ({"chrome": SET_UP}, "", {"chrome": LOST}, "The extension is there, but Chrome can’t find Cortex.", "Connect again"),
+    ({"chrome": NOT_THERE}, MISPLACED, {"chrome": NOT_THERE}, "It takes about a minute", "Connect"),
 ])
 def test_whoever_comes_back_sees_how_it_is_now(
-    before: dict[str, Found], misplaced: bool, after: dict[str, Found], line: str, act: str
+    before: dict[str, Found], misplaced: str, after: dict[str, Found], line: str, act: str
 ) -> None:
     """In every state, also if there was nothing here to look at."""
 
     mac = OneMac(before, misplaced=misplaced)
     made, window = page(mac)
-    mac.found, mac.misplaced = dict(after), False
+    mac.found, mac.misplaced = dict(after), ""
     come_back(window)
     chrome = made.rows.rows["chrome"]
     assert chrome.row.help.text().startswith(line) and chrome.act.words == act

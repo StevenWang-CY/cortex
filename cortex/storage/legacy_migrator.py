@@ -41,9 +41,13 @@ from cortex.storage.session_rows import write_session
 logger = logging.getLogger(__name__)
 
 _NO_BOOT = str(UUID(int=0))
-_FOR_NOBODY = ("auth.token", "dismissal_model.json", "feedback/*.json")
+_FOR_NOBODY = (
+    "auth.token", "dismissal_model.json", "feedback/*.json",
+    "launch.sh", "cortex_daemon.log", "cortex_launcher.log", "NativeMessaging/native_host_debug.log",
+)  # fmt: skip
 """The key that versions up to 0.6 had, when somebody had sent them away, and what they had said
-about them. No version since then has read any of it."""
+about them. Then how they were started, and what they wrote about that: the last of these never
+stopped growing. No version since then has read any of it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +89,9 @@ class LegacyDataMigrator:
             for pattern in _FOR_NOBODY:
                 for path in self._settings.glob(pattern):
                     _remove(path)
+                    if path.parent != self._settings:
+                        with suppress(OSError):  # Something else is in there.
+                            path.parent.rmdir()
         await self._move_in(
             "consent_overrides_json", self._storage / "consent_overrides.json", self._levels
         )

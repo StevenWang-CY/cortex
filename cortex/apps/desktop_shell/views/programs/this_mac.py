@@ -45,8 +45,9 @@ class Mac(Protocol):
     """What the rest of this package asks for. A test has a Mac of its own."""
 
     @property
-    def misplaced(self) -> bool:
-        """This copy of Cortex runs from a place where nothing can find it tomorrow."""
+    def misplaced(self) -> str:
+        """Why nothing can find this copy of Cortex tomorrow, and what to do about it, in words for the
+        person. Nothing, if it is where it belongs."""
 
     def installed(self) -> Sequence[Installed]:
         """The browsers and editors that are here, first the one this person browses with."""
@@ -66,6 +67,10 @@ class Mac(Protocol):
 
     def open_page(self, one: Installed) -> bool:
         """Show the browser's page about extensions. Says whether that worked."""
+
+    def renew(self) -> bool:
+        """After an update: tell every browser that somebody has connected where Cortex is now, if it
+        was told something else before. Says whether there was one. May raise, if that fails."""
 
 
 def _opens_pages() -> Path | None:
@@ -111,11 +116,19 @@ class ThisMac:
         self._profiles: dict[str, Profiles] = {}
 
     @property
-    def misplaced(self) -> bool:
+    def misplaced(self) -> str:
         """An older Cortex may lie in the right place. It is not this one, and a browser would be
         given its extension and its helper."""
 
-        return self._packaged and not self._runs_from.is_relative_to(self._app.resolve())
+        right = self._app.resolve()
+        if not self._packaged or self._runs_from.is_relative_to(right):
+            return ""
+        here = next((folder for folder in self._runs_from.parents if folder.suffix == ".app"), None)
+        if here is None or here.parent != right.parent:
+            return MISPLACED
+        # The Finder calls it "Cortex 2" if somebody keeps both.
+        first = "Put the older one into the Trash, call" if self._app.exists() else "Call"
+        return f"Nothing can find Cortex under this name. {first} this one “Cortex”, and open it again."
 
     def installed(self) -> list[Installed]:
         found = []
@@ -162,8 +175,8 @@ class ThisMac:
     # -- connecting ---------------------------------------------------------
 
     def connect(self, one: Installed) -> Path | None:
-        if self.misplaced:
-            raise CannotConnect(MISPLACED)
+        if why := self.misplaced:
+            raise CannotConnect(why)
         if one.program.kind == "browser":
             return self._introduce(one.program)
         self._install_into(one)
@@ -192,6 +205,16 @@ class ThisMac:
         if not (folder / "manifest.json").is_file():
             raise _incomplete(folder)
         return folder
+
+    def renew(self) -> bool:
+        if self.misplaced:
+            return False
+        from cortex.scripts.install_native_host import renew
+
+        told = renew(project_root=str(self._app) if self._packaged else None)
+        if told:
+            logger.info("Told anew where Cortex is: %s", ", ".join(told))
+        return bool(told)
 
     def open_page(self, one: Installed) -> bool:
         try:

@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import os
 import sys
+import traceback
 from pathlib import Path
 
 import pytest
 
 from cortex.libs.config import settings
 from cortex.libs.config.ports import WEBSOCKET_PORT
-from cortex.libs.config.settings import CortexConfig, get_config
+from cortex.libs.config.settings import CortexConfig, NotUnderstood, get_config
 
 
 @pytest.fixture
@@ -80,3 +81,29 @@ def test_to_read_the_settings_puts_nothing_into_the_environment(
     get_config()
     assert dict(os.environ) == before
     get_config.cache_clear()
+
+
+def test_what_cannot_be_read_is_called_by_its_name_and_never_by_what_stands_there(
+    app: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """To ask another region instead would send something elsewhere than somebody has meant. So Cortex
+    does not start, and says where to look."""
+
+    monkeypatch.setenv("CORTEX_LLM__BEDROCK__AWS_REGION", "eu-cenral")
+    monkeypatch.setenv("CORTEX_API__PORT", "ninety")
+    with pytest.raises(NotUnderstood) as caught:
+        get_config()
+    said = "".join(traceback.format_exception(caught.value)) + caught.value.helps
+    assert "eu-cenral" not in said and "ninety" not in said
+    assert caught.value.helps == (
+        "It can’t read what CORTEX_LLM__BEDROCK__AWS_REGION and CORTEX_API__PORT are set to. Change that in"
+        " ~/Library/Application Support/Cortex/.env, or in the environment, and open it again."
+    )
+
+
+def test_a_study_that_lacks_something_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CORTEX_EVAL__RESEARCH__ENABLED", "true")
+    get_config.cache_clear()
+    with pytest.raises(NotUnderstood, match="CORTEX_EVAL__RESEARCH: .*requires study_id") as caught:
+        get_config()
+    assert "what CORTEX_EVAL__RESEARCH is set to" in caught.value.helps

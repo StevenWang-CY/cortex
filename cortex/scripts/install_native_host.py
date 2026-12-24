@@ -8,7 +8,7 @@ because a browser knows no ``PATH`` worth looking in.
 
 Nobody but our extension is named there: the host hands over the key of this Mac. And a manifest
 that is there proves nothing, so the host is started as the browser would start it, and has to
-answer.
+answer. What an earlier version has told a browser is told anew after an update, by :func:`renew`.
 
 Usage: ``python -m cortex.scripts.install_native_host``. A browser reads the manifest when it
 starts, so quit it with Cmd+Q afterwards, and open it again.
@@ -26,6 +26,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
+from cortex.libs.auth import load_token_or_none
 from cortex.libs.utils.daemon_process import APP
 
 HOST_NAME = "com.cortex.launcher"
@@ -35,6 +36,7 @@ PACKAGED_HOST_EXECUTABLE = "CortexNativeHost"
 
 _SUPPORT = Path.home() / "Library" / "Application Support"
 DEVELOPMENT_HOST_DIR = str(_SUPPORT / "Cortex" / "NativeMessaging")
+_COPY = "native_host.py"
 BROWSER_PROFILES = {
     "Google Chrome": str(_SUPPORT / "Google" / "Chrome"),
     "Microsoft Edge": str(_SUPPORT / "Microsoft Edge"),
@@ -71,16 +73,29 @@ def _prepare_host(app: Path | None) -> Path:
     """Have the host where a browser can start it: in the app, or beside the settings."""
 
     if app is not None:
-        host = app / "Contents" / "MacOS" / PACKAGED_HOST_EXECUTABLE
+        host = _in(app)
         if not host.is_file() or not os.access(host, os.X_OK):
             raise RuntimeError(f"{PACKAGED_HOST_EXECUTABLE} is missing in {app.name}")
     else:
-        host = Path(DEVELOPMENT_HOST_DIR) / "native_host.py"
-        source = Path(__file__).with_name("native_host.py").read_text(encoding="utf-8")
-        _, _, below = source.partition("\n")
-        _write(host, f"#!{_python()}\n{below}", mode=0o755)
+        host = _copy()
+        _write(host, _source(), mode=0o755)
     _probe(host)
     return host
+
+
+def _in(app: Path) -> Path:
+    return app / "Contents" / "MacOS" / PACKAGED_HOST_EXECUTABLE
+
+
+def _copy() -> Path:
+    return Path(DEVELOPMENT_HOST_DIR) / _COPY
+
+
+def _source() -> str:
+    """The host of this checkout, with the Python that has its package in the first line."""
+
+    _, _, below = Path(__file__).with_name(_COPY).read_text(encoding="utf-8").partition("\n")
+    return f"#!{_python()}\n{below}"
 
 
 def _python() -> str:
@@ -96,12 +111,14 @@ def _python() -> str:
 
 
 def _probe(host: Path) -> None:
-    """Ask the host whether Cortex runs, in the way in which a browser asks. That starts nothing.
+    """Ask the host for the key, as a browser does before anything else. That starts nothing. The
+    answer has to be the key that is read here, too: a host of an earlier version runs as well, and
+    has none for an extension of today.
 
     Raises ``RuntimeError`` with the reason if it does not answer as it should.
     """
 
-    question = json.dumps({"command": "status"}).encode()
+    question = json.dumps({"command": "get_key"}).encode()
     try:
         done = subprocess.run(
             [str(host), ORIGIN], input=struct.pack("<I", len(question)) + question,
@@ -115,8 +132,8 @@ def _probe(host: Path) -> None:
         understood = (
             done.returncode == 0
             and length == len(done.stdout) - 4
-            and answer["command"] == "status"
-            and answer["status"] in ("running", "stopped")
+            and answer["command"] == "get_key"
+            and answer["key"] == load_token_or_none()
         )
     except (struct.error, ValueError, LookupError, TypeError):
         understood = False
@@ -165,26 +182,28 @@ def verify_browser_installation(
     """
 
     name = _browser(browser)
-    ours = (
-        [Path(expected_host_path)]
-        if expected_host_path is not None
-        else [
-            Path(APP) / "Contents" / "MacOS" / PACKAGED_HOST_EXECUTABLE,
-            Path(DEVELOPMENT_HOST_DIR) / "native_host.py",
-        ]
-    )
+    ours = [_in(Path(APP)), _copy()] if expected_host_path is None else [Path(expected_host_path)]
     try:
-        manifest = json.loads(_manifest_path(name).read_text(encoding="utf-8"))
+        manifest = _told(name)
         host = next(host for host in ours if _names(manifest, host))
     except FileNotFoundError:
         return NativeHostVerification(name, "nobody has told this browser where Cortex is")
-    except (OSError, ValueError, AttributeError, StopIteration):
+    except (OSError, ValueError, StopIteration):
         return NativeHostVerification(name, "this browser was told something else")
     try:
         _probe(host)
     except RuntimeError as error:
         return NativeHostVerification(name, str(error))
     return NativeHostVerification(name)
+
+
+def _told(browser: str) -> dict[str, object]:
+    """What stands in its manifest. Raises ``OSError`` or ``ValueError`` if nobody can read it."""
+
+    said = json.loads(_manifest_path(browser).read_text(encoding="utf-8"))
+    if not isinstance(said, dict):
+        raise ValueError("no manifest")
+    return said
 
 
 def _names(manifest: dict[str, object], host: Path) -> bool:
@@ -225,6 +244,50 @@ def install(
         _write(_manifest_path(name), json.dumps(_manifest(host), indent=2) + "\n", mode=0o644)
         print(f"{name} knows where Cortex is.")
     return bool(wanted)
+
+
+def renew(*, project_root: str | None = None) -> tuple[str, ...]:
+    """After an update: whatever an earlier version has told a browser is told anew. The app may have
+    been elsewhere then, its host may be an old one, and that one may let other extensions ask it too.
+
+    Nobody is asked, because somebody has connected that browser before. One that was never told is
+    not told now, and what is right already starts nothing. The app leaves a checkout alone whose host
+    works, and a checkout renews only the copy that it has made itself. Returns whom it has told.
+    Raises as :func:`install` does.
+    """
+
+    app = Path(project_root) if project_root else None
+    outdated = tuple(name for name in BROWSER_PROFILES if _is_outdated(name, app))
+    if outdated:
+        install(project_root=project_root, target_browsers=outdated)
+    return outdated
+
+
+def _is_outdated(browser: str, app: Path | None) -> bool:
+    """It was told of a Cortex, and not of the one there is now."""
+
+    try:
+        manifest = _told(browser)
+    except (OSError, ValueError):
+        return False
+    host = Path(str(manifest.get("path")))
+    if manifest.get("name") != HOST_NAME or host.name not in (PACKAGED_HOST_EXECUTABLE, _COPY):
+        return False
+    if app is None:
+        return host == _copy() and _is_an_old_copy(host)
+    if host == _copy():
+        return not verify_browser_installation(browser).ok
+    return host.name == PACKAGED_HOST_EXECUTABLE and not _names(manifest, _in(app))
+
+
+def _is_an_old_copy(host: Path) -> bool:
+    """Of this very checkout: its Python stands in the first line, and below it something else."""
+
+    try:
+        there, now = host.read_text(encoding="utf-8"), _source()
+    except (OSError, ValueError):
+        return False
+    return there != now and there.partition("\n")[0] == now.partition("\n")[0]
 
 
 def main() -> int:
