@@ -17,7 +17,7 @@ from cortex.apps.desktop_shell.theme.focus import ring_of
 from cortex.apps.desktop_shell.ui.ask import Ask
 from cortex.apps.desktop_shell.views.claude.key import KeyField, KeyRow
 from cortex.apps.desktop_shell.views.claude.keychain import Keychain
-from cortex.apps.desktop_shell.views.claude.model import Provider, provider_of, whose
+from cortex.apps.desktop_shell.views.claude.model import READY, Provider, provider_of, whose
 from cortex.apps.desktop_shell.views.errands import Errands
 from cortex.apps.desktop_shell.views.settings.leaf import Told
 from cortex.libs.utils import secrets
@@ -212,13 +212,38 @@ def test_the_line_takes_only_the_key_of_whom_claude_goes_through() -> None:
     assert drawer.kept == {"bedrock": FOR_BEDROCK} and told == ["kept bedrock"]
 
 
+def test_whoever_pastes_another_one_is_left_alone_by_the_news() -> None:
+    """The key is there and nobody takes it. The line stays until there is another one."""
+
+    made, _ = row(Drawer("direct"))
+    made.show_key(DIRECT, True, READY, "refused")
+    pump()
+    assert made.field.isVisible() and made.remove.isVisible()
+    paste(made.field, "sk-ant")
+    made.show_key(DIRECT, True, READY, "refused")
+    pump()
+    assert made.window().focusWidget() is made.field.line.line and made.field.line.text == "sk-ant"
+
+
+@pytest.mark.parametrize(("there", "answer"), [(False, ""), (True, "refused")])
+def test_the_line_for_a_key_goes_from_edge_to_edge(there: bool, answer: str) -> None:
+    """Also where there is something to remove beside the words above it."""
+
+    made, _ = row(Drawer("direct"))
+    made.show_key(DIRECT, there, READY, answer)
+    pump()
+    assert made.remove.isVisible() is there
+    line, button = place(made.field, made), place(made.field.button, made)
+    assert (line.left(), line.right(), button.right()) == (0, made.width() - 1, made.width() - 1)
+
+
 def test_the_row_looks_like_every_other_with_words_under_its_title() -> None:
     made, other = KeyRow(Drawer("direct"), AtOnce()), Told("Limit", "In any 24 hours.", Ask("$5", "", [], ""))
     shown(made, other, width=640, height=300)
     made.show_key(DIRECT, True, "")
     pump()
-    assert place(made.title, made).topLeft() == place(other.title, other).topLeft()
-    assert place(made.help, made).topLeft() == place(other.help, other).topLeft()
+    assert place(made.row.title, made).topLeft() == place(other.title, other).topLeft()
+    assert place(made.row.help, made).topLeft() == place(other.help, other).topLeft()
     assert made.height() == other.height()
 
 
@@ -231,11 +256,11 @@ def test_a_key_goes_only_after_somebody_has_said_so_twice(provider: Provider) ->
     assert [spoken(one) for one in made.remove.choices] == ["Remove the key", "Keep it"]
     assert made.remove.choices[0].kind == "stop"
     assert made.window().focusWidget() is made.remove.choices[1], "a quick Return keeps it"
-    assert made.help.text() == (
+    assert made.row.help.text() == (
         f"Claude is switched off with it. {provider.name} does not show you the same key a second time."
     )
     made.remove.choices[1].click()
-    assert drawer.asked == [] and made.help.text().startswith("There is one in the Keychain.")
+    assert drawer.asked == [] and made.row.help.text().startswith("There is one in the Keychain.")
     made.remove.open()
     made.remove.choices[0].click()
     assert drawer.asked == [f"forget {provider.id}"] and told == [f"removed {provider.id}"]
@@ -250,7 +275,7 @@ def test_when_the_way_to_remove_it_goes_the_keyboard_is_not_at_what_comes_next()
         made.remove.button.setFocus(Qt.FocusReason.TabFocusReason)
         made.show_key(provider, there, "")
         pump()
-        assert not made.remove.isVisible() and made.window().focusWidget() is made.title
+        assert not made.remove.isVisible() and made.window().focusWidget() is made.row.title
 
 
 @pytest.mark.parametrize("broken", [False, True])
@@ -265,14 +290,14 @@ def test_a_keychain_that_does_not_let_go_of_it_leads_to_where_it_can_be_deleted(
     made.remove.open()
     made.remove.choices[0].click()
     assert told == [] and made.remove.isVisible() and not made.remove.button.busy
-    assert made.trouble.text() == (
+    assert made.row.trouble.text() == (
         "The Keychain did not let go of it. Open Keychain Access and delete it there."
     )
     made.remove.open()
     drawer.open = True
     if not broken:
         made.remove.choices[0].click()
-        assert told == ["removed direct"] and made.trouble.text() == ""
+        assert told == ["removed direct"] and made.row.trouble.text() == ""
 
 
 def test_while_the_keychain_is_at_it_the_same_cannot_be_asked_again() -> None:

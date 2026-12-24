@@ -165,10 +165,9 @@ def test_a_change_that_did_not_work_does_not_look_like_one_that_has_not_begun() 
         assert max(max(row) for row in rows) == pytest.approx(1, abs=0.05)
     assert min(failed[8 - at][at] for at in range(1, 8)) > 0.8, "from below on the left to above"
     assert max(failed[at][at] for at in (3, 5)) < 0.3, "and not the other way"
-    assert max(unsure[y][x] for y in (1, 7) for x in (1, 7)) < 0.3 < 0.8 < min(
-        unsure[0][4], unsure[8][4], unsure[4][0], unsure[4][8]
-    ), "the thread meets it above and below"
-    assert max(unsure[y][x] for y in range(2, 7) for x in range(2, 7)) < 0.3, "and there is nothing in it"
+    assert max(unsure[0][4], unsure[8][4], unsure[4][0], unsure[4][8]) < 0.1, "nor does the thread close it"
+    assert min(unsure[y][x] for y in (1, 7) for x in (1, 7)) > 0.7
+    assert max(unsure[y][x] for y in range(3, 6) for x in range(3, 6)) < 0.1, "and there is nothing in it"
 
 
 def test_a_change_that_fails_on_the_way_empties_as_any_other() -> None:

@@ -45,7 +45,13 @@ _AT_GOOGLE: Final[Mapping[str, str]] = {
         " set-quota-project”, and come back."
     ),
 }
-_UNLOCK: Final = "Open Keychain Access, unlock “login” there, and come back."
+_UNLOCK: Final = "Open Keychain Access, unlock “login” there, and try again."
+_IN_THE_KEYCHAIN: Final[Mapping[str, str]] = {
+    "works": "There is one in the Keychain, and it works.",
+    "refused": "There is one in the Keychain, and {name} does not take it. Paste another one here.",
+    "no_answer": "There is one in the Keychain. {name} could not be asked whether it works.",
+}
+"""By what whoever it is for has said to it."""
 
 
 def whose(key: str) -> Provider:
@@ -67,9 +73,9 @@ def needs(provider: Provider) -> str:
     return "key" if provider.takes_a_key else "sign-in"
 
 
-def about_the_key(provider: Provider, there: bool | None, state: str) -> str:
+def about_the_key(provider: Provider, there: bool | None, state: str, answer: str = "") -> str:
     """What is known about it. ``there``: one is in the Keychain, or nobody has looked yet.
-    ``state``: of :class:`Facts`."""
+    ``state`` and ``answer``: of :class:`Facts`."""
 
     where = _FROM.get(provider.id, "")
     if not provider.takes_a_key:
@@ -77,11 +83,14 @@ def about_the_key(provider: Provider, there: bool | None, state: str) -> str:
     if there:
         if state in LACKS:
             return f"There is one in the Keychain, but Cortex can’t get at it. {_UNLOCK}"
-        return "There is one in the Keychain. Whether it is good shows with the first request."
+        nobody_asked = "There is one in the Keychain. Whether it is good shows with the first request."
+        return _IN_THE_KEYCHAIN.get(answer, nobody_asked).format(name=provider.name)
     if state == LOCKED:
         return f"The Keychain does not say whether there is one. {_UNLOCK}"
     if there is False and state == READY:
-        return "Cortex has found one where it was started. If you paste one here, it takes that."
+        where = "Cortex has found one where it was started. If you paste one here, it takes that."
+    if provider.tells_whether_a_key_works:
+        where += f" Cortex then asks {provider.name} once whether it works. Nothing but the key goes along."
     return where
 
 
@@ -150,6 +159,9 @@ class Facts:
     """A key is in the Keychain. ``None`` as long as nobody has looked."""
     state: str = ""
     """``READY`` if it could be asked now, or one of ``LACKS``. Empty as long as nobody knows."""
+    answer: str = ""
+    """What whoever the key is for has said to it: ``works``, ``refused`` or ``no_answer``. With
+    anything else nobody knows, because nobody could be asked."""
     money: Money = Money()
 
 
@@ -174,6 +186,11 @@ def first_line(facts: Facts) -> tuple[str, str]:
     if facts.state in LACKS:
         what = "project at Google" if facts.state == NO_PROJECT else needs(facts.provider)
         return f"Claude needs a {what}.", "Until there is one, Cortex writes by itself."
+    if facts.answer == "refused":
+        return (
+            f"{facts.provider.name} does not take the key.",
+            "Until there is one that works, Cortex writes by itself.",
+        )
     if facts.money.is_used_up:
         return "Claude is at its limit.", "Until there is room again, Cortex writes by itself."
     return ("Claude writes when you ask it." if facts.state == READY else "Claude is switched on."), ON

@@ -61,7 +61,10 @@ def test_a_key_is_kept_and_claude_switched_on_with_one_press(
     day.go_to("Claude")
     assert day.buttons() == ["Go on without it"], "without a key there is nothing to begin with"
     assert "A key" in day.words and "Keep it" not in day.words, "one press does both"
-    assert "From the Claude Console, or for Amazon Bedrock. It stays in the Keychain of this Mac." in day.words
+    assert (
+        "From the Claude Console, or for Amazon Bedrock. It stays in the Keychain of this Mac. If it is"
+        " from Anthropic, Cortex asks there once whether it works. Nothing but the key goes along."
+    ) in day.words
     line = day.key_line
     line.setFocus()
     QTest.keyClicks(line, key)
@@ -120,6 +123,7 @@ def test_a_key_from_before_is_found_and_used_only_after_a_press(
     day.press("Let Claude write")
     assert day.store.now.claude and day.store.now.claude_through == found
     assert not [asked for asked in day.keys.asked if not asked.startswith("there?")], "it stays as it is"
+    assert day.key_changed == 0, "Anthropic would be asked about it, and nobody has said so here"
 
 
 def test_whoever_comes_back_from_the_keychain_sees_what_is_in_it_now(tmp_path: Path) -> None:

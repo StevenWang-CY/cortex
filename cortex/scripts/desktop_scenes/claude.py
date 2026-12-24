@@ -127,7 +127,10 @@ def scenes() -> Iterator[Scene]:
         "ready": lambda: claude_page(ready=True, there=True, spent=0.42),
         "the key, to be removed": lambda: _removing(claude_page(ready=True, there=True, spent=0.42)),
         "a key that cannot be read": lambda: claude_page(ready=False, there=True),
-        "at the limit": lambda: claude_page(ready=True, there=True, spent=1.52),
+        "a Keychain that is locked": lambda: claude_page(ready=False, why_not="keychain_silent"),
+        "a key that works": lambda: claude_page(ready=True, there=True, spent=0, key="works"),
+        "a key that nobody takes": lambda: claude_page(ready=True, there=True, spent=0, key="refused"),
+        "at the limit": lambda: claude_page(ready=True, there=True, spent=1.52, fits=False),
         "near the limit": lambda: claude_page(ready=True, there=True, spent=1.44, fits=False),
         "no limit": lambda: claude_page(ready=True, there=True, spent=0.003, limit=None),
         "through Amazon": lambda: claude_page(ready=False, through="bedrock"),
@@ -170,8 +173,9 @@ def scenes() -> Iterator[Scene]:
 
 def claude_page(
     *, claude: bool = True, there: bool = False, ready: bool | None = None,
-    spent: float | None = None, fits: bool | None = None, limit: float | None = 1.5,
+    spent: float | None = None, fits: bool = True, limit: float | None = 1.5,
     through: ProviderId = "direct", chosen: tuple[str, ...] = (), why_not: str = "credentials_missing",
+    key: str = "",
 ) -> ClaudePage:
     """The page, and a Cortex that always says the same."""
 
@@ -182,9 +186,11 @@ def claude_page(
         errands=AtOnce(),
     )
     if ready is not None:
-        page.readiness_wanted.connect(lambda way: page.apply_readiness(way, ready, "" if ready else why_not))
+        page.readiness_wanted.connect(
+            lambda way: page.apply_readiness(way, ready, "" if ready else why_not, key)
+        )
     if spent is not None:
-        page.cost_wanted.connect(lambda: page.apply_spent(spent, fits))
+        page.cost_wanted.connect(lambda: page.apply_spent(spent, limit, fits))
     page._look()
     return page
 

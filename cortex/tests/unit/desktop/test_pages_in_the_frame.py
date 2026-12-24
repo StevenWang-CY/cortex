@@ -81,7 +81,7 @@ def programs_and_cortex_is_not_running(here: Settings) -> None:
 def a_key_and_a_sum(here: Settings) -> None:
     here.frame.open("claude")
     here.claude.apply_readiness("direct", True)
-    here.claude.apply_spent(1.6)
+    here.claude.apply_spent(1.6, 1.5, False)
 
 
 def the_key_is_to_be_removed(here: Settings) -> None:

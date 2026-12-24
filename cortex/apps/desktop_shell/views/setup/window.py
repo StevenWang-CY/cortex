@@ -46,7 +46,7 @@ class SetupWindow(AppWindow):
 
     ``finished`` once somebody has been to the end, with the page of Settings they want to go
     on to, or nothing. Right after that the window deletes itself, so whoever has made it lets
-    go of it then. ``key_changed`` tells Cortex to look into the Keychain again.
+    go of it then. ``key_changed``: a key was put into the Keychain just now.
     """
 
     finished = Signal(str)

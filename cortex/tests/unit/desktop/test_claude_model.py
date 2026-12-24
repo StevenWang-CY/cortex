@@ -28,6 +28,7 @@ from cortex.apps.desktop_shell.views.claude.model import (
     provider_of,
     whose,
 )
+from cortex.libs.llm.wire import KeyAnswer
 from cortex.libs.schemas.privacy import ContextPrivacyStatusResponse
 from cortex.libs.schemas.settings import Chosen
 from cortex.services.llm_engine import client
@@ -119,6 +120,28 @@ def test_whoever_goes_through_google_hears_what_is_missing_there(state: str, doe
     assert said.startswith(whence) and does in said and (said == whence) is not bool(does)
 
 
+def test_before_a_key_is_kept_it_is_said_who_will_be_asked_about_it() -> None:
+    """Anthropic has a question that costs nothing. The others have none, so nobody is asked."""
+
+    asks = "Cortex then asks Anthropic once whether it works. Nothing but the key goes along."
+    for provider in PROVIDERS.values():
+        said = about_the_key(provider, False, "")
+        assert (asks in said) is provider.tells_whether_a_key_works is (provider is DIRECT)
+
+
+@pytest.mark.parametrize(("answer", "said"), [
+    ("works", "There is one in the Keychain, and it works."),
+    ("refused", "There is one in the Keychain, and Anthropic does not take it. Paste another one here."),
+    ("no_answer", "There is one in the Keychain. Anthropic could not be asked whether it works."),
+    ("unknown", "There is one in the Keychain. Whether it is good shows with the first request."),
+    ("", "There is one in the Keychain. Whether it is good shows with the first request."),
+])
+def test_what_anthropic_says_to_a_key_is_said_here(answer: str, said: str) -> None:
+    assert about_the_key(DIRECT, True, READY, answer) == said
+    assert "can’t get at it" in about_the_key(DIRECT, True, LOCKED, answer), "nobody can ask about it then"
+    assert answer in {*get_args(KeyAnswer), ""}
+
+
 def test_these_are_the_words_in_which_cortex_says_how_it_stands() -> None:
     """Each of them is one of those that a planner can answer with."""
 
@@ -182,6 +205,11 @@ def test_the_limit_says_how_much_of_it_is_gone(money: Money, said: str, used_up:
         "Until there is room again, Cortex writes by itself."
     )),
     (Facts(on=True, state=READY, money=Money(1.4, 1.5)), "Claude writes when you ask it.", ON),
+    (Facts(on=True, there=True, state=READY, answer="refused"), "Anthropic does not take the key.", (
+        "Until there is one that works, Cortex writes by itself."
+    )),
+    (Facts(on=True, there=True, state=READY, answer="works"), "Claude writes when you ask it.", ON),
+    (Facts(on=True, there=True, state=READY, answer="no_answer"), "Claude writes when you ask it.", ON),
     (Facts(on=True, state=NO_KEY, money=Money(1.6, 1.5)), "Claude needs a key.", (
         "Until there is one, Cortex writes by itself."
     )),

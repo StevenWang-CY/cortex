@@ -127,7 +127,7 @@ class ClaudeStop(SetupStop):
         """Whose key is in the Keychain from before. It outlives the Cortex that has kept it."""
         self.key = KeyField(keys, errands, whose)
         self.key.button.hide()
-        self.key.kept.connect(self._switch_on)
+        self.key.kept.connect(partial(self._switch_on, new=True))
         self.key.changed.connect(self.changed)
         self.how = Row("A key", "")
         self.others = Paragraph(
@@ -168,6 +168,8 @@ class ClaudeStop(SetupStop):
         self.how.set_help(
             about_the_key(self._there, True, "") if self._there else (
                 "From the Claude Console, or for Amazon Bedrock. It stays in the Keychain of this Mac."
+                " If it is from Anthropic, Cortex asks there once whether it works. Nothing but the"
+                " key goes along."
             )
         )
         present(self.how, not on)
@@ -199,11 +201,14 @@ class ClaudeStop(SetupStop):
         else:
             self.key.keep()
 
-    def _switch_on(self, through: str) -> None:
+    def _switch_on(self, through: str, *, new: bool = False) -> None:
+        """With a ``new`` key whoever it is for is asked whether it works."""
+
         self._store.change("claude_through", through)
         self._store.change("claude_terms", TERMS)
         self._store.change("claude", True)
-        self.key_changed.emit()
+        if new:
+            self.key_changed.emit()
         self.left.emit()
 
 

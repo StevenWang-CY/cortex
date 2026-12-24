@@ -303,12 +303,15 @@ def test_the_state_of_a_step_is_said_in_words(desk: Desk) -> None:
     ]
 
 
-def test_the_same_again_costs_nothing(desk: Desk) -> None:
-    desk.send("done")
+@pytest.mark.parametrize(("name", "asks_why"), [("done", False), ("proposed", True)])
+def test_the_same_again_costs_nothing(desk: Desk, name: str, asks_why: bool) -> None:
+    desk.send(name)
+    if asks_why:
+        desk.click("Why this?")
     until(lambda: not desk.card._presence.moving)
     pump(10)
     with counted() as count:
-        desk.send("done")
+        desk.send(name)
         pump()
     assert count.paints == count.layouts == 0, count.who
 
@@ -512,6 +515,14 @@ def test_why_opens_the_facts_and_closes_them(desk: Desk) -> None:
     desk.click("Why this?")
     assert desk.card.height() == before and STATES["proposed"]["why"][0] not in words(desk.card)
     assert desk.said == [], "Cortex need not know"
+
+
+def test_the_facts_stand_apart_from_the_line_over_them_and_from_one_another(desk: Desk) -> None:
+    desk.send("proposed")
+    desk.click("Why this?")
+    pump()
+    first, second = (one.box.translated(one.part.pos()) for one in read(desk.card)[-2:])
+    assert first.top() >= 15 and second.top() - first.bottom() >= 10
 
 
 def test_the_facts_stay_open_while_it_is_the_same_question(desk: Desk) -> None:

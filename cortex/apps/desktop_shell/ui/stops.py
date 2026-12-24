@@ -48,10 +48,12 @@ _RADIUS: Final = 4.5
 _PEN: Final = 1.6
 _THREAD: Final = 1
 _CENTRE: Final = QPointF(_RADIUS, _PAD + 6 + _RADIUS)
-_STROKE: Final = QPointF(3.9, -3.9)
-"""From the middle to the upper end. The lower one is just within the edge of the step."""
+_STROKE: Final = QPointF(_RADIUS, -_RADIUS) / math.sqrt(2)
+"""From the middle of a ring to where a stroke through it ends."""
+_STRUCK_PEN: Final = 1.4
+"""A ring with a stroke through it has less room inside, so it is a little thinner."""
 _ARC: Final = 60
-"""Degrees that each quarter of a broken ring has left. In its middle, the thread meets it."""
+"""Degrees that each quarter of a broken ring has left."""
 
 
 class Stops(Group):
@@ -185,11 +187,10 @@ class _Step(QLabel):
     def _draw_ring(self, painter: QPainter) -> None:
         palette, kind = palette_of(self), self.stop.filling
         ink = palette.ink_2 if kind in ("failed", "unsure") else palette.ink
-        draw_ring(
-            painter, _CENTRE, _RADIUS, _PEN, ink, ground_of(self), self.ring.at, broken=kind == "unsure"
-        )
+        pen = _STRUCK_PEN if kind == "failed" else _PEN
+        draw_ring(painter, _CENTRE, _RADIUS, pen, ink, ground_of(self), self.ring.at, broken=kind == "unsure")
         if kind == "failed":
-            painter.setPen(QPen(ink, _PEN, c=Qt.PenCapStyle.FlatCap))
+            painter.setPen(QPen(ink, pen, c=Qt.PenCapStyle.FlatCap))
             painter.drawLine(_CENTRE - _STROKE, _CENTRE + _STROKE)
 
 
@@ -200,14 +201,14 @@ def draw_ring(
     """A ring, and in it as much ink as there is of the change."""
 
     edge = radius - pen / 2
-    painter.setPen(QPen(ink, pen) if not broken else QPen(Qt.PenStyle.NoPen))
+    painter.setPen(QPen(ground if broken else ink, pen))
     painter.setBrush(ground)
     painter.drawEllipse(centre, edge, edge)
     if broken:
         painter.setPen(QPen(ink, pen, c=Qt.PenCapStyle.FlatCap))
         box = QRectF(centre.x() - edge, centre.y() - edge, 2 * edge, 2 * edge)
         for quarter in range(4):
-            painter.drawArc(box, 16 * (90 * quarter - _ARC // 2), 16 * _ARC)
+            painter.drawArc(box, 16 * (90 * quarter + 45 - _ARC // 2), 16 * _ARC)
     if filled:
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(ink)

@@ -17,6 +17,8 @@ from cortex.apps.desktop_shell.ui.field import Field
 from cortex.apps.desktop_shell.views.claude.keychain import Drawer
 from cortex.apps.desktop_shell.views.claude.model import (
     FIRST,
+    LACKS,
+    LOCKED,
     Provider,
     about_the_key,
     needs,
@@ -106,64 +108,74 @@ class KeyField(QWidget):
             self.line.refuse(_LOCKED)
 
 
-class KeyRow(Told):
+class KeyRow(QWidget):
     """Whether there is a key, and what can be done about it: paste one in, or take it away.
 
     ``kept`` and ``removed`` say what has happened in the Keychain, and to whose key.
+    ``again_wanted``: somebody has unlocked it, or wants macOS to ask them for the password.
     """
 
     kept = Signal(str)
     removed = Signal(str)
+    again_wanted = Signal()
 
     def __init__(self, keys: Drawer, errands: Errands) -> None:
-        self.remove = Ask(
-            "Remove it", "Remove the key from the Keychain", [("Remove the key", True)], "Keep it",
-            kind="stop",
-        )
-        super().__init__("Key", about_the_key(FIRST, None, ""), self.remove)
+        super().__init__()
         self._keys = keys
         self._errands = errands
         self._provider = FIRST
         self._line = ""
+        self.remove = Ask(
+            "Remove it", "Remove the key from the Keychain", [("Remove the key", True)], "Keep it",
+            kind="stop",
+        )
+        self.row = Told("Key", about_the_key(FIRST, None, ""), self.remove)
+        self.row.acted.connect(self.again_wanted)
+        # Under the row, and as wide as it is, also where there is something to remove beside it.
         self.field = KeyField(keys, errands, lambda _: self._provider)
-        layout = self.layout()
-        assert layout is not None
-        words = layout.itemAt(0)
-        assert isinstance(words, Column)
-        words.put(self.field, TIGHT)
+        self.field.setContentsMargins(0, 0, 0, TIGHT)
+        below = Column(self)
+        below.put(self.row)
+        below.put(self.field)
         self.field.kept.connect(self.kept)
         self.remove.opened.connect(lambda _: self._say())
         self.remove.answered.connect(lambda _: self._take_away())
 
-    def show_key(self, provider: Provider, there: bool | None, state: str) -> None:
-        """``there``: one is in the Keychain, or nobody has looked yet. ``state``: of ``Facts``."""
+    def show_key(
+        self, provider: Provider, there: bool | None, state: str, answer: str = ""
+    ) -> None:
+        """``there``: one is in the Keychain, or nobody has looked yet. The others: of ``Facts``."""
 
         self._provider = provider
-        self._line = about_the_key(provider, there, state)
-        self.title.setText(needs(provider).capitalize())
+        self._line = about_the_key(provider, there, state, answer)
+        self.row.title.setText(needs(provider).capitalize())
         self._say()
         at = self.window().focusWidget()
         typing = at is not None and self.field.isAncestorOf(at)
         removable = provider.takes_a_key and there is True
+        # The next one takes the place of one that nobody takes.
+        wanted = provider.takes_a_key and (there is False or answer == "refused")
         if not removable:
-            hand_on(self.remove, self.title)
+            hand_on(self.remove, self.row.title)
         present(self.remove, removable)
-        if removable and typing:
+        if removable and typing and not wanted:
             # Whoever has typed in the line sees no ring there, and needs one from here on.
             give_keyboard(self.remove, by_key=isinstance(at, QLineEdit) or is_by_key(at))
             deafen(self.remove)
-        present(self.field, provider.takes_a_key and there is False)
+        present(self.field, wanted)
+        locked = state == LOCKED or (removable and state in LACKS)
+        self.row.button.setText("Try again" if provider.takes_a_key and locked else "")
 
     def _say(self) -> None:
         with_it = (
             f"Claude is switched off with it. {self._provider.name} does not show you the same key a"
             " second time."
         )
-        self.set_help(with_it if self.remove.is_open else self._line)
+        self.row.set_help(with_it if self.remove.is_open else self._line)
 
     def _take_away(self) -> None:
         provider = self._provider
-        self.tell("")
+        self.row.tell("")
         self.remove.button.set_busy(True, "Removing it…")
         self._errands.run(
             self, partial(self._keys.forget, provider), partial(self._gone, provider),
@@ -175,7 +187,7 @@ class KeyRow(Told):
         if gone:
             self.removed.emit(provider.id)
         else:
-            self.tell(_STAYED)
+            self.row.tell(_STAYED)
 
 
 __all__ = ["KeyField", "KeyRow"]

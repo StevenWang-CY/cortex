@@ -35,7 +35,7 @@ def scenes() -> Iterator[Scene]:
 def privacy_page(*, claude: bool = False, linked: bool = False) -> PrivacyPage:
     store = Store()
     store.hear({"settings": {"claude": claude}})
-    page = PrivacyPage(store, where=lambda _, name: f"/Users/somebody/Documents/{name}")
+    page = PrivacyPage(store, where=lambda _, name: f"/somewhere/{name}")
     page.apply_linked(linked)
     return page
 
@@ -48,7 +48,7 @@ def _saving() -> PrivacyPage:
 
 def _saved(trouble: str = "") -> PrivacyPage:
     page = _saving()
-    page.apply_copy("/Users/somebody/Documents/Cortex 2026-12-24.json", trouble)
+    page.apply_copy("/somewhere/Cortex 2026-12-24.json", trouble)
     return page
 
 

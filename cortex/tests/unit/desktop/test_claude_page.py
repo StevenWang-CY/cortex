@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import threading
 from collections.abc import Callable
 from itertools import pairwise
-from typing import Any
+from typing import Any, cast
 
 import pytest
 import shiboken6
@@ -14,21 +15,25 @@ from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QWidget
 
+from cortex.application.clock import FakeClock
 from cortex.apps.desktop_shell.theme.focus import ring_of
 from cortex.apps.desktop_shell.ui.arrange import Column
 from cortex.apps.desktop_shell.ui.ask import Ask
 from cortex.apps.desktop_shell.ui.button import Button
 from cortex.apps.desktop_shell.ui.switch import Switch
 from cortex.apps.desktop_shell.ui.window import AppWindow
-from cortex.apps.desktop_shell.views.claude.model import ON, TERMS
+from cortex.apps.desktop_shell.views.claude.model import NO_KEY, ON, READY, TERMS
 from cortex.apps.desktop_shell.views.errands import Errands
 from cortex.apps.desktop_shell.views.settings.claude import ClaudePage
 from cortex.apps.desktop_shell.views.settings.store import Store
+from cortex.libs.config.settings import LLMConfig, LLMPrivacyConfig
 from cortex.libs.llm.providers import PROVIDERS, Provider
 from cortex.libs.schemas import realtime
 from cortex.libs.schemas.settings import Chosen, SettingsAct
+from cortex.libs.utils import secrets
 from cortex.scripts.desktop_scenes.claude import CHOSEN, answer, preview
 from cortex.scripts.desktop_scenes.programs import AtOnce
+from cortex.services.claude import Claude
 from cortex.tests.support.desktop import (
     assert_nothing_clipped,
     chain,
@@ -180,7 +185,7 @@ def test_a_key_that_is_in_the_keychain_is_never_asked_for(
     if ready is not None:
         desk.ready(ready, "" if ready else "credentials_missing")
     assert desk.words[0] == line
-    assert desk.page.key.help.text().startswith(key)
+    assert desk.page.key.row.help.text().startswith(key)
     assert desk.page.key.field.isVisible() is asks_for_one and ("Remove it" in desk.buttons()) is there
     assert_nothing_clipped(desk.window)
 
@@ -192,20 +197,36 @@ def test_only_a_missing_key_is_called_one(why_not: str) -> None:
     assert desk.words[0] == "Claude is switched on."
 
 
-@pytest.mark.parametrize(("through", "why_not", "line", "help"), [
-    ("direct", "keychain_silent", "Cortex can’t get at the key.", "The Keychain does not say whether there is one."),
-    ("vertex", "project_missing", "Claude needs a project at Google.", "Google asks which project pays."),
-])
-def test_what_else_may_be_missing_is_said_and_no_request_is_offered(
-    through: str, why_not: str, line: str, help: str
-) -> None:
-    desk = Desk(claude_through=through)
-    desk.ready(False, why_not)
-    assert desk.words[0] == line and help in desk.page.key.help.text() and "Look at one" not in desk.buttons()
+def test_whoever_has_named_a_project_meanwhile_comes_back_to_a_cortex_that_looks() -> None:
+    desk = Desk(claude_through="vertex")
+    desk.ready(False, "project_missing")
+    assert desk.words[0] == "Claude needs a project at Google." and "Look at one" not in desk.buttons()
+    assert "Google asks which project pays." in desk.page.key.row.help.text()
     desk.asked.clear()
     desk.come_back()
-    assert desk.asked[0] == "the key changed", "they may have done something about it"
+    assert desk.asked[0] == "ready? vertex"
     assert_nothing_clipped(desk.window)
+
+
+@pytest.mark.parametrize("there", [True, False])
+def test_a_locked_keychain_is_asked_again_only_by_a_press(there: bool) -> None:
+    """macOS asks for a password then, in a window of its own. Whoever closes that one comes back
+    to this page, and without this would find the next one in front of it."""
+
+    desk = Desk(Drawer(*["direct"] * there))
+    desk.ready(False, "keychain_silent")
+    assert desk.words[0] == "Cortex can’t get at the key." and "Look at one" not in desk.buttons()
+    assert ("There is one in the Keychain" in desk.page.key.row.help.text()) is there
+    assert_nothing_clipped(desk.window)
+    desk.asked.clear()
+    for _ in range(3):
+        desk.come_back()
+    assert desk.asked == []
+    desk.press("Try again")
+    assert desk.asked == ["ready? direct", "cost?"]
+    assert desk.words[0] == "Claude is switched on.", "nobody knows until there is an answer"
+    desk.ready()
+    assert desk.words[0] == "Claude writes when you ask it." and "Try again" not in desk.buttons()
 
 
 def test_whoever_comes_back_from_the_keychain_sees_what_is_in_it_now() -> None:
@@ -214,7 +235,7 @@ def test_whoever_comes_back_from_the_keychain_sees_what_is_in_it_now() -> None:
     assert "Cortex can’t get at the key." in desk.words
     desk.asked.clear()
     desk.come_back()
-    assert desk.asked[:2] == ["the key changed", "ready? direct"], "Cortex looks once more before it says so"
+    assert desk.asked[:2] == ["ready? direct", "cost?"], "nobody is asked about a key that is not new"
     desk.drawer.kept.clear()
     desk.come_back()
     assert desk.page.key.field.isVisible() and "Remove it" not in desk.buttons()
@@ -328,9 +349,55 @@ def test_nothing_is_said_about_a_key_before_somebody_has_looked() -> None:
     desk = Desk(Drawer("direct"), errands=slowly)
     desk.ready()
     assert not desk.page.key.field.isVisible() and "Remove it" not in desk.buttons()
-    assert desk.page.key.help.text().startswith("From the Claude Console")
+    assert desk.page.key.row.help.text().startswith("From the Claude Console")
     slowly.come_back()
     assert IT_IS_THERE in desk.words and "Remove it" in desk.buttons()
+
+
+def test_what_anthropic_says_to_a_new_key_stands_where_it_was_pasted() -> None:
+    desk = Desk(Drawer("bedrock"))
+    desk.ready(False, "credentials_missing")
+    assert "Cortex then asks Anthropic once whether it works." in " ".join(desk.words), "before the press"
+    desk.page.key.field.line.line.setText(FROM_ANTHROPIC)
+    desk.press("Keep it")
+    desk.page.apply_readiness("direct", True, "", "works")
+    pump()
+    assert "There is one in the Keychain, and it works." in desk.words
+    desk.ready()
+    assert "There is one in the Keychain, and it works." in desk.words, "that is no other answer"
+    desk.store.change("claude_through", "bedrock")
+    pump()
+    assert IT_IS_THERE in desk.words, "nobody has said anything about this one"
+
+
+def test_a_key_that_nobody_takes_can_be_replaced_at_once() -> None:
+    """Without taking it away first, which would switch Claude off."""
+
+    desk = Desk()
+    desk.page.key.field.line.line.setText(FROM_ANTHROPIC)
+    desk.press("Keep it")
+    desk.page.apply_readiness("direct", True, "", "refused")
+    pump()
+    assert desk.words[0] == "Anthropic does not take the key." and "Look at one" not in desk.buttons()
+    assert "Paste another one here." in " ".join(desk.words) and "Remove it" in desk.buttons()
+    assert_nothing_clipped(desk.window)
+    another = FROM_ANTHROPIC.replace("x1", "y2")
+    desk.page.key.field.line.line.setText(another)
+    desk.press("Keep it")
+    assert desk.drawer.kept == {"direct": another} and desk.store.now.claude
+    assert desk.words[0] == "Claude writes when you ask it." and not desk.page.key.field.isVisible()
+
+
+def test_what_was_said_to_a_key_goes_with_it() -> None:
+    """Somebody has deleted it in Keychain Access."""
+
+    desk = Desk(Drawer("direct"))
+    desk.page.apply_readiness("direct", True, "", "refused")
+    assert desk.words[0] == "Anthropic does not take the key."
+    desk.drawer.kept.clear()
+    desk.come_back()
+    desk.ready()
+    assert desk.words[0] == "Claude writes when you ask it.", "with one from where it was started"
 
 
 def test_after_it_is_gone_the_keyboard_is_at_the_first_line() -> None:
@@ -390,7 +457,7 @@ def test_news_about_the_money_does_not_wake_a_button_that_waits() -> None:
     desk.press("Remove the key")
     remove = desk.page.key.remove.button
     assert remove.busy
-    desk.page.apply_spent(0.3)
+    desk.page.apply_spent(0.3, 1.5, True)
     desk.ready()
     assert remove.busy and remove.isVisible(), "the Keychain is still at it"
     slowly.come_back()
@@ -408,7 +475,7 @@ def test_a_key_that_somebody_else_keeps_cannot_be_taken_away_here() -> None:
     assert desk.words[0] == "Claude needs a sign-in."
     desk.asked.clear()
     desk.come_back()
-    assert desk.asked[:2] == ["the key changed", "ready? vertex"], "they may have signed in meanwhile"
+    assert desk.asked[:2] == ["ready? vertex", "cost?"], "they may have signed in meanwhile"
 
 
 def test_an_answer_about_another_service_counts_for_nothing() -> None:
@@ -465,6 +532,9 @@ def test_a_cortex_that_is_not_running_is_not_asked() -> None:
     desk.store.lose()
     pump()
     assert not desk.page._answer.on and "Cortex didn’t answer." not in desk.words
+    desk.asked.clear()
+    desk.store.change("dollars_a_day", 5.0)
+    assert desk.asked == [], "what still fits it can say when it is there again"
 
 
 # -- the money --------------------------------------------------------------
@@ -483,14 +553,35 @@ def test_what_was_spent_stands_beside_the_limit_and_the_first_line_goes_by_it() 
     desk = Desk()
     desk.ready()
     assert "In any 24 hours." in desk.words
-    desk.page.apply_spent(0.42)
+    desk.page.apply_spent(0.42, 1.5, True)
     assert "In any 24 hours. $0.42 was spent." in desk.words
-    desk.page.apply_spent(1.44, True)
+    desk.page.apply_spent(1.44, 1.5, True)
     assert desk.words[0] == "Claude writes when you ask it."
-    desk.page.apply_spent(1.44, False)
+    desk.page.apply_spent(1.44, 1.5, False)
     assert desk.words[0] == "Claude is at its limit.", "before it is reached: one more would not go"
     desk.store.change("dollars_a_day", None)
     assert desk.words[0] == "Claude writes when you ask it."
+
+
+def test_what_held_for_one_limit_is_not_said_about_another() -> None:
+    """Whoever is at the limit and raises it wants to go on, and not to come back later."""
+
+    desk = Desk(Drawer("direct"))
+    desk.ready()
+    desk.page.apply_spent(1.44, 1.5, False)
+    assert desk.words[0] == "Claude is at its limit."
+    desk.asked.clear()
+    desk.press("$1.50")
+    desk.press("$5")
+    assert desk.words[0] == "Claude writes when you ask it." and desk.asked == ["cost?"]
+    desk.page.apply_spent(1.44, 1.5, False)
+    assert desk.words[0] == "Claude writes when you ask it.", "that answer was on its way before"
+    desk.page.apply_spent(4.97, 5.0, False)
+    assert desk.words[0] == "Claude is at its limit."
+    desk.window.close()
+    desk.asked.clear()
+    desk.store.change("dollars_a_day", 20.0)
+    assert desk.asked == [], "nobody is there to see it"
 
 
 # -- a request --------------------------------------------------------------
@@ -636,11 +727,39 @@ def test_its_answers_are_understood() -> None:
         (True, None, "Claude writes when you ask it."),
     ):
         said = realtime.TestProviderResult(provider="direct", ok=ok, error=error)
-        desk.page.apply_readiness(said.provider, said.ok, said.error or "")
+        desk.page.apply_readiness(said.provider, said.ok, said.error or "", said.key or "")
         assert desk.page.leaf.first_line.text() == line
-    cost = realtime.CostResponse(spent_usd=2, limit_usd=1.5, provider="direct", model="claude")
-    desk.page.apply_spent(cost.spent_usd)
+    said = realtime.TestProviderResult(provider="direct", ok=True, error=None, key="refused")
+    desk.page.apply_readiness(said.provider, said.ok, said.error or "", said.key or "")
+    assert desk.page.leaf.first_line.text() == "Anthropic does not take the key."
+    desk.page.apply_readiness("direct", True, "", "works")
+    cost = realtime.CostResponse(
+        spent_usd=1.44, limit_usd=1.5, one_more_fits=False, provider="direct", model="Claude Sonnet 5.6"
+    )
+    desk.page.apply_spent(cost.spent_usd, cost.limit_usd, cost.one_more_fits)
     assert desk.page.leaf.first_line.text() == "Claude is at its limit."
+
+
+async def test_to_be_asked_how_it_stands_is_reason_enough_for_cortex_to_look_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """So the page only asks. That there is a new key it says only of a new one, because then
+    whoever it is for hears of it. This is the real one, with a Keychain of its own."""
+
+    kept: dict[str, str] = {}
+    monkeypatch.setattr(secrets, "read", lambda service, account, **_: kept.get(service))
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    agreed = LLMPrivacyConfig(
+        planner_mode="external_redacted", external_context_enabled=True, consent_revision=TERMS
+    )
+    claude = Claude(
+        LLMConfig(privacy=agreed, use_keychain=True), FakeClock(), cast(Any, None),
+        lambda work, name: asyncio.create_task(work, name=name),
+    )
+    claude.choose()
+    assert await claude.state() == NO_KEY
+    kept["cortex.anthropic"] = FROM_ANTHROPIC
+    assert await claude.state() == READY
 
 
 # -- size, rest, and the end ------------------------------------------------
@@ -660,7 +779,7 @@ def test_in_a_large_window_nothing_runs_away() -> None:
 
 
 @pytest.mark.parametrize("apply", [
-    lambda page: page.apply_readiness("direct", True), lambda page: page.apply_spent(0.1),
+    lambda page: page.apply_readiness("direct", True), lambda page: page.apply_spent(0.1, 1.5, True),
 ])
 def test_the_same_again_moves_nothing(apply: Callable[[ClaudePage], None]) -> None:
     desk = Desk()
