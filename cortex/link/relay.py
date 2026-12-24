@@ -489,16 +489,18 @@ class Relay:
 
         A laptop that slept past its grant wakes up believing it still holds
         the floor. Its token says otherwise, and its old news is turned away.
-        A Mac may take back its own offer at any time.
+        A Mac may take back its own offer at any time, and that of another one,
+        which may be away for good when everything is erased.
         """
 
         token, epoch = _count(message["token"]), _count(message["epoch"])
         if message["box"] is None:
-            if self._head is not None and self._head["mac"] == mac:
+            whose = _id(message["mac"])
+            if self._head is not None and self._head["mac"] == whose:
                 self._head = None
                 out.keep["head"] = None
                 gone = {
-                    "mac": mac, "token": token, "epoch": epoch, "box": None, "sig": None, "at": now,
+                    "mac": whose, "token": token, "epoch": epoch, "box": None, "sig": None, "at": now,
                 }
                 self._tell(out, {"op": "head", **gone}, but=line)
             return

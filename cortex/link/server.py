@@ -66,7 +66,7 @@ from websockets.protocol import Event
 
 from cortex.link import wire
 from cortex.link.meeting import MEETING_MS, Meeting
-from cortex.link.relay import Outcome, Page, Relay, cut_page
+from cortex.link.relay import HEAD_MS, Outcome, Page, Relay, cut_page
 
 T = TypeVar("T")
 
@@ -181,6 +181,7 @@ class Records:
             "PRAGMA secure_delete = ON",
             "CREATE TABLE IF NOT EXISTS records (space TEXT, key TEXT, value TEXT NOT NULL,"
             " PRIMARY KEY (space, key)) WITHOUT ROWID",
+            "CREATE INDEX IF NOT EXISTS offers ON records (key) WHERE key = 'head'",
         ):
             self._db.execute(line)
 
@@ -230,6 +231,12 @@ class Records:
                     (space, after, f"entry/{mac}0"),
                 )
                 yield from (value for (value,) in rows)
+
+    def old_offers(self, before: int) -> list[str]:
+        """Links in which nobody has said since then where they left off."""
+
+        rows = self._db.execute("SELECT space, value FROM records WHERE key = 'head'")
+        return [space for space, value in rows if json.loads(value)["at"] <= before]
 
     def forget(self) -> None:
         """Empty SQLite's own log, where all that was removed can still be read.
@@ -493,6 +500,14 @@ class Link:
         finally:
             del self.lines[line.name]
 
+    async def forget_the_offer(self) -> None:
+        """Where somebody left off is news for one day, also if nobody comes to ask for it. The Macs
+        know that by themselves, so they are not told."""
+
+        async with self._turn:
+            self._relay = None  # It is built again from the records.
+            await self._server.on_disk(self._server.records.keep, self.space, {"head": None})
+
     async def _handle(self, event: Callable[[Relay, int], Outcome]) -> Clock:
         """Let the relay answer one thing: keep first, then send, then hang up."""
 
@@ -709,6 +724,8 @@ class Server:
             address: home for address, home in self._homes.items() if home in here or not home.idle
         }
         self._compare_clocks()
+        for space in await self.on_disk(self.records.old_offers, self.clock.now() - HEAD_MS):
+            await (self._links.get(space) or Link(space, self)).forget_the_offer()
         await self.on_disk(self.records.forget)
 
     def _compare_clocks(self) -> None:

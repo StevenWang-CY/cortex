@@ -296,6 +296,30 @@ def test_where_the_person_left_off_is_news_for_one_day() -> None:
     assert "head" not in macs.relay_disk
 
 
+@pytest.mark.parametrize("out_of_touch", [False, True])
+def test_when_everything_is_erased_the_relay_keeps_no_offer_of_a_mac_that_is_away(out_of_touch: bool) -> None:
+    macs = Calm()
+    macs.sit_down("mac1")
+    macs.do("mac1", lambda node, now: node.left_off({"goal": "parser"}, now))
+    macs._hang_up("mac1")
+    if out_of_touch:
+        macs._hang_up("mac2")
+    macs.do("mac2", lambda node, now: node.forget_everything(now))
+    assert macs.node("mac2").offered(macs.now("mac2")) is None
+    if out_of_touch:
+        assert "head" in macs.relay_disk, "nobody could tell the relay"
+        macs.dial("mac2")
+        assert macs.node("mac2").offered(macs.now("mac2")) is None
+    assert "head" not in macs.relay_disk
+    # What somebody leaves open after that is news again.
+    macs.world.pass_time(1_000)
+    macs.dial("mac1")
+    macs.sit_down("mac1")
+    macs.do("mac1", lambda node, now: node.left_off({"goal": "docs"}, now))
+    offer = macs.node("mac2").offered(macs.now("mac2"))
+    assert offer is not None and offer.workspace == {"goal": "docs"}
+
+
 def test_only_the_mac_in_use_may_say_where_the_person_left_off() -> None:
     macs = Calm()
     macs.sit_down("mac1")

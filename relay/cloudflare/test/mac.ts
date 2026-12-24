@@ -37,6 +37,8 @@ export function ask(path: string, { headers = {}, bindings, method }: Asking = {
 /** Our end of a connection to the relay. */
 export class Line {
     readonly heard: Letter[] = [];
+    /** What the relay said when this Mac was let in. */
+    welcome: Letter = {};
     closed: readonly [code: number, why: string] | null = null;
 
     private constructor(readonly socket: WebSocket) {
@@ -115,7 +117,7 @@ export class Mac {
             ? { op: "found", statement: this.founding }
             : { op: "hello", mac: this.id };
         line.say({ ...who, proof, token: 0 });
-        await line.hear("welcome");
+        line.welcome = await line.hear("welcome");
         return line;
     }
 

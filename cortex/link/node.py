@@ -253,6 +253,8 @@ class Node:
         head = self.head
         if head is None or head.workspace is None or head.mac == self.mac:
             return None
+        if head.at_ms <= max(self.state.cleared.values(), default=0):
+            return None
         return head if now.wall_ms - head.at_ms < HEAD_MS else None
 
     def may_speak(self, now: Instant) -> Verdict:
@@ -363,12 +365,15 @@ class Node:
         until = max(self.daytime.latest(now), self.books.replica.state.latest_record() + 1)
         # What the person writes from here on comes after it.
         self.replica.clock.stamp(until)
-        return self.share(Shared(cleared={self.mac: until}), now)
+        out = self.share(Shared(cleared={self.mac: until}), now)
+        if self.head is not None and self.head.workspace is not None:
+            self._throw_away(self.head, out)
+        return out
 
     def left_off(self, workspace: Mapping[str, Any] | None, now: Instant) -> Outcome:
         """Offer this Mac's workspace to the others, or take the offer back.
 
-        Only the Mac with the floor may offer. Any Mac may withdraw its own.
+        Only the Mac with the floor may offer.
         """
 
         out = Outcome()
@@ -643,10 +648,23 @@ class Node:
         at, before = int(opened["at"]), self.head
         if token == self._head_token and before is not None and at < before.at_ms:
             return
+        if at <= max(self.state.cleared.values(), default=0):
+            self._throw_away(LeftOff(mac, at, None), out)
+            return
         self._head_token = token
         self.head = LeftOff(mac, at, dict(opened["workspace"]))
         if self.offered(now) is not None:
             out.news.append(self.head)
+
+    def _throw_away(self, head: LeftOff, out: Outcome) -> None:
+        """It is from before everything was erased, and whoever wrote it may be away for good. If
+        nobody can be told now, it is thrown away when it is heard of again."""
+
+        self.head = LeftOff(head.mac, head.at_ms, None)
+        out.news.append(self.head)
+        if self.connection == "up":
+            gone = {"mac": head.mac, "token": self.floor.token, "epoch": self.keyring.epoch}
+            out.send.append({"op": "head", **gone, "box": None, "sig": None})
 
     # -- shares ------------------------------------------------------------
 

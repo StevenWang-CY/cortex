@@ -46,7 +46,7 @@ from cortex.link.envelope import Identity, encode, new_id
 from cortex.link.meeting import MAX_LETTER_CHARS
 from cortex.link.node import Node
 from cortex.link.outcome import Instant, Outcome, Trouble
-from cortex.link.relay import FLOOR_MS, Page, greeting
+from cortex.link.relay import FLOOR_MS, HEAD_MS, Page, greeting
 from cortex.link.roster import found
 from cortex.link.server import Clock, FolderInUse, Line, Meter, Records, Server, Settings
 from cortex.link.shared import Shared
@@ -958,6 +958,32 @@ async def test_only_time_that_somebody_counted_ends_a_grant(tmp_path: Path) -> N
         assert await holder(running) == who.mac, "nobody knows how long the relay was off"
         clock.ahead += 10 * FLOOR_MS
         assert await holder(running) is None, "it was forgotten, but the relay went on counting"
+
+
+@pytest.mark.parametrize("stays", [True, False], ids=["the Mac stays connected", "nobody is there"])
+async def test_where_somebody_left_off_lies_here_for_one_day(tmp_path: Path, stays: bool) -> None:
+    space, who = new_id(), Identity.create()
+    async with relay(tmp_path) as running, dial(f"{running.url}/v1/link/{space}") as mac:
+        server = running.server
+        clock = server.clock = Travelling()
+        server._compare_clocks = lambda: None  # type: ignore[method-assign]
+        await begin(mac, space, who)
+        await take_the_floor(mac)
+        offer = {"op": "head", "mac": who.mac, "token": 1, "epoch": 1, "box": "aa", "sig": "bb"}
+        await mac.send(wire.pack(offer))
+        while await server.on_disk(server.records.old_offers, clock.now()) != [space]:
+            await asyncio.sleep(0.001)
+        if not stays:
+            await mac.close()
+            await until(lambda: not server._links)
+        for passes, lies_there in ((HEAD_MS - 60_000, True), (60_000, False)):
+            clock.ahead += passes
+            await server._look_around()
+            assert ("head" in await server.on_disk(server.records.load, space)) is lies_there
+        if stays:
+            assert server._links[space]._relay is None, "and what is in memory is built again"
+        async with dial(f"{running.url}/v1/link/{space}") as again:
+            assert (await begin(again, space, who))["head"] is None
 
 
 class Machine:

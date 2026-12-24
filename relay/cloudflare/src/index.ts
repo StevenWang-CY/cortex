@@ -33,7 +33,7 @@ import {
 } from "./limits";
 import * as pure from "./meeting";
 import { Records } from "./records";
-import { type Known, type Outcome, Relay } from "./relay";
+import { HEAD_MS, type Known, type Outcome, Relay } from "./relay";
 import { type Json, type Letter, MAX_FRAME_CHARS, Malformed, pack, unpack } from "./wire";
 
 export interface Env {
@@ -289,6 +289,15 @@ export class Link extends Switchboard<Caller> {
         this.handle(socket, who, (relay) => relay.disconnect(who.line, Date.now()));
     }
 
+    /**
+     * Where somebody left off is news for one day, also if nobody comes to ask for it.
+     * The Macs know that by themselves, so they are not told.
+     */
+    override alarm(): void {
+        this.relay = null; // It is built again from the records.
+        this.records.keep(new Map([["head", null]]));
+    }
+
     /** Let the relay answer one thing: keep first, then send, then hang up. */
     private handle(socket: WebSocket, caller: Caller, event: (relay: Relay) => Outcome): void {
         const relay = this.relay ?? this.wake(caller);
@@ -300,6 +309,9 @@ export class Link extends Switchboard<Caller> {
         // exist is not worth a row, or making up names would fill the storage.
         if (out.keep.size > 0 && (out.keep.has("roster/0001") || this.records.founded)) {
             this.records.keep(out.keep);
+            if (out.keep.get("head") != null) {
+                void this.ctx.storage.setAlarm(Date.now() + HEAD_MS);
+            }
         }
         const sockets = new Map(this.present().map(([other, { line }]) => [line, other]));
         const written = new Map<Json, string>();

@@ -499,9 +499,11 @@ export class Relay {
         const token = count(field(message, "token"));
         const epoch = count(field(message, "epoch"));
         if (field(message, "box") === null) {
-            if (this.head?.mac === mac) {
+            // Its own offer, or that of a Mac that may be away for good when everything is erased.
+            const whose = id(field(message, "mac"));
+            if (this.head?.mac === whose) {
                 this.dropHead(out);
-                const gone = { mac, token, epoch, box: null, sig: null, at: now };
+                const gone = { mac: whose, token, epoch, box: null, sig: null, at: now };
                 this.tell(out, { op: "head", ...gone }, { but: line });
             }
             return;

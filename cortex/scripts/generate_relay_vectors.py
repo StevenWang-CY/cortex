@@ -525,7 +525,10 @@ def where_the_person_left_off() -> Desk:
     desk.refused("book", head(0), "stale")
     desk.refused("studio", head(1), "stale")
     desk.say("book", head(1), after=1)
-    desk.say("studio", head(1, None))  # not its own to take back
+    desk.say("studio", {**head(1, None), "mac": STUDIO.mac})  # it has made none
+    desk.refused("studio", {**head(1, None), "mac": None}, "malformed")
+    desk.say("studio", head(1, None))  # everything is erased, and the other one is away
+    desk.say("book", head(1), after=1)
     desk.say("book", head(0, None))
     desk.say("book", head(0, None))
     # Sixty-four thousand characters, some of which JavaScript counts as two.

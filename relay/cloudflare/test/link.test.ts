@@ -1,6 +1,6 @@
 /** One link in a real Durable Object, with real connections and very little sleep. */
 
-import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { expect, it, vi } from "vitest";
 import {
@@ -12,7 +12,7 @@ import {
     MOST_PARTS,
     UNREAD_CHARS,
 } from "../src/limits";
-import { FLOOR_MS } from "../src/relay";
+import { FLOOR_MS, HEAD_MS } from "../src/relay";
 import { MAX_FRAME_CHARS } from "../src/wire";
 import { ask, Line, linkTo, Mac, newId } from "./mac";
 
@@ -43,6 +43,26 @@ it("remembers its connections and its records while it sleeps", async () => {
     await evictDurableObject(stubOf(space));
     theirs.say({ op: "fetch", after: {}, n: 7 });
     expect(await theirs.hear("entries")).toMatchObject({ entries: [{ seq: 1 }], more: false, n: 7 });
+});
+
+it("keeps where somebody left off for one day, whoever is there", async () => {
+    const { space, book, lines } = await twoMacs();
+    const [ours, theirs] = lines, stub = stubOf(space);
+    const kept = () => runInDurableObject(stub, async (_, { storage }) =>
+        [storage.kv.get("head") !== undefined, await storage.getAlarm()] as const);
+    expect(await kept()).toEqual([false, null]);
+    ours.say({ op: "floor", idle_ms: 0, n: 1 });
+    const { token } = await ours.hear("floor");
+    const before = Date.now();
+    ours.say({ op: "head", mac: book.id, token: token ?? null, epoch: 1, box: "aa", sig: "bb" });
+    await theirs.hear("head");
+    const [there, until] = await kept();
+    expect(there).toBe(true);
+    expect(until).toBeGreaterThanOrEqual(before + HEAD_MS);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(await kept()).toEqual([false, null]);
+    // Its memory has forgotten it as well.
+    expect((await book.connect(space, true)).welcome).toMatchObject({ head: null });
 });
 
 it("notices when somebody leaves, although that is what wakes it", async () => {
