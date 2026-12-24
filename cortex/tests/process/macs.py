@@ -273,12 +273,12 @@ async def agree(*macs: Mac, within: float = 30.0) -> None:
 
 @asynccontextmanager
 async def macs_at_a_relay(
-    folder: Path, *names: str, linked: bool = True
+    folder: Path, *names: str, linked: bool = True, kind: type[Patient] = Patient
 ) -> AsyncIterator[tuple[Patient, Sequence[Mac]]]:
     """So many Macs, each with a network of its own. The first has let the others in."""
 
     (folder / "relay").mkdir(parents=True, exist_ok=True)
-    relay = Patient(folder / "relay")
+    relay = kind(folder / "relay")
     ways = [await Way(relay.port).opens() for _ in names]
     macs = [Mac(folder, name, way) for name, way in zip(names, ways, strict=True)]
     try:

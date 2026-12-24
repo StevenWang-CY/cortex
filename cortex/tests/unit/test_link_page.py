@@ -14,9 +14,11 @@ import pytest
 from cortex.libs.schemas.views import MacsView
 from cortex.link.connection import dial
 from cortex.link.meeting import Host
-from cortex.link.shared import Shared
+from cortex.link.outcome import Trouble
+from cortex.link.shared import DAY_MS, HOUR_MS, Shared
 from cortex.link.wire import MAX_WHOLE
 from cortex.services.macs import Macs, Refused
+from cortex.services.presentation.words import MINUTE_MS
 from cortex.tests.link.driver import DOOR_KEY, until
 from cortex.tests.support.linked import Patient, WholeMac, let_in, two_whole
 
@@ -765,3 +767,18 @@ async def test_the_page_is_not_told_the_same_twice(tmp_path: Path, relay: str) -
         assert len(studio.window.told("MACS_VIEW")) == before
         views: list[dict[str, Any]] = studio.window.told("MACS_VIEW")
         assert [view["rev"] for view in views] == sorted({view["rev"] for view in views})
+
+
+async def test_how_far_two_clocks_are_apart_is_said_as_somebody_would_say_it(
+    tmp_path: Path, relay: str
+) -> None:
+    async with two_whole(tmp_path, relay) as (studio, _):
+        driver = studio.link._driver
+        assert driver is not None
+        for ahead, says in (
+            (HOUR_MS - 80, "one hour"), (-90 * MINUTE_MS, "one hour thirty"),
+            (26 * HOUR_MS, "twenty-six hours"), (-40 * DAY_MS, "forty days"), (365 * DAY_MS, "365 days"),
+        ):  # fmt: skip
+            driver.troubles["clocks disagree"] = Trouble("clocks disagree", studio.link.mac, str(ahead))
+            trouble = studio.parts.macs.view().trouble
+            assert trouble is not None and f"They are {says} apart" in trouble.text

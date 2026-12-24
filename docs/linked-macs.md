@@ -302,9 +302,9 @@ another: the other Mac shows what is offered, and only a press there does it.
   byte. `contracts/link`.
 - **Whole daemons.** Two of them, a browser and a relay, each a process of its own. They are killed
   at moments that chance chooses, in the middle of whatever somebody does. The relay hangs, the
-  network breaks in the middle of a letter, a clock is a day off, and a disk gets full:
-  `cortex/tests/process`. In one process, with clocks that are played, everything a person would see
-  on two Macs: `cortex/tests/unit/test_link_sharing.py` and its neighbours.
+  network breaks in the middle of a letter, the clock of a Mac or of the relay is set, and a disk gets
+  full: `cortex/tests/process`. In one process, with clocks that are played, everything a person would
+  see on two Macs: `cortex/tests/unit/test_link_sharing.py` and its neighbours.
 - **A model of the right to speak.** Everything else left out, and every order of
   events tried, with seven mistakes that must be found. [`specs`](../specs/README.md).
 

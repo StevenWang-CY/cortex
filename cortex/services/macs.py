@@ -42,7 +42,7 @@ from cortex.services.presentation.macs import (
     tell_changed,
 )
 from cortex.services.presentation.quieted import tell_apart, tell_locked
-from cortex.services.presentation.words import MINUTE_MS, Calendar, duration
+from cortex.services.presentation.words import MINUTE_MS, Calendar, count, duration
 from cortex.services.sharing import Sharing, Switch
 from cortex.storage.database import StorageError
 
@@ -184,7 +184,7 @@ class Macs:
         if what == "needs update" and not mac:
             return "other version", ""
         if what == "clocks disagree":
-            return "clocks disagree", duration(abs(int(detail)))
+            return "clocks disagree", _how_far(abs(int(detail)))
         return cast(What, _TROUBLES.get(what, what)), mac
 
     def _what_has_changed(self) -> str:
@@ -475,6 +475,13 @@ class Macs:
         """Cortex ends, and with it whatever was going on with another Mac."""
 
         await self._end_the_meeting()
+
+
+def _how_far(milliseconds: int) -> str:
+    """Two clocks are apart: "one hour", "forty days". Nobody counts a year in hours."""
+
+    days = round(milliseconds / DAY_MS)
+    return count(days, "day") if days > 1 else duration(milliseconds + MINUTE_MS // 2)
 
 
 __all__ = ["Macs", "Refused"]

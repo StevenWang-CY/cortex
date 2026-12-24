@@ -20,6 +20,7 @@ import pytest
 from cortex.tests.link.driver import DOOR_KEY, until
 from cortex.tests.process.macs import Mac, agree, macs_at_a_relay
 from cortex.tests.process.way import Way
+from cortex.tests.support.linked import Patient
 
 A_DAY = 24 * 3_600.0
 
@@ -156,6 +157,44 @@ async def test_with_a_clock_that_is_a_day_off_pauses_arrive_and_the_rest_waits(t
             await studio.comes_to(goal=f"Read {days}")
             await until(lambda: book.page["trouble"] is None)
         await agree(studio, book)
+
+
+class _Watchful(Patient):
+    looks_around = 0.5
+
+
+async def test_whoever_sets_the_clock_of_the_relay_holds_up_no_pause_and_frees_no_limit(
+    tmp_path: Path,
+) -> None:
+    """It is the clock of all that wait there. Both Macs say that something is wrong with the time, for
+    neither can tell whose clock it is."""
+
+    async with macs_at_a_relay(tmp_path, "Mac Studio", "MacBook", kind=_Watchful) as (relay, macs):
+        studio, book = macs
+        await studio.does(idle=0)
+        for _ in range(2):  # So many are allowed in an hour.
+            await studio.comes_to(may=True)
+            assert (await studio.does(speaks=True))[0]
+        async with one_at_a_time(macs):
+            for hours in (3, -3, 24 * 40):
+                relay.is_set(hours * 3_600)
+                for mac in macs:
+                    await until(lambda mac=mac: mac.page["trouble"])
+                    assert "disagree about the time" in mac.page["trouble"]["title"]
+                await studio.pauses(30)
+                await until(lambda: "From Mac Studio" in book.quieted)
+                await book.resumes()
+                await until(lambda: not studio.quieted)
+                await studio.names_a_goal(f"Read {hours}")
+                await studio.comes_to(goal=f"Read {hours}")
+                await studio.does(idle=20)
+                await book.does(idle=0)
+                assert (await book.tells())["goal"] != f"Read {hours}", "that waits"
+                assert not [mac for mac in macs if (await mac.does(speaks=True))[0]]
+                relay.is_set(0)
+                await book.comes_to(goal=f"Read {hours}")
+                await until(lambda: not any(mac.page["trouble"] for mac in macs))
+        await agree(*macs)
 
 
 async def _is_set(mac: Mac, seconds: float) -> None:

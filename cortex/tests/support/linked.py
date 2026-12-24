@@ -38,14 +38,14 @@ import sys, time
 from pathlib import Path
 from cortex.link import server
 
-later = Path(sys.argv.pop(1))
+later, by, looks_around = Path(sys.argv.pop(1)), Path(sys.argv.pop(1)), float(sys.argv.pop(1))
 
 class Time:
     def __getattr__(self, name):
         return getattr(time, name)
 
     def time_ns(self):
-        return time.time_ns() + int(later.read_text())
+        return time.time_ns() + int(later.read_text()) + int(by.read_text())
 
     def clock_gettime_ns(self, clock):
         return time.clock_gettime_ns(clock) + int(later.read_text())
@@ -58,6 +58,7 @@ async def once_it_is_written(self, socket, request):
     return at_the_door(self, socket, request)
 
 server.time = Time()
+server.LOOK_AROUND_S = looks_around
 server.VISITS_A_MINUTE = 100_000
 server.Server._at_the_door = once_it_is_written
 sys.exit(server.main())
@@ -66,26 +67,34 @@ sys.exit(server.main())
 
 class Patient(Program):
     """The real relay, for more visitors from one address than any person has Macs, and on a
-    machine for which time can pass. Whoever changes its ``door`` key has to start it anew."""
+    machine for which time can pass, and whose clock can be set. Whoever changes its ``door`` key has
+    to start it anew."""
 
     door = DOOR_KEY
+    looks_around = 60.0
+    """Every so many seconds it sees whether somebody has set the clock."""
 
     def __init__(self, folder: Path) -> None:
         super().__init__(folder)
         self._later = 0
-        self._note = folder / "later"
+        self._note, self._by = folder / "later", folder / "by"
         self.passes(0)
+        self.is_set(0)
 
     def command(self) -> list[str]:
         python, _, _, *options = super().command()
         (self.folder / "door-key").write_text(self.door)
-        return [python, "-c", _FOR_MANY, str(self._note), *options]
+        notes = str(self._note), str(self._by)
+        return [python, "-c", _FOR_MANY, *notes, str(self.looks_around), *options]
 
     def passes(self, seconds: float) -> None:
         self._later += round(seconds * 1e9)
-        note = self._note.with_suffix(".new")
-        note.write_text(str(self._later))
-        note.replace(self._note)
+        _write(self._note, self._later)
+
+    def is_set(self, seconds: float) -> None:
+        """The clock on the wall of its machine is ahead by so much from now on."""
+
+        _write(self._by, round(seconds * 1e9))
 
     @contextmanager
     def stands_still(self) -> Iterator[None]:
@@ -119,6 +128,12 @@ class Patient(Program):
         """As a Mac knows it."""
 
         return self.url.removeprefix("ws://")
+
+
+def _write(note: Path, nanoseconds: int) -> None:
+    there = note.with_suffix(".new")
+    there.write_text(str(nanoseconds))
+    there.replace(note)
 
 
 class AtWork:
