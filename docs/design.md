@@ -254,8 +254,15 @@ Mac".
 ## The website
 
 [`site/`](../site) is one page, and the page is one day: the Macs' lines run from
-top to bottom, scrolling is time passing, and the highlighter stays at now. It is
-built from the app's own tokens, type, documents and drawings (`make site`).
+top to bottom, scrolling is time passing, and the highlighter stays at now, until the
+lines end and it with them. It is built from the app's own tokens, type, documents and
+drawings (`make site`).
+
+A drawing that is only made smaller takes its letters with it. So every line on the page
+is drawn for pages of several widths, and each page shows the one that fits: a phone has
+the whole day, in letters that can be read, and nothing has to be pushed aside to be seen.
+Where the time does not fit, as in the recording, a narrow page leaves out the beginning,
+which its words have told, and never the end, which it is about.
 
 ## Pictures of the protocol
 

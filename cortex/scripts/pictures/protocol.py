@@ -100,9 +100,11 @@ class Watched(Calm):
         self._at(name, act)
         return bool(verdicts[0].may)
 
-    def word(self, lane: str, text: str, *, at: float | None = None, middle: bool = False) -> None:
+    def word(
+        self, lane: str, text: str, *, at: float | None = None, middle: bool = False, lasting: bool = False
+    ) -> None:
         when = self.seconds if at is None else at
-        self.picture.words.append(Word(lane, when, text, middle))
+        self.picture.words.append(Word(lane, when, text, middle, lasting))
 
 
 # -- the scenes ---------------------------------------------------------------
@@ -137,7 +139,7 @@ def the_lid(mistake: bool) -> Picture:
         macs.go_on(6)
         good_for = FLOOR_MS / 1_000 * (1 - SAFETY)
         picture.granted["mac1"].spans.append([macs.seconds, asked + good_for])
-        macs.word("relay", "granted for ninety seconds", at=macs.seconds + 4)
+        macs.word("relay", "granted for ninety seconds", at=macs.seconds + 4, lasting=True)
         macs.go_on(18)
         assert macs.interrupts("mac1")
         macs.word("mac1", "speaks", at=macs.seconds + 3)

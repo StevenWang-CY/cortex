@@ -14,6 +14,7 @@
   --gap: 64px;
   --stroke: 6px;
   --now: 46vh;
+  --rest: 104px;
   --one: calc(var(--edge) + var(--hours));
   --two: calc(var(--one) + var(--gap));
   --words: calc(var(--two) + clamp(40px, 9vw, 150px));
@@ -38,14 +39,25 @@ h2 { font: 490 clamp(29px, 4.3vw, 50px)/1.06 var(--voice); letter-spacing: -0.01
 .top { position: absolute; inset: 0 0 auto; z-index: 4; }
 .brand { font-size: 18px; }
 
+/* -- drawn for the width of a page ---------------------------------------- */
+
+/* A drawing that is only made smaller takes its letters with it. So `build_site.py` draws lines for pages of
+   several widths, from the narrowest on, and a page shows the first of them that is meant for it. */
+.drawn > svg, .plates svg { width: 100%; height: auto; }
+.to-500, .to-640, .to-800, .to-1180 { display: none; }
+@media (max-width: 1180px) { .to-1180 { display: block; } .to-1180 ~ svg { display: none; } }
+@media (max-width: 800px) { .to-800 { display: block; } .to-800 ~ svg { display: none; } }
+@media (max-width: 640px) { .to-640 { display: block; } .to-640 ~ svg { display: none; } }
+@media (max-width: 500px) { .to-500 { display: block; } .to-500 ~ svg { display: none; } }
+
 /* -- the day -------------------------------------------------------------- */
 
 .day-long { position: relative; overflow-y: clip; }
 
 /* The Macs' lines run from their names down to the end of the day, whatever stands between. Below is the
-   same day once more, lying down, with lines of its own. */
+   same day once more, lying down, with lines of its own, so these stop a little earlier. */
 .day-long::before {
-  content: ""; position: absolute; inset: 134px auto 104px 0; width: 100%; pointer-events: none;
+  content: ""; position: absolute; inset: 134px auto var(--rest) 0; width: 100%; pointer-events: none;
   background:
     linear-gradient(var(--lane), var(--lane)) var(--one) 0 / 1px 100% no-repeat,
     linear-gradient(var(--lane), var(--lane)) var(--two) 0 / 1px 100% no-repeat;
@@ -55,14 +67,14 @@ h2 { font: 490 clamp(29px, 4.3vw, 50px)/1.06 var(--voice); letter-spacing: -0.01
 .lanes span:first-child { left: var(--one); }
 .lanes span:last-child { left: var(--two); }
 
-/* Longer than the day by what is below the highlighter, so that this stays in
-   its place until the day is over. What sticks out is cut off. */
-.track { position: absolute; inset: 0 0 calc(var(--now) - 100vh); z-index: 2; pointer-events: none; }
+/* Longer than the lines by what is below the highlighter, so that this stays in
+   its place until the day is over, and then at their end. What sticks out is cut off. */
+.track { position: absolute; inset: 0 0 calc(var(--now) - 100vh + var(--rest)); z-index: 2; pointer-events: none; }
 .ahead, .marker { position: sticky; width: calc(var(--two) + 22px); }
 /* What has not happened yet is already in the timetable, but pale, and so is the ring beside the line. */
 .ahead { width: calc(var(--two) + 40px); top: var(--now); height: calc(100vh - var(--now)); background: color-mix(in srgb, var(--paper) 86%, transparent); }
 .marker {
-  top: calc(var(--now) - 6px); height: 12px; margin-top: calc(var(--now) - 100vh - 6px);
+  top: calc(var(--now) - 6px); height: 12px; margin-block: calc(var(--now) - 100vh - 6px) calc(100vh - var(--now) - 6px);
   background: linear-gradient(var(--mark), var(--mark)) var(--edge) 0 / 100% 100% no-repeat;
 }
 .marker::before, .marker::after { content: ""; position: absolute; left: var(--edge); right: 0; height: 5px; background: var(--ink); opacity: 0; }
@@ -84,7 +96,8 @@ h2 { font: 490 clamp(29px, 4.3vw, 50px)/1.06 var(--voice); letter-spacing: -0.01
   clip-path: var(--line, polygon(30% 0, 70% 0, 70% 100%, 30% 100%));
 }
 .at::after { display: none; }
-.at > .bar { margin-top: 28px; }
+.at > .bar { margin-top: 28px; row-gap: 10px; }
+.at > .bar .aside { text-wrap: pretty; }
 
 .one::before { left: var(--one); }
 .two::before { left: var(--two); }
@@ -124,7 +137,7 @@ h2 { font: 490 clamp(29px, 4.3vw, 50px)/1.06 var(--voice); letter-spacing: -0.01
 
 .at .rows { max-width: 520px; }
 .at .say + .rows { margin-top: 28px; }
-.reasons strong { white-space: normal; }
+.reasons strong { white-space: normal; text-wrap: pretty; }
 
 /* What the words are about stands beside them where there is room, and below them where there is none. */
 .app, .paper-slip { margin: 34px 0; }
@@ -146,8 +159,8 @@ h2 { font: 490 clamp(29px, 4.3vw, 50px)/1.06 var(--voice); letter-spacing: -0.01
 .places strong { font-weight: 640; color: var(--ink); }
 .app .title { margin-top: 26px; font: var(--lead); letter-spacing: var(--lead-track); }
 .app .title + .under { margin-top: 7px; }
-.app .day { width: calc(100% + 48px); height: auto; margin: 20px -24px 0; }
-.app .day + .over { margin-top: 18px; }
+.app .drawn { margin: 20px -24px 0; }
+.app .drawn + .over { margin-top: 18px; }
 .app .over h4 { margin: 0; font-weight: 400; }
 .app > .bar { margin-top: 34px; }
 
@@ -168,16 +181,13 @@ h2 { font: 490 clamp(29px, 4.3vw, 50px)/1.06 var(--voice); letter-spacing: -0.01
 
 #lid { margin: 26px 0 44px; max-width: 760px; }
 #lid .press[aria-pressed="true"] { color: var(--ink); font-weight: 640; }
-.plates { display: grid; margin: 6px 0 10px; overflow-x: auto; }
-.plates > picture { grid-area: 1 / 1; min-width: 620px; transition: opacity var(--settle) var(--ease); }
-.plates img { display: block; width: 100%; height: auto; }
-.plates > .away { opacity: 0; }
+.plates { display: grid; margin: 6px 0 10px; }
+.plates > div { grid-area: 1 / 1; transition: opacity var(--settle) var(--ease), visibility var(--settle); }
+.plates > .away { opacity: 0; visibility: hidden; }
 
 /* -- the whole day, lying down -------------------------------------------- */
 
 .sheet-of-day { margin: 20px 0 clamp(80px, 14vh, 140px); }
-.sheet-of-day svg { display: block; width: 100%; height: auto; min-width: 900px; }
-.sheet-of-day { overflow: auto hidden; }
 
 /* -- after the day -------------------------------------------------------- */
 
@@ -189,7 +199,7 @@ h2 { font: 490 clamp(29px, 4.3vw, 50px)/1.06 var(--voice); letter-spacing: -0.01
 .after > .wide { grid-column: 1 / -1; }
 .after h3 { margin-top: 34px; font-weight: 400; }
 .planted { columns: 2; column-gap: 40px; margin: 8px 0 16px; }
-.planted > li { break-inside: avoid; padding: 11px 0; border-top: 1px solid var(--rule-2); font: var(--row); }
+.planted > li { break-inside: avoid; padding: 11px 0; border-top: 1px solid var(--rule-2); font: var(--row); text-wrap: pretty; }
 .others { margin-bottom: 30px; }
 .others > summary { width: fit-content; list-style: none; cursor: default; }
 .others > summary::-webkit-details-marker { display: none; }
@@ -201,22 +211,52 @@ footer { border-top: 1px solid var(--rule); padding-block: 26px 40px; }
   html { scroll-behavior: auto; }
 }
 
+/* A finger needs more room than a pointer. What it sees stays as it is. */
+@media (pointer: coarse) {
+  :is(a, button, summary).press { position: relative; }
+  :is(a, button, summary).press::after { content: ""; position: absolute; inset: -7px -9px; }
+}
+
 @media (max-width: 860px) {
-  :root { --hours: 0px; --gap: 26px; --stroke: 4.6px; --one: calc(var(--edge) + 4px); --words: calc(var(--two) + 30px); }
+  :root { --hours: 0px; --gap: 34px; --stroke: 4.6px; --one: calc(var(--edge) + 4px); --words: calc(var(--two) + 30px); }
   body { font-size: 16px; line-height: 25px; }
   .after { grid-template-columns: minmax(0, 1fr); padding-left: var(--edge); }
   .reasons .line { grid-template-columns: minmax(0, 1fr); gap: 1px; }
   .reasons .line > span { text-align: left; }
   .planted { columns: 1; }
-  .app { padding-inline: 18px; }
-  .places { gap: 12px; }
-  .app .day { width: calc(100% + 36px); margin-inline: -18px; }
   #clock { display: none; }
   footer { flex-direction: column; align-items: flex-start; gap: 18px; }
   .marker { width: calc(var(--two) + 18px); }
   .ahead { width: calc(var(--two) + 28px); }
-  /* It is wider than the screen in any case, so its letters are as large as they are meant to be. */
-  .sheet-of-day svg { min-width: 1250px; }
-  .lanes span, .hard > span { display: none; }
+  .lanes span { display: none; }
+  .hard { left: calc(var(--one) + var(--stroke) / 2 + 4px); padding-left: 3px; }
   .spoken::before { left: calc(var(--two) - var(--words) + 10px); }
+  /* The lines are close here, and no shadow falls on them. */
+  .app, .paper-slip {
+    box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 24%, transparent), 0 24px 34px -24px rgb(10 30 24 / 0.45);
+  }
+}
+
+@media (max-width: 640px) {
+  .plates { max-width: 420px; }
+}
+
+/* A phone. A step and where it is stand one under the other. */
+@media (max-width: 500px) {
+  .at { padding-bottom: clamp(110px, 17vh, 170px); }
+  .app { padding-inline: 18px; }
+  .app .drawn { margin-inline: -18px; }
+  .app .name { font-size: 13px; }
+  .places { gap: 12px; }
+  .stops > li { grid-template-columns: 22px minmax(0, 1fr); }
+  .stops span { grid-column: 2; padding: 0; text-align: left; }
+}
+
+/* A small one. Nor have the rows any room beside their words. */
+@media (max-width: 380px) {
+  .app .brand > span { display: none; }
+  .line { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .line > span { text-align: left; }
+  .begin .line { grid-template-columns: 9px minmax(0, 1fr); gap: 0 13px; }
+  .begin .line > span { grid-column: 2; }
 }

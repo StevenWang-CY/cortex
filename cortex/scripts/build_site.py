@@ -7,8 +7,8 @@ Usage::
 
 The page shows the parts of the app, not pictures of them: the same tokens, type,
 suggestion and timetable, with the same words from ``contracts/views.json``. The
-recordings come from ``docs/pictures`` and the list of planted mistakes from the
-simulator. The result is one page, one style sheet, one small script, one font.
+recording and the list of planted mistakes come from the simulator. The result is
+one page, one style sheet, one small script, one font.
 """
 
 from __future__ import annotations
@@ -18,10 +18,11 @@ import json
 import re
 import shutil
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from html import escape
 from pathlib import Path
+from typing import Literal
 
 from cortex.libs.design.timetable import SWELL, Frame
 from cortex.libs.schemas.views import DayView, PickUp, Quieted, Timetable
@@ -39,7 +40,9 @@ from cortex.scripts.generate_view_contracts import (
     stays,
 )
 from cortex.scripts.pictures.day import drawing
+from cortex.scripts.pictures.drawing import on_a_page, page_style
 from cortex.scripts.pictures.ink import inks
+from cortex.scripts.pictures.protocol import the_lid
 from cortex.services.presentation.day import compose_day
 from cortex.services.presentation.facts import Begin, Stretch
 from cortex.services.presentation.suggestion import State, Story, tell
@@ -49,7 +52,6 @@ from cortex.tests.simulation.mistakes import FOUND_BY_A_SCENE, FOUND_BY_LUCK
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "site"
 KIT = ROOT / "cortex" / "apps" / "shared" / "src" / "ui"
-PICTURES = ROOT / "docs" / "pictures"
 REPOSITORY = "https://github.com/StevenWang-CY/cortex"
 
 PLANTED = (*FOUND_BY_LUCK, *FOUND_BY_A_SCENE)
@@ -101,13 +103,38 @@ THERE = replace(
 )  # fmt: skip
 """The same day, for whoever has just sat down at the Mac Studio."""
 
+Pages = Mapping[str, tuple[Frame, Literal["page", "window"], int]]
+"""What is drawn for which pages, and how large the names in it are. ``to-500`` is for pages of up to so
+many pixels, as ``site.css`` has it, from the narrowest on, and the last one is for all that are wider."""
+
+LYING_DOWN: Pages = {
+    "to-500": (Frame(width=390, top=46.5, gap=46, left=18, right=18), "window", 14),
+    "to-800": (Frame(width=600, top=54.5, gap=60, left=24, right=24), "page", 14),
+    "to-1180": (Frame(width=900, top=58.5, gap=74, left=36, right=36), "page", 14),
+    "": (Frame(width=1440, top=62.5, gap=92, left=56, right=56), "page", 14),
+}
+IN_THE_WINDOW: Pages = {
+    "to-500": (Frame(width=286, top=46.5, gap=46, left=18, right=18), "window", 13),
+    "": (FRAMES["window"], "window", 14),
+}
+
+
+def drawn(table: Timetable, pages: Pages) -> str:
+    """One day, drawn for each width by itself: a drawing that is only made smaller takes its letters
+    with it. Whoever listens hears it once."""
+
+    pictures = []
+    for name, (frame, of, size) in pages.items():
+        height, parts = drawing(table, frame, size=size, of=of)
+        kind = f"day {name}".rstrip()
+        pictures.append(f'<svg class="{kind}" viewBox="0 0 {frame.width:g} {height:g}">{parts}</svg>')
+    return f'<div class="drawn" role="img" aria-label="{escape(table.spoken)}">{"".join(pictures)}</div>'
+
 
 def window() -> str:
     """The app as it stands there then."""
 
     view = compose_day(THERE, CALENDAR, rev=1)
-    frame = FRAMES["window"]
-    height, parts = drawing(view.table, frame, size=13, of="window")
     rows = "".join(
         f'<li><div class="line"><strong>{escape(row.title)}</strong>'
         f"<span>{escape(row.detail)}</span></div></li>"
@@ -115,11 +142,10 @@ def window() -> str:
     )
     return (
         '<article class="app" aria-label="The window of Cortex">'
-        f'<div class="head"><span class="brand">{MARK}Cortex</span>'
+        f'<div class="head"><span class="brand">{MARK}<span>Cortex</span></span>'
         '<span class="places"><strong>Today</strong> <span>Days</span> <span>Settings</span></span></div>'
         f'<h3 class="title">{escape(view.title)}</h3><p class="under">{escape(view.detail)}</p>'
-        f'<svg class="day" role="img" aria-label="{escape(view.table.spoken)}"'
-        f' viewBox="0 0 {frame.width:g} {height:g}">{parts}</svg>'
+        f"{drawn(view.table, IN_THE_WINDOW)}"
         '<div class="over"><h4 class="aside">Pick up</h4> <span class="press">Continue here</span></div>'
         f'<ul class="rows">{rows}</ul>'
         '<div class="bar"><span class="press">Pause</span><span class="press far">End the day</span></div>'
@@ -167,12 +193,13 @@ def _with(story: Story, state: State) -> Story:
     return replace(story, steps=tuple(replace(step, state=state) for step in story.steps))
 
 
-def recording(name: str, plate: str, *, away: bool, alt: str) -> str:
-    return (
-        f'<picture data-plate="{plate}"{" class=away" if away else ""}>'
-        f'<source media="(prefers-color-scheme: dark)" srcset="pictures/{name}-dark.svg">'
-        f'<img src="pictures/{name}.svg" width="760" height="234" alt="{escape(alt)}"></picture>'
-    )
+def recording(plate: Literal["mistake", "right"], told: str) -> str:
+    """What the code did. On a narrow page the lid is closed when it begins: the words above it tell what was before."""
+
+    whole = the_lid(plate == "mistake")
+    pictures = on_a_page(whole.later(60), "recording to-640", wide=354) + on_a_page(whole, "recording")
+    away = "" if plate == "mistake" else ' class="away"'
+    return f'<div data-plate="{plate}"{away} role="img" aria-label="{escape(told)}">{pictures}</div>'
 
 
 def _told() -> Timetable:
@@ -249,13 +276,7 @@ def hard() -> str:
 
 
 def day_lying_down() -> str:
-    table = _told()
-    frame = Frame(width=1440, top=62.5, gap=92, left=56, right=56)
-    height, parts = drawing(table.model_copy(update={"now": None}), frame, size=14)
-    return (
-        f'<svg class="day page" role="img" aria-label="{escape(table.spoken)}"'
-        f' viewBox="0 0 {frame.width:g} {height:g}">{parts}</svg>'
-    )
+    return drawn(_told().model_copy(update={"now": None}), LYING_DOWN)
 
 
 def _worked() -> int:
@@ -294,13 +315,9 @@ def page() -> str:
         "begin": begin,
         "hard": hard,
         "lid_mistake": lambda: recording(
-            "lid-mistake", "mistake", away=False,
-            alt="Mac Studio may speak. The MacBook wakes, believes that it still may, and both speak at once.",
+            "mistake", "Mac Studio may speak. The MacBook wakes, believes that it still may, and both speak at once."
         ),
-        "lid": lambda: recording(
-            "lid", "right", away=True,
-            alt="Mac Studio may speak. The MacBook wakes and knows that its time is over.",
-        ),
+        "lid": lambda: recording("right", "Mac Studio may speak. The MacBook wakes and knows that its time is over."),
     }
     text = (SITE / "page.html").read_text()
     text = re.sub(r"\{\{ line (\S+) (\S+) \}\}", lambda found: line(found[1], found[2]), text)
@@ -317,7 +334,8 @@ def style() -> str:
             path.read_text(),
         )
 
-    return read(SITE / "site.css").replace("./fonts/voice.woff2", "voice.woff2")
+    kept = read(SITE / "site.css").replace("./fonts/voice.woff2", "voice.woff2")
+    return f"{kept}\n{page_style('recording')}\n"
 
 
 def mark_file() -> str:
@@ -334,15 +352,13 @@ def mark_file() -> str:
 def build(out: Path) -> None:
     if out.exists():
         shutil.rmtree(out)
-    (out / "pictures").mkdir(parents=True)
+    out.mkdir(parents=True)
     (out / "index.html").write_text(page())
     (out / "site.css").write_text(style())
     shutil.copy(SITE / "site.js", out / "site.js")
     shutil.copy(KIT / "fonts" / "voice.woff2", out / "voice.woff2")
     shutil.copy(KIT / "fonts" / "OFL.txt", out / "OFL.txt")
     (out / "mark.svg").write_text(mark_file())
-    for name in ("lid", "lid-dark", "lid-mistake", "lid-mistake-dark"):
-        shutil.copy(PICTURES / f"{name}.svg", out / "pictures" / f"{name}.svg")
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
