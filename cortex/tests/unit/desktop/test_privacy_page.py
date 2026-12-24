@@ -83,14 +83,15 @@ def test_the_first_line_says_whether_anything_leaves_this_mac() -> None:
     desk = Desk()
     assert desk.words[0] == "Nothing leaves this Mac."
     desk.page.apply_linked(True)
-    assert desk.words[:2] == ["Only your own Macs hear of it.", "What passes between them is sealed. The relay can’t read it."]
+    assert desk.words[0] == "Only your own Macs hear of it."
+    assert desk.page.about.text() == "", "the row about them says how"
     desk.store.change("claude", True)
     pump()
     assert desk.words[0] == "Nothing of yours goes to Claude unread."
     desk.store.hear({"settings": {"claude": True, "claude_ahead": {"receiver": "Anthropic"}}})
     pump()
     assert desk.words[0] == "Some things go to Claude unread."
-    assert "take that back" in desk.page.about.text()
+    assert "takes it back" in desk.page.about.text()
     desk.store.hear({"settings": {"claude": False, "claude_ahead": None}})
     desk.page.apply_linked(False)
     pump()
@@ -109,6 +110,20 @@ def test_until_somebody_knows_whether_there_are_other_macs_nothing_is_claimed() 
     store.change("claude", False)
     store.lose(STOPPED)
     assert page.first_line.text() == "Nothing leaves this Mac."
+
+
+@pytest.mark.parametrize("claude", [False, True])
+def test_the_other_macs_have_a_row_as_long_as_there_are_any(claude: bool) -> None:
+    """Also while the first line is about Claude: something goes to both."""
+
+    desk = Desk(claude=claude)
+    sealed = "What passes between them is sealed. The relay can’t read it."
+    assert not {"Your other Macs", sealed} & set(desk.words)
+    desk.page.apply_linked(True)
+    pump()
+    assert {"Your other Macs", sealed} <= set(desk.words)
+    desk.press("Your Macs")
+    assert desk.said == [("place_wanted", "macs")]
 
 
 @pytest.mark.parametrize(("claude", "said"), [

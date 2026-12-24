@@ -23,6 +23,7 @@ from cortex.apps.desktop_shell.views.waiting import Waiting
 
 _PATIENCE_MS: Final = 60_000
 """A copy of a year takes a while. After this long there will be no answer."""
+_SEALED: Final = "What passes between them is sealed. The relay can’t read it."
 _NOT_RUNNING: Final = "Cortex isn’t running on this Mac, so nothing has happened."
 _KEPT: Final = "Your days, your goals and every suggestion."
 _EVERYTHING: Final = (
@@ -51,18 +52,16 @@ def first_line(*, claude: bool, linked: bool | None, ahead: bool = False) -> tup
     """Whether anything leaves this Mac, and how. ``linked`` is ``None`` until somebody knows, and
     ``ahead`` says that Claude is asked without showing each request first."""
 
-    macs = "What passes between them is sealed. The relay can’t read it."
     if ahead:
         return "Some things go to Claude unread.", (
-            "You have chosen which, and can take that back on Claude’s page. What went there stands"
-            " on it for seven days."
+            "Claude’s page says which, shows what went, and takes it back."
         )
     if claude:
         return "Nothing of yours goes to Claude unread.", (
-            "You choose what may go, read each request word for word, and send it yourself."
+            "You read each request word for word, and send it yourself."
         )
     if linked:
-        return "Only your own Macs hear of it.", macs
+        return "Only your own Macs hear of it.", ""
     if linked is None:
         return MOMENT, ""
     return "Nothing leaves this Mac.", ""
@@ -81,17 +80,24 @@ class PrivacyPage(Leaf):
         super().__init__()
         self._store = store
         self._linked: bool | None = None
-        there = Button("Claude’s page")
-        there.clicked.connect(lambda: self.place_wanted.emit("claude"))
-        self._claude = Row("Claude", "", there)
+        self._claude = self._leads_to("Claude", "", "Claude’s page", "claude")
+        self._macs = self._leads_to("Your other Macs", _SEALED, "Your Macs", "macs")
         self.kept_here = KeptHere(store, where)
         self.kept_here.copy_wanted.connect(self.copy_wanted)
         self.kept_here.erase_wanted.connect(self.erase_wanted)
         self.kept_here.new_key_wanted.connect(self.new_key_wanted)
         self.add(self._claude)
+        self.add(self._macs, 0)
         self.add(self.kept_here)
         self.destroyed.connect(store.listen(self._follow))
         self._follow()
+
+    def _leads_to(self, whom: str, how: str, label: str, place: str) -> Row:
+        """Somebody who may hear of something, and the page where that is decided."""
+
+        button = Button(label)
+        button.clicked.connect(lambda: self.place_wanted.emit(place))
+        return Row(whom, how, button)
 
     def apply_linked(self, linked: bool) -> None:
         """Whether there are other Macs, on which things can be erased as well."""
@@ -125,6 +131,7 @@ class PrivacyPage(Leaf):
         self.first_line.tell(line)
         self.about.setText(about)
         self._claude.set_help("Switched on." if now.claude else "Switched off.")
+        self.have(self._macs, bool(linked))
 
 
 class _Asked(Told):

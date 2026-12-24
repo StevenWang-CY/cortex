@@ -35,7 +35,7 @@ def test_what_is_estimated_is_said_beside_the_switch_and_it_is_on(tmp_path: Path
     said = " ".join(day.words)
     for words in (
         "Cortex can tell how long you stay with one thing.",
-        "The line of your day is heavier there, and Cortex speaks when your hands rest.",
+        "The line of your day is heavier there. If that is wrong, press it and say so.",
         "From which program and page is in front, and for how long. Never which keys, and never what you"
         " write. It stays on this Mac.",
     ):

@@ -85,8 +85,8 @@ def first_line(health: Health) -> Said:
             "It may be busy. If this stays, quit Cortex in the menu bar and open it again."
         ))
     if update is not None and update.store.degraded:
-        return Said("What you do now is not kept.", (
-            "Cortex can’t write it down. Look whether the disk is full, then open Cortex again."
+        return Said("Cortex can’t write anything down.", (
+            "Look whether the disk is full. As soon as there is room, Cortex makes up for it."
         ))
     for name, why in health.troubles.items():
         if why:
@@ -108,7 +108,7 @@ def first_line(health: Health) -> Said:
 def stored_line(update: StateUpdatePayload) -> str:
     store = update.store
     if store.degraded:
-        return "What you do now is lost: it can’t be written down."
+        return "Nothing can be written there at the moment."
     line = "Your days are written down on this Mac."
     if store.set_aside:
         damaged = count(store.set_aside, "suggestion").capitalize()

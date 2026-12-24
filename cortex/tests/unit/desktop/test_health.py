@@ -58,7 +58,7 @@ def macs(state: str, /, **changes: Any) -> MacsView:
     (Health(update=WELL, troubles=NO_FRONT, macs=macs("a copy")), "Cortex can’t tell which program is in front."),
     (Health(update=WELL, troubles={"front": ""}), "Everything works."),
     (Health(update=WELL, troubles={"something new": "It broke"}), "Something does not work."),
-    (Health(update=LOST, troubles=NO_FRONT), "What you do now is not kept."),
+    (Health(update=LOST, troubles=NO_FRONT), "Cortex can’t write anything down."),
     (Health(silent=True, macs=macs("a copy")), "Cortex does not answer."),
     (Health(paused=PAUSED, silent=True), "Paused until 16:32."),
     (Health(away=STOPPED, paused=PAUSED, silent=True, update=LOST), "Cortex has stopped."),
@@ -107,7 +107,7 @@ def test_what_was_damaged_is_told_beside_what_is_kept() -> None:
     assert stored_line(told()) == "Your days are written down on this Mac."
     assert stored_line(told(set_aside=1)).endswith("One suggestion from earlier was damaged and is left aside.")
     assert stored_line(told(set_aside=3)).endswith("Three suggestions from earlier were damaged and are left aside.")
-    assert stored_line(told(degraded=True, set_aside=3)) == "What you do now is lost: it can’t be written down."
+    assert stored_line(told(degraded=True, set_aside=3)) == "Nothing can be written there at the moment."
 
 
 def test_who_is_connected_is_said_by_name() -> None:

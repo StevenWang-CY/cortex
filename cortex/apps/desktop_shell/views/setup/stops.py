@@ -93,7 +93,7 @@ class FocusAndStrain(SetupStop):
         super().__init__(
             "New in Cortex: it estimates how long you stay with one thing." if is_new
             else "Cortex can tell how long you stay with one thing.",
-            "The line of your day is heavier there, and Cortex speaks when your hands rest.",
+            "The line of your day is heavier there. If that is wrong, press it and say so.",
         )
         self.add(on_off(
             store, ESTIMATE, "Estimate focus and strain",
