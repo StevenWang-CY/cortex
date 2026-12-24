@@ -209,10 +209,10 @@ money was spent. It sees no goal, page, file, name, reason or key.
 
 ## What never travels
 
-Pictures, pulse, breathing, blinking, typing rhythm, inferred states,
-calibration, passwords and keys, code, page text, absolute paths, and permission
-to change anything. A click on one Mac never changes something on another: the
-other Mac shows what is offered, and only a press there does it.
+What the camera sees, how long you stayed with one thing, what was hard going,
+why Cortex spoke, passwords and keys, code, page text, absolute paths, and
+permission to change anything. A click on one Mac never changes something on
+another: the other Mac shows what is offered, and only a press there does it.
 
 ## When things go wrong
 
@@ -253,7 +253,7 @@ pytest cortex/tests/link cortex/tests/simulation             # what every pull r
 CORTEX_SIMULATION_SECONDS=600 pytest cortex/tests/simulation # new ground
 ```
 
-The first of these takes a second and prints:
+The first of these takes a second and prints a story like this one:
 
 ```
 The mistake: the relay says yes to two at once.

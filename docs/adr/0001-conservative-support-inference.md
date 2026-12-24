@@ -23,5 +23,5 @@ Lower availability is accepted when evidence is missing. Product copy and APIs
 must preserve the limitation. Learned models require a new versioned model
 card, preregistered protocol, independent review, and a later promotion ADR.
 
-Evidence: [model card](../model-cards/deterministic-support-v2.md),
-[study protocol](../research/support-inference-study-protocol.md).
+Evidence: [model card](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/model-cards/deterministic-support-v2.md),
+[study protocol](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/research/support-inference-study-protocol.md).

@@ -137,8 +137,8 @@ expected/actual authorization state, and a redacted correlation ID where
 available.
 
 The security/privacy regression set is described in
-[privacy.md](privacy.md), the [current implementation record](../../docs/implementation-2026-10.md)
-and the historical [implementation ledger](../../IMPLEMENTATION.md), section 13.5. Release
+[privacy.md](privacy.md), the [current implementation record](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/implementation-2026-10.md)
+and the historical [implementation ledger](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/IMPLEMENTATION.md), section 13.5. Release
 candidates must also run secret scanning, dependency policy, SBOM/provenance,
 bundle-content inspection, signed-install lifecycle tests, and local-data
 deletion verification.
@@ -150,6 +150,6 @@ high build-tool advisories (`braces`, `http-cache-semantics`) with no patched
 release, which never ship in the extension. Those results
 are a dated snapshot, not a claim that dependencies remain vulnerability-free.
 The Intel dependency branch retains its separate reviewed Protobuf exception,
-described in the [release guide](../../docs/release/README.md).
+described in the [release guide](../../docs/release.md).
 The ad-hoc artifact does not establish Developer ID notarization, an Intel
 build, physical permission behavior or a completed manual release matrix.

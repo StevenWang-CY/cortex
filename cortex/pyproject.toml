@@ -80,7 +80,7 @@ dependencies = [
 [project.urls]
 Homepage = "https://github.com/StevenWang-CY/cortex"
 Repository = "https://github.com/StevenWang-CY/cortex"
-Documentation = "https://github.com/StevenWang-CY/cortex/wiki"
+Documentation = "https://github.com/StevenWang-CY/cortex/tree/main/docs"
 Changelog = "https://github.com/StevenWang-CY/cortex/blob/main/CHANGELOG.md"
 Issues = "https://github.com/StevenWang-CY/cortex/issues"
 Releases = "https://github.com/StevenWang-CY/cortex/releases"
@@ -123,6 +123,10 @@ dev-mode-dirs = [".."]
 # denylist below. ``force-include`` recursively admits ignored files and made a
 # developer-only native-host log alter local wheel contents. The source rewrite
 # restores the required ``cortex/`` package prefix without that bypass.
+#
+# ``/storage/`` in the repository's .gitignore is what a daemon from source has kept there.
+# Hatch reads that line as if it stood here, and would leave out ``cortex/storage``.
+artifacts = ["storage/**/*.py", "storage/**/*.sql"]
 only-include = [
     "__init__.py",
     "_version.py",

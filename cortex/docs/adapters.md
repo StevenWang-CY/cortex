@@ -4,7 +4,7 @@ Workspace adapters gather local application context for Cortex's local planner
 and explicitly previewed external requests. VS Code and Chrome/Edge have live
 producers; the terminal adapter is a developer-fed parser only. This guide
 explains how to add a context adapter while preserving the
-[current implementation boundaries](../../docs/implementation-2026-10.md).
+[current implementation boundaries](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/implementation-2026-10.md).
 
 > **Authority status:** the shipping default is `suggest_only`. The
 > manifest-bound authorization, durable receipt, verification and scoped

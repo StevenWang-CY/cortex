@@ -34,9 +34,9 @@ local task context ----------------+
                         non-mutating proposal
 ```
 
-The [current implementation record](../../docs/implementation-2026-10.md)
+The [current implementation record](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/implementation-2026-10.md)
 describes the reviewed changes and verification boundaries. The earlier
-[implementation history](../../IMPLEMENTATION.md) records the broader migration.
+[implementation history](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/IMPLEMENTATION.md) records the broader migration.
 
 ## Current layers
 
@@ -130,7 +130,7 @@ application does not disappear merely because it has not changed for 60 seconds.
 Goal check-ins read the foreground editor's nested file metadata or active
 browser title; unavailable foreground metadata causes abstention, and a new goal
 clears the previous goal's file history. See the
-[model card](../../docs/model-cards/deterministic-support-v3.md) for exact rules.
+[model card](../../docs/model-cards/focus-and-strain.md) for exact rules.
 
 The generated implementation digest covers twenty-one components: schema,
 acquisition, aggregation, fusion, scoring and smoothing, the physiology
@@ -163,7 +163,7 @@ or no-action decision has one durable outcome window and at most one versioned
 reward. Separately consented research mode is restricted to a fixed two-arm
 micro-randomized epoch whose specification checksum is bound to every
 assignment. See
-[`research/policy-evaluation-protocol.md`](research/policy-evaluation-protocol.md).
+[`research/policy-evaluation-protocol.md`](../../docs/research/does-speaking-help.md).
 Legacy “causal report” files are renamed diagnostic summaries and cannot enter
 the research export.
 

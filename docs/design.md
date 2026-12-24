@@ -183,7 +183,7 @@ built from the app's own tokens, type, documents and drawings (`make site`).
 Letters between machines are drawn by the same rules: time runs across, a machine is
 a line, a letter leans, a thick stroke is what the picture is about, and the one
 highlight is where a mistake shows. They are recordings of the code
-(`make pictures`).
+(`python -m cortex.scripts.pictures`).
 
 ## Checked automatically
 

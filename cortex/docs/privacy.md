@@ -11,7 +11,7 @@ payload and confirms that payload once. Previewing does not contact a model
 provider, and a model response is a proposal—not authority to change the
 workspace.
 
-See the [current implementation record](../../docs/implementation-2026-10.md)
+See the [current implementation record](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/implementation-2026-10.md)
 for the evidence-continuity, interaction and verification scope.
 
 ## Planner modes

@@ -77,9 +77,9 @@ this project:
 `make audit` checks Python, browser and editor dependency reports. Browser
 exceptions identify advisory, dependency path, maximum severity, mitigation and
 expiry; they are reviewed exceptions, not evidence of zero vulnerabilities.
-The [implementation record](docs/implementation-2026-10.md) records the latest
+The [implementation record](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/implementation-2026-10.md) records the latest
 local results. An ad-hoc development build does not establish notarization,
 Intel parity, hardware validation or independent security certification.
 
 See the [security model](cortex/docs/security.md),
-[privacy contract](cortex/docs/privacy.md) and [release guide](docs/release/README.md).
+[privacy contract](cortex/docs/privacy.md) and [release guide](docs/release.md).

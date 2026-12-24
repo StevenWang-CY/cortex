@@ -26,7 +26,7 @@ setup: ## Install the pinned Python and Node packages
 	cd cortex/apps/vscode_extension && npm ci
 	@echo ""
 	@echo "Next:  make precommit   the checks before each commit, once"
-	@echo "       make dev         Cortex from source"
+	@echo "       make app         Cortex from source"
 	@echo "A .env is needed only for what should differ from the defaults: cortex/.env.example"
 
 precommit: ## Install the checks that run before each commit

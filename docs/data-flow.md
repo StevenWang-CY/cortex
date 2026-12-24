@@ -3,7 +3,7 @@
 This document names the implemented flows in Cortex 0.6.0. The canonical
 external-context disclosure is [cortex/docs/privacy.md](../cortex/docs/privacy.md);
 security controls are in [cortex/docs/security.md](../cortex/docs/security.md).
-The [current implementation record](implementation-2026-10.md) documents the
+The [current implementation record](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/implementation-2026-10.md) documents the
 reviewed evidence-continuity and interaction changes.
 
 ```mermaid
@@ -47,7 +47,7 @@ diagnostic. The support model is `deterministic-support@3.0.0` with
 healthy observed zero rates remain usable. Source loss or an acquisition gap
 above 3 seconds restarts inactivity exposure. Duplicate/regressed inference
 timestamps are ignored; a gap above 3 seconds clears prior scores and dwell.
-See the [model card](model-cards/deterministic-support-v3.md) for the distinct
+See the [model card](model-cards/focus-and-strain.md) for the distinct
 measurement, smoothing and intervention gates.
 
 Local goal check-ins consume the foreground editor file or active browser title;
@@ -85,7 +85,7 @@ projection under `calibration/`; demo profiles have a separate inactive
 namespace. Applying a live profile requires explicit approval, compatibility
 validation, persistence and a complete estimator swap. The CLI's offline
 activation takes effect on the next daemon start. See
-[calibration](../cortex/docs/calibration.md).
+[calibration](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/cortex/docs/calibration.md).
 
 Legacy JSON/JSONL is imported only through checksummed migration or retained as
 descriptive diagnostics. Redis/in-memory stores are compatibility or ephemeral

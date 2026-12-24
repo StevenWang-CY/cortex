@@ -1,172 +1,104 @@
-# Contributing to Cortex
+# Working on Cortex
 
-Thanks for your interest. Cortex is a personal portfolio project, but
-patches, bug reports, and ideas are welcome.
+Cortex is for macOS and stays there. How it works inside, and where things are, is in
+[Architecture](docs/architecture.md). What its programs say to each other, and how to add a
+message, is in [Interfaces](docs/interfaces.md).
 
-> Cortex is macOS-only. Linux and Windows are not supported and
-> patches that add support are out of scope; the whole stack is tied to
-> AVFoundation, TCC, and macOS-specific frameworks.
+## Setting up
 
-## Prerequisites
+You need macOS 13 or later, and exactly these versions, because the scripts that build the app
+take no others:
 
-Every toolchain version is pinned in the repository and enforced by the
-build and release scripts; matching them exactly avoids lockfile drift.
+| | | It is pinned in |
+| --- | --- | --- |
+| uv | 0.10.12 | `cortex/pyproject.toml` |
+| Node.js | 22.23.2 | `.node-version` |
+| pnpm | 9.15.9 | `cortex/apps/browser_extension/package.json` |
 
-| Requirement | Pin | Install |
-|-------------|-----|---------|
-| macOS 13+ (Ventura or later) | — | required |
-| uv | `0.10.12` (`cortex/pyproject.toml` `tool.uv.required-version`) | install the pinned version and verify `uv --version` |
-| Python | `3.11.15` (`.python-version`; CI also validates 3.12.13 on Intel) | `uv python install 3.11.15` |
-| Node.js | `22.23.2` (`.node-version`) | your version manager (`fnm`, `mise`, `nvm`) |
-| pnpm | `9.15.9` (`packageManager` in the extension `package.json`) | `corepack prepare pnpm@9.15.9 --activate` |
-| Claude access (optional) | — | `ANTHROPIC_API_KEY`, `AWS_BEARER_TOKEN_BEDROCK` or `gcloud auth application-default login`; a key that was pasted into the app is in the Keychain and goes first. Until somebody switches Claude on, nobody is asked, and Cortex writes by itself |
+uv fetches the right Python by itself.
 
-## One-time setup
-
-```bash
+```sh
 git clone https://github.com/StevenWang-CY/cortex.git
 cd cortex
-make setup            # uv sync --locked, pnpm/npm frozen installs, seed storage
-make precommit        # pre-commit hooks (schema-codegen and token drift gates)
-cp cortex/.env.example .env
+make setup        # what the app and both extensions are made of
+make precommit    # two checks before every commit
+make app
 ```
 
-Common shortcuts (see [Makefile](Makefile)):
+A Cortex that runs from source keeps its days in `storage/`, apart from one that is installed.
+But the two want the same ports, so quit the installed one before you start it.
 
-```bash
-make dev              # start the daemon
-make test             # pytest
-make lint             # ruff
-make typecheck        # mypy --strict
-make codegen          # regenerate TypeScript schema types
-make codegen-check    # the CI drift gate
-make ci               # local Python/contract subset of the hosted workflow
-make verify           # full local source, client build, replay and audit gates
-./cortex/scripts/run_python_gate.sh  # canonical lint/types/wheel/tests/coverage gate
-```
+To connect a browser or an editor to a checkout, build the extensions once: `make ext`, and
+`npm run package:vsix` in `cortex/apps/vscode_extension`. Settings, *Browser and editor*,
+takes them from there.
 
-## Schema codegen workflow
+What should differ from the defaults goes into a file `.env` in the folder in which you start
+Cortex. [`cortex/.env.example`](cortex/.env.example) names all of it. A key for Claude can
+come from your shell, as `ANTHROPIC_API_KEY` or `AWS_BEARER_TOKEN_BEDROCK`, but one that was
+pasted into the app goes first. Until you switch Claude on, nobody is asked.
 
-This is the project's most important convention. The Pydantic models in
-[cortex/libs/schemas/](cortex/libs/schemas/) are the single source of
-truth for every shape that crosses the daemon ↔ browser-extension
-boundary. The TypeScript declarations that both extensions compile against,
-[cortex/apps/shared/src/generated/cortex_schemas.d.ts](cortex/apps/shared/src/generated/cortex_schemas.d.ts),
-are hands-off:
+## The commands
 
-1. Edit a Pydantic model in `cortex/libs/schemas/`.
-2. Run `make generate`, which writes the `.d.ts` file and everything else that
-   follows from a schema.
-3. Commit the Python change and what was written together.
-4. The pre-commit hook and the `schema-codegen-check` CI job both
-   run `make codegen-check`, which fails the commit / PR if the
-   `.d.ts` is stale.
+| | |
+| --- | --- |
+| `make app` | The app, with the daemon in it. |
+| `make dev` | The daemon alone, in the terminal. |
+| `make test` | The tests in Python. |
+| `make lint`, `make typecheck` | ruff, and mypy at its strictest. |
+| `make generate` | Writes again whatever a program has written. |
+| `make contracts` | Links, settings, messages and versions that have to agree. |
+| `make ext-dev` | Builds the extension for the browser again after every change. |
+| `make specs` | Checks the [two models](specs/README.md), of undo and of the right to speak. It needs Java 8 or later. |
+| `make dmg` | An image for your own Mac. How others get one is in [the guide to releases](docs/release.md). |
+| **`make ci`** | Lint, types, tests, generated files and contracts. Before every pull request. |
+| **`make verify`** | That, and coverage, the package, both extensions, the relay and known holes in libraries. After a change to an extension, to `packages/` or to `relay/`. |
 
-Don't hand-edit generated declarations; regenerate them from their Python source.
+One file alone: `uv run --project cortex --locked --extra dev pytest cortex/tests/link/test_meeting_and_wire.py`
 
-## Algorithm, UI and lifecycle changes
+## What keeps it whole
 
-Read the [current validation record](docs/release/0.6.0-validation.md),
-[model card](docs/model-cards/deterministic-support-v3.md),
-[physiology qualification](docs/research/physiology-qualification.md) and
-[UI contract](cortex/docs/ui-design.md) before changing their invariants.
+- **One owner for each piece of state.** The pause, the goals, the day, the limits and the
+  settings are each kept by one object, and everybody else asks it.
+  [`parts.py`](cortex/services/parts.py) puts them together.
+- **A document is composed once and drawn many times.** The card, the popup and the panel in
+  the editor get the same document, with every word in it, from
+  [`presentation`](cortex/services/presentation). What draws it works out no state, no
+  deadline and no sentence.
+- **What a program has written, nobody edits.** Change what it follows from, run
+  `make generate`, and commit both.
+  [`generated.py`](cortex/scripts/generated.py) knows what follows from what.
+- **Every promise has a test that fails without it.** Take your change out and watch the test
+  fail. For linked Macs and for undo a simulation does that every time: it is given
+  [mistakes](cortex/tests/simulation/mistakes.py) and has to notice each. Add yours.
+- **What was found by luck becomes a scene.** When a random run finds something, tell it step
+  by step in `cortex/tests/link` or in the stories of
+  [countermand](packages/countermand/README.md), so that the next time needs no luck.
+- **A test touches nothing of yours.** It has a home of its own, and opens no window on your
+  screen, no camera, no Keychain and none of the browsers you have installed.
 
-- Input availability is distinct from measured zero. Observation gaps cannot
-  satisfy dwell. Camera physiology may only corroborate a state whose
-  behavioral rule is eligible, read against the personal reference; RMSSD is
-  not qualified and must not be read by a rule, suggestion or screen.
-  Reject non-finite values before transport. Smoothing uses elapsed monotonic
-  time; keep its 500 ms nominal behavior and test alternate cadences and boots.
-- After changing a declared behavioral component, regenerate/check
-  `cortex.scripts.generate_support_model_identity` using the locked interpreter;
-  review whether the model version, feature schema and model card must change.
-- After changing a pulse, HRV or respiration estimator, gate or window, re-run
-  `make qualify-physiology` (the simulated run, also a step of `make verify`;
-  it fails when an admitted metric misses its criterion) and
-  `python -m cortex.scripts.qualify_physiology dataset-4tu` when the dataset
-  is available, and update the qualification report and model card in the
-  same change. Never commit the dataset videos or traces derived from them;
-  its license forbids redistribution.
-- Design tokens come from `cortex/libs/design/tokens.yaml`; regenerate with
-  `cortex.scripts.sync_design_tokens`. Generated configuration references come
-  from `make config-sync`. Do not hand-edit generated output.
-- Test failure, disconnect, cancellation, stop and restart paths. Use real Qt
-  event-loop tests when changing quit/focus lifecycle; a mock `quit()` does not
-  establish process exit. Inspect final affected UI states at compact sizes and
-  with the relevant accessibility preferences.
-- Tests inherit the session HOME/XDG sandbox in `cortex/tests/conftest.py`.
-  Never bypass it for normal tests, use real cameras or modify user profiles.
-- Run browser TypeScript/Vitest/build and editor lint/compile/Jest/package
-  gates when their surfaces change. A local `make ci` does not run all of them.
-  Release-sensitive changes also require the [packaged checks](docs/release/README.md).
+What macOS, Chrome and Qt do that nobody expects is in [AGENTS.md](AGENTS.md), each with the
+place that keeps us out of it.
 
-Use descriptive branch names without `codex` or `agent`. Preserve the intended
-commit author and any required DCO sign-off; do not add an AI coauthor trailer.
-Keep generated builds, coverage output, local logs and credentials out of Git.
+## How it is written
 
-## Adding a new WebSocket message type
+Plain, exact and short, in the code as on the screen. What Cortex says to people follows
+[Words](docs/design.md#words). A comment gives the rule that the code follows now, and the
+reason; what it was like before is in the history. What is no longer used goes, together
+with its tests.
 
-1. Add a member to `cortex/libs/schemas/ws_message_types.py::MessageType`.
-2. If the daemon dispatches on it, add a case in
-   `cortex/services/api_gateway/websocket_server.py::_process_message`
-   and update the catalog tests.
-3. Run `make codegen` and commit both regenerated `.d.ts` files alongside.
-4. The TypeScript dispatch sites in `background.ts` / `popup.tsx` now
-   type-check against the new union; their switch's `never` default
-   flags any forgotten case at build time.
+## Pull requests
 
-See [cortex/docs/apis.md](cortex/docs/apis.md) for the full message
-catalog.
+One thing at a time. The subject says what is different for whom, such as `fix(undo): an undo
+may arrive before its change`. The description says why, how you know that it works, and what
+you have not tried. If somebody can see the change, show it by day and by night.
 
-## Audit-ledger commit convention
+Sign off every commit with `git commit -s`. By that you say that you may give it away under
+the [MIT licence](LICENSE), as the
+[Developer Certificate of Origin](https://developercertificate.org) puts it.
 
-Significant fixes that close a known issue use the `audit Fxx:`
-prefix and link the corresponding entry in
-[audit/findings.md](audit/findings.md), e.g.:
+What has no place here: other systems than macOS, a change to somebody's screen that cannot
+be taken back, anything that leaves the Mac without its owner having switched that on, and
+any guess at how a person feels from their hands or their face.
 
-```
-audit F19: end-to-end correlation IDs across HTTP + WS + logs
-```
-
-Smaller fixes use a Conventional-Commits-flavoured prefix
-(`docs:`, `meta:`, `devx:`, `test:`, `fix:`, `audit Fxx:`). See
-`git log --oneline` for examples.
-
-## Pull request checklist
-
-Before submitting:
-
-- [ ] The canonical Python gate and relevant browser/editor/build gates pass;
-      documentation-only changes pass local link/contract and whitespace checks
-- [ ] Behavior changes have meaningful regression coverage
-- [ ] If you touched a Pydantic schema, you ran `make codegen` and
-      committed both regenerated `.d.ts` files
-- [ ] Model/config/token documentation and generated identities remain in sync
-- [ ] README examples and current guides describe the implemented behavior;
-      historical measurements remain bound to their original milestone
-- [ ] If your change relates to an audit finding, the commit subject
-      starts with `audit Fxx:` and `audit/execution-log.md` is updated
-- [ ] No new `print()` calls (use `structlog` via
-      `cortex.libs.logging.event`)
-- [ ] No biometric or webcam-frame data added to any LLM prompt
-      path (see [SECURITY.md](SECURITY.md))
-
-## What we won't merge
-
-- Linux or Windows support (Cortex is tied to AVFoundation, TCC, and
-  macOS-specific frameworks)
-- Any change that puts biometrics into an LLM payload
-- Removal of exact authorization, durable receipt/restore safeguards, consent
-  boundaries or the capability-token gate
-- Bypassing the schema codegen drift gate
-
-## Bug reports & ideas
-
-Use the [issue templates](.github/ISSUE_TEMPLATE/). For security
-issues, file a [private security advisory](https://github.com/StevenWang-CY/cortex/security/advisories/new)
-instead.
-
-## License
-
-By contributing, you agree your contribution is licensed under the
-[MIT License](LICENSE).
+A bug, a question or an idea: [Support](SUPPORT.md). A hole that somebody could use:
+[Security](SECURITY.md), and not a public issue.

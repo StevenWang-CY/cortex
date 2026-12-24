@@ -6,7 +6,7 @@ Pydantic schemas in `cortex/libs/schemas/` are authoritative. Examples below are
 selected payloads, not substitutes for generated schemas. See the
 [current validation record](../../docs/release/0.6.0-validation.md) for the
 model, source-availability and lifecycle changes, and the
-[model card](../../docs/model-cards/deterministic-support-v3.md) for the 0.6.0
+[model card](../../docs/model-cards/focus-and-strain.md) for the 0.6.0
 camera physiology fields.
 
 ## REST API
@@ -129,7 +129,7 @@ they, together with blink rate and eye-closure share, can corroborate a support
 score whose behavioral rule is eligible, read against the personal reference
 and with bounded weight. `pulse_variability_proxy` (RMSSD) and the other
 beat-to-beat fields are research-only and never enter the rules. See the
-[model card](../../docs/model-cards/deterministic-support-v3.md).
+[model card](../../docs/model-cards/focus-and-strain.md).
 
 #### `POST /features/kinematics`
 

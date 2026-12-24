@@ -1,31 +1,16 @@
 # Support
 
-Cortex is a personal portfolio project maintained by a single author
-on a best-effort basis. It is not a commercial product and there is no
-support SLA.
+**Something does not work.** What usually helps is in
+[the guide](docs/setup.md#when-something-does-not-work), in the order in which to try it.
 
-**Helpful, in order of preference:**
+**It still does not.** Press *Copy a report* in Settings, *Diagnostics*. It says which versions
+you have, what is connected and what went wrong lately, and names no page, file or goal. Put
+it into [an issue](https://github.com/StevenWang-CY/cortex/issues/new/choose), with what you
+did, what came, and what you had expected. If Cortex does not start at all, look into
+`~/Library/Logs/Cortex/last-startup-error.txt`, and read it before you send it.
 
-1. Read the [setup guide](cortex/docs/setup.md) and
-   [documentation index](docs/README.md) for the checked-out version.
-2. Check [Troubleshooting](wiki/Troubleshooting.md)
-   for known issues (camera permission, native messaging,
-   stop button, MediaPipe on Apple Silicon, …).
-3. Search [closed issues](https://github.com/StevenWang-CY/cortex/issues?q=is%3Aissue+is%3Aclosed)
-   before filing a new one.
-4. If you still need help, [open an issue](https://github.com/StevenWang-CY/cortex/issues/new/choose)
-using the bug-report or feature-request template.
+**A question or an idea** goes the same way. **A hole that somebody could use** does not:
+[Security](SECURITY.md) says how to report it where nobody else can read it.
 
-Include the app version, macOS/CPU architecture, installed-versus-source launch
-mode, relevant connection/evidence state, and a bounded reproduction. For a
-startup failure, include the diagnostic reference and redacted excerpts from
-`~/Library/Logs/Cortex/startup.log` or `last-startup-error.txt`. Do not attach
-tokens, private workspace content or camera recordings. An unavailable signal
-or unconfirmed Stop outcome is useful evidence; do not present it as a success.
-
-The [published wiki](https://github.com/StevenWang-CY/cortex/wiki) may describe an
-older release than a development checkout. Current local validation and its
-limits are recorded in [the implementation document](docs/implementation-2026-10.md).
-
-For security reports, use **[GitHub Security Advisories](https://github.com/StevenWang-CY/cortex/security/advisories/new)**
-— see [SECURITY.md](SECURITY.md).
+One person looks after Cortex in their own time. There is no address to write to, and nobody
+can promise when an answer comes.

@@ -3,7 +3,7 @@
 Accepted decisions are immutable. A change creates a new ADR that supersedes
 the old one; it does not rewrite history.
 
-The [architecture guide](../../cortex/docs/architecture.md) describes what the code does today.
+The [architecture guide](../architecture.md) describes what the code does today.
 
 | ADR | Decision | Status |
 | --- | --- | --- |

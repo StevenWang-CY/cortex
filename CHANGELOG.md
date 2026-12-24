@@ -332,9 +332,9 @@ exceptions that expired on 2026-11-22.
 
 ### Documentation
 
-- Add the [physiology qualification report](docs/research/physiology-qualification.md),
+- Add the [physiology qualification report](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/research/physiology-qualification.md),
   ADR 0008, which supersedes ADR 0001's camera exclusion, and
-  [model card v3](docs/model-cards/deterministic-support-v3.md); the v2.6.0 card
+  [model card v3](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/model-cards/deterministic-support-v3.md); the v2.6.0 card
   is kept as the superseded behavior-only record.
 - Align both READMEs, the contributor guide, documentation index,
   limitations, data flow, architecture, calibration, API, privacy, UI and setup
@@ -342,7 +342,7 @@ exceptions that expired on 2026-11-22.
   rules 43–63 record the physiology, live-run, review and Intel lessons.
 
 The camera physiology evidence and its limits are recorded in
-[the qualification report](docs/research/physiology-qualification.md).
+[the qualification report](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/research/physiology-qualification.md).
 
 ## [v0.5.1] — 2026-10-11
 
@@ -459,7 +459,7 @@ sixty-seven findings that survived adversarial review.
 - Replace outdated README examples with inspected current UI captures, explicitly
   labeling synthetic fixtures and the limits of local build verification.
 
-See the [implementation and verification record](docs/implementation-2026-10.md)
+See the [implementation and verification record](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/implementation-2026-10.md)
 for demonstrated defects, research decisions, acceptance evidence and limits.
 
 ### September audit cycle
