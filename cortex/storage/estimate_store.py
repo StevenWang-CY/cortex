@@ -222,24 +222,17 @@ def _read(connection: sqlite3.Connection) -> tuple[list[tuple[Any, ...]], ...]:
 
 
 def _make(changes: Iterable[Change], connection: sqlite3.Connection) -> None:
-    """One change after the other, with zeros over whatever goes.
+    """One change after the other. One that the database refuses is left out. It would be refused
+    each time, and everything that waits behind it with it."""
 
-    One that the database refuses is left out. It would be refused each time, and everything
-    that waits behind it with it.
-    """
-
-    connection.execute("PRAGMA secure_delete=ON")
-    try:
-        for change in changes:
-            connection.execute("SAVEPOINT change")
-            try:
-                change(connection)
-            except (sqlite3.IntegrityError, OverflowError) as error:
-                connection.execute("ROLLBACK TO change")
-                logger.warning("A row of the estimate was refused and is left out: %s", error)
-            connection.execute("RELEASE change")
-    finally:
-        connection.execute("PRAGMA secure_delete=FAST")
+    for change in changes:
+        connection.execute("SAVEPOINT change")
+        try:
+            change(connection)
+        except (sqlite3.IntegrityError, OverflowError) as error:
+            connection.execute("ROLLBACK TO change")
+            logger.warning("A row of the estimate was refused and is left out: %s", error)
+        connection.execute("RELEASE change")
 
 
 def _keep(

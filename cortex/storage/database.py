@@ -289,11 +289,9 @@ class SQLiteDatabase:
             self._integrity_check_sync(connection, quick=False)
             try:
                 self.path.chmod(0o600)
-            except OSError:
+            except OSError as error:
                 logger.warning(
-                    "Could not restrict SQLite file permissions at %s",
-                    self.path,
-                    exc_info=True,
+                    "Others may be able to read the database: %s", type(error).__name__
                 )
             if stat.S_IMODE(self.path.stat().st_mode) & 0o077:
                 raise StorageCompatibilityError(
@@ -332,10 +330,9 @@ class SQLiteDatabase:
             raise StorageCompatibilityError(f"unsupported SQLite locking mode {locking_mode!r}")
         # Schema SQL is trusted only during our own migration execution.
         connection.execute("PRAGMA trusted_schema=OFF")
-        # FAST removes deleted payload from b-tree pages without imposing a
-        # full-file rewrite on every deletion. Explicit user erase additionally
-        # runs VACUUM in the maintenance repository.
-        connection.execute("PRAGMA secure_delete=FAST")
+        # Zeros over whatever goes. Long texts take whole pages, and SQLite gives those free as
+        # they are, so that they stay in the file until something else needs the room.
+        connection.execute("PRAGMA secure_delete=ON")
 
     def _verify_identity_sync(self, connection: sqlite3.Connection) -> None:
         application_id = int(connection.execute("PRAGMA application_id").fetchone()[0])

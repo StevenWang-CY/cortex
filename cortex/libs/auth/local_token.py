@@ -65,7 +65,7 @@ def _write_token_file(target: Path, token: str) -> None:
         except OSError:
             # Not every disk knows such rights, and on Windows only the owner can read it anyway.
             if sys.platform not in ("win32", "cygwin"):
-                logger.warning("Could not set 0600 on %s", tmp)
+                logger.warning("Others may be able to read the key: this disk knows no such rights")
         os.replace(tmp, target)
     except BaseException:
         try:
@@ -95,13 +95,11 @@ def load_or_create_token(path: Path | None = None) -> str:
     if existing is not None:
         return existing
     if target.exists():
-        logger.warning(
-            "Auth token at %s was empty, too short or unreadable; regenerating", target
-        )
+        logger.warning("The key was cut short, or nobody could read it")
 
     token = secrets.token_hex(_TOKEN_BYTES)
     _write_token_file(target, token)
-    logger.info("Generated new Cortex auth token at %s", target)
+    logger.info("This Mac has a key now")
     return token
 
 
@@ -113,7 +111,7 @@ def rotate_token(path: Path | None = None) -> str:
     target.parent.mkdir(parents=True, exist_ok=True)
     token = secrets.token_hex(_TOKEN_BYTES)
     _write_token_file(target, token)
-    logger.info("Rotated Cortex auth token at %s", target)
+    logger.info("This Mac has another key now")
     return token
 
 

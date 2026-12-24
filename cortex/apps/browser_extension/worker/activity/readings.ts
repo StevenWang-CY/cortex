@@ -68,7 +68,18 @@ export class Readings {
 
     /** Cortex can hear us. */
     met(): Promise<void> {
+        void this.lapse();
         return this.next(async () => { this.tell(); });
+    }
+
+    /** Let go of what is too old, also if nobody learns anything any more. */
+    lapse(): Promise<void> {
+        return this.next(async () => {
+            const left = tidy(this.pages, this.ports.now());
+            if (Object.keys(left).length === Object.keys(this.pages).length) return;
+            await disk.write({ [READINGS]: left });
+            this.pages = left;
+        });
     }
 
     /** Whether Cortex is there, and not paused. */

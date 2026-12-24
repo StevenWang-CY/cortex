@@ -240,7 +240,10 @@ chrome.commands.onCommand.addListener((command) => {
 });
 
 // Without this Chrome would not start the worker before somebody needs it.
-chrome.runtime.onStartup.addListener(() => { void focus.restarted(); });
+chrome.runtime.onStartup.addListener(() => {
+    void focus.restarted();
+    void readings.lapse();
+});
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
     if (reason === "install") void chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") });

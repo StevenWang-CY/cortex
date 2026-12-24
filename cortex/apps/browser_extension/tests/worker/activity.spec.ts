@@ -332,10 +332,22 @@ describe("how far somebody is", () => {
         await extension.sleepsFor(89 * 86_400_000);
         await extension.meets();
         expect(told(extension)).toHaveLength(1);
-        await extension.sleepsFor(86_400_000);
-        await extension.meets();
         await take({ url: "https://www.youtube.com/watch?v=new", since: Date.now() });
-        expect((await known()).map(({ content_id }) => content_id)).toEqual(["https://youtube.com/watch?v=new"]);
+        await extension.sleepsFor(86_400_000);
+        // Whether or not somebody learns anything new meanwhile.
+        await extension.meets();
+        expect(told(extension).map(({ content_id }) => content_id)).toEqual(["https://youtube.com/watch?v=new"]);
+        expect(JSON.stringify(await extension.chrome.local.get("readings"))).not.toContain("abc");
+        expect(await known()).toHaveLength(1);
+    });
+
+    it("is forgotten after ninety days also where Cortex never comes again", async () => {
+        const { extension, take } = await reader();
+        await take();
+        await extension.sleepsFor(90 * 86_400_000);
+        extension.chrome.startup.happens();
+        await extension.settles();
+        expect(await extension.chrome.local.get("readings")).toEqual({ readings: {} });
     });
 
     it("is kept for two hundred pages, and told of ten", async () => {

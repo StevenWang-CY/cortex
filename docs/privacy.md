@@ -16,7 +16,7 @@ no permission. So it has to be said here.
 | macOS | Whether the Mac is locked or asleep, which programs use a microphone, whether one keeps the display awake, and whether others can see the screen | To be silent then, to show others no words, and to count a call as time at your Mac | Nothing |
 | Chrome or Edge, once connected | Title, site and kind of each tab, when it was in front, and a fingerprint of its address. A site that you have named yourself for *Stay on this* is of the kind that distracts. Of a page that has to do with letters, money, health or passwords, going by its address, only that there is one. Of a private window nothing. | To notice when you go round in circles, and to find a tab again | Nothing |
 | Thirteen sites to learn on, such as YouTube, Coursera and MDN | Address and title of the page, and how far you are | To offer it again later | 200 pages, in the browser, for 90 days |
-| LeetCode | Which problem it is, its topics, how many attempts failed, and how the last one was judged. Not your code. | To offer a page about the method | Nothing |
+| LeetCode | Which problem it is, its topics, how many attempts failed, and how the last one was judged. Not your code. | To offer a page about the method | Title and address of the problem, among those 200 pages |
 | VS Code or an editor made from it, once connected | Path and repository of the file in front, the lines in sight, the function you are in, errors and warnings. Also that something was saved, has ended or has failed. Of a file that Git ignores only its path and lines, and of one you never saved nothing. | To notice an error that stays, and to lead you back to the place | Nothing |
 | The same editor | The code in sight, unless you switch off *Share Editor Content* in its settings | For a request to Claude, and for nothing else | Nothing |
 | The camera | Your breath and pulse, or only whether somebody is there | [See below](#the-camera) | Nothing |
@@ -64,6 +64,8 @@ Mac is locked, the camera stays closed. The camera of an iPhone is never used.
 | What you have set, what is used of your limits, and a word on what came of the last request to Claude | until it changes |
 | Which browsers and editors have been here | 90 days after the last visit |
 | For *Stay on this*: sites that you have named yourself, and those that you always let through | in the browser, until you change it |
+| The day as a new tab drew it last, with your goals and what you could go on with | in the browser, until the next one comes |
+| Which page or file was opened for you, so that it can be closed again | in the browser and in the editor, 30 days at most |
 | Copies of all this from before an update that changed its form, without what it estimates and what went to Claude | 180 days from that update. A day in there can be twice as old by then |
 | Notes about projects and about the end of a day that versions up to 0.6 have written | 180 days |
 | Its log, which names no page, file or goal | the latest 10 MB |
@@ -142,7 +144,8 @@ text of a page, the folders on your disk, your keys, and permission to change an
 ## Stopping it
 
 - *Pause*, in the menu bar and on Today, stops the reading. Cortex then asks neither browser nor
-  editor, and of the Mac only whether others can see the screen. The day has a gap there.
+  editor, and of the Mac only whether others can see the screen or you are on a call. The day has a
+  gap there.
 - *Estimate focus and strain*, in Settings, *Focus and strain*, can be switched off for good. What was
   kept until then stays, until you have it forgotten.
 - The camera can be taken away in System Settings, *Privacy & Security*, *Camera*.
@@ -169,8 +172,9 @@ request, and the log. Some things it cannot reach:
 - your browser's history, and what a site or a search engine knows of your visit
 
 *Forget what it knows*, on the page *Focus and strain*, erases the estimates and leaves the days.
-*Forget it*, below what went to Claude, erases that. There is no button for a single day. A session
-is a file of its own, and you can delete it like any other.
+*Forget it*, below what went to Claude, erases that. A suggestion that Claude has written keeps its
+words, like any other. There is no button for a single day. A session is a file of its own, and you
+can delete it like any other.
 
 ## Where it is
 

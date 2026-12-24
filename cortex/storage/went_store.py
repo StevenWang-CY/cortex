@@ -112,15 +112,10 @@ class WentStore:
 
 
 def remove(connection: sqlite3.Connection, which: str, *values: str | int) -> int:
-    """Delete these rows, with zeros over what was in them. The words of a request take whole pages of
-    the file, and would stay there until something else needs the room. Returns how many went."""
+    """Delete these rows. Returns how many went."""
 
-    connection.execute("PRAGMA secure_delete=ON")
-    try:
-        gone = connection.execute(f"DELETE FROM {TABLE} WHERE {which}", values)
-        return max(0, gone.rowcount)
-    finally:
-        connection.execute("PRAGMA secure_delete=FAST")
+    gone = connection.execute(f"DELETE FROM {TABLE} WHERE {which}", values)
+    return max(0, gone.rowcount)
 
 
 def sweep(connection: sqlite3.Connection, now: int) -> int:

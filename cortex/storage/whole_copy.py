@@ -78,8 +78,9 @@ LEFT_OUT: Mapping[str, str] = MappingProxyType(
 
 _ABOUT = (
     "Everything that Cortex has kept about you on this Mac. Numbers that end in unix_ms are times,"
-    " in milliseconds since the beginning of 1970. There are no keys in here. Your browser and your"
-    " editor keep for themselves how far you have read, and what they need to take a change back."
+    " in milliseconds since the beginning of 1970. There are no keys in here. Your browser keeps for"
+    " itself how far you have read and the day as it drew it last, and browser and editor keep what"
+    " they need to take a change back."
 )
 
 _Rows = list[dict[str, object]]
