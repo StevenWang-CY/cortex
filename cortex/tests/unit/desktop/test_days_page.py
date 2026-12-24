@@ -13,17 +13,19 @@ from PySide6.QtWidgets import QApplication
 from cortex.apps.desktop_shell.theme.palette import DAY
 from cortex.apps.desktop_shell.views.days.model import LATEST
 from cortex.apps.desktop_shell.views.days.page import DaysPage
-from cortex.apps.desktop_shell.views.now import Running
+from cortex.apps.desktop_shell.views.now import STARTING, STOPPING, Away
+from cortex.apps.desktop_shell.views.remedies import SAYS
 from cortex.libs.schemas.realtime import GoalElsewhere
 from cortex.libs.schemas.session_report import SessionReport
+from cortex.scripts.desktop_scenes import STOPPED
 from cortex.services.presentation.facts import MacLane
 from cortex.services.presentation.words import HOUR_MS, LOOKED_ON, MINUTE_MS
 from cortex.tests.support.desktop import counted, picture, pixels, pump, shown, spoken
 from cortex.tests.support.reading import read
-from cortex.tests.unit.desktop.days_daemon import CALENDAR, FIRST, FOUND, Daemon, back, moment
+from cortex.tests.unit.desktop.days_daemon import CALENDAR, FIRST, Daemon, back, moment
 from cortex.tests.unit.desktop.days_life import TODAY, YESTERDAY, Life, report
 
-MISSING = "The line above is right. What you were on is missing here."
+MISSING = "What you were on can’t be shown."
 
 
 @pytest.fixture
@@ -70,7 +72,7 @@ def test_an_answer_that_takes_long_and_one_that_never_comes(life: Life) -> None:
     life.takes_long()
     assert life.words == "One moment."
     life.never_answers()
-    assert life.words == "Cortex didn’t answer. / Ask again in a moment. / Try again"
+    assert life.words == "Cortex didn’t answer. / Try again"
     assert life.questions == [LATEST]
     life.page.list.why.button.click()
     assert life.questions == [LATEST, LATEST], "the press was heard"
@@ -125,7 +127,10 @@ def test_more_is_asked_for_before_anybody_comes_to_the_end() -> None:
 
 
 def test_a_high_window_is_filled_at_once() -> None:
-    life = Life(Daemon.with_days(90), size=(860, 1500)).opened()
+    life = Life(Daemon.with_days(90)).opened()
+    life.window.resize(860, 1500)
+    pump()
+    life.answer()
     seen = life.page.list.page.viewport().height()
     assert seen > 1200 and life.page.list.days.height() >= 2 * seen, "nobody has scrolled yet"
     assert len(life.dates) < 90
@@ -275,10 +280,10 @@ def test_when_only_a_part_cannot_be_read_the_rest_is_told(life: Life) -> None:
     life.daemon.days[FIRST - timedelta(days=1)] = 20
     life.opened().click(YESTERDAY)
     life.page.apply_day_report(YESTERDAY, (report("write", day=YESTERDAY),), unreadable=1)
-    assert "write" in life.words and "Nothing else was kept" not in life.words
+    assert "write" in life.words and "Only the times were kept" not in life.words
     assert life.words.endswith("17:00 / – / 20:00 / Cortex couldn’t read what it kept of this time.")
     life.page.apply_day_report(YESTERDAY, (report("write", day=YESTERDAY),))
-    assert life.words.endswith("17:00 / – / 20:00 / Nothing else was kept.")
+    assert life.words.endswith("17:00 / – / 20:00 / Only the times were kept.")
 
 
 def test_every_day_opens_at_its_beginning() -> None:
@@ -451,16 +456,16 @@ def test_there_is_no_marker_while_cortex_is_not_there(life: Life) -> None:
 
     life.opened().click(TODAY)
     assert marker(life) is not None
-    life.page.apply_running("stopped")
+    life.page.apply_away(STOPPED)
     assert marker(life) is None
-    life.page.apply_running("running")
+    life.page.apply_away(None)
     assert marker(life) is not None
 
 
 def test_a_window_that_stays_open_over_night_does_not_show_yesterday_as_today(life: Life) -> None:
     life.opened()
     assert "Today / 22 Dec" in life.words and pixels(picture(life.page.list), DAY.mark)
-    life.page.apply_running("stopped")
+    life.page.apply_away(STOPPED)
     life.now = moment(FIRST + timedelta(days=1), 9)
     minute(life).timeout.emit()
     assert "Tuesday / 22 Dec" in life.words and not pixels(picture(life.page.list), DAY.mark)
@@ -517,10 +522,9 @@ def test_what_was_not_answered_before_the_window_was_covered_is_asked_again(
 
 @pytest.fixture
 def eventful() -> Life:
-    """Every day has a deep hour, a stretch that was hard going, and somebody has found something."""
+    """Every day has a deep hour and a stretch that was hard going."""
 
     daemon = Daemon.with_days(40, eventful=True)
-    daemon.finding, daemon.quiet = FOUND, (9, 11)
     daemon.macs = (*daemon.macs, MacLane("studio", "Mac Studio"))
     return Life(daemon).opened()
 
@@ -538,7 +542,7 @@ def everything_said(life: Life) -> str:
     return f"{life.words} {' '.join(f'{spoken(part)} {part.toolTip()}' for part in parts)}"
 
 
-PRIVATE = ("MacBook", "Mac Studio", "error", "deepest", "piece", "a private goal")
+PRIVATE = ("MacBook", "Mac Studio", "error", "piece", "a private goal")
 
 
 @pytest.mark.parametrize("opened", ["", TODAY, YESTERDAY])
@@ -586,7 +590,7 @@ def test_everything_is_back_as_soon_as_nobody_looks_on(eventful: Life, opened: s
     assert all(weighty(life)) and len(life.dates) == 40
     said = everything_said(life)
     assert "Mac Studio" in said and "The same error for 27 minutes" in said
-    assert life.page.list.finding.isVisible() != bool(opened) and LOOKED_ON[0] not in said
+    assert LOOKED_ON[0] not in said
     if opened:
         assert life.reports and life.reports[-1] == opened
         life.page.apply_day_report(opened, (report("a private goal", day=opened),))
@@ -672,73 +676,68 @@ def test_nobody_is_asked_before_somebody_says_that_cortex_is_there() -> None:
     window.show()
     assert [one.words for one in read(window)] == ["Starting Cortex.", "This takes a few seconds."]
     assert asked == []
-    page.apply_running("running")
+    page.apply_away(None)
     assert asked == [LATEST]
 
 
 def test_nobody_is_asked_while_cortex_is_not_there(life: Life) -> None:
-    life.page.apply_running("starting")
+    life.page.apply_away(STARTING)
     life.window.show()
     assert life.words == "Starting Cortex. / This takes a few seconds." and life.questions == []
-    life.page.apply_running("running")
+    life.page.apply_away(None)
     assert life.questions == [LATEST]
     life.answer()
-    life.page.apply_running("stopping")
-    life.page.apply_running("stopped")
-    assert life.dates == back(0, 1, 2, 3, 4) and "running" not in life.words, "the days are still there to see"
+    life.page.apply_away(STOPPING)
+    life.page.apply_away(STOPPED)
+    assert life.dates == back(0, 1, 2, 3, 4) and "stopped" not in life.words, "the days are still there to see"
     life.click(YESTERDAY)
-    assert f"Cortex isn’t running on this Mac. / {MISSING} / Start Cortex" in life.words and life.reports == []
-    life.page.apply_running("running")
+    assert f"Cortex has stopped. / {MISSING} / Start Cortex / Show the log" in life.words and life.reports == []
+    life.page.apply_away(None)
     assert life.questions == [LATEST] and life.reports == [YESTERDAY]
 
 
-@pytest.mark.parametrize(("running", "words"), [
-    ("starting", "Starting Cortex. / This takes a few seconds."),
-    ("stopping", "Stopping Cortex. / It puts things away first."),
-    ("stopped", "Cortex isn’t running on this Mac. / What it has kept is safe. Start it to carry on. / Start Cortex"),
-])
-def test_it_says_what_cortex_is_doing_instead(life: Life, running: Running, words: str) -> None:
-    life.page.apply_running(running)
+@pytest.mark.parametrize("away", [STARTING, STOPPING, STOPPED])
+def test_it_says_what_is_going_on_instead_and_offers_what_helps(life: Life, away: Away) -> None:
+    life.page.apply_away(away)
     life.window.show()
-    assert life.words == words
+    assert life.words == " / ".join((away.title, away.text, *(SAYS[name] for name in away.remedies)))
 
 
-def test_cortex_can_be_started_from_here(life: Life) -> None:
-    life.page.apply_running("stopped")
+def test_what_helps_can_be_pressed_here(life: Life) -> None:
+    life.page.apply_away(STOPPED)
     life.opened()
-    life.page.list.why.button.click()
-    assert life.starts == 1 and life.questions == []
-    life.page.apply_running("stopped", "Cortex didn’t start.", "Its folder cannot be written.")
-    assert life.words == "Cortex didn’t start. / Its folder cannot be written. / Start Cortex"
+    for name in STOPPED.remedies:
+        life.page.list.why.remedies.parts[name].click()  # type: ignore[union-attr]
+    assert life.remedies == [*STOPPED.remedies] and life.questions == []
 
 
 def test_what_was_asked_of_a_cortex_that_went_away_is_asked_of_the_next(life: Life) -> None:
     life.window.show()
     pump()
-    life.page.apply_running("stopped")
+    life.page.apply_away(STOPPED)
     assert not life.waiting
-    life.page.apply_running("running")
+    life.page.apply_away(None)
     assert life.questions == [LATEST, LATEST] and life.waiting
 
 
 def test_at_the_end_of_the_list_it_says_that_there_are_earlier_days() -> None:
     life = Life(Daemon.with_days(60)).opened()
-    life.page.apply_running("stopped")
+    life.page.apply_away(STOPPED)
     bar = life.page.list.page.verticalScrollBar()
     bar.setValue(bar.maximum())
     why = life.page.list.why
     assert (why.title.text(), why.detail.text()) == ("There are earlier days.", "They come as soon as Cortex runs.")
     assert life.questions == []
     everything = Life(Daemon.with_days(5)).opened()
-    everything.page.apply_running("stopped")
+    everything.page.apply_away(STOPPED)
     assert not everything.page.list.why.isVisible()
 
 
 def test_a_cortex_that_was_away_counts_its_documents_anew(life: Life) -> None:
     life.opened()
     life.tell_day(rev=500)
-    life.page.apply_running("stopped")
-    life.page.apply_running("running")
+    life.page.apply_away(STOPPED)
+    life.page.apply_away(None)
     life.tell_day(rev=1, held=True)
     life.click(TODAY)
     assert not pixels(picture(life.page.day.table), DAY.mark)

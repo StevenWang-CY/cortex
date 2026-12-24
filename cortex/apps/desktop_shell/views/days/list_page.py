@@ -19,7 +19,6 @@ from cortex.apps.desktop_shell.ui.page import Page
 from cortex.apps.desktop_shell.ui.timetable import Hours
 from cortex.apps.desktop_shell.ui.typeset import typeset
 from cortex.apps.desktop_shell.views.days.drawing import Columns
-from cortex.apps.desktop_shell.views.days.finding import FindingLine
 from cortex.apps.desktop_shell.views.days.foot import Foot, Where
 from cortex.apps.desktop_shell.views.days.line import Row
 from cortex.apps.desktop_shell.views.days.missing import Missing
@@ -40,15 +39,13 @@ class ListPage(QWidget):
     def __init__(self, where: Where) -> None:
         super().__init__()
         self.page = Page(bottom=GUTTER)
-        self.days = DayList(self.page)
-        self.finding, self.head = FindingLine(then=self.days), _Head()
+        self.days, self.head = DayList(self.page), _Head()
         self.why = Missing(then=self.days)
         """Why there are no days, or no more of them."""
         self.edge, self.foot = Edge(self.page), Foot(where, then=self.days)
         self.page.column.put(self.days)
         self.page.column.put(self.why, GUTTER, side=GUTTER)
         column = Column(self)
-        column.put(self.finding)
         column.put(self.head)
         column.put(self.page, takes_the_rest=True)
         column.put(self.edge)
@@ -56,11 +53,11 @@ class ListPage(QWidget):
         self.page.verticalScrollBar().valueChanged.connect(self.look_ahead)
         self.page.verticalScrollBar().rangeChanged.connect(self.look_ahead)
 
-    def show_days(self, rows: Sequence[Row], hours: Timetable, quiet: Sequence[Tick]) -> None:
-        """All days under the same ``hours``, those that are ``quiet`` in ink."""
+    def show_days(self, rows: Sequence[Row], hours: Timetable) -> None:
+        """All days under the same ``hours``."""
 
         self.days.show_rows(rows, hours)
-        self.head.show_hours(hours, quiet)
+        self.head.show_hours(hours)
         present(self.head, bool(rows))
 
     def offer(self, name: str) -> None:
@@ -87,33 +84,22 @@ class _Head(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self._table = _NO_HOURS
-        self._quiet: tuple[Tick, ...] = ()
-        self._inked: list[Tick] = []
         self.hours = Hours(self._table)
         self.hours.setParent(self)
 
-    def show_hours(self, table: Timetable, quiet: Sequence[Tick]) -> None:
-        """``quiet`` are set in ink, whether the others have a name there or not."""
-
-        if (table, tuple(quiet)) != (self._table, self._quiet):
-            self._table, self._quiet = table, tuple(quiet)
+    def show_hours(self, table: Timetable) -> None:
+        if table != self._table:
+            self._table = table
             self._arrange()
-            self.update()
 
     def _arrange(self) -> None:
-        """Find room for the names: first for those in ink, then for the others beside them."""
+        """Name as many hours as have room."""
 
-        table = self._table
-        there = [tick for tick in self._quiet if table.start <= tick.at <= table.end]
-        ends = [there[0], there[-1]] if there else []
-        self._inked = next((some for some in (there, ends) if not self._touch(some)), there[:1])
-        others, every = list(table.ticks), 2 * HOUR_MS
-        while self._touch(others):
+        named, every = self._table.ticks, 2 * HOUR_MS
+        while self._touch(named):
             every *= 2
-            others = [tick for tick in others if tick.at % every == 0]
-        self.hours.set_table(table.model_copy(update={"ticks": tuple(
-            tick for tick in others if not any(self._touch([tick, inked]) for inked in self._inked)
-        )}))
+            named = tuple(tick for tick in named if tick.at % every == 0)
+        self.hours.set_table(self._table.model_copy(update={"ticks": named}))
 
     def _touch(self, ticks: Sequence[Tick]) -> bool:
         return any(one.intersects(other) for one, other in pairwise(map(self._box, ticks)))
@@ -143,9 +129,6 @@ class _Head(QWidget):
         with QPainter(self) as painter:
             wide = columns.right - columns.left
             painter.fillRect(columns.left, self.height() - 1, wide, 1, palette.rule)
-            for tick in self._inked:
-                left = self._box(tick).left() + self._APART / 2
-                typeset(tick.label, _HOUR).draw(painter, left, self.hours.y(), palette.ink)
 
 
 __all__ = ["ListPage"]

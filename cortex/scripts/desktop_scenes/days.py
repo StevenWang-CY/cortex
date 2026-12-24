@@ -17,11 +17,10 @@ from cortex.apps.desktop_shell.views.keyboard import give_keyboard
 from cortex.apps.desktop_shell.views.waiting import Waiting
 from cortex.libs.schemas.session_report import BreakRecord, SessionReport, SuggestionRecord
 from cortex.libs.schemas.views import DaysView, DayView, Lane, Mark, PastDay, Stroke
-from cortex.scripts.desktop_scenes import CHINESE, LONG, Scene, documents
+from cortex.scripts.desktop_scenes import CHINESE, LONG, STOPPED, Scene, documents
 from cortex.scripts.generate_view_contracts import ORDINARY
 from cortex.services.presentation.day import compose_days
 from cortex.services.presentation.facts import Stay
-from cortex.services.presentation.findings import DeepestHours, tell_hours
 from cortex.services.presentation.words import Calendar
 
 ZONE = ZoneInfo("Europe/Berlin")
@@ -30,7 +29,6 @@ TWELVE_HOURS = Calendar(ZONE, hours24=False)
 NOW = datetime(2026, 12, 22, 15, 28, tzinfo=ZONE)
 NARROW = (480, 500)
 FILE = "Cortex days 2026-12-22.csv"
-KEPT = DeepestHours(10, 12, on=11, of=13, state="kept")
 
 Reports = tuple[SessionReport, ...]
 
@@ -43,7 +41,7 @@ def scenes() -> Iterator[Scene]:
     week = DaysView.model_validate(documents("days")["some days"])
     for macs in ("one Mac", "three Macs", "eight Macs"):
         yield _view(f"all days, {macs}", _list, _on(week, macs))
-    by_twelve = compose_days(ORDINARY, TWELVE_HOURS, limit=4, finding=tell_hours(KEPT, TWELVE_HOURS), quiet=(10, 12))
+    by_twelve = compose_days(ORDINARY, TWELVE_HOURS, limit=4)
     yield _view("all days, by twelve hours, narrow", _list, by_twelve, NARROW, calendar=TWELVE_HOURS)
     early = _season(TWELVE_HOURS, 12, begins=6, ends=20)
     yield _view("all days, from early to late, narrow", _list, early, DaysPage.LEAST, calendar=TWELVE_HOURS)
@@ -57,9 +55,6 @@ def scenes() -> Iterator[Scene]:
     yield _view("all days, Cortex stopped", _stopped, week)
     yield _view("all days, before Cortex runs", _stopped, None)
 
-    found = DaysView.model_validate(documents("days")["a finding"])
-    yield _view("all days, a press that was not taken", _not_taken, found)
-    yield _view("all days, a press that was not taken, narrow", _not_taken, found, NARROW)
     yield _view("all days, which file", _file, week)
     yield _view("all days, which file, narrow", _file, week, NARROW)
     yield _view("all days, saved", _file, week, outcome="")
@@ -130,7 +125,7 @@ EVENTFUL: Reports = (
     session(at(21, 8, 40), at(21, 11, 30), "write chapter two", [
         suggestion(
             at(21, 9, 2), "The same error for eight minutes", "undone",
-            "Undone, except one tab. You have used it since, so Cortex left it alone. It is yours now.",
+            "Undone, except one tab.",
         ),
         suggestion(at(21, 9, 41), "Three failed attempts at Two Sum", "failed"),
         suggestion(at(21, 10, 30), "Ten minutes of videos", "run_out"),
@@ -223,13 +218,13 @@ def _window(
 
     page.days_wanted.connect(answer)
     Column(window).put(page, takes_the_rest=True)
-    page.apply_running("stopped" if stopped and days is None else "running")
+    page.apply_away(STOPPED if stopped and days is None else None)
     window.show()
     _look()
     if told:
         page.apply_day(DayView.model_validate(documents("day")[told]))
     if stopped:
-        page.apply_running("stopped")
+        page.apply_away(STOPPED)
     _wait_in_vain(page)
     return window, page
 
@@ -272,13 +267,6 @@ def _further_down(days: DaysView) -> QWidget:
 def _stopped(days: DaysView | None, date: str = "") -> QWidget:
     window, page = _window(days, answers_dates=False, stopped=True)
     page.open_day(date)
-    return window
-
-
-def _not_taken(days: DaysView, size: tuple[int, int] = DaysPage.SIZE) -> QWidget:
-    window, page = _window(days, size)
-    page.list.finding.act.click()
-    _wait_in_vain(page)
     return window
 
 

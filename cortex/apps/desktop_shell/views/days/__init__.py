@@ -5,7 +5,6 @@
 :mod:`~.list_page`     All days, with the hours at the head.
 :mod:`~.rows`          The list itself: a button for every day that can be seen.
 :mod:`~.drawing`       How a row is drawn, and the columns everything stands in.
-:mod:`~.finding`       What the last weeks have in common, above them.
 :mod:`~.foot`          The way to take them along as a file.
 :mod:`~.day`           One day, large.
 :mod:`~.chapters`      Under it, what it was made of at this Mac.

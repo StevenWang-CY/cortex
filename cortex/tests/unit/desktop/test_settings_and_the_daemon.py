@@ -14,8 +14,10 @@ from cortex.apps.desktop_shell.views.settings.page import SettingsPage
 from cortex.apps.desktop_shell.views.settings.store import Store
 from cortex.libs.schemas.realtime import LookView, StateUpdatePayload
 from cortex.libs.schemas.views import DayView
+from cortex.scripts.desktop_scenes import STOPPED
 from cortex.services.camera import Reading, Value
 from cortex.services.keeping import local_time
+from cortex.services.looking import LOOK_MS
 from cortex.tests.support.desktop import pump, shown
 from cortex.tests.support.mac import Mac
 from cortex.tests.support.programs import Browser, Tab
@@ -36,8 +38,9 @@ class Host:
         self.diagnostics = DiagnosticsPage(self.store, calendar=local_time.this_mac, now=mac.clock.unix_ms)
         self.diagnostics.watching.connect(lambda on: self.mac.window.say("STATE_WATCH", on=on))
         self.diagnostics.look_wanted.connect(lambda on: self.mac.window.say("CAMERA_ACT", what="look", on=on))
-        pages = {"interruptions": self.interruptions, "diagnostics": self.diagnostics}
-        self.frame = SettingsPage(pages, self.store)
+        self.frame = SettingsPage(
+            {"interruptions": lambda: self.interruptions, "diagnostics": lambda: self.diagnostics}, self.store
+        )
         self.window = shown(self.frame, width=860, height=1400)
         self.read()
 
@@ -70,7 +73,7 @@ class Host:
         """Cortex stops, and somebody starts it once more."""
 
         await self.mac.ends()
-        self.store.lose()
+        self.store.lose(STOPPED)
         self.mac = Mac(folder, clock=self.mac.clock)
 
     @property
@@ -134,7 +137,7 @@ async def test_a_look_is_a_first_reading_and_then_a_sure_one(mac: Mac) -> None:
     look = host.diagnostics.look
     for found, words in ((Reading(SURE.rate, SURE.breathing), "a first reading"), (SURE, "sure")):
         button(host.diagnostics, "Look for a minute").click()
-        await host.until(lambda: look.when.text() == "60 seconds left")
+        await host.until(lambda: look.when.text() == f"{LOOK_MS // 1000} seconds left")
         assert mac.eyes.is_open
         mac.eyes.finds(found)
         await host.until(look.values.isVisible)
@@ -197,18 +200,19 @@ async def test_what_is_chosen_holds_in_cortex(mac: Mac) -> None:
     host = Host(mac)
     host.frame.open("interruptions")
     page = host.interruptions
-    often = control_of(page, "At most")
+    often = control_of(page, "How often")
     often.button.click()
     button(page, "4 an hour").click()
     page.quiet_hours.go((0, 9))
     page.quiet_hours.turn()
-    control_of(page, "Offer a break").click()
-    names = ("suggestions_an_hour", "quiet_hours", "breaks")
+    control_of(page, "Offer a break").button.click()
+    button(page, "Regularly").click()
+    names = ("suggestions_an_hour", "quiet_hours", "offer_breaks")
     await host.until(lambda: not any(host.store.asked(name) for name in names))
     now = mac.parts.settings.now
-    assert (now.suggestions_an_hour, now.quiet_hours, now.breaks) == (4, {"monday": ((9, 10),)}, True)
+    assert (now.suggestions_an_hour, now.quiet_hours, now.offer_breaks) == (4, {"monday": ((9, 10),)}, "every")
     assert not any(host.store.why_not(name) for name in names)
-    assert page.first_line.text() == "Cortex speaks at most four times an hour, breaks aside."
+    assert page.first_line.text() == "Cortex speaks at most four times an hour."
 
 
 async def test_a_switch_shows_what_cortex_has_taken(mac: Mac) -> None:
@@ -226,12 +230,14 @@ async def test_a_switch_shows_what_cortex_has_taken(mac: Mac) -> None:
 async def test_what_is_changed_while_cortex_is_not_running_waits_for_it(mac: Mac, tmp_path: Path) -> None:
     host = Host(mac)
     await host.comes_again(tmp_path)
-    control_of(host.interruptions, "Offer a break").click()
-    assert host.frame.notice.text.text() == "Cortex isn’t running on this Mac. What you change here waits."
+    breaks = control_of(host.interruptions, "Offer a break")
+    breaks.button.click()
+    button(host.interruptions, "Not at all").click()
+    assert host.frame.notice.text.text() == "Cortex has stopped. What you change here waits."
     host._read = 0
     again = host.mac
     await again.begins()
-    await host.until(lambda: again.parts.settings.now.breaks)
-    await host.until(lambda: host.store.asked("breaks") is None)
-    assert control_of(host.interruptions, "Offer a break").isChecked() and not host.frame.notice.isVisible()
+    await host.until(lambda: again.parts.settings.now.offer_breaks == "never")
+    await host.until(lambda: host.store.asked("offer_breaks") is None)
+    assert breaks.button.words == "Not at all" and not host.frame.notice.isVisible()
     await again.ends()

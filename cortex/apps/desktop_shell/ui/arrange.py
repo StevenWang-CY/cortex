@@ -204,10 +204,13 @@ class Column(_Arrangement):
         self.invalidate()
 
     def set_parts(self, parts: Sequence[QWidget]) -> None:
-        """Hold these and no others, one directly under the other, in this order."""
+        """Hold these and no others, one directly under the other, in this order. So does whoever
+        listens hear them: macOS reads the parts of a widget as Qt has them, the last raised last."""
 
         if [cell.item.widget() for cell in self._cells] != list(parts):
             self._cells = [_Cell(self._take_in(part), side=self._side) for part in parts]
+            for part in parts:
+                part.raise_()
             self.invalidate()
 
     def push(self) -> None:
@@ -216,16 +219,19 @@ class Column(_Arrangement):
         self.put(QWidget(), takes_the_rest=True)
 
     def _width(self) -> int:
-        return max((cell.item.sizeHint().width() + 2 * cell.side for cell in self._seen()), default=0)
+        margins = self.contentsMargins()
+        widest = max((cell.item.sizeHint().width() + 2 * cell.side for cell in self._seen()), default=0)
+        return widest + margins.left() + margins.right()
 
     def _smallest(self) -> QSize:
         margins, cells = self.contentsMargins(), self._seen()
         width = max((cell.item.minimumSize().width() + 2 * cell.side for cell in cells), default=0)
         height = sum(cell.gap + cell.item.minimumSize().height() for cell in cells)
-        return QSize(width, height + margins.top() + margins.bottom())
+        return QSize(width + margins.left() + margins.right(), height + margins.top() + margins.bottom())
 
     def _height(self, width: int) -> int:
         margins, y = self.contentsMargins(), 0
+        width -= margins.left() + margins.right()
         cells = self._seen()
         for cell in cells:
             room = width - 2 * cell.side
@@ -237,10 +243,11 @@ class Column(_Arrangement):
     @called_by_qt
     def setGeometry(self, box: QRect) -> None:  # noqa: N802
         super().setGeometry(box)
-        cells = self._seen()
+        cells, margins = self._seen(), self.contentsMargins()
         spare = max(0, box.height() - self.heightForWidth(box.width()))
         takers = sum(cell.takes_the_rest for cell in cells)
-        y = box.top() + self.contentsMargins().top()
+        y = box.top() + margins.top()
+        box = box.adjusted(margins.left(), 0, -margins.right(), 0)
         for cell in cells:
             room = box.width() - 2 * cell.side
             y += cell.gap

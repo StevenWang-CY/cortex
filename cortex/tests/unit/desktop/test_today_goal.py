@@ -7,11 +7,12 @@ from collections import Counter
 from typing import Any
 
 import pytest
-from PySide6.QtCore import QPoint, QPointF, QRect, Qt
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, Qt
 from PySide6.QtGui import QAccessible, QFont, QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLineEdit, QMenu, QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.focus import ring_of
 from cortex.apps.desktop_shell.theme.palette import DAY
 from cortex.apps.desktop_shell.theme.typeface import face, for_typing
@@ -25,12 +26,13 @@ from cortex.apps.desktop_shell.ui.typeset import typeset
 from cortex.apps.desktop_shell.views.today.goal import LONGEST
 from cortex.apps.desktop_shell.views.today.headline import Headline
 from cortex.apps.desktop_shell.views.today.model import QUESTION
-from cortex.scripts.desktop_scenes import CHINESE, LONG
+from cortex.scripts.desktop_scenes import CHINESE, LONG, STOPPED
 from cortex.tests.support.desktop import (
     chain,
     inked,
     picture,
     pixels,
+    place,
     plain,
     pump,
     shown,
@@ -84,6 +86,63 @@ def tab(times: int) -> list[str]:
         key(Qt.Key.Key_Tab)
         found.append(spoken(QApplication.focusWidget()))
     return found
+
+
+class Frames(QObject):
+    """Where each part of the page was whenever anything of it was drawn: while somebody wrote, and
+    while nobody did."""
+
+    def __init__(self, host: Host) -> None:
+        super().__init__()
+        self.host = host
+        self.seen: dict[bool, list[list[QRect]]] = {True: [], False: []}
+        QApplication.instance().installEventFilter(self)
+
+    @called_by_qt
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
+        if event.type() is QEvent.Type.Paint and isinstance(watched, QWidget):
+            page = self.host.page
+            first = page.goal.field or page.goal.headline
+            self.seen[page.goal.field is not None].append(
+                [place(part, self.host.window) for part in (first, page.detail, page.timetable, page.foot)]
+            )
+        return False
+
+
+def test_nothing_is_drawn_anywhere_but_where_it_stays(host: Host) -> None:
+    """Whoever presses the goal does not see the line come up from below."""
+
+    frames = Frames(host)
+    begin(host)
+    host.page.goal.end()
+    pump()
+    QApplication.instance().removeEventFilter(frames)
+    for seen in frames.seen.values():
+        assert seen and [frame for frame in seen if frame != seen[-1]] == []
+
+
+@pytest.mark.parametrize("ends", ["Escape", "Return"])
+def test_a_goal_can_be_written_from_the_foot_and_stands_at_the_top(host: Host, ends: str) -> None:
+    """There the day was told until then. Whoever thinks better of it is back where they were."""
+
+    host.tells(day("no goal", rev=2))
+    foot = host.page.foot
+    foot.goal.setFocus(Qt.FocusReason.TabFocusReason)
+    key(Qt.Key.Key_Space)
+    written = line(host)
+    assert written.hasFocus() and not foot.goal.isVisible() and not host.page.sentence.isVisible()
+    assert host.page.detail.text() == "Working since 13:58. Five hours thirty-eight today."
+    QTest.keyClicks(written, "Fix the parser")
+    key(Qt.Key.Key_Escape if ends == "Escape" else Qt.Key.Key_Return)
+    if ends == "Escape":
+        assert host.page.sentence.text() == "Working since 13:58." and host.said == []
+        assert foot.goal.hasFocus() and ring_of(foot.goal).around is foot.goal
+        return
+    assert host.said == [("goal_set", "Fix the parser")]
+    assert host.page.goal.headline.goal == "Fix the parser" and host.page.goal.headline.hasFocus()
+    assert not host.page.sentence.isVisible() and not foot.goal.isVisible(), "until Cortex has answered"
+    host.tells(day(rev=3, title="Fix the parser"))
+    assert host.page.goal.headline.isVisible() and host.page.goal.headline.hasFocus()
 
 
 def write(host: Host, words: str) -> None:
@@ -155,9 +214,8 @@ def test_escape_leaves_the_goal_as_it_is(host: Host) -> None:
     QTest.keyClicks(begin(host), "something half written")
     key(Qt.Key.Key_Escape)
     assert host.said == [] and host.page.goal.headline.goal == GOAL
-    assert host.window.isVisible(), "this Escape was for the line"
     QTest.keyClick(host.window, Qt.Key.Key_Escape)
-    assert not host.window.isVisible(), "and the next one for the window"
+    assert host.window.isVisible(), "whoever presses it twice to be sure keeps the window"
 
 
 def test_escape_ends_it_from_every_row_too(host: Host) -> None:
@@ -245,7 +303,7 @@ def test_what_is_written_counts_for_those_who_leave_the_page(host: Host, way: st
     ("two Macs", "Pause", None), ("two Macs", "End the day", "paused"), ("two Macs", "Continue here", "picked"),
     ("two Macs", "test_parser.py, line 212", "picked"), ("paused", "Resume", "paused"),
     ("day ended", "parser.py, line 88", "picked_for_tomorrow"),
-    ("day ended", "Quit Cortex", "quit_wanted"),
+    ("day ended", "Quit Cortex", "remedy_wanted"),
 ])
 @pytest.mark.parametrize("by_key", [False, True])
 def test_whoever_presses_something_else_is_done_with_the_goal(
@@ -275,9 +333,9 @@ def test_whoever_presses_something_else_is_done_with_the_goal(
 def test_tab_only_looks_around(host: Host) -> None:
     here = begin(host)
     QTest.keyClicks(here, "answer the rev")
-    assert tab(4)[-1] == "Mac Studio, Continue here"
+    assert tab(5)[-1] == "Mac Studio, Continue here"
     assert host.said == [] and line(host) is here and here.text() == "answer the rev"
-    for _ in range(4):
+    for _ in range(5):
         QTest.keyClick(QApplication.focusWidget(), Qt.Key.Key_Backtab)
     assert here.hasFocus()
 
@@ -365,7 +423,7 @@ def test_whoever_changes_nothing_does_not_take_back_what_the_other_mac_has_chang
 def test_what_nobody_may_see_or_hear_is_dropped(host: Host, what: str) -> None:
     QTest.keyClicks(begin(host), "something private")
     if what == "Cortex has gone":
-        host.page.apply_running("stopped")
+        host.page.apply_away(STOPPED)
         pump()
     else:
         paused = day("paused").quieted if what == "and Cortex is paused" else None
@@ -561,8 +619,8 @@ def test_what_is_said_about_the_line(host: Host) -> None:
 def first_letter(host: Host, part: Any, baseline: int) -> QRect:
     """Where the ink of an "H" at the very beginning is, in the window."""
 
-    found = inked(picture(part).copy(2, 0, 12, baseline + 2))
-    return found.translated(part.mapTo(host.window, QPoint(2, 0)))
+    found = inked(picture(part).copy(0, 0, 10, baseline + 2))
+    return found.translated(part.mapTo(host.window, QPoint(0, 0)))
 
 
 @pytest.mark.parametrize("goal", ["HHH", "HHH and the rest of what this line has room for", f"HHH {LONG}"])
@@ -575,7 +633,8 @@ def test_the_first_letter_stays_where_it_is(goal: str) -> None:
     here: Any = begin(host)
     here.deselect()
     writing = first_letter(host, here, here.baseline)
-    assert abs(writing.left() - rest.left()) <= 2 and abs(writing.bottom() - rest.bottom()) <= 1
+    assert abs(writing.left() - rest.left()) <= 1 and abs(writing.bottom() - rest.bottom()) <= 1
+    assert rest.left() == 24, "on the edge of the page, where everything else begins"
 
 
 def test_the_question_stays_where_it_is(host: Host) -> None:

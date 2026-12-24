@@ -15,11 +15,14 @@ from cortex.apps.desktop_shell.theme.motion import FirstLook
 from cortex.apps.desktop_shell.ui.ask import Ask
 from cortex.apps.desktop_shell.ui.timetable import Timetable
 from cortex.apps.desktop_shell.views.errands import Errands
-from cortex.apps.desktop_shell.views.settings.leaf import Paragraph
+from cortex.apps.desktop_shell.views.now import STARTING
+from cortex.apps.desktop_shell.views.programs.rows import ProgramRows
+from cortex.apps.desktop_shell.views.settings.leaf import SIDE, WIDEST, Paragraph
 from cortex.apps.desktop_shell.views.setup.example import example_day
 from cortex.apps.desktop_shell.views.setup.progress import STOPS, Progress
 from cortex.apps.desktop_shell.views.setup.window import SetupWindow
 from cortex.libs.utils import platform
+from cortex.scripts.desktop_scenes import STOPPED, after
 from cortex.scripts.desktop_scenes.programs import NOT_THERE, AtOnce, OneMac, talking
 from cortex.tests.support.desktop import (
     assert_nothing_clipped,
@@ -45,7 +48,7 @@ def test_there_are_five_stops_and_the_first_says_what_cortex_does(tmp_path: Path
 
 def test_every_stop_can_be_passed_and_nothing_is_changed_by_it(tmp_path: Path) -> None:
     day = Day(tmp_path)
-    for name, past in zip(NAMES, ["Begin", "Go on", "Go on without it", "Go on without it", "Only this one"], strict=True):
+    for name, past in zip(NAMES, ["Begin", "Go on", "Go on without it", "Go on", "Only this one"], strict=True):
         assert day.here == name
         day.press(past)
     assert day.ended == [""] and not day.is_open
@@ -54,18 +57,18 @@ def test_every_stop_can_be_passed_and_nothing_is_changed_by_it(tmp_path: Path) -
     assert day.programs.standings[0].phase == "apart"
 
 
-def test_closing_it_answers_nothing(tmp_path: Path) -> None:
-    for key in (Qt.Key.Key_Escape, None):
-        day = Day(tmp_path)
-        day.press("Begin")
-        if key is not None:
-            QTest.keyClick(day.window, key)
-        else:
-            day.window.close()
-        pump()
-        assert not day.window.isVisible() and day.ended == [] and not day.progress.is_over
-        files_in(tmp_path)[0].unlink()
+def test_closing_it_answers_nothing_and_leads_on_all_the_same(tmp_path: Path) -> None:
+    """Whoever closes it is somewhere in Cortex then, and is asked the rest another time."""
+
+    day = Day(tmp_path)
+    day.press("Begin")
+    QTest.keyClick(day.window, Qt.Key.Key_Escape)
+    assert day.is_open and day.ended == [], "Escape closes no window"
+    day.window.close()
+    pump()
+    assert not day.is_open and day.ended == [""] and not day.progress.is_over
     assert not files_in(tmp_path)[1].exists()
+    assert Day(tmp_path).here == "Focus and strain", "it goes on where they were"
 
 
 def test_somebody_can_go_back_and_forth_on_the_line(tmp_path: Path) -> None:
@@ -85,22 +88,37 @@ def test_the_last_stop_can_lead_on_to_settings(tmp_path: Path) -> None:
     assert day.ended == ["macs"] and day.progress.is_over
 
 
-def test_whoever_knows_an_older_cortex_sees_what_is_new_and_no_more(tmp_path: Path) -> None:
+def test_whoever_knows_an_older_cortex_begins_at_what_is_new(tmp_path: Path) -> None:
+    """And reads at once why there is a window like on the first day."""
+
     used_before(tmp_path)
     day = Day(tmp_path)
-    for name, past in (("What it does", "Begin"), ("Focus and strain", "Go on"), ("Another Mac", "Only this one")):
+    assert day.here == "Focus and strain"
+    assert "New in Cortex: it estimates how long you stay with one thing." in " ".join(day.words)
+    for name, past in (("Focus and strain", "Go on"), ("Another Mac", "Only this one")):
         assert day.here == name
         day.press(past)
     assert day.ended == [""] and Progress(*files_in(tmp_path)).is_over
 
 
-def test_for_them_closing_it_is_an_answer_too(tmp_path: Path) -> None:
-    """They have Cortex, and it does not come back at every start until they have pressed enough."""
+def test_it_counts_as_told_only_once_it_was_on_the_screen(tmp_path: Path) -> None:
+    """Whoever has seen it is not shown it again at every start, whatever they have pressed. Whoever
+    has not, because the window was made and never shown, still is."""
 
     used_before(tmp_path)
-    day = Day(tmp_path)
-    day.window.close()
+    day = Day(tmp_path, show=False)
+    assert not Progress(*files_in(tmp_path)).is_over
+    day.window.show()
     assert Progress(*files_in(tmp_path)).is_over
+    day.window.close()
+    assert day.ended == [""]
+
+
+def test_to_somebody_new_it_is_no_news(tmp_path: Path) -> None:
+    day = Day(tmp_path)
+    day.press("Begin")
+    assert "Cortex can tell how long you stay with one thing." in " ".join(day.words)
+    assert "New in Cortex" not in " ".join(day.words) and not day.progress.is_over
 
 
 def test_nothing_is_looked_at_before_somebody_is_there(tmp_path: Path) -> None:
@@ -125,7 +143,7 @@ def test_nobody_is_asked_to_allow_anything(
         if "permission" in name.lower() and callable(getattr(platform, name)) and name.islower():
             monkeypatch.setattr(platform, name, lambda *_, name=name: pytest.fail(f"{name} was called"))
     day = Day(tmp_path)
-    for past in ("Begin", "Go on", "Go on without it", "Go on without it"):
+    for past in ("Begin", "Go on", "Go on without it", "Go on"):
         assert not {"Allow", "System Settings", "permission"} & set(" ".join(day.words).split())
         day.press(past)
 
@@ -158,8 +176,8 @@ def test_what_the_example_shows_is_explained_under_it(tmp_path: Path) -> None:
 
     day = Day(tmp_path)
     said = " ".join(day.words)
-    assert "heavier where you stayed with one thing, underlined where it was hard going" in said
-    assert "A ring is a moment when Cortex spoke." in said
+    assert "Heavier where you stayed with one thing, underlined where it was hard going" in said
+    assert "A ring is where Cortex spoke." in said
     shown_day = example_day()
     assert any(stroke.weight for stroke in shown_day.strokes) and shown_day.underlined and shown_day.marks
     [drawn] = day.window.findChildren(Timetable)
@@ -169,26 +187,33 @@ def test_what_the_example_shows_is_explained_under_it(tmp_path: Path) -> None:
 # -- when Cortex is not running ---------------------------------------------
 
 
-def test_a_cortex_that_is_not_running_is_said_and_can_be_started_at_every_stop(
-    tmp_path: Path,
-) -> None:
+WAITS = {
+    "Focus and strain": "What you choose here waits.", "Claude": "What you choose here waits.",
+    "Browser and editor": "Nothing can connect until it runs.",
+}
+"""What it means that Cortex is not there, at the stops where it means anything."""
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_that_cortex_is_not_there_is_said_where_something_waits_for_it(tmp_path: Path, name: str) -> None:
+    """And where somebody can do something about it. Nothing else moves for that."""
+
     day = Day(tmp_path)
-    assert not day.window.away.isVisible()
-    day.store.lose()
-    for name in NAMES:
-        day.go_to(name)
-        waits = "Nothing can connect until it runs." if name == "Browser and editor" else "What you choose here waits."
-        assert f"Cortex isn’t running on this Mac. {waits}" in " ".join(day.words)
-    day.press("Start Cortex")
-    assert day.starts == 1
-    day.store.lose("starting")
-    pump()
-    assert "Starting Cortex. This takes a few seconds." in day.words
-    assert not day.window.away.button.isVisible()
-    day.store.lose("stopped", "Cortex didn’t start.", "Another program uses its port.")
-    pump()
-    assert "Cortex didn’t start. Another program uses its port." in day.words
-    assert day.window.away.button.isVisible()
+    day.go_to(name)
+    both = (day.window.main, day.window.aside)
+    parts = (day.window.stops[day.window.here].first_line, *(one for one in both if one.isVisible()))
+    before = [place(part, day.window) for part in parts]
+    for away in (STARTING, after("taken"), STOPPED):
+        day.store.lose(away)
+        pump()
+        there = name in WAITS and bool(away.remedies)
+        assert (f"{away.title} {WAITS.get(name)}" in day.words) is there
+        assert day.window.away.isVisible() is there
+        assert [place(part, day.window) for part in parts] == before
+    if name in WAITS:
+        day.press("Start Cortex")
+        day.press("Show the log")
+        assert day.remedies == ["start", "log"]
     day.store.hear({"settings": {}})
     pump()
     assert not day.window.away.isVisible()
@@ -199,13 +224,14 @@ def test_whoever_starts_it_with_return_does_not_press_what_comes_next(
 ) -> None:
     monkeypatch.setattr(Ask, "JUST_NOW", 0.4)
     day = Day(tmp_path)
-    day.store.lose()
-    day.window.start_wanted.connect(lambda: day.store.lose("starting"))
-    day.window.away.button.setFocus(Qt.FocusReason.TabFocusReason)
+    day.go_to("Focus and strain")
+    day.store.lose(STOPPED)
+    day.window.remedy_wanted.connect(lambda _: day.store.lose(STARTING))
+    day.window.remedies.parts["start"].setFocus(Qt.FocusReason.TabFocusReason)
     for _ in range(3):
         QTest.keyClick(day.window.focusWidget(), Qt.Key.Key_Return)
         pump()
-    assert day.starts == 1 and day.here == "What it does"
+    assert day.remedies == ["start"] and day.here == "Focus and strain"
     assert day.window.focusWidget() is day.window.main
 
 
@@ -221,29 +247,29 @@ def test_every_stop_holds_at_every_size(tmp_path: Path, size: tuple[int, int]) -
     day.window.resize(*size)
     for running in (True, False):
         if not running:
-            day.store.lose()
+            day.store.lose(STOPPED)
         for name in NAMES:
             day.go_to(name)
             assert_nothing_clipped(day.window)
-            assert day.window.main.isVisible()
+            assert day.buttons(), "there is a way on"
 
 
 def test_in_a_large_window_nothing_runs_away(tmp_path: Path) -> None:
     """440 for a paragraph, 640 for a row with its control, and the example as wide as those."""
 
     day = Day(tmp_path)
-    day.store.lose()
+    day.store.lose(STOPPED)
     day.window.resize(1500, 950)
     left = place(day.window.stops[0], day.window).left()
-    assert left == 226 and place(day.window.route, day.window).top() < 40, "the line stands at the top left"
+    assert left == 238 - SIDE and place(day.window.route, day.window).top() < 40, "the line stands at the top left"
     for name in NAMES:
         day.go_to(name)
         for part in parts(day.window.stops[day.window.here].content):
-            assert part.mapTo(day.window, QPoint(part.width(), 0)).x() <= left + 640, part
+            assert part.mapTo(day.window, QPoint(part.width(), 0)).x() <= left + WIDEST, part
             if isinstance(part, Paragraph):
                 assert part.block.width <= 440
         for around in (day.window.away, day.window.main.parentWidget()):
-            assert around is not None and place(around, day.window).right() <= left + 640
+            assert around is not None and place(around, day.window).right() <= left + WIDEST
 
 
 def test_at_every_stop_it_comes_to_rest(tmp_path: Path) -> None:
@@ -278,7 +304,7 @@ def test_there_is_a_line_over_the_buttons_only_if_the_page_goes_on_below_them(
 
     assert cut() == [False]
     day.go_to("Browser and editor")
-    day.press("Connect Chrome")
+    QTest.mouseClick(day.window.findChildren(ProgramRows)[0].rows["chrome"].act, Qt.MouseButton.LeftButton)
     pump(10)
     assert cut() == [True]
 
@@ -292,7 +318,7 @@ def test_once_it_is_over_the_window_is_gone_and_so_are_its_ears(tmp_path: Path) 
     day.press("Only this one")
     assert day.ended == [""] and not shiboken6.isValid(day.window)
     day.store.change("keyboard_and_mouse", False)
-    day.store.lose()
+    day.store.lose(STOPPED)
     day.programs.look()
     day.programs.hear(talking("chrome"))
 
@@ -309,7 +335,7 @@ def test_a_window_that_goes_in_the_middle_of_it_hears_nothing_more(tmp_path: Pat
     day.window.deleteLater()
     pump()
     assert not shiboken6.isValid(day.window)
-    day.store.change("breaks", True)
+    day.store.change("look_if_there", True)
     keys.gate.set()
     until(lambda: not errands._asked)
     assert day.key_changed == 0 and not day.store.now.claude, "nobody is there who has asked for it"

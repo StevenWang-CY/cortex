@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from typing import Final
 
 from cortex.apps.desktop_shell.views.days.line import Row, row_of
-from cortex.libs.schemas.views import DaysView, DayView, Finding, PastDay
+from cortex.libs.schemas.views import DaysView, DayView, PastDay
 from cortex.services.presentation.words import Calendar
 
 LATEST: Final = ""
@@ -33,17 +33,12 @@ class Days:
         self.again: str | None = None
         """Ask with this date for days that are in the list already. A new reading begins with
         the latest days and goes through all: some may have been erased, or come after all."""
-        self.finding: Finding | None = None
-        self.quiet: tuple[int, int] | None = None
-        """The hours in which Cortex says nothing because of a finding, told or not."""
         self.known = False
         """Somebody has answered, if only that there is nothing yet."""
         self.in_vain = False
         """Something is missing, and nobody has answered."""
         self.watched = False
         """Others may see the screen."""
-        self._put_away = ""
-        """The finding that somebody has read, until Cortex tells it no more."""
         self._asked: list[str] = []
 
     def day(self, date: str) -> PastDay | None:
@@ -51,11 +46,10 @@ class Days:
 
     # -- asking ------------------------------------------------------------
 
-    def ask(self, before: str, *, anew: bool = False) -> bool:
-        """Note a question. Says no if somebody is waiting for its answer already, unless that
-        one may be from before something that has just happened: then it is asked ``anew``."""
+    def ask(self, before: str) -> bool:
+        """Note a question. Says no if somebody is waiting for its answer already."""
 
-        if before in self._asked and not anew:
+        if before in self._asked:
             return False
         self._asked.append(before)
         return True
@@ -102,21 +96,10 @@ class Days:
         fresh = [row_of(day, told.get(day.date), calendar, bare=self.watched) for day in page.days]
         self.rows = (*later, *fresh, *earlier)
         self.known, self.in_vain = True, False
-        if until == LATEST and not self.watched:
-            self.quiet = page.quiet
-            if page.finding is None or page.finding.id != self._put_away:
-                self.finding, self._put_away = page.finding, ""
         if not earlier:
             self.before = page.before
         if until in (LATEST, self.again):
             self.again = page.before if earlier else None
-
-    def put_away(self) -> None:
-        """Somebody has read the finding. A document that is on its way may still tell it."""
-
-        if self.finding is not None:
-            self._put_away = self.finding.id
-            self.finding = None
 
     def watch(self, watched: bool, calendar: Calendar) -> bool:
         """Whether others may see the screen. Says whether that is news.
@@ -129,7 +112,6 @@ class Days:
             return False
         self.watched = watched
         if watched:
-            self.finding = self.quiet = None
             self.rows = tuple(row_of(row.day, row, calendar, bare=True) for row in self.rows)
         return True
 

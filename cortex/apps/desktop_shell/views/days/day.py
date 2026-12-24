@@ -10,13 +10,15 @@ from PySide6.QtWidgets import QWidget
 from cortex.apps.desktop_shell.theme.metrics import BLOCK, GUTTER, SECTION, SNUG
 from cortex.apps.desktop_shell.ui.arrange import Bar, Beside, Column
 from cortex.apps.desktop_shell.ui.button import Button
+from cortex.apps.desktop_shell.ui.day_line import DayLine
 from cortex.apps.desktop_shell.ui.page import Page
 from cortex.apps.desktop_shell.ui.text import Text
-from cortex.apps.desktop_shell.ui.timetable import Timetable
 from cortex.apps.desktop_shell.views.days.chapters import Chapters
 from cortex.apps.desktop_shell.views.days.missing import Missing
-from cortex.apps.desktop_shell.views.days.saying import Away, about_a_day
+from cortex.apps.desktop_shell.views.days.saying import about_a_day
 from cortex.apps.desktop_shell.views.days.story import tell
+from cortex.apps.desktop_shell.views.now import Away
+from cortex.apps.desktop_shell.views.said import HowItWas
 from cortex.apps.desktop_shell.views.waiting import Stage
 from cortex.libs.schemas.realtime import GoalElsewhere
 from cortex.libs.schemas.session_report import SessionReport
@@ -40,7 +42,8 @@ class DayPage(Page):
         self.name = Text("", "lead")
         self.date = Text("", "body", "ink_2")
         self.total = Text("", "lead", "ink_2")
-        self.table = Timetable(_NONE_YET, "page", margin=GUTTER)
+        self.table = DayLine(_NONE_YET, "page", margin=GUTTER)
+        self.how_it_was = HowItWas(self.table)
         self.chapters = Chapters()
         self.why = Missing(then=self)
         """Why there are no chapters."""
@@ -55,6 +58,7 @@ class DayPage(Page):
         self.column.put(above)
         self.column.put(head, SNUG)
         self.column.put(self.table, BLOCK, side=0)
+        self.column.put(self.how_it_was, side=0)
         self.column.put(self.chapters, SNUG)
         self.column.put(self.why, BLOCK)
 
@@ -63,6 +67,7 @@ class DayPage(Page):
     def open(self, day: str) -> None:
         """A day by its date, or none. Nobody has said anything about it yet."""
 
+        self.how_it_was.close_it()
         self.opened = day
         self._reports: tuple[SessionReport, ...] | None = None
         self._unreadable = 0

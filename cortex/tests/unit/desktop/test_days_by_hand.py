@@ -1,4 +1,4 @@
-"""The place "Days" by keyboard, by mouse and by ear: a day, a finding, a file."""
+"""The place "Days" by keyboard, by mouse and by ear: a day, and a file."""
 
 from __future__ import annotations
 
@@ -12,15 +12,13 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QStyleFactory, QWidget
 
 from cortex.apps.desktop_shell.theme.focus import ring_of
-from cortex.apps.desktop_shell.theme.metrics import GUTTER
 from cortex.apps.desktop_shell.ui.ask import Ask
 from cortex.apps.desktop_shell.views.days import foot, page
-from cortex.apps.desktop_shell.views.days.model import LATEST
 from cortex.apps.desktop_shell.views.keyboard import is_by_key
 from cortex.apps.desktop_shell.views.waiting import Waiting
-from cortex.libs.schemas.views import Finding, FindingAct
+from cortex.scripts.desktop_scenes import STOPPED
 from cortex.tests.support.desktop import passes, pump, role, spoken, until
-from cortex.tests.unit.desktop.days_daemon import FOUND, KEPT, Daemon
+from cortex.tests.unit.desktop.days_daemon import Daemon
 from cortex.tests.unit.desktop.days_life import TODAY, YESTERDAY, Life, report
 
 
@@ -38,15 +36,6 @@ def look(request: pytest.FixtureRequest) -> Iterator[None]:
 @pytest.fixture
 def life() -> Life:
     return Life(Daemon.with_days(5))
-
-
-@pytest.fixture
-def found() -> Life:
-    """Somebody comes to the days, and Cortex has found something."""
-
-    life = Life(Daemon.with_days(5))
-    life.daemon.finding = FOUND
-    return life.opened()
 
 
 def go_to(part: QWidget) -> None:
@@ -77,7 +66,7 @@ def test_tab_arrows_and_return_lead_into_a_day_and_escape_back_to_it(life: Life)
     assert not life.is_open, "the way back is where the keyboard is"
     assert life.window.isVisible()
     life.press(Qt.Key.Key_Escape)
-    assert not life.window.isVisible(), "with no day open, Escape is for the window"
+    assert life.window.isVisible() and not life.is_open, "with no day open, Escape is for nothing"
 
 
 def test_tab_stops_once_at_the_list_wherever_somebody_is_in_it() -> None:
@@ -190,11 +179,11 @@ def test_a_mouse_leaves_no_ring_and_space_scrolls_the_day(life: Life) -> None:
     assert life.ringed == [life.dates[2]], "from the day they were at"
 
 
-def test_whoever_asks_for_all_days_where_they_are_keeps_the_keyboard_where_it_is(found: Life) -> None:
-    button = found.page.list.finding.close_it
+def test_whoever_asks_for_all_days_where_they_are_keeps_the_keyboard_where_it_is(life: Life) -> None:
+    button = life.opened().page.list.foot.export.button
     go_to(button)
-    found.page.close_day()
-    assert found.keyboard is button
+    life.page.close_day()
+    assert life.keyboard is button
 
 
 def test_a_document_never_takes_the_keyboard(life: Life) -> None:
@@ -288,30 +277,6 @@ def test_pressed_twice_a_day_is_open_and_not_closed_again(life: Life, quick: Non
     assert life.is_open
 
 
-def test_pressed_twice_a_finding_is_kept_and_not_let_go_again(found: Life, quick: None) -> None:
-    life = found
-    button = life.page.list.finding.act
-    go_to(button)
-    after_that()
-    life.press(Qt.Key.Key_Return)
-    life.daemon.hear(life.pressed[-1])
-    life.page.apply_days(life.daemon.answer(life.questions.pop()))
-    life.press(Qt.Key.Key_Return)
-    assert button.words == "Undo" and life.keyboard is button
-    assert life.pressed == [FindingAct(id=FOUND.id, act="keep")]
-    after_that()
-    life.press(Qt.Key.Key_Return)
-    assert life.pressed[-1] == FindingAct(id=KEPT.id, act="let_go")
-
-
-def test_pressed_twice_a_finding_goes_and_no_day_opens(found: Life, quick: None) -> None:
-    life = found
-    go_to(life.page.list.finding.close_it)
-    life.press(Qt.Key.Key_Return, times=2)
-    assert life.pressed == [FindingAct(id=FOUND.id, act="close")] and not life.is_open
-    assert life.ringed == [TODAY], "they go on at the days"
-
-
 def test_pressed_twice_a_day_is_asked_for_once_more_and_stays_open(life: Life, quick: None) -> None:
     life.opened().click(YESTERDAY)
     life.page.apply_day_report(YESTERDAY, None, "OSError")
@@ -338,145 +303,17 @@ def test_whoever_has_tried_again_in_the_list_goes_on_at_the_days(life: Life) -> 
     assert life.ringed == [TODAY]
 
 
-# -- what the weeks have in common ------------------------------------------
-
-
-def test_a_finding_is_pressed_once_and_waits_for_what_came_of_it(found: Life) -> None:
-    life = found
-    line = life.page.list.finding
-    assert life.words.startswith(
-        "9 to 11 is your deepest time. / On eleven of the last thirteen working days. / Keep it quiet / Got it"
-    )
-    line.act.click()
-    line.act.click()
-    assert life.pressed == [FindingAct(id=FOUND.id, act="keep")] and life.questions == [LATEST]
-    life.page.apply_days(life.daemon.answer())
-    assert line.act.busy, "it says the same as before"
-    life.daemon.hear(life.pressed[0])
-    life.page.apply_days(life.daemon.answer())
-    assert "Cortex says nothing then. / Undo / Got it" in life.words and not line.act.busy
-    line.act.click()
-    assert life.pressed[-1] == FindingAct(id=KEPT.id, act="let_go")
-
-
-def test_the_second_half_of_a_double_click_does_not_let_go_what_was_just_kept(found: Life) -> None:
-    life = found
-    button = life.page.list.finding.act
-    at = button.mapTo(life.window, button.rect().center())
-
-    life.page.finding_pressed.connect(life.daemon.hear)
-    life.page.days_wanted.connect(lambda before: life.page.apply_days(life.daemon.answer(before)))
-    QTest.mouseDClick(life.window.windowHandle(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, at)
-    pump()
-    assert [act.act for act in life.pressed] == ["keep"] and button.words == "Undo"
-
-
-def test_the_answer_that_was_under_way_is_not_the_last_word(found: Life) -> None:
-    """It was composed before the press. The next one says what came of it."""
-
-    life = found
-    life.page.apply_running("stopped")
-    life.page.apply_running("running")
-    before = life.daemon.answer()
-    assert life.questions == [LATEST]
-    life.page.list.finding.act.click()
-    assert life.questions == [LATEST, LATEST]
-    life.daemon.hear(life.pressed[0])
-    life.page.apply_days(before)
-    life.page.apply_days(life.daemon.answer())
-    assert "Undo" in life.words and not life.waiting
-
-
-def test_what_can_be_done_stands_under_the_words_and_begins_where_they_do(found: Life) -> None:
-    line = found.page.list.finding
-    words, act, close = (part.mapTo(found.page, QPoint(0, 0)) for part in (line.text, line.act, line.close_it))
-    assert act.x() == words.x() == GUTTER and act.y() >= words.y() + line.text.height()
-    assert close.y() == act.y() and close.x() > act.x() + line.act.width()
-
-
-def test_what_was_pressed_keeps_its_place_when_nobody_takes_it(found: Life) -> None:
-    line = found.page.list.finding
-    before = line.act.mapTo(found.page, QPoint(0, 0))
-    line.act.click()
-    found.never_answers()
-    assert line.trouble.isVisible() and line.act.mapTo(found.page, QPoint(0, 0)) == before
-
-
-def test_that_a_press_was_not_taken_is_said_where_it_was_made(
-    found: Life, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    aloud: list[str] = []
-    monkeypatch.setattr("cortex.apps.desktop_shell.ui.text.say", lambda _part, words: aloud.append(words))
-    life = found
-    button = life.page.list.finding.act
-    button.click()
-    assert button.busy and "taken" not in life.words
-    life.answer()
-    assert button.busy, "the daemon says the same as before"
-    life.never_answers()
-    assert "Keep it quiet / Got it / Cortex has not taken this." in life.words
-    assert aloud == ["Cortex has not taken this."] and not button.busy
-    button.click()
-    assert len(life.pressed) == 2 and "taken" not in life.words, "it has begun anew"
-    life.daemon.hear(life.pressed[1])
-    life.answer()
-    assert "Undo" in life.words and "taken" not in life.words
-
-
-def test_a_finding_that_was_put_away_stays_away_until_it_is_told_anew(found: Life) -> None:
-    life = found
-    life.page.list.finding.close_it.click()
-    assert life.pressed == [FindingAct(id=FOUND.id, act="close")] and "deepest" not in life.words
-    life.answer()
-    assert "deepest" not in life.words, "this document was on its way already"
-    life.daemon.hear(life.pressed[0])
-    life.page.apply_days(life.daemon.answer())
-    life.daemon.finding = FOUND
-    life.page.apply_days(life.daemon.answer())
-    assert "deepest" in life.words, "four weeks later, and the app has run all the time"
-
-
-def test_another_finding_is_told_at_once(found: Life) -> None:
-    found.page.list.finding.close_it.click()
-    found.daemon.finding = KEPT
-    found.answer()
-    assert "Undo" in found.words
-
-
-def test_nothing_is_offered_that_nobody_would_hear(found: Life) -> None:
-    life = found
-    line, export = life.page.list.finding, life.page.list.foot.export
-    life.page.apply_running("stopped")
-    assert "9 to 11 is your deepest time." in life.words, "what was found is still true"
-    assert not any(part.isVisible() for part in (line.act, line.close_it, export))
-    life.page.apply_running("running")
-    assert all(part.isVisible() for part in (line.act, line.close_it, export))
-
-
-@pytest.mark.parametrize("why", ["Cortex stops", "others look on", "the finding goes"])
-def test_whoever_was_at_a_button_that_goes_is_at_the_days_then(found: Life, why: str) -> None:
-    life = found
-    go_to(life.page.list.finding.act)
-    if why == "Cortex stops":
-        life.page.apply_running("stopping")
-    elif why == "others look on":
-        life.others_look_on(rev=2)
-    else:
-        life.daemon.finding = None
-        life.page.apply_days(life.daemon.answer())
-    assert life.ringed == [TODAY]
-    life.page.apply_running("running")
-    life.answer()
-    assert life.ringed == [TODAY], "and stays there"
-
-
-def test_there_may_be_nothing_to_do_about_a_finding(life: Life) -> None:
-    life.daemon.finding = Finding(id="so", title="You begin at nine.", text="On most days.")
-    life.opened()
-    assert life.words.startswith("You begin at nine. / On most days. / Got it / 8")
-
-
 # -- taking them along ------------------------------------------------------
+
+
+def test_nothing_is_offered_that_nobody_would_hear(life: Life) -> None:
+    file = life.opened().page.list.foot.export
+    go_to(file.button)
+    life.page.apply_away(STOPPED)
+    assert not file.isVisible() and life.ringed == [TODAY], "whoever was there is at the days now"
+    life.page.apply_away(None)
+    life.answer()
+    assert file.isVisible() and life.ringed == [TODAY], "and stays there"
 
 
 def export(life: Life, kind: int = 0) -> None:
@@ -619,8 +456,8 @@ def test_how_it_went_is_heard_also_by_somebody_who_was_elsewhere_meanwhile(life:
 def test_when_cortex_stops_while_a_file_is_written_nobody_knows_about_it(life: Life) -> None:
     life.opened()
     export(life)
-    life.page.apply_running("stopped")
+    life.page.apply_away(STOPPED)
     life.never_answers()
     assert "Cortex can’t tell if the file was written." in life.words and "Try again" not in life.words
-    life.page.apply_running("running")
+    life.page.apply_away(None)
     assert "Cortex can’t tell if the file was written. / Try again" in life.words

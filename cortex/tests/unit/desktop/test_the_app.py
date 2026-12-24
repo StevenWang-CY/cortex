@@ -2,52 +2,38 @@
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import json
 import socket
-from collections.abc import Callable, Iterator
+import threading
+import time
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QWidget
+from PySide6.QtCore import QEvent, QObject, QTimer
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QLineEdit, QWidget
 
-from cortex.apps.desktop_shell.app import at_login, over_http
+from cortex.apps.desktop_shell.app import at_login, life, over_http
 from cortex.apps.desktop_shell.app.export import Export
 from cortex.apps.desktop_shell.app.life import Life
+from cortex.apps.desktop_shell.views.setup import progress
 from cortex.apps.desktop_shell.views.suggestion.card import SuggestionCard
+from cortex.apps.desktop_shell.window import MainWindow
 from cortex.libs.auth import load_token_or_none
 from cortex.libs.schemas.realtime import BreathingScreen
+from cortex.scripts import native_host
 from cortex.services.camera import Reading, Value
-from cortex.services.estimate import Estimate, Finding
 from cortex.services.runtime_daemon import CortexDaemon
 from cortex.storage.database import StorageCapacityError
 from cortex.tests.support.app import App
-from cortex.tests.support.desktop import passes, pump, until
+from cortex.tests.support.desktop import application, passes, pump, until
 from cortex.tests.support.mac import Mac
-from cortex.tests.support.programs import Browser, Editor, Tab
 from cortex.tests.support.settings import button, control_of
+from cortex.tests.unit.desktop.conftest import Open
 
 MINUTE = 60.0
-DOCS = Tab(1, "str.split", "https://docs.python.org/3/library/stdtypes.html", "documentation")
-Open = Callable[..., App]
-
-
-@pytest.fixture
-def opens(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Open]:
-    apps: list[App] = []
-
-    def open_it(*, begins: bool = True, **how: object) -> App:
-        """The same Mac each time."""
-
-        clock = apps[-1].clock if apps else None
-        apps.append(App(tmp_path, monkeypatch, clock=clock, **how))  # type: ignore[arg-type]
-        return apps[-1].begins() if begins else apps[-1]
-
-    yield open_it
-    for app in apps:
-        if not app.is_over:
-            app.goes()
 
 
 def mac_of(app: App) -> Mac:
@@ -58,38 +44,6 @@ def mac_of(app: App) -> Mac:
 def card_of(app: App) -> SuggestionCard:
     assert app.card is not None
     return app.card
-
-
-def works(app: App, goal: str, minutes: int) -> None:
-    """Somebody sits at this Mac for so long, and works on that."""
-
-    mac = mac_of(app)
-    app.window.today.goal_set.emit(goal)
-    until(lambda: mac.parts.goals.title == goal)
-
-    async def work() -> None:
-        for _ in range(minutes):
-            mac.parts.sessions.look()
-            await mac.passes(MINUTE)
-        mac.parts.sessions.look()
-
-    app.there(work())
-
-
-def an_error_stays(app: App) -> Browser:
-    """The same one for as long as it takes, and then there is a card."""
-
-    mac = mac_of(app)
-    editor, browser = Editor(mac.clock, "/work/shop/parser.py"), Browser(mac.clock, DOCS)
-    app.there(mac.comes(editor))
-    app.there(mac.comes(browser))
-    app.there(mac.passes(MINUTE))
-    editor.finds("'str' object is not callable", 88, source="Pyright", code="reportCallIssue")
-    app.there(mac.passes(8.5 * MINUTE))
-    until(lambda: app.card is not None and app.card.isVisible())
-    # What was meant for the window behind it is no press on a button that has just come.
-    app.there(mac.waits(1))
-    return browser
 
 
 # -- a day --------------------------------------------------------------------
@@ -106,6 +60,7 @@ def test_a_goal_a_pause_and_the_end(opens: Open) -> None:
     app.reads("Finish the chapter")
     app.goes()
     assert mac_of(app).daemon.home.database.closed
+    assert app.went_well
 
 
 def test_closing_the_window_ends_nothing(opens: Open) -> None:
@@ -116,6 +71,54 @@ def test_closing_the_window_ends_nothing(opens: Open) -> None:
     assert app.life.engine.now.running == "running" and not app.is_over
     app.life.comes_back()
     assert app.window.isVisible()
+
+
+@pytest.mark.parametrize("how", ["closes the window", "quits"])
+def test_a_goal_that_somebody_has_typed_is_set_when_they_go(opens: Open, how: str) -> None:
+    """Return is not the only way to be done with it."""
+
+    app = opens()
+    app.reads("What are you working on?")
+    app.window.activateWindow()
+    app.window.today.goal.headline.click()
+    assert app.window.today.goal.field is not None
+    QTest.keyClicks(app.window.today.goal.field.line, "Write the letter to Anna")
+    if how == "closes the window":
+        app.window.close()
+    app.goes()
+    again = opens()
+    again.reads("Write the letter to Anna")
+
+
+@pytest.mark.parametrize("how", ["closes the window", "quits"])
+def test_so_is_a_name_for_this_mac(opens: Open, monkeypatch: pytest.MonkeyPatch, how: str) -> None:
+    """It goes over HTTP, which takes a moment, and Cortex does not end before it has come."""
+
+    press = over_http.press_about_macs
+    monkeypatch.setattr(over_http, "press_about_macs", lambda *what: (time.sleep(0.2), press(*what)))
+    app = opens()
+    app.life.windows.show("macs")
+    app.reads("Rename")
+    app.window.activateWindow()
+    button(app.window, "Rename").click()
+    pump()
+    line = app.window.focusWidget()
+    assert isinstance(line, QLineEdit)
+    QTest.keyClicks(line, "Studio upstairs")
+    if how == "closes the window":
+        app.window.close()
+    app.goes()
+    again = opens()
+    again.life.windows.show("macs")
+    again.reads("Studio upstairs")
+
+
+def test_the_window_opens_where_it_was_when_somebody_quit(opens: Open) -> None:
+    app = opens()
+    app.window.move(140, 90)
+    stood = app.window.pos()
+    app.goes()
+    assert opens().window.pos() == stood
 
 
 def test_what_was_chosen_is_there_after_a_restart(opens: Open) -> None:
@@ -133,7 +136,7 @@ def test_what_was_chosen_is_there_after_a_restart(opens: Open) -> None:
 
 def test_the_days_and_what_one_was_made_of(opens: Open) -> None:
     app = opens()
-    works(app, "Finish the chapter", 20)
+    app.works("Finish the chapter", 20)
     app.window.show_place("days")
     app.reads("Today")
     app.reads("19 min")
@@ -143,8 +146,8 @@ def test_the_days_and_what_one_was_made_of(opens: Open) -> None:
 
 def test_the_days_as_a_file(opens: Open, tmp_path: Path) -> None:
     app = opens()
-    works(app, "Finish the chapter", 20)
-    works(app, "Answer the mail", 10)
+    app.works("Finish the chapter", 20)
+    app.works("Answer the mail", 10)
     app.window.show_place("days")
     app.reads("Today")
     file = tmp_path / "days.csv"
@@ -160,7 +163,7 @@ def test_nothing_is_exported_while_others_look_on(opens: Open, tmp_path: Path) -
     """It would be an empty file that says it is everything."""
 
     app = opens()
-    works(app, "A present for them", 20)
+    app.works("A present for them", 20)
     app.window.show_place("days")
     app.reads("Today")
     mac_of(app).played.mirrored = True
@@ -173,33 +176,13 @@ def test_nothing_is_exported_while_others_look_on(opens: Open, tmp_path: Path) -
     assert not (tmp_path / "days.json").exists()
 
 
-def test_two_hours_are_kept_quiet_on_days_and_given_back_in_the_settings(
-    opens: Open, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    found = Finding(9, 11, on=11, of=13)
-    monkeypatch.setattr(Estimate, "deepest_hours", lambda self, zone: found)
-    app = opens()
-    mac = mac_of(app)
-    works(app, "Finish the chapter", 20)
-    app.window.show_place("days")
-    app.reads("On eleven of the last thirteen working days.")
-    button(app.window, "Keep it quiet").click()
-    app.reads("Cortex says nothing then.")
-    assert mac.parts.settings.now.quiet_hours["monday"] == ((9, 11),)
-    app.window.show_place("settings", "interruptions")
-    app.reads("Cortex says nothing then.")
-    button(app.window.settings, "Undo").click()
-    until(lambda: mac.parts.settings.now.quiet_hours == {})
-    until(lambda: "Cortex says nothing then." not in app.words())
-
-
 # -- a suggestion ---------------------------------------------------------------
 
 
 def test_an_error_a_card_a_press_and_an_undo(opens: Open) -> None:
     app = opens()
     assert app.card is None, "nothing is built before there is a use for it"
-    browser = an_error_stays(app)
+    browser = app.has_an_error_for_long()
     card, mac = card_of(app), mac_of(app)
     app.reads("The same error for eight minutes.", card)
     before = browser.addresses
@@ -209,14 +192,14 @@ def test_an_error_a_card_a_press_and_an_undo(opens: Open) -> None:
     app.there(mac.waits(1))  # Whoever presses twice at once has not meant the second one.
     button(card, "Undo").click()
     until(lambda: browser.addresses == before)
-    until(lambda: not card.isVisible() or "Undo" not in app.words(card))
+    app.reads("Everything is back as it was.", card)
 
 
 def test_cortex_dies_with_a_card_on_the_screen(opens: Open) -> None:
     """Nobody could hear what is pressed on it."""
 
     app = opens()
-    an_error_stays(app)
+    app.has_an_error_for_long()
     card = card_of(app)
     app.there(mac_of(app).daemon.stop())
     until(lambda: not card.isVisible())
@@ -226,7 +209,7 @@ def test_cortex_dies_with_a_card_on_the_screen(opens: Open) -> None:
 
 def test_others_can_see_the_screen(opens: Open) -> None:
     app = opens()
-    an_error_stays(app)
+    app.has_an_error_for_long()
     mac, card = mac_of(app), card_of(app)
     mac.played.mirrored = True
     app.there(mac.passes(MINUTE))
@@ -261,8 +244,10 @@ def test_who_closes_the_first_day_is_asked_again_at_the_next_start(opens: Open) 
     first = app.life.windows.first_day
     assert first is not None
     first.close()
+    assert app.window.isVisible() and app.window.place == "today", "they are somewhere in Cortex then"
+    app.window.close()
     app.life.comes_back()
-    assert app.window.isVisible(), "they want to see Cortex, and not that"
+    assert app.life.windows.first_day is None, "and it is not asked again and again"
     app.goes()
     assert opens(first=True).life.windows.first_day is not None
 
@@ -274,6 +259,35 @@ def test_at_login_only_the_mark_is_there(opens: Open) -> None:
     assert app.life.windows.built == ()
     app.life.comes_back()
     app.reads("What are you working on?")
+
+
+@pytest.mark.parametrize("asks", ["comes_back", "show_settings"])
+def test_whoever_was_not_told_yet_is_told_with_the_first_window_they_ask_for(opens: Open, asks: str) -> None:
+    """Also if Cortex was opened at login, and whatever they were looking for."""
+
+    app = opens(first=True, begins=False)
+    app.life.begins(at_login=True)
+    app.is_("running")
+    assert app.life.windows.built == ()
+    getattr(app.life, asks)()
+    first = app.life.windows.first_day
+    assert first is not None and first.isVisible()
+    first.close()
+    app.reads("What are you working on?")
+
+
+def test_after_an_update_somebody_reads_what_is_new_before_anything_else(opens: Open) -> None:
+    app = opens(first=True, begins=False)
+    progress.finished_path().parent.mkdir(parents=True, exist_ok=True)
+    progress.finished_path().write_text("completed\n")
+    app.life.begins(at_login=True)
+    app.is_("running")
+    assert not progress.Progress().is_over, "nobody has seen a window yet"
+    app.life.comes_back()
+    first = app.life.windows.first_day
+    assert first is not None
+    app.reads("New in Cortex:", first)
+    assert progress.Progress().is_over, "from now on they know"
 
 
 # -- when it does not start, or ends ------------------------------------------------
@@ -288,6 +302,47 @@ def test_cortex_ends_by_itself_and_somebody_starts_it_again(opens: Open) -> None
     app.reads("What are you working on?")
 
 
+def test_whoever_opens_it_once_more_starts_cortex_too(opens: Open) -> None:
+    """The Dock does so, a second press on the app, and "Start Cortex" in a browser or an editor:
+    all of them can only open the app."""
+
+    app = opens()
+    app.there(mac_of(app).daemon.stop())
+    app.reads("Cortex has stopped.")
+    app.window.close()
+    app.life.comes_back()
+    app.is_("running")
+    app.reads("What are you working on?")
+    before = app.mac
+    app.life.comes_back()
+    passes(0.1)
+    assert app.mac is before, "one that runs is only shown"
+
+
+def test_start_cortex_in_a_browser_works_while_the_app_is_open(
+    opens: Open, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The native host opens the app and waits until somebody can connect. macOS, which would open
+    it, is played here."""
+
+    app = opens()
+    app.there(mac_of(app).daemon.stop())
+    app.reads("Cortex has stopped.")
+
+    def open_the_app(*command: str) -> str:
+        assert command == ("open", native_host.APP)
+        QTimer.singleShot(0, app.life, app.life.comes_back)
+        return ""
+
+    monkeypatch.setattr(native_host, "WEBSOCKET_PORT", app.api.ws_port)
+    monkeypatch.setattr(native_host, "is_installed", lambda: True)
+    monkeypatch.setattr(native_host, "_start", open_the_app)
+    answers: list[object] = []
+    threading.Thread(target=lambda: answers.append(native_host.launch()), daemon=True).start()
+    until(lambda: bool(answers), 30)
+    assert answers == [{"status": "launched"}]
+
+
 def test_a_full_disk_is_said_and_can_be_tried_again(opens: Open, monkeypatch: pytest.MonkeyPatch) -> None:
     app = opens(begins=False)
     whole = CortexDaemon.take_up
@@ -297,13 +352,13 @@ def test_a_full_disk_is_said_and_can_be_tried_again(opens: Open, monkeypatch: py
 
     monkeypatch.setattr(CortexDaemon, "take_up", full)
     app.life.begins()
-    app.reads("Cortex didn’t start.")
-    app.reads("The disk is full. Make some room, then try again.")
+    app.reads("The disk is full.")
+    app.reads("Make some room, then try again.")
     for place, page in (("days", None), ("settings", "interruptions")):
         app.window.show_place(place, page)  # type: ignore[arg-type]
-        app.reads("Cortex didn’t start.")
+        app.reads("The disk is full.")
     monkeypatch.setattr(CortexDaemon, "take_up", whole)
-    button(app.window, "Start Cortex").click()
+    button(app.window, "Try again").click()
     app.window.show_place("today")
     app.reads("What are you working on?")
 
@@ -315,8 +370,15 @@ def test_another_program_has_the_port(opens: Open) -> None:
     with socket.create_server(("127.0.0.1", app.api.port)):
         app.life.begins()
         app.reads(f"Another program uses port {app.api.port}, which it needs.")
-    button(app.window, "Start Cortex").click()
+    button(app.window, "Try again").click()
     app.reads("What are you working on?")
+
+
+def a_second_one(opens: Open, first: App, monkeypatch: pytest.MonkeyPatch) -> App:
+    second = opens(begins=False)
+    second.api.port, second.config.api.port = first.api.port, first.api.port
+    monkeypatch.setattr("cortex.libs.utils.daemon_process.DaemonProcess.at", lambda *_: 4711)
+    return second
 
 
 def test_a_second_one_shows_the_window_of_the_first_and_goes(
@@ -324,13 +386,37 @@ def test_a_second_one_shows_the_window_of_the_first_and_goes(
 ) -> None:
     first = opens()
     first.window.close()
-    second = opens(begins=False)
-    second.api.port, second.config.api.port = first.api.port, first.api.port
-    monkeypatch.setattr("cortex.libs.utils.daemon_process.DaemonProcess.at", lambda *_: 4711)
+    second = a_second_one(opens, first, monkeypatch)
     second.life.begins()
     until(lambda: second.is_over)
     until(lambda: first.window.isVisible())
-    assert first.life.engine.now.running == "running"
+    assert first.life.engine.now.running == "running" and second.went_well
+
+
+@pytest.mark.parametrize(("why_not", "said"), [
+    ("no window", "It has no window. Quit it first, then start this one."),
+    ("other account", "Another account of this Mac has it open."),
+    ("no answer", "It does not answer."),
+])
+def test_a_second_one_that_cannot_go_says_why_once_it_knows(
+    opens: Open, monkeypatch: pytest.MonkeyPatch, why_not: str, said: str
+) -> None:
+    """Until then it says no more than is sure: most of the time the first one has a window."""
+
+    asked = threading.Event()
+
+    def show_the_window(_: object) -> str:
+        asked.wait(10)
+        return why_not
+
+    monkeypatch.setattr(over_http, "show_the_window", show_the_window)
+    second = a_second_one(opens, opens(), monkeypatch)
+    second.life.begins()
+    second.reads("Cortex runs already.")
+    assert not any(more in second.words() for more in ("Quit it first", "account", "answer"))
+    asked.set()
+    second.reads(said)
+    assert not second.is_over, "there is something that somebody has to do"
 
 
 @pytest.mark.parametrize("after", [0, 0.02, 0.1, 0.3, 0.6])
@@ -451,7 +537,7 @@ def privacy(app: App) -> QWidget:
 
 def test_a_copy_of_everything_and_then_nothing_is_left(opens: Open, tmp_path: Path) -> None:
     app = opens()
-    works(app, "Finish the chapter", 20)
+    app.works("Finish the chapter", 20)
     page = privacy(app)
     kept = page.settings._pages.currentWidget().kept_here  # type: ignore[attr-defined]
     file = tmp_path / "Mine.json"
@@ -473,7 +559,7 @@ def test_another_key(opens: Open) -> None:
     assert load_token_or_none() != before
     assert app.life.engine.now.running == "running"
     # The app goes on asking with the new one.
-    assert over_http.show_the_window(app.config) is True
+    assert over_http.show_the_window(app.config) == ""
 
 
 # -- macOS -------------------------------------------------------------------------------
@@ -502,6 +588,77 @@ def test_a_cortex_that_is_no_app_cannot_open_at_login() -> None:
     assert at_login.now() is None
 
 
-def test_life_is_what_macos_asks() -> None:
-    for name in ("begins", "comes_back", "show_settings", "quit"):
-        assert callable(getattr(Life, name))
+# -- the first moment, and the last ------------------------------------------------------
+
+
+class Paints(QObject):
+    """Writes down when a window was drawn."""
+
+    def __init__(self, course: list[str]) -> None:
+        super().__init__()
+        self.course = course
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
+        if event.type() is QEvent.Type.Paint and isinstance(watched, MainWindow):
+            self.course.append("drawn")
+        return False
+
+
+def test_the_window_is_there_before_cortex_begins(opens: Open, monkeypatch: pytest.MonkeyPatch) -> None:
+    """To load all of it takes a second, in which nothing else gets much done. Nobody should look at
+    an empty window for that long."""
+
+    # On a Mac that has much to do, the first picture may take longer than anybody waits for it.
+    monkeypatch.setattr(life, "_DRAWN_WITHIN", 20_000)
+    app, course = opens(begins=False), []
+    start = app.life.engine.start
+    monkeypatch.setattr(app.life.engine, "start", lambda: (course.append("begins"), start()))
+    paints = Paints(course)
+    application().installEventFilter(paints)
+    app.life.begins()
+    app.is_("running")
+    application().removeEventFilter(paints)
+    assert course[0] == "drawn" and course.count("begins") == 1
+
+
+def test_cortex_begins_also_if_nothing_can_be_drawn(opens: Open, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The window may open behind others, or on a screen that sleeps. macOS wants no picture then."""
+
+    app = opens(begins=False)
+    monkeypatch.setattr(Life, "eventFilter", lambda *_: False)
+    app.life.begins()
+    app.is_("running")
+
+
+def test_the_card_does_not_wait_until_cortex_has_gone(opens: Open, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nobody would hear what is pressed on it."""
+
+    app = opens()
+    app.has_an_error_for_long()
+    daemon, may_end = mac_of(app).daemon, threading.Event()
+    stop = daemon.stop
+
+    async def stop_later() -> None:
+        await asyncio.to_thread(may_end.wait)
+        await stop()
+
+    monkeypatch.setattr(daemon, "stop", stop_later)
+    app.life.quit()
+    try:
+        until(lambda: not card_of(app).isVisible())
+        app.reads("Stopping Cortex.")
+    finally:
+        may_end.set()
+    until(lambda: app.is_over)
+
+
+def test_what_a_window_has_noted_in_the_last_moment_is_on_the_disk(opens: Open) -> None:
+    """Qt writes such things when it has time, and there may be none any more."""
+
+    app = opens()
+    app.there(mac_of(app).daemon.stop())
+    app.is_("stopped")
+    app.life.quit()
+    app.life._kept["a note"] = "in the last moment"
+    app.life._go()
+    assert "in the last moment" in (app.folder / "app.ini").read_text(encoding="utf-8")

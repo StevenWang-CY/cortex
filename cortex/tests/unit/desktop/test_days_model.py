@@ -7,7 +7,7 @@ from random import Random
 
 import pytest
 
-from cortex.apps.desktop_shell.views.days.line import quiet_hours, ruler, scale_of
+from cortex.apps.desktop_shell.views.days.line import ruler, scale_of
 from cortex.apps.desktop_shell.views.days.model import LATEST, Days
 from cortex.libs.schemas.views import DaysView, Timetable
 from cortex.services.presentation.day import for_all_to_see
@@ -17,8 +17,6 @@ from cortex.tests.unit.desktop.days_daemon import (
     BERLIN,
     CALENDAR,
     FIRST,
-    FOUND,
-    KEPT,
     Daemon,
     back,
     moment,
@@ -62,16 +60,6 @@ def test_a_question_is_asked_once_until_somebody_answers_or_nobody_will() -> Non
     assert days.ask(days.before or "") and days.missing, "more was asked for, and is not there"
     days.lose()
     assert not days.waiting and days.ask(days.before or "")
-
-
-def test_a_question_is_asked_twice_if_the_answer_may_be_from_before() -> None:
-    daemon = Daemon.with_days(20)
-    days = loaded(daemon)
-    assert days.ask(LATEST) and not days.ask(LATEST) and days.ask(LATEST, anew=True)
-    days.take(daemon.answer(LATEST), CALENDAR)
-    assert days.waiting, "one is still to come"
-    days.take(daemon.answer(LATEST), CALENDAR)
-    assert not days.waiting
 
 
 def test_something_is_missing_in_vain_until_somebody_answers_after_all() -> None:
@@ -168,44 +156,6 @@ def test_nothing_from_nowhere_is_no_answer() -> None:
     days = Days()
     days.take(DaysView(), CALENDAR)
     assert not days.known
-
-
-def test_a_finding_belongs_to_the_latest_days() -> None:
-    daemon = Daemon.with_days(30)
-    daemon.finding, daemon.quiet = KEPT, (9, 11)
-    days = loaded(daemon, 2)
-    assert (days.finding, days.quiet) == (KEPT, (9, 11)), "a page of earlier days takes none away"
-    daemon.finding = None
-    days.take(daemon.answer(LATEST), CALENDAR)
-    assert (days.finding, days.quiet) == (None, (9, 11)), "also if nobody asked"
-
-
-def test_what_somebody_has_read_is_not_told_again_by_an_answer_from_before() -> None:
-    daemon = Daemon.with_days(3)
-    daemon.finding, daemon.quiet = KEPT, (9, 11)
-    days = loaded(daemon)
-    days.put_away()
-    assert (days.finding, days.quiet) == (None, (9, 11)), "that it is quiet then has not changed"
-    days.take(daemon.answer(LATEST), CALENDAR)
-    assert days.finding is None
-    daemon.finding = None
-    days.take(daemon.answer(LATEST), CALENDAR)
-    daemon.finding = KEPT
-    days.take(daemon.answer(LATEST), CALENDAR)
-    assert days.finding == KEPT, "Cortex has heard it, and tells it anew"
-
-
-def test_another_finding_is_not_the_one_that_was_read() -> None:
-    daemon = Daemon.with_days(3)
-    daemon.finding = FOUND
-    days = loaded(daemon)
-    days.put_away()
-    daemon.finding = KEPT
-    days.take(daemon.answer(LATEST), CALENDAR)
-    assert days.finding == KEPT
-    daemon.finding = FOUND
-    days.take(daemon.answer(LATEST), CALENDAR)
-    assert days.finding == FOUND
 
 
 @pytest.mark.parametrize("seed", range(60))
@@ -437,7 +387,7 @@ def test_the_hours_at_the_head_have_room(until: int, wanted: str) -> None:
 
 
 @pytest.mark.parametrize(("calendar", "wanted"), [
-    (CALENDAR, "8 12 16 20 0"), (Calendar(BERLIN, hours24=False), "8 am 12 pm 4 pm 8 pm 12 am"),
+    (CALENDAR, "8 12 16 20 0"), (Calendar(BERLIN, hours24=False), "8 am noon 4 pm 8 pm midnight"),
 ])
 def test_every_hour_at_the_head_has_its_name_also_if_no_day_was_told_under_it(
     calendar: Calendar, wanted: str
@@ -469,27 +419,12 @@ def test_when_the_clocks_change_a_day_stands_under_the_same_hours(day: date) -> 
     assert {row.line.start // HOUR_MS % 24 for row in days.rows} == {8}
 
 
-# -- the hours of a finding -------------------------------------------------
-
-
-@pytest.mark.parametrize(("quiet", "calendar", "wanted"), [
-    ((9, 11), CALENDAR, [(9, "9"), (10, "10"), (11, "11")]),
-    ((22, 24), CALENDAR, [(22, "22"), (23, "23"), (24, "0")]),
-    ((11, 13), Calendar(BERLIN, hours24=False), [(11, "11 am"), (12, "12 pm"), (13, "1 pm")]),
-    (None, CALENDAR, []),
-], ids=["in the morning", "until midnight", "by twelve hours", "none"])
-def test_the_hours_in_which_cortex_says_nothing_are_named_like_the_others(
-    quiet: tuple[int, int] | None, calendar: Calendar, wanted: list[tuple[int, str]]
-) -> None:
-    assert [(tick.at // HOUR_MS, tick.label) for tick in quiet_hours(quiet, calendar)] == wanted
-
-
 # -- while others look on ---------------------------------------------------
 
 
 def eventful(many: int) -> Daemon:
     daemon = Daemon.with_days(many, eventful=True)
-    daemon.macs, daemon.finding, daemon.quiet = (*daemon.macs, STUDIO), KEPT, (9, 11)
+    daemon.macs = (*daemon.macs, STUDIO)
     return daemon
 
 
@@ -510,13 +445,10 @@ def test_what_is_not_for_others_goes_at_once_and_is_not_kept() -> None:
     daemon = eventful(5)
     days = loaded(daemon)
     assert days.watch(True, CALENDAR) and not days.watch(True, CALENDAR), "that is no news"
-    assert days.finding is None and days.quiet is None
     assert [row.day for row in days.rows] == [for_all_to_see(day, CALENDAR) for day in daemon.answer().days]
     days.ask(LATEST)
     days.take(daemon.answer(LATEST), CALENDAR)
-    assert days.finding is None and days.quiet is None and all(row.bare for row in days.rows), (
-        "this answer was on its way already"
-    )
+    assert all(row.bare for row in days.rows), "this answer was on its way already"
 
 
 def test_all_days_are_told_again_once_nobody_looks_on_any_more() -> None:
@@ -534,7 +466,7 @@ def test_all_days_are_told_again_once_nobody_looks_on_any_more() -> None:
     assert not goes_on(days, daemon, now)
     days.ask(LATEST)
     days.take(daemon.answer(LATEST), CALENDAR)
-    assert days.finding == KEPT and not goes_on(days, daemon, now), "the others are still bare"
+    assert not goes_on(days, daemon, now), "the others are still bare"
     read_on(days, daemon)
     assert goes_on(days, daemon, now) and [row.day for row in days.rows] == before
 

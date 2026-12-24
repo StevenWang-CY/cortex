@@ -21,6 +21,7 @@ from cortex.apps.desktop_shell.ui import text
 from cortex.apps.desktop_shell.ui.ask import Ask
 from cortex.apps.desktop_shell.ui.button import Button
 from cortex.apps.desktop_shell.ui.window import AppWindow
+from cortex.apps.desktop_shell.views.now import STARTING
 from cortex.apps.desktop_shell.views.seen import Seen
 from cortex.apps.desktop_shell.views.settings import look_now
 from cortex.apps.desktop_shell.views.settings.diagnostics import DiagnosticsPage
@@ -29,7 +30,7 @@ from cortex.apps.desktop_shell.views.settings.health import FORM, System
 from cortex.apps.desktop_shell.views.settings.store import Store
 from cortex.libs.schemas.realtime import LookView, Measured, StateUpdatePayload
 from cortex.libs.schemas.views import MacsView, Quieted
-from cortex.scripts.desktop_scenes import documents
+from cortex.scripts.desktop_scenes import STOPPED, documents
 from cortex.scripts.desktop_scenes.settings import AT, HAPPENED, calendar, framed, told
 from cortex.services import looking
 from cortex.services.diagnostics import EVERY
@@ -90,7 +91,7 @@ class Page:
         self.looks: list[bool] = []
         self.access: list[bool] = []
         self.pages: list[str] = []
-        self.starts: list[bool] = []
+        self.remedies: list[str] = []
         self.page.watching.connect(self.asked.append)
         self.page.look_wanted.connect(self.looks.append)
         self.page.camera_access_wanted.connect(lambda: self.access.append(True))
@@ -99,7 +100,7 @@ class Page:
             self.page.apply_macs(macs(link))
         self.window: AppWindow = framed("diagnostics", self.page, self.store)
         self.frame = frame_of(self.window)
-        self.frame.start_wanted.connect(lambda: self.starts.append(True))
+        self.frame.remedy_wanted.connect(self.remedies.append)
         self.window.show()
         self.window.activateWindow()
         pump()
@@ -155,10 +156,10 @@ def test_cortex_is_asked_only_while_the_page_is_open() -> None:
 def test_a_cortex_that_has_just_started_is_told_that_somebody_looks() -> None:
     page = Page()
     page.hear()
-    page.store.lose()
+    page.store.lose(STOPPED)
     pump()
-    page.store.change("breaks", True)
-    assert page.line == "Cortex isn’t running on this Mac." and page.asked == [True]
+    page.store.change("look_if_there", True)
+    assert page.line == "Cortex has stopped." and page.asked == [True]
     page.store.hear({"settings": {}})
     pump()
     assert page.asked == [True, True] and page.line == "One moment."
@@ -181,7 +182,7 @@ def test_a_window_that_is_gone_hears_no_settings_any_more() -> None:
     page.window.deleteLater()
     pump()
     store.hear({"settings": {"suggestions": False}})
-    store.lose()
+    store.lose(STOPPED)
 
 
 def test_whoever_looks_away_for_a_moment_finds_it_as_it_was(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -310,14 +311,14 @@ def test_what_is_wrong_has_a_way_to_the_page_that_helps(
 def test_a_cortex_that_is_not_running_can_be_started_from_here() -> None:
     page = Page(link="linked")
     page.hear(told("chrome", happened=HAPPENED))
-    page.store.lose()
+    page.store.lose(STOPPED)
     pump()
     start = button(page.page, "Start Cortex")
-    assert page.line == "Cortex isn’t running on this Mac." and page.sections() == ["If something is wrong"]
+    assert page.line == "Cortex has stopped." and page.sections() == ["If something is wrong"]
     start.setFocus(Qt.FocusReason.TabFocusReason)
     QTest.keyClick(start, Qt.Key.Key_Return)
-    assert page.starts == [True]
-    page.store.lose("starting")
+    assert page.remedies == ["start"]
+    page.store.lose(STARTING)
     pump()
     assert page.line == "Starting Cortex." and not start.isVisible()
     assert page.window.focusWidget() is page.page.first_line, "not whatever comes next"
@@ -396,7 +397,7 @@ def test_this_page_makes_up_no_events_of_its_own(monkeypatch: pytest.MonkeyPatch
     page.now += 3_600_000
     glass.cover(page.window, False)
     page.hear(told("chrome", happened=HAPPENED[-1:]))
-    page.store.lose()
+    page.store.lose(STOPPED)
     page.store.hear({"settings": {}})
     page.hear(told("chrome", happened=HAPPENED[-1:]))
     assert events(page) == [("yesterday at 19:28", "Cortex has begun.")]
@@ -437,6 +438,7 @@ def test_the_same_thing_can_happen_twice_at_once() -> None:
 # -- a minute with the camera, on the page ----------------------------------
 
 OPEN = LookView(until=AT + looking.LOOK_MS)
+WHOLE = f"{looking.LOOK_MS // 1000} seconds left"
 READ = LookView(
     at=AT, pulse=Measured(value=71.6, sure=0.97, witnessed=True), breathing=Measured(why="you moved")
 )
@@ -470,12 +472,12 @@ def test_a_look_is_asked_for_counted_down_and_told() -> None:
     page.look()
     assert (part.when.text(), part.button.words) == ("Opening the camera…", "Stop")
     page.page.apply_look(OPEN)
-    assert (part.when.text(), part.button.words) == ("60 seconds left", "Stop")
+    assert (part.when.text(), part.button.words) == (WHOLE, "Stop")
     assert part.button.isVisible() and part.when.isVisible()
-    page.now += 18_500
+    page.now = OPEN.until - 41_500
     part.show_now()
     assert part.when.text() == "42 seconds left"
-    page.now += 41_500
+    page.now = OPEN.until
     part.show_now()
     assert part.when.text() == "One moment."
     page.page.apply_look(READ)
@@ -525,7 +527,7 @@ def elsewhere(page: Page, where: str) -> None:
     elif where == "a pause":
         page.page.apply_quieted(PAUSED)
     elif where == "Cortex stops":
-        page.store.lose()
+        page.store.lose(STOPPED)
     elif where == "Cortex is silent":
         page.page._fall_silent()
     else:
@@ -659,7 +661,7 @@ def test_while_macos_asks_somebody_can_wait_or_let_go() -> None:
     assert "allow it there" in part.trouble.text.text()
     assert part.button.words == "Stop" and part.going and page.looks == [True]
     page.page.apply_look(OPEN)
-    assert not part.trouble.isVisible() and part.when.text() == "60 seconds left"
+    assert not part.trouble.isVisible() and part.when.text() == WHOLE
 
 
 @pytest.mark.usefixtures("impatient")
@@ -684,7 +686,7 @@ def test_a_look_that_nobody_tells_about_ends_and_lets_go_of_the_camera() -> None
 
 
 @pytest.mark.parametrize(("there", "no_camera"), [
-    ("a pause", lambda page: page.page.apply_quieted(PAUSED)), ("no Cortex", lambda page: page.store.lose()),
+    ("a pause", lambda page: page.page.apply_quieted(PAUSED)), ("no Cortex", lambda page: page.store.lose(STOPPED)),
     ("no answer", lambda page: page.page._fall_silent()),
 ])
 def test_while_cortex_rests_there_is_no_camera_to_ask_for(there: str, no_camera: Callable[[Page], None]) -> None:
@@ -706,7 +708,7 @@ def test_whoever_cannot_see_it_hears_that_it_begins_and_what_came_of_it(monkeypa
     page.look(OPEN)
     page.page.apply_look(READ)
     assert heard == [
-        "Opening the camera…", "60 seconds left",
+        "Opening the camera…", WHOLE,
         "Pulse 72 a minute, sure. Breathing could not be read: you moved.",
     ]
     page.look(OPEN)
@@ -821,7 +823,7 @@ def test_a_report_knows_this_cortex_and_this_mac() -> None:
 
 def test_at_most_one_button_is_filled() -> None:
     page = Page()
-    page.store.lose()
+    page.store.lose(STOPPED)
     page.page.report.open(True)
     pump()
     assert [one.words for one in main_buttons(page.window)] == ["Open the form"]

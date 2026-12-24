@@ -11,18 +11,19 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Final, Literal
 
-from cortex.apps.desktop_shell.views.now import Running, marked, while_away
+from cortex.apps.desktop_shell.views.now import STARTING, STOPPING, Away, Remedy, marked, unheard
 from cortex.libs.schemas.views import DayView, PauseAct, PickUp, Quieted, Timetable
 from cortex.link.shared import Pause
-from cortex.services.presentation.day import compose_day
+from cortex.services.presentation.day import QUESTION, compose_day
 from cortex.services.presentation.facts import Facts, MacLane, Stay
 from cortex.services.presentation.hours import day_of
 from cortex.services.presentation.quieted import tell_quiet
 from cortex.services.presentation.words import LOOKED_ON, Calendar, sentence
 
-Press = Literal["pause", "resume", "end", "start", "quit"]
-
-QUESTION: Final = "What are you working on?"
+Press = Literal["pause", "resume", "end", "speak"]
+"""What changes the day, or ends the quiet. The next document answers it."""
+Last = Literal["end", "quit"]
+"""What stands at the end of all: to end the day, or to leave what does not go on any more."""
 
 UNTIL_I_SAY: Final = PauseAct(kind="pause")
 PAUSES: Final = (
@@ -40,14 +41,9 @@ IN_VAIN: Final[Mapping[Press, str]] = MappingProxyType({
     "pause": "Cortex didn’t answer. It is not paused.",
     "resume": "Cortex didn’t answer. It has not resumed.",
     "end": "Cortex didn’t answer. The day goes on.",
-    "start": "Cortex didn’t answer. It has not started.",
-    "quit": "Cortex didn’t answer. It is still running.",
+    "speak": "Cortex didn’t answer. It is still quiet.",
 })
 """What is said about a press that nobody has answered: what is still so."""
-
-STOPS_WITHIN_MS: Final = 20_000
-"""Putting things away takes no longer than this. After that nobody knows what became of it."""
-_HANGS: Final = "Cortex may still be running.", "Nobody confirmed that it stopped. Try once more."
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,10 +51,16 @@ class Sight:
     """What there is to see at one moment."""
 
     title: str
-    """The goal, or a short sentence."""
+    """The goal, the question what it is, or a short sentence."""
     detail: str
     goal: str | None = None
     """The goal there is, "" if there is none, and ``None`` while nobody can set one."""
+    asks: bool = False
+    """The title is that question."""
+    quiet: str = ""
+    """That Cortex says nothing by itself just now, and until when."""
+    can_speak: bool = False
+    """Somebody has asked for that, and can end it."""
     recent_goals: tuple[str, ...] = ()
     """Others somebody has had lately, the latest first."""
     hears_goals: bool = False
@@ -77,19 +79,18 @@ class Sight:
     continue_from: str = ""
     """The Mac from which all rows can be carried on with here at once."""
     main: Press | None = None
-    """The one thing to press about all this."""
-    last: Press | None = None
-    """What stands at the end: to end the day, or to leave what does not go on any more."""
+    """The first thing to press about all this."""
+    remedies: tuple[Remedy, ...] = ()
+    """What helps while Cortex is not there, but for ``last``."""
+    last: Last | None = None
 
 
 class Latest:
     """What was told last. Documents come late, twice, and from before a break of the line."""
 
     def __init__(self) -> None:
-        self.running: Running = "starting"
+        self.away: Away | None = STARTING
         self.day: DayView | None = None
-        self._since = 0
-        self._why = "", ""
         self._rev = -1
 
     def hear_day(self, day: DayView) -> None:
@@ -98,61 +99,55 @@ class Latest:
         if day.rev >= self._rev:
             self.day, self._rev = day, day.rev
 
-    def hear_running(self, running: Running, now: int, title: str = "", text: str = "") -> None:
-        """A Cortex that has been away counts its documents anew. ``title`` and ``text`` say why
-        it could not be started or stopped, if so."""
+    def hear_away(self, away: Away | None) -> None:
+        """``None``: Cortex is there. One that has been away counts its documents anew."""
 
-        if running in ("starting", "stopped"):
+        if away is not None:
             self._rev = -1
-        self.running, self._since, self._why = running, now, (title, text)
+        self.away = away
 
-    def is_leaving(self, now: int) -> bool:
-        """Cortex was asked to stop, and there is still reason to expect it."""
+    @property
+    def is_leaving(self) -> bool:
+        """Somebody has quit already."""
 
-        failed = bool(self._why[0])
-        return self.running == "stopping" and not failed and now - self._since < STOPS_WITHIN_MS
+        return self.away == STOPPING
 
     def sight(self, now: int, calendar: Calendar) -> Sight:
         """``now`` in Unix milliseconds."""
 
-        if self.running == "running" and self.day is not None:
+        if self.away is None and self.day is not None:
             return _today(_as_of(self.day, now, calendar))
-        return self._away(now, calendar)
-
-    def _away(self, now: int, calendar: Calendar) -> Sight:
-        """Until the first document has come, it is as good as starting."""
-
-        running: Running = "starting" if self.running == "running" else self.running
-        hangs = running == "stopping" and not self.is_leaving(now)
-        why = _HANGS if hangs and not self._why[0] else self._why
-        title, detail = while_away(running, *why) or ("", "")
-        main: Press | None = "start" if running == "stopped" else None
-        last: Press | None = "quit" if hangs or running == "stopped" else None
+        # Until the first document has come, it is as good as starting.
+        away = self.away or STARTING
         day = self.day if self.day is not None and self.day.day == _day_at(now, calendar) else None
         # Nobody is there to say where the day stands now.
-        table = marked(day.table, None) if day is not None else None
-        return Sight(title, detail, table=table, day=day.day if day else "", main=main, last=last)
+        table = unheard(day.table) if day is not None else None
+        return Sight(
+            away.title, away.text, table=table, day=day.day if day else "",
+            remedies=tuple(remedy for remedy in away.remedies if remedy != "quit"),
+            last="quit" if away.remedies else None,
+        )
 
 
 def _today(day: DayView) -> Sight:
     quieted = day.quieted
     held = quieted is not None and quieted.kind != "quiet"
-    also = ""
-    if held and day.hide_words:
-        # The title says that Cortex is paused, and not why everything else is missing.
-        also = " ".join(LOOKED_ON)
-    elif quieted is not None and not held:
-        also = sentence(quieted.title)
+    over = quieted is not None and quieted.kind == "day"
+    # A title that says that Cortex is paused does not say why everything else is missing.
+    why = LOOKED_ON[0] if held and day.hide_words else ""
     return Sight(
-        day.title, f"{day.detail} {also}".strip(),
+        day.title, f"{day.detail} {why}".strip(),
         goal=None if held or day.hide_words else day.title if day.title_is_goal else "",
+        asks=day.asks,
+        quiet=sentence(quieted.title) if quieted is not None and not held else "",
+        can_speak=quieted is not None and not held and quieted.by_hand,
         recent_goals=tuple(goal for goal in day.recent_goals if goal != day.title),
         hears_goals=not day.hide_words,
         table=day.table, day=day.day, still=held, told=day.told, begin=day.begin,
         rows=day.pick_up, continue_from=day.continue_from or "",
         main="resume" if held else "pause",
         # A pause keeps nobody from going home. Only a day that is over can be left.
-        last="quit" if quieted is not None and quieted.kind == "day" else "end",
+        last="quit" if over else "end",
     )
 
 
@@ -193,10 +188,10 @@ def _anew(day: DayView, now: int, calendar: Calendar) -> DayView:
 def _told_now(held: Quieted, now: int, calendar: Calendar) -> Quieted:
     """Yesterday it was "until tomorrow at 9:00". Where it came from is no news any more."""
 
-    return tell_quiet(Pause(held.kind, now, held.until), now, calendar)
+    return tell_quiet(Pause(held.kind, now, held.until), now, calendar, by_hand=held.by_hand)
 
 
 __all__ = [
-    "END_OF_DAY", "IN_VAIN", "PAUSES", "QUESTION", "RESUME", "STOPS_WITHIN_MS", "UNTIL_I_SAY",
-    "Latest", "Press", "Sight",
+    "END_OF_DAY", "IN_VAIN", "PAUSES", "QUESTION", "RESUME", "UNTIL_I_SAY", "Last", "Latest", "Press",
+    "Sight",
 ]

@@ -66,6 +66,22 @@ def test_a_part_may_run_to_the_edge() -> None:
     assert (inside.x(), inside.width()) == (24, 352) and (across.x(), across.width()) == (0, 400)
 
 
+def test_a_whole_column_may_stand_further_in() -> None:
+    """What is in it then has less room, and needs more lines."""
+
+    window, below = column()
+    words = Text("Six words that need two lines, and they are all here.")
+    below.put(words)
+    below.setContentsMargins(150, 20, 50, 10)
+    window.show()
+    pump()
+    assert (words.x(), words.y(), words.width()) == (150, 20, 200)
+    assert words.height() == words.heightForWidth(200) > words.heightForWidth(400)
+    assert below.heightForWidth(400) == 20 + words.height() + 10
+    assert below.sizeHint().width() == 150 + words.sizeHint().width() + 50
+    assert below.minimumSize().width() == 150 + words.minimumSizeHint().width() + 50
+
+
 def test_what_follows_a_push_stands_at_the_bottom() -> None:
     window, below = column(bottom=20)
     top, foot = Text("top"), Text("foot")
@@ -108,7 +124,7 @@ def in_a_bar(width: int, *parts: QWidget, far: QWidget | None = None) -> AppWind
 
 
 def test_everything_in_a_bar_stands_on_one_line() -> None:
-    parts = [Brand("Cortex"), Button("Undo both", "marked"), Text("for four more minutes"), Button("Got it")]
+    parts = [Brand("Cortex"), Button("Undo both", "marked"), Text("until 15:32"), Button("Got it")]
     window = in_a_bar(600, *parts, Text("5 h 38", "title"), far=Switch())
     lines = {part.mapTo(window, QPoint(0, 0)).y() + part.baseline for part in parts}
     assert len(lines) == 1

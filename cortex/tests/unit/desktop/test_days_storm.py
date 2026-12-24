@@ -6,23 +6,24 @@ from __future__ import annotations
 
 from datetime import timedelta
 from random import Random
-from typing import Any, get_args
+from typing import Any
 
 import pytest
 from PySide6.QtWidgets import QWidget
 
-from cortex.apps.desktop_shell.views.days.finding import FindingLine
-from cortex.apps.desktop_shell.views.now import Running
+from cortex.apps.desktop_shell.views.days.model import LATEST
+from cortex.apps.desktop_shell.views.now import STARTING, STOPPING
 from cortex.apps.desktop_shell.views.waiting import Waiting
 from cortex.libs.schemas.session_report import SessionReport
 from cortex.libs.schemas.views import DaysView
+from cortex.scripts.desktop_scenes import STOPPED
 from cortex.services.presentation.facts import MacLane
 from cortex.services.presentation.words import LOOKED_ON
 from cortex.tests.support.desktop import pump
-from cortex.tests.unit.desktop.days_daemon import FIRST, FOUND, KEPT, Daemon, moment
+from cortex.tests.unit.desktop.days_daemon import FIRST, Daemon, moment
 from cortex.tests.unit.desktop.days_life import Life, report
 
-PRIVATE = ("MacBook", "Mac Studio", "error", "goal of", "deepest", "in one piece")
+PRIVATE = ("MacBook", "Mac Studio", "error", "goal of", "in one piece")
 
 
 class Storm:
@@ -33,12 +34,10 @@ class Storm:
         daemon = Daemon.with_days(self.random.choice([0, 1, 5, 40]), eventful=True)
         daemon.macs = (*daemon.macs, MacLane("studio", "Mac Studio"))
         self.life = Life(daemon)
-        self.life.page.finding_pressed.connect(daemon.hear)
         self.answers: list[DaysView] = []
         """Composed already, and on their way."""
         self.today = FIRST
         self.rev = 1
-        self.found = 0
         self.running = True
 
     def kept(self, day: str) -> tuple[SessionReport, ...]:
@@ -107,16 +106,17 @@ class Storm:
             if why.isVisible() and why.button.isVisible():
                 why.button.click()
 
-    def presses_the_finding(self) -> None:
-        line = self.life.page.list.finding
-        button = self.random.choice([line.act, line.close_it])
-        if button.isVisible():
-            button.click()
+    def is_told_some_anew(self) -> None:
+        """Something else is true of one of them. Nobody has asked for it."""
+
+        before = self.random.choice([LATEST, *self.life.dates])
+        self.answers.append(self.life.daemon.answer(before, now=self.life.now))
+        self.is_told_days()
 
     def runs_or_not(self) -> None:
-        now: Running = self.random.choice(get_args(Running))
-        self.running = now == "running"
-        self.life.page.apply_running(now)
+        away = self.random.choice([None, STARTING, STOPPING, STOPPED])
+        self.running = away is None
+        self.life.page.apply_away(away)
 
     def works(self) -> None:
         days = self.life.daemon.days
@@ -136,20 +136,12 @@ class Storm:
                 del self.life.daemon.days[day]
         self.shows()
 
-    def finds(self) -> None:
-        """Always something else: what somebody has read is told again only weeks later."""
-
-        daemon = self.life.daemon
-        finding, daemon.quiet = self.random.choice([(None, None), (None, (9, 11)), (FOUND, None), (KEPT, (9, 11))])
-        self.found += 1
-        daemon.finding = finding and finding.model_copy(update={"id": f"{finding.id}, {self.found}"})
-
     def goes_on(self) -> str:
         often = [self.is_told_days, self.is_told_a_report, self.opens, self.is_told_the_day, self.shows]
         rarely = [
             self.hides, self.others_come_or_go, self.others_come_or_go, self.composes, self.notices_the_wait,
-            self.gives_up, self.closes, self.scrolls, self.tries_again, self.presses_the_finding,
-            self.runs_or_not, self.works, self.sleeps, self.erases, self.finds,
+            self.gives_up, self.closes, self.scrolls, self.tries_again, self.is_told_some_anew,
+            self.runs_or_not, self.works, self.sleeps, self.erases,
         ]
         what = self.random.choice(often * 3 + rarely)
         what()
@@ -176,9 +168,6 @@ class Storm:
             why = page.list.why.title.text()
             assert why or waits, "no days, and not a word"
         assert waits or "One moment." not in said
-        line = page.list.finding
-        (wait,) = line.findChildren(Waiting)
-        assert line.act.busy is line.close_it.busy is wait.on
 
     def answers_everything(self) -> None:
         self.life.answer()
@@ -194,7 +183,7 @@ class Storm:
 
         life = self.life
         self.running, life.daemon.watched = True, False
-        life.page.apply_running("running")
+        life.page.apply_away(None)
         self.shows()
         pump()
         for answer in self.answers:
@@ -273,10 +262,8 @@ def outlines_in(life: Life, since: str) -> list[Any]:
 
 def shown_by(life: Life) -> dict[str, Any]:
     page = life.page
-    line: FindingLine = page.list.finding
     return {
-        "finding": "" if line.isHidden() else line.title.text(),
-        "in ink": [tick.label for tick in page.list.head._quiet],
+        "hours": [tick.label for tick in page.list.head._table.ticks],
         "said": "" if page.list.why.isHidden() else page.list.why.title.text(),
     }
 

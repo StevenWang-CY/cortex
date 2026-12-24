@@ -30,8 +30,7 @@ SCENES = list(desktop_gallery.scenes())
 
 def built(scene: Scene, kind: Kind) -> QWidget:
     theme().show(kind)
-    window = scene.build()
-    window.show()
+    window = scene.show()
     window.activateWindow()
     pump()
     return window
@@ -83,5 +82,8 @@ def test_the_gallery_leaves_only_pictures(tmp_path: Path) -> None:
 def test_every_state_of_the_contract_has_a_scene() -> None:
     names = [scene.name for scene in SCENES]
     assert len(set(names)) == len(names), "two pictures would have one file"
-    for kind, drawing in (("day", "timetable"), ("day", "today"), ("days", "days"), ("suggestion", "stops")):
+    for kind, drawing in (
+        ("day", "timetable"), ("day", "today"), ("days", "days"), ("focus", "focus"),
+        ("spoken", "interruptions"), ("suggestion", "stops"),
+    ):
         assert {f"{drawing}, {state}" for state in documents(kind)} <= set(names)

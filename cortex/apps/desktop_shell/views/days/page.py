@@ -13,17 +13,17 @@ from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.ui.text import say
 from cortex.apps.desktop_shell.views.days.day import DayPage
 from cortex.apps.desktop_shell.views.days.foot import Where, ask_where
-from cortex.apps.desktop_shell.views.days.line import quiet_hours, ruler
+from cortex.apps.desktop_shell.views.days.line import ruler
 from cortex.apps.desktop_shell.views.days.list_page import ListPage
 from cortex.apps.desktop_shell.views.days.model import LATEST, Days
-from cortex.apps.desktop_shell.views.days.saying import about_days, away_while
+from cortex.apps.desktop_shell.views.days.saying import about_days
 from cortex.apps.desktop_shell.views.keyboard import deafen, give_keyboard, is_by_key
-from cortex.apps.desktop_shell.views.now import Running, marked, this_moment
+from cortex.apps.desktop_shell.views.now import STARTING, Away, marked, this_moment, unheard
 from cortex.apps.desktop_shell.views.seen import Seen
 from cortex.apps.desktop_shell.views.waiting import Waiting
 from cortex.libs.schemas.realtime import GoalElsewhere
 from cortex.libs.schemas.session_report import SessionReport
-from cortex.libs.schemas.views import DaysView, DayView, FindingAct
+from cortex.libs.schemas.views import DaysView, DayView
 from cortex.services.presentation.hours import day_of
 from cortex.services.presentation.words import MINUTE_MS, Calendar
 
@@ -45,9 +45,10 @@ class DaysPage(QWidget):
     report_wanted = Signal(str)
     export_wanted = Signal(str, str)
     """Where to, and "csv" or "json"."""
-    finding_pressed = Signal(object)
-    """A ``FindingAct``. Right after it the latest days are asked for, for they say what came of it."""
-    start_wanted = Signal()
+    said = Signal(object)
+    """How a stretch of the day was: a ``SaidAct``. The days are told anew after it."""
+    remedy_wanted = Signal(str)
+    """While Cortex is not there: a ``Remedy``."""
 
     def __init__(
         self, *, calendar: Callable[[], Calendar], now: Callable[[], int] = this_moment,
@@ -58,7 +59,7 @@ class DaysPage(QWidget):
         super().__init__()
         self._calendar, self._now = calendar, now
         self._days = Days()
-        self._away = away_while("starting")
+        self._away: Away | None = STARTING
         """Until somebody says that Cortex is there."""
         self._held = False
         self._rev = -1
@@ -69,15 +70,17 @@ class DaysPage(QWidget):
         self._stack.addWidget(self.day)
         for key in (QKeySequence(Qt.Key.Key_Escape), QKeySequence(QKeySequence.StandardKey.Back)):
             # Wherever the keyboard is in the window. It is deaf while no day is open.
-            QShortcut(key, self.day, self.close_day)
+            QShortcut(key, self.day, self._go_back)
 
         self.list.days.opened.connect(self.open_day)
         self.list.near_the_end.connect(self._ask_for_more)
         self.list.why.acted.connect(self._act)
-        self.list.finding.pressed.connect(self._press_finding)
         self.list.foot.wanted.connect(self.export_wanted)
         self.day.left.connect(self.close_day)
+        self.day.how_it_was.said.connect(self.said)
         self.day.why.acted.connect(self._act)
+        for why in (self.list.why, self.day.why):
+            why.remedy_wanted.connect(self.remedy_wanted)
 
         self._for_days, self._for_report = Waiting(self), Waiting(self)
         self._for_days.lost.connect(self._days.lose)
@@ -98,6 +101,11 @@ class DaysPage(QWidget):
         if self._days.again is not None:
             self._ask(self._days.again)
         self._draw()
+
+    def apply_no_days(self) -> None:
+        """Cortex was asked for days and could not read them. Nobody has to wait for that."""
+
+        self._for_days.give_up()
 
     def apply_day(self, view: DayView) -> None:
         """Today goes on. The document of the day also says whether Cortex is paused, and
@@ -137,11 +145,10 @@ class DaysPage(QWidget):
 
         self.list.foot.hear(path, trouble, incomplete)
 
-    def apply_running(self, running: Running, title: str = "", text: str = "") -> None:
-        """When Cortex is back, everything is asked anew. ``title`` and ``text`` say why it could
-        not be started or stopped, if so."""
+    def apply_away(self, away: Away | None) -> None:
+        """Why Cortex is not there, or ``None`` if it is. Once it is back, everything is asked
+        anew."""
 
-        away = away_while(running, title, text)
         if away == self._away:
             return
         # A Cortex that has been away counts its documents anew.
@@ -167,8 +174,8 @@ class DaysPage(QWidget):
         self._ask_for_report()
         self._draw()
 
-    def _ask(self, before: str, *, anew: bool = False) -> None:
-        if self._can_ask and self._days.ask(before, anew=anew):
+    def _ask(self, before: str) -> None:
+        if self._can_ask and self._days.ask(before):
             self._for_days.begin()
             self.days_wanted.emit(before)
 
@@ -193,24 +200,14 @@ class DaysPage(QWidget):
         self._days.let_go()
 
     def _act(self) -> None:
-        """The button beside the reason why something is missing."""
+        """To try once more, where nobody has answered."""
 
-        if self._away is not None:
-            self.start_wanted.emit()
-        elif self.day.opened:
+        if self.day.opened:
             self._ask_for_report()
             self._for_report.notice()
         else:
             self._ask(self._days.before or LATEST)
             self._for_days.notice()
-
-    def _press_finding(self, act: FindingAct) -> None:
-        if act.act == "close":
-            self._days.put_away()
-        self.finding_pressed.emit(act)
-        # An answer that is under way may be from before.
-        self._ask(LATEST, anew=True)
-        self._draw()
 
     # -- drawing ------------------------------------------------------------
 
@@ -219,9 +216,7 @@ class DaysPage(QWidget):
 
         days, calendar, today = self._days, self._calendar(), self._today()
         days.turn_to(today, calendar)
-        hours, quiet = ruler(days.rows, calendar), quiet_hours(days.quiet, calendar)
-        self.list.show_days(days.rows, hours, quiet)
-        self.list.finding.tell(days.finding, there=self._away is None)
+        self.list.show_days(days.rows, ruler(days.rows, calendar))
         self.list.offer(f"Cortex days {today}" if self._away is None else "")
         self.list.why.say(about_days(
             self._away, any_days=bool(days.rows), more=days.before is not None, missing=days.missing,
@@ -229,7 +224,7 @@ class DaysPage(QWidget):
         ))
         opened = days.day(self.day.opened)
         if opened is not None:
-            line = marked(opened.table, self._now() if self._away is None else None)
+            line = marked(opened.table, self._now()) if self._away is None else unheard(opened.table)
             self.day.show_day(
                 opened, line, calendar, held=self._held, watched=days.watched, away=self._away,
                 waits=self._for_report.stage,
@@ -266,6 +261,12 @@ class DaysPage(QWidget):
         self._turn_to(self.day, self.day.back, or_else=self.day)
         say(self.day.name, f"{day.label}, {day.detail}")
         self._ask_for_report()
+
+    def _go_back(self) -> None:
+        """One step: from what is said about a stretch to the day, and from there to all days."""
+
+        if not self.day.how_it_was.close_it():
+            self.close_day()
 
     def close_day(self) -> None:
         if not self.day.opened:

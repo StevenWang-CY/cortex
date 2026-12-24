@@ -8,13 +8,14 @@ same in both.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 from typing import Final, Literal
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import (
+    QColor,
     QPainter,
     QPainterPath,
     QPaintEvent,
@@ -34,6 +35,7 @@ from cortex.apps.desktop_shell.ui.layer import Layer
 from cortex.apps.desktop_shell.ui.tip import show_whole
 from cortex.apps.desktop_shell.ui.typeset import Block, typeset
 from cortex.libs.design.timetable import Drawing, Frame, lay_out
+from cortex.libs.schemas.views import Part, Underline
 from cortex.libs.schemas.views import Timetable as Table
 
 
@@ -84,6 +86,8 @@ _LEAST: Final = 48
 """A name that is cut shorter than this says nothing."""
 _HOURS: Final = 24
 """How much of the top the labels of the hours take."""
+_OVER: Final = 1.8
+"""The highlighter over a stretch reaches so far beyond its underline."""
 
 
 def height_of(size: Size, lanes: int) -> int:
@@ -105,6 +109,7 @@ class Timetable(QLabel):
         self._margin = margin
         self._table = table
         self._held = held
+        self._meant: Part | None = None
         self._layer = Layer(self, lambda painter: self._draw(painter, 1.0))
         self._drawn = Slide(self, lambda _: self.update(), at=1.0)
         self._waiting: tuple[FirstLook, str] | None = None
@@ -126,6 +131,15 @@ class Timetable(QLabel):
             self.updateGeometry()
         self.update()
         return True
+
+    def mean(self, part: Part | None) -> None:
+        """Put the highlighter over a stretch of the line at this Mac: this one is meant. As long as
+        it is there, there is none at now."""
+
+        if part != self._meant:
+            self._meant = part
+            self._layer.forget()
+            self.update()
 
     def draw_itself(self, first: FirstLook, day: str) -> None:
         """Let the line grow from left to right when somebody sees ``day`` for the first time.
@@ -162,11 +176,29 @@ class Timetable(QLabel):
     def drawing(self) -> Drawing:
         """The points at the present width."""
 
+        return lay_out(self._table, self._frame())
+
+    def _frame(self) -> Frame:
         look = self._look
-        return lay_out(self._table, Frame(
+        return Frame(
             width=self.width(), top=look.head, gap=look.gap, left=self._margin, right=self._margin,
             stroke=look.stroke, under=look.under,
-        ))
+        )
+
+    def places(self, parts: Sequence[Part]) -> list[tuple[Part, float, float, float]]:
+        """From where to where each of these stretches of the line at this Mac is drawn, and how
+        far down. They are laid out as an underline is, so that the two never miss each other."""
+
+        here = next((index for index, lane in enumerate(self._table.lanes) if lane.here), None)
+        if here is None or not parts:
+            return []
+        drawn = lay_out(self._table.model_copy(update={"underlined": tuple(
+            Underline(lane=here, start=part.start, end=part.end, text=str(index))
+            for index, part in enumerate(parts)
+        )}), self._frame())
+        return [
+            (parts[int(index)], begin, end, drawn.lanes[here]) for begin, end, _, index in drawn.underlined
+        ]
 
     # -- drawing ------------------------------------------------------------
 
@@ -183,7 +215,11 @@ class Timetable(QLabel):
         height = height_of(self._size, len(drawing.lanes))
         top = _HOURS if look.hours else 0
         bottom = height - (8 if look.names else 0)
-        now = drawing.now if look.band else None
+        meant = [
+            QRectF(begin, y - look.under - _OVER, end - begin, 2 * (look.under + _OVER))
+            for _, begin, end, y in self.places([self._meant] if self._meant is not None else [])
+        ]
+        now = drawing.now if look.band and (self._held or not meant) else None
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
         if look.band:
@@ -195,6 +231,8 @@ class Timetable(QLabel):
                 block.draw(painter, x - block.width / 2, 0, palette.ink_3)
         if now is not None and not self._held:
             painter.fillRect(QRectF(now - look.band / 2, top, look.band, bottom - top), palette.mark)
+        for box in meant:
+            painter.fillRect(box, palette.mark)
         for y in drawing.lanes:
             line = palette.rule if self._size == "small" else palette.lane
             painter.fillRect(QRectF(0, math.floor(y), self.width(), 1), line)
@@ -202,9 +240,10 @@ class Timetable(QLabel):
         painter.save()
         if shown < 1:
             painter.setClipRect(QRectF(0, 0, self.width() * shown, height))
-        painter.fillPath(shape_of(drawing), palette.ink)
-        for begin, end, y, _ in drawing.underlined:
-            painter.fillRect(QRectF(begin, math.floor(y), end - begin, 1), palette.ink)
+        self._draw_line(painter, drawing, palette.ink)
+        for box in meant:
+            painter.setClipRect(box)
+            self._draw_line(painter, drawing, palette.on_mark)
         painter.restore()
 
         if now is not None and self._held:
@@ -214,11 +253,20 @@ class Timetable(QLabel):
         if look.ring:
             painter.setPen(QPen(palette.ink, look.ring * 0.42))
             painter.setBrush(ground_of(self))
+            # A ring at the moment of a pause stands beside the bars. On the first, it is a keyhole.
+            free = math.inf if now is None or not self._held else now - look.band * _BAR - 1.7 * look.ring
             for x, y in drawing.marks:
-                painter.drawEllipse(QPointF(x, y - look.gap * 0.27), look.ring, look.ring)
+                painter.drawEllipse(QPointF(min(x, free), y - look.gap * 0.27), look.ring, look.ring)
         for part in self._words(drawing):
             ink = palette.ink_2 if part.here else palette.ink_3
             part.words.draw(painter, part.x, part.y, ink, halo=ground_of(self))
+
+    def _draw_line(self, painter: QPainter, drawing: Drawing, ink: QColor) -> None:
+        """Where the person was, and what was hard going."""
+
+        painter.fillPath(shape_of(drawing), ink)
+        for begin, end, y, _ in drawing.underlined:
+            painter.fillRect(QRectF(begin, math.floor(y), end - begin, 1), ink)
 
     def _words(self, drawing: Drawing) -> list[_Words]:
         """What stands under the lines of the Macs, and where: first why something is
@@ -241,10 +289,9 @@ class Timetable(QLabel):
                 continue
             # Under an underline a name looks like the reason for it. That is still better than half a name.
             apart = [*taken, *((begin, end) for begin, end, _, _ in underlined)]
-            text = f"{lane.label}, {lane.note}" if look.notes and lane.note else lane.label
             choices = _free(apart, left, right), _free(taken, left, right)
-            words, x = _find_place(text, choices, left, right)
-            found.append(_Words(words, x, depth, text, lane.here))
+            words, x = _find_place(lane.label, choices, left, right)
+            found.append(_Words(words, x, depth, lane.label, lane.here))
         return found
 
     def _tell_the_rest(self) -> None:

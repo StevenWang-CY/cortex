@@ -16,30 +16,26 @@ def _span(seconds: float) -> str:
 REASONS: Final[tuple[tuple[Name, str, str], ...]] = (
     (
         "same error", "The same error",
-        f"In sight for {_span(SameError.WAIT)} of work, or for {_span(SameError.SOON)} if you have"
-        f" said that it is hard going, or for {_span(SameError.LATE)} after long work with one"
-        " thing. Cortex offers the page that explains it.",
+        f"After {_span(SameError.WAIT)} of work, Cortex offers the page that explains it.",
     ),
     (
         "hard problem", "A hard problem",
-        f"{number(HardProblem.FAILED).capitalize()} failed attempts at one problem on LeetCode, or"
-        f" {number(HardProblem.SOON)} if you have said that it is hard going or have been at it for"
-        f" {_span(HardProblem.LONG)}. Cortex offers a page about the method.",
+        f"After {number(HardProblem.FAILED)} failed attempts on LeetCode, Cortex offers a page about"
+        " the method.",
     ),
     (
         "adrift", "Somewhere else",
-        f"{_span(Adrift.WAIT).capitalize()} of videos or social sites, although you said what you"
-        f" are working on, or {_span(Adrift.BREAK)} after long work. Cortex offers the way back to"
-        " where you were.",
+        f"After {_span(Adrift.WAIT)} of videos or social sites, Cortex offers the way back to your"
+        " goal.",
     ),
     (
         "scattered", "Many pages",
-        f"{number(Scattered.MANY).capitalize()} of them in {_span(Scattered.WINDOW)}, and one"
-        " where you had stayed. Cortex offers to bring that one forward.",
+        f"After {number(Scattered.MANY)} in {_span(Scattered.WINDOW)}, Cortex offers the one where you"
+        " had stayed.",
     ),
 )
-"""What Cortex speaks about, by the names ``cortex/services/noticing`` has for it, and what it can
-do then."""
+"""What Cortex speaks about, by the names ``cortex/services/noticing`` has for it, when that is on
+an ordinary day, and what it can do then. What makes it sooner or later stands with what does."""
 
 MOST: Final = 6
 """In an hour. After it has spoken, Cortex is silent for ten minutes, so more would not fit."""
@@ -56,20 +52,18 @@ def first_line(now: Chosen) -> tuple[str, str]:
 
     if not now.suggestions:
         return "Cortex says nothing by itself.", "Your day goes on drawing itself."
-    breaks = f"It offers a break after {duration(60_000 * now.break_after_minutes)} of work."
     if not would_speak(now):
-        return "Cortex has nothing to speak about.", breaks if now.breaks else (
-            "Your day goes on drawing itself."
-        )
+        return "Cortex has nothing to speak about.", {
+            "now and then": "It offers a break once a day.",
+            "every": f"It offers a break after {duration(60_000 * now.break_after_minutes)} of work.",
+        }.get(now.offer_breaks, "Your day goes on drawing itself.")
     often = in_an_hour(now.suggestions_an_hour)
     times = {1: "once", 2: "twice"}.get(often, f"{number(often)} times")
-    about = (
-        "Only about something that happened on your screen, and only if there is one step it can"
-        " take for you, and take back."
+    # One that comes now and then is one of these times. The others somebody has set themselves.
+    besides = " Regular breaks are not counted." if now.offer_breaks == "every" else ""
+    return f"Cortex speaks at most {times} an hour.", (
+        f"It offers one step, and nothing is done before you press.{besides}"
     )
-    if now.breaks:
-        return f"Cortex speaks at most {times} an hour, breaks aside.", f"{about} {breaks}"
-    return f"Cortex speaks at most {times} an hour.", about
 
 
 def in_an_hour(value: int | None) -> int:

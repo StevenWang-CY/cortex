@@ -12,11 +12,12 @@ from PySide6.QtGui import QPainter, QPaintEvent, QResizeEvent
 from PySide6.QtWidgets import QLabel, QWidget
 
 from cortex.apps.desktop_shell.qt_calls import called_by_qt
-from cortex.apps.desktop_shell.theme.palette import palette_of
+from cortex.apps.desktop_shell.theme.palette import ground_of, palette_of
 from cortex.apps.desktop_shell.theme.typeface import Role, face
 from cortex.apps.desktop_shell.ui.arrange import Bar, Beside, Column, present, room_beside
 from cortex.apps.desktop_shell.ui.button import Button
 from cortex.apps.desktop_shell.ui.pressable import Pressable
+from cortex.apps.desktop_shell.ui.stops import COLUMN, draw_stop
 from cortex.apps.desktop_shell.ui.text import LiveText, Marked, Text
 from cortex.apps.desktop_shell.ui.tip import show_whole
 from cortex.apps.desktop_shell.ui.typeset import Block, natural_width, typeset
@@ -26,6 +27,8 @@ _SMALL: Final = face("small")
 _LINE: Final = 1
 _ABOVE: Final = 9
 _BETWEEN: Final = 14
+_HALF: Final = 4.5
+"""Of the height of a small letter in a row."""
 
 
 # -- things to press --------------------------------------------------------
@@ -39,6 +42,8 @@ class Item:
     title: str
     detail: str = ""
     opens: bool = True
+    chosen: bool | None = None
+    """It is something to be chosen, with a ring before it that is full once it is."""
 
 
 class Entry(Pressable):
@@ -51,16 +56,16 @@ class Entry(Pressable):
         super().__init__(item.title)
         self.item: Final = item
         self.first = False
+        self._before = 0 if item.chosen is None else COLUMN
         self._whole = ", ".join(part for part in (item.title, item.detail) if part)
         self.setAccessibleName(self._whole)
         if not item.opens:
             self.setEnabled(False)
-            self.unsetCursor()
 
     def _set(self) -> tuple[Block, Block]:
         """The name and the detail, as they are drawn at the present width."""
 
-        title, wide = self.item.title, self.width()
+        title, wide = self.item.title, self.width() - self._before
         room = room_beside(natural_width(title, _ROW), wide, _BETWEEN)
         detail = typeset(self.item.detail, _SMALL, room, most=1)
         left = wide - detail.width - _BETWEEN if self.item.detail else wide
@@ -69,7 +74,7 @@ class Entry(Pressable):
     @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
         width = natural_width(self.item.title, _ROW) + _BETWEEN + natural_width(self.item.detail, _SMALL)
-        return QSize(math.ceil(width), _LINE + _ROW.line + 2 * _ABOVE)
+        return QSize(self._before + math.ceil(width), _LINE + _ROW.line + 2 * _ABOVE)
 
     @called_by_qt
     def minimumSizeHint(self) -> QSize:  # noqa: N802
@@ -86,9 +91,14 @@ class Entry(Pressable):
         title, detail = self._set()
         with QPainter(self) as painter:
             painter.fillRect(0, 0, self.width(), _LINE, palette.rule if self.first else palette.rule_2)
-            title.draw(painter, 0, top, palette.ink, underlined=self.hovered)
+            if self.item.chosen is not None:
+                painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+                middle = top + _ROW.baseline - _HALF
+                draw_stop(painter, middle, palette.ink, ground_of(self), float(self.item.chosen))
+            title.draw(painter, self._before, top, palette.ink, underlined=self.hovered)
             detail.draw(
-                painter, self.width() - detail.width, top + _ROW.baseline - _SMALL.baseline, palette.ink_3
+                painter, self.width() - detail.width, top + _ROW.baseline - _SMALL.baseline,
+                palette.ink if self.item.chosen else palette.ink_3,
             )
 
 
@@ -139,7 +149,8 @@ class Row(QWidget):
         super().__init__()
         self.title = Text(title, role, "ink")
         self.help = LiveText(help, "body", "ink_3")
-        self._target = control.focusProxy() or control if control is not None else None
+        self.target = control.focusProxy() or control if control is not None else None
+        """What is pressed here, or words beside the title."""
         self.mark = Marked(marked) if marked else None
         words = Column()
         words.put(self.title if self.mark is None else _beside(self.title, self.mark))
@@ -151,13 +162,13 @@ class Row(QWidget):
     def _explain(self, title: str, help: str) -> None:
         """Give the control the name and the help that others see beside it."""
 
-        if self._target is None or isinstance(self._target, QLabel):
+        if self.target is None or isinstance(self.target, QLabel):
             return  # Words beside the title speak for themselves.
-        if isinstance(self._target, Button):
-            self._target.set_about(title)
-        elif not self._target.accessibleName():
-            self._target.setAccessibleName(title)
-        self._target.setWhatsThis(help)
+        if isinstance(self.target, Button):
+            self.target.set_about(title)
+        elif not self.target.accessibleName():
+            self.target.setAccessibleName(title)
+        self.target.setWhatsThis(help)
 
     def set_help(self, text: str) -> None:
         if self.help.tell(text):

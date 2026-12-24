@@ -3,7 +3,7 @@ for whoever may see the screen. No Qt."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 
@@ -79,18 +79,10 @@ def ruler(rows: Sequence[Row], calendar: Calendar) -> Timetable:
     their names by the rule that holds for one day."""
 
     start, end = scale_of(rows)
-    hours = named(start // HOUR_MS, end // HOUR_MS)
-    return Timetable(start=start, end=end, spoken="", ticks=_ticks(hours, calendar))
+    return Timetable(start=start, end=end, spoken="", ticks=tuple(
+        Tick(at=hour * HOUR_MS, label=calendar.of_day(hour % 24))
+        for hour in named(start // HOUR_MS, end // HOUR_MS)
+    ))
 
 
-def quiet_hours(quiet: tuple[int, int] | None, calendar: Calendar) -> tuple[Tick, ...]:
-    """The hours in which Cortex says nothing because of a finding."""
-
-    return _ticks(range(quiet[0], quiet[1] + 1), calendar) if quiet else ()
-
-
-def _ticks(hours: Iterable[int], calendar: Calendar) -> tuple[Tick, ...]:
-    return tuple(Tick(at=hour * HOUR_MS, label=calendar.of_day(hour % 24)) for hour in hours)
-
-
-__all__ = ["Row", "quiet_hours", "row_of", "ruler", "scale_of"]
+__all__ = ["Row", "row_of", "ruler", "scale_of"]

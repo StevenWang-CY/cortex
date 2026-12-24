@@ -2,21 +2,25 @@
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections.abc import Sequence
+from datetime import date as Date
 from datetime import timedelta
+from itertools import pairwise
 
 import pytest
 from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QAccessible, QImage
 from PySide6.QtTest import QTest
 
+from cortex.apps.desktop_shell.theme.metrics import GUTTER
 from cortex.apps.desktop_shell.theme.palette import DAY
 from cortex.apps.desktop_shell.ui.arrange import Column
 from cortex.apps.desktop_shell.ui.page import Page
 from cortex.apps.desktop_shell.ui.window import AppWindow
 from cortex.apps.desktop_shell.views.days import drawing
 from cortex.apps.desktop_shell.views.days.drawing import Columns
-from cortex.apps.desktop_shell.views.days.line import Row, quiet_hours, ruler
+from cortex.apps.desktop_shell.views.days.line import Row, ruler
 from cortex.apps.desktop_shell.views.days.model import Days
 from cortex.apps.desktop_shell.views.days.rows import DayList, DayRow
 from cortex.services.presentation.facts import MacLane
@@ -27,7 +31,6 @@ from cortex.tests.unit.desktop.days_daemon import (
     BERLIN,
     CALENDAR,
     FIRST,
-    KEPT,
     Daemon,
     back,
     moment,
@@ -71,10 +74,9 @@ def all_of(many: int) -> Life:
 def test_only_the_rows_that_can_be_seen_are_there(drawn: list[str]) -> None:
     life = all_of(400)
     rows, page = life.page.list.days, life.page.list.page
-    bar, height = page.verticalScrollBar(), rows.sizeHint().height() // 400
-    many = page.viewport().height() // height + 2
+    bar, many = page.verticalScrollBar(), page.viewport().height() // rows._high + 2
     for at in (200, 203, 60, 390, 0):
-        bar.setValue(at * height)
+        bar.setValue(rows._tops[at])
         pump()
         drawn.clear()
         picture(page)
@@ -87,13 +89,29 @@ def test_wherever_somebody_scrolls_no_day_is_missing_and_each_is_at_its_place() 
     life = all_of(60)
     rows, page = life.page.list.days, life.page.list.page
     bar, view = page.verticalScrollBar(), page.viewport()
-    high = rows.sizeHint().height() // 60
     for value in (*range(0, 300, 37), bar.maximum() // 2, bar.maximum(), bar.maximum() - 500, 5, 0):
         bar.setValue(value)
         for y in range(0, min(view.height(), rows.height() - value), 20):
             inside = rows.mapFrom(view, QPoint(400, y))
-            under = rows.childAt(inside)
-            assert isinstance(under, DayRow) and under.date == life.dates[inside.y() // high], (value, y)
+            under, at = rows.childAt(inside), bisect_right(rows._tops, inside.y()) - 1
+            if inside.y() - rows._tops[at] < rows._high:
+                assert isinstance(under, DayRow) and under.date == life.dates[at], (value, y)
+            else:
+                assert under is None, "between two weeks"
+
+
+def test_a_week_stands_apart_from_the_one_before_it() -> None:
+    """The newest day is on top. So a week ends under its first day, whichever was the first."""
+
+    life, seen = all_of(30), {}
+    bar = life.page.list.page.verticalScrollBar()
+    for value in (*range(0, bar.maximum(), 200), bar.maximum()):
+        bar.setValue(value)
+        seen |= {day: button.geometry() for day, button in life.page.list.days.shown.items()}
+    weeks = [Date.fromisoformat(day).isocalendar().week for day in life.dates]
+    apart = [seen[below].top() - seen[above].bottom() - 1 for above, below in pairwise(life.dates)]
+    assert len(set(weeks)) > 2
+    assert apart == [0 if above == below else GUTTER for above, below in pairwise(weeks)]
 
 
 def test_the_same_days_again_draw_nothing() -> None:
@@ -147,7 +165,7 @@ def test_the_list_becomes_what_it_is_told_and_whoever_is_at_a_day_stays_there(
     window.show()
     here = back(2)[0]
     for some in (before, after):
-        rows = [every[date] for date in back(*some)]
+        rows = [every[day] for day in back(*some)]
         view.show_rows(rows, ruler(rows, CALENDAR))
         view.go_to(here)
     pump()
@@ -158,8 +176,7 @@ def test_the_list_becomes_what_it_is_told_and_whoever_is_at_a_day_stays_there(
         earlier = [ago for ago in after if ago > 2] or after[-1:]
         assert view.here == back(earlier[0])[0], "the one before it"
     assert view.isVisible() == bool(after)
-    boxes = [view.shown[date].geometry() for date in back(*after)]
-    assert all(above.bottom() + 1 == below.top() for above, below in zip(boxes, boxes[1:], strict=False))
+    assert [view.shown[day].y() for day in back(*after)] == view._tops, "one under the other"
 
 
 def test_all_days_are_drawn_anew_when_others_begin_to_look_on(drawn: list[str]) -> None:
@@ -240,46 +257,14 @@ def test_which_line_is_which_mac_is_told_beside_the_pointer() -> None:
 
 
 def head_of(life: Life) -> list[str]:
-    """The names of the hours at the head. Those in ink come first."""
+    """The names of the hours at the head."""
 
     return [one.words for one in read(life.page.list.head)]
 
 
-def test_the_hours_that_are_kept_quiet_stand_in_ink_above_the_days() -> None:
-    life = Life(Daemon.with_days(5))
-    life.daemon.finding, life.daemon.quiet = KEPT, (9, 11)
-    life.opened()
-    head, finding = life.page.list.head, life.page.list.finding
-    columns = Columns.at(head.width())
-
-    def inked() -> list[int]:
-        return sorted({at.x() - columns.line for at in pixels(picture(head), DAY.ink)})
-
-    hour = columns.wide / 10
-    there = inked()
-    assert min(there) > hour - 8 and max(there) < 3 * hour + 10, "from nine to eleven, of eight to six"
-    assert head_of(life) == ["9", "10", "11", "8", "12", "14", "16", "18"]
-    finding.close_it.click()
-    assert not finding.isVisible() and inked() == there, "Cortex goes on saying nothing then"
-    life.daemon.finding = None
-    life.answer()
-    assert inked() == there
-    life.others_look_on(rev=1)
-    assert inked() == [] and head_of(life) == ["8", "10", "12", "14", "16", "18"], "it is about the person"
-    life.others_look_on(rev=2, watched=False)
-    life.answer()
-    assert inked() == there
-    life.daemon.quiet = None
-    life.page.apply_days(life.daemon.answer())
-    assert inked() == []
-
-
-@pytest.mark.parametrize("quiet", [None, (9, 11), (13, 15)])
 @pytest.mark.parametrize("hours24", [True, False], ids=["by twenty-four", "by twelve"])
 @pytest.mark.parametrize(("begins", "until"), [(9, 17), (6, 20), (6, 23), (4, 28)])
-def test_the_names_of_the_hours_have_room_at_every_width(
-    begins: int, until: int, hours24: bool, quiet: tuple[int, int] | None
-) -> None:
+def test_the_names_of_the_hours_have_room_at_every_width(begins: int, until: int, hours24: bool) -> None:
     calendar = Calendar(BERLIN, hours24=hours24)
     (row, *_) = rows_of(Daemon.with_days(1))
     stroke = row.line.strokes[0].model_copy(update={"start": begins * HOUR_MS, "end": until * HOUR_MS})
@@ -287,8 +272,7 @@ def test_the_names_of_the_hours_have_room_at_every_width(
     wide = Row(row.day, row.line.model_copy(update=even), bare=False)
     head = Life(Daemon()).page.list.head
     window = shown(head)
-    table = ruler([wide], calendar)
-    head.show_hours(table, quiet_hours(quiet, calendar))
+    head.show_hours(ruler([wide], calendar))
     for width in range(480, 1000, 26):
         window.resize(width, 200)
         pump(2)
@@ -306,9 +290,9 @@ def test_in_a_narrow_window_only_every_fourth_hour_has_its_name() -> None:
     life.page._calendar = lambda: Calendar(BERLIN, hours24=False)
     life.daemon.days[FIRST - timedelta(days=1)] = 20
     life.opened()
-    assert head_of(life) == ["8 am", "12 pm", "4 pm", "8 pm"]
+    assert head_of(life) == ["8 am", "noon", "4 pm", "8 pm"]
     life.window.resize(860, 420)
-    assert head_of(life) == ["8 am", "10 am", "12 pm", "2 pm", "4 pm", "6 pm", "8 pm"]
+    assert head_of(life) == ["8 am", "10 am", "noon", "2 pm", "4 pm", "6 pm", "8 pm"]
 
 
 # -- how it is drawn --------------------------------------------------------
@@ -412,7 +396,6 @@ def test_the_row_under_the_mouse_shows_that_it_can_be_opened() -> None:
     for date in (life.dates[1], life.dates[3]):
         QTest.mouseMove(life.row(date))
         assert marked(life) == [date]
-        assert life.row(date).cursor().shape() == Qt.CursorShape.PointingHandCursor
     QTest.mouseMove(life.other)
     assert marked(life) == []
 

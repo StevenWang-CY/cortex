@@ -22,6 +22,7 @@ from cortex.apps.desktop_shell.views.settings.macs import MacsPage
 from cortex.apps.desktop_shell.views.settings.page import PLACES, SettingsPage
 from cortex.apps.desktop_shell.views.settings.speaking import REASONS
 from cortex.apps.desktop_shell.views.settings.store import Store
+from cortex.apps.desktop_shell.views.waiting import Waiting
 from cortex.libs.schemas.realtime import (
     Happened,
     LookView,
@@ -29,15 +30,14 @@ from cortex.libs.schemas.realtime import (
     StateUpdatePayload,
     StoreHealth,
 )
-from cortex.libs.schemas.views import MacsView, MacView, Quieted
-from cortex.scripts.desktop_scenes import Scene, documents
+from cortex.libs.schemas.views import MacsView, MacView, Quieted, SpokenView
+from cortex.scripts.desktop_scenes import STOPPED, Scene, documents
 from cortex.services.presentation.words import Calendar
 
 QUIET = {
     **dict.fromkeys(("monday", "tuesday", "wednesday", "thursday", "friday"), [[9, 11], [18, 24]]),
     **dict.fromkeys(("saturday", "sunday"), [[0, 24]]),
 }
-MORNINGS = dict.fromkeys(("monday", "tuesday", "wednesday", "thursday", "friday"), [[9, 11]])
 NIGHTS = dict.fromkeys(("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"), [[0, 7], [22, 24]])
 UNEVEN = {
     "monday": [[8, 10], [14, 16]], "tuesday": [[10, 12]], "wednesday": [[8, 10], [16, 18]], "thursday": [[13, 17]],
@@ -83,11 +83,15 @@ def _of_general() -> States:
 def _of_interruptions() -> States:
     return {
         "at first": _interruptions,
-        "drawn": partial(_interruptions, quiet_hours=QUIET, breaks=True),
-        "other hours each day": partial(_interruptions, quiet_hours=UNEVEN),
-        "hours that were found": partial(
-            _interruptions, quiet_hours=MORNINGS, then=lambda page: page.apply_quiet((9, 11))
+        **{name: partial(_interruptions, then=partial(_hear, name)) for name in documents("spoken")},
+        "silent, and nobody answers": partial(_interruptions, then=_speak_in_vain),
+        "silent, as small as it gets": partial(
+            _interruptions, size=SettingsPage.LEAST, then=partial(_hear, "silent about one", below=True)
         ),
+        "when to offer a break": partial(_interruptions, then=lambda page: page.offered.findChildren(Ask)[0].open()),
+        "no breaks": partial(_interruptions, offer_breaks="never"),
+        "drawn": partial(_interruptions, quiet_hours=QUIET, offer_breaks="every"),
+        "other hours each day": partial(_interruptions, quiet_hours=UNEVEN),
         "by the 12-hour clock": partial(
             _interruptions, hours24=False, quiet_hours=NIGHTS, suggestions_an_hour=None
         ),
@@ -97,9 +101,9 @@ def _of_interruptions() -> States:
         "by the keyboard": partial(_interruptions, quiet_hours=QUIET, then=_at_ten),
         "cleared": partial(_interruptions, quiet_hours=QUIET, then=lambda page: page.wipe.click()),
         "a question": partial(_interruptions, then=lambda page: page.findChildren(Ask)[0].open()),
-        "nothing to speak about": partial(_interruptions, reasons_off=[name for name, *_ in REASONS], breaks=True),
+        "nothing to speak about": partial(_interruptions, reasons_off=[name for name, *_ in REASONS]),
         "off": partial(_interruptions, suggestions=False),
-        "refused": partial(_interruptions, refused=True, breaks=True),
+        "refused": partial(_interruptions, refused=True, offer_breaks="every"),
     }
 
 
@@ -154,8 +158,8 @@ def _of_diagnostics() -> States:
 def framed(name: str, page: Leaf, store: Store, size: tuple[int, int] | None = None) -> AppWindow:
     """One page in the frame, in a window as high as the page, or of this very size."""
 
-    pages: dict[str, QWidget] = {other: QWidget() for other, _ in PLACES if other != "focus"}
-    frame = SettingsPage({**pages, name: page}, store)
+    pages: dict[str, Callable[[], QWidget]] = {other: QWidget for other, _ in PLACES}
+    frame = SettingsPage({**pages, name: lambda: page}, store)
     frame.open(name)
     window = AppWindow("Settings", size or SettingsPage.SIZE, (1, 1))
     Column(window).put(frame, takes_the_rest=True)
@@ -168,13 +172,13 @@ def _kept(running: bool = True, **chosen: Any) -> Store:
     store = Store()
     store.hear({"settings": chosen})
     if not running:
-        store.lose()
+        store.lose(STOPPED)
     return store
 
 
 def _general(*, running: bool = True, login: Any = "on", why_not: str = "") -> QWidget:
     store = _kept(running)
-    page = GeneralPage(store)
+    page = GeneralPage(store, {})
     page.apply_login(login, why_not)
     return framed("general", page, store)
 
@@ -187,11 +191,29 @@ def _interruptions(
     page = InterruptionsPage(store, calendar=lambda: calendar(hours24))
     window = framed("interruptions", page, store, size)
     if refused:
-        names = ("suggestions_an_hour", "quiet_hours", "breaks")
+        names = ("suggestions_an_hour", "quiet_hours", "offer_breaks")
         store.hear({"settings": chosen, "refused": dict.fromkeys(names, _REFUSED)})
         window.resize(window.width(), page.column.heightForWidth(WIDEST))
     then(page)
     return window
+
+
+def _hear(state: str, page: InterruptionsPage, *, below: bool = False) -> None:
+    """What came of what Cortex has said. ``below``: somebody has scrolled down to it."""
+
+    page.apply_spoken(SpokenView.model_validate(documents("spoken")[state]))
+    if below:
+        page.window().show()
+        QApplication.processEvents()
+        page.verticalScrollBar().setValue(page.verticalScrollBar().maximum())
+
+
+def _speak_in_vain(page: InterruptionsPage) -> None:
+    _hear("silent about one", page)
+    _, line = page.silenced["adrift"]
+    line.button.click()
+    for waiting in line.findChildren(Waiting):
+        waiting.give_up()
 
 
 def _scroll_to_the_week(page: InterruptionsPage) -> None:

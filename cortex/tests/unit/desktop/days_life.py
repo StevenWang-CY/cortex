@@ -20,7 +20,6 @@ from cortex.apps.desktop_shell.views.days.page import DaysPage
 from cortex.apps.desktop_shell.views.days.rows import DayRow
 from cortex.apps.desktop_shell.views.waiting import Waiting
 from cortex.libs.schemas.session_report import SessionReport
-from cortex.libs.schemas.views import FindingAct
 from cortex.tests.support.desktop import picture, place, pump
 from cortex.tests.support.reading import read
 from cortex.tests.unit.desktop.days_daemon import BERLIN, CALENDAR, FIRST, Daemon, back, moment
@@ -48,8 +47,7 @@ class Life:
         self.questions: list[str] = []
         self.reports: list[str] = []
         self.files: list[tuple[str, str]] = []
-        self.pressed: list[FindingAct] = []
-        self.starts = 0
+        self.remedies: list[str] = []
         self.where: Callable[[Path], str] = str
         """What somebody answers who is asked for a place and is offered one."""
         self.window = AppWindow("Test", size, (1, 1))
@@ -59,18 +57,14 @@ class Life:
                 calendar=lambda: CALENDAR, now=lambda: self.now,
                 where=lambda _over, proposed: self.where(proposed),
             )
-        self.page.apply_running("running")
+        self.page.apply_away(None)
         whole = Column(self.window)
         whole.put(self.other)
         whole.put(self.page, takes_the_rest=True)
         self.page.days_wanted.connect(self.questions.append)
         self.page.report_wanted.connect(self.reports.append)
         self.page.export_wanted.connect(lambda path, kind: self.files.append((path, kind)))
-        self.page.finding_pressed.connect(self.pressed.append)
-        self.page.start_wanted.connect(self._start)
-
-    def _start(self) -> None:
-        self.starts += 1
+        self.page.remedy_wanted.connect(self.remedies.append)
 
     # -- Cortex ----------------------------------------------------------------
 

@@ -7,19 +7,15 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from cortex.apps.desktop_shell.views.days.model import LATEST
-from cortex.libs.schemas.views import DaysView, DayView, Finding, FindingAct, Quieted
+from cortex.libs.schemas.views import DaysView, DayView, Quieted
 from cortex.services.presentation.day import compose_day, compose_days
 from cortex.services.presentation.facts import Facts, MacLane, Reading, Stay, Stretch
-from cortex.services.presentation.findings import DeepestHours, tell_hours
 from cortex.services.presentation.words import MINUTE_MS, Calendar
 
 BERLIN = ZoneInfo("Europe/Berlin")
 CALENDAR = Calendar(BERLIN)
 FIRST = date(2026, 12, 22)
 """The latest day there is, unless a test goes on."""
-
-FOUND = tell_hours(DeepestHours(9, 11, on=11, of=13), CALENDAR)
-KEPT = tell_hours(DeepestHours(9, 11, on=11, of=13, state="kept"), CALENDAR)
 
 
 def moment(day: date, hour: int, minute: int = 0) -> int:
@@ -40,8 +36,6 @@ class Daemon:
     """Has days with work from nine until some hour, and composes them as Cortex does."""
 
     days: dict[date, int] = field(default_factory=dict)
-    finding: Finding | None = None
-    quiet: tuple[int, int] | None = None
     macs: tuple[MacLane, ...] = (MacLane("here", "MacBook Pro", here=True),)
     worked_at: str = "here"
     eventful: bool = False
@@ -66,10 +60,7 @@ class Daemon:
         )
 
     def answer(self, before: str = LATEST, *, now: int | None = None, limit: int = 14) -> DaysView:
-        return compose_days(
-            self._facts(now), CALENDAR, before=before or None, limit=limit, finding=self.finding,
-            quiet=self.quiet if before == LATEST else None,
-        )
+        return compose_days(self._facts(now), CALENDAR, before=before or None, limit=limit)
 
     def day(self, rev: int = 1, *, now: int | None = None, held: bool = False) -> DayView:
         """The document of today, as it comes once a minute."""
@@ -77,12 +68,3 @@ class Daemon:
         view = compose_day(self._facts(now), CALENDAR, rev=rev)
         quieted = Quieted(kind="pause", title="Paused") if held else None
         return view.model_copy(update={"quieted": quieted})
-
-    def hear(self, act: FindingAct) -> None:
-        """Somebody has pressed something about the finding."""
-
-        if act.act == "close":
-            self.finding = None
-        else:
-            kept = act.act == "keep"
-            self.finding, self.quiet = (KEPT, (9, 11)) if kept else (FOUND, None)

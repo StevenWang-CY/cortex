@@ -13,11 +13,13 @@ from cortex.apps.desktop_shell.ui import text
 from cortex.apps.desktop_shell.ui.rows import Entry
 from cortex.apps.desktop_shell.ui.text import Text
 from cortex.apps.desktop_shell.views.edge import Edge
+from cortex.apps.desktop_shell.views.now import STARTING, STOPPING
 from cortex.apps.desktop_shell.views.today.below import PickUps
 from cortex.apps.desktop_shell.views.today.page import TodayPage
-from cortex.libs.schemas.views import PickUp, Quieted
-from cortex.scripts.desktop_scenes import LONG, documents
+from cortex.libs.schemas.views import DayView, PickUp, Quieted
+from cortex.scripts.desktop_scenes import LONG, STOPPED, documents
 from cortex.scripts.desktop_scenes.today import ZONE
+from cortex.services.presentation.day import QUESTION
 from cortex.services.presentation.words import HOUR_MS, LOOKED_ON, Calendar
 from cortex.tests.support.desktop import (
     assert_at_rest,
@@ -72,13 +74,15 @@ def test_every_word_of_the_document_is_there(state: str) -> None:
         assert "".join(words.split()) in there or words in tips, words
 
 
-def test_without_a_goal_it_asks_and_says_the_rest_below(host: Host) -> None:
-    host.tells(day("no goal", detail="Five hours thirty-eight today."))
+def test_without_a_goal_it_asks_until_there_is_a_day_to_tell_of(host: Host) -> None:
+    host.tells(day("no goal"))
+    assert QUESTION not in host.words() and pixels(picture(host.page.sentence), DAY.ink)
+    host.tells(day("the first minutes", rev=2))
     words = host.words()
-    assert words.index("What are you working on?") < words.index("Working since 13:58. Five hours thirty-eight today.")
+    assert words.index(QUESTION) < words.index("Working since 9:00.")
     asked = picture(host.page.goal.headline)
     assert not pixels(asked, DAY.ink) and pixels(asked, DAY.ink_3), "pale, for it is no goal"
-    host.tells(day())
+    host.tells(day(rev=3))
     assert pixels(picture(host.page.goal.headline), DAY.ink)
 
 
@@ -88,11 +92,11 @@ def test_whoever_is_looked_on_reads_why_and_can_still_pause(host: Host) -> None:
     host.tells(day("screen shared", rev=2))
     words = " ".join(host.words())
     assert all(sentence in words for sentence in LOOKED_ON) and {"Pause", "End the day"} <= set(host.words())
-    assert "What are you working on?" not in words, "others would read the answer"
+    assert QUESTION not in words, "others would read the answer"
     paused = day("paused", rev=3)
     host.tells(day("screen shared", rev=3, title=paused.title, detail="", quieted=paused.quieted))
     words = " ".join(host.words())
-    assert "Paused until 16:32." in words and all(sentence in words for sentence in LOOKED_ON)
+    assert f"Paused until 16:32. {LOOKED_ON[0]}" in words and LOOKED_ON[1] not in words
 
 
 def test_it_is_told_whenever_nothing_is_measured(host: Host) -> None:
@@ -100,15 +104,14 @@ def test_it_is_told_whenever_nothing_is_measured(host: Host) -> None:
 
     assert not host.page.is_still
     assert TodayPage({}, calendar=lambda: Calendar(ZONE)).is_still, "nothing has begun yet"
-    going = [(day(rev=1), "running"), (day(rev=2), None)]
-    for still in ([(PAUSED, None)] * 2, [(ENDED, None)], [(None, "stopping"), (None, "stopped"), (None, "starting")]):
-        for turn, steps in ((True, still), (False, going)):
+    for still in ([PAUSED, PAUSED], [ENDED], [STOPPING, STOPPED, STARTING]):
+        for turn, steps in ((True, still), (False, [None, day(), day()])):
             host.said.clear()
-            for view, running in steps:
-                if running is not None:
-                    host.page.apply_running(running)
-                if view is not None:
-                    host.tells(view.model_copy(update={"rev": host.page._latest._rev + 1}))
+            for step in steps:
+                if isinstance(step, DayView):
+                    host.tells(step.model_copy(update={"rev": host.page._latest._rev + 1}))
+                else:
+                    host.page.apply_away(step)
             assert host.said == [("still", turn)], "once, however often it is so"
             assert host.page.is_still is turn
 
@@ -127,7 +130,7 @@ def test_while_nothing_is_measured_nothing_is_highlighted_on_the_line(host: Host
         assert not marker()
     host.tells(day(rev=6))
     assert marker()
-    host.page.apply_running("stopped")
+    host.page.apply_away(STOPPED)
     pump()
     assert host.page.timetable.isVisible() and not marker(), "the day so far stays to be seen"
 
@@ -217,8 +220,8 @@ def test_whoever_listens_hears_that_cortex_is_paused_and_no_minutes(host: Host, 
     for rev in (3, 4):
         host.tells(PAUSED.model_copy(update={"rev": rev}))
     assert heard == ["Paused until 16:32."]
-    host.page.apply_running("stopped")
-    assert heard[1:] == ["Cortex isn’t running on this Mac."]
+    host.page.apply_away(STOPPED)
+    assert heard[1:] == ["Cortex has stopped."]
 
 
 # -- the next morning -------------------------------------------------------
@@ -235,8 +238,8 @@ def test_a_new_day_is_drawn_before_cortex_has_said_a_word(host: Host) -> None:
     host.page._minute.timeout.emit()
     pump()
     words = " ".join(host.words())
-    assert "What are you working on?" in words and "parser test" not in words
-    assert "Nothing yet today. You stopped yesterday at 15:27. No suggestions until 10:00." in words
+    assert "parser test" not in words
+    assert f"{QUESTION} You stopped yesterday at 15:27." in words and "No suggestions until 10:00." in words
     marker = pixels(picture(host.page.timetable), DAY.mark)
     assert min(point.x() for point in marker) == pytest.approx(24 + 352 / 10 - 4, abs=2), "at nine"
     assert not pixels(picture(host.page.timetable), DAY.ink), "and no line yet"
@@ -264,7 +267,8 @@ def test_a_document_brings_the_keyboard_nowhere(host: Host) -> None:
 
 def test_tab_goes_down_the_page(host: Host) -> None:
     assert [spoken(stop) for stop in chain(host.window)] == [
-        "finish the failing parser test", "Mac Studio, Continue here", "test_parser.py, line 212, Mac Studio",
+        "finish the failing parser test", "8:41 to 9:08, the same error for 27 minutes.",
+        "Mac Studio, Continue here", "test_parser.py, line 212, Mac Studio",
         "Time, Clocks, and the Ordering of Events in a Distributed System, page 8 of 24",
         "A practical guide to distributed tracing, 29 min left", "Pause", "End the day",
     ]
@@ -360,6 +364,7 @@ def test_tomorrow_begins_with_one_press_and_the_answer_takes_its_place(host: Hos
         return [one.part.mapTo(host.window, one.box.bottomLeft()).y() for one in seen]
 
     before = line()
+    assert offer.item.chosen is False
     host.said.clear()
     click(offer)
     click(offer)
@@ -367,7 +372,7 @@ def test_tomorrow_begins_with_one_press_and_the_answer_takes_its_place(host: Hos
     host.tells(day("tomorrow is set", rev=2))
     assert "Tomorrow begins here" in host.words() and OFFER not in host.words()
     assert len(before) == 2 and line() == before, "nothing moves"
-    assert not offered(host).isEnabled()
+    assert offered(host).item.chosen and not offered(host).isEnabled()
 
 
 def test_nobody_goes_home_believing_that_tomorrow_is_set(host: Host, heard: list[str]) -> None:
@@ -418,7 +423,9 @@ def test_long_words_make_the_page_longer_and_never_wider() -> None:
     host = opened(day(title=LONG * 2, detail=LONG * 3, pick_up=tuple(
         row.model_copy(update={"title": LONG, "detail": LONG}) for row in day().pick_up
     )), height=480)
-    assert host.page.page.content.width() == 400 and host.page.page.bar.isVisible()
+    assert host.page.page.content.width() == 400
+    host.page.page.verticalScrollBar().setValue(10)
+    assert host.page.page.bar.isVisible(), "there is more, and who scrolls sees where they are"
     assert host.button("Pause").isVisible() and host.button("End the day").isVisible()
 
 
@@ -427,7 +434,7 @@ def test_a_window_that_is_gone_hears_nothing_more() -> None:
 
     host = opened()
     host.page.goal.begin()
-    host.page.apply_running("stopping")
+    host.page.apply_away(STOPPING)
     other = shown(Text("the editor"))
     host.window.deleteLater()
     pump()

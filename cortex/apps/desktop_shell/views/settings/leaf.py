@@ -10,7 +10,7 @@ from PySide6.QtGui import QGuiApplication, QShowEvent
 from PySide6.QtWidgets import QWidget
 
 from cortex.apps.desktop_shell.qt_calls import called_by_qt
-from cortex.apps.desktop_shell.theme.metrics import HAIR, SECTION, TIGHT
+from cortex.apps.desktop_shell.theme.metrics import GUTTER, HAIR, SECTION, TIGHT
 from cortex.apps.desktop_shell.theme.typeface import Role
 from cortex.apps.desktop_shell.ui.arrange import Bar, Column, present
 from cortex.apps.desktop_shell.ui.ask import Answer, Ask
@@ -26,13 +26,18 @@ from cortex.apps.desktop_shell.views.seen import Seen
 from cortex.apps.desktop_shell.views.settings.store import MOMENT, Store, as_said
 from cortex.apps.desktop_shell.views.waiting import Waiting
 
-SIDE: Final = 44
-TOP: Final = 30
-WIDEST: Final = 640
+SIDE: Final = GUTTER
+TOP: Final = SECTION
+"""As on every page of the window: whoever goes from one to the other finds the first line where
+it was."""
+WIDEST: Final = 640 + 2 * SIDE
 """A control that is further away from its words than this belongs to nothing any more."""
 _BOTTOM: Final = 44
 _MEASURE: Final = 440
 """A line of running text longer than this makes the eye lose its place."""
+_IN_A_ROW: Final = 590
+"""The words of a row are so wide beside a switch, and mostly they are one sentence. So may be what
+stands above the rows."""
 _COPIED: Final = "Copied"
 _COPIED_MS: Final = 2_000
 WAITS: Final = "One moment…"
@@ -44,8 +49,8 @@ class Leaf(Page):
 
     place_wanted = Signal(str)
     """Another page of Settings, by its name in ``PLACES``."""
-    start_wanted = Signal()
-    """Somebody wants Cortex to run."""
+    remedy_wanted = Signal(str)
+    """While Cortex is not there: a ``Remedy``."""
     back = Signal()
     """Somebody has come to this page, or back to its window. What macOS and other programs have
     to say may be something else by now."""
@@ -109,10 +114,10 @@ class Section(Group):
 
     def __init__(self, title: str, about: str = "") -> None:
         super().__init__(title)
-        self.heading = LiveText(title, "head")
+        self.heading, self.about = LiveText(title, "head"), Paragraph(about, widest=_IN_A_ROW)
         self.column = Column(self)
         self.column.put(self.heading)
-        self.column.put(Paragraph(about), 2)
+        self.column.put(self.about, 2)
 
     def add(self, *parts: QWidget, gap: int = 0) -> None:
         """One directly under the other. ``gap`` stands before the first."""
@@ -124,11 +129,12 @@ class Section(Group):
 class Paragraph(Text):
     """Running text, never wider than somebody likes to read."""
 
-    def __init__(self, text: str = "") -> None:
+    def __init__(self, text: str = "", *, widest: int = _MEASURE) -> None:
+        self._widest = widest
         super().__init__(text, "body", "ink_2")
 
     def _set(self, width: int) -> Block:
-        return super()._set(min(width, _MEASURE))
+        return super()._set(min(width, self._widest))
 
 
 class CopyButton(Button):
@@ -194,17 +200,35 @@ class Told(Row):
         layout, bar = self.layout(), Bar()
         bar.put(self.button)
         assert layout is not None
-        words = cast(Column, layout.itemAt(0))
-        words.put(self.trouble, HAIR)
-        words.put(bar, HAIR)
-        if not help and isinstance(control, Ask):
-            layout.setContentsMargins(0, 6, 0, 5)
-            # Then the words stand on the line of those they are about.
-            words.setContentsMargins(0, 1, 0, 0)
+        self._whole, self._words = layout, cast(Column, layout.itemAt(0))
+        self._around = layout.contentsMargins()
+        self._is_asked = isinstance(control, Ask)
+        self._words.put(self.trouble, HAIR)
+        self._words.put(bar, HAIR)
+        self._fit()
+
+    def put(self, part: QWidget) -> None:
+        """Something more about it, under its words."""
+
+        self._words.put(part, HAIR)
 
     def tell(self, why: str, act: str = "", *, in_view: bool = True) -> None:
         self.button.setText(act)
         self.trouble.give(why, in_view=in_view)
+
+    def set_help(self, text: str) -> None:
+        super().set_help(text)
+        self._fit()
+
+    def _fit(self) -> None:
+        """The words of a question stand higher in it than a switch, and those it is about beside them."""
+
+        if self._is_asked and not self.help.text():
+            self._whole.setContentsMargins(0, 6, 0, 5)
+            self._words.setContentsMargins(0, 1, 0, 0)
+        else:
+            self._whole.setContentsMargins(self._around)
+            self._words.setContentsMargins(0, 0, 0, 0)
 
 
 def follow(
@@ -271,11 +295,11 @@ def on_off(store: Store, name: str, title: str, help: str = "") -> Setting:
 
 def one_of(
     store: Store, name: str, title: str, help: str = "", *, question: str,
-    answers: Sequence[Answer], says: Callable[[Any], str], never: str = "Leave it",
+    answers: Sequence[Answer], says: Callable[[Any], str],
 ) -> Setting:
     """A setting with a few sensible values. ``says`` is how one that holds is written."""
 
-    control = Ask("", question, answers, never)
+    control = Ask("", question, answers)
     control.answered.connect(lambda value: store.change(name, value))
 
     def show(value: Any) -> None:

@@ -91,17 +91,16 @@ def compose_focus(facts: FocusFacts, calendar: Calendar, *, rev: int) -> FocusVi
             " forget it.",
         )
     title, text = _now(facts, calendar)
+    # The title says already that this one is silent. What helps is there all the same.
+    missed = [facts.front] if facts.unknown == "not told" and facts.front in facts.silent else []
+    silent = [] if missed else facts.silent
     return FocusView(
         rev=rev, title=title, text=text,
         usual=_usual_day(facts, calendar),
         usual_note="Your usual day, heavier where you stay with one thing." if facts.usual
         else "Your usual day will draw itself here, after five days of work.",
         finding=facts.finding,
-        # What the first lines say already is not said again. What helps is there all the same.
-        silent="" if facts.unknown == "not told" and facts.front in facts.silent
-        else _silent(facts.silent),
-        connect=f"Connect {facts.silent[0]}" if len(facts.silent) == 1
-        else "Connect them" if facts.silent else "",
+        silent=_silent(silent), connect=_connect(silent or missed),
         hard=_hard(facts, calendar), look=_look(facts.look, facts.now, calendar),
     )
 
@@ -121,6 +120,12 @@ def _silent(programs: Sequence[str]) -> str:
         return ""
     are = "is" if len(programs) == 1 else "are"
     return f"{listed(programs)} {are}n’t connected, so Cortex can’t tell what you were with there."
+
+
+def _connect(programs: Sequence[str]) -> str:
+    if len(programs) > 1:
+        return "Connect them"
+    return f"Connect {programs[0]}" if programs else ""
 
 
 def _hard(facts: FocusFacts, calendar: Calendar) -> HardRow:

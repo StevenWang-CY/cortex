@@ -10,15 +10,17 @@
 :mod:`~.kept`               Where this app keeps its notes on a Mac.
 :mod:`~.general`            When Cortex starts, new tabs, and when a day is over.
 :mod:`~.programs`           Which browsers and editors talk to Cortex.
+:mod:`~.focus`              How undivided the time is, from what Cortex tells that, and what it knows.
+:mod:`~.focus_rows`         Who is silent, that it is hard going, and whether the camera may look.
 :mod:`~.claude`             Whether it writes, through whom, with which key, and for how much.
 :mod:`~.privacy`            Whether anything leaves this Mac, and what is kept on it.
 :mod:`~.interruptions`      How often Cortex speaks, when it never does, and about what.
 :mod:`~.speaking`           The same in words. No Qt.
+:mod:`~.silence`            About what it is silent for a while, and how it speaks again.
 :mod:`~.quiet_hours`        A week that can be drawn on, by hand and by the keyboard.
 :mod:`~.week_lines`         Its picture.
 :mod:`~.hour`               Each of its hours, for those who listen.
 :mod:`~.week`               The quiet hours themselves, and in words. No Qt.
-:mod:`~.found`              Hours that are quiet because of a finding.
 :mod:`~.macs`               Which Macs are linked, and what was pressed about them.
 :mod:`~.mac_row`            One of them.
 :mod:`~.beginning`          How one more comes in: buttons and forms.
