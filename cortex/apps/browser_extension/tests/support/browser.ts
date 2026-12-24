@@ -253,6 +253,16 @@ export class Browser {
     }
 
     /**
+     * The extension loads itself anew, as after an update. Until another worker has come nobody speaks to the last
+     * one: that would keep it, and the browser does not know it any more.
+     */
+    async loadsAnew(): Promise<void> {
+        const before = await this.whichWorker();
+        await this.worker("setTimeout(() => chrome.runtime.reload(), 50)");
+        await until("no other worker has come", async () => await this.whichWorker() !== before);
+    }
+
+    /**
      * Everything one could read on a page while this time goes by, from the moment
      * the page is there. It is looked at as often as the browser answers.
      */

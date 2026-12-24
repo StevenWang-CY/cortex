@@ -442,8 +442,8 @@ it("Chrome closes our pages when it loads the extension anew, but not its own ne
         const file = path.join(copy, "build.json");
         writeFileSync(file, readFileSync(file, "utf8").replace(/"build":"\w+"/, '"build":"another"'));
         expect(await real.worker(`fetch(chrome.runtime.getURL("build.json")).then((found) => found.json()).then(({ build }) => build)`)).toBe("another");
-        await real.worker("setTimeout(() => chrome.runtime.reload(), 50)");
-        await sleep(1_500);
+        await real.loadsAnew();
+        await sleep(1_000);
         const urls = await real.urls();
         expect([urls.filter((url) => url.startsWith("chrome-extension:")), urls.filter((url) => url === "chrome://newtab/").length]).toEqual([[], 1]);
     } finally {
