@@ -205,7 +205,7 @@ def hand_over_the_key() -> Answer:
 
     from cortex.libs.auth import load_or_create_token
 
-    return {"command": "get_auth_token", "status": "ok", "auth_token": load_or_create_token()}
+    return {"command": "get_key", "status": "ok", "key": load_or_create_token()}
 
 
 def _key_if_there() -> str:
@@ -258,7 +258,7 @@ def answer_to(message: NativeMessage) -> Answer:
             return {"command": "stop", **stop()}
         case "status":
             return {"command": "status", "status": "running" if is_running() else "stopped"}
-        case "get_auth_token":
+        case "get_key":
             return hand_over_the_key()
         case "raise_dashboard":
             return raise_window(message.target)

@@ -43,8 +43,8 @@ class MessageType(str, Enum):  # noqa: UP042 — StrEnum is written differently 
     """The answer to a question that Cortex could not answer: ``{code, detail}``."""
 
     SHUTDOWN = "SHUTDOWN"
-    """Quit Cortex. The key itself has to be in it. By then Cortex has proven that it knows it, so
-    nobody learns anything."""
+    """Quit Cortex. Whoever has been let in may ask for that, also before they have said who they
+    are."""
 
     # -- what the surfaces draw --------------------------------------------
 

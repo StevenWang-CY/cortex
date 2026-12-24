@@ -41,9 +41,9 @@ from cortex.storage.session_rows import write_session
 logger = logging.getLogger(__name__)
 
 _NO_BOOT = str(UUID(int=0))
-_FOR_NOBODY = ("dismissal_model.json", "feedback/*.json")
-"""When somebody had sent versions up to 0.6 away, and what they had said about them. No version
-since then has read it."""
+_FOR_NOBODY = ("auth.token", "dismissal_model.json", "feedback/*.json")
+"""The key that versions up to 0.6 had, when somebody had sent them away, and what they had said
+about them. No version since then has read any of it."""
 
 
 @dataclass(frozen=True, slots=True)

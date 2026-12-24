@@ -256,6 +256,12 @@ def test_of_another_account_macos_names_nobody_and_a_cortex_that_runs_there_has_
     assert System({20: VIM}).at(HTTP_API_PORT) is None
 
 
+def test_whoever_macos_names_belongs_to_this_account() -> None:
+    there = System({7: APP, 8: CHROME}, listen={HTTP_API_PORT: {7}}, connected={WEBSOCKET_PORT: {8}})
+    assert there.is_ours(HTTP_API_PORT)
+    assert not there.is_ours(WEBSOCKET_PORT), "whoever is connected to somebody does not listen"
+
+
 # -- the file with its number -------------------------------------------------
 
 

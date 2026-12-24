@@ -21,7 +21,9 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-AUTH_TOKEN_FILENAME = "auth.token"
+AUTH_TOKEN_FILENAME = "key"
+"""Not ``auth.token``, as up to version 0.6. The extensions of those versions showed their key to
+whoever listened in the place of Cortex. A stranger may know it, so it is never taken up."""
 _TOKEN_BYTES = 32
 
 _TokenSignature = tuple[int, int, int]

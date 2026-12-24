@@ -32,6 +32,7 @@ from cortex.apps.desktop_shell.views.settings.linking import (
 )
 from cortex.libs.auth import load_or_create_token
 from cortex.libs.config.settings import APIConfig, CortexConfig, StorageConfig
+from cortex.libs.utils.daemon_process import DaemonProcess
 from cortex.services.api_gateway import link_routes
 from cortex.tests.support.daemon import a_free_port
 from cortex.tests.support.greeting import KnowsTheKey
@@ -47,6 +48,8 @@ class Cortex:
         self.answers: tuple[int, Any] = (200, {})
         self.asked: list[tuple[str, str, Any]] = []
         self.keys: list[str | None] = []
+        self.ours = False
+        """Whether macOS says that it belongs to this account."""
         cortex = self
 
         class Handler(KnowsTheKey):
@@ -68,8 +71,9 @@ class Cortex:
 
 
 @pytest.fixture
-def cortex(tmp_path: Path) -> Iterator[Cortex]:
+def cortex(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Cortex]:
     there = Cortex(tmp_path / "data")
+    monkeypatch.setattr(DaemonProcess, "is_ours", lambda self, port: there.ours)
     yield there
     there.server.shutdown()
     there.server.server_close()
@@ -111,6 +115,22 @@ def test_a_cortex_of_another_account_sees_neither_the_key_nor_what_is_asked(
     with pytest.raises(Refused) as refused:
         over_http.press_about_macs(cortex.config, GiveKey(DOOR))
     assert over_http.why(refused.value) == "Cortex isn’t running on this Mac."
+    assert (cortex.asked, cortex.keys) == ([], [])
+
+
+@pytest.mark.parametrize("key", ["of an earlier version", None])
+def test_an_earlier_version_that_still_runs_does_not_belong_to_another_account(
+    cortex: Cortex, monkeypatch: pytest.MonkeyPatch, key: str | None
+) -> None:
+    """Somebody has opened the new one before the old one was gone. It has another key, and the new
+    one may never have had any."""
+
+    cortex.ours = True
+    if key is None:
+        monkeypatch.setattr(over_http, "load_token_or_none", lambda: None)
+    else:
+        cortex.handler.key = key
+    assert over_http.show_the_window(cortex.config) == "no answer"
     assert (cortex.asked, cortex.keys) == ([], [])
 
 

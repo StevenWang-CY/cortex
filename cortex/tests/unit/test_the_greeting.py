@@ -24,7 +24,7 @@ from cortex.libs.schemas.protocol import CURRENT_PROTOCOL_VERSION
 from cortex.libs.schemas.ws_message import GoalSet
 from cortex.libs.schemas.ws_message_types import MessageType
 from cortex.libs.utils.daemon_process import DaemonProcess
-from cortex.services.api_gateway.letters import Letter
+from cortex.services.api_gateway.letters import Anything, Letter
 from cortex.services.api_gateway.line import Line
 from cortex.services.api_gateway.websocket_server import WebSocketServer
 from cortex.tests.support.daemon import played
@@ -82,10 +82,16 @@ class Gate:
         self.key = load_or_create_token()
         self.server = WebSocketServer()
         self.heard: list[str] = []
-        self.server.bind({MessageType.GOAL_SET: Letter(GoalSet, self._goal)})
+        self.server.bind({
+            MessageType.GOAL_SET: Letter(GoalSet, self._goal),
+            MessageType.SHUTDOWN: Letter(Anything, self._quit),
+        })  # fmt: skip
 
     async def _goal(self, line: Line, goal: GoalSet) -> None:
         self.heard.append(goal.title)
+
+    async def _quit(self, line: Line, said: Anything) -> None:
+        self.heard.append("quit")
 
     async def hears_from(self, peer: Peer) -> Greeting:
         """Somebody knocks. What both know once Cortex has answered."""
@@ -100,6 +106,7 @@ class Gate:
 
         peer.say("IDENTIFY", client_type="chrome", client_instance_id="a_browser")
         peer.say("GOAL_SET", title="Mine")
+        peer.say("SHUTDOWN")
         await until(lambda: peer.socket.closed)
         assert peer.socket.closed == (code, why)
         assert (self.server.connected(), self.heard) == ([], [])
@@ -214,6 +221,29 @@ async def test_nothing_but_the_proof_is_heard_once_cortex_has_proven_itself(
     peer.say(said, title="Mine", auth_token=load_or_create_token(), **asks(new_nonce()))
     await gate.has_sent_away(peer, 1011, "auth required")
     assert len(peer.told("AUTH_PROOF")) == 1
+
+
+@pytest.mark.parametrize("before", ["", "a number", "a number, and the proof of Cortex"])
+async def test_nobody_ends_cortex_who_is_not_in(gate: Gate, before: str) -> None:
+    """Not even somebody who knows the key and says it, as extensions up to version 0.6 did."""
+
+    peer = Peer(gate.server)
+    if "proof" in before:
+        await gate.hears_from(peer)
+    else:
+        peer.open()
+        if before:
+            peer.say("AUTH", **asks(new_nonce()))
+    peer.say("SHUTDOWN", auth_token=gate.key)
+    await gate.has_sent_away(peer, 1011, "auth required")
+
+
+async def test_whoever_is_in_may_end_cortex_before_they_have_said_who_they_are(gate: Gate) -> None:
+    peer = Peer(gate.server)
+    greeting = await gate.hears_from(peer)
+    peer.say("AUTH_PROOF", proof=greeting.proof(gate.key, "client"))
+    peer.say("SHUTDOWN")
+    await until(lambda: gate.heard == ["quit"])
 
 
 @pytest.mark.parametrize("word", ["", "AUTH", "AUTH and nonsense, again and again"])

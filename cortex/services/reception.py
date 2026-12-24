@@ -14,10 +14,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from pydantic import BaseModel
-
 from cortex.application.clock import Clock
-from cortex.libs.auth import verify_token
 from cortex.libs.ports.clients import BROWSERS, EDITORS, Client, Kind, called
 from cortex.libs.schemas.context import InFront, StepOver
 from cortex.libs.schemas.realtime import (
@@ -77,10 +74,6 @@ _OVER = 30.0
 """Seconds after its time in which the breathing screen is surely closed."""
 _NOT_KEPT = "It can’t be saved, so what you choose now holds only until Cortex is started again"
 _TOO_LATE = "The example was no longer there. Read another one"
-
-
-class ShutdownRequest(BaseModel):
-    auth_token: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,7 +142,7 @@ class Reception:
 
         desktop: tuple[Kind, ...] = ("desktop",)
         return {
-            MessageType.SHUTDOWN: Letter(ShutdownRequest, self._quit),
+            MessageType.SHUTDOWN: Letter(Anything, self._quit),
             MessageType.SUGGESTION_ACT: Letter(SuggestionAct, self._suggestion),
             MessageType.PAUSE_ACT: Letter(PauseAct, self._pause),
             MessageType.PICK_UP_ACT: Letter(PickUpAct, self._pick_up),
@@ -296,11 +289,8 @@ class Reception:
     async def _goal(self, client: Client, goal: GoalSet) -> None:
         await self._has.goals.set(goal.title)
 
-    async def _quit(self, client: Client, request: ShutdownRequest) -> None:
-        if verify_token(request.auth_token):
-            self._ask.quit()
-        else:
-            logger.warning("%s wanted Cortex to quit without the key", client.kind)
+    async def _quit(self, client: Client, said: Anything) -> None:
+        self._ask.quit()
 
     # -- what programs report ----------------------------------------------
 

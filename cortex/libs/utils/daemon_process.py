@@ -117,7 +117,7 @@ class DaemonProcess:
 
         found = {self.written()} - {None}
         for port in (WEBSOCKET_PORT, HTTP_API_PORT):
-            found |= self._numbers("lsof", "-ti", f"tcp:{port}", "-sTCP:LISTEN")
+            found |= self._at(port)
         for words in _LOOKED_FOR:
             found |= self._numbers("pgrep", "-f", words)
         return {number for number in found if number and self._is_it(number)}
@@ -125,9 +125,17 @@ class DaemonProcess:
     def at(self, port: int) -> int | None:
         """The daemon that has this port, if it is one that has it."""
 
-        there = self._numbers("lsof", "-ti", f"tcp:{port}", "-sTCP:LISTEN")
+        there = self._at(port)
         # Of another account macOS names nobody. A Cortex that runs there has the port.
         return min(filter(self._is_it, there) if there else self.find(), default=None)
+
+    def is_ours(self, port: int) -> bool:
+        """Whether whoever listens there belongs to this account."""
+
+        return bool(self._at(port))
+
+    def _at(self, port: int) -> set[int]:
+        return self._numbers("lsof", "-ti", f"tcp:{port}", "-sTCP:LISTEN")
 
     def _is_it(self, number: int) -> bool:
         """By the program that runs, and by what it was told first."""

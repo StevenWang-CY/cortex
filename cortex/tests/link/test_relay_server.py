@@ -556,9 +556,10 @@ async def test_a_flood_waits_in_the_network_and_not_in_memory(tmp_path: Path) ->
         taken = 0
         async with link._turn:  # it is busy with something else
             with pytest.raises(TimeoutError):
-                for taken in range(40):
+                while taken < 40:
                     async with asyncio.timeout(0.5):
                         await mac.send(longest)
+                    taken += 1
         assert taken < 18, "it takes in more than one letter at a time"
 
 

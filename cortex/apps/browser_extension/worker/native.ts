@@ -12,7 +12,7 @@ import { NATIVE_HOST } from "./where";
 
 /** The good answers. The words are those of `cortex/libs/schemas/native_messaging.py`. */
 interface Answers {
-    get_auth_token: string;
+    get_key: string;
     /** "timeout": the app was opened and is taking its time. */
     launch: Exclude<LaunchResponse["status"], "error">;
     stop: Exclude<StopResponse["status"], "error">;
@@ -38,7 +38,7 @@ const KEY = /^[0-9a-f]{32,1024}$/;
 
 /** An answer counts only if it is one of those the program gives to this very question. */
 const READ: { readonly [C in Command]: (answer: Answer) => Answers[C] | null } = {
-    get_auth_token: ({ status, auth_token: key }) => (status === "ok" && typeof key === "string" && KEY.test(key) ? key : null),
+    get_key: ({ status, key }) => (status === "ok" && typeof key === "string" && KEY.test(key) ? key : null),
     launch: ({ status }) => (status === "launched" || status === "already_running" || status === "timeout" ? status : null),
     stop: ({ status }) => (status === "stopped" ? status : null),
     raise_dashboard: ({ status }) => (status === "ok" ? status : null),

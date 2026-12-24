@@ -26,6 +26,7 @@ from typing import Any
 
 import cortex
 from cortex.apps.desktop_shell import mistakes
+from cortex.libs.auth import AUTH_TOKEN_FILENAME
 from cortex.tests.support.daemon import a_free_port
 from cortex.tests.support.held import held_by
 
@@ -43,6 +44,7 @@ class Home:
     def __init__(self, folder: Path, *, new: bool = False, around: Path | None = None) -> None:
         self.folder, self.around = folder, around or folder / "tmp"
         self.support = folder / "Library" / "Application Support" / "Cortex"
+        self.key = self.support / AUTH_TOKEN_FILENAME
         self.data = self.support / "Data"
         self.database = self.data / "cortex.sqlite3"
         self.logs = folder / "Library" / "Logs" / "Cortex"
@@ -118,7 +120,7 @@ class Program:
     def ask(self, method: str, path: str, what: object = None) -> tuple[int | None, Any]:
         """As a browser does, with the key of this home."""
 
-        key = self.home.support / "auth.token"
+        key = self.home.key
         request = urllib.request.Request(
             f"http://127.0.0.1:{self.http}{path}", method=method,
             data=json.dumps(what or {}).encode() if method == "POST" else None,

@@ -57,9 +57,9 @@ beforeEach(async () => {
     Object.assign(mac, { asked: [], opens: "/Applications/Cortex.app", usual: "ws://127.0.0.1:1" });
     folder = realpathSync(mkdtempSync(path.join(tmpdir(), "cortex-extension-")));
     command = await commandsIn(folder);
-    const key = path.join(process.env.HOME ?? "", "Library", "Application Support", "Cortex");
-    mkdirSync(key, { recursive: true });
-    writeFileSync(path.join(key, "auth.token"), KEY);
+    const support = path.join(process.env.HOME ?? "", "Library", "Application Support", "Cortex");
+    mkdirSync(support, { recursive: true });
+    writeFileSync(path.join(support, "key"), KEY);
     door = await Door.open();
     door.epoch = DAEMON;
     world = newWorld();

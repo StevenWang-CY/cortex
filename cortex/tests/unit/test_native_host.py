@@ -139,8 +139,8 @@ def test_nothing_but_the_answer_is_loaded_for_a_question() -> None:
 @pytest.mark.parametrize(
     "answer",
     [
-        {"command": "get_auth_token", "status": "ok", "token": "ab" * 32},
-        {"command": "get_auth_token", "status": "ok", "auth_token": "short"},
+        {"command": "get_key", "status": "ok", "token": "ab" * 32},
+        {"command": "get_key", "status": "ok", "key": "short"},
         {"command": "status", "status": "probably"},
         {"status": "ok"},
     ],
@@ -154,11 +154,20 @@ def test_an_answer_that_the_extension_would_not_understand_is_none(answer: objec
 
 
 def test_the_key_is_handed_over_and_never_written_into_the_log(asks: Asks) -> None:
-    answer = asks(framed(b'{"command":"get_auth_token"}'))
+    answer = asks(framed(b'{"command":"get_key"}'))
     key = load_or_create_token()
-    assert answer == {"command": "get_auth_token", "status": "ok", "auth_token": key}
+    assert answer == {"command": "get_key", "status": "ok", "key": key}
     said = native_host.LOG.read_text(encoding="utf-8")
-    assert "get_auth_token: ok" in said and key not in said
+    assert "get_key: ok" in said and key not in said
+
+
+def test_an_extension_of_a_version_up_to_0_6_gets_none(asks: Asks) -> None:
+    """It goes on running until the browser is quit, and shows whatever it gets to whoever listens."""
+
+    key = load_or_create_token()
+    answer = asks(framed(b'{"command":"get_auth_token"}'))
+    assert (answer["command"], answer["error"]) == ("error", "invalid_message")
+    assert key not in str(answer)
 
 
 @pytest.mark.parametrize(

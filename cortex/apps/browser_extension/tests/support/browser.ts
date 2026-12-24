@@ -340,7 +340,7 @@ export class Browser {
         const { cortex } = this;
         const { command } = JSON.parse(body) as { command: string };
         this.asked.push(command);
-        if (command === "get_auth_token") return { command, status: "ok", auth_token: cortex.key };
+        if (command === "get_key") return { command, status: "ok", key: cortex.key };
         if (command === "raise_dashboard") return { command, status: "ok", http_status: 200 };
         if (command === "launch") {
             if (!this.launches) return { command, status: "error", error: "Cortex.app is not in the Applications folder" };

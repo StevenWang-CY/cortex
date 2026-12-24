@@ -43,7 +43,7 @@ export class Key {
     }
 
     private async fetch(): Promise<string> {
-        const key = await this.ask("get_auth_token", PATIENCE_MS);
+        const key = await this.ask("get_key", PATIENCE_MS);
         await chrome.storage.session.set({ [KEPT]: key });
         return key;
     }

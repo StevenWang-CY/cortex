@@ -20,10 +20,12 @@ _TABLES = json.loads(
     (Path(unit.__file__).parents[1] / "fixtures" / "transactions_0_6_0.json").read_text("utf-8")
 )["tables"]
 _DAYS = 40
+_ITS_KEY = "ab" * 32
 
 
 def _as_0_6_left_it(home: Home) -> None:
-    """Weeks of sessions in files, and everything it had offered in its database."""
+    """Weeks of sessions in files, everything it had offered in its database, and its key, which its
+    extensions have shown to whoever listened in the place of Cortex."""
 
     def fill(connection: sqlite3.Connection) -> None:
         for table, rows in _TABLES.items():
@@ -35,6 +37,7 @@ def _as_0_6_left_it(home: Home) -> None:
     noon = datetime.now(UTC).replace(hour=12, minute=0, second=0, microsecond=0)
     for ago in range(1, _DAYS + 1):
         _was_kept(home.data, f"{ago:08}", noon - timedelta(days=ago), 2)
+    (home.support / "auth.token").write_text(_ITS_KEY)
 
 
 def _what_is_there(home: Home) -> dict[str, list[tuple[object, ...]]]:
@@ -78,3 +81,6 @@ def test_the_plug_is_pulled_twice_during_the_update(opens: Opens, home: Home, tm
     found = _what_is_there(home)
     assert found == _what_is_there(undisturbed)
     assert len(next(iter(found.values()))) == _DAYS, "every session, and each of them once"
+    for one in (home, undisturbed):
+        assert not (one.support / "auth.token").exists()
+        assert one.key.read_text().strip() != _ITS_KEY

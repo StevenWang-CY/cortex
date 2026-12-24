@@ -530,7 +530,7 @@ async def test_what_older_versions_have_kept_beside_the_database_does_not_stay_f
     goes = [
         storage / "consent_overrides.json", storage / "policy_log/2026-09-05.jsonl",
         settings / "store.json", settings / "goals.json",
-        settings / "dismissal_model.json", settings / "feedback/one.json",
+        settings / "auth.token", settings / "dismissal_model.json", settings / "feedback/one.json",
     ]  # fmt: skip
     session = storage / "sessions/session_ab.json"
     for path in (*goes, session):

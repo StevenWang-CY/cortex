@@ -913,15 +913,16 @@ export interface Forgotten {
   forgotten: boolean;
 }
 /**
- * The key of this Mac, which an extension cannot read by itself.
+ * The key of this Mac, which an extension cannot read by itself. One of version 0.6 asks for it
+ * by another name and gets none, because it would show it to whoever listens where Cortex does.
  */
-export interface GetAuthTokenMessage {
-  command: "get_auth_token";
+export interface GetKeyMessage {
+  command: "get_key";
 }
-export interface GetAuthTokenResponse {
-  command: "get_auth_token";
+export interface GetKeyResponse {
+  command: "get_key";
   status: "ok";
-  auth_token: string;
+  key: string;
 }
 export interface GoalSet {
   /**

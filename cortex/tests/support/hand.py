@@ -208,6 +208,14 @@ def _little_time() -> None:
     module.WITHIN = 1.0  # type: ignore[misc]
 
 
+def _names_nobody() -> None:
+    """No mistake: so macOS answers when somebody asks which program of another account listens."""
+
+    from cortex.libs.utils.daemon_process import DaemonProcess
+
+    DaemonProcess.is_ours = lambda self, port: False  # type: ignore[method-assign]
+
+
 def _starts_something() -> None:
     """No mistake either: something that the program has started, and that would go on without it."""
 
@@ -239,6 +247,7 @@ PLANTED: Mapping[str, Callable[[], None]] = {
     "one second is enough": _little_time,
     "it says what is loaded": _says_what_is_loaded,
     "it has started something": _starts_something,
+    "macOS names nobody who listens": _names_nobody,
 }
 
 

@@ -69,7 +69,7 @@ export class Extension {
                 this.elsewhere -= 1;
             }
         });
-        chrome.host = ({ command }) => ({ command, status: command === "get_auth_token" ? "ok" : "error", auth_token: KEY, error: "not in this test" });
+        chrome.host = ({ command }) => ({ command, status: command === "get_key" ? "ok" : "error", key: KEY, error: "not in this test" });
         void chrome.local.set({ cortex_client_instance_id_v1: INSTANCE });
         chrome.local.writes.length = 0;
     }

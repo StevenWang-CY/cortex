@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 
-/** This is a build for tests; see `worker/where.ts`. */
-declare const APART: boolean;
+/** In a build for tests the first of the two ports it speaks to, and otherwise 0; see `worker/where.ts`. */
+declare const APART: number;
 
 /** The mark of the build this script belongs to; see `between/build.ts`. */
 declare const BUILD: string;

@@ -467,7 +467,7 @@ describe("with Cortex running", () => {
         const popup = await browser.page("popup.html");
         await cortex.until("IDENTIFY", 2);
         await says(popup, GOAL);
-        expect(browser.asked.filter((command) => command === "get_auth_token")).toHaveLength(2);
+        expect(browser.asked.filter((command) => command === "get_key")).toHaveLength(2);
     });
 });
 

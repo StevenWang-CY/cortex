@@ -18,7 +18,7 @@ display/persistence; same-boot monotonic time is for elapsed duration.
 ## Consequences
 
 Callers cannot preserve stale values as present evidence. Replays and restart
-logic must explicitly translate clocks. Compatibility `timestamp` fields are
-decode-only and cannot define new domain behavior.
+logic must explicitly translate clocks. Nothing says only a bare `timestamp`:
+the last ones were there for clients of versions up to 0.6, and went with them.
 
 Evidence: `cortex/application/clock.py`, observation schema/property tests.

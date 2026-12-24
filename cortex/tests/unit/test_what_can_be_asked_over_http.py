@@ -119,7 +119,7 @@ async def test_another_key_sends_away_whoever_has_come_in_with_the_old_one(
 ) -> None:
     """Somebody else may have seen it. The window needs none, because it is in this process."""
 
-    monkeypatch.setattr(local_token, "auth_token_path", lambda: tmp_path / "auth.token")
+    monkeypatch.setattr(local_token, "auth_token_path", lambda: tmp_path / "key")
     async with running(tmp_path) as daemon:
         old = local_token.load_token_or_none()
         address = f"ws://127.0.0.1:{daemon.config.api.ws_port}"

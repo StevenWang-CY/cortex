@@ -13,9 +13,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from cortex.application.clock import SYSTEM_CLOCK, Clock
 from cortex.libs.schemas.protocol import CURRENT_PROTOCOL_VERSION
+from cortex.libs.schemas.temporal import said_together
 from cortex.libs.schemas.ws_message_types import MessageType
-
-_WHEN = ("sent_at_unix_ms", "sent_at_mono_ns", "boot_id")
 
 
 class WSMessage(BaseModel):
@@ -85,12 +84,7 @@ class WSMessage(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _says_when_or_does_not(cls, raw: Any) -> Any:
-        """Two clocks, and the process that one of them belongs to. One of these without the
-        others would say something else than was meant."""
-
-        if isinstance(raw, dict) and 0 < sum(name in raw for name in _WHEN) < len(_WHEN):
-            raise ValueError(f"{', '.join(_WHEN)} are said together, or not at all")
-        return raw
+        return said_together(raw, "sent_at_unix_ms", "sent_at_mono_ns", "boot_id")
 
     @classmethod
     def from_clock(

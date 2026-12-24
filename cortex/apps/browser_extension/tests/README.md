@@ -12,10 +12,14 @@ There are three kinds, and each has something it cannot see.
 pnpm test                                     # the first two
 pnpm test:browser                             # the third, with a build of its own in build/test
 SHOTS=folder pnpm test:browser gallery        # and a picture of every page in every state
+CORTEX_TEST_PORT=29472 pnpm test:browser      # beside another copy of the repository that does the same
 ```
 
 The build for tests speaks to other ports and to another native host, so no test can reach a
-Cortex that somebody is using.
+Cortex that somebody is using. The ports are 19472 and 19473. Two runs at once cannot share them, so
+one of the two copies names another first port, and gets that and the one after it. The build writes
+down which ones it has, and the tests listen there. So whoever starts a single one of them after that
+need not name it again.
 
 A change that can be seen needs a picture that somebody has looked at, by day and by night. A
 rule needs a mistake that turns its test red.

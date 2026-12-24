@@ -5,7 +5,8 @@
  *     node build.mjs --watch    build/chrome-mv3-dev, again after every change
  *     node build.mjs --test     build/test, which talks to other ports and to
  *                               another native host, so that no test can reach
- *                               a Cortex that somebody is using
+ *                               a Cortex that somebody is using. CORTEX_TEST_PORT
+ *                               is the first of the two, if not 19472
  *
  * Chrome wants every content script in one file of its own, so there are three
  * kinds of build: the pages together, the worker, and each content script. What
@@ -25,6 +26,17 @@ const NO_MARK = "@".repeat(16);
 /** The file beside them. */
 const BESIDE = "build.json";
 
+/** The ports of the Cortex that somebody may be using, from `cortex/libs/config/ports.py`. */
+const REAL = [9472, 9473];
+
+/** The first of the two ports for tests. The second one follows it. */
+function portForTests() {
+    const said = process.env.CORTEX_TEST_PORT || "19472", first = Number(said);
+    if (!/^\d+$/.test(said) || first < 1024 || first > 65_534) throw new Error(`CORTEX_TEST_PORT is a port that has another one after it, and not "${said}"`);
+    if ([first, first + 1].some((port) => REAL.includes(port))) throw new Error(`CORTEX_TEST_PORT=${said} would lead the tests to the Cortex that somebody is using`);
+    return first;
+}
+
 /** What both the build and the tests have to know about where things are. */
 export const shared = (test) => ({
     resolve: {
@@ -36,20 +48,20 @@ export const shared = (test) => ({
         dedupe: ["preact"],
     },
     esbuild: { jsx: "automatic", jsxImportSource: "preact" },
-    define: { APART: JSON.stringify(test), BUILD: JSON.stringify(NO_MARK) },
+    define: { APART: JSON.stringify(test ? portForTests() : 0), BUILD: JSON.stringify(NO_MARK) },
 });
 
 const PAGES = ["popup", "newtab", "setup", "away"];
 const CONTENT = ["reading", "leetcode"];
 
 async function make(out, { watch = false, test = false } = {}) {
-    rmSync(out, { recursive: true, force: true });
     const common = {
         ...shared(test),
         configFile: false,
         logLevel: "warn",
         base: "./",
     };
+    rmSync(out, { recursive: true, force: true });
     const output = {
         outDir: out,
         emptyOutDir: false,
@@ -102,15 +114,17 @@ async function make(out, { watch = false, test = false } = {}) {
     });
     await alone("background.ts", "background", [plainFiles()]);
     for (const name of CONTENT) await alone(`contents/${name}.ts`, name);
-    mark = markAll(out);
+    // Whoever plays Cortex in a test listens where this build looks for it.
+    mark = markAll(out, NO_MARK, test ? { port: portForTests() } : {});
 }
 
 /**
  * A digest of everything that was built, written into every script and into one
  * file beside them, together with the names of all files. The same files always
- * have the same mark. `before` is the mark that some of them may still have.
+ * have the same mark. `before` is the mark that some of them may still have,
+ * and `more` is whatever else that file has to say.
  */
-function markAll(out, before = NO_MARK) {
+function markAll(out, before = NO_MARK, more = {}) {
     const files = readdirSync(out, { recursive: true, withFileTypes: true }).filter((one) => one.isFile())
         .map(({ parentPath, name }) => path.relative(out, path.join(parentPath, name))).filter((name) => name !== BESIDE).sort();
     const scripts = files.filter((name) => name.endsWith(".js")).map((name) => [name, readFileSync(path.join(out, name), "utf8").replaceAll(before, NO_MARK)]);
@@ -119,7 +133,7 @@ function markAll(out, before = NO_MARK) {
     for (const name of files) digest.update(`${name}\n`).update(contents.get(name) ?? readFileSync(path.join(out, name)));
     const mark = digest.digest("hex").slice(0, NO_MARK.length);
     for (const [name, text] of scripts) if (text.includes(NO_MARK)) writeFileSync(path.join(out, name), text.replaceAll(NO_MARK, mark));
-    writeFileSync(path.join(out, BESIDE), `${JSON.stringify({ build: mark, files })}\n`);
+    writeFileSync(path.join(out, BESIDE), `${JSON.stringify({ build: mark, files, ...more })}\n`);
     return mark;
 }
 

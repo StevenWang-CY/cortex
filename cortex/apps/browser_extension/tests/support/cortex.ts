@@ -3,15 +3,19 @@
  * hands out commands and believes receipts, all over real sockets. With another
  * key than the native host's it is somebody else who has taken its place.
  */
+import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import path from "node:path";
 import { type WebSocket, WebSocketServer } from "ws";
 import { answerTo } from "../../../../../packages/countermand/ts/test/other-side";
 import type { DayView, SuggestionView } from "../../between/snapshot";
+import { BUILT } from "./browser";
 import { toDo, toUndo } from "./commands";
 import { dayNamed, momentOf, suggestionNamed } from "./documents";
 
 export const KEY = "0123456789abcdef".repeat(4);
-const HTTP = 19_472, SOCKET = 19_473;
+/** The first of its two ports. The build says which one it is looking for, so the two never miss each other. */
+const { port: PORT } = JSON.parse(readFileSync(path.join(BUILT, "build.json"), "utf8")) as { readonly port: number };
 
 interface Said { readonly type: string; readonly payload: Record<string, unknown>; readonly sequence: number; readonly correlation_id: string | null }
 
@@ -61,12 +65,12 @@ export class Cortex {
         if (this.servers) return;
         this.epoch = crypto.randomUUID();
         const http = createServer((request, response) => { this.answer(request, response); });
-        const socket = new WebSocketServer({ host: "127.0.0.1", port: SOCKET });
+        const socket = new WebSocketServer({ host: "127.0.0.1", port: PORT + 1 });
         socket.on("connection", (line) => { this.greet(line); });
         this.servers = { http, socket };
         // Another test may still have the port. Then this one fails at once, and says why.
         await Promise.all([
-            new Promise<void>((resolve, reject) => { http.once("error", reject).listen(HTTP, "127.0.0.1", resolve); }),
+            new Promise<void>((resolve, reject) => { http.once("error", reject).listen(PORT, "127.0.0.1", resolve); }),
             new Promise((resolve, reject) => { socket.once("error", reject).once("listening", resolve); }),
         ]);
         this.since = performance.now();
@@ -137,7 +141,7 @@ export class Cortex {
                 await this.take(frame);
             } else if (frame.type === "AUTH" && !this.shut) {
                 const listening_ms = Math.floor(performance.now() - this.since);
-                const answer = await answerTo(frame.payload, { key: this.knows ?? this.key, at: `127.0.0.1:${SOCKET}`, listening_ms });
+                const answer = await answerTo(frame.payload, { key: this.knows ?? this.key, at: `127.0.0.1:${PORT + 1}`, listening_ms });
                 wants = answer.wants;
                 tell("AUTH_PROOF", answer.says);
             } else if (frame.type === "AUTH_PROOF" && frame.payload.proof === wants) {

@@ -1,5 +1,6 @@
 /** Starting Cortex, stopping it, and bringing its window forward, through the whole worker and in real numbers. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { API } from "../../worker/where";
 import { Extension, KEY } from "../support/extension";
 import { Socket } from "../support/socket";
 
@@ -24,16 +25,16 @@ class Mac {
         const { extension } = this, { chrome } = extension;
         chrome.window();
         chrome.host = ({ command }) => {
-            if (command === "get_auth_token") return { command, status: "ok", auth_token: KEY };
+            if (command === "get_key") return { command, status: "ok", key: KEY };
             this.log.push(command);
             const says = this.says[command];
             return says === "never" ? new Promise(() => undefined) : { command, ...says };
         };
         extension.http = async (url, { method = "GET", headers }) => {
             if (!this.running) throw new TypeError("Failed to fetch");
-            const { pathname, port } = new URL(url);
+            const { origin, pathname } = new URL(url);
             this.log.push(`${method} ${pathname}`);
-            if (port !== "19472") throw new Error(`nothing listens on ${port}`);
+            if (origin !== API) throw new Error(`nothing listens at ${origin}`);
             if (pathname === "/shutdown") {
                 expect(headers).toEqual({ "X-Cortex-Auth-Token": KEY });
                 setTimeout(() => { this.ends(); }, this.endsIn * 1_000);
@@ -92,6 +93,9 @@ class Mac {
         const { link, trouble } = await this.extension.shown();
         return [link, trouble];
     }
+
+    /** What stood in the messages that asked Cortex to end. */
+    get said(): readonly object[] { return this.extension.heard("SHUTDOWN").map(({ payload }) => payload); }
 
     /** Without the many looks whether it still answers. */
     get story(): readonly string[] { return this.log.filter((line) => line !== "GET /health"); }
@@ -235,6 +239,7 @@ describe("stopping", () => {
     it("asks first, waits, and lets the native host look whether it is gone", async () => {
         await mac.extension.press({ type: "stop" });
         expect([await mac.shows(), mac.extension.line.types.at(-1), mac.log]).toEqual([["stopping", null], "SHUTDOWN", []]);
+        expect(mac.said).toEqual([{}]);
         // What was said over the line needs a moment to arrive.
         await mac.extension.passes(250);
         expect(mac.log).toEqual([]);
@@ -265,7 +270,18 @@ describe("stopping", () => {
         // Its line is lost, and somebody still answers over HTTP. They stay for as long as they like.
         await mac.extension.hangsUp();
         await mac.passes(30);
-        expect([mac.story, mac.extension.heard("SHUTDOWN")]).toMatchObject([["stop"], [{}]]);
+        expect([mac.story, mac.said]).toEqual([["stop"], [{}]]);
+    });
+
+    it("needs no key to ask over the line, and goes on without the second way if there is none", async () => {
+        await chrome.storage.session.remove("key");
+        const { chrome: browser } = mac.extension, { host } = browser;
+        browser.host = (question, name) => (question.command === "get_key" ? { command: "error", status: "error", error: "nobody can read it" } : host?.(question, name));
+        await mac.extension.press({ type: "stop" });
+        await mac.passes(1);
+        mac.ends();
+        await mac.passes(3);
+        expect([mac.said, mac.story, await mac.shows()]).toEqual([[{}], ["stop"], ["down", null]]);
     });
 
     it("lets the native host do all of it, and at once, if nobody has proven that they are Cortex", async () => {

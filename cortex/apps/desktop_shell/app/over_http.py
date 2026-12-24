@@ -20,6 +20,7 @@ from cortex.apps.desktop_shell.views.settings import linking
 from cortex.libs.auth import calling, load_token_or_none
 from cortex.libs.config.settings import CortexConfig
 from cortex.libs.schemas.storage import StorageCopyResponse, StorageDeleteResponse
+from cortex.libs.utils.daemon_process import DaemonProcess
 from cortex.services.presentation.words import sentence
 
 logger = logging.getLogger(__name__)
@@ -112,8 +113,10 @@ def show_the_window(config: CortexConfig) -> Literal["", "no window", "other acc
     try:
         raised = _ask(config, "/dashboard/raise", within=_AT_ONCE)["raised"]
     except Refused as error:
-        # The key is in the home of whoever has opened that one.
-        return "no answer" if error.known else "other account"
+        # Whoever has opened that one has its key in their home. If they are this account and the
+        # key is another one all the same, it is an earlier version that still runs.
+        ours = error.known or DaemonProcess().is_ours(config.api.port)
+        return "no answer" if ours else "other account"
     return "" if raised else "no window"
 
 

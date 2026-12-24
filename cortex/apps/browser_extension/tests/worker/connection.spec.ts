@@ -1,6 +1,7 @@
 /** The line to Cortex: how it is opened, held, lost, found again and refused, and that nobody else learns anything on it. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { answerTo, type Made } from "../../../../../packages/countermand/ts/test/other-side";
+import { SOCKET } from "../../worker/where";
 import { dayNamed } from "../support/documents";
 import { EPOCH, Extension, INSTANCE, KEY } from "../support/extension";
 import { Socket } from "../support/socket";
@@ -9,10 +10,10 @@ afterEach(() => { vi.useRealTimers(); });
 
 const ANOTHER_KEY = "fedcba9876543210".repeat(4);
 /** Where the build for tests looks for Cortex. */
-const AT = "127.0.0.1:19473";
+const AT = new URL(SOCKET).host;
 const link = async (extension: Extension) => (await extension.shown()).link;
 /** How often the native host was asked for the key. */
-const asked = ({ chrome }: Extension) => chrome.asked.filter((command) => command === "get_auth_token").length;
+const asked = ({ chrome }: Extension) => chrome.asked.filter((command) => command === "get_key").length;
 
 async function awake(): Promise<Extension> {
     const extension = new Extension();
@@ -81,7 +82,7 @@ describe("the greeting", () => {
     it("happens once on each line, also if the key comes when there is another line already", async () => {
         const extension = await awake();
         let give: (key: string) => void = () => undefined;
-        extension.chrome.host = async ({ command }) => ({ command, status: "ok", auth_token: await new Promise<string>((resolve) => { give = resolve; }) });
+        extension.chrome.host = async ({ command }) => ({ command, status: "ok", key: await new Promise<string>((resolve) => { give = resolve; }) });
         extension.line.accept();
         await extension.settles();
         await extension.hangsUp();
@@ -146,7 +147,7 @@ describe("the greeting", () => {
         const extension = await awake();
         extension.chrome.host = async ({ command }) => {
             await new Promise((resolve) => { setTimeout(resolve, 12_000); });
-            return { command, status: "ok", auth_token: KEY };
+            return { command, status: "ok", key: KEY };
         };
         extension.line.accept();
         await extension.passes(10_000);
@@ -358,7 +359,7 @@ describe("a door that stays closed", () => {
 
     it("is tried at once with a new key if ours is an old one, and nobody hears of it", async () => {
         const extension = await awake();
-        extension.chrome.host = ({ command }) => ({ command, status: "ok", auth_token: asked(extension) > 1 ? ANOTHER_KEY : KEY });
+        extension.chrome.host = ({ command }) => ({ command, status: "ok", key: asked(extension) > 1 ? ANOTHER_KEY : KEY });
         expect(await picksUp(extension, ANOTHER_KEY)).toBe(false);
         expect(await link(extension)).toBe("unknown");
         expect(await picksUp(extension, ANOTHER_KEY)).toBe(true);
@@ -367,7 +368,7 @@ describe("a door that stays closed", () => {
 
     it.each([[1008, false], [1008, true], [1011, false], [1011, true]])("is tried at once with a new key after code %i, also after we have proven ours: %s", async (code, proven) => {
         const extension = await awake();
-        extension.chrome.host = ({ command }) => ({ command, status: "ok", auth_token: asked(extension) > 1 ? ANOTHER_KEY : KEY });
+        extension.chrome.host = ({ command }) => ({ command, status: "ok", key: asked(extension) > 1 ? ANOTHER_KEY : KEY });
         extension.line.accept();
         await extension.settles();
         // Another key was made while we were at it.
@@ -380,7 +381,7 @@ describe("a door that stays closed", () => {
 
     it("finds its way back when another key is made while the line is open", async () => {
         const extension = await Extension.up();
-        extension.chrome.host = ({ command }) => ({ command, status: "ok", auth_token: ANOTHER_KEY });
+        extension.chrome.host = ({ command }) => ({ command, status: "ok", key: ANOTHER_KEY });
         await extension.hangsUp(1011);
         await extension.passes(500);
         expect(await picksUp(extension, ANOTHER_KEY)).toBe(false);
@@ -390,7 +391,7 @@ describe("a door that stays closed", () => {
 
     it("does not swallow the press for which it was tried", async () => {
         const extension = await awake();
-        extension.chrome.host = ({ command }) => ({ command, status: "ok", auth_token: asked(extension) > 1 ? ANOTHER_KEY : KEY });
+        extension.chrome.host = ({ command }) => ({ command, status: "ok", key: asked(extension) > 1 ? ANOTHER_KEY : KEY });
         await extension.hangsUp();
         void extension.press({ type: "goal", title: "write" });
         await extension.settles();
@@ -424,7 +425,7 @@ describe("a door that stays closed", () => {
         await extension.hangsUp();
         await extension.passes(30_000);
         await stays(extension);
-        extension.chrome.host = ({ command }) => ({ command, status: "ok", auth_token: ANOTHER_KEY });
+        extension.chrome.host = ({ command }) => ({ command, status: "ok", key: ANOTHER_KEY });
         expect(await picksUp(extension, ANOTHER_KEY)).toBe(true);
     });
 
@@ -441,7 +442,7 @@ describe("a door that stays closed", () => {
         expect(asked(extension)).toBeGreaterThan(8);
         expect(asked(extension)).toBeLessThan(16);
         // Then the browser is connected anew in the app.
-        extension.chrome.host = ({ command }) => ({ command, status: "ok", auth_token: ANOTHER_KEY });
+        extension.chrome.host = ({ command }) => ({ command, status: "ok", key: ANOTHER_KEY });
         for (let half = 0; half < 11 && await link(extension) !== "up"; half += 1) {
             await extension.passes(30_000);
             await picksUp(extension, ANOTHER_KEY);
@@ -464,7 +465,7 @@ describe("a door that stays closed", () => {
         await looks(60, stays);
         expect(asked(extension) - before).toBeGreaterThanOrEqual(9);
         expect(asked(extension) - before).toBeLessThanOrEqual(12);
-        extension.chrome.host = ({ command }) => ({ command, status: "ok", auth_token: ANOTHER_KEY });
+        extension.chrome.host = ({ command }) => ({ command, status: "ok", key: ANOTHER_KEY });
         await looks(6, () => picksUp(extension, ANOTHER_KEY));
         expect(await link(extension)).toBe("up");
     });

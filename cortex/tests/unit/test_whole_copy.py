@@ -126,7 +126,7 @@ async def test_what_nobody_knew_in_the_old_store_is_not_copied(
 ) -> None:
     (tmp_path / "settings").mkdir()
     (tmp_path / "settings/store.json").write_text('{"data": {"cortex:api_token": "sk-1"}}')
-    (tmp_path / "settings/auth.token").write_text("sk-2")
+    (tmp_path / "settings/key").write_text("sk-2")
     text = (await copy.make()).read_text("utf-8")
     assert "sk-1" not in text and "sk-2" not in text
 

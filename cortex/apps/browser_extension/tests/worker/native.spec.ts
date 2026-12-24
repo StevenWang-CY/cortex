@@ -22,7 +22,7 @@ const why = async (command: Command, within?: number) => ask(command, within).th
 
 describe("asking the native host", () => {
     it.each([
-        ["get_auth_token", { command: "get_auth_token", status: "ok", auth_token: KEY }, KEY],
+        ["get_key", { command: "get_key", status: "ok", key: KEY }, KEY],
         ["launch", { command: "launch", status: "launched", error: null }, "launched"],
         ["launch", { command: "launch", status: "already_running", error: null }, "already_running"],
         ["launch", { command: "launch", status: "timeout", error: "still starting" }, "timeout"],
@@ -38,7 +38,7 @@ describe("asking the native host", () => {
         ["an error", "stop", { command: "stop", status: "error", error: "it is still there" }],
         ["an error without a command", "launch", { command: "error", status: "error", error: "unknown_command" }],
         ["the answer to another question", "stop", { command: "status", status: "stopped" }],
-        ["a key that is none", "get_auth_token", { command: "get_auth_token", status: "ok", auth_token: "short" }],
+        ["a key that is none", "get_key", { command: "get_key", status: "ok", key: "short" }],
         ["a word nobody knows", "launch", { command: "launch", status: "probably" }],
         ["nothing", "launch", undefined],
     ] as const)("does not take %s for a good answer", async (_, command, answer) => {
@@ -62,7 +62,7 @@ describe("asking the native host", () => {
 
 describe("the key", () => {
     it("is asked for once, until the browser closes", async () => {
-        answers({ command: "get_auth_token", status: "ok", auth_token: KEY });
+        answers({ command: "get_key", status: "ok", key: KEY });
         const key = new Key(ask);
         await expect(Promise.all([key.get(), key.get()])).resolves.toEqual([KEY, KEY]);
         await expect(new Key(ask).get()).resolves.toBe(KEY);
@@ -73,7 +73,7 @@ describe("the key", () => {
     });
 
     it("is asked for anew when Cortex did not take it", async () => {
-        answers({ command: "get_auth_token", status: "ok", auth_token: KEY });
+        answers({ command: "get_key", status: "ok", key: KEY });
         const key = new Key(ask);
         await key.get();
         await key.forget();
@@ -82,7 +82,7 @@ describe("the key", () => {
     });
 
     it("is never written to the disk", async () => {
-        answers({ command: "get_auth_token", status: "ok", auth_token: KEY });
+        answers({ command: "get_key", status: "ok", key: KEY });
         await new Key(ask).get();
         expect(JSON.stringify(await chrome.local.get())).not.toContain(KEY);
     });
@@ -100,7 +100,7 @@ describe("the key", () => {
         await expect(known()).resolves.toEqual([false]);
         chrome.host = () => { throw new Error("Native host has exited."); };
         await expect(known()).resolves.toEqual([true]);
-        answers({ command: "get_auth_token", status: "ok", auth_token: KEY });
+        answers({ command: "get_key", status: "ok", key: KEY });
         await expect(known()).resolves.toEqual([true]);
         expect(vi.getTimerCount()).toBe(0);
         vi.useRealTimers();
@@ -118,7 +118,7 @@ describe("the key", () => {
     it("can be asked for again after it could not be given", async () => {
         const key = new Key(ask);
         await expect(key.get()).rejects.toThrow();
-        answers({ command: "get_auth_token", status: "ok", auth_token: KEY });
+        answers({ command: "get_key", status: "ok", key: KEY });
         await expect(key.get()).resolves.toBe(KEY);
     });
 });

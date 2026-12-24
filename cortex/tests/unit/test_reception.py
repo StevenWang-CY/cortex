@@ -11,7 +11,6 @@ from typing import Any
 
 import pytest
 
-from cortex.libs.auth import load_or_create_token
 from cortex.libs.config.settings import TERMS
 from cortex.libs.schemas.realtime import BreathingDone, BreathingScreen
 from cortex.services.api_gateway.line import Line
@@ -366,19 +365,19 @@ async def test_nobody_but_the_window_hears_how_it_stands_with_claude(
     assert browser.told("CLAUDE_VIEW") == []
 
 
-async def test_cortex_quits_only_for_whoever_shows_the_key_again(
-    mac: Mac, monkeypatch: pytest.MonkeyPatch
+async def test_cortex_quits_for_whoever_is_in_and_asks_for_it(
+    mac: Mac, browser: Browser, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """They have proven that they know the key. What comes of everybody else is in
+    ``test_the_greeting.py``."""
+
     asked = []
     monkeypatch.setattr(
         mac.parts.reception, "_ask", _with(mac, quit=lambda: asked.append(True))
     )
-    mac.window.say("SHUTDOWN", auth_token="a guess")
-    mac.window.say("GOAL_SET", title="after that")
-    await until(lambda: mac.window.day.title == "after that")
-    assert asked == []
-    mac.window.say("SHUTDOWN", auth_token=load_or_create_token())
-    await until(lambda: asked)
+    for times, client in enumerate((mac.window, browser), 1):
+        client.say("SHUTDOWN")
+        await until(lambda times=times: len(asked) == times)
 
 
 # -- the camera, and Diagnostics --------------------------------------------

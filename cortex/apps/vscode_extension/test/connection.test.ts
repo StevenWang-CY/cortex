@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { type AddressInfo, connect, createServer, type Server, type Socket } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
 import path from "node:path";
@@ -492,6 +492,8 @@ describe("the address", () => {
 });
 
 describe("the key", () => {
+    /** What Cortex calls the file. */
+    const [, FILE = "nobody knows"] = /^AUTH_TOKEN_FILENAME = "(.+)"$/m.exec(readFileSync(new URL("../../../libs/auth/local_token.py", import.meta.url), "utf8")) ?? [];
     let home: string;
     beforeEach(() => { home = mkdtempSync(path.join(tmpdir(), "cortex-key-")); });
     afterEach(() => rmSync(home, { recursive: true, force: true }));
@@ -503,7 +505,7 @@ describe("the key", () => {
     ])("is %s", (_what, text, expected) => {
         const folder = path.join(home, "Library", "Application Support", "Cortex");
         mkdirSync(folder, { recursive: true });
-        writeFileSync(path.join(folder, "auth.token"), text);
+        writeFileSync(path.join(folder, FILE), text);
         expect(readKey(home)).toBe(expected);
     });
 

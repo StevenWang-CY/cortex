@@ -133,13 +133,15 @@ export class Lifecycle {
     private ways(): Ways {
         return {
             ask: async () => {
-                const { connection } = this.ports, key = await this.ports.key().catch(() => null);
-                // Only on an open line is it surely Cortex that gets to see the key.
-                if (key === null || !connection.say("SHUTDOWN", { auth_token: key })) return false;
+                const { connection } = this.ports;
+                // Nobody but Cortex is at the other end of an open line.
+                if (!connection.say("SHUTDOWN", {})) return false;
                 // Cortex reads this before anything else. Leave it time to arrive.
                 await this.ports.pause(300);
-                // As long as the line is open Cortex has its other port as well. Later anybody could.
-                if (connection.state === "open") await this.ports.fetch(`${API}/shutdown`, {
+                const key = await this.ports.key().catch(() => null);
+                // As long as the line is open Cortex has its other port as well. Later anybody could,
+                // and here the key itself is shown.
+                if (key !== null && connection.state === "open") await this.ports.fetch(`${API}/shutdown`, {
                     method: "POST", headers: { "X-Cortex-Auth-Token": key }, signal: AbortSignal.timeout(3_000),
                 }).catch(() => undefined);
                 return true;

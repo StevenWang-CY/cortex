@@ -10,7 +10,7 @@ const SHORTEST = 32;
  */
 export function readKey(home: string = homedir()): string | null {
     try {
-        const key = readFileSync(path.join(home, "Library", "Application Support", "Cortex", "auth.token"), "utf8").trim();
+        const key = readFileSync(path.join(home, "Library", "Application Support", "Cortex", "key"), "utf8").trim();
         return key.length >= SHORTEST ? key : null;
     } catch {
         return null;

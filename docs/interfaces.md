@@ -12,7 +12,7 @@ Everything here stays on one Mac. What several Macs tell each other is in
 | `http://127.0.0.1:9472` | a few things that are asked for once, and take longer |
 
 Nobody can reach them from another computer. On this Mac any program can, so both want to know that
-you have the key: 64 hexadecimal digits in `~/Library/Application Support/Cortex/auth.token`, a file that
+you have the key: 64 hexadecimal digits in `~/Library/Application Support/Cortex/key`, a file that
 only your account can read. *Make a new one* in Settings, *Privacy*, puts another in its place. So read it
 again each time you are turned away.
 
@@ -38,7 +38,7 @@ from pathlib import Path
 
 import websockets
 
-KEY = Path("~/Library/Application Support/Cortex/auth.token").expanduser()
+KEY = Path("~/Library/Application Support/Cortex/key").expanduser()
 CORTEX = "127.0.0.1:9473"
 
 
@@ -141,7 +141,7 @@ is sent to whoever is slow.
 | `PROTOCOL_ERROR` | Cortex → client | There is no version that both speak. The connection ends. |
 | `IDENTIFY` | client → Cortex | Who this is: [`Identify`](../cortex/libs/schemas/ws_message.py). Cortex then says what concerns this client: its settings, the day, the suggestion, and every undo that waits for it. |
 | `ERROR` | Cortex → client | The answer to a question that Cortex could not answer: `{code, detail}`. |
-| `SHUTDOWN` | client → Cortex | Quit Cortex. The key itself has to be in it. By then Cortex has proven that it knows it, so nobody learns anything. |
+| `SHUTDOWN` | client → Cortex | Quit Cortex. Whoever has been let in may ask for that, also before they have said who they are. |
 
 #### What the surfaces draw
 
@@ -305,7 +305,7 @@ the length, least first, and then JSON. The forms are in
 | `launch` | starts Cortex, unless it runs, and answers once clients can connect |
 | `stop` | ends Cortex |
 | `status` | says whether it runs |
-| `get_auth_token` | hands over the key |
+| `get_key` | hands over the key |
 | `raise_dashboard` | brings the window forward, on the page that `target` names |
 
 The browser lets no other extension near it: the file that leads to the program names the identity of ours.
