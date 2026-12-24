@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from cortex.scripts.build_site import DAY, PLANTED, REPOSITORY, SITE, TELLING, build
+from cortex.scripts.build_site import DAY, PLANTED, REPOSITORY, ROOT, SITE, TELLING, build
 from cortex.scripts.generate_view_contracts import CALENDAR
 from cortex.storage.database import DEFAULT_SESSION_RETENTION_DAYS
 
@@ -28,6 +28,17 @@ def test_everything_it_names_is_there(site: Path) -> None:
         assert name.startswith(REPOSITORY) or (site / name).is_file(), name
     parts = set(re.findall(r'id="(\w+)"', page))
     assert set(re.findall(r'getElementById\("(\w+)"\)', (site / "site.js").read_text())) <= parts
+
+
+def test_who_wants_it_is_led_to_how_it_is_installed(site: Path) -> None:
+    """From both places on the page and from the top of the README, and that part is there."""
+
+    page, readme = (site / "index.html").read_text(), (ROOT / "README.md").read_text()
+    presses = re.findall(r'<a class="press[^"]*" href="([^"]+)">Install</a>', page)
+    assert presses == [f"{REPOSITORY}#install"] * 2
+    first = re.search(r"^\[([^\]]+)\]\(([^)]+)\)", readme, re.MULTILINE)
+    assert first is not None and first.groups() == ("Install", "#install")
+    assert "\n## Install\n" in readme
 
 
 def test_nothing_is_fetched_from_elsewhere(site: Path) -> None:

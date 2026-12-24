@@ -93,7 +93,8 @@ held together by [`contracts/timetable.json`](../contracts/timetable.json).
 
 - A change of Macs within 45 minutes is one movement and leans; the longer it
   took, the flatter the lean. After that it was a break, and the line is broken.
-  Where it leans, it has its usual width: between two Macs somebody was at none.
+  Where it leans, it has its usual width: between two Macs somebody was at none. Beside a
+  lean the weight comes slowly, so no corner sticks out of the line.
 - **The line is heavier where somebody was with one thing.** An even line says nothing:
   an ordinary hour, a divided one, or nobody can tell. No stretch is drawn as poor. The
   last quarter of an hour is always even, and before that the weight comes slowly, so
@@ -110,19 +111,22 @@ held together by [`contracts/timetable.json`](../contracts/timetable.json).
   to the next stretch that has more to it than its hours.
 - While others see the screen, the line is even and nothing is underlined. Another
   Mac's line is always even here, because it keeps this to itself.
-- A Mac's line runs from edge to edge of the page. Hours keep a margin.
+- **A Mac's name stands before its line**, on its height, at the edge where all text begins.
+  From there the line runs out of the page. So nothing crosses a name, and no name gives way
+  to anything. The column for them is as wide as the longest name, but at most 24 % of the
+  page and 160 px. What is longer is cut, and a pointer that rests on it shows it whole. One
+  Mac has no name, and its line runs from edge to edge. Hours keep a margin.
 - Where words have no room, a pointer that rests on the stretch shows them. On a ring it shows
   when Cortex spoke.
-- A Mac's name stands under its line, at the end where nothing crosses it. It gives
-  way to an underline and its words, and is cut only where nothing else helps.
 - **Paused:** the marker parts into two bars, as on a pause key. Resuming closes them
   again. The mark of the app is parted whenever nothing is measured: while paused, once
   the day has ended, and while Cortex isn't running. A ring of that moment stands to the
   left of the bars: on them it would be a keyhole.
-- Four sizes: `page`, `window`, `popup`, `small`. In `small`, one of many beside
-  each other, only the lines remain. The list of days on the desktop has a row of its
-  own between `window` and `small`: 61 px high, the lines of two Macs 20 px apart, the
-  person's line 2.7 px. There a week stands apart from the one before.
+- Four sizes: `page`, `window`, `popup`, `small`. A page of the browser that is 700 px wide
+  or less draws its day as the window of the app does. In a `popup` no Mac has a name, and in
+  `small`, one of many beside each other, only the lines remain. The list of days on the
+  desktop has a row of its own between `window` and `small`: 61 px high, the lines of two
+  Macs 20 px apart, the person's line 2.7 px. There a week stands apart from the one before.
 
 ## Motion
 
@@ -235,8 +239,8 @@ built from the app's own tokens, type, documents and drawings (`make site`).
 ## Pictures of the protocol
 
 Letters between machines are drawn by the same rules: time runs across, a machine is
-a line, a letter leans, a thick stroke is what the picture is about, and the one
-highlight is where a mistake shows. They are recordings of the code
+a line with its name before it, a letter leans, a thick stroke is what the picture is
+about, and the one highlight is where a mistake shows. They are recordings of the code
 (`python -m cortex.scripts.pictures`).
 
 ## Checked automatically

@@ -13,6 +13,7 @@ import logging
 import re
 from collections.abc import Iterable, Mapping
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -42,15 +43,35 @@ def letters(texts: Iterable[str]) -> str:
     return f"@font-face{{font-family:Voice;src:url(data:font/woff;base64,{face})}}"
 
 
+def width(words: str, size: float) -> float:
+    """How long these words are in the same letters. What some of them do to their neighbours is left
+    out: it is less than a pixel for a name."""
+
+    names, letters, em = _measures()
+    return sum(letters[names[ord(letter)]][0] for letter in words) * size / em
+
+
 @functools.lru_cache
-def _cut(wanted: str) -> str:
-    from fontTools import subset
+def _measures() -> tuple[Mapping[int, str], Mapping[str, tuple[int, int]], int]:
+    font = _voice()
+    return font.getBestCmap(), font["hmtx"].metrics, font["head"].unitsPerEm
+
+
+def _voice() -> Any:
+    """The font, at the weight of a label."""
+
     from fontTools.ttLib import TTFont
     from fontTools.varLib import instancer
 
     logging.getLogger("fontTools").setLevel(logging.ERROR)
-    font = TTFont(FONT, recalcTimestamp=False)
-    font = instancer.instantiateVariableFont(font, {"wght": 500})
+    return instancer.instantiateVariableFont(TTFont(FONT, recalcTimestamp=False), {"wght": 500})
+
+
+@functools.lru_cache
+def _cut(wanted: str) -> str:
+    from fontTools import subset
+
+    font = _voice()
     options = subset.Options(
         layout_features=["kern", "liga"], hinting=False, name_IDs=[], notdef_outline=False
     )

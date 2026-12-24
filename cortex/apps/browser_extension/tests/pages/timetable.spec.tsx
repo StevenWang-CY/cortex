@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { Timetable as Table } from "@shared/generated/cortex_schemas";
 import { type Frame, layOut } from "@shared/ui/geometry";
 import { type Size, SIZES, Timetable } from "@shared/ui/timetable";
+import { Day } from "../../pages/day";
 import drawings from "../../../../../contracts/timetable.json";
 import views from "../../../../../contracts/views.json";
 
@@ -23,7 +24,12 @@ const explained = (svg: SVGSVGElement): (readonly [words: string, x: number, y: 
     const at = (name: string): number => Number(one.getAttribute(name) ?? 0);
     return [one.querySelector("title")?.textContent ?? "", at("cx") + at("x") + at("width") / 2, at("cy") + at("y") + at("height") / 2];
 });
-const wordsIn = (svg: SVGSVGElement): string[] => [...svg.querySelectorAll(".name")].map((each) => each.textContent ?? "");
+/** Why something is underlined, as it is written under the lines. */
+const wordsIn = (svg: SVGSVGElement): string[] => [...svg.querySelectorAll(".why")].map((each) => each.textContent ?? "");
+/** The names of the Macs, and where each begins. */
+const namesIn = (svg: SVGSVGElement): (readonly [name: string, x: number, y: number])[] =>
+    [...svg.querySelectorAll(".name")].map((each) => [each.firstChild?.textContent ?? "", Number(each.getAttribute("x")), Number(each.getAttribute("y"))]);
+const linesFrom = (svg: SVGSVGElement): string[] => svg.querySelector(".lane")?.getAttribute("d")?.match(/M[^M]+/g) ?? [];
 const underlinesIn = (svg: SVGSVGElement): number => (svg.querySelector(".under")?.getAttribute("d")?.match(/M/g) ?? []).length;
 
 describe("the timetable", () => {
@@ -50,12 +56,12 @@ describe("the timetable", () => {
         // A change of Macs is in the way of the first, which ends with its stretch.
         const hard = drawn("hard going", "page", 1440);
         expect(underlinesIn(hard)).toBe(2);
-        const first = [...hard.querySelectorAll(".name")].find((each) => each.textContent === "four failed attempts");
+        const first = [...hard.querySelectorAll(".why")].find((each) => each.textContent === "four failed attempts");
         const [, end] = hard.querySelector(".under")?.getAttribute("d")?.match(/H([\d.]+)/) ?? [];
         expect(Number(first?.getAttribute("x")) + "four failed attempts".length * 7).toBeCloseTo(Number(end));
         expect(wordsIn(hard)).toContain("the same error");
         // In less room there is none for the second between the first and now.
-        const narrow = drawn("hard going", "page", 740);
+        const narrow = drawn("hard going", "page", 830);
         expect(underlinesIn(narrow)).toBe(2);
         expect(wordsIn(narrow)).not.toContain("the same error");
     });
@@ -63,8 +69,53 @@ describe("the timetable", () => {
     it("has only the line where there is no room for words", () => {
         const window = drawn("two Macs", "window", 400);
         expect(underlinesIn(window)).toBe(1);
-        expect(wordsIn(window)).toEqual(["MacBook Pro", "Mac Studio"]);
+        expect(wordsIn(window)).toEqual([]);
         expect(underlinesIn(drawn("two Macs", "small", 112))).toBe(0);
+    });
+
+    it.each([["page", 1440, 56], ["window", 400, 24]] as const)("has the name of each of several Macs before its line, at the size of a %s", (size, width, margin) => {
+        for (const day of Object.keys(days)) {
+            const { lanes = [] } = tableOf(day), svg = drawn(day, size, width), { gap, head, names } = SIZES[size];
+            // The longest of them says where the lines begin, and the hours with them.
+            const begin = margin + 7 * Math.max(...lanes.map(({ label }) => label.length)) + 12;
+            const heights = lanes.map((_, index) => head + index * gap);
+            if (lanes.length < 2) {
+                expect([day, namesIn(svg), linesFrom(svg)]).toEqual([day, [], [`M0 ${head}H${width}`]]);
+                continue;
+            }
+            expect([day, namesIn(svg)]).toEqual([day, lanes.map(({ label }, index) => [label, margin, (heights[index] ?? 0) + names])]);
+            expect(linesFrom(svg)).toEqual(heights.map((y) => `M${begin} ${y}H${width}`));
+            expect(Number(svg.querySelector("text:not(.name)")?.getAttribute("x"))).toBe(begin);
+        }
+        expect(namesIn(drawn("two Macs", "popup", 360)).concat(namesIn(drawn("two Macs", "small", 112)))).toEqual([]);
+    });
+
+    it("is as light on a narrow page as in the window of the app", () => {
+        const sizeAt = (width: number): string | null | undefined => {
+            const place = document.createElement("div");
+            render(<Day table={tableOf("two Macs")} width={width} />, place);
+            return place.querySelector("svg")?.getAttribute("class");
+        };
+        expect([420, 700, 701, 1_440].map(sizeAt)).toEqual(["day window", "day window", "day page", "day page"]);
+    });
+
+    it("leaves a name where it is, whatever the day is like", () => {
+        const table = tableOf("two Macs"), half = 1_800_000, places = namesIn(drawn(table, "page", 1280));
+        for (let now = table.start; now <= table.end; now += half) expect(namesIn(drawn({ ...table, now }, "page", 1280))).toEqual(places);
+        expect(namesIn(drawn({ ...table, strokes: [], now: null }, "page", 1280))).toEqual(places);
+    });
+
+    it("cuts a name that would take the room of the hours, and tells the pointer all of it", () => {
+        const table = tableOf("two Macs"), long = "The MacBook Pro I carry around with me everywhere";
+        const lanes = [{ label: long, here: true }, { label: "Mac Studio", here: false }];
+        for (const [size, width, most] of [["window", 400, 96], ["page", 1440, 160]] as const) {
+            const svg = drawn({ ...table, lanes }, size, width), [cut, whole] = svg.querySelectorAll(".name");
+            const said = cut?.firstChild?.textContent ?? "";
+            expect(said.endsWith("…") && long.startsWith(said.slice(0, -1).trimEnd())).toBe(true);
+            expect(said.length * 7).toBeLessThanOrEqual(most);
+            expect([cut?.querySelector("title")?.textContent, whole?.textContent]).toEqual([long, "Mac Studio"]);
+            expect(linesFrom(svg)[0]).toMatch(`M${(size === "page" ? 56 : 24) + most + 12} `);
+        }
     });
 
     it("has a ring of the moment of a pause beside the bars, and not on them", () => {
@@ -108,7 +159,7 @@ describe("the timetable", () => {
     it("writes only as many hours as have room, and draws the lines of all of them", () => {
         const table = tableOf("two Macs"), { ticks = [] } = table;
         const [half, whole] = [ticks.map((tick) => ({ ...tick, label: `${tick.label} o’clock` })), ticks.map(({ label }) => label)];
-        const hours = (svg: SVGSVGElement): (string | null)[] => [...svg.querySelectorAll("text:not(.name)")].map(({ textContent }) => textContent);
+        const hours = (svg: SVGSVGElement): (string | null)[] => [...svg.querySelectorAll("text:not(.name, .why)")].map(({ textContent }) => textContent);
         const lines = (svg: SVGSVGElement): number => (svg.querySelector(".hour")?.getAttribute("d")?.match(/M/g) ?? []).length;
         for (const [width, labels, expected] of [[360, ticks, whole], [170, ticks, whole], [360, half, ["8 o’clock", "12 o’clock", "16 o’clock"]], [170, half, ["8 o’clock", "16 o’clock"]]] as const) {
             const svg = drawn({ ...table, ticks: [...labels] }, "popup", width);

@@ -142,14 +142,14 @@ h2 { font: 490 clamp(29px, 4.3vw, 50px)/1.06 var(--voice); letter-spacing: -0.01
 
 #lid { margin-top: 26px; max-width: 760px; }
 #lid .press[aria-pressed="true"] { color: var(--ink); font-weight: 640; }
-.plates { display: grid; margin: 6px 0 10px calc(-14px); overflow-x: auto; }
+.plates { display: grid; margin: 6px 0 10px; overflow-x: auto; }
 .plates > picture { grid-area: 1 / 1; min-width: 620px; transition: opacity var(--settle) var(--ease); }
 .plates img { display: block; width: 100%; height: auto; }
 .plates > .away { opacity: 0; }
 
 /* -- the whole day, lying down -------------------------------------------- */
 
-.sheet-of-day { margin: 0 0 clamp(80px, 14vh, 140px); }
+.sheet-of-day { margin: 20px 0 clamp(80px, 14vh, 140px); }
 .sheet-of-day svg { display: block; width: 100%; height: auto; min-width: 900px; }
 .sheet-of-day { overflow: auto hidden; }
 

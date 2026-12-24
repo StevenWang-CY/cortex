@@ -11,6 +11,7 @@ import type { Picked } from "../../between/messages";
 import type { DayView, SuggestionView } from "../../between/snapshot";
 import type { Help, Standing } from "../../between/standing";
 import { useAsking } from "../asking";
+import { Day } from "../day";
 import { Headline, lookOf } from "../headline";
 import { bare } from "../today";
 
@@ -38,7 +39,6 @@ interface Props {
  * page is there, nothing asks for anything, and the address bar keeps the cursor.
  */
 export function NewTab({ apart, unknown, hidden, day, suggestion, width, draw, onPause, onPick, onGoal, onHelp }: Props) {
-    const margin = width < 700 ? 24 : 56;
     const held = !apart && isPaused(day), shared = day.hide_words === true;
     const [asking, ask] = useAsking<"pause" | "goal">([!apart, held, shared].join());
     const takesGoal = !apart && !hidden && !held && !shared;
@@ -67,7 +67,10 @@ export function NewTab({ apart, unknown, hidden, day, suggestion, width, draw, o
                     {button && <div class="bar"><button type="button" class="press main" onClick={() => { onHelp(button.does); }}>{button.label}</button></div>}
                 </section>
                 {/* Nobody can say where the day stands now while Cortex is not there. And while somebody writes, the highlighter is on their words. */}
-                <Timetable table={apart || goal.open ? { ...table, now: null } : table} width={width} size="page" margin={margin} hours24={day.hours24} held={held} draw={draw} discreet />
+                <Day
+                    table={apart || goal.open ? { ...table, now: null } : table} unsaid={hidden ? day.table.lanes ?? [] : []}
+                    width={width} hours24={day.hours24} held={held} draw={draw} discreet
+                />
                 <div class="below">
                     <div>
                         {!hidden && <Evening told={day.told} begin={begin} onBegin={onPick} />}

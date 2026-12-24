@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtTest import QTest
@@ -162,23 +164,33 @@ def test_at_rest_nothing_runs(host: Host) -> None:
         assert_at_rest(host.window)
 
 
-def test_the_marker_moves_with_the_minutes_and_only_while_somebody_can_see_it(host: Host) -> None:
-    def marker() -> int:
-        return min(point.x() for point in pixels(picture(host.page.timetable), DAY.mark))
+def marker(host: Host) -> int:
+    """Where it begins."""
 
+    return min(point.x() for point in pixels(picture(host.page.timetable), DAY.mark))
+
+
+def hours(host: Host, passed: float) -> Any:
+    """Where the marker begins so many hours after the first one that is drawn, of ten."""
+
+    first, last = host.page.timetable.drawing().hours
+    return pytest.approx(first + passed * (last - first) / 10 - 4, abs=2)
+
+
+def test_the_marker_moves_with_the_minutes_and_only_while_somebody_can_see_it(host: Host) -> None:
+    now = (NOW - day().table.start) / HOUR_MS
     minute = host.page._minute
     until(minute.isActive)
     assert minute.interval() == 60_000
-    before = marker()
+    assert marker(host) == hours(host, now)
     host.clock[0] += HOUR_MS
     minute.timeout.emit()
-    after = marker()
-    assert after - before == pytest.approx(352 / 10, abs=2), "an hour of ten"
+    assert marker(host) == hours(host, now + 1)
     host.window.hide()
     until(lambda: not minute.isActive())
     host.clock[0] += HOUR_MS
     host.window.show()
-    assert marker() - after == pytest.approx(352 / 10, abs=2), "at once, and not a minute later"
+    assert marker(host) == hours(host, now + 2), "at once, and not a minute later"
     until(minute.isActive)
 
 
@@ -192,8 +204,7 @@ def test_no_clock_runs_in_a_window_that_nobody_can_see(host: Host, monkeypatch: 
     host.clock[0] += HOUR_MS
     glass.cover(host.window, False)
     assert host.page._minute.isActive()
-    marker = min(point.x() for point in pixels(picture(host.page.timetable), DAY.mark))
-    assert marker == pytest.approx(24 + (NOW + HOUR_MS - day().table.start) / HOUR_MS * 35.2 - 4, abs=2)
+    assert marker(host) == hours(host, (NOW - day().table.start) / HOUR_MS + 1)
 
 
 def test_a_line_shows_that_the_page_goes_on_behind_the_buttons() -> None:
@@ -240,8 +251,7 @@ def test_a_new_day_is_drawn_before_cortex_has_said_a_word(host: Host) -> None:
     words = " ".join(host.words())
     assert "parser test" not in words
     assert f"{QUESTION} You stopped yesterday at 15:27." in words and "No suggestions until 10:00." in words
-    marker = pixels(picture(host.page.timetable), DAY.mark)
-    assert min(point.x() for point in marker) == pytest.approx(24 + 352 / 10 - 4, abs=2), "at nine"
+    assert marker(host) == hours(host, 1), "at nine"
     assert not pixels(picture(host.page.timetable), DAY.ink), "and no line yet"
 
 

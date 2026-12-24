@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { Brand } from "@shared/ui/mark";
-import { Timetable } from "@shared/ui/timetable";
 import type { DayView } from "../../between/snapshot";
+import { Day } from "../day";
 import { Headline } from "../headline";
 import { bare } from "../today";
 
@@ -58,9 +58,9 @@ export function Setup({ reach, still, hidden, day, example, width, browser, onOp
                             <p>It draws itself while you work. A new tab shows it, with what you were doing and where you left off.</p>
                             <div class="bar"><button type="button" class="press main" onClick={onNewTab}>Open a new tab</button></div>
                         </section>
-                        <Timetable
-                            table={!begun ? example : hidden ? bare(day.table) : day.table}
-                            width={width} size="page" margin={width < 700 ? 24 : 56} hours24={begun ? day.hours24 : true} held={begun && still} draw
+                        <Day
+                            table={!begun ? example : hidden ? bare(day.table) : day.table} unsaid={begun && hidden ? day.table.lanes ?? [] : []}
+                            width={width} hours24={begun ? day.hours24 : true} held={begun && still} draw
                         />
                         {!begun && (
                             <p class="under example">

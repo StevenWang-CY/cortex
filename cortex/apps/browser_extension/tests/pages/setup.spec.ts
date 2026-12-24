@@ -91,7 +91,12 @@ describe("the setup page", () => {
     it("shows the day without its words while somebody else looks on", async () => {
         await open();
         await page.day("two Macs");
+        await page.stands();
+        const lines = () => document.querySelector(".day .lane")?.getAttribute("d");
+        const known = lines();
         await page.stands({ hide_words: true });
         for (const { label } of dayNamed("two Macs").table.lanes ?? []) expect(page.text).not.toContain(label);
+        expect(known).toBeDefined();
+        expect(lines()).toBe(known);
     });
 });

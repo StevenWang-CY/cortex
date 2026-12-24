@@ -13,9 +13,10 @@ from dataclasses import dataclass
 from itertools import pairwise
 from typing import Final, Literal
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt
+from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import (
     QColor,
+    QHelpEvent,
     QPainter,
     QPainterPath,
     QPaintEvent,
@@ -25,14 +26,14 @@ from PySide6.QtGui import (
     QResizeEvent,
     QShowEvent,
 )
-from PySide6.QtWidgets import QLabel, QWidget
+from PySide6.QtWidgets import QLabel, QToolTip, QWidget
 
 from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.motion import FirstLook, Slide
 from cortex.apps.desktop_shell.theme.palette import ground_of, palette_of
 from cortex.apps.desktop_shell.theme.typeface import face
 from cortex.apps.desktop_shell.ui.layer import Layer
-from cortex.apps.desktop_shell.ui.tip import show_whole
+from cortex.apps.desktop_shell.ui.tip import formatted
 from cortex.apps.desktop_shell.ui.typeset import Block, typeset
 from cortex.libs.design.timetable import Drawing, Frame, lay_out
 from cortex.libs.schemas.views import Part, Underline
@@ -54,23 +55,24 @@ class _Look:
     head: float
     foot: float
     words: float
-    """How far below a line its words stand."""
+    """How far below a line stands why it is underlined. 0 where that has no room."""
+    names: float
+    """How far below the middle of a line its name stands: capitals are as high above it as below."""
     hours: bool = True
-    names: bool = True
-    notes: bool = True
 
 
 Size = Literal["page", "window", "small"]
 
 LOOKS: Final[dict[Size, _Look]] = {
-    "page": _Look(gap=76, stroke=5.4, under=8.2, band=13, ring=5, head=62.5, foot=35.5, words=23.5),
+    "page": _Look(
+        gap=76, stroke=5.4, under=8.2, band=13, ring=5, head=62.5, foot=35.5, words=23.5, names=4.5
+    ),
     "window": _Look(
-        gap=46, stroke=3.6, under=6.3, band=8, ring=3.2, head=46.5, foot=27.5, words=18.5, notes=False
+        gap=46, stroke=3.6, under=6.3, band=8, ring=3.2, head=46.5, foot=27.5, words=0, names=4.5
     ),
     # One of many beside each other: the lines alone.
     "small": _Look(
-        gap=14, stroke=1.9, under=0, band=0, ring=0, head=6.5, foot=7.5, words=0,
-        hours=False, names=False, notes=False,
+        gap=14, stroke=1.9, under=0, band=0, ring=0, head=6.5, foot=7.5, words=0, names=0, hours=False
     ),
 }
 
@@ -82,8 +84,6 @@ _EDGE: Final = 2
 """The same at the first and the last hour. Any nearer, and the paper around the words would cut them."""
 _BAR: Final = 0.42
 """The width of each of the two bars of a held marker, as a share of the marker."""
-_LEAST: Final = 48
-"""A name that is cut shorter than this says nothing."""
 _HOURS: Final = 24
 """How much of the top the labels of the hours take."""
 _OVER: Final = 1.8
@@ -101,7 +101,8 @@ class Timetable(QLabel):
     def __init__(
         self, table: Table, size: Size, *, margin: int = 0, held: bool = False
     ) -> None:
-        """``margin`` is kept free at both ends of the hours. The Macs' lines run on to the edge."""
+        """``margin`` is kept free at both ends. The Macs' lines run on to the edge, and if there are
+        several, each has its name before it."""
 
         super().__init__()
         self._look = LOOKS[size]
@@ -126,7 +127,7 @@ class Timetable(QLabel):
         self._table, self._held = table, held
         self._layer.forget()
         self.setAccessibleName(table.spoken)
-        self._tell_the_rest()
+        self._tell_what_was_cut()
         if taller:
             self.updateGeometry()
         self.update()
@@ -183,7 +184,19 @@ class Timetable(QLabel):
         return Frame(
             width=self.width(), top=look.head, gap=look.gap, left=self._margin, right=self._margin,
             stroke=look.stroke, under=look.under,
+            names=[typeset(lane.label, _LABEL).width for lane in self._table.lanes] if look.names else (),
         )
+
+    def _names(self, drawing: Drawing) -> list[tuple[Block, float]]:
+        """The name of each Mac, and the middle of its line. One Mac alone needs none."""
+
+        if not drawing.begin:
+            return []
+        whole = [typeset(lane.label, _LABEL) for lane in self._table.lanes]
+        return [
+            (one if one.width <= drawing.room else typeset(lane.label, _LABEL, drawing.room, most=1), y)
+            for one, lane, y in zip(whole, self._table.lanes, drawing.lanes, strict=True)
+        ]
 
     def places(self, parts: Sequence[Part]) -> list[tuple[Part, float, float, float]]:
         """From where to where each of these stretches of the line at this Mac is drawn, and how
@@ -235,7 +248,10 @@ class Timetable(QLabel):
             painter.fillRect(box, palette.mark)
         for y in drawing.lanes:
             line = palette.rule if self._size == "small" else palette.lane
-            painter.fillRect(QRectF(0, math.floor(y), self.width(), 1), line)
+            painter.fillRect(QRectF(drawing.begin, math.floor(y), self.width() - drawing.begin, 1), line)
+        for lane, (name, y) in zip(self._table.lanes, self._names(drawing), strict=False):
+            ink = palette.ink_2 if lane.here else palette.ink_3
+            name.draw(painter, self._margin, y + look.names - _LABEL.baseline, ink)
 
         painter.save()
         if shown < 1:
@@ -257,9 +273,8 @@ class Timetable(QLabel):
             free = math.inf if now is None or not self._held else now - look.band * _BAR - 1.7 * look.ring
             for x, y in drawing.marks:
                 painter.drawEllipse(QPointF(min(x, free), y - look.gap * 0.27), look.ring, look.ring)
-        for part in self._words(drawing):
-            ink = palette.ink_2 if part.here else palette.ink_3
-            part.words.draw(painter, part.x, part.y, ink, halo=ground_of(self))
+        for words, x, y in self._reasons(drawing):
+            words.draw(painter, x, y, palette.ink_2, halo=ground_of(self))
 
     def _draw_line(self, painter: QPainter, drawing: Drawing, ink: QColor) -> None:
         """Where the person was, and what was hard going."""
@@ -268,51 +283,52 @@ class Timetable(QLabel):
         for begin, end, y, _ in drawing.underlined:
             painter.fillRect(QRectF(begin, math.floor(y), end - begin, 1), ink)
 
-    def _words(self, drawing: Drawing) -> list[_Words]:
-        """What stands under the lines of the Macs, and where: first why something is
-        underlined, then the names, which find another place more easily."""
+    def _reasons(self, drawing: Drawing) -> list[tuple[Block, float, float]]:
+        """Why something is underlined, set, and where that begins."""
 
-        look = self._look
-        left, right = float(self._margin + _EDGE), float(self.width() - self._margin - _EDGE)
-        found: list[_Words] = []
-        for lane, y in zip(self._table.lanes, drawing.lanes, strict=True):
+        look, found = self._look, list[tuple[Block, float, float]]()
+        left, right = drawing.hours
+        for y in drawing.lanes if look.words else ():
             taken = _in_the_way(drawing, y, look)
-            depth = y + look.words - _LABEL.baseline
-            underlined = [part for part in drawing.underlined if y < part[2] < y + look.gap]
-            for begin, end, _, why in underlined if look.notes else ():
+            for begin, end, at, why in drawing.underlined:
+                if not y < at < y + look.gap:
+                    continue
                 words = typeset(why, _LABEL)
-                x = _beside(begin, end, words.width, _free(taken, left, right))
+                x = _beside(begin, end, words.width, _free(taken, left + _EDGE, right - _EDGE))
                 if x is not None:
-                    found.append(_Words(words, x, depth, why, here=True))
+                    found.append((words, x, y + look.words - _LABEL.baseline))
                     taken.append((x, x + words.width))
-            if not look.names or len(drawing.lanes) < 2:
-                continue
-            # Under an underline a name looks like the reason for it. That is still better than half a name.
-            apart = [*taken, *((begin, end) for begin, end, _, _ in underlined)]
-            choices = _free(apart, left, right), _free(taken, left, right)
-            words, x = _find_place(lane.label, choices, left, right)
-            found.append(_Words(words, x, depth, lane.label, lane.here))
         return found
 
-    def _tell_the_rest(self) -> None:
-        cut = [part.whole for part in self._words(self.drawing()) if part.words.cut]
-        show_whole(self, "; ".join(cut), cut=bool(cut))
+    def _cut_names(self) -> list[tuple[str, QRect]]:
+        """The whole of each name that was cut, and where it stands."""
+
+        names = zip(self._table.lanes, self._names(self.drawing()), strict=False)
+        return [
+            (lane.label, QRect(self._margin, round(y) - _LABEL.line // 2, math.ceil(name.width), _LABEL.line))
+            for lane, (name, y) in names if name.cut
+        ]
+
+    def _tell_what_was_cut(self) -> None:
+        """macOS reads that out to those who listen. A pointer finds each name where it stands."""
+
+        self.setToolTip("; ".join(whole for whole, _ in self._cut_names()))
 
     @called_by_qt
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
         super().resizeEvent(event)
-        self._tell_the_rest()
+        self._tell_what_was_cut()
 
-
-@dataclass(frozen=True, slots=True)
-class _Words:
-    """The name of a Mac, or a fact about a stretch, set and at its place."""
-
-    words: Block
-    x: float
-    y: float
-    whole: str
-    here: bool
+    @called_by_qt
+    def event(self, event: QEvent) -> bool:
+        if not isinstance(event, QHelpEvent) or event.type() is not QEvent.Type.ToolTip:
+            return super().event(event)
+        for whole, box in self._cut_names():
+            if box.contains(event.pos()):
+                QToolTip.showText(event.globalPos(), formatted(whole), self, box)
+                return True
+        event.ignore()
+        return False
 
 
 _Span = tuple[float, float]
@@ -361,32 +377,6 @@ def _beside(begin: float, end: float, long: float, gaps: list[_Span]) -> float |
         if any(one <= x and x + long <= other for one, other in near):
             return x
     return None
-
-
-def _find_place(
-    text: str, choices: tuple[list[_Span], ...], left: float, right: float
-) -> tuple[Block, float]:
-    """A name, and where it begins.
-
-    It stands at the right end of its line, or at the left end, or between two
-    things that cross it: in the first of the ``choices`` that has room for all of
-    it. One that is too long everywhere is cut. Where nearly everything is crossed,
-    it stands at the right end, over the lines.
-    """
-
-    def begins(begin: float, end: float, long: float) -> float:
-        return begin if begin == left and end != right else end - long
-
-    whole = typeset(text, _LABEL)
-    for gaps in choices:
-        for begin, end in sorted(gaps, key=lambda gap: (gap[1] != right, gap[0] != left, -gap[0])):
-            if end - begin >= whole.width:
-                return whole, begins(begin, end, whole.width)
-    begin, end = max(choices[-1], key=lambda gap: gap[1] - gap[0], default=(left, left))
-    if end - begin < _LEAST:
-        begin, end = left, right
-    short = typeset(text, _LABEL, end - begin, most=1)
-    return short, begins(begin, end, short.width)
 
 
 class Hours(QWidget):

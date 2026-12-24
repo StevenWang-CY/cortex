@@ -55,6 +55,12 @@ function faults(): string[] {
     const field = document.querySelector(".writing input"), next = field?.nextElementSibling;
     if (field && next?.matches(".foot") && getComputedStyle(next).borderTopStyle !== "none") found.push(`a second line below the field: ${named(next)}`);
     if (field && next && next.getBoundingClientRect().top - field.getBoundingClientRect().bottom < (next.matches(".foot") ? 0 : 6)) found.push(`too close to the field: ${named(next)}`);
+    // The name of a Mac stands before its line, and nothing that is drawn comes near it.
+    for (const day of seen.filter((element) => element.matches("svg.day"))) {
+        const column = Math.max(...[...day.querySelectorAll(".name")].map((name) => name.getBoundingClientRect().right));
+        const near = [...day.querySelectorAll(".lane, .hour, .stay, .spoke, .under, .why, .now, .held")].filter((part) => part.getBoundingClientRect().width > 0 && part.getBoundingClientRect().left < column + 10);
+        found.push(...near.map((part) => `on the names of the Macs: ${named(part)}`));
+    }
     // What is selected is highlighted as well.
     if (marked.length > 0 && document.activeElement instanceof HTMLInputElement && document.activeElement.selectionEnd !== document.activeElement.selectionStart) found.push("the highlighter is on the selection and somewhere else");
     const own = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

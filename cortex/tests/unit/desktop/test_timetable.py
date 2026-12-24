@@ -10,13 +10,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from PySide6.QtCore import QRect
-from PySide6.QtGui import QAccessible, QImage
+from PySide6.QtCore import QEvent, QPoint, QRect
+from PySide6.QtGui import QAccessible, QHelpEvent, QImage, QTextDocument
+from PySide6.QtWidgets import QApplication, QToolTip
 
 from cortex.apps.desktop_shell.theme.motion import FirstLook
 from cortex.apps.desktop_shell.theme.palette import DAY, theme
 from cortex.apps.desktop_shell.ui.timetable import LOOKS, Hours, Timetable, height_of
-from cortex.libs.schemas.views import DayView, Stroke, Underline
+from cortex.libs.schemas.views import DayView, Stroke
 from cortex.libs.schemas.views import Timetable as Table
 from cortex.tests.support.desktop import (
     counted,
@@ -73,9 +74,7 @@ def test_the_stroke_the_lanes_and_the_marker_are_where_the_points_are() -> None:
     first, last = points.lines[0][0][0], points.lines[-1][-1][0]
     inked = columns(image, DAY.ink, upper)
     assert abs(min(inked) - first) <= 1.5 and abs(max(inked) - last) <= 1.5
-    assert image.pixelColor(2, upper) == DAY.lane and image.pixelColor(397, upper) == DAY.lane, (
-        "a Mac's line runs from edge to edge"
-    )
+    assert image.pixelColor(397, upper) == DAY.lane, "a Mac's line runs out of the page"
     marker = columns(image, DAY.mark, 30)
     assert points.now is not None and abs(sum(marker) / len(marker) + 0.5 - points.now) <= 1
     assert columns(image, DAY.rule, 30), "the hours"
@@ -159,6 +158,121 @@ def test_one_of_many_shows_only_lines() -> None:
     assert seen == {DAY.paper.rgb()} and not pixels(image, DAY.mark)
 
 
+# -- the names of the Macs ---------------------------------------------------
+
+
+def names_in(day: Timetable) -> dict[str, QRect]:
+    """What is written before the lines, and where."""
+
+    begin = day.drawing().begin
+    return {one.words: one.box for one in read(day.window()) if one.box.right() < begin}
+
+
+def assert_named(day: Timetable) -> None:
+    """Every Mac has its name before its line, on the edge where all text begins and in the
+    middle of the height. The line begins after it."""
+
+    lanes, drawing, seen = day._table.lanes, day.drawing(), names_in(day)
+    image = picture(day)
+    assert len(seen) == len(lanes)
+    for lane, y, (said, box) in zip(lanes, drawing.lanes, seen.items(), strict=True):
+        whole = lane.label
+        assert said == whole or (said.endswith("…") and whole.startswith(said[:-1].rstrip())), said
+        assert 0 <= box.left() - day._margin <= 2 and box.right() < drawing.begin - 8, said
+        assert box.top() <= y - 3 and y + 2 <= box.bottom(), f"{said!r} is not on the height of its line"
+        ruled = columns(image, DAY.lane, int(y))
+        assert min(ruled) == drawing.begin and max(ruled) == day.width() - 1
+
+
+@pytest.mark.parametrize("name", list(DAYS))
+@pytest.mark.parametrize(("size", "width", "margin"), [("window", 400, 24), ("page", 1200, 56), ("page", 640, 24)])
+def test_each_of_several_macs_has_its_name_before_its_line(
+    name: str, size: str, width: int, margin: int
+) -> None:
+    table = DAYS[name].table
+    day = wide(table, size, width, margin)
+    drawing, reasons = day.drawing(), {part.text for part in table.underlined}
+    if len(table.lanes) > 1:
+        assert_named(day)
+        assert list(names_in(day)) == [lane.label for lane in table.lanes] and not day.toolTip()
+    else:
+        assert drawing.begin == 0 and drawing.hours == (margin, width - margin), "one Mac needs no name"
+        assert min(columns(picture(day), DAY.lane, int(drawing.lanes[0]))) == 0
+    beyond = {one.words for one in read(day.window()) if one.box.top() > 30 and one.box.left() > drawing.begin}
+    assert beyond <= reasons, "and nowhere else"
+
+
+@pytest.mark.parametrize(("size", "width", "margin"), [("window", 400, 24), ("page", 860, 24)])
+def test_a_name_stays_where_it_is_whatever_the_day_is_like(size: str, width: int, margin: int) -> None:
+    """What the day looks like changes with every minute, and which line is which never does."""
+
+    table = DAYS["two Macs"].table
+    day = wide(table, size, width, margin)
+    at_first, half = names_in(day), 30 * 60_000
+    busy = tuple(
+        Stroke(lane=index % 2, start=at, end=at + half)
+        for index, at in enumerate(range(table.start, table.end, half))
+    )
+    others: list[dict[str, Any]] = [{"now": at} for at in range(table.start, table.end + 1, half)]
+    others += [{"strokes": ()}, {"strokes": busy, "now": None, "marks": ()}]
+    for other in others:
+        day.set_table(table.model_copy(update=other))
+        assert names_in(day) == at_first, other
+        assert all(one.clear > 0.99 for one in read(day.window()) if one.words in at_first)
+
+
+def named(*names: str) -> Table:
+    """The day on two Macs, with other names."""
+
+    table = DAYS["two Macs"].table
+    lanes = tuple(
+        lane.model_copy(update={"label": name}) for lane, name in zip(table.lanes, names, strict=True)
+    )
+    return table.model_copy(update={"lanes": lanes})
+
+
+@pytest.mark.parametrize("names", [
+    ("办公室的电脑", "家里的电脑"), ("王老师 iMac", "Mac 实验室"), ("iMac", "M"), ("حاسوب المكتب", "מחשב נייד"),
+], ids=["Chinese", "mixed", "short", "from right to left"])
+def test_a_name_in_any_script_has_its_place(names: tuple[str, str]) -> None:
+    day = wide(named(*names), "window", 400, 24)
+    assert_named(day)
+    assert list(names_in(day)) == list(names) and not day.toolTip(), "nothing had to be cut"
+
+
+@pytest.mark.parametrize(("size", "width", "margin", "most"), [("window", 400, 24, 96), ("page", 1440, 56, 160)])
+def test_no_name_takes_the_room_of_the_hours(size: str, width: int, margin: int, most: int) -> None:
+    long = "The <b>MacBook</b> Pro I carry around with me everywhere"
+    day = wide(named(long, "Mac Studio"), size, width, margin)
+    assert_named(day)
+    said, other = names_in(day)
+    assert said.endswith("…") and other == "Mac Studio"
+    assert day.drawing().begin == margin + most + 12
+    assert plain(day.toolTip()) == long, "for those who listen"
+    day.set_table(named("MacBook Pro", "Mac Studio"))
+    assert not day.toolTip()
+
+
+def test_the_pointer_reads_the_whole_of_a_name_that_was_cut_and_only_there() -> None:
+    long = "The <b>MacBook</b> Pro I carry around with me everywhere"
+    day = wide(named(long, "Mac Studio"), "window", 400, 24)
+    cut, whole = names_in(day).values()
+
+    def read_at(point: QPoint) -> str:
+        QToolTip.hideText()
+        until(lambda: not QToolTip.isVisible())
+        QApplication.sendEvent(day, QHelpEvent(QEvent.Type.ToolTip, point, day.mapToGlobal(point)))
+        page = QTextDocument()
+        page.setHtml(QToolTip.text() if QToolTip.isVisible() else "")
+        return page.toPlainText()
+
+    assert read_at(cut.center()) == long
+    assert [read_at(point) for point in (whole.center(), QPoint(300, cut.center().y()))] == ["", ""]
+
+
+# -- why something is underlined ----------------------------------------------
+
+
 def crossed(day: Timetable, lane: float, box: QRect) -> list[tuple[float, float]]:
     """Where something passes the height at which words stand below this line."""
 
@@ -177,58 +291,21 @@ def crossed(day: Timetable, lane: float, box: QRect) -> list[tuple[float, float]
 def under(day: Timetable, lane: float) -> list[Read]:
     """The words below the line of a Mac, from left to right."""
 
-    seen = [one for one in read(day.window()) if lane < one.box.top() < lane + 24]
+    begin = day.drawing().begin
+    seen = [one for one in read(day.window()) if lane < one.box.top() < lane + 24 and one.box.left() > begin]
     return sorted(seen, key=lambda one: one.box.left())
-
-
-def assert_names_stand_free(day: Timetable, names: list[str]) -> None:
-    """Every Mac is named under its line, inside the margins, and nothing crosses the words."""
-
-    facts = {part.text for part in day._table.underlined}
-    for name, lane in zip(names, day.drawing().lanes, strict=True):
-        words = [one for one in under(day, lane) if one.words not in facts]
-        assert len(words) == 1, f"{name!r} is not under its line"
-        said = words[0].words
-        assert said == name or (said.endswith("…") and name.startswith(said[:-1])), said
-        assert_words_stand_free(day, lane)
 
 
 def assert_words_stand_free(day: Timetable, lane: float) -> None:
     """Of the edges, of what crosses the line, and of each other."""
 
-    words = under(day, lane)
+    words, (first, last) = under(day, lane), day.drawing().hours
     for one in words:
-        assert day._margin - 1 <= one.box.left() and one.box.right() <= day.width() - day._margin + 1, one.words
+        assert first <= one.box.left() and one.box.right() <= last, one.words
         for begin, end in crossed(day, lane, one.box):
             assert end < one.box.left() - 4 or begin > one.box.right() + 4, f"{one.words!r} is crossed"
     for one, other in pairwise(words):
         assert one.box.right() + 5 < other.box.left(), f"{one.words!r} runs into {other.words!r}"
-
-
-@pytest.mark.parametrize("name", list(DAYS))
-@pytest.mark.parametrize("size", ["window", "page"])
-def test_nothing_crosses_a_name(name: str, size: str) -> None:
-    view = DAYS[name]
-    width, margin = (400, 24) if size == "window" else (1200, 56)
-    held = view.quieted is not None and view.quieted.kind != "quiet"
-    day = wide(view.table, size, width, margin, held=held)
-    if len(view.table.lanes) < 2:
-        facts = {part.text for part in view.table.underlined}
-        assert {one.words for one in read(day.window()) if one.box.top() > 30} <= facts, "one Mac needs no name"
-        return
-    assert_names_stand_free(day, [lane.label for lane in view.table.lanes])
-
-
-@pytest.mark.parametrize(("size", "width", "margin"), [("window", 400, 24), ("page", 640, 24)])
-def test_a_name_stands_at_the_right_end_where_it_can(size: str, width: int, margin: int) -> None:
-    """As near to the last hour as it can without cutting its line."""
-
-    day = wide(DAYS["two Macs"].table, size, width, margin)
-    for lane in day.drawing().lanes:
-        assert 1 <= width - margin - under(day, lane)[-1].box.right() <= 4
-    late = wide(DAYS["day ended"].table, size, width, margin)
-    first = under(late, late.drawing().lanes[1])[0]
-    assert 1 <= first.box.left() - margin <= 4, "or at the left end, if the evening is in its way"
 
 
 @pytest.mark.parametrize("name", [name for name, day in DAYS.items() if day.table.underlined])
@@ -257,7 +334,7 @@ def test_the_reason_can_be_read_under_the_stroke_of_an_ordinary_day(width: int) 
 
 
 def test_words_that_have_no_room_at_the_beginning_move_only_as_far_as_they_must() -> None:
-    page = wide(DAYS["hard going"].table, "page", 860, 56)
+    page = wide(DAYS["hard going"].table, "page", 951, 56)
     (_, first_end, _, first), (second_begin, _, _, second) = page.drawing().underlined
     said = {one.words: one.box for one in read(page.window())}
     now = page.drawing().now
@@ -267,7 +344,7 @@ def test_words_that_have_no_room_at_the_beginning_move_only_as_far_as_they_must(
 
 
 def test_words_without_room_are_not_there() -> None:
-    page = wide(DAYS["hard going"].table, "page", 740, 56)
+    page = wide(DAYS["hard going"].table, "page", 831, 56)
     _, (*_, second) = page.drawing().underlined
     assert second not in {one.words for one in read(page.window())}
     assert f"{second.capitalize()}, from 14:21 to 14:58." in page._table.spoken, "but the sentence has them"
@@ -279,7 +356,8 @@ def test_the_line_is_as_heavy_as_the_day_says() -> None:
     image, look = picture(day), LOOKS["page"]
 
     def width_at(moment: int) -> int:
-        x = int(56 + (moment - table.start) / (table.end - table.start) * (1200 - 2 * 56))
+        first, last = day.drawing().hours
+        x = int(first + (moment - table.start) / (table.end - table.start) * (last - first))
         return sum(image.pixelColor(x, y).lightness() < 90 for y in range(40, 84))
 
     stay = max(table.strokes, key=lambda stroke: max(stroke.weight, default=0))
@@ -292,89 +370,6 @@ def test_the_line_is_as_heavy_as_the_day_says() -> None:
         stroke.model_copy(update={"weight": ()}) for stroke in table.strokes
     )}), "page", 1200, 56)
     assert len(pixels(picture(even), DAY.ink)) < len(pixels(image, DAY.ink))
-
-
-def test_a_name_goes_under_an_underline_before_it_is_cut() -> None:
-    """The way to the other Mac is on one side, now on the other, and the morning was hard."""
-
-    day = DAYS["two Macs"].table
-    hour = 3_600_000
-    table = day.model_copy(update={
-        "strokes": (
-            Stroke(lane=0, start=day.start, end=day.start + 4 * hour),
-            Stroke(lane=1, start=day.start + 4 * hour, end=day.end - hour),
-        ),
-        "underlined": (Underline(
-            lane=0, start=day.start + hour, end=day.start + 2 * hour, text="the same error for an hour"
-        ),),
-        "now": day.end - hour, "marks": (),
-    })
-    for width in range(240, 420, 6):
-        drawn = wide(table, "window", width, 24)
-        assert_names_stand_free(drawn, ["MacBook Pro", "Mac Studio"])
-        assert not drawn.toolTip(), f"cut at {width}"
-
-
-def named(*names: str) -> Table:
-    """The day on two Macs, with other names."""
-
-    table = DAYS["two Macs"].table
-    lanes = tuple(
-        lane.model_copy(update={"label": name}) for lane, name in zip(table.lanes, names, strict=True)
-    )
-    return table.model_copy(update={"lanes": lanes})
-
-
-@pytest.mark.parametrize("names", [
-    ("办公室的电脑", "家里的笔记本电脑"), ("王老师 iMac", "实验室的 Mac Studio"), ("iMac", "M"),
-], ids=["Chinese", "mixed", "short"])
-def test_a_name_in_any_script_finds_its_place(names: tuple[str, str]) -> None:
-    """A Chinese letter is twice as wide as a Latin one."""
-
-    day = wide(named(*names), "window", 400, 24)
-    assert_names_stand_free(day, list(names))
-    assert not day.toolTip(), "nothing had to be cut"
-
-
-def test_a_name_with_no_room_at_either_end_stands_in_the_middle() -> None:
-    """Away from this Mac just after nine, and back just before now."""
-
-    day = DAYS["two Macs"].table
-    hour = 3_600_000
-    leaves, returns = day.start + hour, day.end - hour
-    table = day.model_copy(update={
-        "strokes": (
-            Stroke(lane=1, start=day.start, end=leaves), Stroke(lane=0, start=leaves, end=returns),
-            Stroke(lane=1, start=returns, end=day.end - hour // 4),
-        ),
-        "now": day.end - hour // 4, "marks": (),
-    })
-    drawn = wide(table, "window", 400, 24)
-    assert_names_stand_free(drawn, ["MacBook Pro", "Mac Studio"])
-    assert not drawn.toolTip(), "nothing had to be cut"
-
-
-def test_a_name_that_finds_no_place_is_cut_and_told_in_full_under_the_pointer() -> None:
-    long, short = "The <b>MacBook</b> Pro I carry around with me everywhere", "Mac Studio"
-    day = wide(named(long, short), "window", 400, 24)
-    assert_names_stand_free(day, [long, short])
-    assert plain(day.toolTip()) == long
-    day.set_table(named("MacBook Pro", short))
-    assert not day.toolTip()
-
-
-def test_where_everything_is_crossed_the_name_stands_over_the_lines() -> None:
-    """Somebody who changes Macs twice an hour, all day."""
-
-    day = DAYS["two Macs"].table
-    half = 30 * 60_000
-    strokes = tuple(
-        Stroke(lane=index % 2, start=at, end=at + half)
-        for index, at in enumerate(range(day.start, day.end, half))
-    )
-    busy = wide(day.model_copy(update={"strokes": strokes, "now": None, "marks": ()}), "window", 400, 24)
-    seen = {one.words: one for one in read(busy.window())}
-    assert seen["MacBook Pro"].clear > 0.97, "the line lies over the name"
 
 
 def test_the_line_draws_itself_from_left_to_right() -> None:

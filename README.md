@@ -9,7 +9,7 @@
 every Mac you work on. When you go round in circles it says so once, offers what
 it can do about it, and takes it back if you like.
 
-[Download](https://github.com/StevenWang-CY/cortex/releases/latest) ·
+[Install](#install) ·
 [Documentation](docs/README.md) ·
 [What it cannot do](docs/limitations.md) ·
 [Changelog](CHANGELOG.md)

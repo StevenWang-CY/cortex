@@ -55,10 +55,12 @@ it("the lines stand still when the words come, once in every run of the browser"
         for (const [width, height] of [[1_280, 800], [1_440, 900], [1_920, 1_080]] as const) {
             const page = await gallery.show({ page: "newtab", ui: UNKNOWN, width, height });
             const top = () => page.locator("svg.page").evaluate((lines) => lines.getBoundingClientRect().top);
-            const before = await top();
+            const across = () => page.locator("svg.page .lane").getAttribute("d");
+            const before = await top(), from = await across();
             await writes(page, "session", { ui: { ...UNKNOWN, link: "up", hide_words: false } });
             await page.getByText(GOAL).waitFor();
             expect(Math.abs(await top() - before)).toBeLessThan(1);
+            expect([await page.locator("svg.page .name").count(), await across()]).toEqual([2, from]);
         }
     } finally {
         await gallery.close();

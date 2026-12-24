@@ -55,9 +55,10 @@ def pressed(line: DayLine) -> list[tuple[str, int]]:
 def at(line: DayLine, moment: int, down: int = 0) -> QPoint:
     """Where this moment is on the line at this Mac, or so far below that."""
 
-    day, room = line._table, line.width() - 48
-    here = line.drawing().lanes[0]
-    return QPoint(round(24 + (moment - day.start) / (day.end - day.start) * room), round(here) + down)
+    day, (first, last), here = line._table, line.drawing().hours, line.drawing().lanes[0]
+    return QPoint(
+        round(first + (moment - day.start) / (day.end - day.start) * (last - first)), round(here) + down
+    )
 
 
 def click(line: DayLine, point: QPoint) -> None:

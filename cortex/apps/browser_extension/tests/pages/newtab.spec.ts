@@ -243,6 +243,16 @@ describe("while somebody else looks on", () => {
         isSilent();
     });
 
+    it("nothing moves once the names of the Macs may be read: there is room for them", async () => {
+        await open();
+        const lines = () => ["lane", "hour", "stay"].map((kind) => document.querySelector(`.page .${kind}`)?.getAttribute("d"));
+        const known = lines();
+        await page.stands({ hide_words: true });
+        expect([document.querySelectorAll(".page .name").length, lines()[0], lines()[1]]).toEqual([0, known[0], known[1]]);
+        await page.stands({ hide_words: false });
+        expect([document.querySelectorAll(".page .name").length, lines()]).toEqual([2, known]);
+    });
+
     it("the page still says whether Cortex is there, in its own words", async () => {
         await open("screen shared");
         await page.stands({ link: "down" });

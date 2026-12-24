@@ -170,8 +170,10 @@ body > .unseen { top: 0; }
 /* Where the pointer hears what a ring or an underline stands for. */
 .day .near { fill: transparent; }
 .day text { font: var(--hour); fill: var(--ink-3); font-variant-numeric: lining-nums tabular-nums; }
-.day .name { font: var(--label); fill: var(--ink-3); stroke: var(--paper); stroke-width: 5px; stroke-linejoin: round; paint-order: stroke; }
-.day .name.here { fill: var(--ink-2); }
+.day .name, .day .why { font: var(--label); }
+.day .name.here, .day .why { fill: var(--ink-2); }
+/* The line of an hour may pass behind these words. */
+.day .why { stroke: var(--paper); stroke-width: 5px; stroke-linejoin: round; paint-order: stroke; }
 
 /* The day's line is drawn from left to right, once a day. The window over it
    slides and the picture slides back, so only the compositor works. */

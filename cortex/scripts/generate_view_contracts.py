@@ -61,6 +61,11 @@ FRAMES = {
     "small": Frame(width=112, top=6.5, gap=14, stroke=1.9),
 }
 """The sizes of ``timetable.tsx`` and of the desktop. Their tests look here."""
+LONG = {
+    "MacBook Pro": 78.2, "Mac Studio": 67.1, "Mac mini": 54.5, "this Mac": 50.5, "another Mac": 74.3,
+}
+"""How long the names of these Macs are before their lines, in pixels. A browser and Qt measure that
+themselves, and their tests look here, too."""
 
 BOOK = MacLane("book", "MacBook Pro", here=True)
 STUDIO = MacLane("studio", "Mac Studio")
@@ -146,6 +151,12 @@ def days() -> dict[str, DayView]:
         22, ("mini", (8, 10), (9, 40)), ("book", (9, 55), (11, 0)), ("studio", (11, 1), (12, 40)),
         ("book", (13, 20), (15, 27)),
     )
+    busy = stays(
+        22, ("book", (8, 32), (9, 20)), ("studio", (9, 22), (9, 26)), ("mini", (9, 27), (9, 34)),
+        ("book", (9, 36), (9, 52)), ("mini", (9, 55), (9, 58)), ("book", (10, 0), (10, 55)),
+        ("studio", (10, 58), (11, 1)), ("book", (11, 3), (11, 30)), ("mini", (12, 20), (12, 22)),
+        ("studio", (12, 24), (13, 35)), ("book", (13, 58), (15, 27)),
+    )
     night = [*stays(21, ("book", (21, 30), (23, 59))), *stays(22, ("book", (0, 4), (1, 40)))]
     ended = replace(
         ORDINARY, now=at(18, 41), stays=[*PAST, *TODAY, *late],
@@ -160,6 +171,9 @@ def days() -> dict[str, DayView]:
         ),
         "three Macs": replace(
             ORDINARY, macs=(BOOK, STUDIO, MINI), stays=[*PAST, *moving], marks=[],
+        ),
+        "to and fro": replace(
+            ORDINARY, macs=(BOOK, STUDIO, MINI), stays=[*PAST, *busy], marks=[("mini", at(9, 30))],
         ),
         "no goal": replace(ORDINARY, goal=""),
         "on a break": replace(ORDINARY, now=at(15, 50)),
@@ -413,15 +427,17 @@ def views() -> dict[str, Any]:
 
 
 def drawings() -> list[dict[str, Any]]:
-    return [
-        {
-            "day": name, "frame": {"name": size, **asdict(frame)},
-            "drawing": asdict(lay_out(view.table, frame)),
-        }
-        for name, view in days().items()
-        for size, frame in FRAMES.items()
-        if size in ("page", "small") or name in ("two Macs", "three Macs", "hard going")
-    ]
+    found = []
+    for name, view in days().items():
+        for size, frame in FRAMES.items():
+            if size in ("page", "small") or name in ("two Macs", "three Macs", "to and fro", "hard going"):
+                if size in ("page", "window"):
+                    frame = replace(frame, names=[LONG[lane.label] for lane in view.table.lanes])
+                found.append({
+                    "day": name, "frame": {"name": size, **asdict(frame)},
+                    "drawing": asdict(lay_out(view.table, frame)),
+                })
+    return found
 
 
 def outputs() -> dict[Path, str]:

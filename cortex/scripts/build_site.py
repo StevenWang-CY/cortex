@@ -227,8 +227,8 @@ def hard() -> str:
 
 def day_lying_down() -> str:
     table = _told()
-    frame = Frame(width=1440, top=62, gap=92, left=56, right=56)
-    height, parts = drawing(table.model_copy(update={"now": None}), frame)
+    frame = Frame(width=1440, top=62.5, gap=92, left=56, right=56)
+    height, parts = drawing(table.model_copy(update={"now": None}), frame, size=14)
     return (
         f'<svg class="day page" role="img" aria-label="{escape(table.spoken)}"'
         f' viewBox="0 0 {frame.width:g} {height:g}">{parts}</svg>'

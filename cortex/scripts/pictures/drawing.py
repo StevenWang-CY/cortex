@@ -1,19 +1,23 @@
 """Letters between machines, drawn as a timetable.
 
-Time runs across and every machine is a line. A letter is a stroke from one line
-to another; a thick stroke along a line is whatever the picture is about.
+Time runs across and every machine is a line, with its name before it. A letter is a stroke
+from one line to another; a thick stroke along a line is whatever the picture is about.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from html import escape
 
-from cortex.scripts.pictures.ink import SUFFIX, inks, letters
+from cortex.libs.design.timetable import BEFORE
+from cortex.scripts.pictures.ink import SUFFIX, inks, letters, width
 
 WIDTH, MARGIN = 760, 14
+"""How wide a picture is, and how far its lines run on when all is over."""
 HEAD, GAP, FOOT = 40, 78, 38
+SIZE = 14
 
 
 @dataclass(slots=True)
@@ -74,7 +78,7 @@ class Picture:
 
 
 FORM = """
-text{font:500 14px Voice,Optima,sans-serif}path,.ring{fill:none}.relay{stroke-dasharray:1 3}
+path,.ring{fill:none}.relay{stroke-dasharray:1 3}
 .asleep{stroke-dasharray:1 7}.granted,.stroke{stroke-width:7}.letter{stroke-width:1.1}
 .ring{stroke-width:1.9}
 """
@@ -101,10 +105,11 @@ def draw(picture: Picture, colours: Mapping[str, str], on_mark: Mapping[str, str
     lanes = list(picture.lanes)
     height = HEAD + GAP * (len(lanes) - 1) + FOOT
     levels = {lane: HEAD + GAP * place for place, lane in enumerate(lanes)}
-    scale = (WIDTH - 2 * MARGIN) / picture.length
+    begin = math.ceil(max(width(name, SIZE) for name in picture.lanes.values())) + BEFORE
+    scale = (WIDTH - MARGIN - begin) / picture.length
 
     def across(seconds: float) -> str:
-        return _short(min(WIDTH, MARGIN + seconds * scale))
+        return _short(min(WIDTH, begin + seconds * scale))
 
     def line(kind: str, lane: str, spans: Iterable[Sequence[float]]) -> str:
         path = "".join(f"M{across(a)} {levels[lane]}H{across(b)}" for a, b in spans)
@@ -118,7 +123,7 @@ def draw(picture: Picture, colours: Mapping[str, str], on_mark: Mapping[str, str
 
     parts = []
     for lane in lanes:
-        path, reached = "", "0"
+        path, reached = "", str(begin)
         asleep = picture.asleep[lane].spans if lane in picture.asleep else []
         for begins, ends in asleep:
             path += f"M{reached} {levels[lane]}H{across(begins)}"
@@ -138,10 +143,13 @@ def draw(picture: Picture, colours: Mapping[str, str], on_mark: Mapping[str, str
     for lane, at in picture.rings:
         y = levels[lane] + (17.5 if lane == lanes[-1] else -14.5)
         parts.append(f'<circle class="ring" cx="{across(at)}" cy="{y}" r="4.2"/>')
-    parts += [word(lane, str(MARGIN), name) for lane, name in picture.lanes.items()]
+    parts += [
+        f'<text class="word" x="0" y="{levels[lane] + 4.5}">{escape(name)}</text>'
+        for lane, name in picture.lanes.items()
+    ]
     parts += [word(said.lane, across(said.at), said.text, said.middle) for said in picture.words]
     texts = [*picture.lanes.values(), *(said.text for said in picture.words)]
-    style = FORM + _inks(colours)
+    style = f"text{{font:500 {SIZE}px Voice,Optima,sans-serif}}{FORM}{_inks(colours)}"
     drawn = "".join(parts)
     if picture.highlight:
         begins, ends, text = picture.highlight

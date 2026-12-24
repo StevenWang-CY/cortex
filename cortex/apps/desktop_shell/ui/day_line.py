@@ -143,8 +143,8 @@ class DayLine(Timetable):
         return None
 
     def _moment(self, x: float, part: Part) -> int:
-        room = self.width() - 2 * self._margin
-        at = self._table.start + (x - self._margin) / max(1, room) * (self._table.end - self._table.start)
+        first, last = self.drawing().hours
+        at = self._table.start + (x - first) / max(1, last - first) * (self._table.end - self._table.start)
         return min(max(part.start, round(at)), part.end)
 
     @called_by_qt

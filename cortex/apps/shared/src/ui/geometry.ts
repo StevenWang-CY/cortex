@@ -13,6 +13,15 @@ export const SHORTEST = 2;
 /** Where the focus was deepest, the line is wider by so many of its widths. */
 export const SWELL = 1.5;
 
+/** Beside a change of Macs the line grows wider by no more than this for each pixel. On a stay of a few minutes its weight would be a thorn. */
+export const STEEP = 0.25;
+/** At most this share of the width is for the names of the Macs. They stand before the lines, as the stations of a printed timetable do. */
+export const NAMES = 0.24;
+/** However wide a page is, a name has no more pixels than this. */
+export const LONGEST = 160;
+/** Between the longest name and the lines. */
+export const BEFORE = 12;
+
 export type Point = readonly [x: number, y: number];
 
 /** The space there is, in pixels. `top` is the height of the first Mac's line. */
@@ -26,9 +35,17 @@ export interface Frame {
     readonly stroke?: number;
     /** How far below the middle of it a stretch is underlined. 0 where there is no room. */
     readonly under?: number;
+    /** How long the name of each Mac is, where they are written. One Mac alone needs none. */
+    readonly names?: readonly number[];
 }
 
 export interface Drawing {
+    /** Where the lines of the Macs begin: at the edge of the page, or after their names. They run out of the page at the other side. */
+    readonly begin: number;
+    /** So long can a name be. The rest of a longer one is cut. */
+    readonly room: number;
+    /** Where the first moment of the table is, and where the last. */
+    readonly hours: readonly [first: number, last: number];
     readonly ticks: readonly (readonly [x: number, label: string])[];
     readonly lanes: readonly number[];
     /** Where the person went: through the middle of their line. */
@@ -42,10 +59,13 @@ export interface Drawing {
 }
 
 export function layOut(table: Timetable, frame: Frame): Drawing {
+    const longest = Math.max(0, ...frame.names ?? []);
+    const named = (table.lanes?.length ?? 0) > 1 && longest > 0;
+    const room = named ? Math.ceil(Math.min(longest, NAMES * frame.width, LONGEST)) : 0;
+    const begin = named ? (frame.left ?? 0) + room + BEFORE : 0;
+    const left = named ? begin : frame.left ?? 0, right = frame.width - (frame.right ?? 0);
     const span = Math.max(1, table.end - table.start);
-    const left = frame.left ?? 0;
-    const room = frame.width - left - (frame.right ?? 0);
-    const across = (at: number): number => left + ((at - table.start) / span) * room;
+    const across = (at: number): number => left + ((at - table.start) / span) * (right - left);
     const down = (lane: number): number => frame.top + lane * frame.gap;
 
     const lines: Point[][] = [];
@@ -78,6 +98,9 @@ export function layOut(table: Timetable, frame: Frame): Drawing {
     }
     const now = table.now ?? null;
     return {
+        begin,
+        room,
+        hours: [left, right],
         ticks: (table.ticks ?? []).map((tick) => [even(across(tick.at)), tick.label] as const),
         lanes: (table.lanes ?? []).map((_, index) => even(down(index))),
         lines,
@@ -108,30 +131,71 @@ export function shapeOf(bodies: Drawing["bodies"]): string {
 function bodyOf(line: readonly Point[], strokes: readonly Stroke[], width: number): Point[] {
     const above: Point[] = [];
     const below: Point[] = [];
+    const half = width / 2;
     strokes.forEach((stroke, index) => {
-        const from = line[2 * index], to = line[2 * index + 1];
+        const from = line[2 * index], to = line[2 * index + 1], before = line[2 * index - 1], after = line[2 * index + 2];
         if (!from || !to) return;
-        const before = line[2 * index - 1], after = line[2 * index + 2];
-        const [start, y] = from, [end] = to, weights = (stroke.weight?.length ?? 0) > 1 ? stroke.weight ?? [] : [0, 0];
-        const last = weights.length - 1;
-        const step = (end - start) / last;
-        weights.forEach((weight, place) => {
-            const leans = place === 0 && before ? [before, from] as const : place === last && after ? [to, after] as const : null;
-            const x = start + ((end - start) * place) / last;
-            const half = (width * (1 + (SWELL * (leans ? 0 : weight)) / 100)) / 2;
-            // On a stay of a few minutes the cut goes no farther than its middle.
-            const cut = leans ? Math.max(-step / 2, Math.min(slantOf(...leans) * half, step / 2)) : 0;
-            above.push([even(x - cut), even(y - half)]);
-            below.push([even(x + cut), even(y + half)]);
-        });
+        const comes = before ? turnAt(before, from, half, -1) : END, goes = after ? turnAt(to, after, half, 1) : END;
+        const level = swelling(from, to, stroke.weight ?? [], comes, goes, half);
+        for (const [side, edge] of [[-1, above], [1, below]] as const) {
+            const one = from[0] + side * comes.cut, other = to[0] + side * goes.cut, y = from[1] + side * half;
+            const points: Point[] = level.map(([x, wide]) => [x, from[1] + side * wide]);
+            if (comes.cut) points.unshift([one, y]);
+            if (goes.cut) points.push([other, y]);
+            // A stay may be so short that on the inside there is nothing level: the two edges meet.
+            for (const [x, down] of one > other ? [meeting(one, other, y, comes, goes)] : points) {
+                // Between stays of a minute or two it is nearly a wall, and still never runs back.
+                edge.push([Math.max(even(x), edge.at(-1)?.[0] ?? -Infinity), even(down)]);
+            }
+        }
     });
     return [...above, ...below.reverse()];
 }
 
-/** How a corner is cut where a level part meets the one that leans, so that both keep their width. */
-function slantOf(one: Point, other: Point): number {
+/** Where a level part meets one that leans. */
+interface Turn {
+    /** How far the corner below the line is behind the middle of it, and the one above before it. So both parts keep their width. */
+    readonly cut: number;
+    /** How far the leaning part goes across for each pixel down. */
+    readonly slope: number;
+    /** How far below this line that of the other Mac is, or above it, if that is negative. */
+    readonly away: number;
+}
+
+/** Where the line begins or ends it is cut straight. */
+const END: Turn = { cut: 0, slope: 0, away: 0 };
+
+/** `way` is 1 if the line leaves here for the `other` point, and -1 if it comes from `one`. */
+function turnAt(one: Point, other: Point, half: number, way: 1 | -1): Turn {
     const along = other[0] - one[0], down = other[1] - one[1];
-    return along <= 0 ? 0 : -down / (Math.sqrt(along * along + down * down) + along);
+    if (!down) return END;
+    return { cut: (-down / (Math.sqrt(along * along + down * down) + along)) * half, slope: along / down, away: way * down };
+}
+
+/**
+ * Where the edges of the way there and of the way back meet: over there, on the side of the other Mac.
+ * Two walls never do, and then it is at its line.
+ */
+function meeting(one: number, other: number, y: number, comes: Turn, goes: Turn): Point {
+    const apart = Math.abs(comes.slope - goes.slope), over = comes.away || goes.away;
+    const far = Math.min(Math.abs(over), Math.abs(goes.away || over));
+    const deep = Math.sign(over) * (apart ? Math.min((one - other) / apart, far) : far);
+    return [one + comes.slope * deep, y + deep];
+}
+
+/**
+ * How far the line reaches above and below its middle on the level part of a stay, but for the
+ * corners. The weight comes slowly beside them.
+ */
+function swelling(
+    [begin]: Point, [end]: Point, weights: readonly number[], comes: Turn, goes: Turn, half: number,
+): (readonly [x: number, wide: number])[] {
+    const known = weights.length > 1 ? weights : [0, 0], last = known.length - 1;
+    return known.flatMap((weight, place) => {
+        const x = begin + ((end - begin) * place) / last;
+        const near = Math.min(comes.cut ? x - begin - Math.abs(comes.cut) : Infinity, goes.cut ? end - x - Math.abs(goes.cut) : Infinity);
+        return near > 0 ? [[x, Math.min(half * (1 + (SWELL * weight) / 100), half + STEEP * near)] as const] : [];
+    });
 }
 
 /** From where to where a stretch is seen: no farther than the line is level there. */
