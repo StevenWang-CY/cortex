@@ -25,10 +25,7 @@ from cortex.apps.desktop_shell.views.waiting import Waiting
 from cortex.libs.schemas.realtime import LookView
 from cortex.services.presentation.words import Calendar
 
-_ABOUT: Final = (
-    "For a minute Cortex looks at your face and chest, and says what it could read and how sure"
-    " it is. The picture is gone a moment later."
-)
+_ABOUT: Final = "Cortex looks at your face and chest for a minute. No picture is kept."
 _PATIENCE_MS: Final = 15_000
 _NOT_OPENED: Final = "The camera has not opened yet. If macOS asks whether Cortex may use it, allow it there."
 _NOT_TOLD: Final = "Cortex has not said what came of it. Try once more."

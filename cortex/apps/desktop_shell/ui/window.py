@@ -6,7 +6,7 @@ from collections.abc import Callable
 from functools import partial
 from typing import Final
 
-from PySide6.QtCore import QPoint, QRect, QRectF, Qt, Signal
+from PySide6.QtCore import QMargins, QPoint, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
     QCursor,
     QGuiApplication,
@@ -32,6 +32,11 @@ from cortex.apps.desktop_shell.ui.page import Page
 _THERE: Final[set[QWidget]] = set()
 """Every window until Qt has deleted it. If Python threw away one whose last name has gone, that
 could be in the middle of its own layout, and the program would end there."""
+Size = tuple[int, int]
+ANY: Final[Size] = (0xFFFFFF, 0xFFFFFF)
+"""No limit. Qt calls it ``QWIDGETSIZE_MAX``."""
+_INTO_THE_BAR: Final = 8
+"""Of the title bar, so many pixels down: that is what somebody holds a window by."""
 
 
 class _Window(QWidget):
@@ -48,7 +53,7 @@ class _Window(QWidget):
         self._dress()
 
     def _dress(self) -> None:
-        self.setStyleSheet(sheet(palette_of(self).kind))
+        self.setStyleSheet(sheet(palette_of(self)))
         if self.isVisible():
             self._dress_native()
 
@@ -82,11 +87,13 @@ class _Window(QWidget):
 class AppWindow(_Window):
     """Paper from edge to edge, the title only in the menu of windows.
 
-    Escape and Command-W put it away. It stays there, and so does the session.
+    All of it is on the screen, title bar included: where somebody has put it, or as near to that
+    as there is room, and no larger than the screen. Command-W puts it away. It stays there, and
+    so does the session.
     """
 
     def __init__(
-        self, title: str, size: tuple[int, int], least: tuple[int, int] | None = None, *,
+        self, title: str, size: Size, least: Size | None = None, *,
         palette: Kind | None = None,
     ) -> None:
         """``palette`` is that of the day or of the night, whatever the system shows.
@@ -97,26 +104,98 @@ class AppWindow(_Window):
         super().__init__("paper", palette)
         self.setWindowTitle(title)
         self._placed = False
+        self._home = self._stands = QPoint()
+        """Where somebody has put it, and where it makes room for itself."""
+        self._given = size
+        """How large it was made here. Any other size is somebody's own."""
         self.set_size(size, least)
         QShortcut(QKeySequence(QKeySequence.StandardKey.Close), self, self.close)
 
-    def set_size(self, size: tuple[int, int], least: tuple[int, int] | None = None) -> None:
-        """Take another size, as when a place needs more room. It stays on the screen."""
+    def come_forward(self) -> None:
+        """Somebody asks for it, wherever it is by now. It may lie in the Dock."""
 
-        self.setMinimumSize(*(least or size))
-        self.resize(*size)
-        room = self.screen().availableGeometry()
+        if self.isMinimized():
+            self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    @property
+    def can_be_seen(self) -> bool:
+        """Some of it, at least: it is neither in the Dock nor behind the windows of others."""
+
+        handle = self.windowHandle()
+        return self.isVisible() and not self.isMinimized() and handle is not None and handle.isExposed()
+
+    # -- how large it is, and where -----------------------------------------
+
+    def fit(self) -> None:
+        """Be on the screen as a whole, on whichever it opens."""
+
+        self.set_size(self.size().toTuple(), self._least, self._most)
+
+    def set_size(self, size: Size, least: Size | None = None, most: Size = ANY) -> None:
+        """Be so large, as far as there is room. ``least`` and ``most`` are for whoever pulls at
+        the edges."""
+
+        self._least, self._most = least or size, most
+        wanted, smallest, largest = QSize(*size), QSize(*self._least), QSize(*most)
+        room, frame = self._room(), self.frameGeometry().size() - self.size()
         if self._placed:
-            self.move(_within(QRect(self.pos(), self.size()), room))
+            wanted, smallest = (one.boundedTo(room.size() - frame) for one in (wanted, smallest))
+        wanted = wanted.expandedTo(smallest)
+        self._given = wanted.toTuple()
+        # In one step, so that nobody sees it in another size on the way.
+        self.setMinimumSize(smallest.boundedTo(self.size()))
+        self.setMaximumSize(largest.expandedTo(self.size()))
+        if self._placed:
+            # Whoever hears of the new size may ask for the next one, and where this one is at home.
+            self._stands = _within(QRect(self.home, wanted + frame), room)
+            self.setGeometry(QRect(self._stands + self.geometry().topLeft() - self.pos(), wanted))
+        else:
+            self.resize(wanted)
+        self.setMinimumSize(smallest)
+        self.setMaximumSize(largest)
+
+    @property
+    def chosen_size(self) -> Size | None:
+        """What somebody has made of it, if they have."""
+
+        now: Size = self.size().toTuple()
+        return now if now != self._given else None
+
+    @property
+    def home(self) -> QPoint:
+        """Where somebody has put it. Where it only makes room for itself is not that place."""
+
+        if self.pos() != self._stands:
+            self._home = self._stands = self.pos()
+        return self._home
+
+    def first_place(self) -> QPoint:
+        """Where it opens: in the middle."""
+
+        box = QRect(QPoint(0, 0), self.frameGeometry().size())
+        box.moveCenter(self.screen().availableGeometry().center())
+        return box.topLeft()
+
+    def _room(self) -> QRect:
+        """What there is for windows on the screen it stands on. After a move Qt itself knows
+        about another screen only later."""
+
+        screen = QGuiApplication.screenAt(self.pos() + QPoint(self.width() // 2, _INTO_THE_BAR))
+        return (screen or self.screen()).availableGeometry()
 
     @called_by_qt
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
-        if not self._placed:
-            self._placed = True
-            box = QRect(QPoint(0, 0), self.size())
-            box.moveCenter(self.screen().availableGeometry().center())
-            self.move(_within(box, self.screen().availableGeometry()))
+        if not event.spontaneous():
+            if not self._placed:
+                self._placed = True
+                self.move(self.first_place())
+            self.fit()
         super().showEvent(event)
+
+    # -- how it looks -------------------------------------------------------
 
     def _dress_native(self) -> None:
         mac_native.dress(self, ground_of(self).name(), dark=palette_of(self).kind == "night")
@@ -125,13 +204,6 @@ class AppWindow(_Window):
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         with QPainter(self) as painter:
             painter.fillRect(event.rect(), ground_of(self))
-
-    @called_by_qt
-    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
-        if event.key() == Qt.Key.Key_Escape:
-            self.close()
-            return
-        super().keyPressEvent(event)
 
 
 class FloatingSheet(_Window):
@@ -144,6 +216,7 @@ class FloatingSheet(_Window):
     """
 
     WIDTH: Final = 380
+    SIDE: Final = 22
     MARGIN: Final = 16
     SLIDE: Final = 24
 
@@ -167,7 +240,7 @@ class FloatingSheet(_Window):
         self._home = QPoint()
         self._leaving = False
         self._presence = Slide(self, self._place)
-        self.page = Page(side=22, top=20, bottom=18, round_by=SHEET_RADIUS)
+        self.page = Page(side=self.SIDE, top=20, bottom=18, round_by=SHEET_RADIUS)
         self.column = self.page.column
         whole = QVBoxLayout(self)
         whole.setContentsMargins(0, 0, 0, 0)
@@ -193,12 +266,30 @@ class FloatingSheet(_Window):
 
         room = self._screen_room()
         self.fit()
+        if self._leaving or not self.isVisible():
+            self._home = self._place_in(room)
         self._leaving = False
-        self._home = QPoint(room.right() + 1 - self.MARGIN - self.WIDTH, room.top() + self.MARGIN)
         if not self.isVisible():
             self._presence.jump(0.0)
             self.show()
         self._presence.settle(1.0)
+
+    def _place_in(self, room: QRect) -> QPoint:
+        """At the top right. If a window of ours can be seen there, beside that, with the same upper
+        edge, on the side where there is more room: it may be about what stands in it."""
+
+        box = QRect(room.right() + 1 - self.MARGIN - self.WIDTH, room.top() + self.MARGIN, self.width(), self.height())
+        around = QMargins(self.MARGIN, self.MARGIN, self.MARGIN, self.MARGIN)
+        for window in _THERE:
+            frame = window.frameGeometry()
+            if not isinstance(window, AppWindow) or not window.can_be_seen or not frame.intersects(box):
+                continue
+            left, right = frame.left() - room.left(), room.right() - frame.right()
+            box.moveLeft(frame.left() - self.MARGIN - self.WIDTH if left >= right else frame.right() + 1 + self.MARGIN)
+            box.moveTop(frame.top())
+            if max(left, right) >= self.WIDTH + 2 * self.MARGIN:
+                return _within(box, room.marginsRemoved(around))
+        return QPoint(room.right() + 1 - self.MARGIN - self.WIDTH, room.top() + self.MARGIN)
 
     def leave(self, then: Callable[[], None] | None = None) -> None:
         """Fade, where it is."""

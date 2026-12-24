@@ -47,7 +47,7 @@ class Host:
         self.page.report_wanted.connect(
             lambda day: self.asked.append(("REQUEST_SESSIONS", {"day": day}))
         )
-        self.page.apply_running("running")
+        self.page.apply_away(None)
         self.window = AppWindow("Test", DaysPage.SIZE, DaysPage.LEAST)
         Column(self.window).put(self.page, takes_the_rest=True)
         self.window.show()
@@ -123,4 +123,4 @@ async def test_what_was_erased_is_missing_from_then_on_and_said_to_be(mac: Mac) 
     host.page.open_day("2030-03-17")
     await host.answers()
     assert "private" not in host.words
-    assert "Nothing else was kept." in host.words and host.words.endswith("write chapter two")
+    assert "Only the times were kept." in host.words and host.words.endswith("write chapter two")

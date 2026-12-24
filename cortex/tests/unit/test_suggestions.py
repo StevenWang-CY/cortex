@@ -111,7 +111,7 @@ class Scene(Stage):
             was_taken=lambda: self.helpfulness.speak_again(BREAK),
         )  # fmt: skip
         self.suggestions = Suggestions(
-            clock=self.clock,
+            clock=self.clock, calendar=lambda: Calendar(UTC),
             wanted=lambda: self.wanted,
             off=lambda: self.chosen.reasons_off,
             idle=lambda: self.idle,

@@ -280,7 +280,7 @@ def test_what_was_suggested_and_what_became_of_it() -> None:
         Moment("9:41", "Three failed attempts. It didn’t work.", spoke=True),
         Moment("10:05", "Five minutes of breathing."),
         Moment("11:00", "Eight pages in four minutes.", spoke=True),
-        Moment("11:30", "Less than a minute of breathing, ended early."),
+        Moment("11:30", "Less than a minute of breathing."),
     )
 
 
@@ -308,8 +308,8 @@ def test_there_are_words_for_everything_that_can_become_of_a_suggestion() -> Non
 
 @pytest.mark.parametrize(("became", "said", "words"), [
     ("kept", "One tab opened, one file shown.", "One. One tab opened, one file shown. You kept it."),
-    ("undone", "Undone. Everything is back as it was.", "One. Undone. Everything is back as it was."),
-    ("undone", "Nothing was taken back. It is yours now.", "One. Nothing was taken back. It is yours now."),
+    ("undone", "Undone.", "One. Undone."),
+    ("undone", "Undone, except one tab.", "One. Undone, except one tab."),
     ("failed", "Cortex can’t tell if it worked.", "One. Cortex can’t tell if it worked."),
     (None, "One tab opened", "One. One tab opened."),
 ])

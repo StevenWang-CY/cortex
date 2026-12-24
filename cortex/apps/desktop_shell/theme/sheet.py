@@ -13,14 +13,13 @@ from __future__ import annotations
 from functools import lru_cache
 
 from cortex.apps.desktop_shell.theme.metrics import round_ends
-from cortex.apps.desktop_shell.theme.palette import DAY, NIGHT, Kind, css
+from cortex.apps.desktop_shell.theme.palette import Palette, css
 
 _HANDLE = 6
 
 
-@lru_cache(maxsize=2)
-def sheet(kind: Kind) -> str:
-    colours = NIGHT if kind == "night" else DAY
+@lru_cache(maxsize=4)
+def sheet(colours: Palette) -> str:
     side = 2
     return f"""
 QLineEdit[bare="true"] {{

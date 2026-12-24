@@ -40,8 +40,7 @@ def main() -> int:
         theme().show(kind)
         grabbed, palette = [], None
         for name in (WINDOW, *CARDS):
-            window = named[name].build()
-            window.show()
+            window = named[name].show()
             QApplication.processEvents()
             grabbed.append(window.grab())
             palette = palette_of(window)

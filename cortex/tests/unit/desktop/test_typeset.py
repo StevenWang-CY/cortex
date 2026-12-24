@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import random
 import sys
 from collections.abc import Callable
@@ -185,14 +186,30 @@ def test_no_letter_stands_alone_on_the_last_line_in_chinese_and_japanese(text: s
         assert not any(line[0] in "。，、" for line in lines), (width, lines)
 
 
-def test_a_paragraph_uses_the_width_it_has() -> None:
-    """Even lines are for a headline. Here only the last two give way, for the last word."""
+def as_full_as_can_be(text: str, width: int) -> list[str]:
+    lines = [""]
+    for word in text.split():
+        longer = f"{lines[-1]} {word}".strip()
+        if natural_width(longer, face("body")) <= width:
+            lines[-1] = longer
+        else:
+            lines.append(word)
+    return lines
 
-    body = face("body")
+
+def test_a_paragraph_uses_the_width_it_has() -> None:
+    """Even lines are for a headline. Here only the last two give way, for the last word, or all
+    of them where the last one would hang alone."""
+
+    seen = set()
     for width in range(180, 420, 24):
-        lines = typeset(LONG, body, width).lines
-        for line, following in zip(lines[:-2], lines[1:], strict=False):
-            assert natural_width(f"{line} {following.split()[0]}", body) > width, lines
+        full = as_full_as_can_be(LONG, width)
+        long = [natural_width(line, face("body")) for line in full]
+        hangs = 3 * long[-1] < max(long)
+        seen.add(hangs)
+        lines = typeset(LONG, face("body"), width).lines
+        assert len(lines) == len(full) and (hangs or [*lines[:-2]] == full[:-2]), lines
+    assert seen == {False, True}
 
 
 def test_a_word_longer_than_the_line_is_broken() -> None:
@@ -286,6 +303,65 @@ def test_what_fits_without_its_line_breaks_is_not_cut() -> None:
     title = typeset("One\ntwo", face("row"), 200, most=1)
     assert title.lines == ("One two",) and not title.cut
     assert typeset("One\ntwo", face("row"), 30, most=1).cut
+
+
+@pytest.mark.parametrize("text", [
+    "It draws your day as one line, across every Mac you work on. When you go round in circles it says so"
+    " once, offers a step, and takes it back if you like.",
+    "Cortex has stopped. Nothing can connect until it runs.",
+    "From which program and page is in front, and for how long. Never which keys, and never what you write.",
+])
+def test_no_line_hangs_alone(text: str) -> None:
+    """At any width the last line is a third of the longest, at least, and nothing gets higher for it."""
+
+    body = face("body")
+    for width in range(180, 440, 7):
+        block = typeset(text, body, width)
+        assert max(block.ends) <= width
+        if len(block.lines) > 1:
+            assert block.ends[-1] >= max(block.ends) / 3 - 1, block.lines
+        assert " ".join(block.lines) == text
+
+
+@pytest.mark.parametrize("sentences", [
+    ("Chrome isn’t connected.", "As soon as it is, this is taken back."),
+    ("The same error for eight minutes.", "One tab opened, one file shown. You kept it."),
+    ("VS Code could not find parser.py.", "The tab stays, because you have used it since."),
+    ("“Is it there?”", "Nobody can tell."), ("把第三章写完了。", "然后给老师发一封邮件。"),
+])
+def test_of_two_lines_the_first_ends_with_its_sentence(sentences: tuple[str, str]) -> None:
+    """Nobody has to read on with a single word at the end of it: "Chrome isn’t connected. As"."""
+
+    body, between = face("body"), " " if sentences[0].isascii() or sentences[0][0] < "\u3000" else ""
+    text, room = between.join(sentences), max(natural_width(one, body) for one in sentences) + 1
+    whole = natural_width(text, body)
+    assert room < whole
+    for width in range(math.ceil(room), math.ceil(whole), 5):
+        assert typeset(text, body, width).lines == sentences, width
+
+
+def test_a_sentence_that_is_too_short_for_a_line_does_not_get_one() -> None:
+    text = "Done. One tab opened, one file shown, and nothing else has changed."
+    for width in range(240, 420, 9):
+        assert typeset(text, face("body"), width).lines[0] != "Done."
+
+
+@pytest.mark.parametrize("role", ["lead", "title"])
+def test_large_letters_begin_on_the_edge_whatever_letter_it_is(role: Role) -> None:
+    """In every line. The room before an "F" is four pixels of a headline, and before a "T" one."""
+
+    for words in ("Fix the line", "Tell the others", "Working since 9:02.", "把分布式系统那一章写完", "“A title”"):
+        block = typeset(f"{words} {words}", face(role), 150)
+        assert len(block.lines) > 1
+        lefts: dict[float, float] = {}
+        for shape, at in block.letters:
+            left = shape.boundingRect().left() + at.x()
+            lefts[at.y()] = min(left, lefts.get(at.y(), left))
+        assert list(lefts.values()) == [pytest.approx(0, abs=0.01)] * len(block.lines), words
+
+
+def test_small_letters_stay_where_the_font_puts_them() -> None:
+    assert typeset("Fix the line", face("body")).pulled == 0
 
 
 def test_line_breaks_in_a_text_count() -> None:

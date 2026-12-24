@@ -30,7 +30,7 @@ from cortex.link.service import LinkService, NotLetIn, Status
 from cortex.link.vault import Keys
 from cortex.services.keeping.today import HERE, Elsewhere
 from cortex.services.presentation.facts import MacLane, Stay
-from cortex.services.presentation.hours import NIGHT_ENDS, at_hour, day_of
+from cortex.services.presentation.hours import NIGHT_ENDS, at_hour
 from cortex.services.presentation.macs import (
     LinkFacts,
     Mac,
@@ -188,8 +188,7 @@ class Macs:
         own = status.macs[0].name
         lanes = {own: MacLane(HERE.id, own, here=True)}
         for mac in status.macs[1:]:
-            away = None if mac.connected or not status.connected else self._today(mac.seen, now)
-            lanes[mac.name] = MacLane(mac.id, mac.name, away_since=away)
+            lanes[mac.name] = MacLane(mac.id, mac.name)
 
         def lane(mac: str) -> str:
             # One that was linked anew has another name in the logs, and the same for the person.
@@ -224,13 +223,6 @@ class Macs:
 
     def _called(self, mac: str) -> str:
         return self._link.called(mac) or "Another Mac"
-
-    def _today(self, seen: int | None, now: int) -> int | None:
-        """The time alone says nothing about another day."""
-
-        calendar = self._calendar()
-        same = seen is not None and day_of(seen, calendar) == day_of(now, calendar)
-        return seen if same else None
 
     def _apart(self, status: Status, now: int) -> Quieted | None:
         if status.since is None or now - status.since < _SAY_SO_AFTER:

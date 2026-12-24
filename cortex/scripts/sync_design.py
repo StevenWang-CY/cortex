@@ -56,11 +56,16 @@ def hex_colour(oklch: Sequence[float]) -> str:
     return "#{:02X}{:02X}{:02X}".format(*srgb(*oklch))
 
 
+def with_contrast(design: Mapping[str, Any], kind: str) -> dict[str, Sequence[float]]:
+    """The colours that are others for whoever has asked the system for more contrast."""
+
+    return {name: design["palette"][kind][its] for name, its in design["contrast"].items()}
+
+
 def emit_css(design: Mapping[str, Any]) -> str:
     day, night = design["palette"]["day"], design["palette"]["night"]
     voice = design["type"]["voice"]
-    lines = [f"/* {_NOTE} */", ":root {", "  color-scheme: light dark;"]
-    lines += [f"  --{_dash(name)}: {hex_colour(value)};" for name, value in day.items()]
+    lines = [f"/* {_NOTE} */", ":root {", "  color-scheme: light dark;", *_colours(day)]
     lines += [
         "",
         f'  --voice: "{voice}", "Voice Han", Optima, sans-serif;',
@@ -81,10 +86,18 @@ def emit_css(design: Mapping[str, Any]) -> str:
     motion = design["motion"]
     lines += [f"  --{name}: {motion[name]}ms;" for name in ("settle", "leave", "draw")]
     lines.append(f"  --ease: cubic-bezier({', '.join(str(part) for part in motion['ease'])});")
-    lines += ["}", "", "@media (prefers-color-scheme: dark) {", "  :root {"]
-    lines += [f"    --{_dash(name)}: {hex_colour(value)};" for name, value in night.items()]
-    lines += ["  }", "}", ""]
+    lines += ["}", ""]
+    for asked, colours in (
+        ("(prefers-color-scheme: dark)", night),
+        ("(prefers-contrast: more)", with_contrast(design, "day")),
+        ("(prefers-contrast: more) and (prefers-color-scheme: dark)", with_contrast(design, "night")),
+    ):
+        lines += [f"@media {asked} {{", "  :root {", *(f"  {line}" for line in _colours(colours)), "  }", "}", ""]
     return "\n".join(lines)
+
+
+def _colours(palette: Mapping[str, Sequence[float]]) -> list[str]:
+    return [f"  --{_dash(name)}: {hex_colour(value)};" for name, value in palette.items()]
 
 
 def _dash(name: str) -> str:
@@ -97,6 +110,10 @@ def emit_qt(design: Mapping[str, Any]) -> str:
         lines.append(f"{kind.upper()}: Final[dict[str, str]] = {{")
         lines += [f'    "{name}": "{hex_colour(value)}",' for name, value in palette.items()]
         lines += ["}", ""]
+    lines += ["# With more contrast, what is drawn in the one is drawn in the other."]
+    lines.append("CONTRAST: Final[dict[str, str]] = {")
+    lines += [f'    "{name}": "{its}",' for name, its in design["contrast"].items()]
+    lines += ["}", ""]
     lines += [f'VOICE: Final = "{design["type"]["voice"]}"', f'MONO: Final = "{design["type"]["mono"]}"', ""]
     lines += ["# role: (face, size in px, line height in px, weight, letter spacing in em)"]
     lines.append("TYPE: Final[dict[str, tuple[str, int, int, int, float]]] = {")

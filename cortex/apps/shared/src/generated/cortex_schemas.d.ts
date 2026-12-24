@@ -77,6 +77,9 @@ export type MessageType =
   | "DAYS_VIEW"
   | "REQUEST_SESSIONS"
   | "SESSIONS"
+  | "REQUEST_VIEW"
+  | "REQUEST_WENT"
+  | "WENT_VIEW"
   | "PAGE_WATCH"
   | "FOCUS_VIEW"
   | "SPOKEN_VIEW"
@@ -382,7 +385,7 @@ export interface CameraChoice {
  * Something the person can press, and what it asks for.
  */
 export interface Choice {
-  act: "do" | "undo" | "not_now" | "why" | "close" | "breathe";
+  act: "do" | "undo" | "ask" | "not_now" | "why" | "close" | "breathe";
   label: string;
   /**
    * Drawn with the highlighter: it can still be undone.
@@ -406,6 +409,10 @@ export interface DayView {
    */
   title: string;
   title_is_goal?: boolean;
+  /**
+   * The title is a question, and a press on it writes the goal.
+   */
+  asks?: boolean;
   detail?: string;
   /**
    * What the day was like, in facts. A sentence each, shown under the line.
@@ -655,6 +662,10 @@ export interface Quieted {
    * 'From Mac Studio, at 15:40.'
    */
   detail?: string;
+  /**
+   * Somebody has asked for this quiet, so they can end it: a PauseAct of the kind 'resume'. The quiet hours of their week, and a Mac that is out of touch, end by themselves.
+   */
+  by_hand?: boolean;
 }
 /**
  * Reply to a request for past days, the latest first.
@@ -1212,6 +1223,23 @@ export interface InvitationView {
   until: number;
 }
 /**
+ * One kind of thing that somebody lets go along with this request.
+ */
+export interface KindView {
+  /**
+   * As in ContextSourceSelection: 'editor_content'.
+   */
+  id: string;
+  /**
+   * 'Code and errors'.
+   */
+  name: string;
+  /**
+   * 'There is nothing now', or 'One secret was taken out'. Empty if all of it goes.
+   */
+  note?: string;
+}
+/**
  * Start Cortex, unless it runs.
  */
 export interface LaunchMessage {
@@ -1402,6 +1430,99 @@ export interface ReceiptResult {
   detail?: string;
 }
 /**
+ * What Claude has written. It is words, and has changed nothing.
+ */
+export interface ReplyView {
+  headline: string;
+  summary: string;
+  /**
+   * What it names: 'Built-in Functions'.
+   */
+  step?: string;
+  /**
+   * 'docs.python.org', or 'a search'.
+   */
+  where?: string;
+  /**
+   * Set if this is a page that can be opened.
+   */
+  address?: string;
+}
+/**
+ * One request to Claude, from before it goes until something has come of it. Goes to the
+ * desktop app alone: every word of it is somebody's own business.
+ */
+export interface RequestView {
+  rev: number;
+  /**
+   * Names it for as long as it is here. While there is a button for it, this sends exactly these words, once.
+   */
+  id: string;
+  /**
+   * The suggestion it is about. Empty if somebody asks of themselves.
+   */
+  about?: string;
+  phase: "preparing" | "shown" | "over" | "sending" | "answered" | "failed" | "nothing" | "gone";
+  /**
+   * It never goes. Somebody reads what would go from now on without being shown first, and says 'Go ahead' to that.
+   */
+  example?: boolean;
+  title: string;
+  text?: string;
+  /**
+   * All that is said about the person and their work, letter for letter.
+   */
+  words?: string;
+  /**
+   * These words are the ones that were shown last about the same.
+   */
+  same?: boolean;
+  /**
+   * What was chosen.
+   *
+   * @maxItems 8
+   */
+  kinds?:
+    | []
+    | [KindView]
+    | [KindView, KindView]
+    | [KindView, KindView, KindView]
+    | [KindView, KindView, KindView, KindView]
+    | [KindView, KindView, KindView, KindView, KindView]
+    | [KindView, KindView, KindView, KindView, KindView, KindView]
+    | [KindView, KindView, KindView, KindView, KindView, KindView, KindView]
+    | [KindView, KindView, KindView, KindView, KindView, KindView, KindView, KindView];
+  /**
+   * The same in a line: 'What Cortex noticed, code and errors.'
+   */
+  along?: string;
+  /**
+   * How long the receiver keeps it, by its own word.
+   */
+  keeps?: string;
+  /**
+   * The address where it says so.
+   */
+  rules?: string;
+  /**
+   * So long it can be sent.
+   */
+  until?: number | null;
+  /**
+   * The button that sends it, or says 'Go ahead'. None if empty.
+   */
+  send?: string;
+  /**
+   * The button that makes a new one: 'Show it anew'.
+   */
+  again?: string;
+  /**
+   * Beside the buttons: what it can cost, or 'Less than a minute is left to send it.'
+   */
+  note?: string;
+  reply?: ReplyView | null;
+}
+/**
  * A person said how a stretch of their day was, or took that back.
  */
 export interface SaidAct {
@@ -1499,7 +1620,7 @@ export interface StepView {
    */
   text: string;
   /**
-   * 'Chrome', 'VS Code'.
+   * 'docs.python.org', 'VS Code'. Once it is over, what became of it: 'closed again'.
    */
   where: string;
   state: "proposed" | "working" | "done" | "undone" | "yours" | "failed" | "unsure";
@@ -1517,7 +1638,7 @@ export interface StopResponse {
  */
 export interface SuggestionAct {
   id: string;
-  act: "do" | "undo" | "not_now" | "why" | "close" | "breathe";
+  act: "do" | "undo" | "ask" | "not_now" | "why" | "close" | "breathe";
   manifest_sha256?: string | null;
   step_ids?: string[];
   /**
@@ -1548,7 +1669,7 @@ export interface SuggestionView {
   steps?: StepView[];
   main?: Choice | null;
   /**
-   * Beside the button: 'for four more minutes'.
+   * Beside the button: 'until 15:32'.
    */
   note?: string;
   /**
@@ -1690,6 +1811,43 @@ export interface WSMessage {
    * Producer's identity (``daemon``, ``chrome``, ``desktop``, ``vscode``). Receivers can route on this without parsing the payload.
    */
   source_client_type?: string | null;
+}
+/**
+ * One request that has gone, or may have.
+ */
+export interface WentRow {
+  id: string;
+  /**
+   * What it was about: 'The same error'.
+   */
+  title: string;
+  /**
+   * 'Today at 14:02'.
+   */
+  when: string;
+  /**
+   * 'To Anthropic, for less than one cent.'
+   */
+  line: string;
+  words: string;
+  /**
+   * 'This came back:', or why nothing did.
+   */
+  came: string;
+  reply?: string;
+}
+/**
+ * What went to Claude in the last seven days, the latest first. An answer to the desktop.
+ */
+export interface WentView {
+  /**
+   * @maxItems 50
+   */
+  rows?: WentRow[];
+  /**
+   * Others may see the screen, so nothing is told.
+   */
+  withheld?: boolean;
 }
 /**
  * What a browser or an editor has open that could be carried on elsewhere.

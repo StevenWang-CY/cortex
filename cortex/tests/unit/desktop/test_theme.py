@@ -130,6 +130,24 @@ def test_the_theme_follows_the_system_unless_told_otherwise() -> None:
     assert here.palette is DAY
 
 
+def test_whoever_asks_the_system_for_contrast_has_it_at_once() -> None:
+    """The lines around things one tone stronger, and no words in the quietest ink."""
+
+    window, night = shown(QLabel("")), AppWindow("Break", (200, 100), palette="night")
+    asked = QGuiApplication.styleHints().accessibility().contrastPreferenceChanged
+    heard: list[Palette] = []
+    theme().changed.connect(lambda: heard.append(theme().palette))
+    asked.emit(Qt.ContrastPreference.HighContrast)
+    for of, plain in ((window, DAY), (night, NIGHT)):
+        strong = palette_of(of)
+        assert (strong.rule, strong.rule_2, strong.ink_3) == (plain.lane, plain.rule, plain.ink_2)
+        assert (strong.kind, strong.paper, strong.ink) == (plain.kind, plain.paper, plain.ink)
+        assert css(plain.lane) in of.styleSheet() and css(plain.ink_3) not in of.styleSheet()
+    assert len(heard) == 1 and QApplication.palette().color(QPalette.ColorRole.PlaceholderText) == DAY.ink_2
+    asked.emit(Qt.ContrastPreference.NoPreference)
+    assert palette_of(window) is DAY and palette_of(night) is NIGHT
+
+
 def test_a_window_can_keep_the_night() -> None:
     window = AppWindow("Break", (200, 100), palette="night")
     window.show()
@@ -180,8 +198,8 @@ def test_a_text_field_starts_thinner_only_where_macos_thickens(monkeypatch: pyte
 # -- the style sheet --------------------------------------------------------
 
 
-def _selectors(kind: str) -> list[str]:
-    rules = re.findall(r"([^{}]+)\{", sheet(kind))  # type: ignore[arg-type]
+def _selectors(colours: Palette) -> list[str]:
+    rules = re.findall(r"([^{}]+)\{", sheet(colours))
     return [selector.strip() for rule in rules for selector in rule.split(",")]
 
 
@@ -189,7 +207,7 @@ def test_the_sheet_reaches_only_what_asked_for_it() -> None:
     """A rule for a frame would draw its box around every label, which is a frame."""
 
     root = QWidget()
-    root.setStyleSheet(sheet("day"))
+    root.setStyleSheet(sheet(DAY))
     column = QVBoxLayout(root)
     frame, label = QFrame(), QLabel("Words")
     column.addWidget(frame)
@@ -199,7 +217,7 @@ def test_the_sheet_reaches_only_what_asked_for_it() -> None:
     plain = picture(label)
     root.setStyleSheet("")
     assert picture(label) == plain
-    asked = [selector for selector in _selectors("day") if "[" not in selector]
+    asked = [selector for selector in _selectors(DAY) if "[" not in selector]
     assert asked == ["QToolTip"], "a tip belongs to no part and cannot ask"
 
 
@@ -213,14 +231,14 @@ def test_controls_the_sheet_does_not_know_stay_as_the_system_draws_them(make: ty
     root.resize(140, 40)
     root.show()
     before = picture(root)
-    root.setStyleSheet(sheet("day"))
+    root.setStyleSheet(sheet(DAY))
     assert picture(root) == before
 
 
 def test_states_are_asked_after_the_part_they_belong_to() -> None:
     """``QSlider:focus::handle`` counts for the whole slider, focused or not."""
 
-    assert not [selector for selector in _selectors("day") if re.search(r"(?<!:):[a-z-]+::", selector)]
+    assert not [selector for selector in _selectors(DAY) if re.search(r"(?<!:):[a-z-]+::", selector)]
 
 
 def test_a_round_end_is_really_round() -> None:
@@ -240,4 +258,4 @@ def test_a_round_end_is_really_round() -> None:
 
 
 def test_the_night_has_a_sheet_of_its_own() -> None:
-    assert css(NIGHT.sheet) in sheet("night") and css(DAY.sheet) not in sheet("night")
+    assert css(NIGHT.sheet) in sheet(NIGHT) and css(DAY.sheet) not in sheet(NIGHT)

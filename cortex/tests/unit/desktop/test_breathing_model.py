@@ -46,7 +46,7 @@ def test_five_minutes_are_five_minutes() -> None:
     """And whole breaths: nobody is sent back to work with full lungs."""
 
     assert LASTS == 300 == BREATHS * (IN + OUT)
-    assert ABOUT == f"Five minutes: in for {number(int(IN))} seconds, out for {number(int(OUT))}."
+    assert ABOUT == f"In for {number(int(IN))} seconds, out for {number(int(OUT))}."
 
 
 def test_what_is_left_is_said_in_words_once_a_minute() -> None:

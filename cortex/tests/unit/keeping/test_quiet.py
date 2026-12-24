@@ -274,6 +274,7 @@ async def test_an_older_file_that_makes_no_sense_pauses_nothing(
     older = tmp_path / "quiet_mode_history.json"
     older.write_text(text)
     assert not (await begin(shelf, clock, older=older)).on
+    assert not older.exists(), "nobody reads it any more, whatever was in it"
 
 
 # -- the week ---------------------------------------------------------------
@@ -300,6 +301,20 @@ async def test_the_later_end_of_two_quiet_times_holds(shelf: Shelf, clock: Time)
     clock.passes(3 * 60 + 30)
     await quiet.hold("quiet", 60)
     assert quiet.now is not None and quiet.now.until == at(18, 30)
+
+
+async def test_what_somebody_has_asked_for_they_can_end_and_the_hours_of_the_week_go_on(
+    shelf: Shelf, clock: Time
+) -> None:
+    quiet = await begin(shelf, clock)
+    assert not quiet.by_hand
+    quiet.set_week(TUESDAY)
+    assert quiet.on and not quiet.by_hand
+    clock.passes(3 * 60 + 50)
+    await quiet.not_now()
+    assert quiet.by_hand and quiet.now is not None and quiet.now.until == at(18, 5)
+    await quiet.resume()
+    assert not quiet.by_hand and quiet.now is not None and quiet.now.until == at(18)
 
 
 async def test_a_pause_in_quiet_hours_says_when_measuring_begins_again(

@@ -11,12 +11,10 @@ from cortex.apps.desktop_shell.views.now import (
     STARTING,
     STOPPING,
     Kind,
-    Running,
     Trouble,
     away,
     marked,
     this_moment,
-    while_away,
 )
 from cortex.libs.schemas.views import Timetable
 from cortex.services.presentation.words import HOUR_MS, MINUTE_MS
@@ -32,30 +30,6 @@ def table(now: int | None) -> Timetable:
 
 def test_the_time_is_that_of_the_documents() -> None:
     assert abs(this_moment() - time.time() * 1000) < 1_000 and isinstance(this_moment(), int)
-
-
-@pytest.mark.parametrize(
-    ("running", "title"),
-    [
-        ("starting", "Starting Cortex."),
-        ("stopping", "Stopping Cortex."),
-        ("stopped", "Cortex isn’t running on this Mac."),
-    ],
-)
-def test_while_cortex_is_away_that_is_what_is_said(running: Running, title: str) -> None:
-    said = while_away(running)
-    assert said is not None and said[0] == title and said[1]
-
-
-def test_while_it_is_there_it_speaks_for_itself() -> None:
-    assert while_away("running") is None
-    assert while_away("running", "Cortex didn’t start.", "It was there after all.") is None
-
-
-def test_why_a_start_or_a_stop_failed_is_known_to_whoever_tried_it() -> None:
-    said = while_away("stopped", "Cortex didn’t start.", "Something else uses its port.")
-    assert said == ("Cortex didn’t start.", "Something else uses its port.")
-    assert while_away("stopping", "Cortex may still be running.") == ("Cortex may still be running.", "")
 
 
 def test_there_is_nothing_to_say_while_it_is_there() -> None:

@@ -143,7 +143,7 @@ def test_one_that_was_switched_off_leads_to_where_it_can_be_switched_on() -> Non
     mac = Looked({"chrome": OFF})
     made, window = page(mac)
     chrome = made.rows.rows["chrome"]
-    assert "The extension is there, but it is switched off in Chrome." in words(window)
+    assert "Switched off in Chrome." in words(window)
     assert chrome.act.words == "Open chrome://extensions"
     press(chrome)
     assert mac.pages == 1 and chrome.act.words == "Open chrome://extensions" and not chrome.left.isVisible()
@@ -171,7 +171,7 @@ def test_one_press_does_all_of_it_and_shows_what_is_left() -> None:
     said = words(window)
     assert said.index("Switch on “Developer mode”") < said.index("Press “Load unpacked”") < said.index("VS Code")
     assert [step.accessibleName() for step in chrome.left.steps.steps] == [
-        "Chrome knows where Cortex is, done", "Switch on “Developer mode”, at the top right",
+        "Switch on “Developer mode”, at the top right",
         "Press “Load unpacked”", "Press Shift-Command-G, Command-V, and Return twice, the folder is copied",
         "Quit Chrome with Command-Q, and open it again, not only its windows",
     ]
@@ -225,7 +225,7 @@ def test_the_way_out_if_starting_again_does_not_help() -> None:
     made, window = page(mac)
     chrome = made.rows.rows["chrome"]
     press(chrome)
-    assert "If that does not help, open chrome://extensions in Chrome" in " ".join(words(window))
+    assert "If that does not help, remove Cortex at chrome://extensions" in " ".join(words(window))
     assert not made.rows._again.isActive(), "there is nothing to wait for"
     assert chrome.left.page.words == "Open that page" and mac.pages == 0
     QTest.mouseClick(chrome.left.page, Qt.MouseButton.LeftButton)
@@ -249,11 +249,11 @@ def test_it_looks_each_time_somebody_comes() -> None:
 
 
 @pytest.mark.parametrize(("before", "misplaced", "after", "line", "act"), [
-    ({}, False, {"chrome": NOT_THERE}, "Not connected. It takes about a minute, and some of it is yours to do.", "Connect"),
+    ({}, False, {"chrome": NOT_THERE}, "It takes about a minute, and some of it is yours to do.", "Connect"),
     ({"chrome": NOT_THERE}, False, {"chrome": SET_UP}, "Set up.", "Connect again"),
-    ({"chrome": SET_UP}, False, {"chrome": NOT_THERE}, "Not connected.", "Connect"),
+    ({"chrome": SET_UP}, False, {"chrome": NOT_THERE}, "It takes about a minute", "Connect"),
     ({"chrome": SET_UP}, False, {"chrome": LOST}, "The extension is there, but Chrome can’t find Cortex.", "Connect again"),
-    ({"chrome": NOT_THERE}, True, {"chrome": NOT_THERE}, "Not connected.", "Connect"),
+    ({"chrome": NOT_THERE}, True, {"chrome": NOT_THERE}, "It takes about a minute", "Connect"),
 ])
 def test_whoever_comes_back_sees_how_it_is_now(
     before: dict[str, Found], misplaced: bool, after: dict[str, Found], line: str, act: str
@@ -376,7 +376,7 @@ def test_a_step_that_somebody_has_done_is_read_out_once(monkeypatch: pytest.Monk
     assert heard == [], "it says the same as before"
     mac.found["chrome"] = SET_UP
     made.rows._again.timeout.emit()
-    assert heard == ["Chrome: The extension is there. One step is left."]
+    assert heard == ["Chrome: One step is left. This page goes on by itself."]
 
 
 def test_a_row_that_is_gone_takes_its_steps_along() -> None:

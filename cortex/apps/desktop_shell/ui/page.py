@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QKeyEvent, QResizeEvent
 from PySide6.QtWidgets import QFrame, QScrollArea, QScrollBar, QSizePolicy, QWidget
 
@@ -16,14 +16,39 @@ _STEP: Final = 40
 """How far an arrow key moves the page."""
 _STAYS: Final = 40
 """What is still to be seen of the page after it was turned."""
+_LINGERS_MS: Final = 900
+
+
+class _Bar(QScrollBar):
+    """There while the page moves, a moment longer, and for as long as the pointer is on it."""
+
+    def __init__(self, page: QWidget) -> None:
+        super().__init__(Qt.Orientation.Vertical, page)
+        self.setProperty("thin", True)
+        self.hide()
+        self._over = QTimer(self, singleShot=True, interval=_LINGERS_MS)
+        self._over.timeout.connect(self._go)
+
+    def come(self) -> None:
+        self.setVisible(self.maximum() > self.minimum())
+        self._over.start()
+
+    def _go(self) -> None:
+        if not self.underMouse():
+            self.hide()
+
+    @called_by_qt
+    def leaveEvent(self, event: QEvent) -> None:  # noqa: N802
+        super().leaveEvent(event)
+        self._over.start()
 
 
 class Page(QScrollArea):
     """A column of parts. ``column`` is its layout.
 
     It is as wide as the place it has, and never wider: there is no way to look
-    to the right. The bar lies over the margin, so that a line can run from edge
-    to edge and the text keeps its width whether there is a bar or not. Tab goes
+    to the right. The bar is there only while somebody scrolls. It lies over the margin,
+    so that a line can run from edge to edge and the text keeps its width. Tab goes
     from control to control and never stops at the page itself.
     """
 
@@ -47,12 +72,11 @@ class Page(QScrollArea):
         self.content.setAutoFillBackground(False)
         self.viewport().setAutoFillBackground(False)
 
-        self.bar = QScrollBar(Qt.Orientation.Vertical, self)
-        self.bar.setProperty("thin", True)
-        self.bar.hide()
+        self.bar = _Bar(self)
         inner = self.verticalScrollBar()
         inner.rangeChanged.connect(lambda *_: self._fit_bar())
         inner.valueChanged.connect(self.bar.setValue)
+        inner.valueChanged.connect(self.bar.come)
         self.bar.valueChanged.connect(inner.setValue)
 
     def _fit_bar(self) -> None:
@@ -61,7 +85,8 @@ class Page(QScrollArea):
         # Qt tells about a new range before it has set the step that belongs to it.
         self.bar.setPageStep(self.viewport().height())
         self.bar.setSingleStep(inner.singleStep())
-        self.bar.setVisible(inner.maximum() > inner.minimum())
+        if inner.maximum() == inner.minimum():
+            self.bar.hide()
 
     @called_by_qt
     def viewportEvent(self, event: QEvent) -> bool:  # noqa: N802

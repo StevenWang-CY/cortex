@@ -16,7 +16,7 @@ def tell_break(name: str, *, worked: int, ends: int, screen: bool, rev: int) -> 
     return SuggestionView(
         rev=rev, id=name, phase="proposed",
         title=sentence(f"{duration(worked)} without a break"),
-        text="Ten minutes, best away from the desk. Everything here stays as it is.",
+        text="Ten minutes, best away from the desk.",
         main=Choice(act="do", label="Take ten minutes"),
         asides=(*breathe, Choice(act="not_now", label="Not now")),
         ends=ends,

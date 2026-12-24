@@ -84,13 +84,9 @@ def drawn(week: Week, places: Iterable[Place], quiet: bool) -> Week:
 
 
 def hour_in_words(hour: int, calendar: Calendar) -> str:
-    """"9", or "9 am". Those that have a name of their own are called by it."""
+    """"9", or "9 am". In a sentence the end of a day has its name in either way."""
 
-    if hour % HOURS == 0:
-        return "midnight"
-    if hour % HOURS == 12 and not calendar.hours24:
-        return "noon"
-    return calendar.of_day(hour % HOURS)
+    return calendar.of_day(hour % HOURS) if hour % HOURS else "midnight"
 
 
 def in_words(week: Week, calendar: Calendar) -> str:

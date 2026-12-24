@@ -2,17 +2,23 @@
 
 from __future__ import annotations
 
+from typing import get_args
+
 import pytest
 from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 
 from cortex.apps.desktop_shell.theme.focus import ring_of
+from cortex.apps.desktop_shell.theme.palette import DAY
 from cortex.apps.desktop_shell.ui import text
 from cortex.apps.desktop_shell.ui.ask import Ask
 from cortex.apps.desktop_shell.ui.button import Button
+from cortex.apps.desktop_shell.views.now import STARTING, STOPPING, Away, Kind
+from cortex.apps.desktop_shell.views.remedies import SAYS
 from cortex.libs.schemas.views import DayView, PauseAct
-from cortex.tests.support.desktop import chain, pump, spoken
+from cortex.scripts.desktop_scenes import STOPPED, after
+from cortex.tests.support.desktop import chain, picture, pixels, place, pump, spoken
 from cortex.tests.support.today import Host, click, day, opened, place_of
 
 PAUSED, ENDED = day("paused"), day("day ended")
@@ -29,14 +35,21 @@ def host() -> Host:
 
 
 def buttons(host: Host) -> list[str]:
-    """What there is to press in the last line, from left to right."""
+    """What there is to press, line by line, from left to right."""
 
-    there = [one for one in host.page.foot.findChildren(Button) if one.isVisible()]
-    return [one.words for one in sorted(there, key=lambda one: one.mapTo(host.window, QPoint(0, 0)).x())]
+    def at(one: Button) -> tuple[int, int]:
+        corner = one.mapTo(host.window, QPoint(0, 0))
+        return corner.y(), corner.x()
+
+    return [one.words for one in sorted(host.page.foot.findChildren(Button), key=at) if one.isVisible()]
 
 
 def presses(host: Host) -> list[tuple[str, object]]:
     return [said for said in host.said if said[0] != "still"]
+
+
+def is_filled(button: Button) -> bool:
+    return bool(pixels(picture(button), DAY.ink)) and button.kind == "main"
 
 
 def hit(key: Qt.Key) -> None:
@@ -58,11 +71,60 @@ def answers_at_once(host: Host) -> None:
     host.page.paused.connect(answer)
 
 
+# -- what Cortex keeps to itself ---------------------------------------------
+
+
+def test_whoever_has_asked_for_quiet_can_end_it_beside_the_words_that_say_so(host: Host) -> None:
+    host.tells(day("quiet", rev=2))
+    assert buttons(host) == ["Speak again", "Pause", "End the day"]
+    words, press = place(host.page.foot.quiet, host.window), place(host.page.foot.speak, host.window)
+    assert host.page.foot.quiet.text() == "No suggestions until 15:45."
+    assert 0 < press.left() - words.right() < 40 and abs(press.center().y() - words.center().y()) <= 2
+    click(host.button("Speak again"))
+    assert presses(host) == [("paused", PauseAct(kind="resume"))]
+    assert host.page.foot.speak.busy and host.page.foot.pause.button.busy
+    host.tells(day(rev=3))
+    assert buttons(host) == ["Pause", "End the day"] and not host.page.foot.pause.button.busy
+
+
+def test_what_ends_by_itself_is_only_said(host: Host) -> None:
+    """The quiet hours of a week, and another Mac that cannot be asked."""
+
+    host.tells(day("a quiet hour", rev=2))
+    assert host.page.foot.quiet.text() == "No suggestions until 16:00." and not host.page.foot.speak.isVisible()
+
+
+def test_nobody_answers_to_speak_again(host: Host) -> None:
+    host.tells(day("quiet", rev=2))
+    click(host.button("Speak again"))
+    host.waits_in_vain()
+    assert host.page.foot.said.text() == "Cortex didn’t answer. It is still quiet."
+    assert "No suggestions until 15:45." in host.words() and not host.page.foot.speak.busy
+
+
+# -- a goal ------------------------------------------------------------------
+
+
+def test_where_nothing_asks_for_a_goal_it_can_be_set_from_the_foot(host: Host) -> None:
+    for state, there in (("no goal", True), ("the first minutes", False), ("two Macs", False), ("paused", False),
+                         ("screen shared", False), ("nothing yet", False)):
+        host.tells(day(state, rev=host.page._latest._rev + 1))
+        assert host.page.foot.goal.isVisible() is there, state
+
+
+def test_an_open_question_has_the_place_for_itself(host: Host) -> None:
+    host.tells(day("no goal", rev=2))
+    click(host.button("Pause"))
+    assert not host.page.foot.goal.isVisible() and not host.page.foot.end.isVisible()
+    click(host.button("Never mind"))
+    assert buttons(host) == ["Pause", "Set a goal", "End the day"]
+
+
 # -- what there is to press -------------------------------------------------
 
 
 @pytest.mark.parametrize(("state", "there"), [
-    ("two Macs", ["Pause", "End the day"]), ("quiet", ["Pause", "End the day"]),
+    ("two Macs", ["Pause", "End the day"]), ("a quiet hour", ["Pause", "End the day"]),
     ("screen shared", ["Pause", "End the day"]), ("paused", ["Resume", "End the day"]),
     ("day ended", ["Resume", "Quit Cortex"]), ("tomorrow is set", ["Resume", "Quit Cortex"]),
 ])
@@ -74,12 +136,24 @@ def test_the_day_can_be_ended_until_it_is_over_and_only_then_be_left(state: str,
     assert buttons(host) == there
     host.said.clear()
     click(host.button(there[1]))
-    assert presses(host) == [("paused", END) if there[1] == "End the day" else ("quit_wanted", None)]
+    assert presses(host) == [("paused", END) if there[1] == "End the day" else ("remedy_wanted", "quit")]
 
 
-def test_one_button_is_filled_and_it_stays_where_it_is(host: Host) -> None:
-    """Whatever there is to press most of all, nobody has to look for it. The words above it
-    begin where it does, and at the right everything ends at one line too."""
+def test_a_button_is_filled_only_where_something_waits_to_be_done(host: Host) -> None:
+    """Nobody has to pause, and an evening does not have to be taken back."""
+
+    for rev, (state, filled) in enumerate({
+        "two Macs": [], "paused": ["Resume"], "quiet": [], "day ended": [], "nothing yet": [],
+    }.items(), start=2):
+        host.tells(day(state, rev=rev))
+        assert [one.words for one in host.window.findChildren(Button) if one.isVisible() and one.kind == "main"] == filled
+    host.page.apply_away(STOPPED)
+    pump()
+    assert is_filled(host.button("Start Cortex")) and not host.button("Show the log").kind == "main"
+
+
+def test_the_first_button_stays_where_it_is_and_so_does_the_last(host: Host) -> None:
+    """The words above it begin where it does, and at the right everything ends at one line too."""
 
     def edges(part: QWidget) -> tuple[int, int]:
         left = part.mapTo(host.window, QPoint(0, 0)).x()
@@ -91,14 +165,13 @@ def test_one_button_is_filled_and_it_stays_where_it_is(host: Host) -> None:
         if state == "writing":
             host.page.goal.begin()
         elif state == "stopped":
-            host.page.apply_running("stopped")
+            host.page.apply_away(STOPPED)
         pump()
-        there = [one for one in host.window.findChildren(Button) if one.isVisible()]
-        [main] = [one for one in there if one.kind == "main"]
-        [last] = [one for one in there if one.words in ("End the day", "Quit Cortex")]
-        places.add((main.mapTo(host.window, QPoint(0, 0)).toTuple(), edges(last)[1]))
+        words = buttons(host)
+        first, last = host.button(words[0]), host.button(words[-1])
+        places.add((first.mapTo(host.window, QPoint(0, 0)).toTuple(), edges(last)[1]))
         if state == "two Macs":
-            assert edges(host.page.goal.headline) == (edges(main)[0], edges(last)[1])
+            assert edges(host.page.goal.headline) == (edges(first)[0], edges(last)[1])
             assert edges(host.button("Continue here"))[1] == edges(last)[1]
             assert edges(host.page.timetable) == (0, 400), "only the line of the day goes on beyond them"
         host.page.goal.end()
@@ -112,13 +185,13 @@ def test_one_button_is_filled_and_it_stays_where_it_is(host: Host) -> None:
 def test_every_answer_is_a_pause_and_takes_two_presses(host: Host, words: str, act: PauseAct) -> None:
     click(host.button("Pause"))
     assert host.said == [], "nothing is paused by asking"
-    assert buttons(host) == ["15 min", "1 hour", "Until I say", "Keep going"], "for today one ends the day"
+    assert buttons(host) == ["15 min", "1 hour", "Until I say", "Never mind"], "for today one ends the day"
     click(host.button(words))
     assert host.said == [("paused", act)]
 
 
-def test_keep_going_and_escape_pause_nothing(host: Host) -> None:
-    for way in ("Keep going", "Escape"):
+def test_never_mind_and_escape_pause_nothing(host: Host) -> None:
+    for way in ("Never mind", "Escape"):
         click(host.button("Pause"))
         hit(Qt.Key.Key_Escape) if way == "Escape" else click(host.button(way))
         assert host.said == [] and buttons(host) == ["Pause", "End the day"]
@@ -126,9 +199,16 @@ def test_keep_going_and_escape_pause_nothing(host: Host) -> None:
 
 
 def test_after_a_press_everything_waits_for_the_answer(host: Host) -> None:
+    """At once nothing hears a press any more. It shows only once somebody could notice a wait."""
+
     click(host.button("Pause"))
+    asked = picture(host.page.foot)
     click(host.button("15 min"))
-    assert "Pausing…" in host.words()
+    assert picture(host.page.foot) == asked, "mostly the answer comes before anything would blink"
+    for words in ("1 hour", "Never mind", "15 min"):
+        click(host.button(words))
+    host.notices_the_wait()
+    assert "Pausing…" in host.words() and "15 min" not in host.words()
     click(host.page.foot.pause)
     click(host.button("End the day"))
     assert len(host.said) == 1, "a second press before the first is answered"
@@ -160,6 +240,21 @@ def test_a_pause_from_elsewhere_closes_an_open_question(host: Host) -> None:
     assert buttons(host) == ["Pause", "End the day"]
 
 
+def test_an_answer_that_comes_at_once_is_all_there_is_to_see(host: Host) -> None:
+    """From the question to "Resume", and nothing in between."""
+
+    seen: list[list[str]] = []
+    painted = host.page.foot.paintEvent
+    host.page.foot.paintEvent = lambda event: (seen.append(buttons(host)), painted(event))  # type: ignore[method-assign]
+    click(host.button("Pause"))
+    answers_at_once(host)
+    seen.clear()
+    click(host.button("15 min"))
+    pump(5)
+    assert buttons(host) == ["Resume", "End the day"]
+    assert ["Pause", "End the day"] not in seen, "for one picture it would say that nothing was pressed"
+
+
 def test_a_question_does_not_wait_in_a_closed_window(host: Host) -> None:
     click(host.button("Pause"))
     host.window.close()
@@ -177,20 +272,15 @@ def test_a_question_does_not_wait_in_a_closed_window(host: Host) -> None:
     (PAUSED, ("Resume",), ("paused", RESUME), "It has not resumed."),
     (PAUSED, ("End the day",), ("paused", END), "The day goes on."),
     (ENDED, ("Resume",), ("paused", RESUME), "It has not resumed."),
-    (ENDED, ("Quit Cortex",), ("quit_wanted", None), "It is still running."),
-    (None, ("Start Cortex",), ("start_wanted", None), "It has not started."),
 ])
 def test_a_press_that_nobody_answers_is_said_and_can_be_made_again(
-    state: DayView | None, words: tuple[str, ...], said: tuple[str, object], still_so: str,
+    state: DayView, words: tuple[str, ...], said: tuple[str, object], still_so: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Whoever pauses before a meeting must not go there believing that it is paused."""
 
     host, heard = opened(state), []
     monkeypatch.setattr(text, "say", lambda _part, words: heard.append(words))
-    if state is None:
-        host.page.apply_running("stopped")
-        pump()
     host.said.clear()
     stood = place_of(host.button(words[0]))
     sentence = f"Cortex didn’t answer. {still_so}"
@@ -230,7 +320,7 @@ def test_what_was_said_about_a_press_goes_with_the_next_change_and_not_with_the_
     fails()
     click(host.button("Pause"))
     assert not there(), "the question has its place"
-    click(host.button("Keep going"))
+    click(host.button("Never mind"))
     fails()
     host.window.close()
     host.window.show()
@@ -252,6 +342,19 @@ def test_the_second_half_of_a_double_click_is_not_for_what_stands_there_by_then(
     QTest.mouseDClick(*place_of(host.button(words)))
     pump()
     assert presses(host) == [("paused", act)] and not host.page.foot.pause.is_open
+
+
+def test_the_second_half_of_a_double_click_on_never_mind_does_not_end_the_day(
+    host: Host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One stands where the other was."""
+
+    monkeypatch.setattr(Ask, "JUST_NOW", 60.0)
+    click(host.button("Pause"))
+    where = place_of(host.button("Never mind"))
+    QTest.mouseDClick(*where)
+    pump()
+    assert host.said == [] and buttons(host) == ["Pause", "End the day"]
 
 
 @pytest.mark.parametrize(("state", "words", "act", "here"), [
@@ -318,16 +421,16 @@ def test_whoever_starts_cortex_with_the_keyboard_finds_it_there_again(host: Host
     """For some seconds there is nothing to press."""
 
     for goes_elsewhere in (False, True):
-        host.page.apply_running("stopped")
+        host.page.apply_away(STOPPED)
         host.button("Start Cortex").setFocus(Qt.FocusReason.TabFocusReason)
         hit(Qt.Key.Key_Space)
-        host.page.apply_running("starting")
+        host.page.apply_away(STARTING)
         pump()
         assert host.window.focusWidget() is host.window
         if goes_elsewhere:
             host.page.goal.headline.show()
             host.page.goal.headline.setFocus(Qt.FocusReason.TabFocusReason)
-        host.tells(day(rev=1), "running")
+        host.tells(day(rev=1), back=True)
         pause = host.button("Pause")
         assert pause.hasFocus() is not goes_elsewhere
         assert (ring_of(pause).around is pause) is not goes_elsewhere, "with the ring they came with"
@@ -338,7 +441,7 @@ def test_one_key_pauses_and_the_same_key_takes_it_back(host: Host) -> None:
 
     host.window.setFocus()
     host.page.pause_or_resume()
-    pump()
+    host.notices_the_wait()
     assert host.said == [("paused", UNTIL_I_SAY)] and "Pausing…" in host.words()
     host.page.pause_or_resume()
     assert len(host.said) == 1, "that is on its way"
@@ -353,9 +456,9 @@ def test_one_key_pauses_and_the_same_key_takes_it_back(host: Host) -> None:
     assert "Cortex didn’t answer. It is not paused." in host.words()
 
 
-@pytest.mark.parametrize("running", ["starting", "stopping", "stopped"])
-def test_the_key_is_one_for_a_pause_and_for_nothing_else(host: Host, running: str) -> None:
-    host.page.apply_running(running)
+@pytest.mark.parametrize("away", [STARTING, STOPPING, STOPPED])
+def test_the_key_is_one_for_a_pause_and_for_nothing_else(host: Host, away: Away) -> None:
+    host.page.apply_away(away)
     pump()
     host.page.pause_or_resume()
     assert presses(host) == []
@@ -365,47 +468,40 @@ def test_the_key_is_one_for_a_pause_and_for_nothing_else(host: Host, running: st
 
 
 def test_it_can_be_started_from_here(host: Host) -> None:
-    host.page.apply_running("stopped")
+    """Whoever carries the press answers at once, and nobody waits for a document."""
+
+    host.page.remedy_wanted.connect(lambda what: host.page.apply_away(STARTING))
+    host.page.apply_away(STOPPED)
     pump()
-    assert "Cortex isn’t running on this Mac." in " ".join(host.words())
+    assert {STOPPED.title, STOPPED.text} <= set(host.words())
     host.said.clear()
     click(host.button("Start Cortex"))
-    click(host.page.foot.start)
-    assert host.said == [("start_wanted", None)] and "Starting…" in host.words()
-    host.page.apply_running("starting")
-    pump()
+    assert host.said == [("remedy_wanted", "start")]
     assert "Starting Cortex." in host.words() and buttons(host) == []
-    host.tells(day(rev=0), "running")
+    host.tells(day(rev=0), back=True)
     assert buttons(host) == ["Pause", "End the day"]
 
 
-def test_why_it_did_not_start_stands_where_the_goal_would_be(host: Host) -> None:
-    host.page.apply_running("starting")
-    host.page.apply_running("stopped", "Cortex didn’t start.", "Another Cortex is running on this Mac.")
+@pytest.mark.parametrize("kind", get_args(Kind))
+def test_what_happened_stands_where_the_goal_would_be_and_below_it_what_helps(host: Host, kind: Kind) -> None:
+    away = after(kind)
+    host.page.apply_away(away)
     pump()
-    assert {"Cortex didn’t start.", "Another Cortex is running on this Mac."} <= set(host.words())
-    assert buttons(host) == ["Start Cortex", "Quit Cortex"]
+    words = host.words()
+    assert away.title in words and "".join(away.text.split()) in "".join("".join(words).split())
+    first, last = [name for name in away.remedies if name != "quit"], ["Quit Cortex"] if away.remedies else []
+    assert buttons(host) == [SAYS[name] for name in first] + last
+    host.said.clear()
+    for name in away.remedies:
+        click(host.button(SAYS[name]))
+        if name == "anew":
+            assert {"Put the old one aside", "Never mind"} <= {*buttons(host)}, "that is a question"
+            click(host.button("Put the old one aside"))
+    assert host.said == [("remedy_wanted", name) for name in away.remedies]
 
 
-def test_a_stop_that_hangs_is_no_dead_end(host: Host) -> None:
-    """There is a way out again after the time in which it should have been done."""
-
-    host.page.apply_running("stopping")
+def test_while_it_stops_there_is_nothing_to_press(host: Host) -> None:
+    host.page.apply_away(STOPPING)
     pump()
     assert "Stopping Cortex." in host.words() and buttons(host) == []
     assert "Quit Cortex" not in [spoken(stop) for stop in chain(host.window)]
-    late = host.page._too_long
-    assert late.isActive() and 21_000 < late.interval() <= 25_000, "and it comes by itself"
-    host.clock[0] += 20_000
-    late.timeout.emit()
-    pump()
-    assert "Cortex may still be running." in " ".join(host.words()) and buttons(host) == ["Quit Cortex"]
-    host.said.clear()
-    click(host.button("Quit Cortex"))
-    assert host.said == [("quit_wanted", None)]
-    host.page.apply_running("stopping")
-    pump()
-    assert "Stopping Cortex." in host.words() and buttons(host) == [], "it tries once more"
-    host.page.apply_running("stopped")
-    pump()
-    assert buttons(host) == ["Start Cortex", "Quit Cortex"]

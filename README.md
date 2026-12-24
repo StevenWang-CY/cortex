@@ -32,7 +32,7 @@ stays yours.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/app-dark.png">
-  <img src="docs/pictures/app.png" width="880" alt="The window: the goal in large letters, the day as a line that leans from one Mac to another and back, and three things to pick up. Beside it a card, The same error for eight minutes, with a page to open, and the same card afterwards: Done, one tab opened, Undo for four more minutes.">
+  <img src="docs/pictures/app.png" width="880" alt="The window: the goal in large letters, the day as a line that leans from one Mac to another and back, and three things to pick up. Beside it a card, The same error for eight minutes, with a page to open, and the same card afterwards: Done, one tab opened, Undo until 15:32.">
 </picture>
 
 **The other desk.** Sit down at another of your Macs, and the page and the line

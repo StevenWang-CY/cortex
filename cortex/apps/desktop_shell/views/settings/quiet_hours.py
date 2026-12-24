@@ -156,7 +156,6 @@ class QuietHours(WeekLines):
 
         if place != self._under:
             self._under = place
-            self.setCursor(Qt.CursorShape.ArrowCursor if place is None else Qt.CursorShape.PointingHandCursor)
             self.update()
 
     # -- with the keyboard --------------------------------------------------

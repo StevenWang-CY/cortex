@@ -24,9 +24,8 @@ class Choices(QWidget):
     """The buttons are always the same few, and every document gives them other words.
 
     Whoever is here with the keyboard stays here, and nobody else is brought here. From one
-    main button it goes to the next, however long that takes. If there is none that can be
-    pressed, it waits at the card itself and not at a way out: the next Return would say the
-    opposite of what was meant.
+    main button it goes to the next, however long that takes. If there is none, it waits at the
+    card itself and not at a way out: the next Return would say the opposite of what was meant.
     """
 
     chosen = Signal(str)
@@ -54,20 +53,23 @@ class Choices(QWidget):
             # the window of Cortex that somebody is in.
             button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
 
-    def tell(self, line: Line, *, facts: bool) -> None:
-        """Offer what can be pressed now. ``facts``: those behind "Why this?" are there."""
+    def tell(self, line: Line, *, facts: bool, about: str = "") -> None:
+        """Offer what can be pressed now. ``facts``: those behind "Why this?" are there. ``about``
+        is what the main button does, for those who do not see it beside it."""
 
         offers = self._offers(line)
         ready = [button for button in offers if not (line.waits and button in (self.main, self.marked))]
-        self._waits = None if self._stays(offers, ready) else self._keyboard()
+        self._waits = None if self._stays(offers) else self._keyboard()
         if self._waits is not None:
-            # Left alone, Qt would take it to the next one, from a button that goes or has to wait.
+            # Left alone, Qt would take it to the next one, from a button that goes.
             self.window().setFocus()
         self._keep_places(line)
         self._acts = {button: choice.act for button, choice in offers.items()}
+        for button in (self.main, self.marked):
+            button.set_about(about)
         for button in self.buttons:
             button.setText(offers[button].label if button in offers else "")
-            button.setEnabled(button in ready)
+            button.set_busy(button in offers and button not in ready)
         # The others see them.
         self.why.setAccessibleName(f"{self.why.words}, expanded" if facts else "")
         self.note.setText(line.note)
@@ -128,11 +130,11 @@ class Choices(QWidget):
         at = self.window().focusWidget()
         return is_by_key(at) if at in self.buttons else self._waits
 
-    def _stays(self, offers: dict[Button, Choice], ready: list[Button]) -> bool:
-        """The button that has the keyboard goes on doing the same."""
+    def _stays(self, offers: dict[Button, Choice]) -> bool:
+        """The button that has the keyboard goes on doing the same, or waits for what it did."""
 
         at = self.window().focusWidget()
-        return isinstance(at, Button) and at in ready and self._acts.get(at) == offers[at].act
+        return isinstance(at, Button) and at in offers and self._acts.get(at) == offers[at].act
 
 
 class _Line(Bar):

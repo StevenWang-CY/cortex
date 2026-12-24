@@ -11,6 +11,7 @@ from PySide6.QtTest import QTest
 
 from cortex.apps.desktop_shell.theme.focus import ring_of
 from cortex.apps.desktop_shell.ui.ask import Ask
+from cortex.apps.desktop_shell.views.programs.rows import ProgramRows
 from cortex.scripts.desktop_scenes.programs import talking
 from cortex.tests.support.desktop import pump
 from cortex.tests.unit.desktop.drawer import FROM_ANTHROPIC
@@ -37,8 +38,8 @@ def test_it_can_be_gone_through_with_the_keyboard_alone(tmp_path: Path) -> None:
     QTest.keyClicks(line, FROM_ANTHROPIC)
     QTest.keyClick(line, Qt.Key.Key_Return)
     pump()
-    assert day.here == "Browser and editor" and day.window.focusWidget() is day.window.main
-    QTest.keyClick(day.tab() or day.window, Qt.Key.Key_Return)
+    assert day.here == "Browser and editor" and day.window.focusWidget() is day.window.aside
+    QTest.keyClick(day.window.aside, Qt.Key.Key_Return)
     pump()
     assert day.here == "Another Mac" and day.window.focusWidget() is day.window.aside
     QTest.keyClick(day.window.aside, Qt.Key.Key_Return)
@@ -75,7 +76,7 @@ def test_a_key_pressed_several_times_goes_on_by_one_stop(
 ], ids=["two", "three", "four"])
 @pytest.mark.parametrize(("begins", "after"), [
     ("What it does", "Focus and strain"), ("Focus and strain", "Claude"),
-    ("Claude", "Browser and editor"), ("Browser and editor", "Browser and editor"),
+    ("Claude", "Browser and editor"), ("Browser and editor", "Another Mac"),
 ])
 def test_quick_clicks_go_on_by_one_stop(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clicks: list[Callable[..., None]], begins: str,
@@ -88,17 +89,18 @@ def test_quick_clicks_go_on_by_one_stop(
     day = Day(tmp_path, claude=begins == "Focus and strain")
     day.go_to(begins)
     monkeypatch.setattr(Ask, "JUST_NOW", 0.4)
-    button = day.window.aside if begins == "Claude" else day.window.main
+    button = day.window.main if day.window.main.isVisible() and day.window.main.isEnabled() else day.window.aside
     at, below = button.mapTo(day.window, QPoint(12, 12)), day.window.windowHandle()
     press = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, at
     for click in clicks:
         click(below, *press)
         pump()
     assert day.here == after and day.ended == []
-    assert begins == after or day.progress.done == (NAMES.index(begins),)
+    assert day.progress.done == (NAMES.index(begins),)
+    if after == NAMES[-1]:
+        return
     QTest.qWait(450)
-    QTest.mouseClick(below, *press)
-    pump()
+    day.press(day.buttons()[0])
     assert day.here == NAMES[NAMES.index(after) + 1], "whoever has seen it goes on"
 
 
@@ -108,7 +110,7 @@ def test_connect_pressed_twice_does_not_pass_the_steps(
     day = Day(tmp_path)
     day.go_to("Browser and editor")
     monkeypatch.setattr(Ask, "JUST_NOW", 0.4)
-    day.window.main.setFocus(Qt.FocusReason.TabFocusReason)
+    day.window.findChildren(ProgramRows)[0].rows["chrome"].act.setFocus(Qt.FocusReason.TabFocusReason)
     for _ in range(3):
         QTest.keyClick(day.window.focusWidget(), Qt.Key.Key_Return)
         pump()
@@ -138,7 +140,7 @@ def test_whoever_types_is_not_taken_away_from_the_line(tmp_path: Path) -> None:
     assert day.buttons() == ["Go on without it"] and day.window.focusWidget() is line
 
 
-def test_the_keyboard_stays_at_the_main_button_while_a_key_is_kept(tmp_path: Path) -> None:
+def test_the_keyboard_stays_at_the_two_buttons_while_a_key_is_kept(tmp_path: Path) -> None:
     """For a moment there is neither a key to keep nor Claude switched on."""
 
     day = Day(tmp_path)
@@ -147,8 +149,8 @@ def test_the_keyboard_stays_at_the_main_button_while_a_key_is_kept(tmp_path: Pat
     day.window.main.setFocus(Qt.FocusReason.TabFocusReason)
     QTest.keyClick(day.window.main, Qt.Key.Key_Return)
     pump()
-    main = day.window.main
-    assert day.here == "Browser and editor" and day.window.focusWidget() is main and ring_of(main).around is main
+    there = day.window.aside
+    assert day.here == "Browser and editor" and day.window.focusWidget() is there and ring_of(there).around is there
 
 
 def test_the_keyboard_stays_at_the_two_buttons_when_one_of_them_goes(tmp_path: Path) -> None:
@@ -172,5 +174,5 @@ def test_each_stop_is_read_out_and_comes_before_its_buttons(
     assert heard == [], "whoever opens a window reads it by themselves"
     day.press("Begin")
     [said] = heard
-    assert said.startswith("Cortex can tell how long you stay with one thing. From which program")
+    assert said.startswith("Cortex can tell how long you stay with one thing. The line of your day")
     assert day.words.index("Estimate focus and strain") < day.words.index("Go on")

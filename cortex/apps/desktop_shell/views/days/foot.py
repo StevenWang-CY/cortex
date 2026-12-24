@@ -56,7 +56,7 @@ class Foot(QWidget):
         self._file = ("", "")
         self.said = LiveText("", "body", "ink_2", aloud=True)
         self.again = Button("")
-        self.export = Ask("Export", "Export what this Mac has kept", _KINDS, "Not now")
+        self.export = Ask("Export", "Export what this Mac has kept", _KINDS)
         bar = Bar()
         bar.put(self.said)
         bar.put(self.again)

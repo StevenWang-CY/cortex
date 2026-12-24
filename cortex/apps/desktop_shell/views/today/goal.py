@@ -108,12 +108,13 @@ class Goal(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self.headline = Headline()
-        self.headline.clicked.connect(self.begin)
+        self.headline.clicked.connect(lambda: self.begin())
         self._goal = ""
         self._others: tuple[str, ...] = ()
         self._sent: str | None = None
         """What the person meant last, until something comes of it."""
         self._open: _Writing | None = None
+        self._came_from: QWidget = self.headline
         self._by_key = False
         self._column = Column(self)
         self._column.put(self.headline, ABOVE)
@@ -160,13 +161,14 @@ class Goal(QWidget):
 
         return self._open is not None and self._open.line.hasSelectedText()
 
-    def begin(self) -> None:
-        """Somebody has pressed the headline."""
+    def begin(self, button: QWidget | None = None) -> None:
+        """Somebody has pressed the headline, or a ``button`` elsewhere that is for this."""
 
         if self._open is not None:
             return
-        self._by_key = is_by_key(self.headline)
-        self._open = opened = self._write(self.headline.goal, instead_of=self.headline.goal)
+        self._came_from = button or self.headline
+        self._by_key = is_by_key(self._came_from)
+        opened = self._write(self.headline.goal, instead_of=self.headline.goal)
         give_keyboard(opened.line, by_key=self._by_key)
         if self._by_key:
             deafen(opened.line)
@@ -178,16 +180,18 @@ class Goal(QWidget):
         """Nobody has answered. The words are still there, and what to do is up to the person."""
 
         self._sent = None
-        if self._open is None:
-            self._open = self._write(sent, instead_of=self._goal)
+        opened = self._open
+        if opened is None:
+            opened = self._write(sent, instead_of=self._goal)
+            self._came_from = self.headline
             at = self.window().focusWidget()
             if self.isVisible() and at in (None, self.window(), self.headline):
-                self._open.line.setFocus()
+                opened.line.setFocus()
             self.headline.hide()
         self.headline.show_goal(self._goal)
-        self._open.instead_of = self._goal
+        opened.instead_of = self._goal
         still = "The goal is still the old one." if self._goal else "The goal is not set."
-        self._open.field.refuse(f"Cortex didn’t answer. {still}")
+        opened.field.refuse(f"Cortex didn’t answer. {still}")
         self.changed.emit()
 
     def _write(self, words: str, *, instead_of: str) -> _Writing:
@@ -198,27 +202,41 @@ class Goal(QWidget):
         opened.line.returnPressed.connect(self.finish)
         opened.line.selectionChanged.connect(self.changed)
         QShortcut(QKeySequence(Qt.Key.Key_Escape), opened, self.end)
-        self._column.put(opened)
-        opened.show()
+        self._open = opened
+        self._stand(opened, in_place_of=self.headline)
         return opened
 
-    def end(self) -> None:
-        """Back to the headline, whatever is written."""
+    def _stand(self, part: QWidget, *, in_place_of: QWidget) -> None:
+        """Only one of the two ever has a place. With both, everything below would be drawn once
+        where it does not stay."""
 
+        self._column.removeWidget(in_place_of)
+        self._column.put(part, ABOVE if part is self.headline else 0)
+        part.show()
+
+    def end(self) -> None:
+        """Back to where somebody came from, whatever is written."""
+
+        self._close(self._came_from)
+
+    def _close(self, back_to: QWidget) -> None:
         opened, self._open = self._open, None
         if opened is None:
             return
-        at = self.window().focusWidget()
-        self.headline.show()
-        if at is not None and opened.isAncestorOf(at):
-            # Whoever came by mouse has the window itself, as when it opens.
-            to = self.headline if self._by_key else self.window()
-            give_keyboard(to, by_key=self._by_key)
-            deafen(to)
+        window = self.window()
+        at = window.focusWidget()
+        was_here = at is not None and opened.isAncestorOf(at)
+        if was_here:
+            window.setFocus()
+        self._stand(self.headline, in_place_of=opened)
         opened.hide()
-        self._column.removeWidget(opened)
         opened.deleteLater()
         self.changed.emit()
+        if was_here:
+            # Whoever came by mouse has the window itself, as when it opens.
+            to = back_to if self._by_key and back_to.isVisibleTo(window) else window
+            give_keyboard(to, by_key=self._by_key)
+            deafen(to)
 
     def finish(self) -> None:
         """Somebody is done, or has gone on to something else in this window."""
@@ -229,11 +247,14 @@ class Goal(QWidget):
             self._say(self._open.text)
 
     def _say(self, goal: str) -> None:
-        self.end()
-        if goal != self.headline.goal:
+        is_new = goal != self.headline.goal
+        if is_new:
+            # First of all: where there was no goal, the headline is on the page from now on.
             self._sent = goal
             self._waiting.begin()
             self.headline.show_goal(goal)
+        self._close(self.headline)
+        if is_new:
             self.meant.emit(goal)
 
     @called_by_qt

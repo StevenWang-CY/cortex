@@ -94,8 +94,8 @@ def test_an_error_that_stays_in_sight_for_eight_minutes_of_work() -> None:
     assert noticed.step.action_type == "search_error"
     assert noticed.step.target == "TypeScript error TS2322"
     assert noticed.reasons == (
-        "It appeared eight minutes ago, while you were working on parser.ts.",
-        "You have worked with it in sight for eight minutes.",
+        "It came up in parser.ts and has been there since.",
+        "Cortex knows no page about it, so it offers a search.",
     )
 
 
@@ -107,6 +107,20 @@ def test_an_error_with_a_page_of_its_own_opens_that_page() -> None:
     assert noticed.step.action_type == "open_url"
     assert noticed.step.target == "https://doc.rust-lang.org/error_codes/E0382.html"
     assert noticed.step.label == "E0382 in the Rust error index"
+    assert noticed.reasons[1] == "The Rust error index has a page about E0382."
+    rule = Fault("'x' is assigned a value but never used.", 90, "eslint", "no-unused-vars")
+    noticed = at_work().sees(9 * MINUTE, file=with_faults(rule))
+    assert noticed is not None and noticed.reasons[1] == "The ESLint rules have a page about no-unused-vars."
+
+
+def test_when_it_came_up_is_the_time_on_the_wall() -> None:
+    """However long the card has been there by the time somebody asks."""
+
+    desk = at_work()
+    came_up = desk.now
+    noticed = desk.sees(9 * MINUTE, file=with_faults(WRONG), time=lambda at: f"{at - came_up:.0f} s")
+    assert noticed is not None
+    assert noticed.reasons[0] == f"It came up at {TICK:.0f} s in parser.ts and has been there since."
 
 
 def test_what_was_there_when_the_file_was_opened_may_well_be_known() -> None:
@@ -157,7 +171,7 @@ def test_an_error_that_came_back_is_told_so() -> None:
         assert desk.sees(3 * MINUTE, file=PARSER) is None
     noticed = desk.sees(5 * MINUTE, file=with_faults(WRONG))
     assert noticed is not None
-    assert "You had got rid of it twice, and it came back." in noticed.reasons
+    assert noticed.reasons[0] == "It came up in parser.ts, went twice, and is back."
 
 
 def test_a_flicker_between_two_looks_is_no_coming_back() -> None:

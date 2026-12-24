@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QObject, Qt, QTimer
-from PySide6.QtGui import QGuiApplication, QScreen
+from PySide6.QtGui import QGuiApplication, QKeyEvent, QScreen
 from PySide6.QtWidgets import QApplication, QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.ui.window import AppWindow
 from cortex.apps.desktop_shell.views import over_others
 
@@ -22,6 +23,18 @@ class Night(AppWindow):
         )
         # Other windows open in the middle. This one is told where to be.
         self._placed = True
+
+    def fit(self) -> None:
+        """It is as large as the whole screen it was given, and has no title bar."""
+
+    @called_by_qt
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
+        """There is no button to close it by."""
+
+        if event.key() == Qt.Key.Key_Escape:
+            self.close()
+            return
+        super().keyPressEvent(event)
 
     def take(self, screen: QScreen) -> None:
         self.setWindowState(Qt.WindowState.WindowNoState)

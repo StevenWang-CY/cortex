@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 from urllib.parse import urlsplit
@@ -102,6 +102,8 @@ class Look:
     attempt: LeetCodeContext | None = None
     """At a problem on LeetCode, if that is the page in front."""
     going: Going = Going()
+    time: Callable[[float], str] = lambda at: ""
+    """A moment on that clock, as somebody reads it on the wall: "9:03". Empty if nobody says it."""
 
 
 def look_at(
@@ -112,6 +114,7 @@ def look_at(
     goal: str = "",
     attempt: LeetCodeContext | None = None,
     going: Going = Going(),
+    time: Callable[[float], str] = lambda at: "",
 ) -> Look:
     """Take what the editor and the browser have reported.
 
@@ -132,6 +135,7 @@ def look_at(
         goal=" ".join(goal.split()),
         attempt=attempt,
         going=going,
+        time=time,
     )
 
 

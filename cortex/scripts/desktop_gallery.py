@@ -53,8 +53,7 @@ def draw(out: Path, only: str = "") -> list[tuple[str, dict[Kind, Path]]]:
         files: dict[Kind, Path] = {}
         for kind in KINDS:
             theme().show(kind)
-            window = scene.build()
-            window.show()
+            window = scene.show()
             QApplication.processEvents()
             files[kind] = out / f"{scene.name.replace(' ', '-').replace(',', '')}-{kind}.png"
             window.grab().save(str(files[kind]))

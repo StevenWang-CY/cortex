@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt
+from PySide6.QtCore import QPointF, QRectF, QSize
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen
 
 from cortex.apps.desktop_shell.qt_calls import called_by_qt
@@ -32,7 +32,6 @@ class Switch(Pressable):
         self.setChecked(on)
         self._knob = Slide(self, lambda _: self.update(), at=float(on))
         self.toggled.connect(lambda on: self._knob.settle(float(on)))
-        self.setCursor(Qt.CursorShape.ArrowCursor)
 
     @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802

@@ -178,7 +178,7 @@ def test_what_it_does_is_written_there_until_one_can_see_it() -> None:
         seen.append(words(pause.screen))
 
     pause.run(lambda: pause.at(12.0), pause.press_the_switch, look, pause.press_the_switch, look)
-    assert "Shows your own" not in " ".join(seen[0]) and "Shows your own" in " ".join(seen[1])
+    assert ABOUT not in " ".join(seen[0]) and ABOUT in " ".join(seen[1])
     assert spoken(switch) == NAME and switch.whatsThis() == ABOUT
     assert not switch.isChecked()
 
@@ -640,7 +640,7 @@ def test_the_next_one_begins_with_everything_in_its_place() -> None:
     pause.run(look, lambda: seen.extend(words(pause.screen)))
     assert places[0] == places[1]
     assert seen == [
-        "Breathe in as it rises.", "Five minutes: in for four seconds, out for six.",
+        "Breathe in as it rises.", "In for four seconds, out for six.",
         "About five minutes left.", "With a sound", NAME, "Stop, Esc",
     ]
     assert pause.screen.camera.switch.isVisibleTo(pause.screen)

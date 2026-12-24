@@ -13,12 +13,14 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 
 from cortex.apps.desktop_shell.theme.focus import ring_of
+from cortex.apps.desktop_shell.theme.motion import SLOW_MS
 from cortex.apps.desktop_shell.theme.palette import DAY
 from cortex.apps.desktop_shell.theme.typeface import face
 from cortex.apps.desktop_shell.ui.arrange import Bar
 from cortex.apps.desktop_shell.ui.ask import Ask
 from cortex.apps.desktop_shell.ui.button import Button, ButtonKind
 from cortex.apps.desktop_shell.ui.places import Places
+from cortex.apps.desktop_shell.ui.rows import Entry, Item
 from cortex.apps.desktop_shell.ui.stops import Route
 from cortex.apps.desktop_shell.ui.switch import Switch
 from cortex.apps.desktop_shell.ui.typeset import natural_width
@@ -103,17 +105,35 @@ def test_a_busy_button_waits_and_keeps_the_keyboard() -> None:
     button.clicked.connect(lambda on: heard.append(on))
     shown(bar(button, other))
     button.setFocus(Qt.FocusReason.TabFocusReason)
-    button.set_busy(True, "Pausing…")
-    assert spoken(button) == "Pausing…" and button.hasFocus()
-    assert QAccessible.queryAccessibleInterface(button).state().disabled, "those who listen hear it"
-    QTest.mouseClick(button, Qt.MouseButton.LeftButton)
-    QTest.keyClick(button, Qt.Key.Key_Return)
-    press_as_voiceover_does(button)
-    pump(20)
-    assert heard == []
+    at_rest = picture(button)
+    for noticed in (False, True):
+        button.set_busy(True, "Pausing…")
+        if noticed:
+            button.notice()
+        assert button.hasFocus() and (picture(button) == at_rest) is not noticed, "nothing blinks"
+        assert spoken(button) == ("Pausing…" if noticed else "Pause")
+        assert QAccessible.queryAccessibleInterface(button).state().disabled == noticed
+        QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+        QTest.keyClick(button, Qt.Key.Key_Return)
+        press_as_voiceover_does(button)
+        pump(20)
+        assert heard == [], "it is deaf from the first moment"
     button.set_busy(False)
     QTest.keyClick(button, Qt.Key.Key_Space)
     assert heard == [False] and spoken(button) == "Pause"
+
+
+def test_an_answer_that_comes_at_once_was_never_to_be_seen() -> None:
+    button = Button("Pause", "main")
+    shown(bar(button))
+    at_rest = picture(button)
+    button.set_busy(True, "Pausing…")
+    button.set_busy(False)
+    QTest.qWait(SLOW_MS + 60)
+    assert picture(button) == at_rest and spoken(button) == "Pause" and button.isEnabled()
+    button.set_busy(True, "Pausing…")
+    until(lambda: spoken(button) == "Pausing…")
+    assert not button.isEnabled(), "one that takes longer is"
 
 
 def test_a_button_that_waits_has_room_for_what_it_says() -> None:
@@ -121,6 +141,7 @@ def test_a_button_that_waits_has_room_for_what_it_says() -> None:
     window = shown(bar(button, beside))
     for busy, words in ((True, "Taking both of them back…"), (False, "Undo")):
         button.set_busy(busy, words)
+        button.notice()
         pump()
         assert button.width() == button.sizeHint().width() == beside.x() - button.x() - 18
         assert [one.words for one in read(window)] == [words, "Got it"]
@@ -131,6 +152,7 @@ def test_a_button_that_waits_has_room_for_what_it_says() -> None:
 def test_what_cannot_be_pressed_looks_like_it(kind: ButtonKind, why: str) -> None:
     ready, waits = Button("Undo both", kind), Button("Undo both", kind)
     waits.set_busy(True) if why == "busy" else waits.setEnabled(False)
+    waits.notice()
     window = shown(bar(ready), bar(waits))
     before, after = picture(ready), picture(waits)
     assert pixels(after, DAY.ink_3) and not pixels(after, DAY.mark) and not pixels(after, DAY.ink)
@@ -265,14 +287,14 @@ def test_the_way_out_answers_nothing() -> None:
     assert window.isVisible(), "Escape left the question, not the window"
 
 
-def test_an_escape_that_no_question_needs_is_for_the_window() -> None:
+def test_escape_closes_the_question_and_nothing_else() -> None:
     question = ask()
     window = shown(bar(question))
     question.setFocus()
     question.open()
-    for still_there in (True, False):
+    for _ in range(2):
         QTest.keyClick(QApplication.focusWidget(), Qt.Key.Key_Escape)
-        assert window.isVisible() is still_there
+        assert not question.is_open and window.isVisible()
 
 
 def test_a_question_that_is_taken_back_leaves_the_keyboard_where_it_is() -> None:
@@ -542,8 +564,13 @@ def test_a_switch_has_an_edge_whichever_way_it_stands() -> None:
         until(lambda: not switch._knob.moving)
         image = picture(switch)
         assert contrast(image.pixelColor(17, 0), DAY.paper) > 3 and image.pixelColor(0, 0) == DAY.paper
-    assert switch.cursor().shape() is Qt.CursorShape.ArrowCursor, "as over any switch of a Mac"
-    assert Button("Undo").cursor().shape() is Qt.CursorShape.PointingHandCursor
+
+
+def test_the_arrow_stays_an_arrow() -> None:
+    """On a Mac a hand means a link, and there is none here."""
+
+    for part in (Switch(True), Button("Undo"), Button("Open it", "main"), Entry(Item("a", "A row"))):
+        assert part.cursor().shape() is Qt.CursorShape.ArrowCursor
 
 
 def test_a_switch_that_cannot_be_moved_is_paler_than_one_that_is_off() -> None:

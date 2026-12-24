@@ -6,17 +6,10 @@ from itertools import product
 
 import pytest
 
-from cortex.apps.desktop_shell.views.days.saying import (
-    NOTHING,
-    Away,
-    Why,
-    about_a_day,
-    about_days,
-    away_while,
-)
-
-STOPPED = Away("Cortex isn’t running on this Mac.", "What it has kept is safe.", can_start=True)
-STARTING = Away("Starting Cortex.", "This takes a few seconds.", can_start=False)
+from cortex.apps.desktop_shell.views.days.saying import NOTHING, Why, about_a_day, about_days
+from cortex.apps.desktop_shell.views.now import STARTING, Away
+from cortex.scripts.desktop_scenes import STOPPED
+from cortex.services.presentation.words import LOOKED_ON
 
 
 def days(away: Away | None = None, **so: bool) -> Why:
@@ -55,19 +48,11 @@ def test_whoever_waits_in_vain_can_try_again() -> None:
     assert a_day(failed=True).act == "Try again"
 
 
-def test_cortex_can_be_started_when_it_has_stopped_and_at_no_other_time() -> None:
-    assert away_while("running") is None
-    found = [away_while("starting"), away_while("stopping"), away_while("stopped")]
-    assert [away.act for away in found if away] == ["", "", "Start Cortex"]
-    failed = away_while("stopped", "Cortex didn’t start.", "Its folder cannot be written.")
-    assert failed == Away("Cortex didn’t start.", "Its folder cannot be written.", can_start=True)
-
-
 def test_while_cortex_is_away_that_is_the_reason() -> None:
-    assert days(STOPPED, any_days=False) == Why(STOPPED.title, STOPPED.text, "Start Cortex")
+    assert days(STOPPED, any_days=False) == Why(STOPPED.title, STOPPED.text, remedies=STOPPED.remedies)
     assert days(STARTING, any_days=False, missing=True, long=True) == Why(STARTING.title, STARTING.text)
     assert days(STOPPED, more=True) == Why(
-        "There are earlier days.", "They come as soon as Cortex runs.", "Start Cortex"
+        "There are earlier days.", "They come as soon as Cortex runs.", remedies=STOPPED.remedies
     )
     assert days(STOPPED) == NOTHING, "all of them are there"
     assert a_day(STOPPED, failed=True).title == STOPPED.title and a_day(STOPPED, told=True) == NOTHING
@@ -77,4 +62,4 @@ def test_while_cortex_is_away_that_is_the_reason() -> None:
 def test_while_others_look_on_nothing_else_is_said_of_a_day(away: Away | None) -> None:
     names = ("told", "failed", "long", "in_vain")
     said = {a_day(away, watched=True, **dict(zip(names, so, strict=True))) for so in product((False, True), repeat=4)}
-    assert said == {Why("Others may see this screen.", "What you were on is back once you are by yourself again.")}
+    assert said == {Why(*LOOKED_ON)}

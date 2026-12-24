@@ -115,7 +115,7 @@ def slip() -> str:
         "taking back": replace(_with(agreed, "done"), taking_back=True),
         "undone": _with(agreed, "undone"),
     }
-    told = {phase: tell(story, now, rev=1).model_dump() for phase, story in stories.items()}
+    told = {phase: tell(story, now, CALENDAR, rev=1).model_dump() for phase, story in stories.items()}
     view = told["proposed"]
     stops = "".join(
         f'<li class="proposed"><strong>{escape(step["text"])}</strong><span>{escape(step["where"])}</span></li>'
@@ -127,7 +127,7 @@ def slip() -> str:
             "text": document["text"],
             "note": document["note"],
             "main": document["main"] and {key: document["main"][key] for key in ("label", "marked")},
-            "steps": [{key: step[key] for key in ("text", "state")} for step in document["steps"]],
+            "steps": [{key: step[key] for key in ("text", "where", "state")} for step in document["steps"]],
         }
         for phase, document in told.items()
     }

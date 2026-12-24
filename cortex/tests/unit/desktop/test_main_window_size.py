@@ -14,7 +14,7 @@ from PySide6.QtCore import QPoint, QRect, QSize, Qt
 from cortex.apps.desktop_shell.ui.text import Text
 from cortex.apps.desktop_shell.window import MainWindow, Place
 from cortex.tests.support.desktop import place, pump, shown, until
-from cortex.tests.support.today import go, main_window
+from cortex.tests.support.today import day, go, main_window
 
 
 def room(made: MainWindow) -> QRect:
@@ -24,16 +24,68 @@ def room(made: MainWindow) -> QRect:
 # -- how large it is --------------------------------------------------------
 
 
-def test_today_is_narrow_and_the_window_grows_to_the_right_for_the_others() -> None:
+@pytest.mark.parametrize("state", ["nothing yet", "one Mac", "two Macs", "paused", "day ended"])
+def test_at_today_it_is_as_high_as_what_there_is_to_say(state: str) -> None:
+    """At the width it has. Nothing scrolls, and nothing is left over."""
+
     made = main_window()
-    at, high = made.pos(), made.height()
-    assert (made.width(), made.minimumWidth(), made.maximumWidth()) == (400, 400, 400)
+    made.today.apply_day(day(state, rev=2))
+    pump()
+    last = place(made.today.foot, made)
+    assert last.bottom() + 1 == made.height() and not made.today.page.verticalScrollBar().maximum()
+    assert made.minimumHeight() == made.maximumHeight() == made.height()
+    above = place(made.today.page.content, made)
+    assert last.top() - above.bottom() <= 2, "the buttons stand right below the last words"
+
+
+def test_it_becomes_higher_or_lower_with_the_words_that_come_and_go_and_never_in_between() -> None:
+    """Its upper edge stays. Nobody sees new words in a window that is still too low for them."""
+
+    made = main_window()
+    at, before = made.pos(), made.height()
+    for rev, state in enumerate(("one Mac", "two Macs", "day ended", "two Macs"), start=2):
+        made.today.apply_day(day(state, rev=rev))
+        assert made.height() == made.head.height() + made.today.height_at(400), "in the same moment"
+        assert made.pos() == at
+    assert made.height() == before
+    made.today.apply_day(day(rev=9, detail="One hour twenty on it, since 14:08."))
+    assert made.height() == before, "a minute more is not another height"
+
+
+def test_whoever_writes_a_goal_has_the_room_for_it() -> None:
+    made = main_window()
+    before = made.height()
+    made.today.goal.begin()
+    pump()
+    assert made.height() > before and not made.today.page.verticalScrollBar().maximum()
+    made.today.goal.end()
+    pump()
+    assert made.height() == before
+
+
+def test_there_somebody_can_make_it_wider_and_not_higher() -> None:
+    made = main_window()
+    least, most = made.today.WIDE
+    assert (made.width(), made.minimumWidth(), made.maximumWidth()) == (400, least, most)
+    long = day(rev=2, title="Rewrite the section on failure models so that everybody understands it")
+    made.today.apply_day(long)
+    pump()
+    high = made.height()
+    made.resize(most, high)
+    pump()
+    assert made.width() == most and made.height() < high, "the same words need fewer lines"
+    assert place(made.today.foot, made).bottom() + 1 == made.height()
+
+
+def test_for_the_other_places_it_grows_to_the_right_and_its_corner_stays() -> None:
+    made = main_window()
+    at, small = made.pos(), made.size()
     for where in ("days", "settings"):
         go(made, where)
-        assert made.size() == QSize(860, high) and made.pos() == at
-    assert made.maximumWidth() > 10_000, "here anybody may make it wider"
+        assert made.size() == QSize(860, 640) and made.pos() == at
+    assert made.maximumWidth() > 10_000, "here anybody may make it as large as they like"
     go(made, "today")
-    assert made.size() == QSize(400, high) and made.pos() == at
+    assert made.size() == small and made.pos() == at
 
 
 def test_the_places_stay_under_the_pointer_when_the_window_grows() -> None:
@@ -61,6 +113,17 @@ def test_at_the_edge_of_the_screen_it_makes_room_and_goes_back() -> None:
     assert made.pos() == home
 
 
+def test_at_the_foot_of_the_screen_it_makes_room_for_what_comes_and_goes_back() -> None:
+    made = main_window()
+    made.today.apply_day(day("one Mac", rev=2))
+    home = QPoint(40, room(made).bottom() + 1 - made.height())
+    made.move(home)
+    made.today.apply_day(day(rev=3))
+    assert room(made).contains(made.geometry()) and made.y() < home.y()
+    made.today.apply_day(day("one Mac", rev=4))
+    assert made.pos() == home
+
+
 def test_whoever_has_moved_it_meanwhile_wants_it_there() -> None:
     made = main_window()
     made.move(room(made).right() - 410, 60)
@@ -70,50 +133,43 @@ def test_whoever_has_moved_it_meanwhile_wants_it_there() -> None:
     assert made.pos() == QPoint(120, 90)
 
 
-def test_a_size_that_somebody_has_chosen_is_kept_for_each_width() -> None:
+def test_a_size_that_somebody_has_made_is_kept_for_its_place() -> None:
     made = main_window()
-    made.resize(400, 560)
-    go(made, "days")
-    assert made.height() == 640, "not lower than this place would like to be"
-    made.resize(1000, 700)
-    go(made, "today")
-    assert made.size() == QSize(400, 560)
-    go(made, "settings")
-    assert made.size() == QSize(1000, 700), "from one wide place to the other nothing changes"
-
-
-def test_what_somebody_has_made_smaller_stays_smaller() -> None:
-    made = main_window()
-    go(made, "days")
-    for size in (QSize(1000, 760), QSize(700, 520)):
+    made.resize(520, made.height())
+    pump()
+    for size in (QSize(1000, 700), QSize(700, 520)):
+        go(made, "days")
         made.resize(size)
         go(made, "today")
-        go(made, "days")
-        assert made.size() == size
+        assert made.width() == 520
+        go(made, "settings")
+        assert made.size() == size, "from one wide place to the other nothing changes"
+        go(made, "today")
 
 
 def test_as_large_as_the_screen_is_a_size_like_any_other() -> None:
-    """A double click on the title bar makes it so. It belongs to the place it was done at, and
-    keeps no other place from having the width it needs."""
+    """A double click on the title bar makes it so. At Today that is as wide as a row may be."""
 
-    made = main_window()
-    made.showMaximized()
-    pump()
-    for where, wide, least in (("days", 860, 640), ("today", 400, 400), ("settings", 860, 640)):
-        go(made, where)
-        assert (made.width(), made.minimumWidth()) == (wide, least)
-        assert (made.maximumWidth() == 400) is (where == "today")
-    made.resize(1000, 700)
-    go(made, "today")
     made = main_window()
     go(made, "days")
     made.showMaximized()
     pump()
     assert made.size() == room(made).size()
     go(made, "today")
-    assert (made.size(), made.maximumWidth()) == (QSize(400, 700), 400)
+    assert made.width() == 400 and made.maximumWidth() == made.today.WIDE[1]
     go(made, "days")
     assert made.size() == room(made).size(), "here it was wanted so"
+
+
+def test_on_a_screen_that_is_lower_than_all_of_it_the_page_scrolls_above_its_buttons(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    made = main_window()
+    monkeypatch.setattr(made, "_room", lambda: QRect(0, 0, 1280, 420))
+    made.today.settled.emit()
+    pump()
+    assert made.height() == 420 and made.today.page.verticalScrollBar().maximum() > 0
+    assert place(made.today.foot, made).bottom() + 1 == 420, "whatever there is to press can be reached"
 
 
 def test_it_never_has_a_screen_for_itself() -> None:
@@ -138,7 +194,7 @@ def test_the_title_bar_needs_room_too() -> None:
     def fits() -> bool:
         return room(made).contains(made.frameGeometry())
 
-    made.move(600, room(made).bottom() - 700)
+    made.move(600, room(made).bottom() - 200)
     assert not fits(), "no program pushes it back by itself"
     go(made, "days")
     assert fits()
@@ -156,18 +212,19 @@ import faulthandler
 faulthandler.dump_traceback_later(30, exit=True)
 import cortex.tests.conftest
 from cortex.tests.support.desktop import application, pump
-from cortex.tests.support.today import go, main_window
+from cortex.tests.support.today import day, go, main_window
 
 laptop, large = application().screens()
 kept = {}
 
 def look(what):
     pump()
-    print(what, made.screen().name(), *made.pos().toTuple(), *made.size().toTuple())
+    high = made.height() if made.place != "today" else "its own height"
+    print(what, made.screen().name(), *made.pos().toTuple(), made.width(), high)
 
 made = main_window(kept)
 made.move(1800, 40)
-made.resize(400, 1300)
+made.resize(500, made.height())
 look("Today, left as")
 go(made, "days")
 made.resize(1900, 1200)
@@ -200,9 +257,9 @@ def test_on_a_second_and_larger_screen_it_keeps_its_size(tmp_path: Path) -> None
         env={**os.environ, "QT_QPA_PLATFORM": f"offscreen:configfile={kept}"},
     )
     assert ran.stdout.splitlines() == [
-        "Today, left as large 1800 40 400 1300",
+        "Today, left as large 1800 40 500 its own height",
         "Days, left as large 1800 40 1900 1200",
-        "Today, the next day large 1800 40 400 1300",
+        "Today, the next day large 1800 40 500 its own height",
         "Days, the next day large 1800 40 1900 1200",
         "On the laptop laptop 0 0 1436 896",
     ], ran.stderr[-2000:]
@@ -215,14 +272,25 @@ def test_it_opens_the_next_day_where_it_was_left() -> None:
     kept: dict[str, str] = {}
     made = main_window(kept)
     made.move(80, 60)
-    made.resize(400, 600)
+    made.resize(480, made.height())
     go(made, "days")
     made.resize(900, 680)
     made.close()
     again = main_window(kept)
-    assert again.place == "today" and (again.pos(), again.size()) == (QPoint(80, 60), QSize(400, 600))
+    assert again.place == "today" and (again.pos(), again.width()) == (QPoint(80, 60), 480)
     go(again, "settings")
     assert again.size() == QSize(900, 680)
+
+
+def test_only_what_somebody_has_done_is_written_down() -> None:
+    """Else a better size of a later Cortex would never be seen by whoever knows this one."""
+
+    kept: dict[str, str] = {}
+    made = main_window(kept)
+    for where in ("days", "settings", "today"):
+        go(made, where)
+    made.close()
+    assert set(json.loads(kept["window"])) == {"at"}
 
 
 @pytest.mark.parametrize("where", ["today", "days"])
@@ -302,5 +370,4 @@ def test_what_makes_no_sense_does_not_keep_it_from_opening(nonsense: str) -> Non
         made.show_place(where)
         pump()
         assert made.isVisible() and room(made).contains(made.geometry())
-        assert made.width() >= getattr(made, where).LEAST[0] and made.height() >= 480
     assert made.width() == 400

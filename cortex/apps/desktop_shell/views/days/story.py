@@ -25,8 +25,8 @@ from cortex.services.presentation.words import (
     sentence,
 )
 
-NO_GOAL: Final = "No goal was named."
-NOTHING_KEPT: Final = "Nothing else was kept."
+NO_GOAL: Final = "Without a goal."
+NOTHING_KEPT: Final = "Only the times were kept."
 UNREADABLE: Final = "Cortex couldn’t read what it kept of this time."
 ONE_OF_BOTH: Final = "This was not kept, or Cortex couldn’t read it."
 _NO_GAP_MS: Final = 5 * MINUTE_MS
@@ -150,7 +150,7 @@ def _suggestion(one: SuggestionRecord) -> str:
 
 def _break(record: BreakRecord) -> str:
     how_long = duration(round(record.duration_seconds * 1000))
-    return sentence(f"{how_long} of breathing{'' if record.completed else ', ended early'}")
+    return sentence(f"{how_long} of breathing")
 
 
 @dataclass(frozen=True, slots=True)

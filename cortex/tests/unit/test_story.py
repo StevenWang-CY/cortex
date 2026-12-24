@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Awaitable, Callable
 from itertools import product
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from countermand.coordinator import State
@@ -23,10 +25,12 @@ from cortex.services.presentation.story import (
     what_may_stay,
 )
 from cortex.services.presentation.suggestion import LINGER_MS, Story, tell
+from cortex.services.presentation.words import Calendar
 from cortex.tests.unit.transaction_desk import BROWSER, EDITOR, MINUTE_MS, Desk, plan
 
 CHROME, CODE = Program(BROWSER[1], BROWSER[0]), Program(EDITOR[1], EDITOR[0])
 BOTH = (CHROME, CODE)
+BERLIN = Calendar(ZoneInfo("Europe/Berlin"))
 LOST = "VS Code could not find parser.py"
 DAY_MS = 86_400_000
 OFFERED_MS = 5 * MINUTE_MS - PERMISSION_MS
@@ -41,7 +45,7 @@ async def read(desk: Desk, places: tuple[Program, ...] = BOTH, words: bool = Tru
 
 
 async def told(desk: Desk, places: tuple[Program, ...] = BOTH, words: bool = True) -> SuggestionView:
-    return tell(await read(desk, places, words), desk.clock.unix_ms(), rev=1)
+    return tell(await read(desk, places, words), desk.clock.unix_ms(), BERLIN, rev=1)
 
 
 def card(view: SuggestionView) -> tuple[str, str, str | None]:
@@ -105,18 +109,22 @@ async def test_while_it_is_being_done() -> None:
     assert [step.state for step in (await told(desk)).steps] == ["done", "working"]
 
 
-async def test_what_was_done_and_how_long_it_can_be_undone() -> None:
+async def test_what_was_done_and_until_when_it_can_be_undone() -> None:
+    """The time stays true while it passes, so nobody has to be told anew each minute."""
+
     desk = await Desk.open("docs", "file")
     await desk.say(await desk.agree(), docs="made", file="made")
     view = await told(desk)
     assert card(view) == ("Done. One tab opened, one file shown.", "Nothing else changed.", "Undo both")
-    assert [step.text for step in view.steps] == ["The reference", "parser.py, line 88"]
-    notes = []
-    for wait in (0, 2 * MINUTE_MS, 2 * MINUTE_MS + 30_000, 30_000):
-        desk.wait(wait)
-        notes.append((await told(desk)).note)
-    assert notes == ["for five more minutes", "for three more minutes", "for a few more seconds", ""]
-    assert (await told(desk)).main is None
+    assert [(step.text, step.where) for step in view.steps] == [
+        ("The reference", "docs.example.org"), ("parser.py, line 88", "VS Code"),
+    ]
+    assert view.ends is not None and view.note == f"until {BERLIN.clock(view.ends)}"
+    desk.wait(5 * MINUTE_MS - 1)
+    assert (await told(desk)).note == view.note
+    desk.wait(1)
+    late = await told(desk)
+    assert (late.main, late.note) == (None, "")
 
 
 async def test_only_what_was_changed_is_counted() -> None:
@@ -124,18 +132,18 @@ async def test_only_what_was_changed_is_counted() -> None:
     await desk.say(await desk.agree(), docs="made", file="already")
     view = await told(desk)
     assert card(view) == ("Done. One tab opened.", "Nothing else changed.", "Undo")
-    assert view.steps[1].text == "parser.py, line 88 was in front already"
+    assert (view.steps[1].text, view.steps[1].where) == ("parser.py, line 88", "in front already")
 
 
 @pytest.mark.parametrize(
-    ("steps", "text"),
-    [(("docs",), "The reference was open already."), (("docs", "file"), "Everything was there already.")],
+    ("steps", "title"),
+    [(("docs",), "It was there already."), (("docs", "file"), "It was all there already.")],
 )
-async def test_when_all_of_it_was_so_already(steps: tuple[str, ...], text: str) -> None:
+async def test_when_all_of_it_was_so_already(steps: tuple[str, ...], title: str) -> None:
     desk = await Desk.open(*steps)
     await desk.say(await desk.agree(), **dict.fromkeys(steps, "already"))
     view = await told(desk)
-    assert card(view) == ("Nothing had to change.", text, None)
+    assert card(view) == (title, "", None) and view.steps[0].where == "open already"
     assert view.ends is not None
 
 
@@ -160,12 +168,13 @@ async def test_what_is_agreed_to_together_is_taken_back_together() -> None:
     assert undo is not None
     view = await told(desk)
     assert card(view) == ("Taking it back.", f"{LOST}.", None)
-    assert view.note == "One moment"
     await desk.hand_out(undo)
     await desk.say(undo, docs="undone")
     view = await told(desk)
-    assert card(view) == ("Nothing changed.", f"{LOST}. So the rest was taken back.", None)
-    assert [step.text for step in view.steps] == ["The reference is closed again", "Show parser.py, line 88"]
+    assert card(view) == ("Nothing changed.", f"{LOST}, so the rest was taken back.", None)
+    assert [(step.text, step.where) for step in view.steps] == [
+        ("The reference", "closed again"), ("parser.py, line 88", "didn’t work"),
+    ]
 
 
 async def test_what_somebody_uses_by_then_stays_and_the_card_says_so() -> None:
@@ -175,7 +184,7 @@ async def test_what_somebody_uses_by_then_stays_and_the_card_says_so() -> None:
     await desk.hand_out(undo)
     await desk.say(undo, docs="left: You have used this tab since")
     assert card(await told(desk)) == (
-        "Not all of it worked.", f"{LOST}. You have used this tab since. It is yours now.", None,
+        "Not all of it worked.", f"{LOST}. The tab stays, because you have used it since.", None,
     )
 
 
@@ -191,8 +200,8 @@ async def test_an_approval_that_reached_nobody() -> None:
 @pytest.mark.parametrize(
     ("late", "after"),
     [
-        ("nothing", "VS Code did not answer in time. So the rest was taken back."),
-        ("undone", "VS Code did not answer in time. So it was taken back."),
+        ("nothing", "VS Code did not answer in time, so the rest was taken back."),
+        ("undone", "VS Code did not answer in time, so it was taken back."),
     ],
 )
 async def test_a_program_that_does_not_answer(late: str, after: str) -> None:
@@ -222,7 +231,7 @@ async def test_what_goes_with_its_consent_has_not_failed_and_the_card_says_why()
         "Not everything could be taken back.", f"{CHANGED} VS Code did not go back.", "Try again",
     )
     undo = await desk.undo()
-    assert undo is not None and card(await told(desk))[:2] == ("Taking it back.", ""), "they asked"
+    assert undo is not None and card(await told(desk))[:2] == ("Taking it back.", "One moment."), "they asked"
     await desk.say(undo, file="undone")
     assert card(await told(desk)) == ("Undone.", "Everything is back as it was.", None)
 
@@ -233,7 +242,7 @@ async def test_what_goes_with_its_consent_has_not_failed_and_the_card_says_why()
         ("undone", "Undone.", f"{CHANGED} Everything is back as it was."),
         (
             "left: You have used this tab since", "Nothing was taken back.",
-            f"{CHANGED} You have used this tab since. It is yours now.",
+            f"{CHANGED} The tab stays, because you have used it since.",
         ),
     ],
 )
@@ -286,7 +295,7 @@ async def test_what_cut_it_short_is_told(what: str, text: str) -> None:
         await desk.coordinator.close_what_is_over()
     [undo] = await desk.undos()
     # Whoever has just pressed the button knows why.
-    now = "" if what == "the person wants it back" else text
+    now = "One moment." if what == "the person wants it back" else text
     assert card(await told(desk)) == ("Taking it back.", now, None)
     await desk.say(undo, docs="nothing")
     assert card(await told(desk)) == ("Nothing changed.", text, None)
@@ -321,7 +330,7 @@ async def test_the_reason_is_still_told_when_everything_is_taken_back(how: str, 
     await desk.say(command, docs="made")
     assert card(await told(desk)) == ("Taking it back.", why, None)
     await desk.say(undo, docs="undone")
-    assert card(await told(desk)) == ("Nothing changed.", f"{why} So it was taken back.", None)
+    assert card(await told(desk)) == ("Nothing changed.", f"{why[:-1]}, so it was taken back.", None)
 
 
 @pytest.mark.parametrize(
@@ -329,7 +338,7 @@ async def test_the_reason_is_still_told_when_everything_is_taken_back(how: str, 
     [
         (
             "left: You have used this tab since", "Nothing was taken back.",
-            f"{CLOSED} You have used this tab since. It is yours now.", None,
+            f"{CLOSED} The tab stays, because you have used it since.", None,
         ),
         (
             "stuck: The browser did not close the tab", "It could not be taken back.",
@@ -350,7 +359,7 @@ async def test_everybody_who_did_not_answer_in_time_is_named_once() -> None:
     desk, command, undo = await _cut_off("nobody answers", "docs", "search", "file")
     await desk.say(command, docs="made", search="made", file="made")
     await desk.say(undo, docs="undone", search="undone", file="undone")
-    assert (await told(desk)).text == "Chrome and VS Code did not answer in time. So it was taken back."
+    assert (await told(desk)).text == "Chrome and VS Code did not answer in time, so it was taken back."
 
 
 async def test_who_was_late_is_known_whatever_they_have_said_since() -> None:
@@ -372,7 +381,7 @@ async def test_a_step_that_failed_and_a_program_that_was_silent_are_both_told() 
     await desk.say(given_up.active_restore, file="undone")
     assert card(await told(desk)) == (
         "Nothing changed.",
-        "The browser did not open the page. VS Code did not answer in time. So the rest was taken back.",
+        "The browser did not open the page. VS Code did not answer in time, so the rest was taken back.",
         None,
     )
 
@@ -383,7 +392,7 @@ async def test_a_doubt_that_is_cleared_up_leaves_nothing_but_that_it_did_not_wor
     assert undo is not None
     await desk.say(undo, docs="undone")
     assert card(await told(desk)) == (
-        "Nothing changed.", "Not all of it worked. So it was taken back.", None,
+        "Nothing changed.", "Not all of it worked, so it was taken back.", None,
     )
 
 
@@ -399,8 +408,8 @@ async def test_undo(how: str) -> None:
     undo = await desk.undo()
     assert undo is not None
     view = await told(desk)
-    assert card(view) == ("Taking it back.", "", None)
-    assert (view.note, [choice.act for choice in view.asides]) == ("One moment", ["close"])
+    assert card(view) == ("Taking it back.", "One moment.", None)
+    assert (view.note, [choice.act for choice in view.asides]) == ("", ["close"])
     await desk.say(undo, docs=how)
     view = await told(desk)
     assert card(view) == ("Undone.", "Everything is back as it was.", None)
@@ -412,16 +421,16 @@ async def test_undo(how: str) -> None:
     [
         (
             "left: You have used this tab since", "undone", "Undone, except one tab.",
-            "You have used this tab since. It is yours now.",
+            "You have used it since, so it stays.",
         ),
         (
             "undone", "left: You have worked on it", "Undone, except one file.",
-            "You have worked on it. It is yours now.",
+            "You have worked on it, so it stays.",
         ),
         (
             "left: You have used this tab since", "left: You have pinned it",
             "Nothing was taken back.",
-            "You have used this tab since. You have pinned it. They are yours now.",
+            "You have used them since, so they stay.",
         ),
     ],
 )
@@ -470,7 +479,7 @@ async def test_what_could_not_be_taken_back_is_told_while_somebody_else_is_away(
     await desk.say(undo, docs="undone")
     again = await desk.undo()
     assert again is not None
-    assert card(await told(desk)) == ("Taking it back.", "", None), "that was the time before"
+    assert card(await told(desk)) == ("Taking it back.", "One moment.", None), "that was the time before"
 
 
 async def test_a_failure_that_cannot_be_taken_back_gives_both_reasons() -> None:
@@ -495,7 +504,7 @@ async def test_when_nobody_can_tell() -> None:
     assert card(view) == (
         "Cortex can’t tell if it worked.",
         "VS Code stopped while it was opening parser.py. Have a look at parser.py, line 88.",
-        "Undo what it can",
+        "Undo",
     )
 
 
@@ -548,7 +557,7 @@ async def test_an_undo_that_has_to_wait_says_for_whom() -> None:
         assert (view.note, [choice.act for choice in view.asides]) == ("", ["close"])
     # Whoever has done their part is not waited for.
     await desk.say(undo, docs="undone")
-    assert (await told(desk, (CODE,))).note == "One moment"
+    assert (await told(desk, (CODE,))).text == "One moment."
 
 
 async def test_a_program_that_is_there_and_silent_is_named_after_a_minute() -> None:
@@ -559,7 +568,7 @@ async def test_a_program_that_is_there_and_silent_is_named_after_a_minute() -> N
     undo = await desk.undo()
     assert undo is not None
     desk.wait(MINUTE_MS - 1)
-    assert (await told(desk)).note == "One moment"
+    assert (await told(desk)).text == "One moment."
     desk.wait(1)
     view = await told(desk)
     assert (view.text, view.note) == (
@@ -578,10 +587,10 @@ async def test_a_program_that_is_there_and_silent_is_named_after_a_minute() -> N
     just_back = Program(CHROME.id, CHROME.client, since=desk.clock.unix_ms())
     assert (await told(desk, (just_back, CODE))).text == "VS Code did not go back."
     assert await desk.undo() is not None
-    assert (await told(desk)).note == "One moment"
+    assert (await told(desk)).text == "One moment."
     # If the clock was set, nobody can tell how long it has been, and in doubt it is told.
     desk.clock.jump_wall(-DAY_MS)
-    assert (await told(desk)).note == ""
+    assert "have not answered yet" in (await told(desk)).text
 
 
 async def test_whoever_has_answered_is_not_waited_for_any_more() -> None:
@@ -594,7 +603,7 @@ async def test_whoever_has_answered_is_not_waited_for_any_more() -> None:
     assert undo is not None
     await desk.say(undo, file="stuck: VS Code did not go back")
     view = await told(desk, (CHROME,))
-    assert (view.text, view.note) == ("VS Code did not go back.", "One moment")
+    assert (view.text, view.note) == ("VS Code did not go back.", "")
     assert (await told(desk, ())).text == (
         "VS Code did not go back. Chrome isn’t connected. As soon as it is, this is taken back."
     )
@@ -603,13 +612,12 @@ async def test_whoever_has_answered_is_not_waited_for_any_more() -> None:
 async def test_a_program_that_never_said_who_it_is_is_called_what_it_is() -> None:
     desk = await Desk.open("file")
     command = await desk.agree()
+    assert (await told(desk, ())).steps[0].where == "Editor"
     await desk.coordinator.give_up(command.authorization.authorization_id)
-    view = await told(desk, ())
-    assert view.text == (
+    assert (await told(desk, ())).text == (
         "The editor did not answer in time."
         " The editor isn’t connected. As soon as it is, this is taken back."
     )
-    assert view.steps[0].where == "Editor"
 
 
 @pytest.mark.parametrize(
@@ -709,8 +717,8 @@ async def test_the_time_on_the_card_is_the_time_that_is_left(set_to: int) -> Non
     desk.wait(2 * MINUTE_MS)
     desk.clock.jump_wall(set_to)
     view = await told(desk)
-    assert view.note == "for three more minutes"
     assert view.ends == desk.clock.unix_ms() + 3 * MINUTE_MS
+    assert view.note == f"until {BERLIN.clock(view.ends)}"
 
 
 @pytest.mark.parametrize("waited", [0, 2 * MINUTE_MS])
@@ -819,11 +827,11 @@ def test_rows_of_the_first_version_can_be_told() -> None:
     for row in json.loads(fixture.read_text("utf-8"))["tables"]["intervention_transactions"]:
         found = InterventionTransaction.model_validate_json(row["aggregate_json"])
         story = read_story(None, found, BOTH, found.updated_at_unix_ms)
-        cards[found.intervention_id] = card(tell(story, found.updated_at_unix_ms, rev=1))
+        cards[found.intervention_id] = card(tell(story, found.updated_at_unix_ms, BERLIN, rev=1))
     assert cards == {
         "int_applied": ("Done. One tab opened, one file shown.", "Nothing else changed.", None),
         "int_restored": (
-            "Nothing changed.", "The file was not found. So the rest was taken back.", None,
+            "Nothing changed.", "The file was not found, so the rest was taken back.", None,
         ),
     }
 
@@ -889,9 +897,9 @@ async def _is_true(desk: Desk, truth: dict[str, str], *, asked: bool) -> None:
     # Only while it is being made is there nothing to press, and that lasts seconds.
     assert view.main or view.asides or known.stage is State.APPLYING, said
     if known.stage is not State.RESTORING:
-        if title.startswith("Nothing changed") or title.startswith("Nothing had to"):
+        if title.startswith("Nothing changed") or title.endswith("there already."):
             assert not (there | left | doubt), said
-        if title.startswith("Nothing had to"):
+        if title.endswith("there already."):
             assert set(truth.values()) == {"already"}, said
         if title.startswith("Done."):
             assert there and not (doubt | left | back), said
@@ -903,7 +911,7 @@ async def _is_true(desk: Desk, truth: dict[str, str], *, asked: bool) -> None:
         if "could not be taken back" in title or "Not everything" in title:
             assert there and not doubt, said
         assert ("can’t tell" in title) is bool(doubt), said
-        assert ("yours now" in text) is (bool(left) and not (there | doubt)), said
+        assert bool(re.search(r"\bstays?\b", text)) is (bool(left) and not (there | doubt)), said
         # The button is there exactly when there is something to take back.
         assert (view.main is not None and view.main.act == "undo") is bool(there | doubt), said
     states = {step.id: step.state for step in view.steps}

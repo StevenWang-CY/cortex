@@ -43,7 +43,8 @@ class Stop:
 _TEXT: Final = face("row")
 _WHERE: Final = face("small")
 _PAD: Final = 8
-_COLUMN: Final = 22
+COLUMN: Final = 22
+"""Words that have a ring before them begin so far from the edge."""
 _APART: Final = 12
 _RADIUS: Final = 4.5
 _PEN: Final = 1.6
@@ -122,10 +123,10 @@ class _Step(QLabel):
         """Whether the place fits beside the text. Otherwise it goes under it."""
 
         text, where = natural_width(self.stop.text, _TEXT), natural_width(self.stop.where, _WHERE)
-        return where <= room_beside(text, width - _COLUMN, _APART)
+        return where <= room_beside(text, width - COLUMN, _APART)
 
     def _text(self, width: int) -> Block:
-        room = width - _COLUMN
+        room = width - COLUMN
         if self.stop.where and self._beside(width):
             room -= math.ceil(natural_width(self.stop.where, _WHERE)) + _APART
         return typeset(self.stop.text, _TEXT, max(1, room))
@@ -136,7 +137,7 @@ class _Step(QLabel):
         if self._beside(width):
             return typeset(self.stop.where, _WHERE)
         return typeset(QFontMetricsF(_WHERE.font).elidedText(
-            self.stop.where, Qt.TextElideMode.ElideLeft, width - _COLUMN
+            self.stop.where, Qt.TextElideMode.ElideLeft, width - COLUMN
         ), _WHERE)
 
     @called_by_qt
@@ -150,12 +151,12 @@ class _Step(QLabel):
 
     @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
-        width = _COLUMN + natural_width(self.stop.text, _TEXT) + _APART + natural_width(self.stop.where, _WHERE)
+        width = COLUMN + natural_width(self.stop.text, _TEXT) + _APART + natural_width(self.stop.where, _WHERE)
         return QSize(math.ceil(width), _TEXT.line + 2 * _PAD)
 
     @called_by_qt
     def minimumSizeHint(self) -> QSize:  # noqa: N802
-        return QSize(_COLUMN + 4 * _TEXT.size, _TEXT.line + 2 * _PAD)
+        return QSize(COLUMN + 4 * _TEXT.size, _TEXT.line + 2 * _PAD)
 
     @called_by_qt
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
@@ -180,7 +181,7 @@ class _Step(QLabel):
                 QRectF(_CENTRE.x() - _THREAD / 2, above, _THREAD, below - above), palette.ink
             )
             self._draw_ring(painter)
-            text.draw(painter, _COLUMN, _PAD, palette.ink)
+            text.draw(painter, COLUMN, _PAD, palette.ink)
             if not stop.where:
                 return
             where = self._where(width)
@@ -188,7 +189,7 @@ class _Step(QLabel):
                 y = _PAD + _TEXT.baseline - _WHERE.baseline
                 where.draw(painter, width - where.width, y, palette.ink_3)
             else:
-                where.draw(painter, _COLUMN, _PAD + text.height, palette.ink_3)
+                where.draw(painter, COLUMN, _PAD + text.height, palette.ink_3)
 
 
     def _draw_ring(self, painter: QPainter) -> None:
@@ -199,6 +200,12 @@ class _Step(QLabel):
         if kind == "failed":
             painter.setPen(QPen(ink, pen, c=Qt.PenCapStyle.FlatCap))
             painter.drawLine(_CENTRE - _STROKE, _CENTRE + _STROKE)
+
+
+def draw_stop(painter: QPainter, middle: float, ink: QColor, ground: QColor, filled: float) -> None:
+    """The ring of a step at the beginning of a line, whose ``middle`` is so far down."""
+
+    draw_ring(painter, QPointF(_RADIUS, middle), _RADIUS, _PEN, ink, ground, filled)
 
 
 def draw_ring(
@@ -246,6 +253,12 @@ class Route(Group):
     @property
     def here(self) -> int:
         return self._here
+
+    @property
+    def baseline(self) -> int:
+        """Of the first name."""
+
+        return (_PITCH - _TEXT.line) // 2 + _TEXT.baseline
 
     def show_at(self, here: int, done: Sequence[int]) -> None:
         """Where the person is, and which questions are answered."""

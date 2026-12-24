@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QWidget
 from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import BLOCK, SNUG
 from cortex.apps.desktop_shell.ui.arrange import Bar, Column, present
+from cortex.apps.desktop_shell.ui.ask import NEVER
 from cortex.apps.desktop_shell.ui.button import Button
 from cortex.apps.desktop_shell.ui.quoted import Quoted
 from cortex.apps.desktop_shell.ui.rows import Row
@@ -44,6 +45,8 @@ class Needs(Section):
         self.programs.set_help(MOMENT if update is None else health.programs_line(now.programs))
         if macs:
             self.macs.set_help(macs)
+        # That none is connected is the first line of the page already.
+        present(self.programs, update is None or bool(now.programs))
         present(self.macs, bool(macs))
         present(self, now.awake or update is not None)
 
@@ -103,7 +106,7 @@ class Report(Section):
         self._told = ""
         self.begin, self.log = Button("Report a problem"), Button("Show the log")
         self.copy = CopyButton("Copy a report", facts)
-        self.send, self.leave = Button("Open the form", "main"), Button("Not now")
+        self.send, self.leave = Button("Open the form", "main"), Button(NEVER)
         self.begin.clicked.connect(lambda: self.open(True))
         self.log.clicked.connect(self.log_wanted)
         self.send.clicked.connect(self._send)
@@ -113,20 +116,19 @@ class Report(Section):
         self._closed, self._opened = _bar(self.begin, self.copy, self.log), QWidget()
         column = Column(self._opened)
         column.put(Paragraph(
-            "A form opens in your browser. What stands here goes onto the clipboard, and you paste"
-            " it there."
+            "This goes onto the clipboard, and a form opens in your browser. Paste it there."
         ))
         column.put(self.facts, SNUG)
         column.put(_bar(self.send, self.leave), BLOCK)
         self.louder = on_off(
             store, "verbose", "Write more into the log",
-            "Switch it on, do again what went wrong, and switch it off.",
+            "Switch it on, do it again, and switch it off.",
         )
         self.add(self.louder, gap=6)
         self.add(self._closed, gap=BLOCK)
         self.add(self.sent, gap=SNUG)
         self.add(self._opened, gap=BLOCK)
-        self.add(Text(f"Cortex {system.cortex}, {system.line}", "small", "ink_3"), gap=BLOCK)
+        self.add(Text(f"Cortex {system.cortex}, {system.line}", "body", "ink_3"), gap=BLOCK)
         present(self._opened, False)
 
     def open(self, wanted: bool) -> None:

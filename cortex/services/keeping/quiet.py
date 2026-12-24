@@ -151,7 +151,13 @@ class Quiet:
     def written(self) -> bool:
         """Whether what holds now does so after a restart as well."""
 
-        return self._record.written or self.now != self._in_force()
+        return self._record.written or not self.by_hand
+
+    @property
+    def by_hand(self) -> bool:
+        """Somebody has asked for what holds now, and "Resume" ends it."""
+
+        return self.now is not None and self.now == self._in_force()
 
     # -- requests ----------------------------------------------------------
 
@@ -218,15 +224,16 @@ class Quiet:
     async def load(self) -> None:
         """Go on with what was asked for before Cortex was started again."""
 
-        kept = await self._record.read()
+        kept, written = await self._record.read(), True
         if kept:
             self._asked, self._untold = self._from_json(kept), kept.get("untold", "")
         elif self._older is not None and _was_paused(self._older):
             self._asked = self._begin(Pause("pause", self._clock.unix_ms()))
-            if await self._record.write():
-                # Nobody reads it any more. If somebody has locked it, it stays.
-                with suppress(OSError):
-                    self._older.unlink()
+            written = await self._record.write()
+        if self._older is not None and written:
+            # Nobody reads it any more. If somebody has locked it, it stays.
+            with suppress(OSError):
+                self._older.unlink()
         self._tell()
 
     async def look(self) -> None:

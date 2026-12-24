@@ -1,8 +1,8 @@
 """Which stops somebody has been through on the first day, over a restart too.
 
 Both files are those that versions up to 0.6 wrote. Whoever has been to the end with one of
-them has been asked about Claude and about browser and editor, and is not asked again. But
-they have not heard yet what is new, so for them it begins once more, and only once. What
+them knows what Cortex does, has been asked about Claude and about browser and editor, and is not
+asked again. But they have not heard yet what is new, so for them it goes on at that, once. What
 they had and this has not, such as a step for the camera, stays in the file untouched.
 """
 
@@ -30,8 +30,8 @@ STOPS: Final = (
 
 _GENERATION: Final = 2
 """Of these stops. It goes up when there is something new that everybody has to hear of."""
-_ASKED_BEFORE: Final = frozenset({"llm_backend", "extensions"})
-"""What the first generation asked, whether or not it wrote down each answer."""
+_KNOWN_BEFORE: Final = frozenset({"what_it_does", "llm_backend", "extensions"})
+"""What is behind whoever has been to the end of the first generation, written down or not."""
 
 
 def progress_path() -> Path:
@@ -51,10 +51,10 @@ class Progress:
         self._path = path or progress_path()
         self._finished = finished or finished_path()
         self._done = _read(self._path)
-        self.from_before: Final = 0 < _generation(self._finished) < _GENERATION
+        self.from_before = 0 < _generation(self._finished) < _GENERATION
         """They know Cortex from an older version, and only something of this is new to them."""
         if self.from_before:
-            self._done |= _ASKED_BEFORE
+            self._done |= _KNOWN_BEFORE
 
     @property
     def done(self) -> tuple[int, ...]:

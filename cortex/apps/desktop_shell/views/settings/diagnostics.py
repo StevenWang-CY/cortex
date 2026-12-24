@@ -9,9 +9,10 @@ from typing import Final
 from PySide6.QtCore import QTimer, Signal
 
 from cortex._version import VERSION
-from cortex.apps.desktop_shell.theme.metrics import TIGHT
+from cortex.apps.desktop_shell.theme.metrics import SNUG, TIGHT
 from cortex.apps.desktop_shell.ui.button import Button
 from cortex.apps.desktop_shell.views.now import this_moment
+from cortex.apps.desktop_shell.views.remedies import Remedies
 from cortex.apps.desktop_shell.views.settings import health, speaking
 from cortex.apps.desktop_shell.views.settings.diagnostics_parts import Events, Needs, Report
 from cortex.apps.desktop_shell.views.settings.health import Health, Helps, System
@@ -26,7 +27,7 @@ from cortex.services.presentation.words import Calendar, sentence
 _SILENT_MS: Final = 10_000
 """Cortex speaks every five seconds. What is older than this says nothing about now."""
 _GO: Final[dict[Helps, str]] = {
-    "": "", "start": "Start Cortex", "macs": "Go to Your Macs", "programs": "Go to Browser and editor",
+    "": "", "macs": "Go to Your Macs", "programs": "Go to Browser and editor",
 }
 
 
@@ -61,8 +62,10 @@ class DiagnosticsPage(Leaf):
         self._quieted: Quieted | None = None
         self._macs: MacsView | None = None
 
+        self.remedies = Remedies()
+        self.remedies.wanted.connect(self.remedy_wanted)
         self.help = Button("")
-        self.help.clicked.connect(self._help)
+        self.help.clicked.connect(lambda: self.place_wanted.emit(health.first_line(self.health).helps))
         self.needs = Needs()
         self.look = LookNow(self.seen, calendar=calendar, now=now)
         self.look.wanted.connect(self.look_wanted)
@@ -72,6 +75,7 @@ class DiagnosticsPage(Leaf):
         self.report = Report(store, self._system, self._facts)
         self.report.page_wanted.connect(self.page_wanted)
         self.report.log_wanted.connect(self.log_wanted)
+        self.add(self.remedies, SNUG)
         self.add(self.help, TIGHT)
         for section in (self.needs, self.look, self.events, self.report):
             self.add(section)
@@ -153,7 +157,7 @@ class DiagnosticsPage(Leaf):
         store, quieted = self._store, self._quieted
         quiet = quieted is not None and quieted.kind == "quiet"
         return Health(
-            away=store.away, stopped=store.stopped, paused=None if quiet else quieted,
+            away=store.away, paused=None if quiet else quieted,
             silent=self._silent, update=self._update, troubles=store.troubles, macs=self._macs,
             resting=self._resting(),
         )
@@ -171,6 +175,10 @@ class DiagnosticsPage(Leaf):
         said = health.first_line(now)
         self.first_line.tell(said.line)
         self.about.setText(said.about)
+        # The way to the log stands further down, whatever has happened.
+        remedies = tuple(one for one in now.away.remedies if one != "log") if now.away is not None else ()
+        self.have(self.remedies, bool(remedies))
+        self.remedies.offer(remedies)
         self.have(self.help, bool(said.helps))
         self.help.setText(_GO[said.helps])
         self.needs.show_health(now)
@@ -181,13 +189,6 @@ class DiagnosticsPage(Leaf):
 
     def _when(self, at: int) -> str:
         return self._calendar().when(at, self._now()).removeprefix("at ")
-
-    def _help(self) -> None:
-        helps = health.first_line(self.health).helps
-        if helps == "start":
-            self.start_wanted.emit()
-        elif helps:
-            self.place_wanted.emit(helps)
 
     def _facts(self) -> str:
         """What a report would say at this moment."""

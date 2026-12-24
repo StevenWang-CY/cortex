@@ -1,4 +1,4 @@
-"""Buttons. One in each view is filled; everything else is text that can be pressed."""
+"""Buttons. One in a view may be filled; everything else is text that can be pressed."""
 
 from __future__ import annotations
 
@@ -6,12 +6,13 @@ import math
 from dataclasses import replace
 from typing import Final, Literal
 
-from PySide6.QtCore import QRectF, QSize, Qt
+from PySide6.QtCore import QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import QSizePolicy
 
 from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import BUTTON_HEIGHT, BUTTON_RADIUS, MARK_RADIUS
+from cortex.apps.desktop_shell.theme.motion import SLOW_MS
 from cortex.apps.desktop_shell.theme.palette import mix, palette_of
 from cortex.apps.desktop_shell.theme.typeface import face
 from cortex.apps.desktop_shell.ui.arrange import present
@@ -25,7 +26,8 @@ _MARKED: Final = replace(_PRESS, weight=600)
 
 
 class Button(Pressable):
-    """``main`` names the effect and is filled with ink; one per view.
+    """``main`` names the effect and is filled with ink: at most one in a view, and none where
+    nothing waits to be done.
 
     ``marked`` has the highlighter behind it: what it says can still be undone.
     ``stop`` destroys something. ``plain`` is everything else.
@@ -36,24 +38,34 @@ class Button(Pressable):
 
     def __init__(self, text: str, kind: ButtonKind = "plain") -> None:
         self._waiting = self._about = ""
-        self._stays = False
-        """The keyboard goes nowhere from here just now."""
+        self._waits = self._stays = False
+        """It shows that somebody waits. And: the keyboard goes nowhere from here just now."""
+        self._soon: QTimer | None = None
         super().__init__(text)
-        self.kind: Final[ButtonKind] = kind
+        self.kind: ButtonKind
+        self.set_kind(kind)
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Minimum)
+
+    def set_kind(self, kind: ButtonKind) -> None:
+        """The same act may be what a view waits for at one time, and one of several at another."""
+
+        self.kind = kind
         self._side = {"main": 15, "marked": 9}.get(kind, 0)
         self._height = 26 if kind == "marked" else BUTTON_HEIGHT
         self._face = _MARKED if kind == "marked" else _PRESS
-        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Minimum)
+        self.updateGeometry()
+        self.update()
 
     # -- what is read out ---------------------------------------------------
 
     def set_about(self, thing: str) -> None:
         """What it is about, for those who do not see beside what it stands.
 
-        Of several buttons with the word "Unlink", each then has its own name.
+        Of several buttons with the word "Unlink", each then has its own name. A sentence goes on
+        with the word on the button.
         """
 
-        self._about = thing
+        self._about = thing.rstrip(".")
         self._name()
 
     def setText(self, text: str) -> None:  # noqa: N802
@@ -63,8 +75,9 @@ class Button(Pressable):
         self._name()
 
     def _name(self) -> None:
-        said = self._waiting or self.words
-        self.setAccessibleName(f"{self._about}, {said}" if self._about else self._waiting)
+        self.setAccessibleName(
+            f"{self._about}, {self._said}" if self._about else self._waiting if self._waits else ""
+        )
 
     # -- waiting ------------------------------------------------------------
 
@@ -75,20 +88,40 @@ class Button(Pressable):
         return self.signalsBlocked()
 
     def set_busy(self, busy: bool, text: str = "") -> None:
-        """Keep still until the answer is there. ``text`` says so meanwhile.
-
-        Those who listen hear that it cannot be pressed. The keyboard waits here all the same: it
-        would go to the neighbour, and nobody has chosen that.
-        """
+        """Hear nothing until the answer is there. That holds at once, and nobody sees or hears it
+        before they would notice the wait: a button that changed for a moment would blink.
+        ``text`` says then what is being done."""
 
         waiting = text if busy else ""
         if (busy, waiting) == (self.busy, self._waiting):
             return
         self.blockSignals(busy)
-        self._stays = True
-        self.setEnabled(not busy)
-        self._stays = False
         self._waiting = waiting
+        if self._soon is None:
+            self._soon = QTimer(self, singleShot=True, interval=SLOW_MS)
+            self._soon.timeout.connect(self.notice)
+        if not busy:
+            self._soon.stop()
+            self._show(False)
+        elif self._waits:
+            self._show(True)
+        elif not self._soon.isActive():
+            self._soon.start()
+
+    def notice(self) -> None:
+        """It has become a wait."""
+
+        if self.busy:
+            self._show(True)
+
+    def _show(self, waits: bool) -> None:
+        """Those who listen hear that it cannot be pressed. The keyboard waits here all the same:
+        it would go to the neighbour, and nobody has chosen that."""
+
+        self._waits = waits
+        self._stays = True
+        self.setEnabled(not waits)
+        self._stays = False
         self._name()
         self.updateGeometry()
         self.update()
@@ -99,8 +132,12 @@ class Button(Pressable):
 
     # -- layout -------------------------------------------------------------
 
+    @property
+    def _said(self) -> str:
+        return (self._waiting if self._waits else "") or self.words
+
     def _set_in(self, width: int) -> Block:
-        return typeset(self._waiting or self.words, self._face, max(1, width - 2 * self._side))
+        return typeset(self._said, self._face, max(1, width - 2 * self._side))
 
     @property
     def baseline(self) -> int:
@@ -118,7 +155,7 @@ class Button(Pressable):
 
     @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
-        width = natural_width(self._waiting or self.words, self._face)
+        width = natural_width(self._said, self._face)
         return QSize(math.ceil(width) + 2 * self._side, self._height)
 
     @called_by_qt
@@ -135,7 +172,7 @@ class Button(Pressable):
             colour = self._ground(painter)
             block = self._set_in(self.width())
             y = (self.height() - block.height) // 2
-            ready = self.hovered and not self.busy
+            ready = self.hovered
             block.draw(painter, self._side, y, colour, underlined=self.kind == "stop" and ready)
 
     def _ground(self, painter: QPainter) -> QColor:
@@ -143,7 +180,7 @@ class Button(Pressable):
 
         palette, box = palette_of(self), QRectF(self.rect())
         filled = {"main": BUTTON_RADIUS, "marked": MARK_RADIUS}.get(self.kind)
-        if self.busy or not self.isEnabled():
+        if not self.isEnabled():
             if filled is not None:
                 painter.setPen(QPen(palette.rule, 1))
                 painter.drawRoundedRect(box.adjusted(0.5, 0.5, -0.5, -0.5), filled, filled)

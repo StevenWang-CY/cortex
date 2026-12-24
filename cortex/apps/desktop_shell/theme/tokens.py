@@ -32,6 +32,13 @@ NIGHT: Final[dict[str, str]] = {
     "stop": "#F47D67",
 }
 
+# With more contrast, what is drawn in the one is drawn in the other.
+CONTRAST: Final[dict[str, str]] = {
+    "rule": "lane",
+    "rule_2": "rule",
+    "ink_3": "ink_2",
+}
+
 VOICE: Final = "Ysabeau Office"
 MONO: Final = "Menlo"
 

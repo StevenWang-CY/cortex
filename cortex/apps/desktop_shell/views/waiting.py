@@ -6,18 +6,19 @@ from typing import Final, Literal
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
+from cortex.apps.desktop_shell.theme import motion
+
 Stage = Literal["", "asked", "long", "lost"]
 
 
 class Waiting(QObject):
     """From a question, or from a press, to its answer.
 
-    Cortex answers at once, mostly before anybody could read that there is a wait. ``slow``
-    says that it has become one. ``lost`` says that nobody is going to answer, and that it can
-    be asked again.
+    ``slow`` says that somebody has begun to notice the wait. ``lost`` says that nobody is
+    going to answer, and that it can be asked again.
     """
 
-    SLOW_MS: Final = 400
+    SLOW_MS: Final = motion.SLOW_MS
     LOST_MS: Final = 5_000
 
     slow = Signal()

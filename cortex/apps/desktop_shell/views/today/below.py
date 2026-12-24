@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 from typing import Final
 
 from PySide6.QtCore import Signal
@@ -36,8 +37,8 @@ class _Label(Text):
 
 
 class Evening(Group):
-    """What the day was like, a line for each fact, and where tomorrow could begin: a row like
-    those to pick up. Once it was pressed, it says that tomorrow begins there."""
+    """What the day was like, a line for each fact, and where tomorrow could begin: a row with a
+    ring before it. Once it was pressed the ring is full, and tomorrow begins there."""
 
     chosen = Signal(str)
 
@@ -65,7 +66,7 @@ class Evening(Group):
             say(self, begin.note)
         self._offered = begin
         self._waiting.hear(begin)
-        self.begin.set_items([_item(begin)] if begin else [])
+        self.begin.set_items([replace(_item(begin), chosen=begin.note is not None)] if begin else [])
         present(self, bool(told or begin))
 
     def _choose(self, place: str) -> None:

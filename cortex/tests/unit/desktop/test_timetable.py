@@ -134,6 +134,25 @@ def test_paused_the_marker_parts_into_two_bars() -> None:
     assert day.set_table(DAYS["paused"].table) and pixels(picture(day), DAY.mark), "resumed"
 
 
+@pytest.mark.parametrize("size", ["window", "page"])
+@pytest.mark.parametrize("before", [0, 4])
+def test_whoever_pauses_after_a_suggestion_sees_its_ring_beside_the_bars(size: str, before: int) -> None:
+    """On the first of them it would be a keyhole."""
+
+    width, margin = (400, 24) if size == "window" else (1200, 56)
+    look, table = LOOKS[size], DAYS["two Macs"].table  # type: ignore[index]
+    assert table.now is not None
+    spoke = table.marks[-1].model_copy(update={"at": table.now - before * 60_000})
+    day = wide(table.model_copy(update={"marks": (spoke,)}), size, width, margin, held=True)
+    image, [(_, y)] = picture(day), day.drawing().marks
+    middle = int(y - look.gap * 0.27)
+    near = range(int(day.drawing().now or 0) - 3 * int(look.band), width - margin)
+    dark = [x for x in near if image.pixelColor(x, middle).lightness() < 130]
+    ends = [x for x in dark if x - 1 not in dark]
+    assert len(ends) == 4, f"the two sides of a ring and two bars: {dark}"
+    assert image.pixelColor((ends[0] + ends[1]) // 2, middle) == DAY.paper
+
+
 def test_one_of_many_shows_only_lines() -> None:
     image = picture(wide(DAYS["two Macs"].table, "small", 112))
     seen = {image.pixelColor(x, y).rgb() for x in range(112) for y in (0, 1, 2, 25, 26)}
@@ -203,7 +222,7 @@ def test_nothing_crosses_a_name(name: str, size: str) -> None:
     ])
 
 
-@pytest.mark.parametrize(("size", "width", "margin"), [("window", 400, 24), ("page", 1200, 56)])
+@pytest.mark.parametrize(("size", "width", "margin"), [("window", 400, 24), ("page", 640, 24)])
 def test_a_name_stands_at_the_right_end_where_it_can(size: str, width: int, margin: int) -> None:
     """As near to the last hour as it can without cutting its line."""
 
@@ -360,7 +379,8 @@ def test_the_line_draws_itself_from_left_to_right() -> None:
     whole = len(pixels(picture(day), DAY.ink))
     day.draw_itself(FirstLook({}), "2026-12-22")
     until(lambda: 0.2 < day._drawn.at < 0.9)
-    ink = [point.x() for point in pixels(picture(day), DAY.ink)]
+    now = day.grab().toImage().convertToFormat(QImage.Format.Format_ARGB32)
+    ink = [point.x() for point in pixels(now, DAY.ink)]
     assert 0 < len(ink) < whole and max(ink) < 400 * 0.97, "the evening is not there yet"
     seen = []
     until(lambda: seen.append(day._drawn.at) or not day._drawn.moving)

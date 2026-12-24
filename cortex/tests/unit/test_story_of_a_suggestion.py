@@ -298,7 +298,7 @@ async def test_whoever_has_just_come_back_is_not_called_silent(
     before = len(day.window.views)
     await day.waits(1)
     await until(lambda: "connected" not in day.window.card.text)
-    assert (day.window.card.phase, day.window.card.note) == ("undoing", "One moment")
+    assert (day.window.card.phase, day.window.card.text) == ("undoing", "One moment.")
     await day.waits(MINUTE)
     await until(lambda: "Chrome has not answered yet." in day.window.card.text)
     said = [view.text for view in day.window.views[before:]]

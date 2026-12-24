@@ -125,6 +125,17 @@ async def test_several_changes_at_once_are_told_together(world: World) -> None:
     assert (view.title, view.quieted.title) == ("Paused until 15:00.", "Paused until 15:00")
 
 
+async def test_the_day_says_whether_somebody_can_end_the_quiet(world: World) -> None:
+    """The quiet hours of a week end by themselves."""
+
+    world.quiet.set_week({"tuesday": ((12, 18),)})
+    hours = world.today.view().quieted
+    await world.quiet.hold("quiet", 5 * 60)
+    asked = world.today.view().quieted
+    assert hours is not None and (hours.title, hours.by_hand) == ("No suggestions until 18:00", False)
+    assert asked is not None and (asked.title, asked.by_hand) == ("No suggestions until 19:00", True)
+
+
 async def test_one_who_comes_at_that_moment_takes_no_news_from_the_others(world: World) -> None:
     world.today.view()
     await settled()
@@ -320,7 +331,7 @@ async def test_what_is_known_of_the_time_is_drawn_and_said(world: World) -> None
     await works_on_the_thesis(world)
     world.before = Stretch(at(9), at(10))
     view = world.today.view()
-    assert view.detail == "One hour on it, since 14:00. One hour of it in one piece."
+    assert view.detail == "One hour on it, since 14:00."
     [stroke] = view.table.strokes
     assert max(stroke.weight) == 100
     assert [line.text for line in view.table.underlined] == ["the same error for 29 minutes"]

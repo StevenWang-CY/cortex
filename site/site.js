@@ -52,6 +52,7 @@ function show(phase) {
     const step = view.steps[index];
     stop.className = step.state === "done" ? "there" : step.state;
     stop.querySelector("strong").textContent = step.text;
+    stop.querySelector("span").textContent = step.where;
   });
   const bar = slip.querySelector(".bar");
   bar.replaceChildren();

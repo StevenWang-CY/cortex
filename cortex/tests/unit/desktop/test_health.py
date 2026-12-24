@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from cortex.apps.desktop_shell.views.now import while_away
+from cortex.apps.desktop_shell.views.now import STARTING
 from cortex.apps.desktop_shell.views.settings.health import (
     FORM,
     Health,
@@ -24,7 +24,7 @@ from cortex.apps.desktop_shell.views.settings.macs_sight import first_sentence
 from cortex.apps.desktop_shell.views.settings.page import PLACES
 from cortex.libs.schemas.realtime import LookView, Measured
 from cortex.libs.schemas.views import MacsView, Quieted
-from cortex.scripts.desktop_scenes import documents
+from cortex.scripts.desktop_scenes import STOPPED, documents
 from cortex.scripts.desktop_scenes.settings import AT, HAPPENED, calendar, told
 from cortex.services.camera.answers import Why
 
@@ -61,8 +61,8 @@ def macs(state: str, /, **changes: Any) -> MacsView:
     (Health(update=LOST, troubles=NO_FRONT), "What you do now is not kept."),
     (Health(silent=True, macs=macs("a copy")), "Cortex does not answer."),
     (Health(paused=PAUSED, silent=True), "Paused until 16:32."),
-    (Health(away=while_away("stopped"), paused=PAUSED, silent=True, update=LOST), "Cortex isn’t running on this Mac."),
-    (Health(away=while_away("starting")), "Starting Cortex."),
+    (Health(away=STOPPED, paused=PAUSED, silent=True, update=LOST), "Cortex has stopped."),
+    (Health(away=STARTING), "Starting Cortex."),
 ])
 def test_the_worst_is_said_first(health: Health, line: str) -> None:
     assert first_line(health).line == line
@@ -92,10 +92,7 @@ def test_that_everything_works_is_said_only_if_cortex_could_speak_now(state: str
     (Health(update=WELL, troubles=NO_FRONT), Said(
         "Cortex can’t tell which program is in front.", "macOS does not say."
     )),
-    (Health(away=("Cortex isn’t running.", "Start it."), stopped=True), Said(
-        "Cortex isn’t running.", "Start it.", "start"
-    )),
-    (Health(away=("Starting Cortex.", "")), Said("Starting Cortex.")),
+    (Health(away=STOPPED), Said(STOPPED.title, STOPPED.text)),
     (Health(paused=PAUSED), Said("Paused until 16:32.", "Nothing is measured or suggested.")),
     (Health(update=WELL, resting="No suggestions until 16:32."), Said(
         "Everything works.", "No suggestions until 16:32."
@@ -103,7 +100,7 @@ def test_that_everything_works_is_said_only_if_cortex_could_speak_now(state: str
 ])
 def test_it_says_what_it_means_and_what_helps(health: Health, said: Said) -> None:
     assert first_line(health) == said
-    assert said.helps in ("", "start", *(name for name, _ in PLACES))
+    assert said.helps in ("", *(name for name, _ in PLACES))
 
 
 def test_what_was_damaged_is_told_beside_what_is_kept() -> None:
@@ -117,10 +114,9 @@ def test_who_is_connected_is_said_by_name() -> None:
     def line(*programs: str) -> str:
         return programs_line(Health(update=told(*programs)).programs)
 
-    assert line() == "Neither a browser nor an editor is connected."
     assert line("vscode") == "The editor is connected."
     assert line("vscode", "chrome") == "Chrome and the editor are connected."
-    assert line("something new") == line(), "nobody knows what that could notice"
+    assert line("vscode", "something new") == line("vscode"), "nobody knows what that could notice"
     assert first_line(Health(update=told("something new"))) == first_line(Health(update=told()))
     assert line("edge", "vscode", "chrome") == "Chrome, Edge and the editor are connected."
 
@@ -165,7 +161,7 @@ def test_a_report_says_what_is_not_so_as_well() -> None:
         "running: paused", "written down: no", "damaged: 2", "connected: nothing",
     ]
     for health, running in (
-        (Health(away=while_away("stopped")), "no"), (Health(silent=True), "yes, but it does not answer"),
+        (Health(away=STOPPED), "no"), (Health(silent=True), "yes, but it does not answer"),
         (Health(), "unknown"),
     ):
         assert report(SYSTEM, health, calendar()).splitlines()[2:] == [f"running: {running}"]

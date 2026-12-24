@@ -178,22 +178,21 @@ class SameError:
     def _tell(
         self, file: File, fault: Fault, kind: str, struggle: _Struggle, look: Look, step: SuggestedAction
     ) -> Noticed:
-        worked = _span(struggle.worked)
-        reasons = [
-            f"It appeared {_ago(look.at - struggle.appeared)}, while you were working on {file.name}.",
-            f"You have worked with it in sight for {worked}.",
-        ]
+        at = look.time(struggle.appeared)
+        since = f"It came up{at and f' at {at}'} in {file.name}"
         if struggle.returned:
             times = {1: "once", 2: "twice"}.get(struggle.returned, count(struggle.returned, "time"))
-            reasons.insert(1, f"You had got rid of it {times}, and it came back.")
+            since += f", went {times}, and is back."
+        else:
+            since += " and has been there since."
         hurried = struggle.worked < self.WAIT and struggle.returned < self.OFTEN
         return Noticed(
             rule=self.name,
             about=f"{file.path}\n{kind}",
-            headline=f"The same error for {worked}.",
+            headline=f"The same error for {_span(struggle.worked)}.",
             summary=f"{file.name}, line {fault.line}: {_first_line(fault.message)}",
             step=step,
-            reasons=tuple(reasons),
+            reasons=(since, _why_this(fault)),
             why_now=(SOONER,) if hurried else (),
         )
 
@@ -451,6 +450,16 @@ def _explain(fault: Fault) -> SuggestedAction | None:
     return None if not words else SuggestedAction(
         action_type="search_error", target=words, label=f"Search for {words}"
     )
+
+
+def _why_this(fault: Fault) -> str:
+    """Why this step is one that can help."""
+
+    page = page_about_error(fault.source, fault.code)
+    if page is None:
+        return "Cortex knows no page about it, so it offers a search."
+    name, _, manual = page.title.rpartition(" in the ")
+    return f"The {manual} {'have' if manual.endswith('s') else 'has'} a page about {name}."
 
 
 def _go_to(place: File | Page) -> SuggestedAction:

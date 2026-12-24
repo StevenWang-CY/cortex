@@ -43,10 +43,10 @@ def hand_on(gone: QWidget, to: QWidget) -> None:
 
 
 def deafen(part: QWidget) -> None:
-    """For a moment ``part`` hears neither Return nor Space.
+    """For a moment ``part`` hears neither Return nor Space, nor the second half of a double click.
 
-    It has just come under the keyboard, or means something else since the last press. A key
-    that is pressed twice was meant for what stood there before.
+    It has just come under the keyboard or the pointer, or means something else since the last
+    press. What is pressed twice was meant for what stood there before.
     """
 
     if Ask.JUST_NOW:
@@ -61,6 +61,8 @@ class _Deaf(QObject):
 
     @called_by_qt
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802
+        if event.type() is QEvent.Type.MouseButtonDblClick:
+            return True
         return isinstance(event, QKeyEvent) and event.type() is QEvent.Type.KeyPress and event.key() in (
             Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space,
         )

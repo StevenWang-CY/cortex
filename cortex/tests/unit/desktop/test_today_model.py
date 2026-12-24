@@ -8,10 +8,11 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from cortex.apps.desktop_shell.views.today.model import QUESTION, STOPS_WITHIN_MS, Latest, Sight
+from cortex.apps.desktop_shell.views.now import STARTING, STOPPING, Away
+from cortex.apps.desktop_shell.views.today.model import QUESTION, Latest, Sight
 from cortex.libs.schemas.views import DayView, Quieted
 from cortex.link.shared import Pause
-from cortex.scripts.desktop_scenes import documents
+from cortex.scripts.desktop_scenes import STOPPED, after, documents
 from cortex.services.presentation.quieted import tell_quiet
 from cortex.services.presentation.words import LOOKED_ON, Calendar
 
@@ -30,9 +31,9 @@ def day(state: str = "two Macs", **other: Any) -> DayView:
     return DayView.model_validate(documents("day")[state]).model_copy(update=other)
 
 
-def sight(view: DayView | None = None, running: Any = "running", now: int = NOW) -> Sight:
+def sight(view: DayView | None = None, away: Away | None = None, now: int = NOW) -> Sight:
     latest = Latest()
-    latest.hear_running(running, now)
+    latest.hear_away(away)
     if view is not None:
         latest.hear_day(view)
     return latest.sight(now, CALENDAR)
@@ -53,6 +54,7 @@ def test_without_a_goal_there_is_room_for_one_and_the_words_are_all_still_there(
     view = day("no goal")
     seen = sight(view)
     assert seen.goal == "" and (seen.title, seen.detail) == (view.title, view.detail)
+    assert not seen.asks and sight(day("the first minutes")).asks, "until there is something to say"
     assert "finish the failing parser test" in seen.recent_goals
 
 
@@ -67,11 +69,22 @@ def test_while_cortex_is_held_nobody_sets_a_goal_and_the_way_back_is_offered(sta
     assert seen.hears_goals, "whoever has begun before the pause may finish"
 
 
-def test_quiet_is_no_pause_and_is_said_after_everything_else() -> None:
+@pytest.mark.parametrize(("state", "words", "can_speak"), [
+    ("quiet", "No suggestions until 15:45.", True), ("a quiet hour", "No suggestions until 16:00.", False),
+    ("two Macs", "", False), ("paused", "", False),
+])
+def test_quiet_is_said_by_itself_and_ended_by_whoever_has_asked_for_it(
+    state: str, words: str, can_speak: bool
+) -> None:
+    seen = sight(day(state))
+    assert (seen.quiet, seen.can_speak) == (words, can_speak)
+
+
+def test_quiet_is_no_pause() -> None:
     view = day("quiet")
     seen = sight(view)
     assert not seen.still and (seen.main, seen.last) == ("pause", "end") and seen.goal == view.title
-    assert seen.detail == f"{view.detail} No suggestions until 15:45."
+    assert seen.detail == view.detail
 
 
 def test_what_the_day_was_like_is_passed_on() -> None:
@@ -101,76 +114,49 @@ def test_whoever_misses_the_words_is_told_why_they_are_not_there() -> None:
 def test_during_a_pause_that_is_said_first_and_then_why_the_rest_is_missing() -> None:
     until = Quieted(kind="pause", until=at(16, 32), title="Paused until 16:32")
     seen = sight(day("screen shared", title="Paused until 16:32.", detail="", quieted=until))
-    assert (seen.title, seen.detail) == ("Paused until 16:32.", " ".join(LOOKED_ON))
+    assert (seen.title, seen.detail) == ("Paused until 16:32.", LOOKED_ON[0])
     assert seen.still and not seen.hears_goals
 
 
 def test_quiet_goes_on_while_others_look_on() -> None:
     quiet = Quieted(kind="quiet", until=at(15, 45), title="No suggestions until 15:45")
-    assert sight(day("screen shared", quieted=quiet)).detail == f"{LOOKED_ON[1]} No suggestions until 15:45."
+    seen = sight(day("screen shared", quieted=quiet))
+    assert (seen.detail, seen.quiet) == (LOOKED_ON[1], "No suggestions until 15:45.")
 
 
 # -- without Cortex ---------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("running", "title", "main", "last"),
-    [
-        ("starting", "Starting Cortex.", None, None), ("stopping", "Stopping Cortex.", None, None),
-        ("stopped", "Cortex isn’t running on this Mac.", "start", "quit"),
-    ],
-)
-def test_what_cortex_cannot_say_itself_is_said_for_it(
-    running: str, title: str, main: str | None, last: str | None
-) -> None:
+@pytest.mark.parametrize("away", [STARTING, STOPPING, STOPPED, after("no window")])
+def test_what_cortex_cannot_say_itself_is_said_for_it(away: Away) -> None:
     for view in (None, day(), day("paused")):
-        seen = sight(view, running)
-        assert (seen.title, seen.main, seen.last) == (title, main, last) and seen.detail
-        assert seen.goal is None and not seen.rows and not seen.told
+        seen = sight(view, away)
+        assert (seen.title, seen.detail, seen.remedies) == (away.title, away.text, away.remedies)
+        assert seen.main is None and seen.goal is None and not seen.rows and not seen.told
         assert not seen.hears_goals, "nobody would"
         assert seen.still, "nothing is measured"
 
 
-def test_why_it_did_not_start_is_said_in_the_words_of_whoever_tried() -> None:
+def test_whoever_cannot_have_cortex_can_leave_it_and_is_offered_that_once() -> None:
+    assert [sight(None, away).last for away in (STARTING, STOPPING)] == [None, None], "in a moment"
+    assert sight(None, STOPPED).last == "quit"
+    slow = after("slow")
+    assert "quit" in slow.remedies, "in the menu it stands with the others"
+    assert sight(None, slow).remedies == ("log",) and sight(None, slow).last == "quit"
+
+
+def test_somebody_who_has_quit_is_leaving() -> None:
     latest = Latest()
-    latest.hear_running("stopped", NOW, "Cortex didn’t start.", "Another one is running.")
-    seen = latest.sight(NOW, CALENDAR)
-    assert (seen.title, seen.detail) == ("Cortex didn’t start.", "Another one is running.")
-    assert (seen.main, seen.last) == ("start", "quit"), "and it can be tried again"
-    latest.hear_running("starting", NOW)
-    assert latest.sight(NOW, CALENDAR).title == "Starting Cortex."
-    latest.hear_running("stopped", NOW)
-    assert latest.sight(NOW, CALENDAR).title == "Cortex isn’t running on this Mac.", "that was the last time"
-
-
-def test_a_cortex_that_does_not_stop_can_be_left_all_the_same() -> None:
-    latest = Latest()
-    latest.hear_running("stopping", NOW)
-    just_before, too_long = NOW + STOPS_WITHIN_MS - 1, NOW + STOPS_WITHIN_MS
-    assert latest.is_leaving(just_before) and latest.sight(just_before, CALENDAR).last is None
-    seen = latest.sight(too_long, CALENDAR)
-    assert not latest.is_leaving(too_long) and seen.title == "Cortex may still be running."
-    assert (seen.main, seen.last) == (None, "quit")
-    latest.hear_running("stopping", too_long)
-    assert latest.is_leaving(too_long + 1), "whoever tries again waits again"
-    assert latest.sight(too_long + 1, CALENDAR).title == "Stopping Cortex."
-    latest.hear_running("running", too_long)
-    assert not latest.is_leaving(too_long)
-
-
-def test_whoever_stops_it_may_know_sooner_that_it_has_not_worked() -> None:
-    latest = Latest()
-    latest.hear_running("stopping", NOW, "Cortex may still be running.", "It still answers.")
-    seen = latest.sight(NOW, CALENDAR)
-    assert (seen.title, seen.detail) == ("Cortex may still be running.", "It still answers.")
-    assert not latest.is_leaving(NOW) and (seen.main, seen.last) == (None, "quit")
+    for away, leaving in ((None, False), (STOPPING, True), (STOPPED, False)):
+        latest.hear_away(away)
+        assert latest.is_leaving is leaving
 
 
 def test_the_day_so_far_stays_to_be_seen_without_claiming_to_know_where_it_stands() -> None:
-    seen = sight(day(), "stopped")
+    seen = sight(day(), STOPPED)
     assert seen.table is not None and seen.table.now is None
     assert seen.table.strokes == day().table.strokes and seen.day == day().day
-    assert sight(day(), "stopped", now=at(9, day=23)).table is None, "that was yesterday"
+    assert sight(day(), STOPPED, now=at(9, day=23)).table is None, "that was yesterday"
 
 
 def test_until_the_first_document_it_is_starting() -> None:
@@ -184,7 +170,7 @@ def test_until_the_first_document_it_is_starting() -> None:
 
 def test_an_older_document_changes_nothing() -> None:
     latest = Latest()
-    latest.hear_running("running", NOW)
+    latest.hear_away(None)
     latest.hear_day(day(rev=7, title="the newer one"))
     latest.hear_day(day(rev=6, title="the older one"))
     assert latest.sight(NOW, CALENDAR).title == "the newer one"
@@ -192,24 +178,22 @@ def test_an_older_document_changes_nothing() -> None:
     assert latest.sight(NOW, CALENDAR).title == "the newest one"
 
 
-@pytest.mark.parametrize("again", ["running", "stopping"])
-def test_a_cortex_that_was_never_away_goes_on_counting(again: Any) -> None:
+def test_a_cortex_that_was_never_away_goes_on_counting() -> None:
     latest = Latest()
-    latest.hear_running("running", NOW)
+    latest.hear_away(None)
     latest.hear_day(day(rev=7, title="the newer one"))
-    latest.hear_running(again, NOW)
+    latest.hear_away(None)
     latest.hear_day(day(rev=6, title="the older one"))
-    latest.hear_running("running", NOW)
     assert latest.sight(NOW, CALENDAR).title == "the newer one"
 
 
-@pytest.mark.parametrize("away", ["starting", "stopped"])
-def test_a_cortex_that_was_away_counts_from_the_beginning(away: Any) -> None:
+@pytest.mark.parametrize("away", [STARTING, STOPPED])
+def test_a_cortex_that_was_away_counts_from_the_beginning(away: Away) -> None:
     latest = Latest()
-    latest.hear_running("running", NOW)
+    latest.hear_away(None)
     latest.hear_day(day(rev=700))
-    latest.hear_running(away, NOW)
-    latest.hear_running("running", NOW)
+    latest.hear_away(away)
+    latest.hear_away(None)
     latest.hear_day(day(rev=1, title="after the restart"))
     assert latest.sight(NOW, CALENDAR).title == "after the restart"
 
@@ -227,14 +211,14 @@ def test_the_marker_goes_on_while_nobody_says_anything() -> None:
 def test_a_day_goes_on_until_four_in_the_morning() -> None:
     night = day("past midnight")
     assert sight(night, now=at(3, 59)).title == night.title
-    assert sight(night, now=at(4, 1)).title == "Nothing yet today."
+    assert sight(night, now=at(4, 1)).title == QUESTION
 
 
 @pytest.mark.parametrize("state", ["two Macs", "quiet", "day ended"])
 def test_yesterday_is_not_passed_off_as_today(state: str) -> None:
     view = day(state)
     seen = sight(view, now=MORNING)
-    assert (seen.title, seen.goal, seen.told, seen.begin) == ("Nothing yet today.", "", (), None)
+    assert (seen.title, seen.goal, seen.told, seen.begin) == (QUESTION, "", (), None)
     assert not seen.still and (seen.main, seen.last) == ("pause", "end")
     assert (seen.rows, seen.continue_from) == (view.pick_up, view.continue_from or ""), "there one can go on"
 
@@ -249,7 +233,7 @@ def test_the_new_day_is_what_cortex_itself_would_tell_of_it(state: str, date: in
 
     now = at(9, 12, day=date)
     seen = sight(day(state), now=now)
-    assert (seen.title, seen.detail, seen.day) == ("Nothing yet today.", detail, f"2026-12-{date}")
+    assert (seen.title, seen.detail, seen.day) == (QUESTION, detail, f"2026-12-{date}")
     table = seen.table
     assert table is not None and table.now == now
     assert [tick.label for tick in table.ticks] == ["8", "10", "12", "14", "16", "18"]
@@ -261,7 +245,7 @@ def test_the_new_day_is_what_cortex_itself_would_tell_of_it(state: str, date: in
 
 def test_before_the_first_hour_there_is_no_marker_yet() -> None:
     seen = sight(day(), now=at(6, 30, day=23))
-    assert seen.table is not None and seen.table.now is None and seen.title == "Nothing yet today."
+    assert seen.table is not None and seen.table.now is None and seen.title == QUESTION
 
 
 def quiet_until(until: int | None, kind: str = "quiet") -> Quieted:
@@ -277,9 +261,11 @@ def test_quiet_that_lasts_over_the_night_does_not_keep_yesterdays_words() -> Non
     view = day("quiet", quieted=quiet_until(until))
     assert view.quieted is not None and view.quieted.title == "No suggestions until tomorrow at 9:30"
     seen = sight(view, now=MORNING)
-    assert (seen.title, seen.goal) == ("Nothing yet today.", "")
-    assert seen.detail == "You stopped yesterday at 15:27. No suggestions until 9:30."
-    assert sight(view, now=until).detail == "You stopped yesterday at 15:27."
+    assert (seen.title, seen.goal) == (QUESTION, "")
+    assert (seen.detail, seen.quiet, seen.can_speak) == (
+        "You stopped yesterday at 15:27.", "No suggestions until 9:30.", True,
+    )
+    assert sight(view, now=until).quiet == ""
 
 
 @pytest.mark.parametrize(("until", "title"), [
@@ -300,7 +286,7 @@ def test_a_pause_until_told_otherwise_is_still_one_the_next_morning(until: int |
 @pytest.mark.parametrize("until", [at(16, 32), MORNING])
 def test_a_pause_that_has_ended_over_night_is_none_any_more(until: int) -> None:
     seen = sight(day("paused", quieted=quiet_until(until, "pause")), now=MORNING)
-    assert not seen.still and seen.title == "Nothing yet today."
+    assert not seen.still and seen.title == QUESTION
 
 
 def test_whoever_is_still_looked_on_in_the_morning_sees_nothing_private_either() -> None:
@@ -309,4 +295,5 @@ def test_whoever_is_still_looked_on_in_the_morning_sees_nothing_private_either()
 
 
 def test_the_question_is_no_goal() -> None:
-    assert QUESTION not in repr(sight(day("no goal"))), "whoever draws it asks it"
+    seen = sight(day("nothing yet"))
+    assert (seen.title, seen.goal, seen.asks) == (QUESTION, "", True)

@@ -63,7 +63,8 @@ Mac is locked, the camera stays closed. The camera of an iPhone is never used.
 | What went to Claude, and what came back | 7 days, the latest fifty |
 | What you have set, and what is used of your limits | until it changes |
 | Which browsers and editors have been here | 90 days after the last visit |
-| Copies of all this from before an update that changed its form, without what it estimates and what went to Claude | until three newer ones take their place |
+| Copies of all this from before an update that changed its form, without what it estimates and what went to Claude | 180 days from that update. A day in there can be twice as old by then |
+| Notes about projects and about the end of a day that versions up to 0.6 have written | 180 days |
 | Its log, which names no page, file or goal | the latest 10 MB |
 
 ## What leaves your Mac
@@ -176,8 +177,10 @@ is a file of its own, and you can delete it like any other.
 
 Nearly all of it is in `~/Library/Application Support/Cortex/Data`: the database `cortex.sqlite3`,
 the folder `sessions` with a readable file for each session, and the copies in `migration-backups`.
-Other accounts of this Mac cannot open that folder, unless they are an administrator's. Cortex does
-not encrypt it: that is for FileVault, in System Settings, *Privacy & Security*.
+If the database was ever damaged and you have begun with an empty one, the old one lies there too,
+until you erase everything. Other accounts of this Mac cannot open that folder, unless they are an
+administrator's. Cortex does not encrypt it: that is for FileVault, in System Settings,
+*Privacy & Security*.
 
 Your key for Claude and those of the link are in the Keychain, under `cortex.anthropic`,
 `cortex.bedrock` and `cortex.link`. The other places are in the table about

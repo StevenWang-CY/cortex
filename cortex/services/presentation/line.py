@@ -117,7 +117,7 @@ def table(
         end=at_hour(day, last, calendar),
         now=now,
         ticks=ticks(day, first, last, calendar),
-        lanes=tuple(_lane(mac, calendar) for mac in macs),
+        lanes=tuple(Lane(label=mac.label, here=mac.here) for mac in macs),
         strokes=tuple(
             Stroke(
                 lane=lanes[stay.mac], start=stay.start, end=stay.end,
@@ -204,12 +204,6 @@ def _fives(begin: int, end: int) -> range:
 def _ease(part: float) -> float:
     part = min(1.0, max(0.0, part))
     return part * part * (3 - 2 * part)
-
-
-def _lane(mac: MacLane, calendar: Calendar) -> Lane:
-    away = mac.away_since
-    note = None if away is None else f"away since {calendar.clock(away)}"
-    return Lane(label=mac.label, note=note, here=mac.here)
 
 
 def _spoken(

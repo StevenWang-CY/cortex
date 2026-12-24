@@ -36,8 +36,9 @@ A_PAGE = 14
 """So many past days are told at once."""
 _A_WEEK = timedelta(days=7)
 IN_SIGHT = 5.0
-"""Seconds between two looks while somebody has the day in front of them. The card, which is
-looked after as often, needs none of its own then."""
+"""Seconds between two looks while somebody has something private in front of them: the day, a
+request to Claude, or the list of those that went. The card, which is looked after as often, needs
+none of its own then."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,7 +89,7 @@ class Today:
     what happened at other Macs. ``watched`` says whether others can see this screen. Then the
     words are left out. That is asked for every document, and at every look, also while Cortex is
     paused: it is about the Mac, not about the person. ``onlookers`` is called when some have come
-    or gone.
+    or gone. ``beside`` says whether something else that is private stands on the screen.
     """
 
     def __init__(
@@ -107,6 +108,7 @@ class Today:
         onlookers: Callable[[], None],
         say: Callable[[DayView], None],
         elsewhere: Callable[[int], Elsewhere] = lambda since: Elsewhere(),
+        beside: Callable[[], bool] = lambda: False,
     ) -> None:
         self._clock = clock
         self._calendar = calendar
@@ -119,6 +121,7 @@ class Today:
         self._found = found
         self.watched = watched
         self._onlookers = onlookers
+        self._beside = beside
         self._say = say
         self._elsewhere = elsewhere
         self._rev = 0
@@ -133,7 +136,7 @@ class Today:
         self._due = False
         self._news = asyncio.Event()
         self._seen: set[tuple[Client, PageName]] = set()
-        """Where somebody has the day in front of them."""
+        """Who has which of the private pages in front of them."""
 
     # -- documents ---------------------------------------------------------
 
@@ -198,8 +201,9 @@ class Today:
             goal_before=self._before(goal.title) if goal else None,
             goal_written=self._goals.written,
             quieted=(
-                tell_quiet(held, now, calendar, written=self._quiet.written) if held
-                else others.quieted
+                tell_quiet(
+                    held, now, calendar, written=self._quiet.written, by_hand=self._quiet.by_hand
+                ) if held else others.quieted
             ),
             pick_up=rows,
             continue_from=continue_from,
@@ -269,8 +273,8 @@ class Today:
     # -- looking -----------------------------------------------------------
 
     def watch(self, client: Client, page: PageName, *, on: bool) -> None:
-        """Somebody sees the day on this page, or does not any more. While they do, whatever is
-        private on it is gone within ``IN_SIGHT`` once others see it too."""
+        """Somebody sees this page, or does not any more. While they do, whatever is private on it is
+        gone within ``IN_SIGHT`` once others see it too."""
 
         if on and client.open:
             self._seen.add((client, page))
@@ -311,7 +315,7 @@ class Today:
             # Nobody is to come back in the morning and find yesterday.
             self.changed()
         pause = self._day.look()
-        return min(pause, IN_SIGHT) if self._seen else pause
+        return min(pause, IN_SIGHT) if self._seen or self._beside() else pause
 
 
 def _stays(pages: Mapping[date, Page]) -> list[Stay]:

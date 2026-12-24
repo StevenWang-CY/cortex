@@ -28,10 +28,7 @@ _SOURCE: Final = Path(__file__).resolve().parents[4]
 _OPENS_WITHIN: Final = 8.0
 _INSTALLS_WITHIN: Final = 60.0
 
-MISPLACED: Final = (
-    "Cortex has to be in the folder Applications before anything can connect to it. Move it there,"
-    " open it from there, and connect them then."
-)
+MISPLACED: Final = "Nothing can find Cortex here. Move it to the folder Applications, and open it from there."
 
 
 class CannotConnect(Exception):

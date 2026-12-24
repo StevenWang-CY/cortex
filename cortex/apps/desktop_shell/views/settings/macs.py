@@ -14,6 +14,8 @@ from cortex.apps.desktop_shell.theme.metrics import BLOCK, SECTION, SNUG
 from cortex.apps.desktop_shell.ui.arrange import Column
 from cortex.apps.desktop_shell.ui.button import Button
 from cortex.apps.desktop_shell.views.keyboard import hand_on, is_by_key
+from cortex.apps.desktop_shell.views.now import Away
+from cortex.apps.desktop_shell.views.remedies import Remedies
 from cortex.apps.desktop_shell.views.settings import linking
 from cortex.apps.desktop_shell.views.settings.beginning import Beginning
 from cortex.apps.desktop_shell.views.settings.leaf import WAITS, Leaf, Reason
@@ -55,12 +57,12 @@ class MacsPage(Leaf):
     def __init__(self, store: Store, *, calendar: Callable[[], Calendar]) -> None:
         super().__init__(MOMENT, aloud=True)
         self._store = store
-        self._away: tuple[tuple[str, str] | None, bool] = (None, False)
+        self._away: Away | None = None
         self._latest = Latest()
         self._waits: dict[str, Waiting] = {}
         self.rows: list[MacRow] = []
 
-        self.start = Line(Button("Start Cortex", "main"))
+        self.remedies = Remedies(main=True)
         self.trouble = Trouble()
         self.door = Line(Button("Let it in", "main"), Button("Turn it away"))
         self.code = Code(calendar)
@@ -80,7 +82,7 @@ class MacsPage(Leaf):
             "Stop linking", "Keep it",
         )
         for part, gap in (
-            (self.start, BLOCK), (self.trouble, BLOCK), (self.door, BLOCK), (self.code, BLOCK),
+            (self.remedies, BLOCK), (self.trouble, BLOCK), (self.door, BLOCK), (self.code, BLOCK),
             (self.waiting, SNUG), (self._by_the_trouble, SNUG), (self._list, 26),
             (self._by_the_list, BLOCK), (self.sharing, SECTION), (self.apart, 26), (self.leaving, 26),
         ):
@@ -92,7 +94,7 @@ class MacsPage(Leaf):
 
     def _connect(self) -> None:
         let_in, turn_away = self.door.buttons
-        self.start.buttons[0].clicked.connect(self.start_wanted)
+        self.remedies.wanted.connect(self.remedy_wanted)
         self.trouble.acted.connect(self._help)
         let_in.clicked.connect(lambda: self._press(linking.LetIn(True)))
         turn_away.clicked.connect(lambda: self._press(linking.LetIn(False)))
@@ -123,10 +125,10 @@ class MacsPage(Leaf):
     def _follow(self) -> None:
         """Whether Cortex is there at all."""
 
-        away = self._store.away, self._store.stopped
+        away = self._store.away
         if away != self._away:
             self._away = away
-            if away[0] is not None:
+            if away is not None:
                 self._latest.lose()
             self._draw()
 
@@ -184,9 +186,10 @@ class MacsPage(Leaf):
     # -- drawing ------------------------------------------------------------
 
     def _draw(self) -> None:
-        (away, stopped), view = self._away, self._latest.shown()
+        away, view = self._away, self._latest.shown()
+        remedies = away.remedies if away is not None else ()
         if away is not None or view is None:
-            sight = Sight(*(away or (MOMENT, "")))
+            sight = Sight(away.title, away.text) if away is not None else Sight(MOMENT, "")
         else:
             sight = stand(view, self._latest.doing)
         self.first_line.tell(sight.first_line)
@@ -198,12 +201,13 @@ class MacsPage(Leaf):
             self.apart.control.setChecked(view.speaks_apart)
         self._keep_still()
         for part, there in (
-            (self.start, away is not None and stopped), (self.trouble, "trouble" in sight.blocks),
+            (self.remedies, bool(remedies)), (self.trouble, "trouble" in sight.blocks),
             (self.door, "door" in sight.blocks), (self.code, "code" in sight.blocks),
             (self.waiting, "waiting" in sight.blocks), (self._list, view is not None),
             (self.sharing, sight.sharing), (self.apart, sight.linked), (self.leaving, sight.linked),
         ):
             self.have(part, there)
+        self.remedies.offer(remedies)
         for about, why in self._whys().items():
             why.give(self._latest.why_not(about))
 

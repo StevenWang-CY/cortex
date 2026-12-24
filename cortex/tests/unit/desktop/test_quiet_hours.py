@@ -292,7 +292,7 @@ def test_escape_takes_an_unfinished_stroke_back_and_leaves_the_window_open() -> 
     QTest.mouseRelease(hours, Qt.MouseButton.LeftButton, pos=middle(hours, (5, 5)))
     assert hours.week == before and heard == [], "the hand that is still down draws nothing more"
     QTest.keyClick(hours.window().focusWidget(), Qt.Key.Key_Escape)
-    assert not hours.window().isVisible(), "the next one is for the window again"
+    assert hours.window().isVisible() and hours.week == before, "one more changes nothing"
 
 
 def test_a_hand_that_was_lifted_where_nobody_could_tell_has_finished() -> None:
@@ -386,7 +386,6 @@ def test_the_pointer_shows_what_a_press_would_draw_and_at_what_time() -> None:
     QTest.mouseMove(hours, middle(hours, (4, 14)))
     assert written(hours) == ["0", "6", "12", "14 to 15", "18", "24"]
     assert picture(hours) != before
-    assert hours.cursor().shape() is Qt.CursorShape.PointingHandCursor
     QTest.mouseMove(hours, middle(hours, (0, 10)))
     assert written(hours) == ["0", "6", "9 to 11", "12", "18", "24"], "of a stroke, from when to when"
     QTest.mouseMove(hours, middle(hours, (0, 12)))

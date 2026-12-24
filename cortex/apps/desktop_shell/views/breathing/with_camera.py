@@ -16,8 +16,7 @@ from cortex.services.presentation.words import sentence
 
 NAME: Final = "With the camera"
 ABOUT: Final = (
-    "Shows your own breath beside the line, and your pulse before and after."
-    " The picture is gone a moment later."
+    "Your own breath beside the line, and your pulse before and after. No picture is kept."
 )
 _BEFORE: Final = 60.0
 """Seconds. What the pulse was at the beginning is known only if somebody looked by then."""

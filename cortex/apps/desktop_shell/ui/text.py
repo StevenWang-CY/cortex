@@ -96,7 +96,7 @@ class Text(QLabel):
     @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
         whole = typeset(self.text(), self._face, most=self._most)
-        return QSize(int(whole.width) + 1, whole.height + whole.tail) + self._margins()
+        return QSize(int(whole.width + whole.pulled) + 1, whole.height + whole.tail) + self._margins()
 
     @called_by_qt
     def minimumSizeHint(self) -> QSize:  # noqa: N802

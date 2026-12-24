@@ -23,7 +23,7 @@ _WITHIN: Final = 5
 
 WORDS: Final = (("Breathe in as it rises.", "Breathe in"), ("Breathe out as it falls.", "Breathe out"))
 """For each way of the line: what is written, and what is said to those who listen."""
-ABOUT: Final = "Five minutes: in for four seconds, out for six."
+ABOUT: Final = "In for four seconds, out for six."
 
 
 @dataclass(frozen=True, slots=True)

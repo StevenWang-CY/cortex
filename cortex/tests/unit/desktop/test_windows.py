@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from PySide6.QtCore import QEvent, QPoint, QRect, Qt
+from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt
 from PySide6.QtGui import QCursor, QGuiApplication, QKeyEvent, QKeySequence
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QScrollArea, QWidget
@@ -37,16 +37,44 @@ LONG = "Rewrite the section on failure models so that a reader who has never see
 # -- the app's own window ---------------------------------------------------
 
 
-def test_escape_and_command_w_put_it_away() -> None:
+def test_command_w_puts_it_away_and_escape_never() -> None:
+    """Escape leaves a line or a question. Whoever presses it twice to be sure keeps the window."""
+
     window = shown(Text("Today"))
-    QTest.keyClick(window, Qt.Key.Key_Escape)
-    assert not window.isVisible()
-    window.show()
-    window.activateWindow()
-    until(window.isActiveWindow)
+    for _ in range(3):
+        QTest.keyClick(window, Qt.Key.Key_Escape)
+    assert window.isVisible()
     QTest.keySequence(window, QKeySequence(QKeySequence.StandardKey.Close))
     pump()
     assert not window.isVisible()
+
+
+def test_whoever_asks_for_it_gets_it_in_front_wherever_it_is() -> None:
+    """Closed, in the Dock, or behind other windows."""
+
+    window = shown(Text("Today"))
+    raised: list[bool] = []
+    window.raise_ = lambda: raised.append(True)  # type: ignore[method-assign]
+    for goes in (
+        window.close, lambda: window.setWindowState(Qt.WindowState.WindowMinimized),
+        lambda: until(shown(Text("the editor")).isActiveWindow),
+    ):
+        goes()
+        raised.clear()
+        window.come_forward()
+        until(window.isActiveWindow)
+        assert window.isVisible() and not window.isMinimized() and raised
+
+
+def test_it_is_never_larger_than_the_screen_it_opens_on() -> None:
+    """The title bar counts too: what somebody holds the window by would be out of reach."""
+
+    window, bar = AppWindow("Test", (700, 2000), (500, 1200)), 28
+    window.frameGeometry = lambda: QRect(window.pos(), window.size() + QSize(0, bar))  # type: ignore[method-assign]
+    window.show()
+    room = window.screen().availableGeometry()
+    assert window.height() == room.height() - bar and room.contains(window.frameGeometry())
+    window.close()
 
 
 def test_the_menu_of_windows_and_the_voice_have_a_name_for_each() -> None:
@@ -241,6 +269,7 @@ def test_what_is_higher_than_the_screen_scrolls() -> None:
     pump()
     assert sheet.height() == room.height() - 2 * sheet.MARGIN < needed(sheet)
     bar = sheet.page.bar
+    bar.come()
     assert bar.isVisible() and bar.y() >= 10 and bar.geometry().bottom() < sheet.height() - 10, (
         "it would run into the round corners"
     )
@@ -400,6 +429,8 @@ def test_the_handle_shows_how_much_of_the_page_is_seen() -> None:
     window, page = long_page()
     for height in (300, 360, 480):
         window.resize(400, height)
+        pump()
+        page.bar.come()
         whole, handle = page.widget().height(), {point.y() for point in pixels(picture(page.bar), DAY.rule)}
         assert len(handle) == pytest.approx(height * height / whole, abs=8), f"at {height} px"
     seen = page.viewport().height()
@@ -410,15 +441,31 @@ def test_the_handle_shows_how_much_of_the_page_is_seen() -> None:
 
 def test_the_bar_takes_nothing_from_the_page() -> None:
     window, page = long_page()
-    assert page.bar.isVisible() and page.widget().width() == window.width()
     page.bar.setValue(60)
     assert page.verticalScrollBar().value() == 60
+    assert page.bar.isVisible() and page.widget().width() == window.width()
     page.verticalScrollBar().setValue(10)
     assert page.bar.value() == 10
     assert page.bar.singleStep() == page.verticalScrollBar().singleStep(), "the wheel goes as far over both"
     window.resize(400, 1200)
     pump()
     assert not page.bar.isVisible() and page.widget().width() == window.width()
+
+
+def test_the_bar_is_there_only_while_somebody_scrolls(monkeypatch: pytest.MonkeyPatch) -> None:
+    """And as long as the pointer is on it: it can be held and pulled."""
+
+    window, page = long_page()
+    assert not page.bar.isVisible(), "a page that nobody has moved has none"
+    window.setFocus()
+    QTest.keyClick(window, Qt.Key.Key_Down)
+    assert page.bar.isVisible()
+    monkeypatch.setattr(page.bar, "underMouse", lambda: True)
+    page.bar._over.timeout.emit()
+    assert page.bar.isVisible()
+    monkeypatch.setattr(page.bar, "underMouse", lambda: False)
+    until(lambda: not page.bar.isVisible())
+    assert not page.bar._over.isActive(), "and then nothing runs any more"
 
 
 def test_a_key_that_moved_the_page_was_wanted_and_any_other_was_not() -> None:

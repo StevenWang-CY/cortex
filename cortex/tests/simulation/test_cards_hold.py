@@ -13,6 +13,7 @@ from collections.abc import Callable, Iterator
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 import pytest
 from countermand.lab import Broken, Findings, Weather, explore
@@ -22,10 +23,12 @@ from cortex.services.intervention_engine import records
 from cortex.services.presentation import story
 from cortex.services.presentation.story import Program, read_story
 from cortex.services.presentation.suggestion import tell
+from cortex.services.presentation.words import Calendar
 from cortex.tests.simulation.trouble import Troubled
 
 NO_PROMISES = Weather(ordered=False, duplicate=0.15, lose=0.1, crash=0.03)
 TRUE = "the card is true"
+SOMEWHERE = Calendar(ZoneInfo("Europe/Berlin"))
 
 
 class Watched(Troubled):
@@ -42,7 +45,7 @@ class Watched(Troubled):
             if end not in self.stale
         ]
         now = self.clock.unix_ms()
-        card = tell(read_story(None, known, there, now), now, rev=1)
+        card = tell(read_story(None, known, there, now), now, SOMEWHERE, rev=1)
         for step in card.steps:
             if wrong := self._wrong(step, being_taken_back=known.active_restore is not None):
                 raise Broken(TRUE, f"{card.title!r} says {step.id} is {step.state}, but {wrong}")

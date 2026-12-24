@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -57,6 +58,17 @@ def test_the_day_ends_in_the_words_of_the_app(site: Path) -> None:
     page = (site / "index.html").read_text()
     assert "The longest piece was one hour fourteen, from 14:20." in page
     assert "<strong>parser.py, line 88</strong><span>Begin tomorrow here</span>" in page
+
+
+def test_the_suggestion_says_what_became_of_each_step(site: Path) -> None:
+    """At the right, in the place of where it is. So the script has to write that anew as well."""
+
+    told = re.search(r'id="phases">(.*?)</script>', (site / "index.html").read_text(), re.DOTALL)
+    assert told is not None
+    phases = json.loads(told[1])
+    where = {phase: [step["where"] for step in view["steps"]] for phase, view in phases.items()}
+    assert where["done"] == where["proposed"] and where["undone"] == ["closed again"]
+    assert "step.where" in (site / "site.js").read_text()
 
 
 def test_the_page_tells_the_day_it_draws() -> None:

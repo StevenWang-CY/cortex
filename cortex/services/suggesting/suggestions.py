@@ -30,7 +30,7 @@ from cortex.services.eval.helpfulness import BREAK, Helpfulness, How
 from cortex.services.intervention_engine.manifest import build_action_manifest
 from cortex.services.noticing import Going, HardGoing, Look, Noticed, Noticing, as_plan, look_at
 from cortex.services.noticing.look import PRESENT
-from cortex.services.presentation.words import duration
+from cortex.services.presentation.words import Calendar, duration
 from cortex.services.suggesting.breaks import Breaks
 from cortex.services.suggesting.card import Card, Suggestion
 from cortex.services.suggesting.gate import Gate
@@ -125,6 +125,7 @@ class Suggestions:
         self,
         *,
         clock: Clock,
+        calendar: Callable[[], Calendar],
         wanted: Callable[[], bool],
         off: Callable[[], Collection[str]],
         idle: Callable[[], float | None],
@@ -144,6 +145,7 @@ class Suggestions:
         study: Study | None = None,
     ) -> None:
         self._clock = clock
+        self._calendar = calendar
         self._wanted = wanted
         self._idle = idle
         self._hands = hands
@@ -229,7 +231,7 @@ class Suggestions:
         self._going = replace(self._following.going(), worked=self._breaks.worked() / 1000)
         seen = look_at(
             told.context, at=self._now(), idle=idle, goal=goal,
-            attempt=self._attempt(told.context), going=self._going,
+            attempt=self._attempt(told.context), going=self._going, time=self._time,
         )  # fmt: skip
         # The rules see every look, also while there is something else on the card.
         noticed = self._noticing.look(seen)
@@ -372,6 +374,12 @@ class Suggestions:
 
     def _what_can_be_done(self, plan: InterventionPlan) -> ActionManifest:
         return build_action_manifest(plan, consent_policy=self._consent, clock=self._clock)
+
+    def _time(self, at: float) -> str:
+        """A moment on the clock of the looks, as somebody reads it on the wall."""
+
+        ago = round(1000 * (self._now() - at))
+        return self._calendar().clock(self._clock.unix_ms() - ago)
 
     def _now(self) -> float:
         """Seconds on a clock that is never set and goes on while the Mac sleeps."""

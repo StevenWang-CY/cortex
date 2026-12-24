@@ -329,7 +329,7 @@ def test_whoever_comes_back_in_the_middle_of_the_steps_keeps_them() -> None:
     mac.found["chrome"], before = LOST, len(mac.asked)
     made.look()
     assert mac.asked[before:] == ["installed", "glance chrome"]
-    assert of(made, "chrome").phase == "yours" and of(made, "chrome").line.startswith("The extension is there.")
+    assert of(made, "chrome").phase == "yours" and of(made, "chrome").line.startswith("One step is left.")
 
 
 def test_what_went_wrong_is_said_and_can_be_tried_again() -> None:

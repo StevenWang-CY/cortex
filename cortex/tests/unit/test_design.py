@@ -43,6 +43,14 @@ def test_text_can_be_read(kind: str, ground: str) -> None:
     assert contrast(kind, "on_mark", "mark") >= 7
 
 
+@pytest.mark.parametrize("kind", PALETTES)
+def test_whoever_asks_the_system_for_contrast_gets_more_of_it(kind: str) -> None:
+    for name, its in DESIGN["contrast"].items():
+        assert contrast(kind, its, "paper") > contrast(kind, name, "paper"), name
+        day, night = (sync_design.with_contrast(DESIGN, one)[name] for one in ("day", "night"))
+        assert {"day": day, "night": night}[kind] == DESIGN["palette"][kind][its]
+
+
 def test_known_colours_convert() -> None:
     assert sync_design.srgb(100, 0, 0) == (255, 255, 255)
     assert sync_design.srgb(62.796, 0.25768, 29.234) == (255, 0, 0)

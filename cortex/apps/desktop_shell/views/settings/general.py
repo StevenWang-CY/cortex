@@ -1,25 +1,23 @@
-"""General: when Cortex starts, what a new tab shows, and when a day is over."""
+"""General: when Cortex starts, what a new tab shows, and how large everything is here."""
 
 from __future__ import annotations
 
-from typing import Final, Literal
+from collections.abc import MutableMapping
+from typing import Any, Literal
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QWidget
 
 from cortex.apps.desktop_shell.ui.arrange import Column
-from cortex.apps.desktop_shell.ui.rows import Row
+from cortex.apps.desktop_shell.ui.ask import Ask
 from cortex.apps.desktop_shell.ui.switch import Switch
 from cortex.apps.desktop_shell.views.settings.leaf import Leaf, Told, on_off
+from cortex.apps.desktop_shell.views.settings.size import SIZES, choose_size, chosen_size
 from cortex.apps.desktop_shell.views.settings.store import MOMENT, Store
 from cortex.apps.desktop_shell.views.waiting import Waiting
-from cortex.services.presentation.hours import NIGHT_ENDS
-from cortex.services.presentation.words import number
 
 Login = Literal["on", "off", "held back"]
 """How macOS has it. ``held back``: it was asked for, and somebody has to allow it."""
-
-_MORNING: Final = f"{number(NIGHT_ENDS)} in the morning"
 
 
 class GeneralPage(Leaf):
@@ -34,7 +32,9 @@ class GeneralPage(Leaf):
     login_wanted = Signal(bool)
     login_items_wanted = Signal()
 
-    def __init__(self, store: Store) -> None:
+    def __init__(self, store: Store, kept: MutableMapping[str, Any]) -> None:
+        """``kept`` outlives the app: how large somebody wants everything in it."""
+
         super().__init__(MOMENT, "Closing this window does not stop it. Quit is in the menu bar.")
         self._switch = Switch()
         self._switch.clicked.connect(self._ask_for_login)
@@ -48,16 +48,8 @@ class GeneralPage(Leaf):
         rows = QWidget()
         listed = Column(rows)
         for row in (
-            self.login,
-            on_off(
-                store, "new_tab_page", "Your day on new tabs",
-                "In Chrome and Edge a new tab shows today’s line, and what you can go on with.",
-            ),
-            Row(
-                f"A day is over at {_MORNING}",
-                "What you do after midnight still belongs to it. If you end it yourself, Cortex is"
-                " silent and measures nothing until then.",
-            ),
+            self.login, on_off(store, "new_tab_page", "Your day on new tabs", "In Chrome and Edge."),
+            _Size(kept),
         ):
             listed.put(row)
         self.add(rows)
@@ -83,6 +75,27 @@ class GeneralPage(Leaf):
         else:
             self.login.tell(why_not)
         self.have(self.login, login is not None)
+
+
+class _Size(Told):
+    """It holds from the next start of the app, and the row says so as soon as it is another one."""
+
+    def __init__(self, kept: MutableMapping[str, Any]) -> None:
+        self._kept, self._in_force = kept, chosen_size(kept)
+        self._ask = Ask("", "How large everything is", [(name, name) for name in SIZES])
+        super().__init__("Size", "", self._ask)
+        self._ask.answered.connect(self._choose)
+        self._show()
+
+    def _choose(self, name: object) -> None:
+        choose_size(self._kept, str(name))
+        self._show()
+
+    def _show(self) -> None:
+        now = chosen_size(self._kept)
+        self._ask.button.setText(now)
+        self._ask.holds = now, now
+        self.set_help("" if now == self._in_force else "From the next start.")
 
 
 __all__ = ["GeneralPage", "Login"]

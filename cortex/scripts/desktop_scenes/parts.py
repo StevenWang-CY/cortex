@@ -102,7 +102,7 @@ def _buttons() -> QWidget:
 
 def _ask(*, open_it: bool = False) -> QWidget:
     answers = [("15 min", 15), ("1 hour", 60), ("Today", 0), ("Until I say", None)]
-    ask = Ask("Pause", "Pause for how long", answers, "Keep going", kind="main")
+    ask = Ask("Pause", "Pause for how long", answers)
     stay = Button("Stay on this")
     ask.opened.connect(stay.setHidden)
     window = board(_bar(ask, stay))

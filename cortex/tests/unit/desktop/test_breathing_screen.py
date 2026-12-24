@@ -70,7 +70,7 @@ def test_it_covers_the_screen_and_says_what_to_do(pause: Break) -> None:
     pause.run(look)
     assert seen == [
         True, True,
-        [IN_WORDS, "Five minutes: in for four seconds, out for six.", FIVE, SOUND, CAMERA, ABOUT, "Stop, Esc"],
+        [IN_WORDS, "In for four seconds, out for six.", FIVE, SOUND, CAMERA, ABOUT, "Stop, Esc"],
     ]
 
 
@@ -206,12 +206,12 @@ def test_it_listens_to_the_whole_program_only_while_it_has_to(pause: Break, monk
 
 
 def test_while_it_is_closed_escape_belongs_to_the_other_windows(pause: Break) -> None:
-    typing = QLineEdit()
     pause.run(lambda: pause.at(1.0))
-    window = shown(typing)
+    window, heard = shown(QLineEdit()), []
+    QShortcut(QKeySequence(Qt.Key.Key_Escape), window, lambda: heard.append(True))
     until(window.isActiveWindow)
-    QTest.keyClick(typing, Qt.Key.Key_Escape)
-    assert not window.isVisible()
+    QTest.keyClick(window, Qt.Key.Key_Escape)
+    assert heard == [True]
 
 
 def test_other_keys_do_nothing(pause: Break) -> None:

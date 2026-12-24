@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 from collections.abc import Sequence
+from datetime import date
 from typing import Final
 
 from PySide6.QtCore import QEvent, QPoint, QSize, Qt, Signal
@@ -19,7 +21,7 @@ from PySide6.QtWidgets import QWidget
 
 from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.focus import Ring
-from cortex.apps.desktop_shell.theme.metrics import SNUG
+from cortex.apps.desktop_shell.theme.metrics import GUTTER, SNUG
 from cortex.apps.desktop_shell.ui.arrange import present
 from cortex.apps.desktop_shell.ui.group import Group
 from cortex.apps.desktop_shell.ui.page import Page, bring_into_view
@@ -37,6 +39,8 @@ _WAYS: Final = {
     Qt.Key.Key_Down, Qt.Key.Key_Up, Qt.Key.Key_PageDown, Qt.Key.Key_PageUp,
     Qt.Key.Key_Home, Qt.Key.Key_End,
 }
+_WEEKS: Final = GUTTER
+"""Between two of them, as nothing else says where one begins."""
 _NO_HOURS: Final = Timetable(start=0, end=1, spoken="")
 
 
@@ -136,6 +140,8 @@ class DayList(Group):
         self.rows: tuple[Row, ...] = ()
         self._hours = _NO_HOURS
         self._high = drawing.height_of(1)
+        self._tops: list[int] = []
+        """Where each day begins."""
         self._page = page
         self._here = 0
         """The day where the keyboard is, or will be when it comes."""
@@ -157,6 +163,7 @@ class DayList(Group):
         held, by_key = isinstance(at, DayRow) and self.isAncestorOf(at), is_by_key(at)
         self.rows, self._hours = tuple(rows), hours
         self._high = drawing.height_of(max((len(row.line.lanes) for row in self.rows), default=1))
+        self._tops = _below_each_other(self.rows, self._high)
         # If that day is gone, the keyboard goes on at the one before it.
         self._here = next((
             place for place, row in enumerate(self.rows) if row.day.date <= (here or row.day.date)
@@ -189,7 +196,7 @@ class DayList(Group):
 
         view = self._page.viewport()
         top = -self.mapTo(view, QPoint(0, 0)).y()
-        seen = range(max(0, top // self._high), min(len(self.rows), (top + view.height()) // self._high + 1))
+        seen = range(max(0, bisect_right(self._tops, top) - 1), bisect_left(self._tops, top + view.height()))
         places = sorted({*seen, self._here} if self.rows else set())
         wanted = {self.rows[place].day.date: place for place in places}
         free = self._spare + [button for date, button in self.shown.items() if date not in wanted]
@@ -199,10 +206,10 @@ class DayList(Group):
         self._spare = free
         for button in free:
             button.show_day(None, _NO_HOURS)
-        for date, button in self.shown.items():
-            place = wanted[date]
+        for day, button in self.shown.items():
+            place = wanted[day]
             button.show_day(self.rows[place], self._hours)
-            button.setGeometry(_SIDE, place * self._high, self.width() - 2 * _SIDE, self._high)
+            button.setGeometry(_SIDE, self._tops[place], self.width() - 2 * _SIDE, self._high)
             # As in any list, Tab stops at one of them.
             tab = place == self._here
             button.setFocusPolicy(Qt.FocusPolicy.StrongFocus if tab else Qt.FocusPolicy.ClickFocus)
@@ -234,7 +241,7 @@ class DayList(Group):
 
     @called_by_qt
     def sizeHint(self) -> QSize:  # noqa: N802
-        return QSize(400, self._high * len(self.rows))
+        return QSize(400, self._tops[-1] + self._high if self._tops else 0)
 
     @called_by_qt
     def minimumSizeHint(self) -> QSize:  # noqa: N802
@@ -264,6 +271,18 @@ class DayList(Group):
         self._be_at(self.rows[place].day.date)
         give_keyboard(self, by_key=True)
         bring_into_view(self.shown[self.here])
+
+
+def _below_each_other(rows: Sequence[Row], high: int) -> list[int]:
+    """The newest day is on top. So a week ends under its first day, and there it stands apart."""
+
+    tops: list[int] = []
+    before = None
+    for row in rows:
+        week = date.fromisoformat(row.day.date).isocalendar()[:2]
+        tops.append(tops[-1] + high + (0 if week == before else _WEEKS) if tops else 0)
+        before = week
+    return tops
 
 
 __all__ = ["DayList", "DayRow"]

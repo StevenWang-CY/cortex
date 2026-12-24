@@ -17,7 +17,7 @@ from cortex.apps.desktop_shell.ui.button import Button
 from cortex.apps.desktop_shell.ui.switch import Switch
 from cortex.apps.desktop_shell.ui.text import Text
 from cortex.apps.desktop_shell.ui.window import AppWindow
-from cortex.apps.desktop_shell.views.now import while_away
+from cortex.apps.desktop_shell.views.now import STARTING
 from cortex.apps.desktop_shell.views.settings import leaf, macs
 from cortex.apps.desktop_shell.views.settings.linking import (
     RELAY_GUIDE,
@@ -41,7 +41,7 @@ from cortex.apps.desktop_shell.views.settings.page import SettingsPage
 from cortex.apps.desktop_shell.views.settings.store import NOT_TAKEN, Store, as_said
 from cortex.apps.desktop_shell.views.waiting import Waiting
 from cortex.libs.schemas.views import MacsView
-from cortex.scripts.desktop_scenes import documents
+from cortex.scripts.desktop_scenes import STOPPED, documents
 from cortex.scripts.desktop_scenes.settings import calendar, framed, scenes
 from cortex.tests.support.desktop import (
     counted,
@@ -176,21 +176,22 @@ def test_before_the_first_document_it_takes_a_moment() -> None:
 
 
 def test_without_cortex_there_are_the_names_and_nothing_that_needs_it() -> None:
-    desk, wanted = Desk("linked"), list[bool]()
-    desk.page.start_wanted.connect(lambda: wanted.append(True))
+    desk, wanted = Desk("linked"), list[str]()
+    desk.page.remedy_wanted.connect(wanted.append)
     desk.button("Rename").setFocus(Qt.FocusReason.TabFocusReason)
-    desk.store.lose()
+    desk.store.lose(STOPPED)
     pump()
-    assert (desk.page.first_line.text(), desk.page.about.text()) == while_away("stopped")
-    assert desk.words() == ["Start Cortex"] == [one.words for one in main_buttons(desk.window)]
+    assert (desk.page.first_line.text(), desk.page.about.text()) == (STOPPED.title, STOPPED.text)
+    assert desk.words() == ["Start Cortex", "Show the log"]
+    assert [one.words for one in main_buttons(desk.window)] == ["Start Cortex"]
     assert [row.row.title.text() for row in desk.page.rows] == ["MacBook Pro", "Mac Studio"]
     said = " ".join(one.text() for one in desk.page.findChildren(Text) if one.isVisible())
     for claim in ("Connected", "This Mac", "Last here", "share"):
         assert claim not in said
     assert desk.window.focusWidget() is desk.page.first_line
     desk.button("Start Cortex").click()
-    assert wanted == [True] and desk.presses == []
-    desk.store.lose("starting")
+    assert wanted == ["start"] and desk.presses == []
+    desk.store.lose(STARTING)
     assert desk.words() == [] and desk.page.first_line.text() == "Starting Cortex."
     desk.store.hear({"settings": {}})
     desk.show("linked")
@@ -201,7 +202,7 @@ def test_what_was_pressed_ends_with_the_cortex_that_was_to_do_it() -> None:
     desk = Desk("linked")
     control_of(desk.page, "Goals").click()
     desk.button("Link another Mac").click()
-    desk.store.lose()
+    desk.store.lose(STOPPED)
     desk.store.hear({"settings": {}})
     desk.page.apply(view("linked", rev=1), anew=True)
     pump()
@@ -213,8 +214,8 @@ def test_without_cortex_and_without_a_document_the_reason_is_said() -> None:
     store = Store()
     page = MacsPage(store, calendar=calendar)
     shown(page, width=700, height=600)
-    store.lose()
-    assert (page.first_line.text(), page.about.text()) == while_away("stopped")
+    store.lose(STOPPED)
+    assert (page.first_line.text(), page.about.text()) == (STOPPED.title, STOPPED.text)
     assert button(page, "Start Cortex")
 
 
@@ -367,6 +368,7 @@ def test_the_mac_at_the_door_gets_one_answer(words: str, yes: bool) -> None:
     for one in buttons:
         one.click()
     assert desk.presses == [LetIn(yes)] and all(one.busy for one in buttons)
+    desk.button(words).notice()
     assert spoken(desk.button(words)) == "One moment…"
     desk.show("somebody at the door", arrival={"label": "iMac", "model": "Mac15,4"})
     assert not any(one.busy for one in buttons), "that is another one"
@@ -432,7 +434,7 @@ def test_what_is_being_typed_is_still_there_when_cortex_comes_back() -> None:
     desk.button("Enter a code").click()
     form = desk.page.beginning.form
     form.fields[0].line.setText("relay.example.org/K7QM")
-    desk.store.lose()
+    desk.store.lose(STOPPED)
     pump()
     assert not form.isVisible() and desk.window.focusWidget() is desk.page.first_line
     desk.store.hear({"settings": {}})

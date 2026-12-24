@@ -300,7 +300,7 @@ def test_nothing_is_connected_to_a_copy_that_nothing_can_find_tomorrow(
 ) -> None:
     moved = folders.mac(runs_from="/private/var/folders/x/AppTranslocation/1/d/Cortex.app")
     for name in ("chrome", "vscode"):
-        with pytest.raises(CannotConnect, match="has to be in the folder Applications") as refused:
+        with pytest.raises(CannotConnect, match="to the folder Applications") as refused:
             moved.connect(folders.install(name))
         assert str(refused.value) == MISPLACED
     assert ran == []

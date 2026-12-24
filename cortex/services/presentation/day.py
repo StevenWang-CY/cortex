@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
 from cortex.libs.schemas.views import (
@@ -33,63 +33,68 @@ from cortex.services.presentation.words import (
     LOOKED_ON,
     MINUTE_MS,
     Calendar,
-    count,
     duration,
     sentence,
     short_duration,
 )
 
-_FIVE_MS = 5 * MINUTE_MS
-_WORTH_A_WORD_MS = 25 * MINUTE_MS
+QUESTION = "What are you working on?"
+_SOMETHING_MS = 10 * MINUTE_MS
+"""Until there is so much of a day, the question is all there is to say about it."""
 _LONG_MS = 40 * MINUTE_MS
-"""From when on a piece of time is mentioned: while it lasts, and at the end of the day."""
+"""From when on a piece of time is mentioned at the end of the day."""
 
 
 # -- the words --------------------------------------------------------------
 
 
-def _headline(facts: Facts, today: Sequence[Stay], before: Sequence[Stay], calendar: Calendar) -> tuple[str, bool, str]:
-    """Title, whether it is the goal, and the line under it."""
+@dataclass(frozen=True, slots=True)
+class _Head:
+    """The first line of the day, and the one sentence under it."""
 
+    title: str
+    detail: str
+    is_goal: bool = False
+    asks: bool = False
+
+
+def _headline(facts: Facts, today: Sequence[Stay], before: Sequence[Stay], calendar: Calendar) -> _Head:
     now, goal = facts.now, " ".join(facts.goal.split())
     if facts.quieted is not None and facts.quieted.kind != "quiet":
+        title, detail = sentence(facts.quieted.title), facts.quieted.detail
         if _is_over(facts) and today:
             span = calendar.span(today[0].start, today[-1].end)
-            title = sentence(facts.quieted.title)
-            return title, False, sentence(f"{duration(total(today))}, from {span}")
-        return sentence(facts.quieted.title), False, facts.quieted.detail
+            detail = sentence(f"{duration(total(today))}, from {span}")
+        return _Head(title, detail)
     if facts.hide_words:
-        return LOOKED_ON[0], False, LOOKED_ON[1]
-    if goal and not facts.goal_written:
-        return goal, True, "It holds only until Cortex is started again."
-    if not today:
-        if goal:
-            return goal, True, _last_on_it(facts, calendar) or "Nothing yet today."
-        if before:
-            return "Nothing yet today.", False, sentence(
-                f"you stopped {calendar.when(before[-1].end, now)}"
-            )
-        return "Nothing yet today.", False, "Your day will draw itself here."
-    on_break = now - today[-1].end >= BREAK_MS
+        return _Head(*LOOKED_ON)
     if goal:
-        if on_break:
-            return goal, True, f"You left it at {calendar.clock(today[-1].end)}."
-        since = max(facts.goal_since, today[0].start)
-        worked = total(
-            replace(stay, start=max(stay.start, since)) for stay in today if stay.end > since
-        )
-        if worked < BREAK_MS:
-            return goal, True, _last_on_it(facts, calendar) or "Just begun."
-        so_far = sentence(f"{duration(worked)} on it, since {calendar.clock(since)}")
-        return goal, True, f"{so_far} {_in_one_piece(facts, since)}".rstrip()
-    so_far = f"{duration(total(today))} today"
-    used = {stay.mac for stay in today}
-    if len(used) > 1:
-        so_far += f", on {count(len(used), 'Mac')}"
-    if on_break:
-        return f"On a break since {calendar.clock(today[-1].end)}.", False, sentence(so_far)
-    detail = f"{sentence(so_far)} {_in_one_piece(facts, facts.now)}".rstrip()
-    return f"Working since {calendar.clock(working_since(today))}.", False, detail
+        return _Head(goal, _about_the_goal(facts, today, calendar), is_goal=True)
+    if not today:
+        detail = "Your day will draw itself here."
+        if before:
+            detail = f"You stopped {calendar.when(before[-1].end, now)}."
+        return _Head(QUESTION, detail, asks=True)
+    how = f"Working since {calendar.clock(working_since(today))}."
+    if now - today[-1].end >= BREAK_MS:
+        how = f"On a break since {calendar.clock(today[-1].end)}."
+    if total(today) < _SOMETHING_MS:
+        return _Head(QUESTION, how, asks=True)
+    return _Head(how, sentence(f"{duration(total(today))} today"))
+
+
+def _about_the_goal(facts: Facts, today: Sequence[Stay], calendar: Calendar) -> str:
+    if not facts.goal_written:
+        return "It holds only until Cortex is started again."
+    if not today:
+        return _last_on_it(facts, calendar) or "Nothing yet today."
+    if facts.now - today[-1].end >= BREAK_MS:
+        return f"You left it at {calendar.clock(today[-1].end)}."
+    since = max(facts.goal_since, today[0].start)
+    worked = total(replace(stay, start=max(stay.start, since)) for stay in today if stay.end > since)
+    if worked < BREAK_MS:
+        return _last_on_it(facts, calendar) or "Just begun."
+    return sentence(f"{duration(worked)} on it, since {calendar.clock(since)}")
 
 
 def _is_over(facts: Facts) -> bool:
@@ -102,23 +107,10 @@ def _last_on_it(facts: Facts, calendar: Calendar) -> str:
     """People remember what they did before as shorter than it was."""
 
     before = facts.goal_before
-    if before is None or before.end - before.start < 2 * _FIVE_MS:
+    if before is None or before.end - before.start < _SOMETHING_MS:
         return ""
     long = duration(before.end - before.start)
     return sentence(f"last on it {calendar.which_day(before.end, facts.now)}, for {long}")
-
-
-def _in_one_piece(facts: Facts, since: int) -> str:
-    """The piece they are in the middle of, once it is worth a word. Every five minutes it
-    is five minutes more, so nobody can watch it grow."""
-
-    if not facts.pieces:
-        return ""
-    piece = max(facts.pieces, key=lambda piece: piece.start)
-    long = (facts.now - piece.start) // _FIVE_MS * _FIVE_MS
-    if facts.now - piece.end > 2 * MINUTE_MS or long < _WORTH_A_WORD_MS:
-        return ""
-    return sentence(f"{duration(long)}{' of it' if piece.start >= since else ''} in one piece")
 
 
 def _told(facts: Facts, today: Sequence[Stay], calendar: Calendar) -> tuple[str, ...]:
@@ -204,8 +196,6 @@ def _past_day(
     *,
     pressed: bool,
 ) -> PastDay:
-    # Where the other Macs are now says nothing about that day.
-    facts = replace(facts, macs=[replace(mac, away_since=None) for mac in facts.macs])
     return PastDay(
         date=day.isoformat(),
         label="Today" if day == day_of(facts.now, calendar) else label,
@@ -221,14 +211,15 @@ def compose_day(facts: Facts, calendar: Calendar, *, rev: int) -> DayView:
     today = day_of(facts.now, calendar)
     stays = days.get(today, [])
     before = next((past for day, past in days.items() if day < today), [])
-    title, is_goal, detail = _headline(facts, stays, before, calendar)
+    head = _headline(facts, stays, before, calendar)
     recent = {day: past for day, past in list(days.items())[:5] if today - day < timedelta(days=8)}
     hours = scale(recent, facts.now, calendar)
     return DayView(
         rev=rev,
-        title=title,
-        title_is_goal=is_goal,
-        detail=detail,
+        title=head.title,
+        title_is_goal=head.is_goal,
+        asks=head.asks,
+        detail=head.detail,
         told=_told(facts, stays, calendar),
         begin=_begin(facts),
         day=today.isoformat(),

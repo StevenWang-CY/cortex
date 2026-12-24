@@ -54,7 +54,6 @@ class MacLane:
     id: str
     label: str
     here: bool = False
-    away_since: int | None = None
     gone: bool = False
     """It is linked no longer, and drawn only on the days on which it was used."""
 

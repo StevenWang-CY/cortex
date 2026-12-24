@@ -1,10 +1,11 @@
-"""The colours of the day and of the night, and which of them is showing."""
+"""The colours of the day and of the night, each with more contrast as well, and which of them is
+showing."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal
+from typing import Final, Literal
 
 import shiboken6
 from PySide6.QtCore import QObject, Qt, Signal
@@ -18,7 +19,7 @@ Ground = Literal["paper", "sheet"]
 Ink = Literal["ink", "ink_2", "ink_3", "lane", "on_mark", "stop"]
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Palette:
     """One set of colours. ``cortex/libs/design/design.yaml`` says what each is for."""
 
@@ -40,12 +41,17 @@ class Palette:
         return colour
 
 
-def _read(kind: Kind, colours: Mapping[str, str]) -> Palette:
-    return Palette(kind=kind, **{name: QColor(value) for name, value in colours.items()})
+def _read(kind: Kind, colours: Mapping[str, str], *, contrast: bool = False) -> Palette:
+    other = tokens.CONTRAST if contrast else {}
+    return Palette(kind=kind, **{name: QColor(colours[other.get(name, name)]) for name in colours})
 
 
-DAY = _read("day", tokens.DAY)
-NIGHT = _read("night", tokens.NIGHT)
+_COLOURS: Final[Mapping[Kind, Mapping[str, str]]] = {"day": tokens.DAY, "night": tokens.NIGHT}
+_ALL: Final[Mapping[tuple[Kind, bool], Palette]] = {
+    (kind, contrast): _read(kind, colours, contrast=contrast)
+    for kind, colours in _COLOURS.items() for contrast in (False, True)
+}
+DAY, NIGHT = _ALL["day", False], _ALL["night", False]
 
 
 def css(colour: QColor) -> str:
@@ -85,7 +91,8 @@ def for_qt(palette: Palette) -> QPalette:
 
 
 class Theme(QObject):
-    """Day or night, as the system has it, until somebody says otherwise.
+    """Day or night, as the system has it, until somebody says otherwise, and with more contrast for
+    whoever has asked the system for that.
 
     What Qt draws takes its colours from the program and not from its window, whose
     style sheet stands between them. So the program has those of the theme as well.
@@ -99,13 +106,19 @@ class Theme(QObject):
         hints = QGuiApplication.styleHints()
         self._dark = hints.colorScheme() is Qt.ColorScheme.Dark
         hints.colorSchemeChanged.connect(self._hear)
+        asked = hints.accessibility()
+        self._contrast = asked.contrastPreference() is Qt.ContrastPreference.HighContrast
+        asked.contrastPreferenceChanged.connect(self._hear_of_contrast)
         QApplication.setPalette(for_qt(self.palette))
 
     @property
     def palette(self) -> Palette:
-        if self._told is None:
-            return NIGHT if self._dark else DAY
-        return NIGHT if self._told == "night" else DAY
+        return self.of(None)
+
+    def of(self, kind: Kind | None) -> Palette:
+        """The colours of a window that keeps the day or the night, or of all others."""
+
+        return _ALL[kind or self._told or ("night" if self._dark else "day"), self._contrast]
 
     def show(self, kind: Kind | None) -> None:
         """Show one of them whatever the system says; ``None`` follows it again."""
@@ -117,6 +130,11 @@ class Theme(QObject):
     def _hear(self, scheme: Qt.ColorScheme) -> None:
         before = self.palette
         self._dark = scheme is Qt.ColorScheme.Dark
+        self._tell(before)
+
+    def _hear_of_contrast(self, wanted: Qt.ContrastPreference) -> None:
+        before = self.palette
+        self._contrast = wanted is Qt.ContrastPreference.HighContrast
         self._tell(before)
 
     def _tell(self, before: Palette) -> None:
@@ -146,10 +164,8 @@ def theme() -> Theme:
 def palette_of(widget: QWidget) -> Palette:
     """The colours of the window this widget is in: its own, or everybody's."""
 
-    kept = widget.window().property("own_palette")
-    if kept is None:
-        return theme().palette
-    return NIGHT if kept == "night" else DAY
+    kept: Kind | None = widget.window().property("own_palette")
+    return theme().of(kept)
 
 
 def ground_of(widget: QWidget) -> QColor:

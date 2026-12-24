@@ -191,7 +191,7 @@ def test_the_highlighter_has_no_outline(
 
 
 CHANGES: dict[str, tuple[Callable[[], QWidget], Callable[..., object]]] = {
-    "a button that waits": (lambda: Button("Undo", "marked"), lambda one: one.set_busy(True)),
+    "a button that waits": (lambda: Button("Undo", "marked"), lambda one: (one.set_busy(True), one.notice())),
     "a stop with other words": (
         lambda: stops("full"), lambda one: one.set_stops([Stop("0", "Show another", "VS Code", "full")])),
     "a stop that is done": (

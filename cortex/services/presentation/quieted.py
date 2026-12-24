@@ -11,9 +11,12 @@ from cortex.services.presentation.words import HOUR_MS, Calendar
 _NOTHING = "Nothing is measured or suggested."
 
 
-def tell_quiet(pause: Pause, now: int, calendar: Calendar, *, written: bool = True) -> Quieted:
+def tell_quiet(
+    pause: Pause, now: int, calendar: Calendar, *, written: bool = True, by_hand: bool = True
+) -> Quieted:
     """``pause.by`` is what the person calls the Mac it was made on, if it is another. One that is
-    not ``written`` down ends with Cortex, and every surface shows the title."""
+    not ``written`` down ends with Cortex, and every surface shows the title. ``by_hand``: somebody
+    has asked for it, and it is none of the quiet hours of their week."""
 
     ends = [] if pause.until is None else [f"until {_end(pause.until, now, calendar)}"]
     if not written:
@@ -25,7 +28,9 @@ def tell_quiet(pause: Pause, now: int, calendar: Calendar, *, written: bool = Tr
         return Quieted(kind="day", until=pause.until, title=title, detail=where)
     if pause.kind == "quiet":
         title = f"No suggestions{how_long}"
-        return Quieted(kind="quiet", until=pause.until, title=title, detail=where)
+        return Quieted(
+            kind="quiet", until=pause.until, title=title, detail=where, by_hand=by_hand
+        )  # fmt: skip
     return Quieted(
         kind="pause", until=pause.until, title=f"Paused{how_long}",
         detail=f"{where} {_NOTHING}".strip(),

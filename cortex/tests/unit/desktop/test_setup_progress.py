@@ -82,8 +82,8 @@ def test_whoever_knows_an_older_cortex_is_told_once_what_is_new(
     files[1].write_text("completed\n")
     progress = Progress(*files)
     assert progress.from_before and not progress.is_over
-    assert visited(progress) == ["What it does", "Focus and strain", "Another Mac"]
-    assert [STOPS[place][1] for place in progress.done] == ["Claude", "Browser and editor"]
+    assert visited(progress) == ["Focus and strain", "Another Mac"]
+    assert [STOPS[place][1] for place in progress.done] == ["What it does", "Claude", "Browser and editor"]
     progress.finish()
     again = Progress(*files)
     assert again.is_over and not again.from_before

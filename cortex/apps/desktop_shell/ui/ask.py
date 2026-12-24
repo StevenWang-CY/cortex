@@ -21,6 +21,8 @@ from cortex.apps.desktop_shell.ui.group import Group
 from cortex.apps.desktop_shell.ui.page import bring_into_view
 
 Answer = tuple[str, object]
+NEVER: Final = "Never mind"
+"""The way out of every question."""
 _HOLDS: Final = replace(face("press"), weight=600)
 
 
@@ -38,6 +40,9 @@ class Ask(QWidget):
     ``holds`` is the answer that is true already, if there is one. It is shown as the
     place is that somebody is at, by ink and weight, and the keyboard begins there. One that
     is not among the answers stands before them.
+
+    One that ``stays`` is there, and deaf, until its owner calls ``close_question``: what comes of
+    the answer takes its place, and nothing else does in between.
     """
 
     JUST_NOW: ClassVar[float] = 0.4
@@ -49,16 +54,17 @@ class Ask(QWidget):
     opened = Signal(bool)
 
     def __init__(
-        self, label: str, question: str, answers: Sequence[Answer], never: str, *,
-        kind: ButtonKind = "plain",
+        self, label: str, question: str, answers: Sequence[Answer], never: str = NEVER, *,
+        kind: ButtonKind = "plain", stays: bool = False,
     ) -> None:
-        """``question`` is for those who listen. ``never`` is the way out."""
+        """``question`` is for those who listen."""
 
         super().__init__()
         self.button = Button(label, "plain" if kind == "stop" else kind)
         self.holds: Answer | None = None
         self._question = question
         self._never = never
+        self._stays = stays
         self._kind: ButtonKind = "stop" if kind == "stop" else "plain"
         self._answers = tuple(answers)
         self._given = self._answers
@@ -127,10 +133,15 @@ class Ask(QWidget):
         self.opened.emit(False)
 
     def _choose(self, index: int) -> None:
-        if index < len(self._given) and time.monotonic() - self._came < self.JUST_NOW:
+        is_an_answer = index < len(self._given)
+        if is_an_answer and time.monotonic() - self._came < self.JUST_NOW:
             return
-        self.close_question()
-        if index < len(self._given):
+        if is_an_answer and self._stays:
+            for button in self.choices:
+                button.set_busy(True)
+        else:
+            self.close_question()
+        if is_an_answer:
             self.answered.emit(self._given[index][1])
 
     @called_by_qt

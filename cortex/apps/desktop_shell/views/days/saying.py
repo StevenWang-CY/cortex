@@ -5,13 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final
 
-from cortex.apps.desktop_shell.views.now import Running, while_away
+from cortex.apps.desktop_shell.views.now import Away, Remedy
 from cortex.services.presentation.words import LOOKED_ON
 
-_START: Final = "Start Cortex"
 _AGAIN: Final = "Try again"
 _NO_ANSWER: Final = "Cortex didn’t answer."
-_LINE_ONLY: Final = "The line above is right. What you were on is missing here."
+_LINE_ONLY: Final = "What you were on can’t be shown."
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,33 +20,14 @@ class Why:
     title: str = ""
     detail: str = ""
     act: str = ""
+    remedies: tuple[Remedy, ...] = ()
+    """What helps, if it is because Cortex is not there."""
     waits: bool = False
     """Somebody was asked. What was pressed for that stays where it is, and keeps still."""
 
 
 NOTHING: Final = Why()
 _MOMENT: Final = Why("One moment.", waits=True)
-
-
-@dataclass(frozen=True, slots=True)
-class Away:
-    """Cortex is not there, and this is said about it."""
-
-    title: str
-    text: str
-    can_start: bool
-
-    @property
-    def act(self) -> str:
-        return _START if self.can_start else ""
-
-
-def away_while(running: Running, title: str = "", text: str = "") -> Away | None:
-    """``None`` if it is there. ``title`` and ``text`` say why it could not be started or
-    stopped, if so."""
-
-    said = while_away(running, title, text)
-    return None if said is None else Away(*said, can_start=running == "stopped")
 
 
 def about_days(
@@ -61,12 +41,14 @@ def about_days(
 
     if away is not None:
         if not any_days:
-            return Why(away.title, away.text, away.act)
-        return Why("There are earlier days.", "They come as soon as Cortex runs.", away.act) if more else NOTHING
+            return Why(away.title, away.text, remedies=away.remedies)
+        if not more:
+            return NOTHING
+        return Why("There are earlier days.", "They come as soon as Cortex runs.", remedies=away.remedies)
     if missing and long:
         return _MOMENT
     if in_vain:
-        return Why(_NO_ANSWER, "Ask again in a moment.", _AGAIN)
+        return Why(_NO_ANSWER, act=_AGAIN)
     if not any_days and not missing:
         return Why("Nothing yet.", "Your days will be listed here.")
     return NOTHING
@@ -87,7 +69,7 @@ def about_a_day(
     if told:
         return NOTHING
     if away is not None:
-        return Why(away.title, _LINE_ONLY, away.act)
+        return Why(away.title, _LINE_ONLY, remedies=away.remedies)
     if long:
         return _MOMENT
     if in_vain:
@@ -97,4 +79,4 @@ def about_a_day(
     return NOTHING
 
 
-__all__ = ["NOTHING", "Away", "Why", "about_a_day", "about_days", "away_while"]
+__all__ = ["NOTHING", "Why", "about_a_day", "about_days"]

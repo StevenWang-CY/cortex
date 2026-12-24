@@ -129,7 +129,7 @@ class WeekLines(Group):
             begin, end = span_at(self._week, place) or (place[1], place[1] + 1)
             self._write(painter, self.from_to(begin, end), (begin + end) / 2, palette.ink, taken)
         for hour in _WRITTEN:
-            words = calendar.of_day(hour) if calendar.hours24 else hour_in_words(hour, calendar)
+            words = calendar.of_day(hour)
             self._write(painter, words, hour, palette.ink_3, taken)
 
     def _write(

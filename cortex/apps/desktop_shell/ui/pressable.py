@@ -14,7 +14,8 @@ class Pressable(QAbstractButton):
     """A real button underneath, so macOS reads it out as one.
 
     Tab always reaches it, Space and Return press it, and the ring appears only
-    for those who came by keyboard.
+    for those who came by keyboard. The arrow stays an arrow over it: on a Mac
+    the hand is for a link.
     """
 
     def __init__(self, text: str = "") -> None:
@@ -23,7 +24,6 @@ class Pressable(QAbstractButton):
         # Left alone, it does what the system does with buttons, and Tab passes them on a Mac.
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
 
     @property
     def words(self) -> str:

@@ -87,7 +87,7 @@ def test_what_was_typed_counts_for_those_who_leave_the_window(way: str) -> None:
     assert heard == ["answer the reviewers"] and goal.text == "answer the reviewers"
 
 
-def test_escape_brings_back_what_was_there_and_the_next_one_leaves() -> None:
+def test_escape_brings_back_what_was_there_and_the_next_one_changes_nothing() -> None:
     goal, heard = field()
     QTest.keyClicks(goal.line, "something else")
     press(goal, Qt.Key.Key_Escape)
@@ -96,7 +96,7 @@ def test_escape_brings_back_what_was_there_and_the_next_one_leaves() -> None:
     assert heard == []
     goal.line.setFocus()
     press(goal, Qt.Key.Key_Escape)
-    assert not goal.window().isVisible()
+    assert goal.window().isVisible() and goal.text == "write chapter two" and heard == []
 
 
 def test_after_return_there_is_nothing_to_take_back() -> None:
@@ -104,7 +104,7 @@ def test_after_return_there_is_nothing_to_take_back() -> None:
     QTest.keyClicks(goal.line, "answer the reviewers")
     press(goal, Qt.Key.Key_Return)
     press(goal, Qt.Key.Key_Escape)
-    assert not goal.window().isVisible() and goal.text == "answer the reviewers"
+    assert goal.text == "answer the reviewers"
 
 
 def test_nobody_takes_the_words_from_whoever_is_typing() -> None:
@@ -133,9 +133,7 @@ def test_what_was_refused_is_not_in_force() -> None:
     relay.refuse("That is not an address.")
     press(relay, Qt.Key.Key_Escape)
     assert relay.text == "relay.example.org" and not relay.trouble.isVisible()
-    assert relay.window().isVisible(), "this Escape had something to take back"
-    press(relay, Qt.Key.Key_Escape)
-    assert not relay.window().isVisible()
+    assert heard == ["nonsense", "nonsense"]
 
 
 def test_what_was_refused_is_sent_again_only_by_the_person() -> None:
@@ -362,17 +360,6 @@ def test_tab_selects_what_is_there_as_in_any_field() -> None:
     before.setFocus()
     QTest.keyClick(before, Qt.Key.Key_Tab)
     assert goal.line.hasFocus() and goal.line.selectedText() == "write chapter two"
-
-
-def test_a_view_can_listen_while_somebody_types() -> None:
-    """A button for sixteen letters waits for the sixteenth."""
-
-    made, _ = field("")
-    heard: list[str] = []
-    made.typed.connect(lambda text: heard.append(text))
-    QTest.keyClicks(made.line, "ab")
-    made.show_text("told by a document")
-    assert heard == ["a", "ab"]
 
 
 # -- composing --------------------------------------------------------------

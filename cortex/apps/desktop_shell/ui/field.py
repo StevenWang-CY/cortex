@@ -38,7 +38,6 @@ class Field(QWidget):
     """
 
     committed = Signal(str)
-    typed = Signal(str)
 
     def __init__(
         self, name: str, text: str = "", *, label: str = "", hint: str = "", role: Role = "body",
@@ -66,7 +65,7 @@ class Field(QWidget):
         column.put(self.trouble, 5)
         self.setFocusProxy(self.line)
 
-        self.line.textEdited.connect(self._type)
+        self.line.textEdited.connect(lambda _: self._complain(""))
         self.line.editingFinished.connect(self.commit)
 
     @property
@@ -112,10 +111,6 @@ class Field(QWidget):
         self.line.show_words(self._in_force)
         self._complain("")
 
-    def _type(self, text: str) -> None:
-        self._complain("")
-        self.typed.emit(text)
-
     def _complain(self, why: str) -> None:
         self.trouble.tell(why)
         self.line.setWhatsThis(why)
@@ -142,7 +137,7 @@ class _Line(QLineEdit):
             self.setEchoMode(QLineEdit.EchoMode.Password)
         self.setProperty("bare", True)
         self.setFont(for_typing(self._face))
-        self.setTextMargins(-self.MARGIN, 0, -self.MARGIN, 0)
+        self._begin_on_the_edge()
         metrics = QFontMetricsF(self.font())
         self.setFixedHeight(math.ceil(metrics.ascent()) + math.ceil(metrics.descent()) + 2)
         self.textChanged.connect(self._change)
@@ -167,7 +162,14 @@ class _Line(QLineEdit):
 
     def _change(self) -> None:
         self._changed = True
+        self._begin_on_the_edge()
         self._tell_the_rest()
+
+    def _begin_on_the_edge(self) -> None:
+        """Where the same words begin that are only to be read."""
+
+        first = typeset(self.text()[:1], self._face).pulled if self.text() and not self._secret else 0.0
+        self.setTextMargins(-self.MARGIN - int(first), 0, -self.MARGIN, 0)
 
     # -- at rest ------------------------------------------------------------
 

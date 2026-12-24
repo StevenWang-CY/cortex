@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Final, Literal
 
+from cortex.apps.desktop_shell.views.now import Away
 from cortex.apps.desktop_shell.views.settings.macs_sight import first_sentence
 from cortex.apps.desktop_shell.views.settings.store import MOMENT, as_said
 from cortex.libs.schemas.realtime import StateUpdatePayload
@@ -17,18 +18,16 @@ FORM: Final = "https://github.com/StevenWang-CY/cortex/issues/new?template=bug_r
 _REPORTED: Final = 20
 """Events. What was before them has little to do with what is wrong now."""
 
-Helps = Literal["", "start", "macs", "programs"]
-"""To start Cortex, or a page of Settings by its name."""
+Helps = Literal["", "macs", "programs"]
+"""The page of Settings on which something can be done about it, by its name."""
 
 
 @dataclass(frozen=True, slots=True)
 class Health:
     """All that is known about how Cortex is doing."""
 
-    away: tuple[str, str] | None = None
-    """A title and a text, while it isn't there at all."""
-    stopped: bool = False
-    """It can be started."""
+    away: Away | None = None
+    """While it isn't there at all."""
     paused: Quieted | None = None
     silent: bool = False
     """It was asked, and nothing has come for a while."""
@@ -78,7 +77,7 @@ def first_line(health: Health) -> Said:
 
     update, macs = health.update, health.macs
     if health.away is not None:
-        return Said(*health.away, "start" if health.stopped else "")
+        return Said(health.away.title, health.away.text)
     if health.paused is not None:
         return Said(sentence(health.paused.title), health.paused.detail)
     if health.silent:
@@ -120,8 +119,6 @@ def stored_line(update: StateUpdatePayload) -> str:
 
 def programs_line(programs: frozenset[str]) -> str:
     names = [name for kind, name in _PROGRAMS.items() if kind in programs]
-    if not names:
-        return "Neither a browser nor an editor is connected."
     return sentence(f"{listed(names)} {'is' if len(names) == 1 else 'are'} connected")
 
 

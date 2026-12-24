@@ -83,19 +83,16 @@ class Standing:
             "doing": "One moment.",
             "looking": "",
             "yours": self._is_yours,
-            "set up": f"Set up. It joins in when {name} is open. If it is open already: {self._again}",
+            "set up": f"Set up. Open {name}, or if it is open, {self._again}",
             "lost": f"The extension is there, but {name} can’t find Cortex.",
-            "off": f"The extension is there, but it is switched off in {name}.",
-            "apart": f"Not connected. {self._takes}" if self.can_connect else "Not connected.",
+            "off": f"Switched off in {name}.",
+            "apart": self._takes if self.can_connect else "Not connected.",
         }[self.phase]
 
     @property
     def _is_yours(self) -> str:
         there = self.found is not None and self.found.extension
-        if there and not self.is_short:
-            return "The extension is there. One step is left."
-        rest = "One step is left" if there else "The rest is yours"
-        return f"Cortex has done its part. {rest}, and this page goes on by itself."
+        return f"{'One step is left' if there else 'The rest is yours'}. This page goes on by itself."
 
     @property
     def _takes(self) -> str:
@@ -133,7 +130,7 @@ class Step:
 
 
 def steps(standing: Standing) -> tuple[Step, ...]:
-    """The way from Cortex's part to a browser that is connected.
+    """What is left to do by hand until a browser is connected.
 
     A browser takes in an extension from a folder only by its owner's hand. That it is
     there can be seen from here, and it is the same for the three steps that lead to it.
@@ -143,13 +140,12 @@ def steps(standing: Standing) -> tuple[Step, ...]:
     if standing.phase != "yours" or found is None:
         return ()
     there, name = found.extension, program.name
-    begun = Step(f"{name} knows where Cortex is", done=True)
     anew = Step(f"Quit {name} with Command-Q, and open it again", "not only its windows")
     if standing.is_short:
-        return (begun, anew)
+        return (anew,)
     opened = () if standing.page_open else (Step(f"Open {program.page} in {name}", done=there),)
     return (
-        begun, *opened,
+        *opened,
         Step("Switch on “Developer mode”", program.switch_at, there),
         Step("Press “Load unpacked”", done=there),
         Step("Press Shift-Command-G, Command-V, and Return twice", "the folder is copied", there),
@@ -163,21 +159,17 @@ def if_that_fails(standing: Standing) -> str:
     if standing.phase != "yours" or not standing.is_short:
         return ""
     program = standing.program
-    return (
-        f"If that does not help, open {program.page} in {program.name}, remove Cortex there, and come"
-        " back. Then you can connect it anew."
-    )
+    return f"If that does not help, remove Cortex at {program.page}, come back, and connect it anew."
 
 
 # -- all of them together ---------------------------------------------------
 
 ABOUT: Final = (
-    "A browser tells Cortex which page is in front of you, and an editor which file. Then Cortex"
-    " can open one for you, once you have agreed."
+    "Cortex sees which page or file is in front of you, and opens one for you once you agree."
 )
 WORKS_WITH: Final = (
-    "Cortex works with Chrome, Edge, VS Code, Cursor and VSCodium. Without one of them your day"
-    " still draws itself, but there is nothing Cortex could suggest."
+    "Cortex works with Chrome, Edge, VS Code, Cursor and VSCodium. Without one of them it draws your"
+    " day, and suggests nothing."
 )
 
 

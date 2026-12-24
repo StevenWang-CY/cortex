@@ -11,6 +11,10 @@ from PySide6.QtWidgets import QWidget
 from cortex.apps.desktop_shell import mac_native
 from cortex.apps.desktop_shell.theme.tokens import DRAW_MS, EASE, LEAVE_MS, SETTLE_MS
 
+SLOW_MS: Final = 400
+"""Cortex answers at once, mostly before anybody could read that there is a wait. After so long it
+has become one, and not before that anything looks different."""
+
 
 def reduced() -> bool:
     """Whether this person asked macOS for less motion. Read each time: it can change."""

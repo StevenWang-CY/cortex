@@ -37,7 +37,7 @@ def drawing(table: Timetable, frame: Frame) -> tuple[float, str]:
     parts.append(f'<path class="lane" d="{lanes}"/>')
     parts += [
         f'<text class="name" x="{frame.width - frame.right - EDGE:g}" y="{y + WORDS:g}" text-anchor="end">'
-        f"{escape(lane.label if lane.note is None else f'{lane.label}, {lane.note}')}</text>"
+        f"{escape(lane.label)}</text>"
         for y, lane in zip(drawn.lanes, table.lanes, strict=True)
     ]
     parts.append(f'<path class="stay" d="{stays}"/><path class="under" d="{under}"/>')
@@ -59,7 +59,7 @@ def pictures() -> dict[str, str]:
     frame = Frame(width=1200, top=62.5, gap=84, left=40, right=40)
     height, parts = drawing(table, frame)
     words = [*(tick.label for tick in table.ticks)]
-    words += [f"{lane.label}, {lane.note or ''}" for lane in table.lanes]
+    words += [lane.label for lane in table.lanes]
     words += [part.text for part in table.underlined]
     files = {}
     for time, ink in inks().items():

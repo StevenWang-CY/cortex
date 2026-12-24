@@ -18,12 +18,14 @@ class Notice(QWidget):
 
     acted = Signal()
 
-    def __init__(self) -> None:
+    def __init__(self, acts: QWidget | None = None) -> None:
+        """``acts`` stands in place of the button, where there may be more to press than one."""
+
         super().__init__()
         self.text = Text("", "body", "ink")
         self.button = Button("")
         self.button.clicked.connect(self.acted)
-        Beside(self, self.text, self.button).setContentsMargins(0, 6, 0, 6)
+        Beside(self, self.text, acts or self.button).setContentsMargins(0, 6, 0, 6)
         self._over = QTimer(self)
         self._over.timeout.connect(self.clear)
         self.hide()

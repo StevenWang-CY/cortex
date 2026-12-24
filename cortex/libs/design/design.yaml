@@ -36,6 +36,13 @@ palette:
     on_mark: [26, 0.032, 168]
     stop:    [72, 0.15, 32]
 
+# For whoever has switched on "Increase contrast" in the settings of the system: what is drawn in
+# the one is drawn in the other then. No line is a mere hint, and no word is quiet.
+contrast:
+  rule: lane
+  rule_2: rule
+  ink_3: ink_2
+
 type:
   # Ysabeau Office speaks: sentences, names, times. The system face works:
   # labels, buttons, fields. Nothing is set in capitals.

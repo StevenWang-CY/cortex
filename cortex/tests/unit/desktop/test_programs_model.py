@@ -71,18 +71,16 @@ def test_why_it_did_not_work_stands_there_until_somebody_tries_again() -> None:
 
 def test_it_says_how_much_is_left() -> None:
     long, half_way = (standing(found=found, handed_over=True, page_open=True) for found in (NOT_THERE, SET_UP))
-    assert long.line == "Cortex has done its part. The rest is yours, and this page goes on by itself."
-    assert half_way.line == "The extension is there. One step is left."
-    assert standing(found=SET_UP, handed_over=True).line == (
-        "Cortex has done its part. One step is left, and this page goes on by itself."
-    )
+    assert long.line == "The rest is yours. This page goes on by itself."
+    for there in (half_way, standing(found=SET_UP, handed_over=True)):
+        assert there.line == "One step is left. This page goes on by itself."
 
 
 def test_one_that_was_switched_off_says_so_and_does_not_send_anybody_in_circles() -> None:
     """Connecting it again, or starting the browser again, would change nothing."""
 
     off = standing(found=OFF)
-    assert off.line == "The extension is there, but it is switched off in Chrome."
+    assert off.line == "Switched off in Chrome."
     assert steps(standing(found=OFF, handed_over=True, page_open=True)) == ()
 
 
@@ -111,32 +109,29 @@ def marks(one: Standing) -> list[bool]:
 def test_a_browser_is_walked_through_what_only_its_owner_can_do() -> None:
     left = standing(handed_over=True, page_open=True)
     assert [step.text for step in steps(left)] == [
-        "Chrome knows where Cortex is", "Switch on “Developer mode”", "Press “Load unpacked”",
+        "Switch on “Developer mode”", "Press “Load unpacked”",
         "Press Shift-Command-G, Command-V, and Return twice",
         "Quit Chrome with Command-Q, and open it again",
     ]
-    assert marks(left) == [True, False, False, False, False]
+    assert marks(left) == [False, False, False, False]
 
 
 def test_the_steps_are_done_as_soon_as_the_extension_is_there() -> None:
-    assert marks(standing(found=SET_UP, handed_over=True, page_open=True)) == [True, True, True, True, False]
+    assert marks(standing(found=SET_UP, handed_over=True, page_open=True)) == [True, True, True, False]
 
 
 def test_a_page_that_did_not_open_is_a_step_of_its_own() -> None:
     texts = [step.text for step in steps(standing(handed_over=True, page_open=False))]
-    assert texts[1] == "Open chrome://extensions in Chrome" and len(texts) == 6
+    assert texts[0] == "Open chrome://extensions in Chrome" and len(texts) == 5
 
 
 def test_one_that_had_the_extension_has_to_be_started_again_and_no_more() -> None:
     """Loading it a second time would leave two of them."""
 
     short = standing(found=SET_UP, handed_over=True)
-    assert [step.text for step in steps(short)] == [
-        "Chrome knows where Cortex is", "Quit Chrome with Command-Q, and open it again",
-    ]
+    assert [step.text for step in steps(short)] == ["Quit Chrome with Command-Q, and open it again"]
     assert if_that_fails(short) == (
-        "If that does not help, open chrome://extensions in Chrome, remove Cortex there, and come"
-        " back. Then you can connect it anew."
+        "If that does not help, remove Cortex at chrome://extensions, come back, and connect it anew."
     )
 
 
@@ -213,4 +208,4 @@ def test_everything_that_connecting_needs_is_known_of_each() -> None:
             assert program.keeps.startswith(".") and program.tool
     for name in ("Chrome", "Edge", "VS Code", "Cursor", "VSCodium"):
         assert name in WORKS_WITH
-    assert "once you have agreed" in ABOUT
+    assert "once you agree" in ABOUT
