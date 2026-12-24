@@ -263,7 +263,7 @@ def test_a_program_that_is_not_connected_leads_to_where_it_is(opens: Open) -> No
     mac.played.front = CHROME
     app.there(mac.passes(2 * MINUTE))
     focus(app)
-    app.reads("Chrome doesn’t say what is in it.")
+    app.reads("Chrome isn’t connected.")
     button(app.window, "Connect Chrome").click()
     pump()
     assert app.window.settings.here == "programs"
@@ -279,21 +279,21 @@ def test_the_camera_is_asked_for_when_it_is_wanted_and_where_to_allow_it_is_said
     eyes.allowed = "not asked"
     page = focus(app)
     app.reads("macOS will ask you first.")
-    control_of(page, "Look whether I am there").click()
+    control_of(page, "Check that you’re there").click()
     until(lambda: eyes.uses == ["look"])
     eyes.allowed = "refused"
     app.loop.call_soon_threadsafe(mac_of(app).parts.pages._news.set)  # type: ignore[union-attr]
     app.reads("macOS doesn’t let Cortex use the camera.")
     button(page, "Open System Settings").click()
     assert shown == ["camera"]
-    assert row_of(page, "Look whether I am there").trouble.isVisible()
+    assert row_of(page, "Check that you’re there").trouble.isVisible()
 
 
 def test_what_somebody_has_chosen_is_there_after_a_restart(opens: Open) -> None:
     app = opens()
-    control_of(focus(app), "Look whether I am there").click()
+    control_of(focus(app), "Check that you’re there").click()
     until(lambda: mac_of(app).parts.settings.now.look_if_there)
     passes(0.1)
     app.goes()
     again = opens()
-    assert control_of(focus(again), "Look whether I am there").isChecked()
+    assert control_of(focus(again), "Check that you’re there").isChecked()

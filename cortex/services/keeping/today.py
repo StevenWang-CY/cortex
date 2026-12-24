@@ -144,6 +144,15 @@ class Today:
         calendar = self._calendar()
         return their_day(self.stays(), moment, calendar).date < day_of(moment, calendar)
 
+    def held(self) -> Quieted | None:
+        """The pause, the quiet or the end of the day that is in force here, in words."""
+
+        held = self._quiet.told
+        return None if held is None else tell_quiet(
+            held, self._clock.unix_ms(), self._calendar(),
+            written=self._quiet.written, by_hand=self._quiet.by_hand,
+        )  # fmt: skip
+
     def _which_day(self) -> TheirDay:
         ended = self._ended
         return their_day(
@@ -156,6 +165,13 @@ class Today:
 
         held = self._quiet.told
         return held.since if held is not None and held.kind == "day" else None
+
+    @property
+    def _stopped(self) -> int | None:
+        """The same, or when they paused. Nothing is measured since."""
+
+        held = self._quiet.told
+        return held.since if held is not None and held.kind != "quiet" else None
 
     # -- documents ---------------------------------------------------------
 
@@ -204,7 +220,7 @@ class Today:
 
         self._their_day = self._which_day()
         now, goal, calendar = self._clock.unix_ms(), self._goals.current, self._calendar()
-        held, self._hidden = self._quiet.told, self.watched()
+        self._hidden = self.watched()
         measured = Measured()
         if drawn:
             last = max(drawn)
@@ -221,14 +237,10 @@ class Today:
             goal_since=goal.since if goal else 0,
             goal_before=self._before(goal.title, goal.since) if goal else None,
             goal_written=self._goals.written,
-            quieted=(
-                tell_quiet(
-                    held, now, calendar, written=self._quiet.written, by_hand=self._quiet.by_hand
-                ) if held else others.quieted
-            ),
+            quieted=self.held() or others.quieted,
             pick_up=rows,
             continue_from=continue_from,
-            stopped=held.since if held is not None and held.kind != "quiet" else None,
+            stopped=self._stopped,
             begin=self._onward.begin() if self._ended is not None else None,
             hide_words=self._hidden,
             recent_goals=self._goals.recent(),

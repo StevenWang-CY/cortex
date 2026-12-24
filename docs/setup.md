@@ -32,7 +32,7 @@ cases:
 
 | When | What it asks | If you say no |
 | --- | --- | --- |
-| You press *Look for a minute* in Settings, *Diagnostics*, or switch on *With the camera* on the breathing screen, or *Look whether I am there* in *Focus and strain* | whether Cortex may use the camera | Everything else works. |
+| You press *Look for a minute* in Settings, *Diagnostics*, or switch on *With the camera* on the breathing screen, or *Check that you’re there* in *Focus and strain* | whether Cortex may use the camera | Everything else works. |
 | You switch on *Open at login* | whether Cortex may do that. The page then has a button that leads to System Settings. | You open Cortex yourself. |
 | Your Keychain is locked, and a key for Claude or for your other Macs is in it | your password | Cortex writes its suggestions itself, and this Mac stays apart from the others. |
 | The relay for your other Macs is in your own network, from macOS 15 on | whether Cortex may find devices there. This was not tried yet. | The Macs do not find each other. |
@@ -90,7 +90,7 @@ in Settings, *Focus and strain*:
 - *Estimate focus and strain* can be switched off.
 - *It is hard going* is for you to say. For the next two hours Cortex helps sooner, and offers a break
   earlier.
-- *Look whether I am there* is off until you switch it on. When your hands are still, only the camera can
+- *Check that you’re there* is off until you switch it on. When your hands are still, only the camera can
   tell somebody who reads from an empty chair. It then opens for two or three seconds, at most twice
   an hour.
 
@@ -174,9 +174,9 @@ What usually helps, in the order in which to try it:
 | "Cortex didn’t let this editor in." | Quit Cortex and open it again. It then leaves a new key for the editor. |
 | "Nothing can find Cortex here." | It is not in the folder Applications. Quit it, move it there, and open it from there. |
 | "Cortex didn’t start." | If another program uses port 9472 or 9473, the line below says so. End that program, and try again. If it does not say so, the log has what happened. |
-| "Cortex runs already." | The line below says why that one does not come to the front. If another account of this Mac has it open, quit it there. Otherwise end it in the app Activity Monitor, and then start this one. |
+| "Cortex is already running." | The line below says why that one does not come to the front. If another account of this Mac has it open, quit it there. Otherwise end it in the app Activity Monitor, and then start this one. |
 | "Your days are from a newer Cortex." | This one is older than the one you had before. Get the newest. Nothing you had was changed. |
-| "Cortex can’t read what it has kept." | The file is damaged, and Cortex has changed nothing in it. *Begin with an empty one* puts it aside before, and deletes nothing. |
+| "Cortex can’t read what it has kept." | The file is damaged, and Cortex has changed nothing in it. *Start with an empty one* puts it aside before, and deletes nothing. |
 | "macOS doesn’t let Cortex use the camera." | *Open System Settings* beside it leads to the switch. |
 | Cortex never says anything. | Often there is nothing to say: there are [four reasons](limitations.md#what-it-notices-and-what-it-misses), at most two suggestions an hour, and each waits for a good moment. A reason that you have let pass three times in a row falls silent for two days, and then for longer. If Diagnostics says "Everything works.", look into *Interruptions*: it says what is silent, and *Speak again* ends that. |
 | It says too much. | In *Interruptions* you choose how often, when, and about what. |

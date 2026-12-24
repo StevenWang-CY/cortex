@@ -19,6 +19,7 @@ from cortex.apps.desktop_shell.views.settings.macs import MacsPage
 from cortex.apps.desktop_shell.views.settings.privacy import PrivacyPage
 from cortex.libs.schemas.realtime import MacNews
 from cortex.scripts.desktop_scenes import documents
+from cortex.services.presentation.macs import SEALED
 from cortex.services.runtime_daemon import CortexDaemon
 from cortex.tests.link.driver import DOOR_KEY
 from cortex.tests.support.app import App
@@ -92,7 +93,7 @@ class Two:
         until(self.page.door.isVisible)
         assert "MacBook Pro with an Apple M4" in self.app.words()
         button(self.page, "Let it in").click()
-        self.app.reads(f"Connected through {relay}.")
+        self.app.reads("Mac Studio and MacBook Pro are linked.")
         until(lambda: self.book.is_up)
 
     @property
@@ -201,7 +202,7 @@ def test_after_a_restart_it_is_linked_and_says_so(two: Two, relay: str) -> None:
     two.opens_again()
     two.shows("macs")
     two.app.reads("MacBook Pro")
-    two.app.reads(f"Connected through {relay}.")
+    two.app.reads(f"They meet at {relay}. {SEALED}")
 
 
 def test_cortex_has_a_moment_before_the_lid_is_closed(two: Two, relay: str) -> None:

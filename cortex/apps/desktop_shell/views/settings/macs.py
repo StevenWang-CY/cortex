@@ -31,7 +31,13 @@ from cortex.apps.desktop_shell.views.settings.macs_parts import (
     Switched,
     Trouble,
 )
-from cortex.apps.desktop_shell.views.settings.macs_sight import Doing, Sight, begun, stand
+from cortex.apps.desktop_shell.views.settings.macs_sight import (
+    Doing,
+    Sight,
+    begun,
+    said_above,
+    stand,
+)
 from cortex.apps.desktop_shell.views.settings.store import MOMENT, NOT_TAKEN, Store, as_said
 from cortex.apps.desktop_shell.views.waiting import Waiting
 from cortex.libs.schemas.views import MacsView
@@ -83,7 +89,7 @@ class MacsPage(Leaf):
         )
         for part, gap in (
             (self.remedies, BLOCK), (self.trouble, BLOCK), (self.door, BLOCK), (self.code, BLOCK),
-            (self.waiting, SNUG), (self._by_the_trouble, SNUG), (self._list, 26),
+            (self.waiting, SNUG), (self._by_the_trouble, BLOCK), (self._list, 26),
             (self._by_the_list, BLOCK), (self.sharing, SECTION), (self.apart, 26), (self.leaving, 26),
         ):
             self.add(part, gap)
@@ -189,7 +195,7 @@ class MacsPage(Leaf):
         away, view = self._away, self._heard.shown()
         remedies = away.remedies if away is not None else ()
         if away is not None or view is None:
-            sight = Sight(away.title, away.text) if away is not None else Sight(MOMENT, "")
+            sight = Sight(away.title, away.text) if away is not None else Sight(MOMENT)
         else:
             sight = stand(view, self._heard.doing)
         self.first_line.tell(sight.first_line)
@@ -237,8 +243,8 @@ class MacsPage(Leaf):
 
     def _draw_blocks(self, view: MacsView, sight: Sight) -> None:
         if view.trouble is not None:
-            act = view.trouble.label if sight.main == "trouble" else None
-            self.trouble.tell(view.trouble.title, view.trouble.text, act or "")
+            words = ("", "") if said_above(view) else (view.trouble.title, view.trouble.text)
+            self.trouble.tell(*words, (view.trouble.label if sight.main == "trouble" else None) or "")
         if view.invitation is not None:
             self.code.tell(view.relay, view.invitation)
         there = bool({"form", "begin"} & sight.blocks)

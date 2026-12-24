@@ -51,7 +51,7 @@ def played(story: Callable[[World], Awaitable[None]]) -> Callable[[], None]:
 
 @played
 async def test_nobody_hears_anything_who_has_not_asked(world: World) -> None:
-    world.diagnostics.note("Chrome has connected.")
+    world.diagnostics.note("Chrome connected.")
     assert await world.time.passes(600) == [], "the Mac can sleep"
     assert world.window.heard == []
 
@@ -70,12 +70,12 @@ async def test_a_change_is_told_at_once(world: World) -> None:
     world.diagnostics.watch(world.window, on=True)
     await world.time.passes(0.01)
     world.clients.comes(browser())
-    world.diagnostics.note("Chrome has connected.")
+    world.diagnostics.note("Chrome connected.")
     await world.time.passes(0.01)
     last = world.heard()[-1]
     assert len(world.heard()) == 2
     assert last.connected_clients == ["chrome", "desktop"]
-    assert last.happened[0].text == "Chrome has connected."
+    assert last.happened[0].text == "Chrome connected."
 
 
 @played
@@ -84,7 +84,7 @@ async def test_nothing_is_told_any_more_when_nobody_looks(world: World) -> None:
     await world.time.passes(1)
     world.diagnostics.watch(world.window, on=False)
     before = len(world.heard())
-    world.diagnostics.note("Chrome has connected.")
+    world.diagnostics.note("Chrome connected.")
     await world.time.passes(EVERY)
     assert await world.time.passes(600) == []
     assert len(world.heard()) == before
@@ -128,10 +128,10 @@ async def test_a_disk_that_takes_nothing_is_an_event_when_it_begins_and_when_it_
     world.store = StoreHealth(degraded=True, set_aside=2)
     now = world.diagnostics.now()
     assert (now.store.degraded, now.store.set_aside) == (True, 2)
-    assert world.happened == ["What you do could not be written down."]
+    assert world.happened == ["What you do can’t be saved."]
     world.store = StoreHealth()
     assert world.happened == [
-        "What you do can be written down again.", "What you do could not be written down.",
+        "What you do can be saved again.", "What you do can’t be saved.",
     ]
 
 

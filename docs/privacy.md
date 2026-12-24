@@ -41,7 +41,7 @@ It opens in three cases. Its light is on each time, and Diagnostics notes it:
 
 - on the breathing screen, which you can open for a break, if you switch on *With the camera*,
 - when you press *Look for a minute* in Settings, *Diagnostics*,
-- and, if you have switched on *Look whether I am there* in Settings, *Focus and strain*, once when
+- and, if you have switched on *Check that you’re there* in Settings, *Focus and strain*, once when
   macOS asks you about it, and then at most twice an hour for two or three seconds, when your hands
   are still and the answer matters.
 

@@ -450,7 +450,8 @@ class MacsView(View):
 
     rev: int = Field(ge=0)
     state: Literal["alone", "inviting", "joining", "connecting", "connected", "apart"]
-    line: str = Field(description="'Connected through relay.example.com'.")
+    title: str = Field(description="What somebody comes to find out: how they are linked, or what is wrong.")
+    detail: str = ""
     macs: tuple[MacView, ...] = ()
     invitation: InvitationView | None = None
     arrival: ArrivalView | None = None

@@ -63,9 +63,7 @@ class Trouble(StateView):
     def __init__(self) -> None:
         super().__init__("", kind="main")
         self.why = Reason()
-        layout = self.layout()
-        assert isinstance(layout, Column)
-        layout.put(self.why, HAIR)
+        self._column.put(self.why, HAIR)
 
 
 # -- the code ---------------------------------------------------------------

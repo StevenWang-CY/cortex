@@ -27,36 +27,22 @@ from cortex.apps.desktop_shell.views.settings.macs_sight import (
     FULL,
     MOST_MACS,
     RELAY,
-    SEALED,
-    SHARES,
     begun,
-    first_sentence,
     stand,
     still,
 )
 from cortex.libs.schemas.views import MacsView
 from cortex.link import roster
 from cortex.scripts.desktop_scenes import documents
+from cortex.services.presentation.macs import SEALED, SHARES
+from cortex.tests.support.settings import dialling
 
 
 def view(name: str, /, **changes: object) -> MacsView:
     return MacsView.model_validate({**documents("macs")[name], **changes})
 
 
-DIALLING = documents("macs")["connecting"]["line"]
-"""It says as much as the line of a connection that stands, so nothing below it moves."""
-
-
-def dialling(name: str, **changes: object) -> MacsView:
-    return view(name, state="connecting", line=DIALLING, **changes)
-
-
 # -- what stands on the page ------------------------------------------------
-
-
-def test_only_the_first_sentence_is_large() -> None:
-    assert first_sentence("Connected through relay.example.org.") == ("Connected through relay.example.org.", "")
-    assert first_sentence("Type this. It works once. Hurry.") == ("Type this.", "It works once. Hurry.")
 
 
 @pytest.mark.parametrize(("state", "blocks", "main"), [
@@ -75,6 +61,24 @@ def test_in_every_state_one_thing_at_most_is_the_main_one(state: str, blocks: se
     assert (standing.blocks, standing.main) == (blocks, main)
 
 
+@pytest.mark.parametrize("state", [name for name, one in documents("macs").items() if one["trouble"]])
+def test_a_trouble_is_the_first_line_and_is_said_once(state: str) -> None:
+    """Somebody comes to this page because of it."""
+
+    trouble, sight = view(state).trouble, stand(view(state), "")
+    assert trouble is not None and (sight.first_line, sight.about) == (trouble.title, trouble.text)
+    assert sight.main == "trouble" and "trouble" in sight.blocks, "there is still its button"
+    again = stand(view(state), "again")
+    assert "trouble" not in again.blocks, "and once somebody has pressed that, nothing is left of it"
+
+
+def test_while_a_code_is_shown_a_trouble_comes_after_it() -> None:
+    away = {"title": "No network.", "text": "Your day goes on.", "act": "retry", "label": "Try now"}
+    for state in ("inviting", "joining", "somebody at the door"):
+        sight = stand(view(state, trouble=away), "")
+        assert sight.first_line == view(state).title and "trouble" in sight.blocks
+
+
 def test_every_state_of_the_contract_has_words_of_its_own() -> None:
     for name, document in documents("macs").items():
         standing = stand(MacsView.model_validate(document), "")
@@ -84,7 +88,7 @@ def test_every_state_of_the_contract_has_words_of_its_own() -> None:
 def test_what_somebody_has_begun_comes_before_what_went_wrong() -> None:
     assert stand(view("another door key"), "giving the key").main == "form"
     assert stand(view("a copy"), "again").main == "begin"
-    assert stand(view("a copy"), "again").blocks == {"trouble", "begin"}
+    assert stand(view("a copy"), "again").blocks == {"begin"}
     assert stand(view("clocks disagree"), "entering").main == "form"
     # Somebody at the door cannot wait.
     assert stand(view("somebody at the door"), "beginning").main == "door"
@@ -134,12 +138,12 @@ def test_that_cortex_tries_once_more_changes_nothing_until_it_gets_through(state
     before = view(state)
     for trouble in (before.trouble, None):
         after = still(before, dialling(state, trouble=trouble, speaks_apart=True))
-        said = (after.state, after.line, after.trouble)
+        said = (after.state, after.title, after.detail, after.trouble)
         if before.state == "apart":
-            assert said == ("apart", before.line, before.trouble) and after.speaks_apart
-            assert still(after, dialling(state, trouble=None)).line == before.line, "however often"
+            assert said == ("apart", before.title, before.detail, before.trouble) and after.speaks_apart
+            assert still(after, dialling(state)).title == before.title, "however often"
         else:
-            assert said == ("connecting", DIALLING, trouble)
+            assert after == dialling(state, trouble=trouble, speaks_apart=True)
         assert still(after, view("linked")) == view("linked")
     assert still(None, dialling(state)) == dialling(state)
     assert still(before, before) == before
@@ -147,7 +151,8 @@ def test_that_cortex_tries_once_more_changes_nothing_until_it_gets_through(state
 
 def test_while_it_connects_the_page_is_as_when_it_is_connected() -> None:
     dials, linked = stand(dialling("linked"), ""), stand(view("linked"), "")
-    assert dials == replace(linked, first_line="Connecting through relay.example.org.")
+    assert linked.first_line == "MacBook Pro and Mac Studio are linked."
+    assert dials == replace(linked, about=linked.about.replace("They meet at", "Connecting to"))
 
 
 # -- what somebody has begun ------------------------------------------------

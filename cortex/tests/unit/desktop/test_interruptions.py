@@ -147,7 +147,7 @@ def test_the_four_reasons_are_those_of_the_rules() -> None:
 
 
 @pytest.mark.parametrize(("words", "name"), [
-    ("The same error", "same error"), ("A hard problem", "hard problem"), ("Somewhere else", "adrift"),
+    ("The same error", "same error"), ("A hard problem", "hard problem"), ("Videos and social sites", "adrift"),
     ("Many pages", "scattered"),
 ])
 def test_each_reason_is_switched_off_where_its_words_stand(words: str, name: str) -> None:
@@ -226,12 +226,12 @@ def test_with_a_help_and_without_one_the_row_is_as_high_as_every_other() -> None
 
 def test_after_how_much_work_is_asked_only_if_they_come_regularly() -> None:
     page, _, heard = interruptions()
-    assert "After so much work" not in [row.title.text() for row in page.findChildren(Row) if row.isVisible()]
+    assert "After" not in [row.title.text() for row in page.findChildren(Row) if row.isVisible()]
     ask = control_of(page, "Offer a break")
     ask.button.click()
     ask.choices[1].click()
     pump()
-    after = control_of(page, "After so much work")
+    after = control_of(page, "After")
     assert after.isVisible() and after.button.words == "50 min"
     after.button.click()
     assert [one.words for one in after.choices] == ["25 min", "50 min", "1 h 30 min", "2 h", "Never mind"]
@@ -241,9 +241,9 @@ def test_after_how_much_work_is_asked_only_if_they_come_regularly() -> None:
 
 def test_what_was_configured_by_hand_is_shown_as_it_is() -> None:
     page, store, _ = interruptions(break_after_minutes=60, offer_breaks="every")
-    assert control_of(page, "After so much work").button.words == "1 h"
+    assert control_of(page, "After").button.words == "1 h"
     store.hear({"settings": {"break_after_minutes": 95, "offer_breaks": "every"}})
-    assert control_of(page, "After so much work").button.words == "1 h 35 min"
+    assert control_of(page, "After").button.words == "1 h 35 min"
 
 
 # -- what came of what was said ------------------------------------------------
@@ -272,9 +272,9 @@ def test_a_silence_stands_where_it_belongs_and_nothing_is_switched_off() -> None
     page, _, heard = interruptions()
     page.apply_spoken(SPOKEN)
     pump()
-    assert silent(page) == {"Somewhere else": "Silent until Friday.", "Offer a break": "Silent until 30 December."}
-    assert control_of(page, "Somewhere else").isChecked() and heard == []
-    assert spoken(page.silenced["adrift"][1].button) == "Somewhere else, Speak again"
+    assert silent(page) == {"Videos and social sites": "Silent until Friday.", "Offer a break": "Silent until 30 December."}
+    assert control_of(page, "Videos and social sites").isChecked() and heard == []
+    assert spoken(page.silenced["adrift"][1].button) == "Videos and social sites, Speak again"
 
 
 @pytest.mark.parametrize("name", ["adrift", "break"])
@@ -306,7 +306,7 @@ def test_whoever_presses_twice_switches_nothing_off(monkeypatch: pytest.MonkeyPa
     page.silenced["adrift"][1].button.setFocus(Qt.FocusReason.TabFocusReason)
     for _ in range(2):
         QTest.keyClick(page.window().focusWidget(), Qt.Key.Key_Return)
-    assert silent(page) == {} and heard == [] and control_of(page, "Somewhere else").isChecked()
+    assert silent(page) == {} and heard == [] and control_of(page, "Videos and social sites").isChecked()
 
 
 def test_what_nobody_takes_says_so_and_can_be_pressed_again(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -324,14 +324,14 @@ def test_what_nobody_takes_says_so_and_can_be_pressed_again(monkeypatch: pytest.
 def test_of_what_is_switched_off_nobody_is_told_that_it_is_silent() -> None:
     page, _, _ = interruptions()
     page.apply_spoken(SPOKEN)
-    control_of(page, "Somewhere else").click()
+    control_of(page, "Videos and social sites").click()
     ask = control_of(page, "Offer a break")
     ask.button.click()
     ask.choices[1].click()
     assert silent(page) == {}, "whoever wants them regularly gets them"
-    control_of(page, "Somewhere else").click()
+    control_of(page, "Videos and social sites").click()
     pump()
-    assert list(silent(page)) == ["Somewhere else"]
+    assert list(silent(page)) == ["Videos and social sites"]
 
 
 def test_without_cortex_nothing_is_offered_that_nobody_would_hear() -> None:

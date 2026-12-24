@@ -95,14 +95,16 @@ describe("a new tab", () => {
         expect([page.buttons.includes("Pause"), page.buttons.includes("15 min")]).toEqual([true, false]);
     });
 
-    it.each([["short", "写作", false], ["long in Chinese", "把分布式系统那一章写完并且把参考文献再检查一遍然后交给编辑", true], ["just as long in English", "finish the section and the references again", false]])(
-        "gives a goal the room it needs: %s", async (_, title, long) => {
-            await open("two Macs", { title });
-            expect(document.querySelector("h1")?.className).toBe(long ? "headline long" : "headline");
-            // The field that takes its place is as large.
-            await page.press(title);
-            expect(document.querySelector("input[name=goal]")?.className).toBe(long ? "headline long" : "headline");
-        });
+    it.each([
+        ["short in Chinese", "写作", "headline square"], ["long in Chinese", "把分布式系统那一章写完并且把参考文献再检查一遍然后交给编辑", "headline square long"],
+        ["just as long in English", "finish the section and the references again", "headline"],
+    ])("gives a goal the room it needs: %s", async (_, title, look) => {
+        await open("two Macs", { title });
+        expect(document.querySelector("h1")?.className).toBe(look);
+        // The field that takes its place is as large.
+        await page.press(title);
+        expect(document.querySelector("input[name=goal]")?.className).toBe(look);
+    });
 });
 
 describe("what was agreed on", () => {
@@ -320,7 +322,7 @@ describe("without Cortex", () => {
         expect(page.title).toBe("Cortex isn’t running on this Mac.");
     });
 
-    it.each([["unlinked", "Set it up"], ["refused", "Open Cortex"], ["outdated", "Get the latest"]] as const)("there is always a way on: %s", async (link, button) => {
+    it.each([["unlinked", "Show me how"], ["refused", "Open Cortex"], ["outdated", "Get the latest"]] as const)("there is always a way on: %s", async (link, button) => {
         await open(null);
         await page.stands({ link });
         page.chrome.window();

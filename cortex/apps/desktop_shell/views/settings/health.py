@@ -7,7 +7,6 @@ from dataclasses import dataclass, field
 from typing import Final, Literal
 
 from cortex.apps.desktop_shell.views.now import Away
-from cortex.apps.desktop_shell.views.settings.macs_sight import first_sentence
 from cortex.apps.desktop_shell.views.settings.store import MOMENT, as_said
 from cortex.libs.schemas.realtime import StateUpdatePayload
 from cortex.libs.schemas.views import MacsView, Quieted
@@ -68,7 +67,7 @@ class Said:
 _TROUBLES: Final = {
     "keyboard_and_mouse": "Cortex can’t tell whether you are at the keyboard.",
     "front": "Cortex can’t tell which program is in front.",
-    "settings": "Settings can’t be written down.",
+    "settings": "Settings can’t be saved.",
 }
 
 
@@ -94,7 +93,7 @@ def first_line(health: Health) -> Said:
     if macs is not None and macs.trouble is not None:
         return Said(macs.trouble.title, macs.trouble.text, "macs")
     if macs is not None and macs.state == "apart":
-        return Said(*first_sentence(macs.line), "macs")
+        return Said(macs.title, macs.detail, "macs")
     if update is None or (macs is not None and macs.state == "connecting"):
         return Said(MOMENT)
     if not health.programs:
@@ -109,7 +108,7 @@ def stored_line(update: StateUpdatePayload) -> str:
     store = update.store
     if store.degraded:
         return "Nothing can be written there at the moment."
-    line = "Your days are written down on this Mac."
+    line = "Your days are saved on this Mac."
     if store.set_aside:
         damaged = count(store.set_aside, "suggestion").capitalize()
         left = "was damaged and is" if store.set_aside == 1 else "were damaged and are"
@@ -128,7 +127,7 @@ def macs_line(macs: MacsView | None) -> str:
 
     if macs is None or (macs.trouble is None and len(macs.macs) < 2):
         return ""
-    return macs.trouble.title if macs.trouble is not None else first_sentence(macs.line)[0]
+    return macs.trouble.title if macs.trouble is not None else macs.title
 
 
 # -- a report ---------------------------------------------------------------

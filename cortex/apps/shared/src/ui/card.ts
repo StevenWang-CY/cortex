@@ -17,7 +17,7 @@ const LONGEST_MS = 60_000;
 const HELD_MS = 500;
 
 /** What stands where a button was, once nobody can press it any more. */
-const TOO_LATE: Readonly<Partial<Record<Act, string>>> = { do: "It is over.", undo: "Too late to undo." };
+const TOO_LATE: Readonly<Partial<Record<Act, string>>> = { do: "Too late.", undo: "Too late to undo." };
 export const NO_ANSWER = "Cortex didn’t answer.";
 
 const CHANGES: ReadonlySet<Act> = new Set<Act>(["do", "undo"]);

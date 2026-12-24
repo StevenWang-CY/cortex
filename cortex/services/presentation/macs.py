@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import Final, Literal
 
 from cortex.libs.schemas.views import (
     ArrivalView,
@@ -13,7 +13,13 @@ from cortex.libs.schemas.views import (
     MacView,
     TroubleView,
 )
-from cortex.services.presentation.words import Calendar, listed, number
+from cortex.services.presentation.words import Calendar, count, listed, number, sentence
+
+SHARES: Final = "Linked Macs share one day, one pause and one allowance of interruptions."
+SEALED: Final = "It passes sealed letters between your Macs, and can read none of them."
+"""The relay. Whoever is to run one is told the same."""
+_SHORT: Final = 48
+"""Letters of two names, so that the first line of the page has two lines at the most."""
 
 What = Literal[
     "copied", "unlinked", "clocks disagree", "needs update", "broken entry", "relay differs",
@@ -82,44 +88,64 @@ def tell_changed(*, an_hour: int | None, dollars: float | None, limits_of: str, 
 
 
 def compose_macs(facts: LinkFacts, calendar: Calendar, *, rev: int) -> MacsView:
-    state, line = _state(facts)
+    (state, title, detail), trouble = _state(facts), _trouble(facts)
+    if (arrival := facts.arrival) is not None:
+        title, detail = f"{arrival.label} is at the door.", (
+            f"It knows the code, and says that it is a {arrival.model}. If that is the Mac in front of"
+            " you, let it in."
+        )
+    elif trouble is not None and state not in ("inviting", "joining"):
+        # Somebody comes because of that. How it would stand without it is no answer.
+        title, detail = trouble.title, trouble.text
     # If no other Mac is known to be in use, it is the one on which this page is looked at.
     used = next((mac for mac in facts.macs if mac.speaks), None)
     return MacsView(
-        rev=rev, state=state, line=line,
+        rev=rev, state=state, title=title, detail=detail,
         macs=tuple(
             _mac(mac, facts, calendar, in_use=mac is used if used else mac.here) for mac in facts.macs
         ),
-        invitation=facts.invitation, arrival=facts.arrival, trouble=_trouble(facts),
+        invitation=facts.invitation, arrival=arrival, trouble=trouble,
         shares_day=facts.shares_day, shares_goals=facts.shares_goals,
         shares_workspace=facts.shares_workspace, speaks_apart=facts.speaks_apart,
         relay=facts.relay,
     )
 
 
-def _state(
-    facts: LinkFacts,
-) -> tuple[Literal["alone", "inviting", "joining", "connecting", "connected", "apart"], str]:
+State = Literal["alone", "inviting", "joining", "connecting", "connected", "apart"]
+
+
+def _state(facts: LinkFacts) -> tuple[State, str, str]:
     if facts.invitation is not None:
-        return "inviting", "Type both lines on the other Mac. The code works once, for ten minutes."
+        return "inviting", "Type both lines on the other Mac.", "The code works once, for ten minutes."
     if facts.joining:
-        return "joining", "Now say yes on the other Mac."
+        return "joining", "Now say yes on the other Mac.", ""
     if len(facts.macs) < 2:
-        return "alone", "Only this Mac so far."
+        return "alone", "Only this Mac so far.", SHARES
     if facts.connected:
-        return "connected", f"Connected through {facts.relay}."
+        return "connected", _linked(facts.macs), f"They meet at {facts.relay}. {SEALED}"
     if facts.connecting:
-        return "connecting", f"Connecting through {facts.relay}."
+        # As long as when it is connected, because nothing may move whenever it dials.
+        return "connecting", _linked(facts.macs), f"Connecting to {facts.relay}. {SEALED}"
     away = [mac.label for mac in facts.macs if not mac.here]
     until = "At most one suggestion an hour" if facts.speaks_apart else "No suggestions"
-    return "apart", f"Cortex can’t reach {away[0] if len(away) == 1 else 'the others'}. {until} until it can."
+    others = away[0] if len(away) == 1 else "the others"
+    return "apart", f"Cortex can’t reach {others}.", f"{until} until it can."
+
+
+def _linked(macs: Sequence[Mac]) -> str:
+    """Two are called by their names, if these are short and tell them apart."""
+
+    names = [mac.label for mac in macs]
+    called = len(names) == 2 and names[0] != names[1] and len("".join(names)) <= _SHORT
+    return sentence(f"{listed(names) if called else count(len(names), 'Mac')} are linked")
 
 
 def _mac(mac: Mac, facts: LinkFacts, calendar: Calendar, *, in_use: bool) -> MacView:
     if mac.unlinking:
         line = "Unlinked as soon as the relay can be reached"
     elif mac.here:
-        line = "This Mac"
+        # Where the highlighter says "you are here", there is nothing left to say.
+        line = "" if in_use else "This Mac"
     elif mac.connected:
         line = "Connected"
     elif mac.seen is None:
@@ -276,7 +302,7 @@ def _trouble(facts: LinkFacts) -> TroubleView | None:
         "changed": (
             "Linking has changed what you had chosen here.",
             f"{about} You can change that in Settings, for all of them.",
-            "retry", "All right",
+            "retry", "Got it",
         ),
         "keychain": (
             "The keychain is locked.",

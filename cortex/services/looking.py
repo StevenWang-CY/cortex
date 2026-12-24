@@ -46,10 +46,10 @@ _PAUSED = "Cortex is paused"
 _STOPPED = "Cortex has stopped"
 _BUSY = {"look": "Cortex is just looking", "breath": "the breathing screen has the camera"}
 _WHY = {
-    "look": "somebody asked for a look",
-    "breath": "somebody wanted to see their breath",
-    "glance": "Cortex wanted to know whether you are there",
-    "asked": "macOS has asked whether Cortex may use it",
+    "look": "because you asked for a look",
+    "breath": "to show you your breath",
+    "glance": "to see whether you were there",
+    "asked": "while macOS asked whether Cortex may use it",
 }
 _NAMES = ("Cortex", "macOS")
 
@@ -131,7 +131,7 @@ class _Light:
 
     def off(self, seconds: float) -> None:
         long = count(max(1, round(seconds)), "second")
-        self._note(f"The camera was open for {long}: {_WHY[self._why]}.")
+        self._note(f"The camera was open for {long}, {_WHY[self._why]}.")
 
 
 class Looking:

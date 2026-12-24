@@ -30,18 +30,66 @@ interface Props {
 }
 
 const RELEASES = "https://github.com/StevenWang-CY/cortex/releases";
-const CONNECT = "In the app, under Settings, Browser and editor, connect this browser. Then this page goes on by itself.";
 
-/** What there is to do before Cortex is there. This browser can open the app only if they know each other. */
-function Before({ reach, onOpen }: { reach: Exclude<Reach, "connected"> } & Pick<Props, "onOpen">) {
-    const app = (words: string) => <a href={RELEASES}>{words}</a>, opens = (words: string) => <button type="button" onClick={onOpen}>{words}</button>;
-    switch (reach) {
-        case "looking": return <p>The app does the work. This extension lets it see which pages you have open, and open one for you when you say so.</p>;
-        case "missing": return <p>The app isn’t running on this Mac. {opens("Open it")}, and this page goes on by itself. No app yet? {app("Get it.")}</p>;
-        case "unlinked": return <p>{CONNECT} No app yet? {app("Get it.")}</p>;
-        case "refused": return <p>{CONNECT} {opens("Open the app.")}</p>;
-        case "outdated": return <p>The app on this Mac and this extension are of different ages. {app("Get the latest")}, and once they fit together this page goes on by itself.</p>;
-    }
+interface Before {
+    readonly title: string;
+    readonly text: string;
+    /** The steps of the way there are shown: this browser cannot open the app before they know each other. */
+    readonly steps?: true;
+    /** What this browser can do, and what somebody has to get. */
+    readonly opens?: string;
+    readonly gets?: string;
+}
+
+/** What there is to do before Cortex is there. */
+const BEFORE: Readonly<Record<Exclude<Reach, "connected">, Before>> = {
+    looking: {
+        title: "Looking for Cortex.",
+        text: "The app does the work. This extension lets it see which pages you have open, and open one for you when you say so.",
+    },
+    missing: {
+        title: "Now open Cortex.",
+        text: "The app isn’t running on this Mac. Once it is, this page goes on by itself.",
+        opens: "Open Cortex", gets: "Get the app",
+    },
+    unlinked: {
+        title: "Connect this browser.",
+        text: "It takes a minute, in the app. Then this page goes on by itself.",
+        steps: true, gets: "Get the app",
+    },
+    refused: {
+        title: "Connect this browser again.",
+        text: "Cortex didn’t let it in. Once it does, this page goes on by itself.",
+        steps: true, opens: "Open Cortex",
+    },
+    outdated: {
+        title: "Get the latest Cortex.",
+        text: "The app and this extension don’t fit together. Once they do, this page goes on by itself.",
+        gets: "Get the latest",
+    },
+};
+
+function Waiting({ reach, browser, onOpen }: { reach: Exclude<Reach, "connected"> } & Pick<Props, "browser" | "onOpen">) {
+    const { title, text, steps, opens, gets } = BEFORE[reach];
+    return (
+        <>
+            <Headline text={title} />
+            <p>{text}</p>
+            {steps && (
+                <ol class="stops">
+                    <li><strong>Open Cortex</strong><span>in your Applications folder</span></li>
+                    <li><strong>Go to Settings, Browser and editor</strong><span>Command-Comma</span></li>
+                    <li><strong>Press “Connect” beside {browser}</strong></li>
+                </ol>
+            )}
+            {(opens ?? gets) && (
+                <div class="bar">
+                    {opens && <button type="button" class="press main" onClick={onOpen}>{opens}</button>}
+                    {gets && <a class={opens || steps ? "press" : "press main"} href={RELEASES}>{gets}</a>}
+                </div>
+            )}
+        </>
+    );
 }
 
 /** Shown once, after the extension is installed: is Cortex there, and what is this for. */
@@ -71,8 +119,7 @@ export function Setup({ reach, still, hidden, day, example, width, browser, onOp
                     </>
                 ) : (
                     <section role="status">
-                        <Headline text={reach === "looking" ? "Looking for Cortex." : reach === "outdated" ? "Now get the latest Cortex." : "Now open Cortex."} />
-                        <Before reach={reach} onOpen={onOpen} />
+                        <Waiting reach={reach} browser={browser} onOpen={onOpen} />
                     </section>
                 )}
                 <dl>

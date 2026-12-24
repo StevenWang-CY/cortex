@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import re
+from html import escape
 from pathlib import Path
 
 import pytest
 
-from cortex.scripts.build_site import DAY, PLANTED, REPOSITORY, ROOT, SITE, TELLING, build
+from cortex.scripts.build_site import DAY, PLANTED, REPOSITORY, ROOT, SITE, TELLING, THERE, build
 from cortex.scripts.generate_view_contracts import CALENDAR
+from cortex.services.presentation.day import compose_day
 from cortex.storage.database import DEFAULT_SESSION_RETENTION_DAYS
 
 
@@ -69,6 +71,14 @@ def test_the_day_ends_in_the_words_of_the_app(site: Path) -> None:
     page = (site / "index.html").read_text()
     assert "The longest piece was one hour fifteen, from 14:20." in page
     assert "<strong>parser.py, line 88</strong><span>Begin tomorrow here</span>" in page
+
+
+def test_the_window_beside_the_words_is_the_app_at_that_minute(site: Path) -> None:
+    view, page = compose_day(THERE, CALENDAR, rev=1), (site / "index.html").read_text()
+    assert CALENDAR.clock(THERE.now) == "11:19" and 'data-time="11:18"' in page
+    [shown] = re.findall(r'<article class="app".*?</article>', page, re.DOTALL)
+    for words in (view.title, view.detail, view.table.spoken, *(row.title for row in view.pick_up)):
+        assert escape(words) in shown
 
 
 def test_the_suggestion_says_what_became_of_each_step(site: Path) -> None:

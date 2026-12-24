@@ -30,7 +30,7 @@
   <section class="at one first" data-time="8:32"{{ line 8:32 9:40 }}>
     {{ hard }}
     <h1>Cortex keeps your place.</h1>
-    <p class="say">A Mac app that draws your day as one line, across every Mac you work on. When you go round in circles it says so once, offers what it can do about it, and takes it back if you like.</p>
+    <p class="say">A Mac app that draws your day as one line, across every Mac you work on. When you go round in circles it says so once, offers what it can do about it, and undoes it if you ask.</p>
     <p class="bar"><a class="press main" href="{{ repository }}#install">Install</a> <span class="aside">macOS 13 or later. Free. Alpha: it works, and it will change.</span></p>
   </section>
 
@@ -39,24 +39,23 @@
     <p class="say">One ruled line for each Mac, one stroke for wherever you are. Where you stop, it stops. Where you were with one thing for long it is heavier, and what was hard going is underlined, with the reason. There is no score, no streak and no colour for a bad day.</p>
   </section>
 
-  <section class="at one-two" data-time="11:18">
+  <section class="at one-two beside" data-time="11:18">
     <h2>At the other desk, everything is where you left it.</h2>
     <p class="say">The file and the line, the page and how far you were. The Mac you left offers them to the Mac you sit down at. Nothing opens until you press.</p>
-    <div class="over"><h3 class="aside">Pick up</h3> <span class="press">Continue here</span></div>
-    {{ rows }}
+    {{ window }}
   </section>
 
-  <section class="at two" data-time="11:58">
+  <section class="at two beside" data-time="11:58">
     <h2>When you go round in circles, it says so once.</h2>
     <p class="say">There are four reasons for it to speak. Each comes with one step that it can take for you.</p>
-    <ul class="rows reasons">
+    <ul class="rows reasons spoken">
       <li><div class="line"><strong>The same error for eight minutes</strong><span>the page that explains it</span></div></li>
       <li><div class="line"><strong>A third failed attempt at one problem</strong><span>the idea behind it</span></div></li>
       <li><div class="line"><strong>Ten minutes of videos, with a goal named</strong><span>where you left off</span></div></li>
       <li><div class="line"><strong>Eight pages in four minutes</strong><span>the one you had stayed with</span></div></li>
     </ul>
     <p class="say">It waits until you save, until a run ends or your hands rest, and never speaks in the middle of a line. Once a day, after long work, it may also offer a break.</p>
-    <div class="spoken">{{ slip }}</div>
+    {{ slip }}
     <p class="say">Every change is written down before it is made. That is why it can be taken back for five minutes, even if the browser crashes in between. What you have used since is yours and stays.</p>
   </section>
 
@@ -66,18 +65,7 @@
 
   <section class="at two-one" data-time="13:20"{{ line 13:58 15:10 }}>
     <h2>Only the Mac you are at may speak.</h2>
-    <p class="say">You open the MacBook again. It still has a permission to speak from this morning, and the clock that most programs would ask says it is good: that clock stood still while the lid was closed.</p>
-    <figure id="lid">
-      <div class="bar" role="group" aria-label="Which recording">
-        <button type="button" class="press" aria-pressed="true" data-show="mistake">With that clock</button>
-        <button type="button" class="press" aria-pressed="false" data-show="right">With one that counts sleep</button>
-      </div>
-      <div class="plates">
-        {{ lid_mistake }}
-        {{ lid }}
-      </div>
-      <figcaption class="aside">Recorded while the code ran. Thick: may speak. Pale: for how long. Slanted: a letter to the relay.</figcaption>
-    </figure>
+    <p class="say">You open the MacBook again, and the Studio keeps to itself. Two Macs never say the same thing twice.</p>
   </section>
 
   <section class="at one" data-time="15:10" id="pause"{{ line 15:10 17:40 }}>
@@ -109,6 +97,18 @@
   <section class="wide">
     <h2>{{ count }} mistakes, planted on purpose</h2>
     <p class="say">A test that never fails says little. So a simulator is given Cortex’s own code with one mistake put back in, together with closing lids, broken connections, wrong clocks and dying processes. It has to notice.</p>
+    <p class="say">Here is one of them. The MacBook was allowed to speak when its lid was closed. It is opened again, and the clock that most programs would ask says that it still may: that clock stood still while the Mac slept.</p>
+    <figure id="lid">
+      <div class="bar" role="group" aria-label="Which recording">
+        <button type="button" class="press" aria-pressed="true" data-show="mistake">With that clock</button>
+        <button type="button" class="press" aria-pressed="false" data-show="right">With one that counts sleep</button>
+      </div>
+      <div class="plates">
+        {{ lid_mistake }}
+        {{ lid }}
+      </div>
+      <figcaption class="aside">Recorded while the code ran. Thick: may speak. Pale: for how long. Slanted: a letter to the relay.</figcaption>
+    </figure>
     <h3 class="aside">{{ shown }} of them</h3>
     {{ mistakes }}
     <p class="say">It can show errors and never their absence. What was assumed, promised and left untried is written down in <a href="{{ repository }}/blob/main/docs/linked-macs.md">Linked Macs</a>. The part that knows how to take a change back is a library of its own, <a href="{{ repository }}/tree/main/packages/countermand">countermand</a>.</p>

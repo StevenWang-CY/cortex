@@ -90,8 +90,8 @@ def test_the_first_line_says_whether_anything_leaves_this_mac() -> None:
     assert desk.words[0] == "Nothing of yours goes to Claude unread."
     desk.store.hear({"settings": {"claude": True, "claude_ahead": {"receiver": "Anthropic"}}})
     pump()
-    assert desk.words[0] == "Some things go to Claude unread."
-    assert "takes it back" in desk.page.about.text()
+    assert desk.words[0] == "Cortex asks Claude without showing you."
+    assert "and ends it" in desk.page.about.text()
     desk.store.hear({"settings": {"claude": False, "claude_ahead": None}})
     desk.page.apply_linked(False)
     pump()

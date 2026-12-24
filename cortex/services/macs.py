@@ -62,7 +62,7 @@ by minutes, and what cannot be written on a page would cost the whole of it."""
 _ABOUT_THEN: Final = 5_000
 """Milliseconds. This Mac's clock and the relay's do not end the ten minutes of a code at once."""
 
-_NOT_WRITTEN: Final = "It could not be written down on this Mac. Nothing has changed."
+_NOT_WRITTEN: Final = "It couldn’t be saved on this Mac. Nothing has changed."
 _NO_KEYCHAIN: Final = "The keychain did not answer. Unlock it and try once more."
 _NOBODY: Final = "Nobody is at the door any more."
 _SWITCHED_OFF: Final = "Linking is switched off in the configuration of Cortex on this Mac."

@@ -7,7 +7,7 @@
 
 **Cortex keeps your place.** A Mac app that draws your day as one line, across
 every Mac you work on. When you go round in circles it says so once, offers what
-it can do about it, and takes it back if you like.
+it can do about it, and undoes it if you ask.
 
 [Install](#install) ·
 [Documentation](docs/README.md) ·

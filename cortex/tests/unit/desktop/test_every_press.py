@@ -283,7 +283,9 @@ PRESSES: dict[str, dict[str, str]] = {
         "finish the failing parser test / answer the reviewers": (
             "GOAL_SET title=answer the reviewers"
         ),
+        "finish the failing parser test / Set the goal": "as before",
         "finish the failing parser test / No goal": "GOAL_SET",
+        "finish the failing parser test / Never mind": "as before",
         "finish the failing parser test / What are you working on? (written)": (
             "GOAL_SET title=Fix the parser"
         ),
@@ -317,6 +319,8 @@ PRESSES: dict[str, dict[str, str]] = {
         "What are you working on? / What are you working on? (written)": (
             "GOAL_SET title=Fix the parser"
         ),
+        "What are you working on? / Set the goal": "as before",
+        "What are you working on? / Never mind": "as before",
     },
     "Today, no goal": {
         "Set a goal": "asks",
@@ -326,6 +330,8 @@ PRESSES: dict[str, dict[str, str]] = {
         "Set a goal / write chapter two": "GOAL_SET title=write chapter two",
         "Set a goal / answer the reviewers": "GOAL_SET title=answer the reviewers",
         "Set a goal / What are you working on? (written)": "GOAL_SET title=Fix the parser",
+        "Set a goal / Set the goal": "as before",
+        "Set a goal / Never mind": "as before",
     },
     "Today, quiet": {
         "Speak again": "PAUSE_ACT kind=resume",
@@ -363,10 +369,10 @@ PRESSES: dict[str, dict[str, str]] = {
     },
     "Today, a file that is damaged": {
         "Show in Finder": "remedy show",
-        "Begin with an empty one": "asks",
+        "Start with an empty one": "asks",
         "Quit Cortex": "remedy quit",
-        "Begin with an empty one / Put the old one aside": "remedy anew",
-        "Begin with an empty one / Never mind": "as before",
+        "Start with an empty one / Put the old one aside": "remedy anew",
+        "Start with an empty one / Never mind": "as before",
     },
     "Days": {
         "Today, 22 Dec": "goes to MainWindow* days 2026-12-22; REQUEST_SESSIONS day=2026-12-22",
@@ -415,10 +421,10 @@ PRESSES: dict[str, dict[str, str]] = {
         "How often, 2 an hour": "asks",
         "Monday, 9 to 10": "SETTINGS_SYNC quiet_hours=monday=((9, 10),)",
         "Offer a break, Regularly": "asks",
-        "After so much work, 50 min": "asks",
+        "After, 50 min": "asks",
         "The same error": "SETTINGS_SYNC reasons_off=('same error',)",
         "A hard problem": "SETTINGS_SYNC reasons_off=('hard problem',)",
-        "Somewhere else": "SETTINGS_SYNC reasons_off=('adrift',)",
+        "Videos and social sites": "SETTINGS_SYNC reasons_off=('adrift',)",
         "Many pages": "SETTINGS_SYNC reasons_off=('scattered',)",
         "How often, 2 an hour / 1 an hour": "SETTINGS_SYNC suggestions_an_hour=1",
         "How often, 2 an hour / 2 an hour, chosen": "as before",
@@ -429,11 +435,11 @@ PRESSES: dict[str, dict[str, str]] = {
         "Offer a break, Regularly / Regularly, chosen": "as before",
         "Offer a break, Regularly / Not at all": "SETTINGS_SYNC offer_breaks=never",
         "Offer a break, Regularly / Never mind": "as before",
-        "After so much work, 50 min / 25 min": "SETTINGS_SYNC break_after_minutes=25",
-        "After so much work, 50 min / 50 min, chosen": "as before",
-        "After so much work, 50 min / 1 h 30 min": "SETTINGS_SYNC break_after_minutes=90",
-        "After so much work, 50 min / 2 h": "SETTINGS_SYNC break_after_minutes=120",
-        "After so much work, 50 min / Never mind": "as before",
+        "After, 50 min / 25 min": "SETTINGS_SYNC break_after_minutes=25",
+        "After, 50 min / 50 min, chosen": "as before",
+        "After, 50 min / 1 h 30 min": "SETTINGS_SYNC break_after_minutes=90",
+        "After, 50 min / 2 h": "SETTINGS_SYNC break_after_minutes=120",
+        "After, 50 min / Never mind": "as before",
     },
     "Interruptions, some hours": {
         "Monday, 9 to 10, quiet": "SETTINGS_SYNC quiet_hours=monday=((10, 11),)",
@@ -442,7 +448,7 @@ PRESSES: dict[str, dict[str, str]] = {
     "Interruptions, silent about two": {
         "Offer a break, Now and then": "asks",
         "Offer a break, Speak again": "SPEAK_ACT reason=break",
-        "Somewhere else, Speak again": "SPEAK_ACT reason=adrift",
+        "Videos and social sites, Speak again": "SPEAK_ACT reason=adrift",
         "Offer a break, Now and then / Now and then, chosen": "as before",
         "Offer a break, Now and then / Regularly": "SETTINGS_SYNC offer_breaks=every",
         "Offer a break, Now and then / Not at all": "SETTINGS_SYNC offer_breaks=never",
@@ -498,7 +504,7 @@ PRESSES: dict[str, dict[str, str]] = {
     "Focus and strain": {
         "Estimate focus and strain": "SETTINGS_SYNC keyboard_and_mouse=False",
         "It is hard going, Say so": "SAID_ACT word=hard",
-        "Look whether I am there": "SETTINGS_SYNC look_if_there=True",
+        "Check that you’re there": "SETTINGS_SYNC look_if_there=True",
         "Forget what it knows": "asks",
         "Forget what it knows / Forget it": "FORGET_FOCUS",
         "Forget what it knows / Never mind": "as before",

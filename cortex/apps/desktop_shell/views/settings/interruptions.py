@@ -152,7 +152,7 @@ class InterruptionsPage(Leaf):
             answers=[(words, value) for value, words in _BREAKS.items()], says=_BREAKS.__getitem__,
         )
         self._after = one_of(
-            self._store, "break_after_minutes", "After so much work", question="After how much work",
+            self._store, "break_after_minutes", "After", question="After how much work",
             answers=[(_minutes(value), value) for value in (25, 50, 90, 120)], says=_minutes,
         )
         self._can_fall_silent(_BREAK, self.offered)

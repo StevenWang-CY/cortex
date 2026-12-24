@@ -46,7 +46,7 @@ function draw(): void {
     const { ui, day } = latest, { stay } = ui, name = site ?? "This page", unknown = ui.link === "unknown", hidden = hidesWords(latest);
     if (stay && stay.ends !== kept.ends) keep({ ...kept, ends: stay.ends });
     const waits = stay !== null && !ui.sites.some((one) => one.name === site && one.waits !== "yes");
-    if (!unknown) document.title = waits ? `${name} can wait` : `${name} no longer waits`;
+    if (!unknown) document.title = waits ? `${name} can wait` : `${name} is open again`;
     render(
         <Away
             site={name} unknown={unknown} waits={waits ? { goal: hidden || !day?.title_is_goal ? "" : day.title, until: stay.until } : null}

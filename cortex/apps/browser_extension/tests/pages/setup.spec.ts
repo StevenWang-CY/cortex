@@ -9,19 +9,21 @@ const looks = () => page.chrome.told.length;
 const textOf = (selector: string) => [...document.querySelectorAll(selector)].map(({ textContent }) => textContent);
 
 describe("the setup page", () => {
-    const CONNECT = "In the app, under Settings, Browser and editor, connect this browser. Then this page goes on by itself.";
+    const STEPS = ["Open Cortex", "Go to Settings, Browser and editor", "Press “Connect” beside Chrome"];
     it.each([
-        ["unknown", "Looking for Cortex.", /^The app does the work\. /, [], []], ["starting", "Looking for Cortex.", /^The app does the work\. /, [], []],
-        ["down", "Now open Cortex.", /^The app isn’t running on this Mac\. Open it, and this page goes on by itself\. No app yet\? Get it\.$/, ["Open it"], ["Get it."]],
-        ["unlinked", "Now open Cortex.", new RegExp(`^${CONNECT} No app yet\\? Get it\\.$`), [], ["Get it."]],
-        ["refused", "Now open Cortex.", new RegExp(`^${CONNECT} Open the app\\.$`), ["Open the app."], []],
-        ["outdated", "Now get the latest Cortex.", /Get the latest, and once they fit together this page goes on by itself\.$/, [], ["Get the latest"]],
-    ] as const)("%s", async (link, title, says, buttons, links) => {
+        ["unknown", "Looking for Cortex.", [], [], []], ["starting", "Looking for Cortex.", [], [], []],
+        ["down", "Now open Cortex.", [], ["Open Cortex"], ["Get the app"]], ["unlinked", "Connect this browser.", STEPS, [], ["Get the app"]],
+        ["refused", "Connect this browser again.", STEPS, ["Open Cortex"], []], ["outdated", "Get the latest Cortex.", [], [], ["Get the latest"]],
+    ] as const)("%s", async (link, title, steps, buttons, links) => {
         await open();
         await page.stands({ link });
-        expect([page.title, textOf("section p"), page.buttons, textOf("a")]).toEqual([title, [expect.stringMatching(says)], buttons, links]);
-        // What there is to do stands in the sentence that asks for it. Nothing is drawn before there is a day.
-        expect(document.querySelectorAll(".press, svg.day")).toHaveLength(0);
+        expect([page.title, textOf(".stops strong"), page.buttons, textOf("a")]).toEqual([title, steps, buttons, links]);
+        const [text = "", ...more] = textOf("section p");
+        // One sentence says that nobody has to come back here, and one button is filled if this browser can do something.
+        expect([text.includes("this page goes on by itself"), more]).toEqual([title !== "Looking for Cortex.", []]);
+        expect(textOf(".press.main")).toEqual(buttons.length > 0 ? buttons : link === "outdated" ? links : []);
+        // Nothing is drawn before there is a day.
+        expect(document.querySelectorAll("svg.day")).toHaveLength(0);
         // The mark closes when Cortex is there.
         expect(page.parted).toBe(link !== "unknown");
         await page.day("two Macs");
@@ -29,10 +31,10 @@ describe("the setup page", () => {
         expect(page.parted).toBe(false);
     });
 
-    it.each([["down", "Open it"], ["refused", "Open the app."]] as const)("opens the app, which is where one goes on: %s", async (link, button) => {
+    it.each(["down", "refused"] as const)("opens the app, which is where one goes on: %s", async (link) => {
         await open();
         await page.stands({ link });
-        await page.press(button);
+        await page.press("Open Cortex");
         expect(page.told).toEqual([{ type: "open" }]);
     });
 

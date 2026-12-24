@@ -42,7 +42,7 @@ export function Away({ site, unknown, waits, why, day, hidden, apart, width, sti
             <main>
                 {unknown ? <h1 class="unseen">{site}</h1> : (
                     <section class="now">
-                        <Headline text={waits ? waits.goal || "You asked to stay on this." : `${site} no longer waits.`} />
+                        <Headline text={waits ? waits.goal || "You asked for no distractions." : `${site} is open again.`} />
                         {line && <p>{line}</p>}
                         <div class="bar">
                             {leads && !waits && <button key="on" type="button" class="press main" onClick={onThrough}>Go on to {site}</button>}

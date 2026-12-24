@@ -50,19 +50,25 @@ export function NewTab({ apart, unknown, hidden, day, suggestion, width, draw, o
     const aboutAGoal = takesGoal && goal.stands;
     const [title, detail] = aboutAGoal ? ["", goal.open ? "" : day.detail] : words(day, apart, hidden);
     const button = apart?.button;
+    const pause = !apart && !unknown && (
+        <PauseControl main quieted={day.quieted} open={asking === "pause"} onOpen={(open) => { ask(open ? "pause" : null); }} onPause={onPause} />
+    );
+    // In a pause there is one thing to press, and it stands under the sentence that says until when.
+    const waits = held && day.quieted?.kind === "pause";
     return (
         <>
             <header>
                 <Brand held={held || !!apart} />
                 {!apart && !unknown && asking === null && <QuietLine quieted={day.quieted} onPause={onPause} />}
                 {takesGoal && !aboutAGoal && !unknown && asking === null && <SetAGoal {...goal} />}
-                {!apart && !unknown && <PauseControl quieted={day.quieted} open={asking === "pause"} onOpen={(open) => { ask(open ? "pause" : null); }} onPause={onPause} />}
+                {!waits && pause}
             </header>
             <main>
                 <section class="now">
                     {aboutAGoal ? <Goal {...goal} look={lookOf(goal.goal || QUESTION)} /> : title ? <Headline text={title} /> : <h1 class="unseen">Your day</h1>}
                     {detail && <p>{detail}</p>}
                     {button && <div class="bar"><button type="button" class="press main" onClick={() => { onHelp(button.does); }}>{button.label}</button></div>}
+                    {waits && <div class="bar">{pause}</div>}
                 </section>
                 {/* Nobody can say where the day stands now while Cortex is not there. And while somebody writes, the highlighter is on their words. */}
                 <Day table={apart || goal.open ? { ...day.table, now: null } : day.table} hidden={hidden} width={width} hours24={day.hours24} held={held} draw={draw} />
@@ -80,7 +86,7 @@ export function NewTab({ apart, unknown, hidden, day, suggestion, width, draw, o
                     </div>
                     {week.length > 1 && (
                         <section>
-                            <h2 class="aside">The last days</h2>
+                            <h2 class="aside">Days</h2>
                             <ol class="week">
                                 {week.map((past) => (
                                     <li key={past.date}>

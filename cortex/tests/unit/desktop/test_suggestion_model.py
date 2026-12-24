@@ -371,7 +371,7 @@ def test_the_last_line_offers_what_the_document_offers(name: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("name", "said"), [("proposed", "It is over."), ("done", "Too late to undo.")]
+    ("name", "said"), [("proposed", "Too late."), ("done", "Too late to undo.")]
 )
 def test_a_button_that_nobody_can_press_any_more_gives_way_to_a_word(name: str, said: str) -> None:
     standing = knowing(name, ends=NOW + 1_000)
@@ -518,4 +518,4 @@ def test_what_the_card_knows_better_than_the_document_is_heard_once() -> None:
     assert listener.hears(NOW + 9_000) == "Cortex didn’t answer. Too late to undo."
     listener = Listener()
     listener.after("proposed", ends=NOW + 9_000)
-    assert [listener.hears(NOW + 9_000), listener.hears(NOW + 9_500)] == ["It is over.", ""]
+    assert [listener.hears(NOW + 9_000), listener.hears(NOW + 9_500)] == ["Too late.", ""]

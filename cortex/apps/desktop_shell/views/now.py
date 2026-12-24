@@ -68,12 +68,12 @@ _TROUBLES: Final[Mapping[Kind, Away]] = MappingProxyType({
         ("again", "show"),
     ),
     "taken": Away("Cortex didn’t start.", "Another program uses {}, which it needs.", ("again",)),
-    "already": Away("Cortex runs already.", ""),
+    "already": Away("Cortex is already running.", ""),
     "no window": Away(
-        "Cortex runs already.", "It has no window. Quit it first, then start this one.", ("again",)
+        "Cortex is already running.", "It has no window. Quit it first, then start this one.", ("again",)
     ),
-    "other account": Away("Cortex runs already.", "Another account of this Mac has it open.", ("again",)),
-    "no answer": Away("Cortex runs already.", "It does not answer.", ("again",)),
+    "other account": Away("Cortex is already running.", "Another account of this Mac has it open.", ("again",)),
+    "no answer": Away("Cortex is already running.", "It does not answer.", ("again",)),
     "unknown": Away("Cortex didn’t start.", "Its log says what happened.", ("again", "log")),
 })
 

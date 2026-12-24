@@ -356,15 +356,15 @@ def test_news_is_read_out_once_and_to_nobody_who_cannot_see_it(monkeypatch: pyte
 
 def test_a_switch_changes_the_setting_at_once_and_goes_back_if_refused() -> None:
     store, heard = running(look_if_there=False)
-    row = on_off(store, "look_if_there", "Look whether I am there")
+    row = on_off(store, "look_if_there", "Check that you’re there")
     shown(row)
     switch = row.findChild(Switch)
     switch.click()
     assert switch.isChecked() and heard == [{"change": {"look_if_there": True}}]
-    store.hear({"settings": {"look_if_there": False}, "refused": {"look_if_there": "It could not be written down"}})
+    store.hear({"settings": {"look_if_there": False}, "refused": {"look_if_there": "It could not be saved"}})
     pump()
     assert not switch.isChecked()
-    assert row.trouble.isVisible() and row.trouble.text() == "It could not be written down."
+    assert row.trouble.isVisible() and row.trouble.text() == "It could not be saved."
     switch.click()
     assert not row.trouble.isVisible() and len(heard) == 2
 
@@ -372,7 +372,7 @@ def test_a_switch_changes_the_setting_at_once_and_goes_back_if_refused() -> None
 def test_what_nobody_answers_is_said_in_its_row(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(Waiting, "LOST_MS", 30)
     store, heard = running(look_if_there=False)
-    row = on_off(store, "look_if_there", "Look whether I am there")
+    row = on_off(store, "look_if_there", "Check that you’re there")
     shown(row)
     row.findChild(Switch).click()
     assert row.findChild(Switch).isChecked() and not row.trouble.isVisible()
@@ -388,7 +388,7 @@ def test_what_nobody_answers_is_said_in_its_row(monkeypatch: pytest.MonkeyPatch)
 
 def test_every_change_has_its_own_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     store, _ = running(look_if_there=False)
-    row = on_off(store, "look_if_there", "Look whether I am there")
+    row = on_off(store, "look_if_there", "Check that you’re there")
     shown(row)
     began: list[bool] = []
     real = Waiting.begin
@@ -439,7 +439,7 @@ def test_a_row_that_is_gone_hears_nothing_any_more() -> None:
     store, _ = running(look_if_there=False)
     page = GeneralPage(store, {})
     window = opened(framed("general", page, store))
-    beside = on_off(store, "look_if_there", "Look whether I am there")
+    beside = on_off(store, "look_if_there", "Check that you’re there")
     shown(beside)
     window.close()
     window.deleteLater()
@@ -483,7 +483,7 @@ def test_a_section_says_what_it_is_and_its_rows_stand_one_under_the_other() -> N
 def test_a_row_with_a_question_is_as_high_as_one_with_a_switch() -> None:
     store, _ = running()
     rows = (
-        on_off(store, "look_if_there", "Look whether I am there"),
+        on_off(store, "look_if_there", "Check that you’re there"),
         one_of(store, "break_after_minutes", "After", question="How long", answers=[("50 min", 50)], says=str),
     )
     window = shown(*rows)
@@ -647,7 +647,7 @@ def test_what_cannot_be_kept_on_this_disk_says_so_beside_the_switch(tmp_path: Pa
     folder.chmod(0o500)
     try:
         store = open_store(QSettings(str(folder / "kept.ini"), QSettings.Format.IniFormat), lambda letter: None)
-        row = on_off(store, "look_if_there", "Look whether I am there")
+        row = on_off(store, "look_if_there", "Check that you’re there")
         shown(row)
         store.hear({"settings": {"look_if_there": False}})
         store.lose(STOPPED)

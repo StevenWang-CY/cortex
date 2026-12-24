@@ -145,6 +145,13 @@ ORDINARY = Facts(
 )
 
 
+PAUSED = Quieted(
+    kind="pause", until=at(16, 32), title="Paused until 16:32",
+    detail="From Mac Studio, at 15:20. Nothing is measured or suggested.",
+)  # fmt: skip
+DONE = Quieted(kind="day", until=at(4, 0, 23), title="Done for today")
+
+
 def days() -> dict[str, DayView]:
     alone = [stay for stay in ORDINARY.stays if stay.mac == "book"]
     late = stays(22, ("book", (15, 27), (16, 50)), ("book", (17, 5), (18, 40)))
@@ -162,7 +169,7 @@ def days() -> dict[str, DayView]:
     gone_over = [*TODAY[:-1], *stays(22, ("book", (13, 58), (15, 6)), ("studio", (15, 11), (15, 20)))]
     ended = replace(
         ORDINARY, now=at(18, 41), stays=[*PAST, *TODAY, *late], stopped=at(18, 41),
-        quieted=Quieted(kind="day", until=at(4, 0, 23), title="Done for today"),
+        quieted=DONE,
         begin=Begin("file", "parser.py, line 88"),
     )
     states = {
@@ -194,11 +201,7 @@ def days() -> dict[str, DayView]:
         "the day after": replace(ORDINARY, macs=(BOOK,), stays=[s for s in PAST if s.mac == "book"], marks=[], goal=""),
         "past midnight": replace(ORDINARY, now=at(1, 41), macs=(BOOK,), stays=night, marks=[]),
         "paused": replace(
-            ORDINARY, stays=[*PAST, *gone_over], stopped=at(15, 20),
-            quieted=Quieted(
-                kind="pause", until=at(16, 32), title="Paused until 16:32",
-                detail="From Mac Studio, at 15:20. Nothing is measured or suggested.",
-            ),
+            ORDINARY, stays=[*PAST, *gone_over], stopped=at(15, 20), quieted=PAUSED,
         ),
         "paused, and nobody knows for how long": replace(
             ORDINARY, stopped=at(15, 27),
@@ -372,7 +375,8 @@ def focus() -> dict[str, FocusView]:
         ),
         "two are silent": replace(ordinary, silent=("Chrome", "VS Code")),
         "on a call": replace(ordinary, since=None, unknown="on a call"),
-        "paused": replace(ordinary, since=None, unknown="paused"),
+        "paused": replace(ordinary, since=None, unknown="paused", quieted=PAUSED),
+        "day ended": replace(ordinary, since=None, unknown="paused", quieted=DONE),
         "switched off": replace(ordinary, on=False),
         "it has looked": replace(ordinary, look=Look(on=True, times=2, last=at(14, 20))),
         "the camera is forbidden": replace(ordinary, look=Look(allowed=False)),

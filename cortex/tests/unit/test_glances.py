@@ -154,7 +154,7 @@ async def test_the_page_says_how_often_it_has_looked_today(reader: Reader) -> No
     told = reader.glances.told()
     assert (told.on, told.times, told.last) == (True, 2, TWO + 560_000)
     assert reader.notes == [
-        "The camera was open for one second: Cortex wanted to know whether you are there."
+        "The camera was open for one second, to see whether you were there."
     ] * 2  # fmt: skip
     reader.morning = reader.clock.unix_ms() + 1
     assert (reader.glances.told().times, reader.glances.told().last) == (0, None)

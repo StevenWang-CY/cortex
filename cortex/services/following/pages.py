@@ -18,7 +18,7 @@ from cortex.application.pace import look_again
 from cortex.libs.ports.clients import Client
 from cortex.libs.schemas.realtime import PageName
 from cortex.libs.schemas.settings import Chosen
-from cortex.libs.schemas.views import FocusView, SpokenView
+from cortex.libs.schemas.views import FocusView, Quieted, SpokenView
 from cortex.libs.schemas.ws_message_types import MessageType
 from cortex.services.estimate.hard import HOLDS_MS
 from cortex.services.eval.helpfulness import BREAK, Helpfulness
@@ -94,9 +94,9 @@ class Pages:
 
 
 class FocusPage:
-    """``began`` says when the day began that they are at. ``look`` says what there is to say of the
-    camera, ``other_macs`` whether they have some, and ``watched`` whether others may see the
-    screen."""
+    """``began`` says when the day began that they are at, and ``quieted`` what holds if nothing is
+    measured. ``look`` says what there is to say of the camera, ``other_macs`` whether they have some,
+    and ``watched`` whether others may see the screen."""
 
     def __init__(
         self,
@@ -106,6 +106,7 @@ class FocusPage:
         following: Following,
         silent: Silent,
         began: Callable[[], int],
+        quieted: Callable[[], Quieted | None],
         look: Callable[[], Look],
         other_macs: Callable[[], bool],
         watched: Callable[[], bool],
@@ -116,6 +117,7 @@ class FocusPage:
         self._following = following
         self._silent = silent
         self._began = began
+        self._quieted = quieted
         self._look = look
         self._other_macs = other_macs
         self._watched = watched
@@ -127,11 +129,16 @@ class FocusPage:
             return FocusView(rev=rev, title=LOOKED_ON[0], text=LOOKED_ON[1])
         if not self._chosen().keyboard_and_mouse:
             return compose_focus(FocusFacts(now, on=False), calendar, rev=rev)
+        stands, held = self._following.stands(), self._quieted()
+        if held is None and stands.unknown == "paused":
+            # Somebody has just pressed "Resume", and nobody has looked again yet.
+            stands = replace(stands, unknown="too little seen")
         word, began = self._following.their_word(), self._began()
         last = max((piece.end_ms for piece in self._following.pieces(began, now)), default=None)
         facts = replace(
-            self._following.stands(),
+            stands,
             now=now,
+            quieted=held,
             said=None if word is None else word.at_ms,
             holds=0 if word is None else word.end_ms + HOLDS_MS,
             last=last,

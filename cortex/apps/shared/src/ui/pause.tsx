@@ -68,7 +68,7 @@ export function PauseControl({ quieted, main = false, open, onOpen, onPause }: P
     };
     return (
         <>
-            <Place>
+            <Place name="pause">
                 {held ? (
                     <button type="button" class={main && quieted?.kind === "pause" ? "press main" : "press"} disabled={waiting} onClick={() => want({ kind: "resume" })}>
                         Resume

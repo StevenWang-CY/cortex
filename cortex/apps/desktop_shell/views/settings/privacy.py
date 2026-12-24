@@ -53,8 +53,8 @@ def first_line(*, claude: bool, linked: bool | None, ahead: bool = False) -> tup
     ``ahead`` says that Claude is asked without showing each request first."""
 
     if ahead:
-        return "Some things go to Claude unread.", (
-            "Claude’s page says which, shows what went, and takes it back."
+        return "Cortex asks Claude without showing you.", (
+            "Only about an error or a hard problem. Claude’s page shows what went, and ends it."
         )
     if claude:
         return "Nothing of yours goes to Claude unread.", (

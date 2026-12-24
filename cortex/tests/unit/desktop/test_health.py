@@ -20,13 +20,13 @@ from cortex.apps.desktop_shell.views.settings.health import (
     stored_line,
 )
 from cortex.apps.desktop_shell.views.settings.look import breathing, left, pulse, when
-from cortex.apps.desktop_shell.views.settings.macs_sight import first_sentence
 from cortex.apps.desktop_shell.views.settings.page import PLACES
 from cortex.libs.schemas.realtime import LookView, Measured
 from cortex.libs.schemas.views import MacsView, Quieted
 from cortex.scripts.desktop_scenes import STOPPED, documents
 from cortex.scripts.desktop_scenes.settings import AT, HAPPENED, calendar, told
 from cortex.services.camera.answers import Why
+from cortex.tests.support.settings import dialling
 
 SYSTEM = System("0.7.0", "15.6", "arm64")
 PAUSED = Quieted(kind="pause", title="Paused until 16:32", detail="Nothing is measured or suggested.")
@@ -75,8 +75,7 @@ def test_that_everything_works_is_said_only_if_cortex_could_speak_now(state: str
     for programs in ((), ("chrome",), ("vscode",)):
         said = first_line(Health(update=told(*programs), macs=view))
         assert (said.line == "Everything works.") is (reachable and bool(programs)), said
-    dialling = macs(state, state="connecting", trouble=None)
-    assert first_line(Health(update=WELL, macs=dialling)).line == "One moment.", "nobody can tell yet"
+    assert first_line(Health(update=WELL, macs=dialling(state))).line == "One moment.", "nobody can tell yet"
 
 
 @pytest.mark.parametrize(("health", "said"), [
@@ -104,7 +103,7 @@ def test_it_says_what_it_means_and_what_helps(health: Health, said: Said) -> Non
 
 
 def test_what_was_damaged_is_told_beside_what_is_kept() -> None:
-    assert stored_line(told()) == "Your days are written down on this Mac."
+    assert stored_line(told()) == "Your days are saved on this Mac."
     assert stored_line(told(set_aside=1)).endswith("One suggestion from earlier was damaged and is left aside.")
     assert stored_line(told(set_aside=3)).endswith("Three suggestions from earlier were damaged and are left aside.")
     assert stored_line(told(degraded=True, set_aside=3)) == "Nothing can be written there at the moment."
@@ -126,7 +125,7 @@ def test_nobody_with_one_mac_is_told_that_others_are_missing(state: str) -> None
     view = macs(state)
     line = macs_line(view)
     assert bool(line) is (len(view.macs) > 1 or view.trouble is not None)
-    assert line == "" or line == (view.trouble.title if view.trouble else first_sentence(view.line)[0])
+    assert line in ("", view.title)
     assert macs_line(None) == ""
 
 
@@ -148,10 +147,10 @@ def test_a_report_says_how_it_is_in_a_few_lines() -> None:
     assert report(SYSTEM, health, calendar()).splitlines() == [
         "Cortex 0.7.0", "macOS 15.6, Apple silicon", "running: yes", "written down: yes",
         "connected: chrome, vscode", "Macs: two, connected", "front: macOS does not say",
-        "22 Dec 15:28 Chrome has connected.",
-        "22 Dec 15:24 The camera was open for 60 seconds: somebody asked for a look.",
-        "22 Dec 13:58 The editor has left.",
-        "21 Dec 19:28 Cortex has begun.",
+        "22 Dec 15:28 Chrome connected.",
+        "22 Dec 15:24 The camera was open for 60 seconds, because you asked for a look.",
+        "22 Dec 13:58 VS Code disconnected.",
+        "21 Dec 19:28 Cortex started.",
     ]
 
 

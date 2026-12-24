@@ -88,7 +88,7 @@ class There(Setting):
         self.switch = Switch()
         self.switch.clicked.connect(lambda on: store.change("look_if_there", on))
         super().__init__(
-            store, "look_if_there", "Look whether I am there", _LOOKS, self.switch, self.switch.setChecked
+            store, "look_if_there", "Check that you’re there", _LOOKS, self.switch, self.switch.setChecked
         )
 
     def tell_how(self, row: LookRow | None) -> None:

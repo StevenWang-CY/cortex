@@ -32,7 +32,7 @@ from cortex.tests.support.reading import read
 from cortex.tests.support.settings import button, control_of, in_sight, opened, row_of, running
 from cortex.tests.unit.desktop.listening import everything_read_out
 
-ROWS = ["Estimate focus and strain", "It is hard going", "Look whether I am there"]
+ROWS = ["Estimate focus and strain", "It is hard going", "Check that you’re there"]
 
 
 def page_on(
@@ -169,8 +169,8 @@ def test_the_switch_holds_at_once_and_says_why_if_it_did_not() -> None:
     assert switch.isChecked()
     switch.click()
     assert heard == [{"change": {"keyboard_and_mouse": False}}] and not switch.isChecked()
-    store.hear({"settings": {}, "refused": {"keyboard_and_mouse": "It could not be written down"}})
-    assert switch.isChecked() and row_of(page, ROWS[0]).trouble.text() == "It could not be written down."
+    store.hear({"settings": {}, "refused": {"keyboard_and_mouse": "It could not be saved"}})
+    assert switch.isChecked() and row_of(page, ROWS[0]).trouble.text() == "It could not be saved."
 
 
 def test_what_cannot_be_told_without_it_has_the_one_filled_button() -> None:
@@ -383,7 +383,7 @@ def test_the_same_again_paints_nothing() -> None:
 def test_the_whole_way_can_be_gone_by_keyboard() -> None:
     page, _, _ = page_on("two cameras", look_if_there=True)
     assert [spoken(one) for one in chain(page.window())] == [
-        "Estimate focus and strain", "It is hard going, Say so", "Look whether I am there",
+        "Estimate focus and strain", "It is hard going, Say so", "Check that you’re there",
         "Camera, MacBook Pro Camera", "Forget what it knows",
     ]
     acts = pressed(page)

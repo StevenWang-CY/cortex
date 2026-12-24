@@ -23,7 +23,7 @@ const APART: Readonly<Record<Exclude<Link, "up" | "unknown">, Standing>> = {
     unlinked: {
         title: "Cortex doesn’t know this browser yet.",
         text: "Open Cortex, then Settings, Browser and editor, and connect it there.",
-        button: { does: "set up", label: "Set it up" },
+        button: { does: "set up", label: "Show me how" },
     },
     refused: {
         title: "Cortex didn’t let this browser in.",

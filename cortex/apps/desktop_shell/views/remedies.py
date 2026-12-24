@@ -16,7 +16,7 @@ from cortex.apps.desktop_shell.views.now import Remedy
 
 SAYS: Final[Mapping[Remedy, str]] = MappingProxyType({
     "start": "Start Cortex", "again": "Try again", "newest": "Get the newest Cortex",
-    "show": "Show in Finder", "anew": "Begin with an empty one", "log": "Show the log",
+    "show": "Show in Finder", "anew": "Start with an empty one", "log": "Show the log",
     "quit": "Quit Cortex",
 })
 _REPAIR: Final = frozenset({"start", "again", "newest"})

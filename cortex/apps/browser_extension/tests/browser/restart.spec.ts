@@ -45,8 +45,8 @@ it.each([["address", LATEST], ["domain", "https://library.test/paper/7"]])("a pa
 it("our page still stands where a site has to wait: nothing goes on by itself, and no tab is lost", async () => {
     const popup = await browser.page("popup.html");
     await press(popup, "Stay on this");
-    await press(popup, "Until I let go");
-    await says(popup, "Eleven sites wait until you let go.");
+    await press(popup, "Until I say");
+    await says(popup, "Eleven sites wait until you let them through.");
     await popup.close();
     for (let tab = 0; tab < 2; tab += 1) {
         const page = await browser.page(LETTER);

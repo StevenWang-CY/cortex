@@ -15,7 +15,7 @@ header .bar.answers { flex: none; }
 .below .line > strong { font-size: 19px; line-height: 24px; }
 .below .line > span { font-size: 13px; }
 
-/* How the day was is told like the line under the headline. It begins as high as "The last days" beside it. */
+/* How the day was is told like the line under the headline. It begins as high as "Days" beside it. */
 .below .evening { margin: -4px 0 0; }
 .below .evening + section { margin-top: 24px; }
 .below .evening .under { margin: 0 0 8px; font: 480 19px/1.3 var(--voice); }

@@ -14,7 +14,7 @@ import pytest
 import websockets
 
 from cortex.libs.auth import calling, local_token
-from cortex.storage.database import StorageCapacityError, StorageError
+from cortex.storage.database import SQLiteDatabase, StorageCapacityError, StorageError
 from cortex.tests.support.daemon import running
 from cortex.tests.support.greeting import greets
 from cortex.tests.support.http import asking
@@ -65,7 +65,8 @@ async def test_whether_cortex_is_there_is_answered_without_the_key_and_from_memo
 async def test_a_database_in_trouble_is_said(mac: Mac, monkeypatch: pytest.MonkeyPatch) -> None:
     async with asking(mac.daemon, is_ready=lambda: True) as http:
         assert (await http.get("/health")).json()["status"] == "healthy"
-        monkeypatch.setattr(mac.daemon.home.database, "_last_error", "disk I/O error")
+        # A row that somebody writes just now would put it right again.
+        monkeypatch.setattr(SQLiteDatabase, "last_error", property(lambda _: "disk I/O error"))
         health = (await http.get("/health")).json()
     assert (health["status"], health["store_degraded"]) == ("unhealthy", True)
 
@@ -146,7 +147,7 @@ async def test_if_there_is_no_other_key_the_old_one_still_holds(
 
     monkeypatch.setattr("cortex.services.api_gateway.routes.rotate_token", full)
     refused = await http.post("/key/another")
-    assert (refused.status_code, refused.json()["detail"]) == (503, "It could not be written down.")
+    assert (refused.status_code, refused.json()["detail"]) == (503, "It could not be saved.")
     assert (await http.post("/dashboard/raise")).status_code == 200
 
 

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from html import escape
+from typing import Literal
 
 from cortex.libs.design.timetable import Frame, lay_out
 from cortex.libs.schemas.views import Timetable
@@ -14,23 +15,41 @@ from cortex.services.presentation.day import compose_day
 
 SIZE = 15
 """Of the letters in the README, where a picture is often shown smaller than it is."""
-BAND, TOP, FOOT, WORDS = 13, 24, 8, 23.5
-"""How wide the marker is, where the lines of the hours begin, how far above the end of the picture
-they stop, and how far below a line stands why it is underlined."""
+TOP, FOOT, WORDS = 24, 8, 23.5
+"""Where the lines of the hours begin, how far above the end of the picture they stop, and how far
+below a line stands why it is underlined."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Look:
+    band: float
+    """How wide the marker is."""
+    ring: float
+    below: float
+    """From the last line to the end of the picture."""
+    whys: bool
+    """There is room for why something is underlined."""
+
+
+_LOOKS = {"page": _Look(13, 5, 43.5, True), "window": _Look(8, 3.2, 35.5, False)}
+"""As in ``timetable.tsx``."""
+
 _AIR = 5
 """Around words that stand on the line of an hour. It is interrupted there."""
 
 
-def drawing(table: Timetable, frame: Frame, *, size: int = SIZE) -> tuple[float, str]:
+def drawing(
+    table: Timetable, frame: Frame, *, size: int = SIZE, of: Literal["page", "window"] = "page"
+) -> tuple[float, str]:
     """The same picture as ``timetable.tsx``: its height, and its parts. The letters have to be of
-    this ``size``."""
+    this ``size``, and the lines are as strong as those ``of`` a page, or of a window."""
 
-    page = FRAMES["page"]
+    page, look = FRAMES[of], _LOOKS[of]
     drawn = lay_out(table, replace(
         frame, stroke=page.stroke, under=page.under, names=[width(lane.label, size) for lane in table.lanes],
     ))  # fmt: skip
-    height = frame.top + frame.gap * (len(drawn.lanes) - 1) + 43.5
-    reasons = [(x, y - page.under + WORDS, why) for x, _, y, why in drawn.underlined]
+    height = frame.top + frame.gap * (len(drawn.lanes) - 1) + look.below
+    reasons = [(x, y - page.under + WORDS, why) for x, _, y, why in drawn.underlined if look.whys]
     hours = "".join(
         f"M{x:g} {begin:g}V{end:g}"
         for x, _ in drawn.ticks
@@ -49,7 +68,7 @@ def drawing(table: Timetable, frame: Frame, *, size: int = SIZE) -> tuple[float,
     ]
     if drawn.now is not None:
         parts.append(
-            f'<rect class="now" x="{drawn.now - BAND / 2:g}" y="{TOP}" width="{BAND}"'
+            f'<rect class="now" x="{drawn.now - look.band / 2:g}" y="{TOP}" width="{look.band:g}"'
             f' height="{height - FOOT - TOP:g}"/>'
         )
     parts.append(f'<path class="lane" d="{lanes}"/>')
@@ -61,7 +80,8 @@ def drawing(table: Timetable, frame: Frame, *, size: int = SIZE) -> tuple[float,
     parts.append(f'<path class="stay" d="{stays}"/><path class="under" d="{under}"/>')
     parts += [f'<text class="why" x="{x:g}" y="{y:g}">{escape(why)}</text>' for x, y, why in reasons]
     parts += [
-        f'<circle class="spoke" cx="{x:g}" cy="{y - 0.27 * frame.gap:g}" r="5" stroke-width="2.1"/>'
+        f'<circle class="spoke" cx="{x:g}" cy="{y - 0.27 * frame.gap:g}" r="{look.ring:g}"'
+        f' stroke-width="{0.42 * look.ring:g}"/>'
         for x, y in drawn.marks
     ]
     return height, "".join(parts)

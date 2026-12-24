@@ -134,8 +134,8 @@ describe("with Cortex running", () => {
         });
         const stay = async () => {
             await press(popup, "Stay on this");
-            await press(popup, "Until I let go");
-            await says(popup, "Eleven sites wait until you let go.");
+            await press(popup, "Until I say");
+            await says(popup, "Eleven sites wait until you let them through.");
         };
 
         it("a site waits, and going back leads to where they were", async () => {
@@ -172,7 +172,7 @@ describe("with Cortex running", () => {
             await arrives(page, /away\.html/);
             await press(page, "Open it anyway");
             await arrives(page, LECTURE);
-            await says(popup, "Ten sites wait until you let go.");
+            await says(popup, "Ten sites wait until you let them through.");
             await back(page);
             expect(page.url()).toBe(LETTER);
             await page.click("#on");
@@ -185,9 +185,9 @@ describe("with Cortex running", () => {
             await arrives(page, /away\.html/);
             await press(page, "Always let this site through");
             await arrives(page, LECTURE);
-            await press(popup, "Ten sites wait until you let go.");
+            await press(popup, "Ten sites wait until you let them through.");
             await press(popup, /^YouTube/);
-            await says(popup, "Eleven sites wait until you let go.");
+            await says(popup, "Eleven sites wait until you let them through.");
             await press(popup, "Done");
             const fresh = await browser.context.newPage();
             await fresh.goto(ANOTHER).catch(() => undefined);
@@ -256,9 +256,9 @@ describe("with Cortex running", () => {
             await stay();
             await page.click("#on");
             await arrives(page, /away\.html/);
-            await press(popup, "Let go");
+            await press(popup, "Let them through");
             await says(popup, dayNamed("two Macs").detail ?? "");
-            await says(page, "YouTube no longer waits.");
+            await says(page, "YouTube is open again.");
             await page.waitForTimeout(500);
             expect(page.url()).toContain("away.html");
             await press(page, "Go on to YouTube");
@@ -285,12 +285,12 @@ describe("with Cortex running", () => {
             await stay();
             await cortex.stop();
             await says(popup, "Cortex isn’t running on this Mac.");
-            expect(await buttonsOn(popup)).toEqual(["Eleven sites wait until you let go.", "Start Cortex", "Let go"]);
+            expect(await buttonsOn(popup)).toEqual(["Eleven sites wait until you let them through.", "Start Cortex", "Let them through"]);
             await page.click("#on");
             await arrives(page, /away\.html/);
             expect(await textOf(page)).toContain(GOAL);
-            await press(popup, "Let go");
-            await says(page, "YouTube no longer waits.");
+            await press(popup, "Let them through");
+            await says(page, "YouTube is open again.");
         });
 
         it("whoever quits Cortex lets go of it as well", async () => {
@@ -410,7 +410,7 @@ describe("with Cortex running", () => {
     it("erases everything about the person when they have it erased in Cortex", async () => {
         const popup = await browser.page("popup.html");
         await press(popup, "Stay on this");
-        await press(popup, "Until I let go");
+        await press(popup, "Until I say");
         cortex.suggest("proposed");
         await pressMain(popup, cortex, "proposed");
         await cortex.until("INTERVENTION_RECEIPT");
@@ -480,7 +480,7 @@ describe("without Cortex", () => {
         browser = await Browser.open({ cortex, web });
         const setup = await browser.setup();
         await says(setup, "Now open Cortex.");
-        await press(setup, "Open it");
+        await press(setup, "Open Cortex");
         await says(setup, "This is your day.");
         expect(browser.asked).toContain("launch");
         // There is something to do next, and it leads to the day.
@@ -502,7 +502,7 @@ describe("without Cortex", () => {
         browser = await Browser.open({ cortex, web, linked: false });
         const popup = await browser.page("popup.html");
         await says(popup, "Cortex doesn’t know this browser yet.");
-        expect(await buttonsOn(popup)).toEqual(["Set it up"]);
+        expect(await buttonsOn(popup)).toEqual(["Show me how"]);
     });
 
     it("shows an empty sheet, not an error, before the first day", async () => {

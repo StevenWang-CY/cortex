@@ -28,7 +28,7 @@ from cortex.link import server
     ("127.0.0.1:9474", "127.0.0.1:9474"),
     ("relay.home-lab.ts.net", "relay.home-lab.ts.net"),
     ("中继.example.org", "xn--fiqv10j.example.org"),
-    # As it stands at the end of "Connected through relay.example.org."
+    # As it stands at the end of "They meet at relay.example.org."
     ("relay.example.org.", "relay.example.org"),
     ("relay.example.org.:9474", "relay.example.org:9474"),
 ])

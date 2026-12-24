@@ -29,6 +29,7 @@ from cortex.scripts.generate_view_contracts import (
     BOOK,
     CALENDAR,
     DEPTH,
+    FRAMES,
     ORDINARY,
     PAST,
     STORY,
@@ -89,19 +90,41 @@ DAY = replace(
 )
 """The day the page tells. Its hours stand in ``page.html`` as well."""
 
-ROWS = (
-    PickUp(id="file", title="test_parser.py, line 212", detail="MacBook Pro"),
-    *ORDINARY.pick_up[1:],
-)
+THERE = replace(
+    DAY,
+    now=at(11, 19), macs=(replace(BOOK, here=False), replace(STUDIO, here=True)),
+    stays=[replace(stay, end=min(stay.end, at(11, 19))) for stay in DAY.stays if stay.start < at(11, 19)],
+    marks=[], goal_since=at(8, 41), pieces=DAY.pieces[:1],
+    pick_up=(
+        PickUp(id="file", title="test_parser.py, line 212", detail="MacBook Pro"), *ORDINARY.pick_up[1:],
+    ),
+)  # fmt: skip
+"""The same day, for whoever has just sat down at the Mac Studio."""
 
 
-def rows() -> str:
-    items = "".join(
+def window() -> str:
+    """The app as it stands there then."""
+
+    view = compose_day(THERE, CALENDAR, rev=1)
+    frame = FRAMES["window"]
+    height, parts = drawing(view.table, frame, size=13, of="window")
+    rows = "".join(
         f'<li><div class="line"><strong>{escape(row.title)}</strong>'
         f"<span>{escape(row.detail)}</span></div></li>"
-        for row in ROWS
+        for row in view.pick_up
     )
-    return f'<ul class="rows">{items}</ul>'
+    return (
+        '<article class="app" aria-label="The window of Cortex">'
+        f'<div class="head"><span class="brand">{MARK}Cortex</span>'
+        '<span class="places"><strong>Today</strong> <span>Days</span> <span>Settings</span></span></div>'
+        f'<h3 class="title">{escape(view.title)}</h3><p class="under">{escape(view.detail)}</p>'
+        f'<svg class="day" role="img" aria-label="{escape(view.table.spoken)}"'
+        f' viewBox="0 0 {frame.width:g} {height:g}">{parts}</svg>'
+        '<div class="over"><h4 class="aside">Pick up</h4> <span class="press">Continue here</span></div>'
+        f'<ul class="rows">{rows}</ul>'
+        '<div class="bar"><span class="press">Pause</span><span class="press far">End the day</span></div>'
+        "</article>"
+    )
 
 
 def slip() -> str:
@@ -260,7 +283,7 @@ def page() -> str:
         "paper_dark": lambda: inks()["night"]["paper"],
         "repository": lambda: REPOSITORY,
         "mark": lambda: MARK,
-        "rows": rows,
+        "window": window,
         "slip": slip,
         "day": day_lying_down,
         "count": lambda: sentence(number(len(PLANTED))).rstrip("."),

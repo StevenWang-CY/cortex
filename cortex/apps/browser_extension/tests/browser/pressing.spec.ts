@@ -44,7 +44,7 @@ describe("in the popup, a press that is on its way goes nowhere if something els
         ["a suggestion in the place of a row", { page: "popup" }, ROW, { suggestion: suggestionNamed("two steps") }, []],
         ["a suggestion in the place of a link", { page: "popup" }, LINK, { suggestion: PROPOSED }, []],
         ["another suggestion in the place of the last one", { page: "popup", suggestion: "undone" }, "Got it", { suggestion: { ...PROPOSED, id: "int_another" } }, []],
-        ["the end of a stay in the place of its beginning", { page: "popup", ui: STAYING }, "Let go", { stay: null, waiting: "Eleven sites will wait." }, []],
+        ["the end of a stay in the place of its beginning", { page: "popup", ui: STAYING }, "Let them through", { stay: null, waiting: "Eleven sites will wait." }, []],
     ])("%s", async (_, look, name, change, counts) => {
         const page = await gallery.show(look), { length } = page.context().pages();
         await reads(page);

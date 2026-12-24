@@ -112,10 +112,10 @@ async def test_it_says_what_cortex_knows_as_soon_as_cortex_does(mac: Mac) -> Non
     await mac.comes(browser)
     await host.until(lambda: host.line == "Everything works.")
     assert row_of(host.diagnostics, "Browser and editor").help.text() == "Chrome is connected."
-    assert host.happened[0] == "Chrome has connected."
+    assert host.happened[0] == "Chrome connected."
     await browser.goes()
     await host.until(lambda: host.line == "Cortex can’t notice anything yet.")
-    assert host.happened[:2] == ["Chrome has left.", "Chrome has connected."]
+    assert host.happened[:2] == ["Chrome disconnected.", "Chrome connected."]
 
 
 async def test_nobody_is_told_who_has_gone_elsewhere(mac: Mac) -> None:
@@ -218,12 +218,12 @@ async def test_what_is_chosen_holds_in_cortex(mac: Mac) -> None:
 async def test_a_switch_shows_what_cortex_has_taken(mac: Mac) -> None:
     host = Host(mac)
     host.frame.open("interruptions")
-    switch = control_of(host.interruptions, "Somewhere else")
+    switch = control_of(host.interruptions, "Videos and social sites")
     switch.click()
     assert not switch.isChecked()
     await host.until(lambda: host.store.asked("reasons_off") is None)
     holds = mac.settings["settings"].get("reasons_off", [])
-    said = row_of(host.interruptions, "Somewhere else").trouble.text()  # type: ignore[attr-defined]
+    said = row_of(host.interruptions, "Videos and social sites").trouble.text()  # type: ignore[attr-defined]
     assert switch.isChecked() is ("adrift" not in holds) and bool(said) is switch.isChecked()
 
 

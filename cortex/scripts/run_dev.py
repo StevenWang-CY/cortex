@@ -50,7 +50,7 @@ def run(arguments: Sequence[str]) -> int:
     if there := process.find():
         if not instead:
             numbers = ", ".join(map(str, sorted(there)))
-            logger.error("Cortex runs already (%s). End it, or use --instead", numbers)
+            logger.error("Cortex is already running (%s). End it, or use --instead", numbers)
             return 1
         came_of_it = process.stop(load_token_or_none() or "", logger.info)
         if came_of_it.outcome == "failed":

@@ -52,7 +52,7 @@ interface Props extends Does {
 const STAY: readonly (readonly [text: string, minutes: number])[] = [
     ["25 min", 25],
     ["50 min", 50],
-    ["Until I let go", 0],
+    ["Until I say", 0],
 ];
 
 /** What Cortex is doing, and how to stop it. */
@@ -75,7 +75,7 @@ export function Popup({ apart, unknown, hidden, day, suggestion: latest, staying
     const listed = listing && wait;
     const which = wait && <Sites waiting={waiting} sites={sites} open={listed} onOpen={setListing} onSite={does.onSite} />;
     const hold = staying ? (
-        <button type="button" class="press far" onClick={() => { does.onStay(null); }}>Let go</button>
+        <button type="button" class="press far" onClick={() => { does.onStay(null); }}>Let them through</button>
     ) : (choosing || (day.title_is_goal && takesGoal && !suggestion)) && (
         <Ask
             label="Stay on this" question="Stay on this for how long" answers={STAY} far

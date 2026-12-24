@@ -75,7 +75,7 @@ logger = logging.getLogger(__name__)
 
 _OVER = 30.0
 """Seconds after its time in which the breathing screen is surely closed."""
-_NOT_KEPT = "What you choose now holds only until Cortex is started again: it cannot be written down"
+_NOT_KEPT = "It can’t be saved, so what you choose now holds only until Cortex is started again"
 _TOO_LATE = "The example was no longer there. Read another one"
 
 
@@ -236,9 +236,9 @@ class Reception:
             return
         self._has.handoff.look_soon()
         for client in before.keys() - self._there.keys():
-            self._has.diagnostics.note(f"{called(client.kind, client.program)} has left.")
+            self._has.diagnostics.note(f"{called(client.kind, client.program)} disconnected.")
         for client in self._there.keys() - before.keys():
-            self._has.diagnostics.note(f"{called(client.kind, client.program)} has connected.")
+            self._has.diagnostics.note(f"{called(client.kind, client.program)} connected.")
         for window in self._server.connected("desktop"):
             self._tell_company_to(window)
 

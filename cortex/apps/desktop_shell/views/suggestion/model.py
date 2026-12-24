@@ -25,7 +25,7 @@ _LONGEST_MS: Final = 60_000
 _HELD_MS: Final = 500
 
 TOO_LATE: Final[Mapping[Act, str]] = MappingProxyType({
-    "do": "It is over.", "undo": "Too late to undo.",
+    "do": "Too late.", "undo": "Too late to undo.",
 })
 """What stands where a button was, once nobody can press it any more."""
 NO_ANSWER: Final = "Cortex didn’t answer."

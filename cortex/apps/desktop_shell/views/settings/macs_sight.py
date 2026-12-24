@@ -6,12 +6,11 @@ from dataclasses import dataclass
 from typing import Final, Literal
 
 from cortex.libs.schemas.views import MacsView
+from cortex.services.presentation.macs import SEALED
 
 MOST_MACS: Final = 8
 """The relay links no more at a time."""
 FULL: Final = "Eight Macs are linked. Unlink one to link another."
-SHARES: Final = "Linked Macs share one day, one pause and one allowance of interruptions."
-SEALED: Final = "It passes sealed letters between your Macs, and can read none of them."
 RELAY: Final = f"They meet at a relay, a small program that you run yourself. {SEALED}"
 
 Doing = Literal["", "beginning", "entering", "again", "giving the key"]
@@ -26,7 +25,7 @@ class Sight:
     """Which words and which blocks there are, and which of these has the main button."""
 
     first_line: str
-    about: str
+    about: str = ""
     blocks: frozenset[Block] = frozenset()
     main: Block | None = None
     linked: bool = False
@@ -45,8 +44,9 @@ def still(before: MacsView | None, view: MacsView) -> MacsView:
 
     if view.state != "connecting" or before is None or before.state != "apart":
         return view
+    said = view if view.trouble is not None else before
     return view.model_copy(update={
-        "state": before.state, "line": before.line, "trouble": view.trouble or before.trouble,
+        "state": before.state, "title": said.title, "detail": said.detail, "trouble": said.trouble,
     })
 
 
@@ -54,8 +54,6 @@ def stand(view: MacsView, doing: Doing) -> Sight:
     linked = len(view.macs) > 1
     full = len(view.macs) >= MOST_MACS and doing != "again"
     blocks: set[Block] = set()
-    if view.trouble is not None:
-        blocks.add("trouble")
     if view.arrival is not None:
         blocks.add("door")
     elif view.invitation is not None:
@@ -66,11 +64,19 @@ def stand(view: MacsView, doing: Doing) -> Sight:
         blocks.add("form")
     elif doing == "again" or view.state in ("alone", "connected", "connecting"):
         blocks.add("begin")
-    first_line, about = _words(view)
+    main = _main(view, doing, blocks, full=full)
+    sharing = linked or "begin" not in blocks
+    if main == "trouble" or not said_above(view):
+        blocks.add("trouble")
     return Sight(
-        first_line, about, frozenset(blocks), _main(view, doing, blocks, full=full), linked,
-        sharing=linked or "begin" not in blocks, full=full,
+        view.title, view.detail, frozenset(blocks), main, linked, sharing=sharing, full=full
     )
+
+
+def said_above(view: MacsView) -> bool:
+    """There is no trouble, or the page begins with it."""
+
+    return view.trouble is None or view.trouble.title == view.title
 
 
 def _main(view: MacsView, doing: Doing, blocks: set[Block], *, full: bool) -> Block | None:
@@ -85,27 +91,6 @@ def _main(view: MacsView, doing: Doing, blocks: set[Block], *, full: bool) -> Bl
     # Whoever has linked Macs is done here. One more is possible, and nothing that waits.
     waits = doing == "again" or len(view.macs) < 2
     return "begin" if "begin" in blocks and waits and not full else None
-
-
-def _words(view: MacsView) -> tuple[str, str]:
-    if view.arrival is not None:
-        return f"{view.arrival.label} is at the door.", (
-            f"It knows the code, and says that it is a {view.arrival.model}. If that is the Mac in"
-            " front of you, let it in."
-        )
-    first, more = first_sentence(view.line)
-    if view.state == "alone":
-        more = f"{more} {SHARES}".strip()
-    elif view.state in ("connected", "connecting"):
-        more = f"{more} {SEALED}".strip()
-    return first, more
-
-
-def first_sentence(text: str) -> tuple[str, str]:
-    """The first sentence, large, and whatever follows, small. An address has dots, too."""
-
-    first, dot, more = text.partition(". ")
-    return (f"{first}.", more) if dot else (text, "")
 
 
 # -- how one more Mac comes in ----------------------------------------------
@@ -149,6 +134,6 @@ def begun(sight: Sight, doing: Doing) -> Begun:
 
 
 __all__ = [
-    "FULL", "MOST_MACS", "RELAY", "SEALED", "SHARES", "Begun", "Block", "Doing", "Sight", "Way", "begun",
-    "first_sentence", "stand", "still",
+    "FULL", "MOST_MACS", "RELAY", "Begun", "Block", "Doing", "Sight", "Way", "begun", "said_above",
+    "stand", "still",
 ]

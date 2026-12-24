@@ -115,7 +115,7 @@ async def another_key(reach: Asked) -> AnotherKeyResponse:
         await asyncio.to_thread(rotate_token)
     except OSError as error:
         logger.error("There is no other key: %s", type(error).__name__)
-        raise HTTPException(status_code=503, detail="It could not be written down.") from error
+        raise HTTPException(status_code=503, detail="It could not be saved.") from error
     return AnotherKeyResponse.from_clock(
         reach.clock, sent_away=await reach.server.ask_for_the_key_again()
     )

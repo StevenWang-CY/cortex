@@ -12,7 +12,8 @@ from cortex.apps.desktop_shell.ui.text import Text, say
 
 
 class StateView(QWidget):
-    """A sentence, what it means, and what to press, if anything helps."""
+    """A sentence, what it means, and what to press, if anything helps. Where that has been said
+    already, only what to press."""
 
     acted = Signal()
 
@@ -24,12 +25,11 @@ class StateView(QWidget):
         self.detail = Text("", "body", "ink_2")
         self.button = Button("", kind)
         self.button.clicked.connect(self.acted)
-        bar = Bar()
-        bar.put(self.button)
-        column = Column(self)
-        column.put(self.title)
-        column.put(self.detail, HAIR)
-        column.put(bar, SNUG)
+        self._bar, self._column = Bar(), Column(self)
+        self._bar.put(self.button)
+        self._column.put(self.title)
+        self._column.put(self.detail, HAIR)
+        self._column.put(self._bar)
         self._show(title, detail, act)
 
     def tell(self, title: str, detail: str = "", act: str = "") -> None:
@@ -45,3 +45,4 @@ class StateView(QWidget):
         self.title.setText(title)
         self.detail.setText(detail)
         self.button.setText(act)
+        self._column.set_gap(self._bar, SNUG if title or detail else 0)

@@ -203,6 +203,14 @@ class Column(_Arrangement):
         ))
         self.invalidate()
 
+    def set_gap(self, part: QWidget | QLayout, gap: int) -> None:
+        """Another one before a part that is in here."""
+
+        for cell in self._cells:
+            if part in (cell.item, cell.item.widget()) and cell.gap != gap:
+                cell.gap = gap
+                self.invalidate()
+
     def set_parts(self, parts: Sequence[QWidget]) -> None:
         """Hold these and no others, one directly under the other, in this order. So does whoever
         listens hear them: macOS reads the parts of a widget as Qt has them, the last raised last."""

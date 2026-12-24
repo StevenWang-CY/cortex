@@ -63,8 +63,8 @@ describe("another build", () => {
         await cortex.until("IDENTIFY");
         const popup = await browser.page("popup.html");
         await press(popup, "Stay on this");
-        await press(popup, "Until I let go");
-        await says(popup, "Eleven sites wait until you let go.");
+        await press(popup, "Until I say");
+        await says(popup, "Eleven sites wait until you let them through.");
         const page = await browser.page(LETTER);
         await page.click("#on");
         await arrives(page, /away\.html/);

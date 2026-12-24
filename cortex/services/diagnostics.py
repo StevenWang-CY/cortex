@@ -69,8 +69,8 @@ class Diagnostics:
         if store.degraded is self._stored:
             self._stored = not store.degraded
             self.note(
-                "What you do can be written down again." if self._stored
-                else "What you do could not be written down."
+                "What you do can be saved again." if self._stored
+                else "What you do can’t be saved."
             )  # fmt: skip
         return StateUpdatePayload(
             store=store,

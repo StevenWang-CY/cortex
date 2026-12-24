@@ -888,8 +888,8 @@ def test_it_does_not_go_from_under_the_pointer(desk: Desk) -> None:
     [
         ("done", "Undo both", "Got it", "Too late to undo."),
         ("one step done", "Undo", "Got it", "Too late to undo."),
-        ("both", "Do both", "Not now", "It is over."),
-        ("proposed", "Open it", "Not now", "It is over."),
+        ("both", "Do both", "Not now", "Too late."),
+        ("proposed", "Open it", "Not now", "Too late."),
     ],
 )
 def test_when_its_time_is_over_a_word_stands_where_the_button_was(
@@ -981,7 +981,7 @@ def test_what_is_gone_under_the_pointer_cannot_be_agreed_to(desk: Desk) -> None:
     until(lambda: not desk.card._presence.moving)
     point_at(desk.button("Do both"))
     desk.gone()
-    assert not desk.leaves() and "Do both" not in words(desk.card) and "It is over." in words(desk.card)
+    assert not desk.leaves() and "Do both" not in words(desk.card) and "Too late." in words(desk.card)
     desk.click("Not now")
     assert desk.leaves()
 

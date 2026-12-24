@@ -16,10 +16,12 @@ from cortex.libs.schemas.views import (
     HardRow,
     Lane,
     LookRow,
+    Quieted,
     Stroke,
     Timetable,
 )
 from cortex.services.presentation.hours import at_hour, ticks
+from cortex.services.presentation.quieted import NOTHING
 from cortex.services.presentation.words import (
     MINUTE_MS,
     Calendar,
@@ -34,7 +36,7 @@ Unknown = Literal["paused", "on a call", "not told", "too little seen"]
 _HALF = 30
 _DAY_SHOWS = (8, 18)
 _UNKNOWN: dict[Unknown, tuple[str, str]] = {
-    "paused": ("Paused.", "Nothing is looked at until you resume."),
+    "paused": ("Paused", NOTHING),
     "on a call": ("You are on a call.", "Nothing is looked at meanwhile."),
     "not told": ("{} doesn’t say what is in it.", "So Cortex can’t tell how long you stay with one thing."),
     "too little seen": ("Nothing to say yet.", "It takes a few minutes of work."),
@@ -64,6 +66,8 @@ class FocusFacts:
     now: int
     on: bool = True
     unknown: Unknown | None = None
+    quieted: Quieted | None = None
+    """The pause or the end of the day that is in force, if they are "paused"."""
     front: str = ""
     """The program that does not say what is in it."""
     since: int | None = None
@@ -112,8 +116,14 @@ def compose_focus(facts: FocusFacts, calendar: Calendar, *, rev: int) -> FocusVi
 def _now(facts: FocusFacts, calendar: Calendar) -> tuple[str, str]:
     if facts.unknown == "too little seen" and (facts.last is not None or facts.mostly):
         return _before(facts, calendar)
+    if facts.unknown == "paused" and facts.quieted is not None:
+        where = facts.quieted.detail.removesuffix(NOTHING).strip()
+        return sentence(facts.quieted.title), f"{where} {NOTHING}".strip()
     if facts.unknown is not None:
         title, text = _UNKNOWN[facts.unknown]
+        if facts.unknown == "not told" and facts.front in facts.silent:
+            # The window can do something about that.
+            title = "{} isn’t connected."
         return sentence(title.format(facts.front or "What is in front")), text
     said = sentence(facts.hard)
     if facts.since is None:

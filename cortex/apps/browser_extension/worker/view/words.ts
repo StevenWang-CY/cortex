@@ -6,10 +6,10 @@
 
 const NUMBERS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 
-/** "Eleven sites wait until 16:20.", or "until you let go" if `until` is empty. Null: nobody has asked for it yet, and they will wait once somebody does. */
+/** "Eleven sites wait until 16:20.", or "until you let them through" if `until` is empty. Null: nobody has asked for it yet, and they will wait once somebody does. */
 export function waiting(sites: number, until: string | null): string {
     const count = NUMBERS[sites] ?? String(sites);
     const they = `${count.charAt(0).toUpperCase()}${count.slice(1)} ${sites < 2 ? "site" : "sites"}`;
     if (until === null) return `${they} will wait.`;
-    return `${they} ${sites < 2 ? "waits" : "wait"} until ${until || "you let go"}.`;
+    return `${they} ${sites < 2 ? "waits" : "wait"} until ${until || (sites < 2 ? "you let it through" : "you let them through")}.`;
 }

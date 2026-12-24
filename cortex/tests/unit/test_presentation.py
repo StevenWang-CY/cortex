@@ -41,13 +41,13 @@ HOUR_MS = 60 * MINUTE_MS
         (12, "twelve minutes", "12 min"), (45, "forty-five minutes", "45 min"),
         (60, "one hour", "1 h 00"), (80, "one hour twenty", "1 h 20"),
         (125, "two hours five", "2 h 05"), (-5, "less than a minute", "0 min"),
-        (59, "fifty-nine minutes", "59 min"), (62, "one hour", "1 h 02"),
-        (63, "one hour five", "1 h 03"), (118, "two hours", "1 h 58"), (121, "two hours", "2 h 01"),
-        (142, "two hours twenty", "2 h 22"), (309, "five hours ten", "5 h 09"),
+        (59, "fifty-nine minutes", "59 min"), (62, "one hour", "1 h 00"),
+        (63, "one hour five", "1 h 05"), (118, "two hours", "2 h 00"), (121, "two hours", "2 h 00"),
+        (142, "two hours twenty", "2 h 20"), (309, "five hours ten", "5 h 10"),
     ],
 )
 def test_durations(minutes: int, spoken: str, short: str) -> None:
-    """Nobody says "two hours one". In a column it is exact."""
+    """Nobody says "two hours one", and a column beside a sentence says the same."""
 
     assert words.duration(minutes * MINUTE_MS) == spoken
     assert words.short_duration(minutes * MINUTE_MS) == short
@@ -759,7 +759,7 @@ def test_the_page_says_what_is_true_now_and_what_makes_it_hard() -> None:
 def test_no_fact_stands_on_the_page_twice() -> None:
     views = states.focus()
     open_ = views["nobody says what is open"]
-    assert (open_.title, open_.connect) == ("Chrome doesn’t say what is in it.", "Connect Chrome")
+    assert (open_.title, open_.connect) == ("Chrome isn’t connected.", "Connect Chrome")
     assert open_.silent == "", "the title says it, and the button belongs to that"
     both = FocusFacts(now=states.at(15), unknown="not told", front="Chrome", silent=("VS Code", "Chrome"))
     view = compose_focus(both, BERLIN, rev=1)

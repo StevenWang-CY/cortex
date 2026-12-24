@@ -1323,9 +1323,10 @@ export interface MacsView {
   rev: number;
   state: "alone" | "inviting" | "joining" | "connecting" | "connected" | "apart";
   /**
-   * 'Connected through relay.example.com'.
+   * What somebody comes to find out: how they are linked, or what is wrong.
    */
-  line: string;
+  title: string;
+  detail?: string;
   macs?: MacView[];
   invitation?: InvitationView | null;
   arrival?: ArrivalView | null;

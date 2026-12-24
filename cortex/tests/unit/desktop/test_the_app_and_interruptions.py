@@ -68,11 +68,11 @@ def test_cortex_speaks_again_about_what_it_was_silent_about(opens: Open) -> None
     page = interruptions(app)
     app.reads("In the last four weeks Cortex spoke four times.")
     app.reads("Silent until")
-    row = row_of(page, "Somewhere else")
-    assert control_of(page, "Somewhere else").isChecked()
+    row = row_of(page, "Videos and social sites")
+    assert control_of(page, "Videos and social sites").isChecked()
     button(row, "Speak again").click()
     until(lambda: "Silent until" not in app.words())
-    assert helpfulness.may_say("adrift") and control_of(page, "Somewhere else").isChecked()
+    assert helpfulness.may_say("adrift") and control_of(page, "Videos and social sites").isChecked()
 
 
 @pytest.mark.parametrize(("answer", "kept"), [("Regularly", "every"), ("Not at all", "never")])

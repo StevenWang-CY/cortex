@@ -164,8 +164,8 @@ def test_one_click_a_few_words_and_return(host: Host) -> None:
 
 
 def test_the_page_stays_while_somebody_writes_and_only_makes_room(host: Host) -> None:
-    """Under the line stands what one could also mean. Nothing goes away, and what is above
-    the line and at the foot does not move."""
+    """Under the line stands what one could also mean, and the three ways out. Nothing goes away,
+    and what is above the line and at the foot does not move."""
 
     def tops() -> dict[str, int]:
         return {seen.words: seen.part.mapTo(host.window, seen.box.topLeft()).y() for seen in read(host.window)}
@@ -173,12 +173,13 @@ def test_the_page_stays_while_somebody_writes_and_only_makes_room(host: Host) ->
     before = tops()
     begin(host)
     now = tops()
-    offered = ["write chapter two", "answer the reviewers", "No goal"]
-    assert set(now) == set(before) - {GOAL} | set(offered), "the present goal is in the line already"
+    offered, ways = ["write chapter two", "answer the reviewers"], ["Set the goal", "No goal", "Never mind"]
+    assert set(now) == set(before) - {GOAL} | {*offered, *ways}, "the present goal is in the line already"
     assert sorted(offered, key=now.__getitem__) == offered
+    assert now[offered[-1]] < min(now[way] for way in ways) and len({now[way] for way in ways}) == 1
     assert now["Pause"] == before["Pause"] and now["End the day"] == before["End the day"]
     room = {now[words] - before[words] for words in set(now) & set(before) - {"Pause", "End the day"}}
-    assert len(room) == 1 and 50 < min(room) < 150, "everything between them by the same"
+    assert len(room) == 1 and 50 < min(room) < 180, "everything between them by the same"
     key(Qt.Key.Key_Escape)
     assert tops() == before
 
@@ -207,7 +208,7 @@ def test_nothing_is_left_of_a_line_that_nobody_writes_on_any_more(host: Host) ->
 def test_the_very_first_goal_has_none_before_it(host: Host) -> None:
     host.tells(day("nothing yet", rev=2, recent_goals=()))
     begin(host)
-    assert rows(host) == [] and tab(1) == ["Pause"]
+    assert rows(host) == [] and tab(3) == ["Set the goal", "Never mind", "Pause"]
 
 
 def test_escape_leaves_the_goal_as_it_is(host: Host) -> None:
@@ -219,9 +220,10 @@ def test_escape_leaves_the_goal_as_it_is(host: Host) -> None:
 
 
 def test_escape_ends_it_from_every_row_too(host: Host) -> None:
-    for down in (1, 3):
+    offered = ["write chapter two", "answer the reviewers", "Set the goal", "No goal", "Never mind"]
+    for down in (1, 3, 5):
         begin(host)
-        assert tab(down)[-1] == ["write chapter two", "answer the reviewers", "No goal"][down - 1]
+        assert tab(down) == offered[:down]
         key(Qt.Key.Key_Escape)
         assert host.page.goal.field is None and host.window.isVisible() and host.said == []
 
@@ -239,16 +241,32 @@ def test_the_latest_three_are_offered(host: Host) -> None:
     goals = [f"goal {number}" for number in range(12)]
     host.tells(day(rev=2, recent_goals=(GOAL, *goals)))
     begin(host)
-    assert rows(host) == [*goals[:3], "No goal"]
+    assert rows(host) == goals[:3]
 
 
 def test_no_goal_is_an_answer_too(host: Host) -> None:
     begin(host)
-    click(row(host, "No goal"))
+    click(host.button("No goal"))
     assert host.said == [("goal_set", "")] and QUESTION in host.words()
     host.tells(day("no goal", rev=2))
     begin(host)
-    assert "No goal" not in rows(host), "there is none to give up"
+    assert "No goal" not in host.words(), "there is none to give up"
+
+
+@pytest.mark.parametrize("by_key", [True, False])
+def test_there_is_something_to_press_when_one_is_done(host: Host, by_key: bool) -> None:
+    """Not everybody knows that Return and Escape do the same."""
+
+    for way, said in (("Never mind", []), ("Set the goal", [("goal_set", "answer the reviewers")])):
+        QTest.keyClicks(begin(host), "answer the reviewers")
+        if by_key:
+            host.button(way).setFocus(Qt.FocusReason.TabFocusReason)
+            key(Qt.Key.Key_Space)
+        else:
+            QTest.mouseClick(*place_of(host.button(way)))
+            pump()
+        assert host.said == said and host.page.goal.field is None
+        assert host.page.goal.headline.goal == (said[0][1] if said else GOAL)
 
 
 def test_whoever_wipes_the_line_has_no_goal(host: Host) -> None:
@@ -333,9 +351,9 @@ def test_whoever_presses_something_else_is_done_with_the_goal(
 def test_tab_only_looks_around(host: Host) -> None:
     here = begin(host)
     QTest.keyClicks(here, "answer the rev")
-    assert tab(5)[-1] == "Mac Studio, Continue here"
+    assert tab(7)[-1] == "Mac Studio, Continue here"
     assert host.said == [] and line(host) is here and here.text() == "answer the rev"
-    for _ in range(5):
+    for _ in range(7):
         QTest.keyClick(QApplication.focusWidget(), Qt.Key.Key_Backtab)
     assert here.hasFocus()
 
@@ -429,7 +447,7 @@ def test_what_nobody_may_see_or_hear_is_dropped(host: Host, what: str) -> None:
         paused = day("paused").quieted if what == "and Cortex is paused" else None
         host.tells(day("screen shared", rev=2, quieted=paused))
     assert host.page.goal.field is None and "goal_set" not in [name for name, _ in host.said]
-    assert not {"something private", "write chapter two", "No goal"} & set(host.words())
+    assert not {"something private", "write chapter two", "Set the goal"} & set(host.words())
 
 
 # -- until Cortex has answered ----------------------------------------------
@@ -605,7 +623,7 @@ def test_what_is_said_about_the_line(host: Host) -> None:
     [group] = [one for one in host.page.goal.findChildren(Group) if one.isVisible()]
     assert group.accessibleName() == "Goals you had before"
     assert [spoken(stop) for stop in chain(host.window)] == [
-        QUESTION, "write chapter two", "answer the reviewers", "No goal", *at_rest[1:],
+        QUESTION, "write chapter two", "answer the reviewers", "Set the goal", "No goal", "Never mind", *at_rest[1:],
     ]
     key(Qt.Key.Key_Escape)
     assert [spoken(stop) for stop in chain(host.window)] == at_rest
@@ -637,8 +655,26 @@ def test_the_first_letter_stays_where_it_is(goal: str) -> None:
     assert rest.left() == 24, "on the edge of the page, where everything else begins"
 
 
-def test_the_question_stays_where_it_is(host: Host) -> None:
+WIDE = 900
+"""Pixels of a window in which a goal has room in large letters."""
+
+
+def test_an_ordinary_goal_can_be_read_while_it_is_written(host: Host) -> None:
+    """One writes on one line, and a headline has two. In its letters the end of a goal would push
+    the beginning out of the line."""
+
+    for words in ("write the section about tokens", CHINESE):
+        here = begin(host)
+        QTest.keyClicks(here, words) if words.isascii() else here.setText(words)
+        assert here.font().pixelSize() == face("title").size < face("lead").size
+        assert here.fontMetrics().horizontalAdvance(words) < here.width()
+        key(Qt.Key.Key_Escape)
+
+
+def test_where_there_is_room_the_question_stays_where_it_is(host: Host) -> None:
     host.tells(day("nothing yet", rev=2))
+    host.window.resize(WIDE, host.window.height())
+    pump()
     before = picture(host.page.goal.headline)
     headline = host.page.goal.headline.mapTo(host.window, QPoint(0, 0))
     here = begin(host)
@@ -647,16 +683,20 @@ def test_the_question_stays_where_it_is(host: Host) -> None:
     assert abs(inked(after).right() - inked(before).right()) <= 4
 
 
-@pytest.mark.parametrize("scale", [1.0, 2.0])
+@pytest.mark.parametrize(("width", "scale", "outlined"), [
+    (WIDE, 2.0, True), (WIDE, 1.0, False), (400, 2.0, False), (400, 1.0, False),
+])  # fmt: skip
 def test_letters_are_as_heavy_as_at_rest_on_every_screen(
-    host: Host, scale: float, monkeypatch: pytest.MonkeyPatch
+    host: Host, width: int, scale: float, outlined: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """macOS thickens small letters. On a fine screen these are large ones."""
+    """macOS thickens small letters. On a fine screen those of the headline are large ones."""
 
     host.tells(day("nothing yet", rev=2))
+    host.window.resize(width, host.window.height())
+    pump()
     monkeypatch.setattr(host.page.goal, "devicePixelRatioF", lambda: scale)
-    weight = QFont.Tag.fromString("wght")
-    wanted = face("lead").font if scale == 2 else for_typing(face("lead"))
+    weight, large = QFont.Tag.fromString("wght"), face("lead" if width == WIDE else "title")
+    wanted = large.font if outlined else for_typing(large)
     assert begin(host).font().variableAxisValue(weight) == wanted.variableAxisValue(weight)
 
 

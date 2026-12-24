@@ -107,6 +107,26 @@ async def test_only_what_is_new_is_told_again(desk: Desk) -> None:
     assert len(desk.window.told("FOCUS_VIEW")) == 1
 
 
+@pytest.mark.parametrize(("press", "title"), [
+    ({"kind": "pause", "minutes": 60}, "Paused until 15:20."),
+    ({"kind": "pause"}, "Paused."),
+    ({"kind": "day"}, "Done for today."),
+])
+async def test_while_nothing_is_measured_it_says_until_when(
+    desk: Desk, press: dict[str, Any], title: str
+) -> None:
+    """In the words that stand on every other page, and at once."""
+
+    await desk.works(20)
+    await desk.opens()
+    desk.window.say("PAUSE_ACT", **press)
+    await until(lambda: desk.page.title == title)
+    assert desk.page.text == "Nothing is measured or suggested."
+    desk.window.say("PAUSE_ACT", kind="resume")
+    await until(lambda: desk.page.title != title)
+    assert desk.page.title == "With one thing until 14:20.", "also before anybody has looked again"
+
+
 async def test_a_window_that_has_gone_is_told_nothing(desk: Desk) -> None:
     await desk.opens()
     await desk.window.goes()
@@ -123,7 +143,7 @@ async def test_it_says_what_nobody_can_tell_and_why(desk: Desk) -> None:
     desk.played.front = CHROME
     await desk.passes(MINUTE)
     await desk.is_told()
-    assert desk.page.title == "Chrome doesn’t say what is in it."
+    assert desk.page.title == "Chrome isn’t connected."
     assert (desk.page.silent, desk.page.connect) == ("", "Connect Chrome")
     desk.played.front = CODE
     await desk.works(12)

@@ -134,7 +134,7 @@ def test_arrows_go_from_place_to_place_and_tab_on_to_the_page() -> None:
 
 def test_after_going_somewhere_from_the_menu_bar_a_space_presses_nothing() -> None:
     """Coming back, Qt would give the keyboard to what had it here last, without a ring. After
-    writing that is a row which is not even there."""
+    writing that is a button which is not even there."""
 
     made = main_window()
     pressed: list[object] = []
@@ -147,7 +147,7 @@ def test_after_going_somewhere_from_the_menu_bar_a_space_presses_nothing() -> No
     pump()
     for _ in range(3):
         QTest.keyClick(QApplication.focusWidget(), Qt.Key.Key_Tab)
-    assert spoken(QApplication.focusWidget()) == "No goal"
+    assert spoken(QApplication.focusWidget()) == "Set the goal"
     made.show_place("days")
     made.show_place("today")
     assert made.focusWidget() is made

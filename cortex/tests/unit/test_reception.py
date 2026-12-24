@@ -401,10 +401,10 @@ async def test_diagnostics_is_told_for_as_long_as_it_wants_to_be(
     state = await mac.window.hears("STATE_UPDATE")
     assert state["store"] == {"degraded": False, "set_aside": 0}
     assert state["connected_clients"] == ["chrome", "desktop"]
-    assert state["happened"][0]["text"] == "Chrome has connected."
+    assert state["happened"][0]["text"] == "Chrome connected."
     await browser.goes()
     state = await mac.window.hears("STATE_UPDATE", 2)
-    assert state["happened"][0]["text"] == "Chrome has left."
+    assert state["happened"][0]["text"] == "Chrome disconnected."
     mac.window.say("STATE_WATCH", on=False)
     mac.window.say("GOAL_SET", title="after that")
     await until(lambda: mac.window.day.title == "after that")

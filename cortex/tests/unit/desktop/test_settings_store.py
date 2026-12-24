@@ -206,7 +206,7 @@ def test_what_does_not_work_is_no_refusal() -> None:
 
 
 @pytest.mark.parametrize(("why", "said"), [
-    ("it could not be written down", "It could not be written down."),
+    ("it could not be saved", "It could not be saved."),
     ("There is no key.", "There is no key."),
     ("macOS does not allow it", "macOS does not allow it."),
     ("", ""),

@@ -278,7 +278,7 @@ export function states(days: readonly string[], suggestions: readonly string[]):
         away("waits, with an Arabic goal", { change: { title: TONGUES.Arabic } }),
         away("waits, with a Chinese goal, narrow", { day: "a Chinese goal", width: 420, height: 800 }),
         away("waits, while others look on", { ui: { ...STAYING, ...unsaid } }),
-        away("no longer waits", { ui: {} }),
+        away("is open again", { ui: {} }),
         away("paused", { day: "paused", ui: {} }),
         away("let through", { ui: { ...STAYING, ...some } }),
         away("unknown", { ui: { link: "unknown", ...unsaid } }),

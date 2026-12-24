@@ -358,8 +358,8 @@ async def test_it_is_noted_how_long_the_camera_was_open_and_why(world: World) ->
     world.eyes.ends()
     await settled()
     assert world.notes == [
-        "The camera was open for one second: somebody asked for a look.",
-        "The camera was open for one second: somebody wanted to see their breath.",
+        "The camera was open for one second, because you asked for a look.",
+        "The camera was open for one second, to show you your breath.",
     ]
 
 
@@ -380,7 +380,7 @@ async def test_it_is_noted_whoever_ends_it(world: World, what: What, how: str) -
             await world.looking.close()
     await settled()
     [note] = world.notes
-    assert note.startswith("The camera was open for one second: somebody ")
+    assert note.startswith("The camera was open for one second, ")
 
 
 async def test_a_glance_that_has_to_give_way_is_noted_as_well(world: World) -> None:
@@ -389,8 +389,8 @@ async def test_a_glance_that_has_to_give_way_is_noted_as_well(world: World) -> N
     await settled()
     await world.wants("look")
     assert await glance == "cannot tell"
-    why = "Cortex wanted to know whether you are there."
-    assert world.notes == [f"The camera was open for one second: {why}"]
+    why = "to see whether you were there."
+    assert world.notes == [f"The camera was open for one second, {why}"]
 
 
 async def test_whoever_had_enough_before_it_was_open_is_not_told_that_it_is(world: World) -> None:
@@ -405,7 +405,7 @@ async def test_whoever_had_enough_before_it_was_open_is_not_told_that_it_is(worl
     light.off(1.2)
     [last] = looks(world.window)
     assert last.until is None and world.notes == [
-        "The camera was open for one second: somebody asked for a look."
+        "The camera was open for one second, because you asked for a look."
     ]
 
 
@@ -523,7 +523,7 @@ async def test_macos_is_to_ask_at_a_moment_that_somebody_has_chosen(world: World
     await asking
     assert not world.eyes.is_open, "that was all"
     assert world.notes == [
-        "The camera was open for one second: macOS has asked whether Cortex may use it."
+        "The camera was open for one second, while macOS asked whether Cortex may use it."
     ]
     asking = asyncio.create_task(world.looking.have_it_allowed())
     await settled()

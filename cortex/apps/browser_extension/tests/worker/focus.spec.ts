@@ -208,9 +208,9 @@ describe("our page", () => {
         await extension.press({ type: "anyway", url: LECTURE }, "away.html");
         expect(await turns(extension, tab)).toBe(LECTURE);
         expect(shows(await opens(extension, "https://m.youtube.com/"))).toBe("https://m.youtube.com/");
-        expect((await extension.shown()).waiting).toBe("Ten sites wait until you let go.");
+        expect((await extension.shown()).waiting).toBe("Ten sites wait until you let them through.");
         await extension.press({ type: "stay", minutes: 0 });
-        expect((await extension.shown()).waiting).toBe("Eleven sites wait until you let go.");
+        expect((await extension.shown()).waiting).toBe("Eleven sites wait until you let them through.");
         expect(shows(await opens(extension, LECTURE))).toBe(away(LECTURE));
     });
 

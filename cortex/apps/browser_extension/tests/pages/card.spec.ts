@@ -40,7 +40,7 @@ describe("when it is to be seen", () => {
         expect(isThere(standing, NOW + MINUTE, true)).toBe(false);
     });
 
-    it.each([["done", "Too late to undo."], ["proposed", "It is over."]])("then says so in the place of the button: %s", (name, note) => {
+    it.each([["done", "Too late to undo."], ["proposed", "Too late."]])("then says so in the place of the button: %s", (name, note) => {
         const standing = knowing(name, { ends: NOW });
         expect(seen(standing, NOW, true)).toMatchObject({ main: null, note, over: true });
     });

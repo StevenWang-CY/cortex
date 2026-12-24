@@ -14,8 +14,12 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .headline {
   max-width: 17ch; margin-left: -0.04em;
   font: 460 clamp(38px, 5.4vw, 84px) / 1 var(--voice); letter-spacing: -0.022em;
+  /* Letters set closer than they are made lose their ligatures, and then the hook of an f strikes the point of an i. */
+  font-feature-settings: "liga", "calt";
   text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere;
 }
+/* Chinese and Japanese fill their squares already. */
+.headline.square { letter-spacing: 0; }
 /* As a paragraph, and with no more lines than in the popup. */
 .headline.long { max-width: 28ch; font-size: clamp(28px, 3.4vw, 50px); line-height: 1.18; }
 .headline.long:not(:has(.goal)), .headline.long > .goal {

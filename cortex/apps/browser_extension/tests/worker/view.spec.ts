@@ -226,9 +226,9 @@ describe("while somebody stays on something", () => {
         const extension = await Extension.up();
         expect(await extension.shown()).toMatchObject({ stay: null, waiting: "Eleven sites will wait." });
         await extension.press({ type: "stay", minutes: 0 });
-        expect(await extension.shown()).toMatchObject({ stay: { until: "", ends: null }, waiting: "Eleven sites wait until you let go." });
+        expect(await extension.shown()).toMatchObject({ stay: { until: "", ends: null }, waiting: "Eleven sites wait until you let them through." });
         await extension.press({ type: "anyway", url: "https://www.youtube.com/" });
-        expect((await extension.shown()).waiting).toBe("Ten sites wait until you let go.");
+        expect((await extension.shown()).waiting).toBe("Ten sites wait until you let them through.");
         await extension.press({ type: "stay", minutes: null });
         expect(await extension.shown()).toMatchObject({ stay: null, waiting: "Eleven sites will wait." });
     });
@@ -253,7 +253,7 @@ describe("while somebody stays on something", () => {
 
     it("there are words for every number of sites", () => {
         expect([waiting(0, null), waiting(1, null), waiting(2, null), waiting(11, null), waiting(0, "16:20"), waiting(1, ""), waiting(13, null)]).toEqual([
-            "No site will wait.", "One site will wait.", "Two sites will wait.", "Eleven sites will wait.", "No site waits until 16:20.", "One site waits until you let go.", "13 sites will wait.",
+            "No site will wait.", "One site will wait.", "Two sites will wait.", "Eleven sites will wait.", "No site waits until 16:20.", "One site waits until you let it through.", "13 sites will wait.",
         ]);
     });
 

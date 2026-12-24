@@ -13,11 +13,13 @@ from PySide6.QtWidgets import QWidget
 from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import SNUG
 from cortex.apps.desktop_shell.theme.typeface import Role, face
-from cortex.apps.desktop_shell.ui.arrange import Column, present
-from cortex.apps.desktop_shell.ui.ask import Ask
+from cortex.apps.desktop_shell.ui.arrange import Bar, Column, present
+from cortex.apps.desktop_shell.ui.ask import NEVER, Ask
+from cortex.apps.desktop_shell.ui.button import Button
 from cortex.apps.desktop_shell.ui.field import Field
 from cortex.apps.desktop_shell.ui.group import Group
 from cortex.apps.desktop_shell.ui.rows import Entries, Item
+from cortex.apps.desktop_shell.ui.typeset import natural_width
 from cortex.apps.desktop_shell.views.keyboard import deafen, give_keyboard, is_by_key
 from cortex.apps.desktop_shell.views.today.headline import Headline
 from cortex.apps.desktop_shell.views.today.model import QUESTION
@@ -31,19 +33,26 @@ _MOST: Final = 3
 """Goals from before, as in the browser. More of them would push the day out of the window."""
 _OUTLINED: Final = 64
 """Letters of so many pixels of the screen, and larger ones, Qt draws from their outlines."""
+_AN_ORDINARY_GOAL: Final = "write the section about tokens"
+"""A line has room for that, or its letters are too large to write in."""
 
 
 class _Writing(QWidget):
-    """The line where the headline stood, in letters of the same size, and under it what one
-    could also mean. It is there only while somebody writes."""
+    """The line where the headline stood, and under it what one could also mean, and the three
+    ways out: as everywhere. It is there only while somebody writes."""
 
     picked = Signal(str)
+    done = Signal()
+    """What is written is the goal."""
+    left = Signal()
+    """The goal is to stay as it is."""
 
     def __init__(
-        self, words: str, role: Role, instead_of: str, others: Sequence[str], scale: float
+        self, words: str, role: Role, baseline: int, instead_of: str, others: Sequence[str], scale: float
     ) -> None:
-        """``instead_of`` is the goal there is now, ``others`` there were before. ``scale`` is
-        how fine the screen is on which it will stand."""
+        """``baseline`` is that of the headline's first line: the words stay on it, also in smaller
+        letters. ``instead_of`` is the goal there is now, ``others`` there were before. ``scale``
+        is how fine the screen is on which it will stand."""
 
         super().__init__()
         self.instead_of = instead_of
@@ -56,19 +65,26 @@ class _Writing(QWidget):
         self._came = time.monotonic()
         self.line.installEventFilter(self)
         choices = [Item(goal, goal) for goal in others[:_MOST]]
-        if instead_of:
-            choices.append(Item("", "No goal"))
         listed, rows = Group("Goals you had before"), Entries()
         rows.set_items(choices)
         rows.picked.connect(self.picked)
         Column(listed).put(rows)
         present(listed, bool(choices))
+        ways = Bar()
+        for button, wants in (
+            (Button("Set the goal", "main"), self.done.emit), (Button("No goal"), lambda: self.picked.emit("")),
+            (Button(NEVER), self.left.emit),
+        ):  # fmt: skip
+            button.clicked.connect(lambda _=False, wants=wants: wants())
+            ways.put(button, far=button.words == NEVER)
+            present(button, bool(instead_of) or button.words != "No goal")
         # What follows is as far away as from the headline, and some more.
         column = Column(self, bottom=SNUG)
-        column.put(self.field, ABOVE + face(role).baseline - self.line.baseline)
+        column.put(self.field, ABOVE + baseline - self.line.baseline)
         # The line one writes on lies over the first line of the list. What may stand between
         # them, that nobody has answered, keeps away from it.
         column.put(listed, -1)
+        column.put(ways, SNUG)
         self.field.raise_()
         self.field.trouble.setContentsMargins(0, 0, 0, SNUG)
 
@@ -94,7 +110,7 @@ class Goal(QWidget):
     """The headline, and in its place, once somebody presses it, a line to write another goal on.
 
     Return sets what is written, and so does going on to something else in this window, or
-    closing it. Escape leaves the goal as it is. Whoever only looks around, with Tab or in
+    closing it. Escape and "Never mind" leave the goal as it is. Whoever only looks around, with Tab or in
     another window, comes back to what they have written. Until Cortex has answered, the new
     goal stands here already. If no answer comes, the line is open again, with the words in it.
     """
@@ -196,15 +212,24 @@ class Goal(QWidget):
 
     def _write(self, words: str, *, instead_of: str) -> _Writing:
         opened = _Writing(
-            words, self.headline.role, instead_of, self._others, self.devicePixelRatioF()
-        )
+            words, self._written_in(words), face(self.headline.role).baseline, instead_of,
+            self._others, self.devicePixelRatioF(),
+        )  # fmt: skip
         opened.picked.connect(self._say)
+        opened.done.connect(self.finish)
+        opened.left.connect(self.end)
         opened.line.returnPressed.connect(self.finish)
         opened.line.selectionChanged.connect(self.changed)
         QShortcut(QKeySequence(Qt.Key.Key_Escape), opened, self.end)
         self._open = opened
         self._stand(opened, in_place_of=self.headline)
         return opened
+
+    def _written_in(self, words: str) -> Role:
+        """One writes on one line. So these are letters in which all of a goal can be read on it."""
+
+        widest = max(natural_width(goal, face("lead")) for goal in (words, _AN_ORDINARY_GOAL))
+        return "lead" if widest <= self.width() else "title"
 
     def _stand(self, part: QWidget, *, in_place_of: QWidget) -> None:
         """Only one of the two ever has a place. With both, everything below would be drawn once

@@ -287,7 +287,7 @@ def _eight(linked: dict[str, Any]) -> dict[str, Any]:
         MacView(id=f"mac{at}", label=name, line="Last here on 3 Dec").model_dump()
         for at, name in enumerate(names)
     ]
-    return {**linked, "macs": [linked["macs"][0], *others]}
+    return {**linked, "title": "Eight Macs are linked.", "macs": [linked["macs"][0], *others]}
 
 
 # -- Diagnostics ------------------------------------------------------------
@@ -309,8 +309,8 @@ LOOKS = {
     "no look without macOS": LookView(refused="macOS doesn’t let Cortex use the camera", by_macos=True),
 }
 HAPPENED = (
-    (0, "Chrome has connected."), (4 * 60_000, "The camera was open for 60 seconds: somebody asked for a look."),
-    (90 * 60_000, "The editor has left."), (20 * 3_600_000, "Cortex has begun."),
+    (0, "Chrome connected."), (4 * 60_000, "The camera was open for 60 seconds, because you asked for a look."),
+    (90 * 60_000, "VS Code disconnected."), (20 * 3_600_000, "Cortex started."),
 )
 """So long before this moment."""
 

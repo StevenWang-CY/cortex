@@ -356,8 +356,9 @@ class Parts:
         )  # fmt: skip
         focus = FocusPage(
             clock, calendar, following=self.following, silent=silent, began=self._day_began,
-            look=self.glances.told, other_macs=lambda: self.link.belongs,
-            watched=surroundings.watched, chosen=lambda: self.settings.now,
+            quieted=lambda: self.today.held(), look=self.glances.told,
+            other_macs=lambda: self.link.belongs, watched=surroundings.watched,
+            chosen=lambda: self.settings.now,
         )  # fmt: skip
         spoken = SpokenPage(
             clock, calendar, spoken=desk.helpfulness,
@@ -445,7 +446,7 @@ class Parts:
             await self.study.start()
         await self._desk.coordinator.begin_again()
         await self.card.recover()
-        self.diagnostics.note("Cortex has begun.")
+        self.diagnostics.note("Cortex started.")
         if damaged := self._desk.coordinator.set_aside:
             self.diagnostics.note(
                 f"{count(damaged, 'suggestion').capitalize()} from earlier could not be read, and"

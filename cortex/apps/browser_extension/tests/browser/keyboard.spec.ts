@@ -163,7 +163,7 @@ describe("whoever presses with the keyboard stays where they are", () => {
         await strikes(page, "Enter");
         expect(await told(page)).toEqual([{ type: "stay", minutes: 25 }]);
         await writes(page, "session", { ui: { ...(await snapshot(page)), ...STAYING } });
-        expect(await named(page)).toBe("Let go");
+        expect(await named(page)).toBe("Let them through");
 
         await page.keyboard.press("Shift+Tab");
         await goTo(page, "Eleven sites wait until 16:20.");

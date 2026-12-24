@@ -24,6 +24,8 @@ h3 { margin: 0; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 body { font: 400 17px/27px var(--ui); overflow-x: clip; }
 
+/* The browser gives up ligatures where letters are set closer. An f and an i would run into each other. */
+h1, h2 { font-feature-settings: "liga", "calt"; }
 h1 { font: 480 clamp(44px, 9.4vw, 118px)/0.96 var(--voice); letter-spacing: -0.024em; max-width: 8.4em; text-wrap: balance; }
 h2 { font: 490 clamp(29px, 4.3vw, 50px)/1.06 var(--voice); letter-spacing: -0.015em; max-width: 15em; text-wrap: balance; }
 .say { max-width: 34em; margin-top: 20px; color: var(--ink-2); text-wrap: pretty; }
@@ -40,9 +42,10 @@ h2 { font: 490 clamp(29px, 4.3vw, 50px)/1.06 var(--voice); letter-spacing: -0.01
 
 .day-long { position: relative; overflow-y: clip; }
 
-/* The Macs' lines run from their names down to the end, whatever stands between. */
+/* The Macs' lines run from their names down to the end of the day, whatever stands between. Below is the
+   same day once more, lying down, with lines of its own. */
 .day-long::before {
-  content: ""; position: absolute; inset: 134px auto 0 0; width: 100%; pointer-events: none;
+  content: ""; position: absolute; inset: 134px auto 104px 0; width: 100%; pointer-events: none;
   background:
     linear-gradient(var(--lane), var(--lane)) var(--one) 0 / 1px 100% no-repeat,
     linear-gradient(var(--lane), var(--lane)) var(--two) 0 / 1px 100% no-repeat;
@@ -56,8 +59,8 @@ h2 { font: 490 clamp(29px, 4.3vw, 50px)/1.06 var(--voice); letter-spacing: -0.01
    its place until the day is over. What sticks out is cut off. */
 .track { position: absolute; inset: 0 0 calc(var(--now) - 100vh); z-index: 2; pointer-events: none; }
 .ahead, .marker { position: sticky; width: calc(var(--two) + 22px); }
-/* What has not happened yet is already in the timetable, but pale. */
-.ahead { top: var(--now); height: calc(100vh - var(--now)); background: color-mix(in srgb, var(--paper) 86%, transparent); }
+/* What has not happened yet is already in the timetable, but pale, and so is the ring beside the line. */
+.ahead { width: calc(var(--two) + 40px); top: var(--now); height: calc(100vh - var(--now)); background: color-mix(in srgb, var(--paper) 86%, transparent); }
 .marker {
   top: calc(var(--now) - 6px); height: 12px; margin-top: calc(var(--now) - 100vh - 6px);
   background: linear-gradient(var(--mark), var(--mark)) var(--edge) 0 / 100% 100% no-repeat;
@@ -119,28 +122,51 @@ h2 { font: 490 clamp(29px, 4.3vw, 50px)/1.06 var(--voice); letter-spacing: -0.01
 
 /* -- what is shown in the day --------------------------------------------- */
 
-.over { display: flex; align-items: center; justify-content: space-between; margin-top: 30px; max-width: 520px; }
-.over h3 { margin: 0; font-weight: 400; }
 .at .rows { max-width: 520px; }
 .at .say + .rows { margin-top: 28px; }
 .reasons strong { white-space: normal; }
 
+/* What the words are about stands beside them where there is room, and below them where there is none. */
+.app, .paper-slip { margin: 34px 0; }
+@media (min-width: 1240px) {
+  .beside { display: grid; grid-template-columns: minmax(0, 1fr) 400px; column-gap: clamp(40px, 5vw, 110px); }
+  .beside > * { grid-column: 1; }
+  .beside > .app { grid-area: 1 / 2 / span 3; margin: 8px 0 0; }
+  .beside > .paper-slip { grid-area: 3 / 2 / span 3; margin: 28px 0 0; align-self: start; }
+}
+
+/* The window of the app, made of its own parts. */
+.app {
+  width: min(100%, 400px); padding: 0 24px 18px; border-radius: 10px; background: var(--paper); overflow: hidden;
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 26%, transparent), 0 24px 60px -18px rgb(10 30 24 / 0.36);
+  font: var(--body);
+}
+.head { display: flex; justify-content: space-between; align-items: center; height: 46px; }
+.places { display: flex; gap: 18px; font: var(--row); color: var(--ink-2); }
+.places strong { font-weight: 640; color: var(--ink); }
+.app .title { margin-top: 26px; font: var(--lead); letter-spacing: var(--lead-track); }
+.app .title + .under { margin-top: 7px; }
+.app .day { width: calc(100% + 48px); height: auto; margin: 20px -24px 0; }
+.app .day + .over { margin-top: 18px; }
+.app .over h4 { margin: 0; font-weight: 400; }
+.app > .bar { margin-top: 34px; }
+
 /* A ring at the line: here Cortex spoke. */
 .spoken { position: relative; }
 .spoken::before {
-  content: ""; position: absolute; z-index: 1; top: 34px; left: calc(var(--two) - var(--words) + 20px);
+  content: ""; position: absolute; z-index: 1; top: 14px; left: calc(var(--two) - var(--words) + 20px);
   width: 12px; height: 12px; border: 2.2px solid var(--ink); border-radius: 50%; background: var(--paper);
 }
 
 .paper-slip {
   --ground: var(--sheet);
-  width: min(100%, 392px); margin: 30px 0 34px; padding: 20px 22px 16px; border-radius: var(--sheet-radius); background: var(--sheet);
+  width: min(100%, 392px); padding: 20px 22px 16px; border-radius: var(--sheet-radius); background: var(--sheet);
   box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink) 22%, transparent), 0 18px 44px -14px rgb(10 30 24 / 0.32);
   font: var(--body); min-height: 246px; display: flex; flex-direction: column;
 }
 .paper-slip .bar { margin-top: auto; }
 
-#lid { margin-top: 26px; max-width: 760px; }
+#lid { margin: 26px 0 44px; max-width: 760px; }
 #lid .press[aria-pressed="true"] { color: var(--ink); font-weight: 640; }
 .plates { display: grid; margin: 6px 0 10px; overflow-x: auto; }
 .plates > picture { grid-area: 1 / 1; min-width: 620px; transition: opacity var(--settle) var(--ease); }
@@ -182,12 +208,15 @@ footer { border-top: 1px solid var(--rule); padding-block: 26px 40px; }
   .reasons .line { grid-template-columns: minmax(0, 1fr); gap: 1px; }
   .reasons .line > span { text-align: left; }
   .planted { columns: 1; }
-  /* What is worth seeing is at the end, so that is where one begins. */
-  .plates { direction: rtl; }
-  .plates > picture { direction: ltr; }
+  .app { padding-inline: 18px; }
+  .places { gap: 12px; }
+  .app .day { width: calc(100% + 36px); margin-inline: -18px; }
   #clock { display: none; }
   footer { flex-direction: column; align-items: flex-start; gap: 18px; }
   .marker { width: calc(var(--two) + 18px); }
+  .ahead { width: calc(var(--two) + 28px); }
+  /* It is wider than the screen in any case, so its letters are as large as they are meant to be. */
+  .sheet-of-day svg { min-width: 1250px; }
   .lanes span, .hard > span { display: none; }
   .spoken::before { left: calc(var(--two) - var(--words) + 10px); }
 }

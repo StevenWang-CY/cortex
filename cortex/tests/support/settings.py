@@ -18,7 +18,21 @@ from cortex.apps.desktop_shell.ui.switch import Switch
 from cortex.apps.desktop_shell.ui.window import AppWindow
 from cortex.apps.desktop_shell.views.settings.page import SettingsPage
 from cortex.apps.desktop_shell.views.settings.store import Store
+from cortex.libs.schemas.views import MacsView
+from cortex.scripts.desktop_scenes import documents
 from cortex.tests.support.desktop import pump
+
+
+def dialling(state: str, **changes: Any) -> MacsView:
+    """The same Macs, while Cortex tries once more to get through to the relay."""
+
+    dials = {"trouble": None, **documents("macs")["connecting"], **changes}
+    view = MacsView.model_validate({**documents("macs")[state], **{
+        name: dials[name] for name in ("state", "title", "detail", "trouble", *changes)
+    }})  # fmt: skip
+    if (trouble := view.trouble) is None:
+        return view
+    return view.model_copy(update={"title": trouble.title, "detail": trouble.text})
 
 
 def running(**settings: Any) -> tuple[Store, list[dict[str, Any]]]:

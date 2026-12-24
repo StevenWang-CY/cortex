@@ -8,7 +8,8 @@ const WIDE = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f
 
 /** How the first line of a page is drawn: in the largest type there is, or as a paragraph if it is long. */
 export function lookOf(text: string): string {
-    return [...text].reduce((width, letter) => width + (WIDE.test(letter) ? 2 : 1), 0) > LONG ? "headline long" : "headline";
+    const long = [...text].reduce((width, letter) => width + (WIDE.test(letter) ? 2 : 1), 0) > LONG;
+    return `headline${WIDE.test(text) ? " square" : ""}${long ? " long" : ""}`;
 }
 
 /** The first line of a page. If there is no room for all of it, the pointer shows the rest. */

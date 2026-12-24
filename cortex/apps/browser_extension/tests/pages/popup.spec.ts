@@ -264,7 +264,7 @@ describe("pausing", () => {
         await page.press("Pause");
         expect(page.buttons).toEqual(["Open Cortex", GOAL, FILE_ROW, "15 min", "1 hour", "Today", "Until I say", "Never mind"]);
         await page.press("Never mind", "Stay on this");
-        expect(page.buttons.slice(-4)).toEqual(["25 min", "50 min", "Until I let go", "Never mind"]);
+        expect(page.buttons.slice(-4)).toEqual(["25 min", "50 min", "Until I say", "Never mind"]);
         expect(page.buttons).not.toContain("Pause");
     });
 
@@ -495,7 +495,7 @@ describe("a suggestion", () => {
 const STAYING = { stay: { until: "16:20", ends: momentOf(dayNamed("two Macs")) + 52 * 60_000 }, waiting: "Eleven sites wait until 16:20." };
 
 describe("staying on something", () => {
-    it.each([["25 min", 25], ["50 min", 50], ["Until I let go", 0]])("%s", async (answer, minutes) => {
+    it.each([["25 min", 25], ["50 min", 50], ["Until I say", 0]])("%s", async (answer, minutes) => {
         await open();
         await page.press("Stay on this");
         expect(under()).toEqual(["Eleven sites will wait."]);
@@ -518,7 +518,7 @@ describe("staying on something", () => {
         await page.stands(STAYING);
         const drawn = () => document.querySelector(".day .until")?.textContent ?? null;
         expect([under(), page.buttons.includes("Stay on this"), drawn()]).toEqual([["Eleven sites wait until 16:20."], false, "16:20"]);
-        await page.press("Let go");
+        await page.press("Let them through");
         expect(page.told).toEqual([{ type: "stay", minutes: null }]);
         await page.stands({ stay: null, waiting: "Eleven sites will wait." });
         expect([under(), drawn()]).toEqual([[dayNamed("two Macs").detail], null]);
@@ -534,13 +534,13 @@ describe("staying on something", () => {
         await happens();
         expect(under()).toHaveLength(lines);
         expect(under().at(-1)).toBe("Eleven sites wait until 16:20.");
-        await page.press("Let go");
+        await page.press("Let them through");
         expect(page.told).toEqual([{ type: "stay", minutes: null }]);
     });
 
     it.each<[string, () => Promise<void>, string]>([
         ["Cortex is paused from somewhere else", () => page.day("paused"), "Resume"], ["Cortex goes", () => page.stands({ link: "down" }), "Start Cortex"],
-        ["the sites wait already", () => page.stands(STAYING), "Let go"],
+        ["the sites wait already", () => page.stands(STAYING), "Let them through"],
     ])("is no longer a question when %s", async (_, happens, button) => {
         await open();
         await page.press("Stay on this");
@@ -574,10 +574,10 @@ describe("which sites wait", () => {
         expect(page.button(number ?? "").getAttribute("aria-expanded")).toBe("true");
         // Nothing else is there to think about.
         expect(document.querySelectorAll("svg[role=img], .rows")).toHaveLength(0);
-        expect(page.buttons.filter((label) => label === "Pause" || label === "Let go")).toEqual([]);
+        expect(page.buttons.filter((label) => label === "Pause" || label === "Let them through")).toEqual([]);
         await page.press("Done");
         expect(listed()).toEqual([]);
-        expect(page.buttons).toContain(when === "while somebody stays" ? "Let go" : "25 min");
+        expect(page.buttons).toContain(when === "while somebody stays" ? "Let them through" : "25 min");
     });
 
     it("can be changed there, and changed back", async () => {
@@ -782,7 +782,7 @@ describe("without Cortex", () => {
     it.each([
         ["down", "Cortex isn’t running on this Mac.", ["Start Cortex"], { type: "start" }],
         ["refused", "Cortex didn’t let this browser in.", ["Open Cortex"], { type: "open" }],
-        ["unlinked", "Cortex doesn’t know this browser yet.", ["Set it up"], null],
+        ["unlinked", "Cortex doesn’t know this browser yet.", ["Show me how"], null],
         ["outdated", "Cortex and this extension don’t fit together.", ["Get the latest"], null],
         ["starting", "Starting Cortex.", [], null],
         ["stopping", "Stopping Cortex.", [], null],

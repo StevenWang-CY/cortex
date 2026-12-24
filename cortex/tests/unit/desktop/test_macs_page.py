@@ -40,7 +40,7 @@ from cortex.apps.desktop_shell.views.settings.macs_sight import FULL
 from cortex.apps.desktop_shell.views.settings.page import SettingsPage
 from cortex.apps.desktop_shell.views.settings.store import NOT_TAKEN, Store, as_said
 from cortex.apps.desktop_shell.views.waiting import Waiting
-from cortex.libs.schemas.views import MacsView
+from cortex.libs.schemas.views import MacsView, TroubleView
 from cortex.scripts.desktop_scenes import STOPPED, documents
 from cortex.scripts.desktop_scenes.settings import calendar, framed, scenes
 from cortex.tests.support.desktop import (
@@ -53,10 +53,9 @@ from cortex.tests.support.desktop import (
     spoken,
     until,
 )
-from cortex.tests.support.settings import button, control_of, in_sight, row_of
+from cortex.tests.support.settings import button, control_of, dialling, in_sight, row_of
 
 KEY = "correct horse battery"
-DIALLING = documents("macs")["connecting"]["line"]
 
 
 class Desk:
@@ -79,6 +78,11 @@ class Desk:
         self.page.apply(view(name, rev=self.rev, **changes))
         pump()
 
+    def dials(self, name: str, trouble: TroubleView | None = None) -> None:
+        self.rev += 1
+        self.page.apply(dialling(name, rev=self.rev, trouble=trouble))
+        pump()
+
     def button(self, words: str) -> Button:
         return button(self.page, words)
 
@@ -89,7 +93,7 @@ class Desk:
         """The line to the relay comes and goes, as whenever Cortex dials."""
 
         for _ in range(times):
-            self.show(state, state="connecting", line=DIALLING)
+            self.dials(state, view(state).trouble)
             self.show(state)
 
     def press(self, *keys: Qt.Key) -> None:
@@ -123,17 +127,16 @@ def test_every_state_of_the_contract_is_in_the_gallery() -> None:
 @pytest.mark.parametrize("state", documents("macs"))
 def test_every_state_says_what_the_document_says(state: str) -> None:
     document, desk = view(state), Desk(state)
-    said = f"{desk.page.first_line.text()} {desk.page.about.text()}"
-    if document.arrival is None:
-        assert said.startswith(document.line)
+    assert (desk.page.first_line.text(), desk.page.about.text()) == (document.title, document.detail)
     assert [row.row.title.text() for row in desk.page.rows] == [mac.label for mac in document.macs]
     assert [row.row.help.text() for row in desk.page.rows] == [mac.line for mac in document.macs]
     assert len(main_buttons(desk.window)) <= 1
     trouble = document.trouble
     assert desk.page.trouble.isVisible() is (trouble is not None)
     if trouble is not None:
-        assert (desk.page.trouble.title.text(), desk.page.trouble.detail.text()) == (trouble.title, trouble.text)
         assert [one.words for one in main_buttons(desk.window)] == [trouble.label]
+        said = " ".join(one.text() for one in desk.page.findChildren(Text) if one.isVisible())
+        assert said.count(trouble.title) == said.count(trouble.text) == 1
 
 
 def controls(desk: Desk) -> dict[str, tuple[int, int, int, int]]:
@@ -148,15 +151,24 @@ def test_nothing_moves_under_the_pointer_while_cortex_dials_again(state: str) ->
     desk = Desk(state)
     before = controls(desk)
     for trouble in (view(state).trouble, None):
-        desk.show(state, state="connecting", line=DIALLING, trouble=trouble)
+        desk.dials(state, trouble)
         assert controls(desk) == before, "every minute, for as long as the relay is out of reach"
         desk.show(state)
         assert controls(desk) == before
 
 
+def test_what_comes_in_the_place_of_a_button_stands_where_it_stood() -> None:
+    desk = Desk("a copy")
+    button = desk.button("Link this Mac again")
+    stood = place(button, desk.window).topLeft()
+    button.click()
+    pump()
+    assert place(desk.button("Enter a code"), desk.window).topLeft() == stood
+
+
 def test_a_trouble_can_be_pressed_also_while_cortex_dials_again() -> None:
     desk = Desk("another door key")
-    desk.show("another door key", state="connecting", line=DIALLING, trouble=None)
+    desk.dials("another door key")
     desk.button("Enter the key").click()
     assert desk.page.beginning.form is not None
 
@@ -255,7 +267,7 @@ def test_an_older_document_is_ignored_unless_cortex_has_begun_anew() -> None:
     desk.page.apply(view("linked", rev=3))
     assert desk.page.first_line.text() == "Cortex can’t reach Mac Studio."
     desk.page.apply(view("linked", rev=3), anew=True)
-    assert desk.page.first_line.text() == "Connected through relay.example.org."
+    assert desk.page.first_line.text() == "MacBook Pro and Mac Studio are linked."
 
 
 def test_a_document_that_comes_by_itself_leaves_the_keyboard_where_it_is() -> None:
@@ -644,9 +656,9 @@ def test_a_refusal_of_something_else_does_not_stand_in_the_form() -> None:
     desk = Desk("alone")
     desk.button("Link another Mac").click()
     desk.page.sharing.rows["goals"].control.click()
-    desk.page.refuse("It could not be written down.")
+    desk.page.refuse("It could not be saved.")
     assert desk.page.beginning.form.fields[0].trouble.text() == ""
-    assert desk.page.sharing.rows["goals"].trouble.text() == "It could not be written down."
+    assert desk.page.sharing.rows["goals"].trouble.text() == "It could not be saved."
 
 
 def test_what_came_to_nothing_is_put_away_with_the_page() -> None:

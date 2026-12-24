@@ -58,7 +58,7 @@ body > .unseen { top: 0; }
 /* -- words ---------------------------------------------------------------- */
 
 /* Large words break between words, in Chinese too: see phrases.tsx. */
-.title { font: var(--title); letter-spacing: var(--title-track); text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; }
+.title { font: var(--title); letter-spacing: var(--title-track); font-feature-settings: "liga", "calt"; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; }
 .under { color: var(--ink-2); text-wrap: pretty; overflow-wrap: anywhere; }
 .aside { font: var(--small); color: var(--ink-3); }
 
@@ -103,7 +103,8 @@ body > .unseen { top: 0; }
 /* The last line: what there is to press about all this. Below a list it is one more row. */
 .foot { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule); }
 .foot:empty { display: none; }
-.day + .foot { margin-top: 4px; }
+/* The hours are lines too. So close to them this one would make a grid. */
+.day + .foot { margin-top: 20px; }
 .rows + .foot, .rows + .trouble + .foot, .evening + .foot { margin-top: 0; }
 
 /* -- the goal --------------------------------------------------------------- */
@@ -143,7 +144,7 @@ body > .unseen { top: 0; }
 
 /* What the rows below are there for, and what is done with all of them at once. */
 .over { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; }
-.over > .press { min-height: 0; font: var(--small); }
+.over > .press { min-height: 0; }
 .day + .over { margin-top: 14px; }
 
 .rows > li { border-top: 1px solid var(--rule-2); }
@@ -255,6 +256,9 @@ body > .unseen { top: 0; }
   .slip .bar > .note { order: 1; flex: 1 0 100%; }
   .slip .late::before { content: ""; width: var(--button); }
   .line { grid-template-columns: minmax(0, 1fr) fit-content(50%); }
+  /* A place and what is asked about it are both as long as the bar is wide. */
+  .begin .line { grid-template-columns: 9px minmax(0, 1fr); gap: 0 13px; }
+  .begin .line > span { grid-column: 2; text-align: left; }
 }
 
 /* What a thing is called and where it is stand one under the other, and so do the answers. */
@@ -265,8 +269,6 @@ body > .unseen { top: 0; }
   .stops span { grid-column: 2; padding: 0; text-align: left; }
   .line { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .line > span { text-align: left; }
-  .begin .line { grid-template-columns: 9px minmax(0, 1fr); column-gap: 13px; }
-  .begin .line > span { grid-column: 2; }
   .bar .far { margin-left: 0; }
 }
 

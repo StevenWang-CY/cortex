@@ -412,7 +412,7 @@ def test_a_second_one_that_cannot_go_says_why_once_it_knows(
     monkeypatch.setattr(over_http, "show_the_window", show_the_window)
     second = a_second_one(opens, opens(), monkeypatch)
     second.life.begins()
-    second.reads("Cortex runs already.")
+    second.reads("Cortex is already running.")
     assert not any(more in second.words() for more in ("Quit it first", "account", "answer"))
     asked.set()
     second.reads(said)

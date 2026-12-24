@@ -44,7 +44,7 @@ from cortex.tests.support.desktop import (
     shown,
     until,
 )
-from cortex.tests.support.settings import Glass, button, control_of, frame_of, row_of
+from cortex.tests.support.settings import Glass, button, control_of, dialling, frame_of, row_of
 
 SYSTEM = System("0.7.0", "15.6", "arm64")
 PAUSED = Quieted(kind="pause", title="Paused until 16:32", detail="Nothing is measured or suggested.")
@@ -340,7 +340,7 @@ def test_the_macs_are_there_only_if_there_is_a_link_or_a_trouble() -> None:
     page.hear()
     assert not page.page.needs.macs.isVisible()
     page.page.apply_macs(macs("linked", rev=2))
-    assert row_of(page.page, "Your Macs").help.text() == "Connected through relay.example.org."
+    assert row_of(page.page, "Your Macs").help.text() == "MacBook Pro and Mac Studio are linked."
     page.page.apply_macs(macs("a copy", rev=3))
     assert page.page.needs.macs.help.text() == "This Mac is a copy."
 
@@ -351,7 +351,7 @@ def test_nothing_changes_while_cortex_dials_again() -> None:
     pump(10)
     around = Painted(page.page)
     with counted() as count:
-        page.page.apply_macs(macs("out of touch", state="connecting", line="Connecting through relay.example.org."))
+        page.page.apply_macs(dialling("out of touch"))
         page.page.apply_macs(macs("out of touch"))
         pump()
     assert page.line == "Cortex can’t reach Mac Studio."
@@ -381,10 +381,10 @@ def test_what_happened_comes_from_cortex_and_has_its_day() -> None:
     assert not page.page.events.isVisible(), "until Cortex tells of something"
     page.hear(told("chrome", happened=HAPPENED))
     assert events(page) == [
-        ("15:28", "Chrome has connected."),
-        ("15:24", "The camera was open for 60 seconds: somebody asked for a look."),
-        ("13:58", "The editor has left."),
-        ("yesterday at 19:28", "Cortex has begun."),
+        ("15:28", "Chrome connected."),
+        ("15:24", "The camera was open for 60 seconds, because you asked for a look."),
+        ("13:58", "VS Code disconnected."),
+        ("yesterday at 19:28", "Cortex started."),
     ]
 
 
@@ -400,7 +400,7 @@ def test_this_page_makes_up_no_events_of_its_own(monkeypatch: pytest.MonkeyPatch
     page.store.lose(STOPPED)
     page.store.hear({"settings": {}})
     page.hear(told("chrome", happened=HAPPENED[-1:]))
-    assert events(page) == [("yesterday at 19:28", "Cortex has begun.")]
+    assert events(page) == [("yesterday at 19:28", "Cortex started.")]
 
 
 def test_the_last_eight_are_there_and_stay_where_they_are() -> None:
@@ -408,8 +408,8 @@ def test_the_last_eight_are_there_and_stay_where_they_are() -> None:
     page.hear(told("chrome", happened=HAPPENED))
     rows = [*page.page.events.rows]
     page.now += 60_000
-    page.hear(told("chrome", happened=[(-60_000, "Chrome has left."), *HAPPENED]))
-    assert page.page.events.rows[1:] == rows and events(page)[0] == ("15:29", "Chrome has left.")
+    page.hear(told("chrome", happened=[(-60_000, "Chrome disconnected."), *HAPPENED]))
+    assert page.page.events.rows[1:] == rows and events(page)[0] == ("15:29", "Chrome disconnected.")
     page.hear(told("chrome", happened=[(minute * 60_000, f"event {minute}") for minute in range(60)]))
     assert [words for _, words in events(page)] == [f"event {at}" for at in range(Events.MOST)] and Events.MOST == 8
     pump()
@@ -420,16 +420,16 @@ def test_the_day_is_named_as_soon_as_it_is_not_today() -> None:
     page = Page()
     page.hear(told("chrome", happened=HAPPENED[:1]))
     page.now += DAY_MS
-    page.hear(told("chrome", happened=[(0, "Chrome has connected.")]))
-    assert events(page) == [("yesterday at 15:28", "Chrome has connected.")]
+    page.hear(told("chrome", happened=[(0, "Chrome connected.")]))
+    assert events(page) == [("yesterday at 15:28", "Chrome connected.")]
 
 
 def test_the_same_thing_can_happen_twice_at_once() -> None:
     page = Page()
-    twice = [(0, "Chrome has left."), (0, "Chrome has left.")]
+    twice = [(0, "Chrome disconnected."), (0, "Chrome disconnected.")]
     page.hear(told("chrome", happened=twice))
     page.hear(told("chrome", happened=[*twice, *HAPPENED]))
-    assert [words for _, words in events(page)][:3] == ["Chrome has left."] * 2 + ["Chrome has connected."]
+    assert [words for _, words in events(page)][:3] == ["Chrome disconnected."] * 2 + ["Chrome connected."]
     page.hear(told("chrome", happened=twice))
     pump()
     assert len(events(page)) == len(page.page.events.findChildren(type(page.page.events.rows[0]))) == 2
@@ -734,7 +734,7 @@ def test_a_report_is_read_before_it_goes_onto_the_clipboard() -> None:
     button(page.page, "Report a problem").click()
     pump()
     words = written(page)
-    assert part.facts.isVisible() and words.endswith("22 Dec 15:28 Chrome has connected.")
+    assert part.facts.isVisible() and words.endswith("22 Dec 15:28 Chrome connected.")
     assert part.send.isVisible() and part.leave.isVisible() and not part.begin.isVisible()
     page.hear(told())
     assert written(page) == words, "nobody can read what changes"

@@ -51,12 +51,12 @@ describe("our page in the place of a site that waits", () => {
 
     it("says for how long, and does without a goal", async () => {
         await open({ day: "no goal", stands: { stay: { until: "16:20", ends: NOW + 1 } } });
-        expect([page.title, line()]).toEqual(["You asked to stay on this.", "YouTube can wait until 16:20."]);
+        expect([page.title, line()]).toEqual(["You asked for no distractions.", "YouTube can wait until 16:20."]);
     });
 
     it.each([["the day says so", "screen shared", {}], ["the snapshot says so", "two Macs", { hide_words: true }]] as const)("keeps the goal to itself while somebody else looks on: %s", async (_, day, change) => {
         await open({ day, stands: { ...STAYS, ...change } });
-        expect(page.title).toBe("You asked to stay on this.");
+        expect(page.title).toBe("You asked for no distractions.");
         expect(document.body.innerHTML).not.toContain("parser");
     });
 
@@ -125,12 +125,12 @@ describe("our page in the place of a site that waits", () => {
     });
 });
 
-describe("when the site no longer waits", () => {
+describe("when the site is open again", () => {
     it("the page stays, says that the time is over, and offers the way on", async () => {
         await open({ stands: { stay: { until: "15:29", ends: NOW + 60_000 } } });
         await page.passes(61_000);
         await page.stands({ stay: null });
-        expect([page.title, line(), document.title]).toEqual(["YouTube no longer waits.", "The time is over.", "YouTube no longer waits"]);
+        expect([page.title, line(), document.title]).toEqual(["YouTube is open again.", "The time is over.", "YouTube is open again"]);
         // The one that stands out comes first. Whoever was about to press another there presses nothing (`pressOnce`).
         expect([page.buttons, main(), went]).toEqual([["Go on to YouTube", "Go back"], ["Go on to YouTube"], []]);
         await page.press("Go on to YouTube");
@@ -152,14 +152,14 @@ describe("when the site no longer waits", () => {
     ])("because %s", async (_, change, why) => {
         await open();
         await page.stands(change);
-        expect([page.title, line(), went]).toEqual(["YouTube no longer waits.", why, []]);
+        expect([page.title, line(), went]).toEqual(["YouTube is open again.", why, []]);
     });
 
     it("because Cortex is paused, and it waits again afterwards", async () => {
         await open();
         await page.day("paused", { rev: 1e6 });
         await page.stands({ stay: null });
-        expect([page.title, line(), went]).toEqual(["YouTube no longer waits.", "Paused until 16:32.", []]);
+        expect([page.title, line(), went]).toEqual(["YouTube is open again.", "Paused until 16:32.", []]);
         await page.press("Go on to YouTube");
         expect([page.told, went]).toEqual([[], [-1]]);
         window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
@@ -180,7 +180,7 @@ describe("the line of the day on it", () => {
         await page.stands(STAYS);
         expect([line(), drawn()]).toEqual(["YouTube can wait. You asked Cortex to say so.", [null, 1, 0, 2]]);
         await page.stands({ ...WAITS, sites: SITES.map((site) => ({ ...site, waits: "never" })) });
-        expect([page.title, drawn()]).toEqual(["YouTube no longer waits.", [null, 1, 0, 2]]);
+        expect([page.title, drawn()]).toEqual(["YouTube is open again.", [null, 1, 0, 2]]);
     });
 
     it("names no Mac while somebody else looks on, and says nothing while nobody can say how the day stands", async () => {

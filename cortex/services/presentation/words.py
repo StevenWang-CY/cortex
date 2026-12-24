@@ -54,10 +54,14 @@ def duration(milliseconds: int) -> str:
 
 
 def short_duration(milliseconds: int) -> str:
-    """For columns: "5 h 10", "48 min"."""
+    """For columns: "5 h 10", "48 min". It goes by fives where :func:`duration` does, because both
+    often stand on one page."""
 
-    hours, minutes = divmod(max(0, milliseconds) // MINUTE_MS, 60)
-    return f"{hours} h {minutes:02d}" if hours else f"{minutes} min"
+    minutes = max(0, milliseconds) // MINUTE_MS
+    if minutes < 60:
+        return f"{minutes} min"
+    hours, minutes = divmod((minutes + 2) // 5 * 5, 60)
+    return f"{hours} h {minutes:02d}"
 
 
 def listed(names: Sequence[str]) -> str:

@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Final
 
 from cortex.libs.schemas.views import Quieted
 from cortex.link.shared import Pause
 from cortex.services.presentation.words import HOUR_MS, Calendar
 
-_NOTHING = "Nothing is measured or suggested."
+NOTHING: Final = "Nothing is measured or suggested."
 
 
 def tell_quiet(
@@ -33,7 +34,7 @@ def tell_quiet(
         )  # fmt: skip
     return Quieted(
         kind="pause", until=pause.until, title=f"Paused{how_long}",
-        detail=f"{where} {_NOTHING}".strip(),
+        detail=f"{where} {NOTHING}".strip(),
     )  # fmt: skip
 
 
@@ -62,4 +63,4 @@ def _end(until: int, now: int, calendar: Calendar) -> str:
     return clock if today or until - now < 12 * HOUR_MS else f"tomorrow at {clock}"
 
 
-__all__ = ["tell_apart", "tell_locked", "tell_quiet"]
+__all__ = ["NOTHING", "tell_apart", "tell_locked", "tell_quiet"]

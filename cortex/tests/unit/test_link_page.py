@@ -124,7 +124,8 @@ async def test_two_macs_are_linked_by_a_code_and_a_yes(
         await until(lambda mac=mac: page(mac).macs[1].connected)
         view = page(mac)
         assert view.invitation is None and view.arrival is None and view.trouble is None
-        assert view.relay == relay and view.line == f"Connected through {relay}."
+        assert view.relay == relay and view.title.endswith(" are linked.")
+        assert view.detail.startswith(f"They meet at {relay}. ")
 
 
 async def test_a_yes_is_done_as_soon_as_the_other_mac_is_there(
@@ -413,7 +414,7 @@ async def test_whoever_loses_a_choice_to_another_mac_reads_it(
     async with two_whole(tmp_path, relay, before=chosen) as (studio, book):
         loser, other = (book, studio) if stricter == "Mac Studio" else (studio, book)
         view = await reads(loser, CHANGED)
-        assert view.trouble is not None and view.trouble.label == "All right"
+        assert view.trouble is not None and view.trouble.label == "Got it"
         limits = f"Cortex speaks at most once an hour and Claude may cost $0.50 a day, as on {stricter}."
         # The week is that of whoever was there first, if they have one.
         week, more = "The quiet hours are those of Mac Studio.", "You can change that in Settings, for all of them."
@@ -544,7 +545,8 @@ async def test_while_the_relay_is_away_the_day_says_since_when(tmp_path: Path, o
     async with two_whole(tmp_path, own.address) as (studio, _):
         own.end(signal.SIGKILL)
         await until(lambda: page(studio).state == "apart")
-        assert page(studio).line == "Cortex can’t reach MacBook. No suggestions until it can."
+        view = page(studio)
+        assert (view.title, view.detail) == ("Cortex can’t reach MacBook.", "No suggestions until it can.")
         studio.clock.passes(60)
         studio.parts.today.changed()
         await asyncio.sleep(0.02)
