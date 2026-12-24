@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from cortex.scripts.build_site import DAY, REPOSITORY, SITE, build
+from cortex.scripts.build_site import DAY, PLANTED, REPOSITORY, SITE, TELLING, build
 from cortex.scripts.generate_view_contracts import CALENDAR
 
 
@@ -37,6 +37,14 @@ def test_nothing_is_fetched_from_elsewhere(site: Path) -> None:
 def test_it_is_small(site: Path) -> None:
     files = [file for file in site.rglob("*") if file.is_file()]
     assert sum(file.stat().st_size for file in files) < 120 * 1024
+
+
+def test_every_planted_mistake_is_on_the_page_and_only_a_few_of_them_at_first(site: Path) -> None:
+    page = (site / "index.html").read_text()
+    seen, _, behind_a_press = page.partition('<details class="others">')
+    listed = [re.findall(r"<li>([^<]+)</li>", part) for part in (seen, behind_a_press)]
+    assert set(TELLING) < set(PLANTED)
+    assert [len(some) for some in listed] == [len(TELLING), len(PLANTED) - len(TELLING)]
 
 
 def test_the_day_ends_in_the_words_of_the_app(site: Path) -> None:

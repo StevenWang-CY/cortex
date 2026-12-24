@@ -123,6 +123,7 @@ h2 { font: 490 clamp(29px, 4.3vw, 50px)/1.06 var(--voice); letter-spacing: -0.01
 .over h3 { margin: 0; font-weight: 400; }
 .at .rows { max-width: 520px; }
 .at .say + .rows { margin-top: 28px; }
+.reasons strong { white-space: normal; }
 
 /* A ring at the line: here Cortex spoke. */
 .spoken { position: relative; }
@@ -149,20 +150,24 @@ h2 { font: 490 clamp(29px, 4.3vw, 50px)/1.06 var(--voice); letter-spacing: -0.01
 /* -- the whole day, lying down -------------------------------------------- */
 
 .sheet-of-day { margin: 0 0 clamp(80px, 14vh, 140px); }
-.sheet-of-day svg { width: 100%; height: auto; min-width: 900px; }
-.sheet-of-day { overflow: hidden; }
+.sheet-of-day svg { display: block; width: 100%; height: auto; min-width: 900px; }
+.sheet-of-day { overflow: auto hidden; }
 
 /* -- after the day -------------------------------------------------------- */
 
+.after h2 { font-size: clamp(25px, 2.8vw, 36px); max-width: none; }
 .after {
-  display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: clamp(60px, 11vh, 110px) 24px;
-  padding: 0 var(--edge) clamp(80px, 14vh, 150px);
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(60px, 11vh, 110px) 40px;
+  padding: 0 var(--edge) clamp(80px, 14vh, 150px) var(--words);
 }
-.after > section { grid-column: span 5; }
-.after > section:nth-child(2) { grid-column: 7 / span 6; }
-.after > .wide { grid-column: 1 / -1; padding-left: calc(var(--words) - var(--edge)); }
-.planted { columns: 2; column-gap: 40px; margin: 34px 0 16px; }
+.after > .wide { grid-column: 1 / -1; }
+.after h3 { margin-top: 34px; font-weight: 400; }
+.planted { columns: 2; column-gap: 40px; margin: 8px 0 16px; }
 .planted > li { break-inside: avoid; padding: 11px 0; border-top: 1px solid var(--rule-2); font: var(--row); }
+.others { margin-bottom: 30px; }
+.others > summary { width: fit-content; list-style: none; cursor: default; }
+.others > summary::-webkit-details-marker { display: none; }
+.others > .planted { margin-top: 14px; }
 
 footer { border-top: 1px solid var(--rule); padding-block: 26px 40px; }
 
@@ -173,9 +178,13 @@ footer { border-top: 1px solid var(--rule); padding-block: 26px 40px; }
 @media (max-width: 860px) {
   :root { --hours: 0px; --gap: 26px; --stroke: 4.6px; --one: calc(var(--edge) + 4px); --words: calc(var(--two) + 30px); }
   body { font-size: 16px; line-height: 25px; }
-  .after > section, .after > section:nth-child(2), .after > .wide { grid-column: 1 / -1; padding: 0; }
+  .after { grid-template-columns: minmax(0, 1fr); padding-left: var(--edge); }
+  .reasons .line { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+  .reasons .line > span { text-align: left; }
   .planted { columns: 1; }
-  .top nav a:first-child { display: none; }
+  /* What is worth seeing is at the end, so that is where one begins. */
+  .plates { direction: rtl; }
+  .plates > picture { direction: ltr; }
   #clock { display: none; }
   footer { flex-direction: column; align-items: flex-start; gap: 18px; }
   .marker { width: calc(var(--two) + 18px); }

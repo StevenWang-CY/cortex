@@ -51,6 +51,19 @@ KIT = ROOT / "cortex" / "apps" / "shared" / "src" / "ui"
 PICTURES = ROOT / "docs" / "pictures"
 REPOSITORY = "https://github.com/StevenWang-CY/cortex"
 
+PLANTED = (*FOUND_BY_LUCK, *FOUND_BY_A_SCENE)
+TELLING = (
+    "the relay says yes to two at once",
+    "time asleep is not counted",
+    "it speaks first and writes it down afterwards",
+    "a resume lifts every pause, seen or not",
+    "one wrong clock is enough to throw things away",
+    "what is forgotten is hidden, not erased",
+    "a lost Mac can go on writing",
+    "a backup keeps what was forgotten since",
+)
+"""Those that say something to whoever has never thought about any of this."""
+
 MARK = (
     '<svg viewBox="0 0 20 16" aria-hidden="true" fill="none" stroke="currentColor">'
     '<path d="M1 3.5h18M1 12.5h18" opacity=".45"/>'
@@ -135,7 +148,7 @@ def recording(name: str, plate: str, *, away: bool, alt: str) -> str:
     return (
         f'<picture data-plate="{plate}"{" class=away" if away else ""}>'
         f'<source media="(prefers-color-scheme: dark)" srcset="pictures/{name}-dark.svg">'
-        f'<img src="pictures/{name}.svg" width="760" height="234" loading="lazy" alt="{escape(alt)}"></picture>'
+        f'<img src="pictures/{name}.svg" width="760" height="234" alt="{escape(alt)}"></picture>'
     )
 
 
@@ -228,10 +241,17 @@ def _worked() -> int:
 
 
 def mistakes() -> str:
-    planted = [*FOUND_BY_LUCK, *FOUND_BY_A_SCENE]
-    said = [sentence(mistake).replace("'", "’") for mistake in planted]
-    items = "".join(f"<li>{escape(mistake)}</li>" for mistake in said)
-    return f'<ol class="planted">{items}</ol>'
+    """A few that explain themselves. The others are one press away."""
+
+    def listed(some: Sequence[str]) -> str:
+        said = (sentence(mistake).replace("'", "’") for mistake in some)
+        return f'<ol class="planted">{"".join(f"<li>{escape(mistake)}</li>" for mistake in said)}</ol>'
+
+    others = [mistake for mistake in PLANTED if mistake not in TELLING]
+    return (
+        f'{listed(TELLING)}<details class="others"><summary class="press">'
+        f"The other {number(len(others))}</summary>{listed(others)}</details>"
+    )
 
 
 def page() -> str:
@@ -243,7 +263,8 @@ def page() -> str:
         "rows": rows,
         "slip": slip,
         "day": day_lying_down,
-        "count": lambda: sentence(number(len(FOUND_BY_LUCK) + len(FOUND_BY_A_SCENE))).rstrip("."),
+        "count": lambda: sentence(number(len(PLANTED))).rstrip("."),
+        "shown": lambda: sentence(number(len(TELLING))).rstrip("."),
         "mistakes": mistakes,
         "worked": lambda: sentence(duration(_worked())).rstrip("."),
         "longest": lambda: escape(_ended().told[0]),

@@ -15,7 +15,7 @@
 <header class="top">
   <a class="brand" href="#top">{{ mark }}Cortex</a>
   <nav>
-    <a class="press" href="{{ repository }}/blob/main/docs/linked-macs.md">How it works</a>
+    <a class="press" href="{{ repository }}/blob/main/docs/README.md">Documentation</a>
     <a class="press" href="{{ repository }}">Code</a>
   </nav>
 </header>
@@ -48,7 +48,14 @@
 
   <section class="at two" data-time="11:58">
     <h2>When you go round in circles, it says so once.</h2>
-    <p class="say">An error you have worked beside for eight minutes. A third failed attempt at one problem. Ten minutes of videos, although you had named a goal. Eight pages in four minutes. Those are its four reasons, and each comes with a step it can take for you. It speaks when you save, when a run ends or when your hands rest, never in the middle of a line.</p>
+    <p class="say">There are four reasons for it to speak. Each comes with one step that it can take for you.</p>
+    <ul class="rows reasons">
+      <li><div class="line"><strong>The same error for eight minutes</strong><span>the page that explains it</span></div></li>
+      <li><div class="line"><strong>A third failed attempt at one problem</strong><span>the idea behind it</span></div></li>
+      <li><div class="line"><strong>Ten minutes of videos, with a goal named</strong><span>where you left off</span></div></li>
+      <li><div class="line"><strong>Eight pages in four minutes</strong><span>the one you had stayed with</span></div></li>
+    </ul>
+    <p class="say">It waits until you save, until a run ends or your hands rest, and never speaks in the middle of a line. Once a day, after long work, it may also offer a break.</p>
     <div class="spoken">{{ slip }}</div>
     <p class="say">Every change is written down before it is made. That is why it can be taken back for five minutes, even if the browser crashes in between. What you have used since is yours and stays.</p>
   </section>
@@ -69,7 +76,7 @@
         {{ lid_mistake }}
         {{ lid }}
       </div>
-      <figcaption class="aside">Recordings of the code, not drawings. A thick stroke may speak, a pale one is how long that lasts, a slanted one is a letter to the relay.</figcaption>
+      <figcaption class="aside">Recorded while the code ran. Thick: may speak. Pale: for how long. Slanted: a letter to the relay.</figcaption>
     </figure>
   </section>
 
@@ -101,7 +108,8 @@
   </section>
   <section class="wide">
     <h2>{{ count }} mistakes, planted on purpose</h2>
-    <p class="say">A test that never fails says little. So a simulator is given Cortex’s own code with one mistake put back in, together with closing lids, broken connections, wrong clocks and dying processes. It has to notice. These are the mistakes it was given.</p>
+    <p class="say">A test that never fails says little. So a simulator is given Cortex’s own code with one mistake put back in, together with closing lids, broken connections, wrong clocks and dying processes. It has to notice.</p>
+    <h3 class="aside">{{ shown }} of them</h3>
     {{ mistakes }}
     <p class="say">It can show errors and never their absence. What was assumed, promised and left untried is written down in <a href="{{ repository }}/blob/main/docs/linked-macs.md">Linked Macs</a>. The part that knows how to take a change back is a library of its own, <a href="{{ repository }}/tree/main/packages/countermand">countermand</a>.</p>
   </section>
