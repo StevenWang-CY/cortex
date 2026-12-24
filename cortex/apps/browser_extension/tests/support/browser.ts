@@ -8,7 +8,7 @@
  * have takes an extension only from its own page or over the pipe, so that is the
  * way for both.
  */
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import path from "node:path";
@@ -115,7 +115,11 @@ export class Browser {
         if (pipe) pipe.tell("Browser.close");
         else process.kill();
         await Promise.race([gone, sleep(STEP_MS / 2)]);
-        if (process.exitCode === null && process.signalCode === null) process.kill("SIGKILL");
+        if (process.exitCode === null && process.signalCode === null) {
+            // When a browser hangs at its start, a child of it may hang as well. Nobody else would ever end that one.
+            spawnSync("pkill", ["-KILL", "-P", String(process.pid)]);
+            process.kill("SIGKILL");
+        }
         await gone;
     }
 

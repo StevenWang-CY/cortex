@@ -224,7 +224,17 @@ describe("what Chrome says about where tabs go", () => {
         await both();
     });
 
-    it("nor does it differ in what it says about the tab in front", async () => {
+    it("a browser that starts with its pages loads them anew", async () => {
+        await real.quit();
+        await real.start();
+        const said = await heard(2);
+        expect(said).toContain("the browser starts");
+        const arrivals = said.filter((line) => line.startsWith("https:"));
+        expect(arrivals.length).toBeGreaterThan(0);
+        for (const line of arrivals) expect(line).toMatch(/ reload$/);
+    });
+
+    it("says of the tab in front what the one made of memory says", async () => {
         const NEXT = "https://www.youtube.com/watch?v=2";
         web.has(LECTURE, {
             title: "Lecture 1",
@@ -279,16 +289,6 @@ describe("what Chrome says about where tabs go", () => {
         await real.worker(`chrome.windows.create({ url: "${LETTER}" })`);
         chrome.names(chrome.window(LETTER), LETTER);
         expect(await both()).toEqual(["another tab", "another window", `at ${LETTER}`, `called ${LETTER}`]);
-    });
-
-    it("a browser that starts with its pages loads them anew", async () => {
-        await real.quit();
-        await real.start();
-        const said = await heard(2);
-        expect(said).toContain("the browser starts");
-        const arrivals = said.filter((line) => line.startsWith("https:"));
-        expect(arrivals.length).toBeGreaterThan(0);
-        for (const line of arrivals) expect(line).toMatch(/ reload$/);
     });
 });
 

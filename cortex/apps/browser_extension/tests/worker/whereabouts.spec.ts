@@ -1,6 +1,7 @@
 /** Which page is in front: said when that changes, and to nobody who does not want to hear it. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { digestOf } from "../../worker/participant/tabs";
+import type { Chrome } from "../support/chrome";
 import { dayNamed } from "../support/documents";
 import { Extension } from "../support/extension";
 
@@ -25,6 +26,19 @@ async function writing() {
     await extension.meets({ day: day("two Macs", 1) });
     await extension.passes(2 * SECOND);
     return { extension, letter, chrome: extension.chrome };
+}
+
+/** The next look takes three seconds. */
+function takesLong(chrome: Chrome): void {
+    let next = true;
+    chrome.around = async (call, work) => {
+        const answer = await work();
+        if (call === "windows.getLastFocused" && next) {
+            next = false;
+            await new Promise((resolve) => { setTimeout(resolve, 3 * SECOND); });
+        }
+        return answer;
+    };
 }
 
 it("is said as soon as Cortex has said how the day stands, and in it is what Cortex may know of every tab", async () => {
@@ -180,15 +194,7 @@ it("is not said to be nothing only because somebody is dragging a tab", async ()
 
 it("is what somebody has gone to last, although an earlier look takes longer", async () => {
     const { extension, chrome, letter } = await writing();
-    let first = true;
-    chrome.around = async (call, work) => {
-        const answer = await work();
-        if (call === "windows.getLastFocused" && first) {
-            first = false;
-            await new Promise((resolve) => { setTimeout(resolve, 3 * SECOND); });
-        }
-        return answer;
-    };
+    takesLong(chrome);
     chrome.leaves();
     await extension.settles();
     chrome.look(letter);
@@ -212,6 +218,16 @@ describe("while Cortex does not want to hear it", () => {
         chrome.look(letter);
         await extension.says("DAY_VIEW", day("two Macs", 3));
         expect(said(extension)).toEqual(["A letter (https://example.org)", "A letter (https://example.org)"]);
+    });
+
+    it("a look that has begun before ends without a word", async () => {
+        const { extension, chrome } = await writing();
+        takesLong(chrome);
+        chrome.leaves();
+        await extension.settles();
+        await extension.says("DAY_VIEW", day("paused", 2));
+        await extension.passes(10 * SECOND);
+        expect(said(extension)).toHaveLength(1);
     });
 
     it("quiet is no pause", async () => {
