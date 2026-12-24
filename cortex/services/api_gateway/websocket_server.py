@@ -145,7 +145,9 @@ class WebSocketServer:
 
     def listening_ms(self) -> int:
         """For how long nobody but Cortex can have picked up here. Whoever has called measures the
-        same with a clock of their own, so this goes by the real one, also where time is played."""
+        same with a clock of their own, so this goes by the real one, also where time is played.
+        And by one that stands still while the Mac sleeps, because theirs may do so too. Otherwise
+        whoever keeps a call from before the start would only have to wait for a closed lid."""
 
         return (SYSTEM_CLOCK.monotonic_ns() - self._since) // 1_000_000
 

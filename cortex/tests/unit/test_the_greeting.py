@@ -17,6 +17,7 @@ from threading import Thread
 import pytest
 import websockets
 
+from cortex.application.clock import FakeClock
 from cortex.libs.auth import calling, load_or_create_token, rotate_token
 from cortex.libs.auth.greeting import OVER_HTTP, Call, Greeting, address, new_nonce
 from cortex.libs.schemas.protocol import CURRENT_PROTOCOL_VERSION
@@ -378,6 +379,18 @@ async def test_giving_the_port_back_and_keeping_the_line_is_of_no_use() -> None:
         assert later.has_reached_cortex(key, *await _answer_to(later, line))
         await line.close()
     await between.goes()
+
+
+def test_with_the_lid_closed_cortex_does_not_get_any_older(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The clock of whoever has called may stand still then. If that of Cortex went on, it would soon
+    have listened for longer than a call that somebody else has picked up before it was there."""
+
+    clock = FakeClock()
+    monkeypatch.setattr("cortex.services.api_gateway.websocket_server.SYSTEM_CLOCK", clock)
+    server = WebSocketServer()
+    clock.advance(monotonic_ns=2_000_000_000)
+    clock.sleep(3_600_000)
+    assert server.listening_ms() == 2_000
 
 
 async def test_whoever_calls_while_cortex_still_begins_has_reached_cortex(
