@@ -133,9 +133,15 @@ class Node:
         relay has not confirmed yet that this clock is right."""
         self._asked_for: dict[str, tuple[int, int]] = {}
         self._asked_at: dict[str, int] = {}
-        self._heard_of: dict[str, tuple[int, int]] = {}
+        heard = kept.get("heard") or {"boot": "", "pauses": {}}
+        self._heard_of: dict[str, tuple[int, int]] = {
+            name: (int(first), int(over))
+            for name, (first, over) in heard["pauses"].items()
+            if boot and heard["boot"] == boot
+        }
         """When this Mac first knew of each pause with an end, and when it ended by
         what the clocks showed then. Both in steady time: somebody may set a clock."""
+        self._kept_heard = dict(self._heard_of)
         self.connection: Literal["down", "proving", "up"] = "down"
         self.here: frozenset[str] = frozenset()
         self.seen: dict[str, int] = {}
@@ -235,21 +241,48 @@ class Node:
         }
 
     def quiet(self, now: Instant) -> Quiet | None:
-        """What the pauses in force amount to, or ``None``."""
+        """What the pauses in force amount to, or ``None``. It is over at the hour that
+        the clock on the wall of this Mac will show then, right or wrong."""
 
-        return Quiet.of(self.pauses(now).values())
+        held = self.pauses(now).items()
+        return Quiet.of(self._by_this_wall(name, pause, now) for name, pause in held)
+
+    def _by_this_wall(self, name: str, pause: Pause, now: Instant) -> Pause:
+        """Whoever made it goes by another clock, or by this one before it was set."""
+
+        left = self._left_of(name, pause, now)
+        if left is None or pause.until is None:
+            return pause
+        minutes = round((now.wall_ms + left - pause.until) / 60_000)
+        if abs(minutes) * 60_000 <= MAX_APART_MS:
+            return pause
+        return pause.beginning(pause.since + minutes * 60_000)
 
     def next_end(self, now: Instant) -> int | None:
         """In how many milliseconds the first of :meth:`pauses` is over, if one of them has an end."""
 
-        ends = []
-        for name, pause in self.pauses(now).items():
-            if pause.until is not None:
-                heard, over = self._heard_of[name]
-                by_the_clocks = max(pause.until - self.daytime.earliest(now), over - now.steady_ms)
-                by_its_length = heard + pause.until - pause.since - now.steady_ms
-                ends.append(min(by_the_clocks, by_its_length))
-        return min(ends, default=None)
+        ends = (self._left_of(name, pause, now) for name, pause in self.pauses(now).items())
+        return min((left for left in ends if left is not None), default=None)
+
+    def _left_of(self, name: str, pause: Pause, now: Instant) -> int | None:
+        if pause.until is None:
+            return None
+        heard, over = self._heard_of[name]
+        by_the_clocks = max(pause.until - self.daytime.earliest(now), over - now.steady_ms)
+        by_its_length = heard + pause.until - pause.since - now.steady_ms
+        return min(by_the_clocks, by_its_length)
+
+    def _keep_what_was_heard(self, now: Instant, out: Outcome) -> None:
+        """Another process on this Mac goes on counting from there, whatever the clock on
+        the wall shows by then."""
+
+        self.pauses(now)
+        standing = self.state.standing()
+        heard = {name: times for name, times in self._heard_of.items() if name in standing}
+        if heard != self._kept_heard:
+            self._kept_heard = heard
+            pauses = {name: list(times) for name, times in heard.items()}
+            out.keep["heard"] = {"boot": self._boot, "pauses": pauses} if pauses else None
 
     def offered(self, now: Instant) -> LeftOff | None:
         """Where the person left off elsewhere, while that is still today's news."""
@@ -335,14 +368,26 @@ class Node:
         self.books.write(change, now, out)
         return out
 
-    def pause(self, name: str, pause: Pause, now: Instant) -> Outcome:
-        """Pause everywhere. Replaces whatever pause this Mac knows of."""
+    def pause(
+        self, name: str, pause: Pause, now: Instant, *, left: int | None = None
+    ) -> Outcome:
+        """Pause everywhere. Replaces whatever pause this Mac knows of.
 
+        ``left`` is what is still to come of one that was made before this moment.
+        One that is known already stays as it is, whoever has told of it, and also
+        if somebody has lifted it since.
+        """
+
+        if name in self.state.pauses:
+            return Outcome()
         lifted = dict.fromkeys(self.state.standing(), now.wall_ms)
         if pause.until is not None:
-            # Made here and now, so no clock has a say in when it began.
-            self._heard_of[name] = now.steady_ms, now.steady_ms + pause.until - pause.since
+            # Made here, so no clock has a say in when it is over.
+            length = pause.until - pause.since
+            over = now.steady_ms + (length if left is None else left)
+            self._heard_of[name] = over - length, over
         out = self.share(Shared(pauses={name: pause}, lifted=lifted), now)
+        self._keep_what_was_heard(now, out)
         self._step_back(now, out)
         return out
 
@@ -472,6 +517,7 @@ class Node:
             # Whatever this Mac still shows has to go.
             out.news.append(FloorMoved(None))
         out.then(self.share(Shared(lifted=self._overdue(now)), now))
+        self._keep_what_was_heard(now, out)
         self._look_at_the_wall(now, out)
         if self.connection == "up" and self.books.should_greet_again(now):
             out.hang_up = True
@@ -600,6 +646,7 @@ class Node:
     def _on_entries(self, message: Mapping[str, Any], now: Instant, out: Outcome) -> None:
         was_quiet = self.quiet(now) is not None
         self.books.read(message, self.here, now, out)
+        self._keep_what_was_heard(now, out)
         quiet = self.quiet(now) is not None
         if quiet and not was_quiet:
             self._step_back(now, out)

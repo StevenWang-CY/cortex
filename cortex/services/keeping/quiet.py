@@ -6,9 +6,13 @@ week. A ``pause`` stops every sensor as well. ``day`` is a pause until the next 
 because work is over. Whoever ends their day only after four in the morning wants no pause
 for the whole of the next one: theirs is over once they have slept.
 
-Whatever has an end is over as soon as one of two clocks says so: the one on the wall,
-which can be set, or the one that nobody sets and that goes on while the Mac sleeps. Both
-the request and its end outlive a restart of Cortex and of the Mac.
+A request lasts as long as somebody has asked for, whatever happens to the clock on the wall. The
+clock that nobody sets, and that goes on while the Mac sleeps, says when it is over. Whoever sets the
+one on the wall is told the hour that it will show then. Once the Mac was started again there is only
+that one to go by, and nothing lasts longer than it still had to. The end of a day and the quiet hours
+of the week are another matter: these are hours on the wall, and are over when it shows them.
+
+Both the request and its end outlive a restart of Cortex and of the Mac.
 
 Of a person with several Macs a request holds on all of them. They agree on what that is, and
 also on when it is over. What this Mac has written down for itself then only counts until it
@@ -22,7 +26,7 @@ import json
 import logging
 from collections.abc import Callable, Mapping
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal, NoReturn, Protocol
 
@@ -44,6 +48,8 @@ SLEPT = 5 * 60 * 60.0
 """Seconds. Whoever has touched nothing for so long after a night of work has slept."""
 LOOK = 30.0
 """Seconds. A timer stands still while the Mac sleeps, so nobody waits for one for long."""
+_WAS_SET_MS = 30_000
+"""By less than that a clock is only put right, and nobody reads the difference."""
 
 
 class AllMacs(Protocol):
@@ -57,12 +63,17 @@ class AllMacs(Protocol):
     def is_open(self) -> bool:
         """It knows what they have agreed on."""
 
+    @property
+    def link(self) -> str:
+        """Which link it is in. It has another name in each, and none without one."""
+
     def held(self) -> Pause | None:
         """What holds on all of them. ``by`` is what the person calls the Mac it was made on, if
         that is another."""
 
-    async def pause(self, pause: Pause) -> bool:
-        """Have it hold there too. Says whether they will hear of it."""
+    async def pause(self, pause: Pause, left: int | None) -> bool:
+        """Have it hold there too, for as many milliseconds as are ``left`` of it, or until somebody
+        lifts it. Says whether they will hear of it."""
 
     async def resume(self) -> bool: ...
 
@@ -71,11 +82,12 @@ class NoOther:
     """There is only this Mac."""
 
     belongs = is_open = False
+    link = ""
 
     def held(self) -> Pause | None:
         return None
 
-    async def pause(self, pause: Pause) -> bool:
+    async def pause(self, pause: Pause, left: int | None) -> bool:
         return False
 
     async def resume(self) -> bool:
@@ -87,8 +99,9 @@ class _Asked:
     """What somebody asked for, and how much of it is left by the clock nobody sets."""
 
     pause: Pause
+    """By the clock on the wall."""
     ends: int | None
-    """On that clock."""
+    """The same end on that clock."""
 
 
 class Quiet:
@@ -130,6 +143,8 @@ class Quiet:
         self._asked: _Asked | None = None
         self._untold: Literal["", "pause", "resume"] = ""
         """The last press here, if the other Macs have not heard of it."""
+        self._of = ""
+        """The link in which they have. In another one nobody knows of it."""
         self._telling = asyncio.Lock()
         self._week: Week = {}
         self._said: Pause | None = None
@@ -233,16 +248,25 @@ class Quiet:
         """What was pressed here holds at once, and there as soon as they can be told."""
 
         async with self._telling:
-            asked = self._asked
-            if not self._untold or not self._all.is_open:
+            asked, link = self._asked, self._all.link
+            if self._is_known_there or not self._all.is_open:
                 return
             if self._untold == "resume":
                 told = await self._all.resume()
+            elif asked is None or self._in_force() is None:
+                told = True
             else:
-                told = self._in_force() is None or not asked or await self._all.pause(asked.pause)
+                left = None if asked.ends is None else asked.ends - self._steady()
+                told = await self._all.pause(asked.pause, left)
             if told and self._asked is asked:
-                self._untold = ""
+                self._untold, self._of = "", link
                 await self._record.write()
+
+    @property
+    def _is_known_there(self) -> bool:
+        """Whoever this Mac is linked to now has heard what was pressed here last."""
+
+        return not self._untold and self._of == self._all.link
 
     def set_week(self, week: Week) -> None:
         self._week = week
@@ -255,7 +279,8 @@ class Quiet:
 
         kept, written = await self._record.read(), True
         if kept:
-            self._asked, self._untold = self._from_json(kept), kept.get("untold", "")
+            self._asked = self._from_json(kept)
+            self._untold, self._of = kept.get("untold", ""), kept.get("of", "")
         elif self._older is not None and _was_paused(self._older):
             self._asked = self._begin(Pause("pause", self._clock.unix_ms()))
             written = await self._record.write()
@@ -276,7 +301,9 @@ class Quiet:
             self._asked = None
         elif before is None or now != before.pause:
             self._asked = self._begin(now)
-        if self._asked is not before:
+        elif not self._goes_by_the_others:
+            self._asked = self._by_the_wall(before)
+        if self._asked != before:
             await self._keep()
         else:
             self._tell()
@@ -292,10 +319,17 @@ class Quiet:
                 await self._news.wait()
                 continue
             at = next_look(LOOK, clock())
-            left = 0 if held is None or held.until is None else held.until - self._clock.unix_ms()
-            if left > 0:
+            for left in self._over_in():
                 at = min(at, clock() + left / 1000 + 0.01)
             await wait_until(at, self._news)
+
+    def _over_in(self) -> list[int]:
+        """In how many milliseconds something that holds now may be over, by either clock."""
+
+        held, asked = self.now, self._asked
+        by_the_wall = held.until - self._clock.unix_ms() if held and held.until else 0
+        by_itself = asked.ends - self._steady() if asked and asked.ends else 0
+        return [left for left in (by_the_wall, by_itself) if left > 0]
 
     def _have_slept(self) -> bool:
         """They are back after the night that they ended too late for the clock."""
@@ -319,19 +353,36 @@ class Quiet:
         return quiet_time(self._week, self._clock.unix_ms(), self._calendar())
 
     def _in_force(self) -> Pause | None:
-        if self._all.is_open and not self._untold:
+        if self._goes_by_the_others:
             return self._all.held()
         if self._asked is None:
             return None
         pause, ends = self._asked.pause, self._asked.ends
-        if ends is not None and self._steady() >= ends:
-            return None
-        return pause if pause.covers(self._clock.unix_ms()) else None
+        if pause.kind == "day":
+            return pause if pause.covers(self._clock.unix_ms()) else None
+        return pause if ends is None or self._steady() < ends else None
+
+    @property
+    def _goes_by_the_others(self) -> bool:
+        return self._all.is_open and self._is_known_there
 
     def _begin(self, pause: Pause) -> _Asked:
         if pause.until is None:
             return _Asked(pause, None)
         return _Asked(pause, self._steady() + pause.until - self._clock.unix_ms())
+
+    def _by_the_wall(self, asked: _Asked) -> _Asked:
+        """The same request, by what the clock on the wall shows now. Somebody may have set it."""
+
+        pause, ends, now = asked.pause, asked.ends, self._clock.unix_ms()
+        if pause.until is None or ends is None:
+            return asked
+        set_by = now - self._steady() - (pause.until - ends)
+        if abs(set_by) >= _WAS_SET_MS:
+            pause = pause.beginning(pause.since + set_by)
+        if pause.kind == "day":
+            pause = replace(pause, until=next_morning(now, self._calendar()))
+        return asked if pause == asked.pause else self._begin(pause)
 
     def _steady(self) -> int:
         return self._clock.continuous_ns() // 1_000_000
@@ -347,17 +398,19 @@ class Quiet:
 
     def _to_json(self) -> dict[str, Any]:
         if self._asked is None:
-            return {"kind": None, "untold": self._untold}
+            return {"kind": None, "untold": self._untold, "of": self._of}
         pause, ends = self._asked.pause, self._asked.ends
         left = None if ends is None else ends - self._steady()
         return {
             "kind": pause.kind, "since": pause.since, "until": pause.until, "by": pause.by,
             "boot": self._clock.machine_boot, "ends": ends, "left": left, "untold": self._untold,
+            "of": self._of,
         }  # fmt: skip
 
     def _from_json(self, kept: Mapping[str, Any]) -> _Asked | None:
-        """Only the clock on the wall can tell how long a Mac was off. If it was set back
-        meanwhile, nothing lasts longer than it still had to."""
+        """The clock that nobody sets begins anew when the Mac is started. So only the one on the
+        wall can tell how long that was off. If it was set back meanwhile, nothing lasts longer than
+        it still had to."""
 
         if kept["kind"] is None:
             return None

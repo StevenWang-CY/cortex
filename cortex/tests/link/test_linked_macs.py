@@ -783,11 +783,17 @@ def test_what_an_older_cortex_cannot_read_is_there_after_its_update() -> None:
             macs._goal(name)()
         macs.wait(MINUTE)
     assert macs.troubles(older) == ["needs update"] and not macs.node(older).state.marks
+    # It says so with every start, also if nobody has written anything since.
+    with patch.object(shared_json, "PARTS", known - {"marks"}):
+        macs._die(older)()
+    macs.dial(older)
+    assert macs.troubles(older) == ["needs update"] * 2
 
     macs._at = act  # type: ignore[method-assign]
     macs._die(older)()
     macs.dial(older)
     assert macs.node(older).state.marks == marks and len(marks) == 1
+    assert macs.troubles(older) == ["needs update"] * 2, "after the update there is nothing to say"
     macs.wait(20_000)
     assert "base" in macs.relay_disk, "now it can sum up again"
 
@@ -952,15 +958,29 @@ def test_a_mac_knows_the_moment_in_which_the_next_pause_is_over(whose: str, apar
         assert [set(those) for those in held] == [{"pause", "quiet"}, {"pause"}, set()]
 
 
-def test_putting_the_clock_forward_does_not_end_a_pause() -> None:
+@pytest.mark.parametrize("cortex", ["goes on", "is started again"])
+@pytest.mark.parametrize("whose", ["mac1", "mac2"])
+@pytest.mark.parametrize("by", [DAY_MS, HOUR_MS, -HOUR_MS, -DAY_MS])
+def test_a_pause_lasts_as_long_as_it_was_meant_to_also_if_somebody_sets_a_clock(
+    by: int, whose: str, cortex: str
+) -> None:
+    """On a train, where nobody says what time it is. The Mac tells the hour that its own clock will
+    show then."""
+
     macs = Calm()
-    macs._part("mac1")()
     macs.do("mac1", lambda node, now: node.pause("p", Pause("pause", now.wall_ms, now.wall_ms + 30 * MINUTE), now))
-    macs.world.machines["mac1"].offset_ms = HOUR_MS
-    macs.wait(20 * MINUTE)
-    assert macs.speak("mac1") == "paused"
-    macs.wait(11 * MINUTE)
-    assert macs.speak("mac1") != "paused"
+    macs.wait(10 * MINUTE)
+    macs._part(whose)()
+    macs.world.machines[whose].offset_ms = by
+    if cortex == "is started again":
+        macs._die(whose)()
+    for left in (20, 15, 1):
+        now = macs.now(whose)
+        held = macs.node(whose).quiet(now)
+        assert held is not None and abs(held.until - now.wall_ms - left * MINUTE) <= MINUTE // 2
+        assert macs.speak(whose) == "paused"
+        macs.wait(14 * MINUTE if left == 15 else 5 * MINUTE)
+    assert macs.speak(whose) != "paused"
 
 
 def test_a_relay_whose_clock_was_set_right_is_believed_after_a_while() -> None:

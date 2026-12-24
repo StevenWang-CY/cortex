@@ -15,7 +15,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import ssl
-from collections.abc import Callable, Coroutine, Mapping
+from collections.abc import AsyncIterator, Callable, Coroutine, Mapping
+from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any, Final, cast
 
@@ -264,8 +265,7 @@ class Macs:
 
         from cortex.services.pairing import Invitation
 
-        async with self._turn:
-            await self._make_room()
+        async with self._in_place_of_the_last():
             if not relay:
                 if self._is_locked:
                     raise Refused(_NO_KEYCHAIN)
@@ -283,7 +283,6 @@ class Macs:
             self._relay, self._door, self._invitation = relay, door_key, invitation
             self._forget_the_trouble()
             self._follows = self._spawn(self._wait_for_somebody(invitation), "cortex-invitation")
-            self.changed()
 
     async def _wait_for_somebody(self, invitation: Invitation) -> None:
         if await invitation.somebody_comes():
@@ -341,8 +340,7 @@ class Macs:
 
         from cortex.services.pairing import Visit
 
-        async with self._turn:
-            await self._make_room()
+        async with self._in_place_of_the_last():
             info = await self._link.find_out_its_name()
             try:
                 visit = await Visit.begin(relay, code, info, tls=self._tls)
@@ -353,7 +351,6 @@ class Macs:
             self._relay, self._visit = relay, visit
             self._forget_the_trouble()
             self._follows = self._spawn(self._wait_for_a_yes(visit), "cortex-visit")
-            self.changed()
 
     async def _wait_for_a_yes(self, visit: Visit) -> None:
         from cortex.link.meeting import Declined
@@ -381,12 +378,19 @@ class Macs:
             await self._end_the_meeting()
             self.changed()
 
-    async def _make_room(self) -> None:
-        """For another meeting. There is one at a time."""
+    @asynccontextmanager
+    async def _in_place_of_the_last(self) -> AsyncIterator[None]:
+        """There is one meeting at a time. The code of the last one is worth nothing from here on, also
+        if nothing comes of this one, and so it goes from the page in any case."""
 
-        if not self._link.enabled:
-            raise Refused(_SWITCHED_OFF)
-        await self._end_the_meeting()
+        async with self._turn:
+            if not self._link.enabled:
+                raise Refused(_SWITCHED_OFF)
+            await self._end_the_meeting()
+            try:
+                yield
+            finally:
+                self.changed()
 
     async def _end_the_meeting(self) -> None:
         """Whatever is going on with another Mac. It is told nothing: a code that nobody answers any

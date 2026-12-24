@@ -339,6 +339,23 @@ async def test_what_is_no_code_goes_nowhere(studio: WholeMac, relay: str) -> Non
         await pressing(studio).join(relay, "ABCD-EFGH-JKMN-PQR")
 
 
+@pytest.mark.parametrize("press", ["a code that nobody shows", "an address where nobody is"])
+async def test_a_code_that_had_to_make_room_is_not_shown_any_more(
+    studio: WholeMac, relay: str, press: str
+) -> None:
+    """Both Macs show one, say, and somebody has typed the other one in wrong. This one works no more."""
+
+    await pressing(studio).show_code(relay, DOOR_KEY)
+    await until(lambda: page(studio).invitation is not None)
+    with pytest.raises(Refused):
+        if press == "a code that nobody shows":
+            await pressing(studio).join(relay, "ABCD-EFGH-JKMN-PQRS")
+        else:
+            await pressing(studio).show_code("127.0.0.1:9", DOOR_KEY)
+    await until(lambda: page(studio).invitation is None)
+    assert page(studio).state == "alone"
+
+
 async def test_a_locked_keychain_stops_a_yes_and_nothing_has_happened(
     studio: WholeMac, book: WholeMac, relay: str
 ) -> None:
@@ -626,6 +643,8 @@ async def test_a_relay_that_forgot_a_mac_means_linking_again_and_nothing_is_lost
             await until(lambda: air.parts.goals.title == "Before the copy")
             await air.parts.goals.set("After the copy")
             await until(lambda: {m.parts.goals.title for m in (studio, book)} == {"After the copy"})
+            await book.parts.quiet.hold("pause", 60)
+            await until(lambda: studio.parts.quiet.paused and air.parts.quiet.paused)
             own.end(signal.SIGKILL)
             shutil.rmtree(data)
             if it == "was put back from an old copy":
@@ -656,6 +675,12 @@ async def test_a_relay_that_forgot_a_mac_means_linking_again_and_nothing_is_lost
             for mac in (studio, book, air):
                 assert mac.parts.goals.title == "After the copy"
                 assert [goal.title for goal in mac.parts.goals.former] == ["After the copy", "Before the copy"]
+            # Nobody has lifted the pause, so it goes on, and it is still known where it was made.
+            await until(lambda: all(mac.parts.quiet.paused for mac in (studio, book, air)))
+            made = [mac.parts.quiet.now.by for mac in (studio, book, air) if mac.parts.quiet.now]
+            assert made == ["MacBook", "", "MacBook"]
+            await air.parts.quiet.resume()
+            await until(lambda: not any(mac.parts.quiet.paused for mac in (studio, book, air)))
         finally:
             await air.dies()
 

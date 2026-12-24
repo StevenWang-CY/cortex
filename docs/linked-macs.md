@@ -138,9 +138,13 @@ goes on listening, and has its floor and its shares, which are counted on a cloc
 that nobody can set. Once the clocks agree, whatever was written under a date that
 has not come is put right before anybody sees it.
 
-The same doubt decides what cannot be taken back. A pause ends, and old days are
-thrown away, only when *both* clocks say so. A pause never lasts longer than it was
-meant to, counted from when a Mac heard of it.
+The same doubt decides what cannot be taken back. Old days are thrown away only when
+*both* clocks say so. A pause lasts as long as somebody has asked for, whatever happens
+to a clock on a wall: where it was pressed it is counted on the clock that nobody can set,
+as on a Mac by itself. The others count in the same way what was left of it when they heard
+of it. Since only the clocks on the walls could tell them how much that was, there both have
+to say that it is over, and it never lasts longer than the whole of it from then on. A Mac
+whose clock is more than five minutes out tells the hour that this one will show in the end.
 
 ## Two versions of Cortex
 

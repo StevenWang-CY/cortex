@@ -419,7 +419,10 @@ class Reception:
             case "is awake":
                 self._has.link.is_awake()
             case "clock was set":
+                # The hours that everybody reads come from it, and so does what day it is.
                 self._has.link.look_now()
+                await self._has.quiet.look()
+                self._has.today.changed()
         return news
 
     # -- what is asked of the clients --------------------------------------

@@ -591,8 +591,10 @@ class LinkService:
     #
     # Each of these raises Shut or StorageError if it could not be written down.
 
-    async def pause(self, name: str, pause: Pause) -> None:
-        await self._open_one.do(lambda node, now: node.pause(name, pause, now))
+    async def pause(self, name: str, pause: Pause, *, left: int | None = None) -> None:
+        """``left``: so many milliseconds of it, if it was made some time ago."""
+
+        await self._open_one.do(lambda node, now: node.pause(name, pause, now, left=left))
 
     async def resume(self) -> None:
         await self._open_one.do(lambda node, now: node.resume(now))

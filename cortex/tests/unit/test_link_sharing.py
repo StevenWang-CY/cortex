@@ -159,6 +159,21 @@ async def test_a_pause_that_goes_on_when_they_are_linked_holds_on_both(
         assert studio.parts.quiet.paused, "a resume from before says nothing about it"
 
 
+async def test_a_pause_from_before_they_were_linked_ends_when_it_was_to_end(
+    tmp_path: Path, own: Patient
+) -> None:
+    async def paused_fifty_minutes_ago(studio: WholeMac, book: WholeMac) -> None:
+        await book.parts.quiet.hold("pause", 60)
+        for clock in (own, studio.clock, book.clock):
+            clock.passes(50 * MINUTE)
+
+    async with two_whole(tmp_path, own.address, before=paused_fifty_minutes_ago) as (studio, book):
+        await until(lambda: studio.parts.quiet.paused and book.parts.quiet.paused)
+        for clock in (own, studio.clock, book.clock):
+            clock.passes(11 * MINUTE)
+        assert [mac.parts.quiet.now for mac in (studio, book)] == [None, None]
+
+
 async def test_a_pause_ends_on_both_in_the_moment_in_which_it_is_over(
     tmp_path: Path, own: Patient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -464,7 +479,8 @@ async def test_linking_tells_what_the_switches_allow_and_nothing_else(
         studio.clock.passes(10 * MINUTE)
 
     async with two_whole(tmp_path, relay, before=lived) as (studio, book):
-        await book.sharing.settle()
+        for mac in (book, studio):
+            await mac.sharing.settle()
         assert any(JOB in letter for letter in sealed) is goals
         assert bool(studio.link.known().stretches) is bool(studio.link.known().sessions) is day
         assert [one.goal for one in goals_of_today(studio)] == ([JOB] if day and goals else [])

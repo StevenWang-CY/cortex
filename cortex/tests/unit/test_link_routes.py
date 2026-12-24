@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import signal
 from collections.abc import AsyncIterator, Iterator
@@ -105,8 +104,8 @@ async def test_the_whole_way_and_not_a_word_of_it_in_the_log(
     await until(lambda: not book.mac.link.belongs)
     await studio.does("/link/leave")
 
-    keys = json.dumps([*studio.mac.pocket.kept.values(), *book.mac.pocket.kept.values()])
-    assert keys == "[]"
+    # The one that was unlinked throws its keys away once it has forgotten the link.
+    await until(lambda: not studio.mac.pocket.kept and not book.mac.pocket.kept)
     for secret in (DOOR_KEY, code, another, code.replace("-", "")):
         assert secret not in caplog.text
 

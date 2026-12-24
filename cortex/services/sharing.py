@@ -96,6 +96,10 @@ class OnAllMacs:
     def is_open(self) -> bool:
         return self._link.is_open
 
+    @property
+    def link(self) -> str:
+        return self._link.mac if self._link.belongs else ""
+
     def held(self) -> Pause | None:
         held = self._link.held()
         if held is None:
@@ -104,14 +108,21 @@ class OnAllMacs:
         by = (self._link.called(held.by) or "another Mac") if elsewhere else ""
         return Pause(held.kind, held.since, held.until, by)
 
-    async def pause(self, pause: Pause) -> bool:
-        # It has this name whenever it is told. A process that ended before it could write down
-        # that they know would tell it again, and a new pause ends all that there were before.
-        name = f"{self._link.mac}/{pause.since}"
-        if name in self._link.state.pauses:
-            return True
-        made = Pause(pause.kind, pause.since, pause.until, self._link.mac)
-        return await _done(self._link.pause(name, made))
+    async def pause(self, pause: Pause, left: int | None) -> bool:
+        if pause.by and not self._link.brought:
+            return False  # Which of them has that name is not known here yet.
+        by = self._made_on(pause)
+        # It has this name whenever it is told, and whoever tells it. A process that ended before it
+        # could write down that they know tells it again, and in another link each of them brings
+        # what holds there. It is one pause all the same.
+        made = Pause(pause.kind, pause.since, pause.until, by)
+        return await _done(self._link.pause(f"{by}/{pause.since}", made, left=left))
+
+    def _made_on(self, pause: Pause) -> str:
+        """On this one, unless a Mac is called what the pause says."""
+
+        there = {mac.name: mac.id for mac in self._link.status().macs[1:]}
+        return there.get(pause.by, self._link.mac)
 
     async def resume(self) -> bool:
         return await _done(self._link.resume())
@@ -690,6 +701,8 @@ class Sharing:
             lambda _, stamp: Shared(macs={mac: Written(info, stamp()) for mac, info in names.items()})
         )
         await link.has_brought()
+        # A pause from another of these Macs may hold here since before, and now there is a name to it.
+        await self._quiet.look()
 
     def _of_a_link_before(self, since: int) -> Shared:
         """What others have told this Mac there, as far as it tells such things itself."""

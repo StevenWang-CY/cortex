@@ -29,7 +29,9 @@ Paths begin in `cortex/`. `browser_extension/` and `desktop_shell/` are in `cort
   while the lid is closed. `continuous_ns` goes on meanwhile, so it is the one for whatever
   another Mac or a person relies on; it counts from the start of the computer that
   `machine_boot` names. An end that a wrong clock must not put off is a `BoundedDeadline`.
-  ([`application/clock.py`](cortex/application/clock.py))
+  A pause must not end too early either, so only `continuous_ns` ends it, for as long as the Mac
+  was not started again. ([`application/clock.py`](cortex/application/clock.py),
+  `services/keeping/quiet.py`)
 - **Time that nobody has seen does not count.** It counts if somebody looked at both ends of
   it and no more than 45 seconds lie between them. (`LONGEST_GAP` in
   `services/noticing/look.py`)

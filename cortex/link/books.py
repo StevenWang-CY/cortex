@@ -269,6 +269,8 @@ class Books:
                 self._say_once(Trouble("relay differs", mac, "history"), out)
             elif seq:
                 self.replica.note(mac, Tip(seq, digest))
+        for (mac, _), parts in self._unread.items():
+            self._cannot_read(mac, parts, out)
         self._compare(tips.get(self.replica.mac, [0, NO_ENTRY]), now, out)
         self.tell(now, out)
         self._fetch(now, out)
@@ -395,6 +397,11 @@ class Books:
             if now.steady_ms - since >= FETCH_AGAIN_MS:
                 self._say_once(Trouble("kept back", mac), out)
 
+    def _cannot_read(self, mac: str, parts: Iterable[str], out: Outcome) -> None:
+        """That Mac has a newer Cortex."""
+
+        self._say_once(Trouble("needs update", mac, ", ".join(sorted(parts))), out)
+
     def _say_once(self, trouble: Trouble, out: Outcome) -> None:
         """Once per connection is enough for something only a person can put right."""
 
@@ -418,7 +425,7 @@ class Books:
         if counts and news.newer:
             self._unread[entry.mac, entry.seq] = sorted(news.newer)
             self._keep_unread(out)
-            self._say_once(Trouble("needs update", entry.mac, ", ".join(sorted(news.newer))), out)
+            self._cannot_read(entry.mac, news.newer, out)
         if entry.covers is not None:
             # The relay may drop what this one contains once all have it.
             out.send.append({"op": "read", "upto": self.replica.have()})
