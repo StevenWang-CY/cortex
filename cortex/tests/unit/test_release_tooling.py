@@ -466,6 +466,33 @@ def test_macos_dmg_creation_fails_after_bounded_busy_retries(tmp_path: Path) -> 
     assert not output.exists()
 
 
+@pytest.mark.parametrize(("status", "ends"), [("Accepted", 0), ("Invalid", 1)])
+def test_what_apple_says_is_heard_to_the_end(tmp_path: Path, status: str, ends: int) -> None:
+    """If it refuses, its log says why, and the build passes that on."""
+
+    script = (_ROOT / "cortex/scripts/build_macos_app.sh").read_text(encoding="utf-8")
+    begin = script.index("notarize_and_staple() {")
+    function = script[begin:script.index("\n}\n", begin) + 3]
+    apple = tmp_path / "xcrun"
+    apple.write_text(f"""#!/bin/bash
+echo "$1 $2" >> "$EVIDENCE_DIR/asked"
+[ "$2" = submit ] && echo '{{"id": "4711", "status": "{status}"}}'
+[ "$2" = log ] && echo '{{"issues": [{{"path": "Cortex.app", "message": "No secure timestamp."}}]}}'
+exit 0
+""")
+    apple.chmod(0o755)
+    done = subprocess.run(
+        ["/bin/bash", "-euo", "pipefail", "-c", f"{function}\nnotarize_and_staple a.zip Cortex.app app"],
+        capture_output=True, text=True, timeout=30, check=False,
+        env={"PATH": f"{tmp_path}:/usr/bin:/bin", "EVIDENCE_DIR": str(tmp_path),
+             "PYTHON_BIN": sys.executable, "CORTEX_NOTARIZE_PROFILE": "somebody"},
+    )  # fmt: skip
+    asked = (tmp_path / "asked").read_text().split("\n")
+    assert done.returncode == ends, done.stderr
+    assert ("stapler staple" in asked) is (ends == 0)
+    assert ("Cortex.app: No secure timestamp." in done.stderr) is (ends == 1)
+
+
 def test_notarized_dmg_verification_requires_signature_ticket_and_gatekeeper() -> None:
     artifact = Path(f"/tmp/Cortex-{__version__}-macos-arm64.dmg")
 

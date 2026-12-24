@@ -297,11 +297,9 @@ import sys
 from pathlib import Path
 
 payload = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-if payload.get("status") != "Accepted":
-    raise SystemExit(f"notarization was not accepted: {payload.get('status')!r}")
 request_id = str(payload.get("id") or "").strip()
 if not request_id:
-    raise SystemExit("accepted notarization response omitted its request id")
+    raise SystemExit(f"Apple gave the request no number: {payload!r}")
 Path(sys.argv[2]).write_text(request_id + "\n", encoding="utf-8")
 PY
     local request_id
@@ -315,6 +313,17 @@ PY
     fi
     xcrun notarytool "${log_args[@]}" \
         > "${EVIDENCE_DIR}/notarytool-log-${label}.json"
+    # The verdict comes last: if Apple refuses, its log says why.
+    "${PYTHON_BIN}" - "${EVIDENCE_DIR}/notarytool-submit-${label}.json" "${EVIDENCE_DIR}/notarytool-log-${label}.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+said, log = (json.loads(Path(path).read_text(encoding="utf-8")) for path in sys.argv[1:3])
+if said.get("status") != "Accepted":
+    why = "\n".join(f"  {one.get('path')}: {one.get('message')}" for one in log.get("issues") or [])
+    raise SystemExit(f"Apple did not notarize it: {said.get('status')!r}\n{why or log}")
+PY
     xcrun stapler staple "${stapled_target}"
     xcrun stapler validate "${stapled_target}" \
         2>&1 | tee "${EVIDENCE_DIR}/stapler-validate-${label}.txt"
