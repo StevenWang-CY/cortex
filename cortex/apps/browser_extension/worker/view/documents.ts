@@ -68,7 +68,7 @@ const day = fields({
     rev: number, title: text, day: text, table,
     quieted: maybe(fields({ kind: oneOf(KINDS), title: text }, { detail: text, until: moment })),
 }, {
-    title_is_goal: yesOrNo, detail: text, date: text, hours24: yesOrNo, continue_from: text,
+    title_is_goal: yesOrNo, asks: yesOrNo, detail: text, date: text, hours24: yesOrNo, continue_from: text,
     told: list(text), begin: pickUp, pick_up: list(pickUp),
     week: list(fields({ date: text, label: text, total: text, table }, { detail: text })),
     recent_goals: list(text),

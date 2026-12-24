@@ -5,17 +5,17 @@ import { tell } from "../../between/messages";
 import { standing } from "../../between/standing";
 import { help, look } from "../press";
 import { follow, hidesWords, type Stored } from "../stored";
-import { asOf, hasSomethingToStayOn } from "../today";
+import { asOf } from "../today";
 import { Popup } from "./page";
 
 const root = document.getElementById("app") ?? document.body;
 
 function draw(stored: Stored): void {
-    const { ui, day } = stored, now = Date.now(), today = asOf(day, now);
+    const { ui, day } = stored;
     render(
         <Popup
-            apart={standing(ui)} unknown={ui.link === "unknown"} hidden={hidesWords(stored)} day={today} suggestion={ui.suggestion}
-            staying={ui.stay !== null && ui.link !== "unknown"} couldStay={hasSomethingToStayOn(today, now)} waiting={ui.waiting} sites={ui.sites}
+            apart={standing(ui)} unknown={ui.link === "unknown"} hidden={hidesWords(stored)} day={asOf(day, Date.now())} suggestion={ui.suggestion}
+            staying={ui.stay !== null && ui.link !== "unknown"} waiting={ui.waiting} sites={ui.sites}
             onAct={(act, { id, rev, manifest_sha256, step_ids }) => tell({ type: "suggestion", act: { id, rev, act, manifest_sha256, step_ids } })}
             onPause={(act) => tell({ type: "pause", act })}
             onPick={(act) => tell({ type: "pick up", act })}

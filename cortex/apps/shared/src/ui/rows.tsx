@@ -5,10 +5,10 @@ import { type Told, usePressed } from "./pressed";
 import { tip } from "./tip";
 import { Trouble } from "./trouble";
 
-/** Lines with a place at the left, and at the right what a press does. What this browser can open is a real link, so Command-click works. */
-export function PickUpRows({ rows, onPick }: { rows: readonly PickUp[]; onPick: (id: string) => void }) {
+/** Lines with a place at the left, and at the right what a press does. What this browser can open is a real link, so Command-click works. `kind` is a class of theirs. */
+export function PickUpRows({ rows, onPick, kind = "" }: { rows: readonly PickUp[]; onPick: (id: string) => void; kind?: string }) {
     return (
-        <ul class="rows">
+        <ul class={`rows ${kind}`.trim()}>
             {rows.map((row) => {
                 const inside = [<strong key="t">{row.title}</strong>, <span key="d">{row.note ?? row.detail}</span>];
                 return (
@@ -16,7 +16,7 @@ export function PickUpRows({ rows, onPick }: { rows: readonly PickUp[]; onPick: 
                         {row.href ? (
                             <a class="line" href={row.href} onPointerEnter={({ currentTarget }) => tip(currentTarget, row.href ?? "")}>{inside}</a>
                         ) : row.note ? (
-                            <div class="line" onPointerEnter={({ currentTarget }) => tip(currentTarget)}>{inside}</div>
+                            <div class="line noted" onPointerEnter={({ currentTarget }) => tip(currentTarget)}>{inside}</div>
                         ) : (
                             <button type="button" class="line" onPointerEnter={({ currentTarget }) => tip(currentTarget)} onClick={() => onPick(row.id)}>{inside}</button>
                         )}
@@ -34,12 +34,10 @@ interface Props {
     /** The latest word of Cortex about a suggestion. What comes of a press is one, so another word is the answer. */
     readonly latest: unknown;
     readonly onPick: (ids: readonly string[]) => Told;
-    /** What stands above the rows, beside the button for all of them. */
-    readonly heading?: string;
 }
 
 /** Things to carry on with. Cortex opens them, but for those that this browser can open by itself. */
-export function PickUps({ rows, from, latest, onPick, heading }: Props) {
+export function PickUps({ rows, from, latest, onPick }: Props) {
     const { waiting, lost, press } = usePressed(latest);
     /** Until somebody has answered, the same thing asked for again would be there twice. */
     const asked = useRef<readonly string[]>([]);
@@ -52,12 +50,12 @@ export function PickUps({ rows, from, latest, onPick, heading }: Props) {
     if (rows.length === 0) return null;
     return (
         <>
-            {heading && (
-                <div class="over">
-                    <h2 class="aside">{heading}</h2>
-                    {from && rows.length > 1 && <button type="button" class="press" onClick={() => pick(rows.map(({ id }) => id))}>Continue from {from}</button>}
-                </div>
-            )}
+            <div class="over">
+                <h2 class="aside">Pick up</h2>
+                {from && rows.length > 1 && (
+                    <button type="button" class="press" aria-description={`From ${from}`} onClick={() => pick(rows.map(({ id }) => id))}>Continue here</button>
+                )}
+            </div>
             <PickUpRows rows={rows} onPick={(id) => pick([id])} />
             <Trouble words={lost ? NO_ANSWER : ""} />
         </>

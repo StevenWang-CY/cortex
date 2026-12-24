@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { dayNamed, DAYS, FILE, FILE_ROW, GOAL, QUESTION, topOf } from "../support/documents";
+import { IN_SIGHT } from "../../between/messages";
+import { dayNamed, DAYS, FILE, FILE_ROW, GOAL, QUESTION, quietOf, topOf } from "../support/documents";
 import { Ours } from "../support/page";
 
 let page: Ours;
@@ -13,6 +14,8 @@ async function open(day: string | null = "two Macs", change = {}): Promise<void>
 }
 const veil = () => document.querySelector(".veil");
 const under = () => document.querySelector(".now p")?.textContent ?? "";
+/** Until when Cortex says nothing, and what can be pressed about that. */
+const quiet = () => [...document.querySelectorAll("header > .quiet > *")].map(({ textContent }) => textContent);
 
 describe("a new tab", () => {
     it("asks nobody what to draw, and says of which build it is", async () => {
@@ -25,10 +28,22 @@ describe("a new tab", () => {
         await open(name);
         const { quieted, told = [], week = [] } = dayNamed(name);
         expect([page.title, under()]).toEqual(topOf(name));
+        expect(quiet()).toEqual(quietOf(name));
         expect(document.querySelectorAll("svg.page")).toHaveLength(1);
         expect(document.querySelectorAll(".week li")).toHaveLength(week.length > 1 ? week.length : 0);
         expect([...document.querySelectorAll(".evening .under")].map(({ textContent }) => textContent)).toEqual(told);
         expect(page.parted).toBe(quieted?.kind === "pause" || quieted?.kind === "day");
+    });
+
+    it("speaks again for whoever has asked for quiet, unless they are about to pause it", async () => {
+        await open("quiet");
+        const [until = "", speak = ""] = quietOf("quiet");
+        expect(quiet()).toEqual([until, speak]);
+        await page.press("Pause");
+        expect(quiet()).toEqual([]);
+        await page.press("Never mind");
+        await page.press(speak);
+        expect(page.told).toEqual([{ type: "pause", act: { kind: "resume" } }]);
     });
 
     it("keeps no words anywhere but where the worker has put them", async () => {
@@ -38,20 +53,20 @@ describe("a new tab", () => {
 
     it("carries on with one thing, or with all of them", async () => {
         await open();
-        await page.press("Continue from Mac Studio");
+        await page.press("Continue here");
         expect(page.told).toEqual([{ type: "pick up", act: { ids: ["file", "paper", "talk"] } }]);
         // What comes of it is a suggestion, and that is not drawn here.
         await page.suggests("done", { ends: null });
         await page.press(FILE_ROW);
         expect(page.told[1]).toEqual({ type: "pick up", act: { ids: ["file"] } });
         // Until that has come of it, the rest is asked for without it.
-        await page.press("Continue from Mac Studio");
+        await page.press("Continue here");
         expect(page.told[2]).toEqual({ type: "pick up", act: { ids: ["paper", "talk"] } });
     });
 
     it("lets one write the goal where it stands, with the day still there to look at", async () => {
         await open("no goal");
-        await page.press(QUESTION);
+        await page.press("Set a goal");
         const field = document.querySelector<HTMLInputElement>("input[name=goal]");
         expect([field?.value, under(), document.querySelectorAll("svg.page").length]).toEqual(["", "", 1]);
         // The highlighter is on what they write, and in one place at a time.
@@ -197,7 +212,7 @@ describe("at rest", () => {
     it("turns the page over at four in the morning", async () => {
         await open();
         await page.passes(13 * 3_600_000);
-        expect([page.title, under()]).toEqual([QUESTION, "Your day will draw itself here."]);
+        expect(under()).toBe("Your day will draw itself here.");
     });
 });
 
@@ -215,7 +230,7 @@ describe("while somebody else looks on", () => {
         await open("screen shared");
         await page.stands({ hide_words: true });
         expect([page.title, under()]).toEqual([title, detail]);
-        const names = (table.lanes ?? []).map(({ label, note }) => (note ? `${label}, ${note}` : label));
+        const names = (table.lanes ?? []).map(({ label }) => label);
         expect([...document.querySelectorAll("svg.page .name")].map(({ textContent }) => textContent)).toEqual(names);
         expect(document.querySelectorAll(".week li")).toHaveLength(week.length);
         isSilent();
@@ -271,6 +286,29 @@ describe("without Cortex", () => {
         expect(document.querySelector("svg.page .held")).toBeNull();
         // The mark is parted all the same, for nothing is measured.
         expect(page.parted).toBe(true);
+    });
+});
+
+describe("as long as somebody can see it", () => {
+    /** The names of the lines that are open. */
+    const lines = () => page.chrome.lines.filter(({ open }) => open).map(({ name }) => name);
+
+    it("the worker has a line to it, and none while it is hidden", async () => {
+        await open();
+        expect(lines()).toEqual([IN_SIGHT]);
+        await page.look(false);
+        expect(lines()).toEqual([]);
+        await page.look(true);
+        expect(lines()).toEqual([IN_SIGHT]);
+    });
+
+    it("there is another line once the worker has come back, and nobody wakes it for that", async () => {
+        await open();
+        for (const line of page.chrome.lines) line.breaks();
+        await page.passes(60_000);
+        expect(lines()).toEqual([]);
+        await page.day("paused");
+        expect(lines()).toEqual([IN_SIGHT]);
     });
 });
 

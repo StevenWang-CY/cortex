@@ -159,6 +159,20 @@ describe("the day", () => {
         expect(world.statusBar[0]?.command).toBe(`${VIEW}.focus`);
     });
 
+    it("is known to be in front of somebody for as long as the panel is open, also by a Cortex that has come later", async () => {
+        await meet();
+        const watched = (): unknown[] => said("PAGE_WATCH").map(({ payload }) => payload);
+        await soon(() => expect(watched()).toEqual([{ page: "today", on: true }]));
+        side.shows(false);
+        await soon(() => expect(watched().at(-1)).toEqual({ page: "today", on: false }));
+        side.shows(true);
+        await soon(() => expect(watched()).toHaveLength(3));
+        const before = said("IDENTIFY").length;
+        door.guests.at(-1)?.close();
+        await soon(() => expect(said("IDENTIFY")).toHaveLength(before + 1));
+        await soon(() => expect(watched().slice(3)).toEqual([{ page: "today", on: true }]));
+    });
+
     it("can be paused from here", async () => {
         await meet();
         side.says({ type: "pause", act: { kind: "pause", minutes: 60 } });
@@ -336,8 +350,8 @@ describe("what is open here", () => {
         expect(await minute()).toBe(10);
     });
 
-    /** Everything that was said since the greeting, without its envelope. */
-    const unasked = (): unknown[] => door.said.slice(2).map(({ type, payload }) => [type, payload]);
+    /** Everything that was said since the greeting, without its envelope, and without a word about the panel. */
+    const unasked = (): unknown[] => door.said.slice(2).filter(({ type }) => type !== "PAGE_WATCH").map(({ type, payload }) => [type, payload]);
     const inFront = (name: string): unknown => ["IN_FRONT", { file: { repository: "github.com/somebody/parser", path: name } }];
 
     it("is not told unasked, but for the name of the file in front, and that a step is over", async () => {

@@ -3,21 +3,20 @@
  * doing; there is nothing to confirm, because every answer can be taken back
  * with one press. It stands in a `Place`, which looks after the keyboard.
  */
-export function Ask<Answer>({ label, question, answers, never, main = false, disabled = false, open, onOpen, onAnswer }: {
+export function Ask<Answer>({ label, question, answers, far = false, disabled = false, open, onOpen, onAnswer }: {
     label: string;
     /** For those who listen. */
     question: string;
     answers: readonly (readonly [text: string, answer: Answer])[];
-    /** The way out. */
-    never: string;
-    main?: boolean;
+    /** At the right end of its line. */
+    far?: boolean;
     disabled?: boolean;
     open: boolean;
     onOpen: (open: boolean) => void;
     onAnswer: (answer: Answer) => void;
 }) {
     if (!open) {
-        return <button type="button" class={main ? "press main" : "press"} disabled={disabled} onClick={() => onOpen(true)}>{label}</button>;
+        return <button type="button" class={far ? "press far" : "press"} disabled={disabled} onClick={() => onOpen(true)}>{label}</button>;
     }
     const leave = (event: KeyboardEvent) => {
         if (event.key !== "Escape") return;
@@ -37,7 +36,7 @@ export function Ask<Answer>({ label, question, answers, never, main = false, dis
                     {text}
                 </button>
             ))}
-            <button type="button" class="press far" onClick={() => onOpen(false)}>{never}</button>
+            <button type="button" class="press far" onClick={() => onOpen(false)}>Never mind</button>
         </div>
     );
 }

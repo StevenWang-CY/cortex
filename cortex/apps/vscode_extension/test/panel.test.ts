@@ -12,13 +12,15 @@ const DAY = views.day["two Macs"] as unknown as DayView;
 
 let snapshot: Snapshot;
 let pressed: Press[];
+let seen: boolean[];
 let panel: Panel;
 let side: SideBarView;
 
 beforeEach(() => {
     snapshot = { standing: "up", day: DAY, suggestion: null };
     pressed = [];
-    panel = new Panel(Uri.file("/extension/out/panel") as never, () => snapshot, (press) => pressed.push(press));
+    seen = [];
+    panel = new Panel(Uri.file("/extension/out/panel") as never, () => snapshot, (press) => pressed.push(press), (on) => seen.push(on));
     side = new SideBarView();
     panel.resolveWebviewView(side.view);
 });
@@ -85,7 +87,7 @@ describe("what there is to draw", () => {
     it("goes nowhere before the view was opened, or after it was taken away", () => {
         side.disposes();
         change("two");
-        new Panel(Uri.file("/extension/out/panel") as never, () => snapshot, () => undefined).draw();
+        new Panel(Uri.file("/extension/out/panel") as never, () => snapshot, () => undefined, () => undefined).draw();
         expect(side.received).toEqual([]);
     });
 
@@ -96,6 +98,19 @@ describe("what there is to draw", () => {
         change("two");
         expect([side.received.length, other.received.length]).toEqual([0, 1]);
     });
+});
+
+it("says whether somebody can see it, for as long as it is the one that is there", () => {
+    side.shows(false);
+    side.shows(true);
+    expect(seen).toEqual([true, false, true]);
+    const other = new SideBarView();
+    panel.resolveWebviewView(other.view);
+    side.shows(false);
+    side.disposes();
+    expect(seen).toEqual([true, false, true, true]);
+    other.disposes();
+    expect(seen.at(-1)).toBe(false);
 });
 
 it("what somebody presses is passed on, that the page is ready is not", () => {

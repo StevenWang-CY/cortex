@@ -9,6 +9,7 @@ import * as vscode from "vscode";
 import type { Forgotten, MessageType } from "@shared/generated/cortex_schemas";
 import type { Frame } from "@shared/wire/envelope";
 import { Front, isPaused } from "@shared/wire/front";
+import { Seen } from "@shared/wire/seen";
 import { openApp, RELEASES } from "./app";
 import { isHere, USUAL } from "./connection/address";
 import { Connection } from "./connection/connection";
@@ -41,7 +42,10 @@ export async function activate(extension: vscode.ExtensionContext): Promise<void
         line?.stands(snapshot);
     });
     let line: Line | null = null;
-    const panel = new Panel(vscode.Uri.joinPath(extension.extensionUri, "out", "panel"), () => shown.now, (press) => line?.pressed(press));
+    const seen = new Seen((on) => line?.say("PAGE_WATCH", { page: "today", on }) ?? false);
+    const panel = new Panel(
+        vscode.Uri.joinPath(extension.extensionUri, "out", "panel"), () => shown.now, (press) => line?.pressed(press), (on) => seen.is(on),
+    );
     const end = new AbortController();
     extension.subscriptions.push(
         log, status, shown, vscode.window.registerWebviewViewProvider(VIEW, panel),
@@ -50,18 +54,21 @@ export async function activate(extension: vscode.ExtensionContext): Promise<void
 
     // Whatever there is to see is there now. Which journal is ours can take a moment to find out.
     const journal = await journalOf(extension, vscode.env.sessionId, log);
-    if (!end.signal.aborted) line = join(journal, extension, shown, log);
+    if (!end.signal.aborted) line = join(journal, extension, shown, log, () => seen.met());
 }
 
 /** The line to Cortex, with everything that hangs on it. */
 interface Line {
     pressed(press: Exclude<Press, { type: "ready" }>): void;
+    /** False if Cortex cannot hear it. */
+    say(type: MessageType, payload: object): boolean;
     /** This is how Cortex stands now. */
     stands(snapshot: Snapshot): void;
     close(): void;
 }
 
-function join(journal: WindowJournal, extension: vscode.ExtensionContext, shown: Shown, log: vscode.LogOutputChannel): Line {
+/** `met` is called whenever Cortex is there again. */
+function join(journal: WindowJournal, extension: vscode.ExtensionContext, shown: Shown, log: vscode.LogOutputChannel, met: () => void): Line {
     const boot = randomUUID();
     const participant = new EditorParticipant({
         journal, boot,
@@ -77,7 +84,10 @@ function join(journal: WindowJournal, extension: vscode.ExtensionContext, shown:
             log.info(`Cortex is ${link}`);
             shown.turned(link);
         },
-        met: (epoch) => void participant.connected(epoch),
+        met: (epoch) => {
+            void participant.connected(epoch);
+            met();
+        },
         heard: (frame) => routes.get(frame.type)?.(frame),
     });
     const presses = new Presses(journal.name, (type, payload) => connection.say(type, payload));
@@ -161,6 +171,7 @@ function join(journal: WindowJournal, extension: vscode.ExtensionContext, shown:
             if (press.type === "app") void app();
             else presses.tell(press);
         },
+        say: (type, payload) => connection.say(type, payload),
         stands: ({ day }) => listen(day !== null && !isPaused(day)),
         close() {
             for (const part of [listening, lastUse, whereabouts, steps, participant]) part.dispose();

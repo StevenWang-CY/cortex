@@ -23,7 +23,7 @@ interface Props {
 /**
  * Stands in for a site the person asked to be kept from. It never replaces a page
  * they were already on, it never goes anywhere by itself, and the way through is
- * one click, in plain sight. Both ways keep their places when the time is over.
+ * one click, in plain sight.
  */
 export function Away({ site, waits, why, still, leads, onBack, onThrough, onAlways }: Props) {
     const line = waits ? `${site} can wait${waits.until && ` until ${waits.until}`}.${waits.goal && " You asked Cortex to say so."}` : why;
@@ -35,13 +35,14 @@ export function Away({ site, waits, why, still, leads, onBack, onThrough, onAlwa
                     <Headline text={waits ? waits.goal || "You asked to stay on this." : `${site} no longer waits.`} />
                     {line && <p>{line}</p>}
                     <div class="bar">
-                        <button type="button" class={waits || !leads ? "press main" : "press"} onClick={onBack}>Go back</button>
-                        {leads && (
-                            <button type="button" class={waits ? "press" : "press main"} onClick={onThrough}>
-                                {waits ? "Open it anyway" : `Go on to ${site}`}
-                            </button>
+                        {leads && !waits && <button key="on" type="button" class="press main" onClick={onThrough}>Go on to {site}</button>}
+                        <button key="back" type="button" class={waits || !leads ? "press main" : "press"} onClick={onBack}>Go back</button>
+                        {leads && waits && (
+                            <>
+                                <button type="button" class="press" onClick={onThrough}>Open it anyway</button>
+                                <button type="button" class="press always" onClick={onAlways}>Always let this site through</button>
+                            </>
                         )}
-                        {leads && waits && <button type="button" class="press always" onClick={onAlways}>Always let this site through</button>}
                     </div>
                 </section>
             </main>

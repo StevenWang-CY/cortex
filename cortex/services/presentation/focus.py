@@ -69,7 +69,7 @@ class FocusFacts:
     since: int | None = None
     """They have been with one thing from then on."""
     hard: str = ""
-    """The fact that says so: "the same error for 27 minutes"."""
+    """The fact that says so: "the same error for twenty-seven minutes"."""
     said: int | None = None
     """When they said themselves that it is hard going."""
     holds: int = 0

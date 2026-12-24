@@ -81,11 +81,11 @@ describe("the setup page", () => {
         expect(looks()).toBe(before);
     });
 
-    it("says what is seen, changed and sent before anything is, and where Cortex passes it on", async () => {
+    it("says what is seen, changed and sent before anything is, and who decides what goes on from there", async () => {
         await open();
         expect([...document.querySelectorAll("dt")].map(({ textContent }) => textContent)).toEqual(["Sees", "Changes", "Sends", "New tab"]);
         expect([...document.querySelectorAll("dd")][2]?.textContent).toBe(
-            "To Cortex on this Mac, and nowhere else. Cortex passes on titles and sites if you switch on Claude, and open pages if you link your Macs and choose to.");
+            "To Cortex on this Mac, and nowhere else. What Cortex passes on, you decide there.");
     });
 
     it("shows the day without its words while somebody else looks on", async () => {

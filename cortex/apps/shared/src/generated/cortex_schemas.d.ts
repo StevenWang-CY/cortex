@@ -60,7 +60,13 @@ export type InterventionLifecycleState1 =
  * What LeetCode says about a submission, in its words.
  */
 export type SubmissionResult =
-  "Accepted" | "Wrong Answer" | "Runtime Error" | "Time Limit Exceeded" | "Memory Limit Exceeded" | "Compile Error";
+  | "Accepted"
+  | "Wrong Answer"
+  | "Runtime Error"
+  | "Time Limit Exceeded"
+  | "Memory Limit Exceeded"
+  | "Output Limit Exceeded"
+  | "Compile Error";
 /**
  * What it is about; see ``MessageType``.
  */
@@ -329,7 +335,7 @@ export interface TabInfo {
    */
   tab_id?: number;
   /**
-   * First 16 hex digits of the SHA-256 of the page's address. The browser's number for a tab may belong to another page later; this tells.
+   * First 16 hex digits of the SHA-256 of the page's address without its #part. The browser's number for a tab may belong to another page later; this tells.
    */
   page?: string;
   /**
@@ -554,10 +560,6 @@ export interface Lane {
    * What the person calls this Mac. Never the computer's name.
    */
   label: string;
-  /**
-   * For example 'away since 14:02'.
-   */
-  note?: string | null;
   /**
    * This very Mac.
    */

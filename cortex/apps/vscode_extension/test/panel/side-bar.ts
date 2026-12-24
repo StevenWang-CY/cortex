@@ -114,7 +114,7 @@ export class Shown {
 /** What the extension gives to VS Code, with the style VS Code puts before it. */
 function documentOf(): string {
     const side = new SideBarView();
-    new Panel(Uri.file("/panel") as never, () => up(views.day["two Macs"]), () => undefined).resolveWebviewView(side.view);
+    new Panel(Uri.file("/panel") as never, () => up(views.day["two Macs"]), () => undefined, () => undefined).resolveWebviewView(side.view);
     return String(side.documents[0]).replace("<head>", `<head><style>${STYLE}</style>`);
 }
 

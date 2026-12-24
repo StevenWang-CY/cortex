@@ -1,9 +1,11 @@
 /**
- * The first line. It is the goal, or asks for one, and this is where one writes it.
+ * The first line. It is the goal, or asks for one, and this is where one writes it. After ten
+ * minutes without one it says how the day stands, and "Set a goal" is somewhere below.
  *
  * Until Cortex has answered, the new goal stands here already. If no answer comes, the
  * line is open again with the words in it: what somebody has written is never lost.
  */
+import type { RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { DayView } from "../generated/cortex_schemas";
 import { NO_ANSWER } from "./card";
@@ -17,20 +19,12 @@ export const QUESTION = "What are you working on?";
 /** Letters in a goal. Cortex takes no more. */
 const LONGEST = 200;
 
-/**
- * What stands under the first line: how it goes, or until when Cortex is quiet. If the first
- * line asks for a goal, what the document has for it stands here as well, unless that is the
- * same question. `brief`: something else takes the place of how it goes.
- */
-export function underGoal({ title, asks: itAsks = false, detail, quieted }: DayView, asks: boolean, brief = false): string {
-    const how = quieted?.kind === "quiet" ? `${quieted.title}.` : brief ? "" : detail;
-    return [asks && !itAsks ? title : "", how].filter(Boolean).join(" ");
-}
-
 /** The goal, and what the person is doing about it. */
 export interface Writing {
     /** What stands in the first line now. Empty if there is no goal. */
     readonly goal: string;
+    /** The first line is about it: there is one, or it asks for one, or somebody is writing one. */
+    readonly stands: boolean;
     /** Others there were before. */
     readonly others: readonly string[];
     readonly open: boolean;
@@ -38,6 +32,8 @@ export interface Writing {
     readonly words: string;
     /** What became of the last one, if nothing did. */
     readonly trouble: string;
+    /** They came from "Set a goal", and go back there if nothing comes of it. */
+    readonly fromBelow: RefObject<boolean>;
     readonly onOpen: (open: boolean) => void;
     readonly onGoal: (title: string) => void;
 }
@@ -49,20 +45,23 @@ export interface Writing {
  */
 export function useGoal(day: DayView, open: boolean, onOpen: (open: boolean) => void, tell: (title: string) => Told): Writing {
     const now = day.title_is_goal ? day.title : "";
-    const { waiting, lost, press, leave } = usePressed(now), [sent, setSent] = useState("");
+    const { waiting, lost, press, leave } = usePressed(now), [sent, setSent] = useState(""), fromBelow = useRef(false);
     const missing = lost && sent !== now;
     useEffect(() => { if (missing) onOpen(true); }, [missing]);
     return {
         goal: waiting ? sent : now,
+        stands: open || waiting || day.asks === true || now !== "",
         others: (day.recent_goals ?? []).filter((goal) => goal !== now).slice(0, 3),
         open,
         words: waiting || missing ? sent : now,
         trouble: missing ? `${NO_ANSWER} ${now ? "The goal is still the old one." : "The goal is not set."}` : "",
+        fromBelow,
         onOpen: (open) => {
             if (missing) leave();
             onOpen(open);
         },
         onGoal: (title) => {
+            fromBelow.current = false;
             onOpen(false);
             if (title === now && !waiting && !missing) return;
             setSent(title);
@@ -72,7 +71,7 @@ export function useGoal(day: DayView, open: boolean, onOpen: (open: boolean) => 
 }
 
 /** `look` is the class of the first line on this page, and of the field that takes its place. */
-export function Goal({ goal, others, open, words, trouble, onOpen, onGoal, look = "title" }: Writing & { look?: string }) {
+export function Goal({ goal, others, open, words, trouble, onOpen, onGoal, look = "title" }: Omit<Writing, "stands" | "fromBelow"> & { look?: string }) {
     const field = useRef<HTMLInputElement>(null), before = useRef(goal);
     // The answer has come after all: what stands in the field is the goal by now.
     useEffect(() => {
@@ -81,7 +80,12 @@ export function Goal({ goal, others, open, words, trouble, onOpen, onGoal, look 
     }, [goal]);
     // What is typed replaces the old goal, and goes on after words that nobody has taken yet. This has
     // to be so before the first letter comes, or the letters before it would be replaced as well.
-    useLayoutEffect(() => { if (open) field.current?.setSelectionRange(trouble ? words.length : 0, words.length); }, [open]);
+    useLayoutEffect(() => {
+        if (!open) return;
+        // Nobody has asked for a field that opens by itself.
+        if (!trouble) field.current?.focus();
+        field.current?.setSelectionRange(trouble ? words.length : 0, words.length);
+    }, [open]);
     if (!open) {
         return (
             <Place>
@@ -134,5 +138,26 @@ export function Goal({ goal, others, open, words, trouble, onOpen, onGoal, look 
                 </div>
             </form>
         </Place>
+    );
+}
+
+/** Where the first line says how the day stands, this opens the field in its place. */
+export function SetAGoal({ fromBelow, onOpen }: Writing) {
+    const button = useRef<HTMLButtonElement>(null);
+    // It was gone while somebody was writing. Whoever has thought better of it is back here.
+    useLayoutEffect(() => {
+        if (fromBelow.current) button.current?.focus();
+        fromBelow.current = false;
+    }, []);
+    return (
+        <button
+            ref={button} type="button" class="press"
+            onClick={() => {
+                fromBelow.current = true;
+                onOpen(true);
+            }}
+        >
+            Set a goal
+        </button>
     );
 }

@@ -35,7 +35,7 @@ NIGHT: Final[dict[str, str]] = {
 # With more contrast, what is drawn in the one is drawn in the other.
 CONTRAST: Final[dict[str, str]] = {
     "rule": "lane",
-    "rule_2": "rule",
+    "rule_2": "lane",
     "ink_3": "ink_2",
 }
 

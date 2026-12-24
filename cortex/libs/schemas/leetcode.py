@@ -15,6 +15,7 @@ class SubmissionResult(StrEnum):
     RUNTIME_ERROR = "Runtime Error"
     TIME_LIMIT_EXCEEDED = "Time Limit Exceeded"
     MEMORY_LIMIT_EXCEEDED = "Memory Limit Exceeded"
+    OUTPUT_LIMIT_EXCEEDED = "Output Limit Exceeded"
     COMPILE_ERROR = "Compile Error"
 
 

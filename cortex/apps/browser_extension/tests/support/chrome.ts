@@ -39,6 +39,38 @@ export class Event<Args extends unknown[]> {
     forget(): void { this.listeners.clear(); }
 }
 
+/** One end of a line between a page, or a script on a site, and the worker. */
+export class Line {
+    readonly onDisconnect = new Event<[Line]>();
+    private other: Line | null = null;
+
+    private constructor(readonly name: string, readonly sender: { readonly id: string; readonly url: string }) {}
+
+    /** Both ends of a new one. */
+    static between(name: string, url: string): readonly [here: Line, there: Line] {
+        const [here, there] = [new Line(name, { id: ID, url }), new Line(name, { id: ID, url })];
+        [here.other, there.other] = [there, here];
+        return [here, there];
+    }
+
+    /** Whoever ends it is not told so. */
+    readonly disconnect = (): void => {
+        const { other } = this;
+        if (!other) return;
+        this.other = other.other = null;
+        other.onDisconnect.happens(other);
+    };
+
+    /** Whoever has the other end is gone. */
+    breaks(): void {
+        if (!this.other) return;
+        this.other = this.other.other = null;
+        this.onDisconnect.happens(this);
+    }
+
+    get open(): boolean { return this.other !== null; }
+}
+
 export class Area {
     private readonly kept = new Map<string, string>();
     /** The names of the values that were written, one line for each write. */
@@ -146,6 +178,7 @@ export class Chrome {
     readonly updated = new Event<[number, chrome.tabs.OnUpdatedInfo, chrome.tabs.Tab]>(this.asleep);
     readonly focus = new Event<[number]>(this.asleep);
     readonly message = new Event<[unknown, chrome.runtime.MessageSender, (answer: unknown) => void]>(this.asleep);
+    readonly connected = new Event<[Line]>(this.asleep);
     readonly alarm = new Event<[{ name: string }]>(this.asleep);
     readonly installed = new Event<[{ reason: string }]>(this.asleep);
     readonly startup = new Event<[]>(this.asleep);
@@ -162,6 +195,8 @@ export class Chrome {
     readonly worn = { icon: "", title: "", times: 0 };
     /** Messages the extension sent to itself, from one of its pages or a script on a site. */
     readonly told: unknown[] = [];
+    /** The ends of the lines that pages have to the worker, on the side of the page. */
+    readonly lines: Line[] = [];
     /** What the worker, or whoever hears them, answers. */
     answers: (message: unknown) => unknown = () => true;
     /** The native host. Without one, the browser says so. */
@@ -205,6 +240,14 @@ export class Chrome {
         const made = new Chrome();
         vi.stubGlobal("chrome", made.seen);
         return made;
+    }
+
+    /** Somebody has a line to the worker from now on. Returns their end of it. */
+    line(name: string, url: string): Line {
+        const [here, there] = Line.between(name, url);
+        this.lines.push(here);
+        this.connected.happens(there);
+        return here;
     }
 
     // -- trouble -----------------------------------------------------------------------
@@ -548,13 +591,14 @@ export class Chrome {
         },
         runtime: {
             id: ID as string | undefined,
-            onMessage: this.message, onInstalled: this.installed, onStartup: this.startup,
+            onMessage: this.message, onConnect: this.connected, onInstalled: this.installed, onStartup: this.startup,
             getURL: (path: string) => OURS + path,
             getPlatformInfo: async () => ({ os: "mac" }),
             sendMessage: async (message: unknown) => {
                 this.told.push(message);
                 return this.answers(message);
             },
+            connect: ({ name }: { readonly name: string }) => this.line(name, `${OURS}newtab.html`),
             sendNativeMessage: async (name: string, message: { readonly command: string }) => {
                 if (!this.host) throw new Error("Specified native messaging host not found.");
                 this.asked.push(message.command);

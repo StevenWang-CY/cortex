@@ -1,7 +1,8 @@
 /**
  * How a page learns what to draw: it reads what the worker has written and
- * follows it. It never asks the worker.
+ * follows it. It never asks the worker. The worker learns in turn that it is seen.
  */
+import { IN_SIGHT } from "../between/messages";
 import { DAY, type DayView, NEW_TAB, type Snapshot, SNAPSHOT, UNKNOWN } from "../between/snapshot";
 
 export interface Stored {
@@ -13,10 +14,28 @@ export interface Stored {
 
 const NOTHING: Stored = { ui: UNKNOWN, day: null, newTab: true };
 
+let line: chrome.runtime.Port | null = null;
+
+/**
+ * As long as somebody can see this page the worker has a line to it, which ends with the page,
+ * however that goes. If the worker ends first, the next one gets a line with whatever it writes.
+ */
+function keepLine(): void {
+    if (document.hidden) {
+        line?.disconnect();
+        line = null;
+    } else if (!line) {
+        line = chrome.runtime.connect({ name: IN_SIGHT });
+        line.onDisconnect.addListener(() => { line = null; });
+    }
+}
+
 /** Call `draw` with what is stored now, and again whenever that changes. */
 export async function follow(draw: (stored: Stored) => void): Promise<void> {
     let stored = NOTHING;
     let read = false;
+    document.addEventListener("visibilitychange", keepLine);
+    keepLine();
     const take = (found: Readonly<Record<string, unknown>>): void => {
         stored = {
             ui: SNAPSHOT in found ? (found[SNAPSHOT] as Snapshot | undefined) ?? UNKNOWN : stored.ui,
@@ -26,6 +45,7 @@ export async function follow(draw: (stored: Stored) => void): Promise<void> {
     };
     const changed: Record<string, unknown> = {};
     chrome.storage.onChanged.addListener((changes) => {
+        keepLine();
         for (const [name, { newValue }] of Object.entries(changes)) changed[name] = newValue;
         if (!read || ![SNAPSHOT, DAY, NEW_TAB].some((name) => name in changes)) return;
         take(Object.fromEntries(Object.entries(changes).map(([name, { newValue }]) => [name, newValue])));

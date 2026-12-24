@@ -134,16 +134,10 @@ describe("what was submitted", () => {
         expect(vi.getTimerCount()).toBe(1);
     });
 
-    it.each([["Wrong Answer", 1], ["Runtime Error", 1], ["Time Limit Exceeded", 1], ["Memory Limit Exceeded", 1], ["Compile Error", 0]])("knows a %s", async (text, wrong) => {
+    it.each([["Wrong Answer", 1], ["Runtime Error", 1], ["Time Limit Exceeded", 1], ["Memory Limit Exceeded", 1], ["Output Limit Exceeded", 1], ["Compile Error", 0]])("knows a %s", async (text, wrong) => {
         await problem();
         await submits(text);
         expect(latest().problem).toMatchObject({ last: text, wrong });
-    });
-
-    it("counts one that wrote too much as well, although Cortex has no word for it", async () => {
-        await problem();
-        await submits("Output Limit Exceeded");
-        expect(latest().problem).toMatchObject({ last: null, wrong: 1 });
     });
 
     /** Somebody has the keyboard in one of these, and hits these keys there. */

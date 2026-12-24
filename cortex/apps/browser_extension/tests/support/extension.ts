@@ -102,8 +102,9 @@ export class Extension {
         Socket.cut();
         for (const event of [
             chrome.message, chrome.alarm, chrome.installed, chrome.startup, chrome.command, chrome.committed, chrome.renamed, chrome.completed,
-            chrome.led, chrome.created, chrome.activated, chrome.updated, chrome.focus,
+            chrome.led, chrome.created, chrome.activated, chrome.updated, chrome.focus, chrome.connected,
         ]) event.forget();
+        for (const line of chrome.lines.splice(0)) line.breaks();
         await this.turns();
         // Its timers go with it. This sets the clock back as well.
         const now = Date.now();

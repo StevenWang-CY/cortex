@@ -2,9 +2,9 @@ import { useState } from "preact/hooks";
 import type { PauseAct } from "@shared/generated/cortex_schemas";
 import { Ask } from "@shared/ui/ask";
 import { Evening } from "@shared/ui/evening";
-import { Goal, underGoal, useGoal } from "@shared/ui/goal";
+import { Goal, SetAGoal, useGoal } from "@shared/ui/goal";
 import { Brand } from "@shared/ui/mark";
-import { PauseControl } from "@shared/ui/pause";
+import { PauseControl, QuietLine } from "@shared/ui/pause";
 import { Place } from "@shared/ui/place";
 import type { Told } from "@shared/ui/pressed";
 import { PickUps } from "@shared/ui/rows";
@@ -44,8 +44,6 @@ interface Props extends Does {
     suggestion: SuggestionView | null;
     /** The distracting sites wait at this moment. */
     staying: boolean;
-    /** There is something to stay on. */
-    couldStay: boolean;
     /** "Eleven sites wait until 16:20." */
     waiting: string;
     sites: readonly Site[];
@@ -58,7 +56,7 @@ const STAY: readonly (readonly [text: string, minutes: number])[] = [
 ];
 
 /** What Cortex is doing, and how to stop it. */
-export function Popup({ apart, unknown, hidden, day, suggestion: latest, staying, couldStay, waiting, sites, ...does }: Props) {
+export function Popup({ apart, unknown, hidden, day, suggestion: latest, staying, waiting, sites, ...does }: Props) {
     const quieted = apart ? null : day.quieted;
     const held = !apart && isPaused(day);
     /** Others may see the screen. This day says so in the place of the goal, and has nothing private in it. */
@@ -77,14 +75,14 @@ export function Popup({ apart, unknown, hidden, day, suggestion: latest, staying
     const listed = listing && wait;
     const which = wait && <Sites waiting={waiting} sites={sites} open={listed} onOpen={setListing} onSite={does.onSite} />;
     const hold = staying ? (
-        <button type="button" class="press" onClick={() => { does.onStay(null); }}>Let go</button>
-    ) : (choosing || (couldStay && !apart && !held && !suggestion)) && (
+        <button type="button" class="press far" onClick={() => { does.onStay(null); }}>Let go</button>
+    ) : (choosing || (day.title_is_goal && takesGoal && !suggestion)) && (
         <Ask
-            label="Stay on this" question="Stay on this for how long" answers={STAY} never="Never mind"
+            label="Stay on this" question="Stay on this for how long" answers={STAY} far
             open={choosing} onOpen={(open) => { ask(open ? "stay" : null); }} onAnswer={does.onStay}
         />
     );
-    const under = apart ? apart.text : hidden ? "" : underGoal(day, takesGoal && !goal.goal, wait);
+    const under = apart ? apart.text : hidden || wait ? "" : day.detail;
     return (
         <main>
             <header>
@@ -99,7 +97,7 @@ export function Popup({ apart, unknown, hidden, day, suggestion: latest, staying
                 </>
             ) : (
                 <section role={apart ? "status" : undefined}>
-                    {takesGoal ? (
+                    {takesGoal && goal.stands ? (
                         <Goal {...goal} />
                     ) : hidden && !apart ? (
                         <h1 class="unseen">Your day</h1>
@@ -119,6 +117,7 @@ export function Popup({ apart, unknown, hidden, day, suggestion: latest, staying
                     <PickUps rows={rows} latest={latest && [latest.id, latest.rev]} onPick={(ids) => does.onPick({ ids: ids as Picked["ids"] })} />
                     {!unknown && (
                         <footer class="bar foot">
+                            {!apart && !suggestion && <QuietLine quieted={quieted} onPause={does.onPause} />}
                             {apart?.button && <Helping button={apart.button} onHelp={does.onHelp} />}
                             {!apart && !choosing && (
                                 <PauseControl
@@ -126,6 +125,7 @@ export function Popup({ apart, unknown, hidden, day, suggestion: latest, staying
                                     open={asking === "pause"} onOpen={(open) => { ask(open ? "pause" : null); }}
                                 />
                             )}
+                            {takesGoal && !goal.stands && !suggestion && asking === null && <SetAGoal {...goal} />}
                             {asking !== "pause" && hold && <Place>{hold}</Place>}
                             {held && <button type="button" class="press far" onClick={() => { does.onHelp("stop"); }}>Quit Cortex</button>}
                         </footer>

@@ -257,7 +257,7 @@ describe("while somebody stays on something", () => {
         ]);
     });
 
-    it.each([[0, 5, "0:05", "12:05 am"], [9, 0, "9:00", "9:00 am"], [12, 0, "12:00", "12:00 pm"], [23, 59, "23:59", "11:59 pm"]])("clock %i:%i", (hour, minute, whole, half) => {
+    it.each([[0, 5, "0:05", "12:05 am"], [9, 0, "9:00", "9:00 am"], [12, 0, "12:00", "noon"], [12, 1, "12:01", "12:01 pm"], [0, 0, "0:00", "midnight"], [23, 59, "23:59", "11:59 pm"]])("clock %i:%i", (hour, minute, whole, half) => {
         const at = new Date(2026, 11, 22, hour, minute).getTime();
         expect([clock(at, true), clock(at, false)]).toEqual([whole, half]);
     });

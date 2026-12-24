@@ -45,12 +45,10 @@
     "lanes": [
      {
       "label": "MacBook Pro",
-      "note": null,
       "here": true
      },
      {
       "label": "Mac Studio",
-      "note": null,
       "here": false
      }
     ],
@@ -302,12 +300,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -411,12 +407,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -478,12 +472,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -616,12 +608,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -719,12 +709,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -887,7 +875,6 @@
     "lanes": [
      {
       "label": "MacBook Pro",
-      "note": null,
       "here": true
      }
     ],
@@ -1116,7 +1103,6 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        }
       ],
@@ -1214,7 +1200,6 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        }
       ],
@@ -1341,7 +1326,6 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        }
       ],
@@ -1439,7 +1423,6 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        }
       ],
@@ -1586,17 +1569,14 @@
     "lanes": [
      {
       "label": "MacBook Pro",
-      "note": null,
       "here": true
      },
      {
       "label": "Mac Studio",
-      "note": null,
       "here": false
      },
      {
       "label": "Mac mini",
-      "note": null,
       "here": false
      }
     ],
@@ -1794,17 +1774,14 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        },
        {
         "label": "Mac mini",
-        "note": null,
         "here": false
        }
       ],
@@ -1908,17 +1885,14 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        },
        {
         "label": "Mac mini",
-        "note": null,
         "here": false
        }
       ],
@@ -1980,17 +1954,14 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        },
        {
         "label": "Mac mini",
-        "note": null,
         "here": false
        }
       ],
@@ -2123,17 +2094,14 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        },
        {
         "label": "Mac mini",
-        "note": null,
         "here": false
        }
       ],
@@ -2231,17 +2199,14 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        },
        {
         "label": "Mac mini",
-        "note": null,
         "here": false
        }
       ],
@@ -2374,12 +2339,10 @@
     "lanes": [
      {
       "label": "MacBook Pro",
-      "note": null,
       "here": true
      },
      {
       "label": "Mac Studio",
-      "note": null,
       "here": false
      }
     ],
@@ -2631,12 +2594,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -2740,12 +2701,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -2807,12 +2766,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -2945,12 +2902,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -3048,12 +3003,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -3216,12 +3169,10 @@
     "lanes": [
      {
       "label": "MacBook Pro",
-      "note": null,
       "here": true
      },
      {
       "label": "Mac Studio",
-      "note": null,
       "here": false
      }
     ],
@@ -3473,12 +3424,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -3582,12 +3531,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -3649,12 +3596,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -3787,12 +3732,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -3890,12 +3833,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -4058,12 +3999,10 @@
     "lanes": [
      {
       "label": "MacBook Pro",
-      "note": null,
       "here": true
      },
      {
       "label": "Mac Studio",
-      "note": null,
       "here": false
      }
     ],
@@ -4315,12 +4254,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -4424,12 +4361,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -4491,12 +4426,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -4629,12 +4562,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -4732,12 +4663,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -4900,12 +4829,10 @@
     "lanes": [
      {
       "label": "MacBook Pro",
-      "note": null,
       "here": true
      },
      {
       "label": "Mac Studio",
-      "note": null,
       "here": false
      }
     ],
@@ -5157,12 +5084,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -5266,12 +5191,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -5333,12 +5256,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -5471,12 +5392,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -5574,12 +5493,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -5742,12 +5659,10 @@
     "lanes": [
      {
       "label": "MacBook Pro",
-      "note": null,
       "here": true
      },
      {
       "label": "Mac Studio",
-      "note": null,
       "here": false
      }
     ],
@@ -5999,12 +5914,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -6108,12 +6021,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -6175,12 +6086,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -6313,12 +6222,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -6416,12 +6323,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -6584,7 +6489,6 @@
     "lanes": [
      {
       "label": "MacBook Pro",
-      "note": null,
       "here": true
      }
     ],
@@ -6646,7 +6550,6 @@
     "lanes": [
      {
       "label": "MacBook Pro",
-      "note": null,
       "here": true
      }
     ],
@@ -6732,7 +6635,6 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        }
       ],
@@ -6830,7 +6732,6 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        }
       ],
@@ -6879,7 +6780,6 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        }
       ],
@@ -7006,7 +6906,6 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        }
       ],
@@ -7104,7 +7003,6 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        }
       ],
@@ -7176,7 +7074,6 @@
     "lanes": [
      {
       "label": "MacBook Pro",
-      "note": null,
       "here": true
      }
     ],
@@ -7249,7 +7146,6 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        }
       ],
@@ -7347,7 +7243,6 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        }
       ],
@@ -7474,7 +7369,6 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        }
       ],
@@ -7584,7 +7478,6 @@
     "lanes": [
      {
       "label": "MacBook Pro",
-      "note": null,
       "here": true
      }
     ],
@@ -7691,7 +7584,6 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        }
       ],
@@ -7769,12 +7661,10 @@
     "lanes": [
      {
       "label": "MacBook Pro",
-      "note": null,
       "here": true
      },
      {
       "label": "Mac Studio",
-      "note": null,
       "here": false
      }
     ],
@@ -8026,12 +7916,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -8135,12 +8023,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -8202,12 +8088,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -8340,12 +8224,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -8443,12 +8325,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -8617,12 +8497,10 @@
     "lanes": [
      {
       "label": "MacBook Pro",
-      "note": null,
       "here": true
      },
      {
       "label": "Mac Studio",
-      "note": null,
       "here": false
      }
     ],
@@ -8874,12 +8752,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -8983,12 +8859,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -9050,12 +8924,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -9188,12 +9060,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -9291,12 +9161,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -9465,12 +9333,10 @@
     "lanes": [
      {
       "label": "MacBook Pro",
-      "note": null,
       "here": true
      },
      {
       "label": "Mac Studio",
-      "note": null,
       "here": false
      }
     ],
@@ -9722,12 +9588,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -9831,12 +9695,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -9898,12 +9760,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -10036,12 +9896,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -10139,12 +9997,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -10326,12 +10182,10 @@
     "lanes": [
      {
       "label": "MacBook Pro",
-      "note": null,
       "here": true
      },
      {
       "label": "Mac Studio",
-      "note": null,
       "here": false
      }
     ],
@@ -10600,12 +10454,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -10713,12 +10565,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -10784,12 +10634,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -10926,12 +10774,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -11033,12 +10879,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -11243,12 +11087,10 @@
     "lanes": [
      {
       "label": "MacBook Pro",
-      "note": null,
       "here": true
      },
      {
       "label": "Mac Studio",
-      "note": null,
       "here": false
      }
     ],
@@ -11517,12 +11359,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -11630,12 +11470,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -11701,12 +11539,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -11843,12 +11679,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -11950,12 +11784,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -12147,12 +11979,10 @@
     "lanes": [
      {
       "label": "MacBook Pro",
-      "note": null,
       "here": true
      },
      {
       "label": "Mac Studio",
-      "note": null,
       "here": false
      }
     ],
@@ -12404,12 +12234,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -12513,12 +12341,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -12580,12 +12406,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -12718,12 +12542,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -12821,12 +12643,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -12989,12 +12809,10 @@
     "lanes": [
      {
       "label": "MacBook Pro",
-      "note": null,
       "here": true
      },
      {
       "label": "Mac Studio",
-      "note": null,
       "here": false
      }
     ],
@@ -13246,12 +13064,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -13355,12 +13171,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -13422,12 +13236,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -13560,12 +13372,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -13663,12 +13473,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -13831,12 +13639,10 @@
     "lanes": [
      {
       "label": "this Mac",
-      "note": null,
       "here": true
      },
      {
       "label": "another Mac",
-      "note": null,
       "here": false
      }
     ],
@@ -13927,12 +13733,10 @@
       "lanes": [
        {
         "label": "this Mac",
-        "note": null,
         "here": true
        },
        {
         "label": "another Mac",
-        "note": null,
         "here": false
        }
       ],
@@ -13994,12 +13798,10 @@
       "lanes": [
        {
         "label": "this Mac",
-        "note": null,
         "here": true
        },
        {
         "label": "another Mac",
-        "note": null,
         "here": false
        }
       ],
@@ -14061,12 +13863,10 @@
       "lanes": [
        {
         "label": "this Mac",
-        "note": null,
         "here": true
        },
        {
         "label": "another Mac",
-        "note": null,
         "here": false
        }
       ],
@@ -14134,12 +13934,10 @@
       "lanes": [
        {
         "label": "this Mac",
-        "note": null,
         "here": true
        },
        {
         "label": "another Mac",
-        "note": null,
         "here": false
        }
       ],
@@ -14201,12 +13999,10 @@
       "lanes": [
        {
         "label": "this Mac",
-        "note": null,
         "here": true
        },
        {
         "label": "another Mac",
-        "note": null,
         "here": false
        }
       ],
@@ -14307,12 +14103,10 @@
     "lanes": [
      {
       "label": "MacBook Pro",
-      "note": null,
       "here": true
      },
      {
       "label": "Mac Studio",
-      "note": null,
       "here": false
      }
     ],
@@ -14550,12 +14344,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -14659,12 +14451,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -14726,12 +14516,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -14864,12 +14652,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -14967,12 +14753,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -15138,12 +14922,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -15371,12 +15153,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -15499,12 +15279,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -15662,12 +15440,10 @@
       "lanes": [
        {
         "label": "MacBook Pro",
-        "note": null,
         "here": true
        },
        {
         "label": "Mac Studio",
-        "note": null,
         "here": false
        }
       ],
@@ -17099,7 +16875,6 @@
     "lanes": [
      {
       "label": "",
-      "note": null,
       "here": true
      }
     ],
@@ -17196,7 +16971,6 @@
     "lanes": [
      {
       "label": "",
-      "note": null,
       "here": true
      }
     ],
@@ -17293,7 +17067,6 @@
     "lanes": [
      {
       "label": "",
-      "note": null,
       "here": true
      }
     ],
@@ -17390,7 +17163,6 @@
     "lanes": [
      {
       "label": "",
-      "note": null,
       "here": true
      }
     ],
@@ -17487,7 +17259,6 @@
     "lanes": [
      {
       "label": "",
-      "note": null,
       "here": true
      }
     ],
@@ -17584,7 +17355,6 @@
     "lanes": [
      {
       "label": "",
-      "note": null,
       "here": true
      }
     ],
@@ -17647,7 +17417,6 @@
     "lanes": [
      {
       "label": "",
-      "note": null,
       "here": true
      }
     ],
@@ -17744,7 +17513,6 @@
     "lanes": [
      {
       "label": "",
-      "note": null,
       "here": true
      }
     ],
@@ -17841,7 +17609,6 @@
     "lanes": [
      {
       "label": "",
-      "note": null,
       "here": true
      }
     ],
@@ -17938,7 +17705,6 @@
     "lanes": [
      {
       "label": "",
-      "note": null,
       "here": true
      }
     ],
@@ -18035,7 +17801,6 @@
     "lanes": [
      {
       "label": "",
-      "note": null,
       "here": true
      }
     ],
@@ -18132,7 +17897,6 @@
     "lanes": [
      {
       "label": "",
-      "note": null,
       "here": true
      }
     ],
@@ -18229,7 +17993,6 @@
     "lanes": [
      {
       "label": "",
-      "note": null,
       "here": true
      }
     ],
@@ -18338,7 +18101,6 @@
     "lanes": [
      {
       "label": "",
-      "note": null,
       "here": true
      }
     ],
@@ -18435,7 +18197,6 @@
     "lanes": [
      {
       "label": "",
-      "note": null,
       "here": true
      }
     ],
@@ -18532,7 +18293,6 @@
     "lanes": [
      {
       "label": "",
-      "note": null,
       "here": true
      }
     ],
@@ -18640,7 +18400,6 @@
     "lanes": [
      {
       "label": "",
-      "note": null,
       "here": true
      }
     ],
@@ -18743,7 +18502,6 @@
     "lanes": [
      {
       "label": "",
-      "note": null,
       "here": true
      }
     ],

@@ -131,8 +131,8 @@ describe("when the site no longer waits", () => {
         await page.passes(61_000);
         await page.stands({ stay: null });
         expect([page.title, line(), document.title]).toEqual(["YouTube no longer waits.", "The time is over.", "YouTube no longer waits"]);
-        // Each way keeps its place, so nobody presses the wrong one because it has just changed.
-        expect([page.buttons, main(), went]).toEqual([["Go back", "Go on to YouTube"], ["Go on to YouTube"], []]);
+        // The one that stands out comes first. Whoever was about to press another there presses nothing (`pressOnce`).
+        expect([page.buttons, main(), went]).toEqual([["Go on to YouTube", "Go back"], ["Go on to YouTube"], []]);
         await page.press("Go on to YouTube");
         expect([page.told, went]).toEqual([[], [-1]]);
     });

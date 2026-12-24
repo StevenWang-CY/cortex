@@ -114,7 +114,7 @@ describe("with Cortex running", () => {
         // What comes of it is a suggestion. Before that, nothing is asked for twice.
         cortex.suggest("done");
         await expect.poll(async () => (await browser.snapshot())?.suggestion, { timeout: 10_000 }).toMatchObject({ phase: "done" });
-        await press(tab, "Continue from Mac Studio");
+        await press(tab, "Continue here");
         expect((await cortex.until("PICK_UP_ACT", 2)).payload).toMatchObject({ ids: ["file", "paper", "talk"] });
         await expect(tab.getByRole("link", { name: /Time, Clocks/ }).getAttribute("href")).resolves.toMatch(/^https:/);
     });

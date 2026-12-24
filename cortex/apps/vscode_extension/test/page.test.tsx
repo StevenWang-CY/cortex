@@ -20,7 +20,7 @@ const DO = String(PROPOSED.main?.label), UNDO = String(DONE.main?.label), WHY = 
 
 /** The moment the contract is about. */
 const NOW = views.day["two Macs"].table.now;
-/** What the first line says where a goal could be. If the document has something else for it, that stands below. */
+/** What the first line says as long as somebody may want to set a goal. */
 const QUESTION = "What are you working on?";
 
 let root: HTMLElement;
@@ -60,20 +60,28 @@ function isCalm(): void {
 }
 
 describe("today", () => {
-    it.each(DAYS)("in the state '%s'", (state, day) => {
+    it.each(DAYS)("in the state '%s'", (_state, day) => {
         draw({ day });
-        const asks = state === "no goal";
-        expect(textOf("h1")).toEqual([asks ? QUESTION : day.title]);
-        const under = asks ? `${day.title} ${day.detail}` : day.quieted?.kind === "quiet" ? `${day.quieted.title}.` : day.detail;
-        expect(textOf("section .under")).toEqual([under, ...(day.told ?? [])]);
+        expect(textOf("h1")).toEqual([day.title]);
+        expect(textOf("section .under")).toEqual([day.detail, ...(day.told ?? [])]);
+        const quiet = day.quieted?.kind === "quiet" ? [`${day.quieted.title}.`, ...(day.quieted.by_hand ? ["Speak again"] : [])] : [];
+        expect(textOf(".foot > .quiet > *")).toEqual(quiet);
         expect(textOf(".rows strong")).toEqual([...(day.begin ? [day.begin] : []), ...(day.pick_up ?? [])].map(({ title }) => title));
         expect(all("svg.day.popup").map((svg) => svg.getAttribute("aria-label"))).toEqual([day.table.spoken]);
         const held = !!day.quieted && day.quieted.kind !== "quiet";
-        // Whoever has paused, or is not alone, is not asked for anything.
-        expect(all(".goal")).toHaveLength(held || day.hide_words ? 0 : 1);
-        expect(textOf(".press.main")).toEqual([held ? "Resume" : "Pause"]);
+        // Whoever has paused, or is not alone, is not asked for anything. After ten minutes the others are not either, and can still set one.
+        expect(all(".goal")).toHaveLength(day.title_is_goal || day.asks ? 1 : 0);
+        expect(textOf("button").includes("Set a goal")).toBe(!held && !day.hide_words && !day.title_is_goal && !day.asks);
+        // Only in a pause something waits to be pressed.
+        expect(textOf(".press.main")).toEqual(day.quieted?.kind === "pause" ? ["Resume"] : []);
         expect([all(".held").length, all(".now").length]).toEqual(held ? [1, 0] : [0, 1]);
         isCalm();
+    });
+
+    it("speaks again for whoever has asked for quiet", () => {
+        draw({ day: views.day.quiet as unknown as DayView });
+        press("Speak again");
+        expect(pressed).toEqual([{ type: "pause", act: { kind: "resume" } }]);
     });
 
     it("asks Cortex to open whatever is picked up, also what a browser could open", () => {
@@ -207,7 +215,8 @@ describe("the goal", () => {
     });
 
     it.each([
-        ["what are you working on?", views.day["no goal"] as unknown as DayView, QUESTION, "The goal is not set."],
+        ["what are you working on?", views.day["nothing yet"] as unknown as DayView, QUESTION, "The goal is not set."],
+        ["set a goal", views.day["no goal"] as unknown as DayView, "Set a goal", "The goal is not set."],
         ["the old one", DAY, DAY.title, "The goal is still the old one."],
     ])("is never lost if nobody answers, after %s", (_what, day, title, still) => {
         vi.useFakeTimers({ now: NOW });
@@ -243,7 +252,7 @@ describe("a pause", () => {
     const paused = (rev: number): DayView => ({ ...views.day.paused, rev }) as unknown as DayView;
     const running = (rev: number): DayView => ({ ...DAY, rev });
     const isOff = (label: string): boolean => all("button").some((one) => one.textContent === label && one.hasAttribute("disabled"));
-    const ANSWERS = ["15 min", "1 hour", "Today", "Until I say", "Keep going"];
+    const ANSWERS = ["15 min", "1 hour", "Today", "Until I say", "Never mind"];
     const CLOSED = ["Pause", "Open Cortex"];
     const foot = (): string[] => textOf("footer button");
 
@@ -306,7 +315,7 @@ describe("a pause", () => {
         draw({ day: running(2) });
         draw({ day: running(2), suggestion: PROPOSED });
         expect(foot()).toEqual(ANSWERS);
-        press("Keep going");
+        press("Never mind");
         expect([foot(), pressed]).toEqual([CLOSED, []]);
     });
 
@@ -337,7 +346,7 @@ describe("the control for a pause", () => {
         "asks for how long, and '%s' means that", (answer, act) => {
             vi.useFakeTimers();
             control(null, true);
-            expect([buttons(), all(".main"), vi.getTimerCount()]).toEqual([["15 min", "1 hour", "Today", "Until I say", "Keep going"], [], 0]);
+            expect([buttons(), all(".main"), vi.getTimerCount()]).toEqual([["15 min", "1 hour", "Today", "Until I say", "Never mind"], [], 0]);
             expect(all(".press")).toHaveLength(5);
             press(answer);
             expect(pressed).toEqual([{ type: "pause", act }]);

@@ -1,8 +1,8 @@
 import type { PauseAct } from "@shared/generated/cortex_schemas";
 import { Evening } from "@shared/ui/evening";
-import { Goal, QUESTION, underGoal, useGoal } from "@shared/ui/goal";
+import { Goal, QUESTION, SetAGoal, useGoal } from "@shared/ui/goal";
 import { Brand } from "@shared/ui/mark";
-import { PauseControl } from "@shared/ui/pause";
+import { PauseControl, QuietLine } from "@shared/ui/pause";
 import type { Told } from "@shared/ui/pressed";
 import { PickUps } from "@shared/ui/rows";
 import { Timetable } from "@shared/ui/timetable";
@@ -49,29 +49,32 @@ export function NewTab({ apart, unknown, hidden, day, suggestion, width, draw, o
     const begin = !apart || day.begin?.note != null ? day.begin : null;
     const week = hidden ? [] : day.week ?? [];
     const table = hidden ? bare(day.table) : day.table;
-    const [title, detail] = takesGoal ? ["", goal.open ? "" : underGoal(day, !goal.goal)] : words(day, apart, hidden);
+    const aboutAGoal = takesGoal && goal.stands;
+    const [title, detail] = aboutAGoal ? ["", goal.open ? "" : day.detail] : words(day, apart, hidden);
     const button = apart?.button;
     return (
         <>
             <header>
                 <Brand held={held || !!apart} />
+                {!apart && !unknown && asking === null && <QuietLine quieted={day.quieted} onPause={onPause} />}
+                {takesGoal && !aboutAGoal && !unknown && asking === null && <SetAGoal {...goal} />}
                 {!apart && !unknown && <PauseControl quieted={day.quieted} open={asking === "pause"} onOpen={(open) => { ask(open ? "pause" : null); }} onPause={onPause} />}
-                {button && <button type="button" class="press" onClick={() => { onHelp(button.does); }}>{button.label}</button>}
             </header>
             <main>
                 <section class="now">
-                    {takesGoal ? <Goal {...goal} look={lookOf(goal.goal || QUESTION)} /> : title ? <Headline text={title} /> : <h1 class="unseen">Your day</h1>}
+                    {aboutAGoal ? <Goal {...goal} look={lookOf(goal.goal || QUESTION)} /> : title ? <Headline text={title} /> : <h1 class="unseen">Your day</h1>}
                     {detail && <p>{detail}</p>}
+                    {button && <div class="bar"><button type="button" class="press main" onClick={() => { onHelp(button.does); }}>{button.label}</button></div>}
                 </section>
                 {/* Nobody can say where the day stands now while Cortex is not there. And while somebody writes, the highlighter is on their words. */}
-                <Timetable table={apart || goal.open ? { ...table, now: null } : table} width={width} size="page" margin={margin} hours24={day.hours24} held={held} draw={draw} />
+                <Timetable table={apart || goal.open ? { ...table, now: null } : table} width={width} size="page" margin={margin} hours24={day.hours24} held={held} draw={draw} discreet />
                 <div class="below">
                     <div>
                         {!hidden && <Evening told={day.told} begin={begin} onBegin={onPick} />}
                         {rows.length > 0 && (
                             <section>
                                 <PickUps
-                                    heading="Pick up" rows={rows} from={apart ? null : day.continue_from} latest={suggestion && [suggestion.id, suggestion.rev]}
+                                    rows={rows} from={apart ? null : day.continue_from} latest={suggestion && [suggestion.id, suggestion.rev]}
                                     onPick={(ids) => onPick({ ids: ids as Picked["ids"] })}
                                 />
                             </section>
@@ -79,7 +82,7 @@ export function NewTab({ apart, unknown, hidden, day, suggestion, width, draw, o
                     </div>
                     {week.length > 1 && (
                         <section>
-                            <h2 class="aside">This week</h2>
+                            <h2 class="aside">The last days</h2>
                             <ol class="week">
                                 {week.map((past) => (
                                     <li key={past.date}>
@@ -100,5 +103,5 @@ export function NewTab({ apart, unknown, hidden, day, suggestion, width, draw, o
 /** The headline and the line under it, where nobody can set a goal. */
 function words(day: DayView, apart: Standing | null, hidden: boolean): readonly [title: string, detail: string] {
     if (apart) return hidden || !day.title_is_goal ? [apart.title, apart.text] : [day.title, `${apart.title} ${apart.text}`];
-    return hidden ? ["", ""] : [day.title, underGoal(day, false)];
+    return hidden ? ["", ""] : [day.title, day.detail ?? ""];
 }

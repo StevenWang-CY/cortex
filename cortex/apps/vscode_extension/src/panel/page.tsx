@@ -1,8 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
-import type { DayView, SuggestionView } from "@shared/generated/cortex_schemas";
+import type { DayView, PauseAct, SuggestionView } from "@shared/generated/cortex_schemas";
 import { Evening } from "@shared/ui/evening";
-import { Goal, underGoal, useGoal } from "@shared/ui/goal";
-import { PauseControl } from "@shared/ui/pause";
+import { Goal, SetAGoal, useGoal } from "@shared/ui/goal";
+import { PauseControl, QuietLine } from "@shared/ui/pause";
 import { Phrases } from "@shared/ui/phrases";
 import { PickUps } from "@shared/ui/rows";
 import { type Act, Slip, useSlip } from "@shared/ui/slip";
@@ -36,6 +36,7 @@ function Today({ day, suggestion: latest, width, onPress }: { day: DayView; sugg
     const held = isPaused(day), takesGoal = !held && !day.hide_words;
     /** Nobody says here whether it was heard. The next picture shows it, or does not. */
     const tell = (press: Press): undefined => { onPress(press); };
+    const pause = (act: PauseAct): undefined => tell({ type: "pause", act });
     const [asking, ask] = useState<"goal" | "pause" | null>(null);
     // A question that somebody has left open does not come back by itself after a pause.
     useEffect(() => { ask(null); }, [held, takesGoal]);
@@ -44,7 +45,6 @@ function Today({ day, suggestion: latest, width, onPress }: { day: DayView; sugg
     const suggestion = useSlip(latest, !day.hide_words && !writing, (act, view) => tell(pressed(view, act)));
     // This editor cannot open a page by itself, so every row is asked of Cortex.
     const rows = (day.pick_up ?? []).map((row) => ({ ...row, href: null }));
-    const under = underGoal(day, takesGoal && !goal.goal);
     return (
         <main>
             {suggestion ? (
@@ -55,8 +55,8 @@ function Today({ day, suggestion: latest, width, onPress }: { day: DayView; sugg
             ) : (
                 <>
                     <section>
-                        {takesGoal ? <Goal {...goal} /> : <h1 class="title"><Phrases text={day.title} /></h1>}
-                        {!writing && under && <p class="under">{under}</p>}
+                        {takesGoal && goal.stands ? <Goal {...goal} /> : <h1 class="title"><Phrases text={day.title} /></h1>}
+                        {!writing && day.detail && <p class="under">{day.detail}</p>}
                     </section>
                     {!writing && (
                         <>
@@ -72,10 +72,12 @@ function Today({ day, suggestion: latest, width, onPress }: { day: DayView; sugg
             )}
             {!writing && (
                 <footer class="bar foot">
+                    {!suggestion && <QuietLine quieted={day.quieted} onPause={pause} />}
                     <PauseControl
                         quieted={day.quieted} main={!suggestion} open={asking === "pause"} onOpen={(open) => ask(open ? "pause" : null)}
-                        onPause={(act) => tell({ type: "pause", act })}
+                        onPause={pause}
                     />
+                    {takesGoal && !goal.stands && !suggestion && asking === null && <SetAGoal {...goal} />}
                     {asking !== "pause" && <button type="button" class="press far" onClick={() => onPress({ type: "app" })}>Open Cortex</button>}
                 </footer>
             )}

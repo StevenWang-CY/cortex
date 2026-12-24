@@ -48,6 +48,11 @@ MADE = (
         r"cortex/libs/design/design\.yaml|.*/(theme/tokens\.py|ui/tokens\.css)",
     ),
     Made(
+        "letters", "cut_voice", "the letters of other languages for browser and editor",
+        r"cortex/assets/fonts/.*\.ttf|cortex/libs/design/design\.yaml|cortex/scripts/cut_voice\.py"
+        r"|cortex/apps/shared/src/ui/(letters\.css|fonts/.*\.woff)",
+    ),
+    Made(
         "views", "generate_view_contracts", "one document for every state a surface can show",
         r"cortex/(libs/schemas/views|libs/design/.*|services/presentation/.*)\.py"
         r"|contracts/(views|timetable)\.json",

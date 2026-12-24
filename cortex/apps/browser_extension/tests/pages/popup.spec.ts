@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DayView } from "../../between/snapshot";
 import { JUST_NOW_MS } from "@shared/ui/once";
-import { dayNamed, DAYS, DO, FILE_ROW, GOAL, QUESTION, suggestionNamed, SUGGESTIONS, topOf } from "../support/documents";
+import { dayNamed, DAYS, DO, FILE_ROW, GOAL, QUESTION, quietOf, suggestionNamed, SUGGESTIONS, topOf } from "../support/documents";
 import { Ours, SITES } from "../support/page";
 
 let page: Ours;
@@ -14,6 +14,8 @@ async function open(day: string | null = "two Macs", change = {}): Promise<void>
     await page.run("popup");
 }
 const under = () => [...document.querySelectorAll("section .under:not(.trouble)")].map(({ textContent }) => textContent);
+/** Until when Cortex says nothing, and what can be pressed about that. */
+const quiet = () => [...document.querySelectorAll(".foot > .quiet > *")].map(({ textContent }) => textContent);
 /** What is said about presses that nobody has answered. */
 const trouble = () => [...document.querySelectorAll(".trouble")].map(({ textContent }) => textContent);
 
@@ -28,10 +30,11 @@ describe("the popup", () => {
         await open(name);
         const { told = [], quieted, table } = dayNamed(name), [title, line] = topOf(name);
         expect(page.title).toBe(title);
-        expect(under()).toEqual([line, ...told]);
+        expect([under(), quiet()]).toEqual([[line, ...told], quietOf(name)]);
         expect(document.querySelector("svg[role=img]")?.getAttribute("aria-label")).toBe(table.spoken);
         expect(page.buttons).toContain("Open Cortex");
-        expect(document.querySelectorAll(".press.main")).toHaveLength(1);
+        // Only in a pause something waits to be pressed.
+        expect(document.querySelectorAll(".press.main")).toHaveLength(quieted?.kind === "pause" ? 1 : 0);
         expect(page.parted).toBe(quieted?.kind === "pause" || quieted?.kind === "day");
     });
 
@@ -40,6 +43,22 @@ describe("the popup", () => {
         await page.day("paused");
         expect(page.title).toBe("Paused until 16:32.");
         expect(page.buttons).toEqual(["Open Cortex", FILE_ROW, "Resume", "Quit Cortex"]);
+    });
+
+    it("speaks again for whoever has asked for quiet, and says so if nobody has heard it", async () => {
+        await open();
+        await page.day("quiet");
+        await page.passes(50);
+        const [until = "", speak = ""] = quietOf("quiet");
+        expect([quiet(), page.news]).toEqual([[until, speak], until]);
+        await page.press(speak);
+        expect([page.told, page.button(speak).disabled]).toEqual([[{ type: "pause", act: { kind: "resume" } }], true]);
+        await page.passes(5_100);
+        const lost = "Cortex didn’t answer. It is still quiet.";
+        expect([quiet(), page.news, page.button(speak).disabled]).toEqual([[lost, speak], lost, false]);
+        await page.press(speak);
+        await page.day("two Macs");
+        expect(quiet()).toEqual([]);
     });
 
     it("takes a double click for one press, although an answer stands there by then", async () => {
@@ -145,7 +164,7 @@ describe("while somebody else looks on", () => {
         for (const word of [own.title, own.detail ?? "?", ...(own.pick_up ?? []).map(({ title }) => title)]) expect(page.text).not.toContain(word);
         expect([...document.querySelectorAll("svg text")].map(({ textContent }) => textContent)).toEqual((own.table.ticks ?? []).map(({ label }) => label));
         expect(document.querySelector(".day .under")?.getAttribute("d")).toBe("");
-        expect(page.buttons).toEqual(["Open Cortex", "Pause", "Stay on this"]);
+        expect(page.buttons).toEqual(["Open Cortex", "Pause"]);
     };
 
     it("the day has nothing private in it, says why, and is drawn like any other", async () => {
@@ -243,15 +262,15 @@ describe("pausing", () => {
     it("is one question at a time, in one row", async () => {
         await open();
         await page.press("Pause");
-        expect(page.buttons).toEqual(["Open Cortex", GOAL, FILE_ROW, "15 min", "1 hour", "Today", "Until I say", "Keep going"]);
-        await page.press("Keep going", "Stay on this");
+        expect(page.buttons).toEqual(["Open Cortex", GOAL, FILE_ROW, "15 min", "1 hour", "Today", "Until I say", "Never mind"]);
+        await page.press("Never mind", "Stay on this");
         expect(page.buttons.slice(-4)).toEqual(["25 min", "50 min", "Until I let go", "Never mind"]);
         expect(page.buttons).not.toContain("Pause");
     });
 
     it("can be thought better of", async () => {
         await open();
-        await page.press("Pause", "Keep going");
+        await page.press("Pause", "Never mind");
         await page.press("Pause");
         await page.key("Escape");
         expect(page.buttons).toContain("Pause");
@@ -269,7 +288,7 @@ describe("pausing", () => {
         await page.press("Pause");
         expect(trouble()).toEqual([]);
         // And if it is paused after all, nothing has gone wrong.
-        await page.press("Keep going");
+        await page.press("Never mind");
         await page.day("paused", { rev: 1e6 });
         await page.passes(50);
         expect([trouble(), page.news]).toEqual([[], "Paused until 16:32."]);
@@ -460,7 +479,7 @@ describe("a suggestion", () => {
         expect(page.text).not.toContain(reason);
     });
 
-    it("leaves one button that stands out", async () => {
+    it("has one button that stands out, or none", async () => {
         await open();
         const loud = () => document.querySelectorAll(".press.main, .press.marked").length;
         for (const [index, name] of Object.keys(SUGGESTIONS).entries()) {
@@ -469,7 +488,7 @@ describe("a suggestion", () => {
             expect([name, loud()]).toEqual([name, main ? 1 : 0]);
         }
         await page.suggests(null);
-        expect(loud()).toBe(1);
+        expect(loud()).toBe(0);
     });
 });
 
@@ -484,21 +503,13 @@ describe("staying on something", () => {
         expect(page.told).toEqual([{ type: "stay", minutes }]);
     });
 
-    it.each(["two Macs", "no goal", "on a break", "just begun", "quiet", "a Chinese goal", "screen shared"])("is offered where there is something to stay on: %s", async (name) => {
+    it.each(Object.keys(DAYS).filter((name) => dayNamed(name).title_is_goal))("is offered where there is a goal to stay on: %s", async (name) => {
         await open(name);
         expect(page.buttons).toContain("Stay on this");
     });
 
-    it.each(["nothing yet", "the day after", "paused", "day ended", null])("is not offered where there is nothing: %s", async (name) => {
+    it.each([...Object.keys(DAYS).filter((name) => !dayNamed(name).title_is_goal), null])("is not offered where there is none: %s", async (name) => {
         await open(name);
-        expect(page.buttons).not.toContain("Stay on this");
-    });
-
-    it("is no longer offered once the work has stopped, if there is no goal", async () => {
-        await open("no goal");
-        expect(page.buttons).toContain("Stay on this");
-        vi.setSystemTime(Date.now() + 10 * 60_000);
-        await page.run("popup");
         expect(page.buttons).not.toContain("Stay on this");
     });
 
@@ -514,7 +525,7 @@ describe("staying on something", () => {
 
     it.each<[string, () => Promise<void>, number]>([
         ["Cortex is not there", () => page.stands({ link: "down" }), 2], ["Cortex did not let the browser in", () => page.stands({ link: "refused" }), 2],
-        ["there is a suggestion", () => page.suggests("proposed", { ends: null }), 1], ["there is only quiet", () => page.day("quiet"), 2],
+        ["there is a suggestion", () => page.suggests("proposed", { ends: null }), 1], ["there is only quiet", () => page.day("quiet"), 1],
         ["somebody else looks on", () => page.day("screen shared"), 1],
     ])("is always shown together with the way to end it: %s", async (_, happens, lines) => {
         await open();
@@ -626,12 +637,13 @@ describe("the goal", () => {
         expect([page.title, trouble(), field()]).toEqual(["somebody else’s", [], null]);
     });
 
-    it.each<[string, string, string, number]>([
-        ["nobody answers", "two Macs", "The goal is still the old one.", 5_000], ["nobody hears it", "two Macs", "The goal is still the old one.", 0],
-        ["nobody answers, and there was none", "no goal", "The goal is not set.", 5_000],
-    ])("is never lost: %s", async (_, day, still, after) => {
+    it.each<[string, string, string, string, number]>([
+        ["nobody answers", "two Macs", GOAL, "The goal is still the old one.", 5_000], ["nobody hears it", "two Macs", GOAL, "The goal is still the old one.", 0],
+        ["nobody answers, and there was none", "no goal", "Set a goal", "The goal is not set.", 5_000],
+        ["nobody answers, and the day has just begun", "nothing yet", QUESTION, "The goal is not set.", 5_000],
+    ])("is never lost: %s", async (_, day, button, still, after) => {
         await page.day(day, { rev: 1e6 });
-        await page.press(topOf(day)[0]);
+        await page.press(button);
         type("write chapter two");
         page.heard = after > 0;
         await enter();
@@ -744,9 +756,9 @@ describe("the goal", () => {
         expect(page.told).toEqual([{ type: "goal", title: "answer letters" }]);
     });
 
-    it("begins empty where there is none", async () => {
-        await page.day("no goal");
-        await page.press(QUESTION);
+    it.each([["nothing yet", QUESTION], ["no goal", "Set a goal"]])("begins empty where there is none: %s", async (name, button) => {
+        await page.day(name);
+        await page.press(button);
         expect([field()?.value, field()?.getAttribute("aria-label")]).toEqual(["", "What are you working on?"]);
         expect(page.buttons).not.toContain("No goal");
     });
@@ -760,7 +772,7 @@ describe("the goal", () => {
     it("says what a press on it does to those who only hear its words", async () => {
         const says = () => document.querySelector(".goal")?.getAttribute("aria-description");
         expect(says()).toBe("Change the goal");
-        await page.day("no goal");
+        await page.day("nothing yet", { rev: 1e6 });
         expect(says()).toBe("Set a goal");
     });
 });

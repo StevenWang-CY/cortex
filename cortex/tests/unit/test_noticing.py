@@ -716,6 +716,14 @@ def test_a_tab_that_could_not_be_found_again_is_not_offered() -> None:
     assert look_at(context(tab(1, "One", page="")), at=0, idle=0).pages == ()
 
 
+def test_a_page_of_which_the_browser_says_nothing_is_none_for_any_rule() -> None:
+    """It has letters on it, or somebody's money. Nobody is to be led there by its name."""
+
+    letters = TabInfo(tab_id=1, title="", url="", page="letters", is_active=True)
+    seen = look_at(context(letters, tab(2, "One", page="one"), app="chrome"), at=0, idle=0)
+    assert (seen.page, [page.tab for page in seen.pages]) == (None, [2])
+
+
 @pytest.mark.parametrize(
     ("idle", "working", "present"),
     [(0, True, True), (59, True, True), (61, False, True), (599, False, True), (601, False, False), (None, False, False)],

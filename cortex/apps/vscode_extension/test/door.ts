@@ -42,8 +42,9 @@ export class Door {
         return `ws://127.0.0.1:${this.port}`;
     }
 
+    /** What was said, in its order. That the panel can be seen goes along with every greeting, and is left out. */
     get types(): string[] {
-        return this.said.map(({ type }) => type);
+        return this.said.map(({ type }) => type).filter((type) => type !== "PAGE_WATCH");
     }
 
     send(guest: WebSocket | undefined, type: string, payload: object, more: object = {}): void {

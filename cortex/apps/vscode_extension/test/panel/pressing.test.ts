@@ -86,7 +86,7 @@ it("a double click is one press: it opens a question and does not answer it, and
     await shown.look();
     await shown.button("Pause").dblclick();
     expect(await shown.button("15 min").isVisible()).toBe(true);
-    await shown.press("Keep going");
+    await shown.press("Never mind");
     await shown.look();
     await shown.button("Open Cortex").dblclick();
     expect(await told(shown)).toEqual(["app"]);
@@ -106,7 +106,7 @@ it("a goal that nobody has taken is there again, with everything that was writte
     await shown.draw(up(DAY), [DAY.title]);
     await shown.page.keyboard.type(words);
     await shown.page.keyboard.press("Enter");
-    expect(await shown.frame.getByRole("heading").textContent()).toBe(words);
+    expect(await shown.frame.getByRole("heading", { level: 1 }).textContent()).toBe(words);
     const field = shown.frame.getByRole("textbox");
     await field.waitFor();
     expect(await field.inputValue()).toBe(words);

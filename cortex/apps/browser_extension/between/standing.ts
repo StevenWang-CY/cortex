@@ -17,7 +17,7 @@ const APART: Readonly<Record<Exclude<Link, "up" | "unknown">, Standing>> = {
     stopping: { title: "Stopping Cortex.", text: "It puts things away first.", button: null },
     down: {
         title: "Cortex isn’t running on this Mac.",
-        text: "Your day so far is safe. Start it to carry on.",
+        text: "Your day so far is kept.",
         button: { does: "start", label: "Start Cortex" },
     },
     unlinked: {
@@ -42,13 +42,13 @@ const TROUBLE: Readonly<Record<NonNullable<Snapshot["trouble"]>, Standing & { re
     start: {
         while: "down",
         title: "Cortex didn’t start.",
-        text: "Look for it in your Applications folder, or try once more from here.",
+        text: "Look for it in your Applications folder, or try again.",
         button: { does: "start", label: "Try again" },
     },
     stop: {
         while: "down",
         title: "Cortex may still be running.",
-        text: "Nobody confirmed that it stopped. Look at the menu bar, or try once more from here.",
+        text: "It hasn’t said that it stopped. Look in the menu bar, or try again.",
         button: { does: "stop", label: "Try again" },
     },
     open: {

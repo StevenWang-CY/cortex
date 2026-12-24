@@ -60,7 +60,10 @@ is letter-spaced, and italics are not used.
 The lines of a headline are about equally long. In the app the first of two lines ends with
 its sentence, if both are long enough then, and no word hangs alone in the last one.
 
-Chinese and Japanese come from the system's own face at a matching weight.
+A goal is in the language of whoever writes it. Cyrillic, Greek and Vietnamese are in the same
+voice. Chinese and Japanese come from the system's own face at a matching weight, and so do the
+other scripts. Arabic and Hebrew run as they are written, and begin at the edge at which
+everything begins.
 
 ## A page
 
@@ -108,6 +111,8 @@ held together by [`contracts/timetable.json`](../contracts/timetable.json).
 - While others see the screen, the line is even and nothing is underlined. Another
   Mac's line is always even here, because it keeps this to itself.
 - A Mac's line runs from edge to edge of the page. Hours keep a margin.
+- Where words have no room, a pointer that rests on the stretch shows them. On a ring it shows
+  when Cortex spoke.
 - A Mac's name stands under its line, at the end where nothing crosses it. It gives
   way to an underline and its words, and is cut only where nothing else helps.
 - **Paused:** the marker parts into two bars, as on a pause key. Resuming closes them
@@ -180,6 +185,9 @@ something and *which* fact is worth a line. The facts are what it says.
   Whoever has pressed something waits for five seconds at most. Then the surface says that
   Cortex didn't answer and what is still so ("It is not paused."), and it can be pressed
   again.
+- What has just come, has changed its words or has moved under the pointer cannot be pressed
+  for 0.4 seconds. Nobody meant it yet. And a suggestion does not go from under whoever is on
+  it, for a minute at most.
 - The way out of a question is "Never mind", whatever was asked. "Got it" takes away what
   only had to be read.
 - An error says what happened, what it means for the person's work, and what to

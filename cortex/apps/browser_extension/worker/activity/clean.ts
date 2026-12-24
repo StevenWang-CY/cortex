@@ -80,11 +80,13 @@ export function cleanAddress(address: string | undefined): string | null {
     return url.href.length <= LONGEST_ADDRESS ? url.href : null;
 }
 
-const PRIVATE_HOSTS = [
-    // On this Mac, in this house or in this company: nobody can open it elsewhere.
+/** On this Mac, in this house or in this company: nobody can open it elsewhere. */
+const ONLY_HERE = [
     /^[^.]+$|\.(?:local|lan|home|internal|intranet|corp|private|arpa)$|^\[/,
     /^(?:0|10|127)\.|^192\.168\.|^169\.254\.|^172\.(?:1[6-9]|2\d|3[01])\.|^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
-    // Letters, money, health, passwords, the state.
+];
+/** Letters, money, health, passwords, the state. */
+const PERSONAL_HOSTS = [
     /(?:^|\.)(?:mail|webmail|accounts?|myaccount|login|signin|auth|sso|id|bank|banking|ebanking|pay|payments?|wallet|hooks|mychart|patients?|health)\./,
     /(?:^|\.)(?:gmail|outlook|live|proton|protonmail|fastmail|icloud)\.(?:com|me)$/,
     /(?:^|\.)(?:chase|bankofamerica|wellsfargo|citi|citibank|capitalone|hsbc|barclays|santander|ing|revolut|paypal|venmo|wise|coinbase|kraken|binance|alipay)\.[a-z]{2,3}(?:\.[a-z]{2})?$/,
@@ -99,11 +101,15 @@ const BESIDE = "forgot|change|new|my|user|email|link|code|request|set";
 const PRIVATE_PATHS = new RegExp(`/(?:(?:${BESIDE})[-_])*(?:${PRIVATE})(?:[-_](?:${PRIVATE}|${BESIDE}))*(?:[/.?]|$)`, "i");
 const SEARCHES = /^(?:www\.)?(?:google\.[a-z.]+|bing\.com|duckduckgo\.com)$/;
 
+/** Letters, money, health, passwords. Of such a page nobody hears more than that there is one, and that goes for Cortex as well. */
+export function isPersonal(address: string | undefined): boolean {
+    const url = onTheWeb(address);
+    return url !== null && (PERSONAL_HOSTS.some((host) => host.test(url.hostname)) || PRIVATE_PATHS.test(url.pathname));
+}
+
 /** Pages that are never passed on, not even to a person's own other Mac. */
 export function isPrivate(address: string | undefined): boolean {
     const url = onTheWeb(address);
-    if (!url) return true;
-    return PRIVATE_HOSTS.some((host) => host.test(url.hostname))
-        || PRIVATE_PATHS.test(url.pathname)
-        || SEARCHES.test(url.hostname);
+    if (!url || isPersonal(address)) return true;
+    return ONLY_HERE.some((host) => host.test(url.hostname)) || SEARCHES.test(url.hostname);
 }

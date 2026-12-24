@@ -67,6 +67,20 @@ describe("the timetable", () => {
         expect(underlinesIn(drawn("two Macs", "small", 112))).toBe(0);
     });
 
+    it("has a ring of the moment of a pause beside the bars, and not on them", () => {
+        const table = tableOf("two Macs"), at = table.now ?? 0, spoken: Table = { ...table, marks: [{ lane: 0, at }] };
+        const ringOf = (svg: SVGSVGElement): number => Number(svg.querySelector(".spoke")?.getAttribute("cx"));
+        for (const [size, width] of [["page", 1440], ["window", 400], ["popup", 360]] as const) {
+            const place = document.createElement("div");
+            const x = ringOf(drawn(spoken, size, width));
+            render(<Timetable table={spoken} size={size} width={width} margin={size === "page" ? 56 : 24} held />, place);
+            const held = place.querySelector("svg") as SVGSVGElement, { band, ring } = SIZES[size];
+            const [, first] = /^M([\d.]+)/.exec(held.querySelector(".held")?.getAttribute("d") ?? "") ?? [];
+            expect(ringOf(held) + ring).toBeLessThan(Number(first));
+            expect(x - ringOf(held)).toBeLessThan(band + ring);
+        }
+    });
+
     it("explains to the pointer what each ring and each underline stands for, at every size that has them", () => {
         for (const [size, width] of [["page", 1440], ["window", 400], ["popup", 360]] as const) {
             const svg = drawn("hard going", size, width), { gap } = SIZES[size];

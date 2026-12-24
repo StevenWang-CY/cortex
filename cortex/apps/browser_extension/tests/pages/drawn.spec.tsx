@@ -37,7 +37,7 @@ const none = (): undefined => undefined;
 /** Somebody writes the goal of this day. */
 const Writing = ({ day }: { day: DayView }) => <Goal {...useGoal(day, true, none, none)} />;
 const does = { onAct: none, onPause: none, onPick: none, onGoal: none, onStay: none, onSite: none, onHelp: none };
-const stands = { apart: null, unknown: false, hidden: false, staying: false, couldStay: true, waiting: "Eleven sites will wait.", sites: SITES };
+const stands = { apart: null, unknown: false, hidden: false, staying: false, waiting: "Eleven sites will wait.", sites: SITES };
 
 beforeEach(() => { vi.spyOn(console, "error").mockReturnValue(undefined); });
 afterEach(() => { document.body.innerHTML = ""; });

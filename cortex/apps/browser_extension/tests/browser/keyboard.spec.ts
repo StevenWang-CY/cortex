@@ -79,7 +79,7 @@ describe("whoever presses with the keyboard stays where they are", () => {
         await page.keyboard.press("Escape");
         expect(await named(page)).toBe("Pause");
         await strikes(page, "Enter");
-        await goTo(page, "Keep going");
+        await goTo(page, "Never mind");
         await strikes(page, "Space");
         expect(await named(page)).toBe("Pause");
         await strikes(page, "Enter");

@@ -23,6 +23,8 @@ export class Panel implements vscode.WebviewViewProvider {
         private readonly files: vscode.Uri,
         private readonly snapshot: () => Snapshot,
         private readonly pressed: (press: Exclude<Press, { type: "ready" }>) => void,
+        /** Whether somebody can see it, whenever that changes. */
+        private readonly seen: (on: boolean) => void,
     ) {}
 
     resolveWebviewView(view: vscode.WebviewView): void {
@@ -32,8 +34,14 @@ export class Panel implements vscode.WebviewViewProvider {
             if (press.type === "ready") this.send(view);
             else this.pressed(press);
         });
-        view.onDidDispose(() => { if (this.view === view) this.view = null; });
+        view.onDidChangeVisibility(() => { if (this.view === view) this.seen(view.visible); });
+        view.onDidDispose(() => {
+            if (this.view !== view) return;
+            this.view = null;
+            this.seen(false);
+        });
         view.webview.html = documentFor(view.webview, this.files);
+        this.seen(view.visible);
     }
 
     /** Show the present snapshot. A page that is hidden asks for it when it is back. */

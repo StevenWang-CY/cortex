@@ -29,7 +29,6 @@ class Lane(View):
     """One Mac: one ruled line."""
 
     label: str = Field(description="What the person calls this Mac. Never the computer's name.")
-    note: str | None = Field(default=None, description="For example 'away since 14:02'.")
     here: bool = Field(default=False, description="This very Mac.")
 
 

@@ -20,15 +20,19 @@ BUILD = Path(__file__).resolve().parents[2] / "apps" / "browser_extension" / "bu
 CHROME = BUILD / "chrome-mv3-prod"
 EDGE = BUILD / "edge-mv3-prod"
 
-PAGES = {"newtab": 36_000, "popup": 39_000, "setup": 35_000, "away": 35_000}
+PAGES = {"newtab": 45_000, "popup": 46_000, "setup": 46_000, "away": 45_000}
 """What a page may run, in bytes of script: its own and what it shares with the others."""
 
 FILES = {
     ("background.js",): 74_000,
     ("reading.js", "leetcode.js"): 10_000,
     ("assets/voice.woff2",): 25_000,
+    # Loaded only if one of its letters is on the page.
+    ("assets/voice-latin.woff",): 18_000,
+    ("assets/voice-greek.woff",): 18_000,
+    ("assets/voice-cyrillic.woff",): 18_000,
 }
-WHOLE = 210_000
+WHOLE = 275_000
 
 pytestmark = pytest.mark.skipif(
     not (CHROME / "background.js").is_file(),

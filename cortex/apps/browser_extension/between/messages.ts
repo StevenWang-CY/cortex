@@ -72,6 +72,9 @@ export type Report =
     | { readonly type: "reading"; readonly reading: Reading }
     | { readonly type: "problem"; readonly problem: Problem; readonly seconds: number; readonly since: number };
 
+/** What a line is called that a page has to the worker for as long as somebody can see it. */
+export const IN_SIGHT = "in sight";
+
 /** Tell the worker. False if nothing came of it. What did come of it shows in the next snapshot. */
 export async function tell(message: Press | Report): Promise<boolean> {
     try {

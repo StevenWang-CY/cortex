@@ -25,10 +25,7 @@ const SUBMIT = "[data-e2e-locator='console-submit-button'], [data-cy='submit-cod
 const EDITOR = ".monaco-editor";
 const RESULTS = "[data-e2e-locator='submission-result'], [data-e2e-locator='console-result'], [data-cy='submission-result'], div[class*='result'], span[class*='status'], [class*='submission']";
 
-/** The last one is a word that Cortex does not have. It counts, but cannot be quoted. */
-type Verdict = SubmissionResult | "Output Limit Exceeded";
-
-const VERDICTS: readonly (readonly [RegExp, Verdict])[] = [
+const VERDICTS: readonly (readonly [RegExp, SubmissionResult])[] = [
     [/wrong answer/i, "Wrong Answer"],
     [/runtime error/i, "Runtime Error"],
     [/time limit/i, "Time Limit Exceeded"],
@@ -39,7 +36,7 @@ const VERDICTS: readonly (readonly [RegExp, Verdict])[] = [
     [/^accepted(?:$|\s*\d+\s*\/\s*\d+\s*testcases)/i, "Accepted"],
 ];
 /** What does not compile was never tried, so it is no failed attempt. */
-const NO_FAILURE: ReadonlySet<Verdict> = new Set(["Accepted", "Compile Error"]);
+const NO_FAILURE: ReadonlySet<SubmissionResult> = new Set(["Accepted", "Compile Error"]);
 
 export class Observer {
     /** The problem that is open, and since when. */
@@ -50,7 +47,7 @@ export class Observer {
     private accepted = false;
     private submit: Element | null = null;
     /** The verdicts on the page that are about earlier submissions. */
-    private old: Set<Verdict> = new Set();
+    private old: Set<SubmissionResult> = new Set();
     private readonly clock = new Clock(SAY_MS, () => { this.say(); });
     private readonly judging = new Clock(LOOK_MS, () => { this.look(); });
 
@@ -119,7 +116,7 @@ export class Observer {
         if (!verdict && this.judging.seconds < JUDGED_S) return;
         this.judging.stop();
         if (!verdict) return;
-        this.last = verdict === "Output Limit Exceeded" ? null : verdict;
+        this.last = verdict;
         if (verdict === "Accepted") this.accepted = true;
         if (!NO_FAILURE.has(verdict)) this.wrong += 1;
         this.say();
@@ -138,8 +135,8 @@ function idOf({ pathname }: Pick<Location, "pathname">): string {
     return /^\/problems\/([\w-]+)/.exec(pathname)?.[1] ?? "";
 }
 
-function verdicts(): Set<Verdict> {
-    const found = new Set<Verdict>();
+function verdicts(): Set<SubmissionResult> {
+    const found = new Set<SubmissionResult>();
     for (const element of document.querySelectorAll(RESULTS)) {
         // A verdict is a short line. What contains the whole page is none.
         const text = textOf(element);

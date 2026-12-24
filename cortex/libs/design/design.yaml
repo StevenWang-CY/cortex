@@ -40,7 +40,7 @@ palette:
 # the one is drawn in the other then. No line is a mere hint, and no word is quiet.
 contrast:
   rule: lane
-  rule_2: rule
+  rule_2: lane
   ink_3: ink_2
 
 type:

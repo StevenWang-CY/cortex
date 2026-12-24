@@ -10,6 +10,7 @@
  *     whereabouts   which page is in front
  *     lifecycle     starts and stops Cortex
  *     view          what the pages draw
+ *     pages         which of them somebody can see
  *
  * Chrome ends this worker whenever nothing happens and starts it again for the
  * next event, which it only delivers to listeners that are there from the first
@@ -19,6 +20,7 @@
 import type { Forgotten } from "@shared/generated/cortex_schemas";
 import type { Frame, Said } from "@shared/wire/envelope";
 import { isPaused } from "@shared/wire/front";
+import { Seen } from "@shared/wire/seen";
 import { RENEWED } from "./between/build";
 import { NEW_TAB } from "./between/snapshot";
 import { context } from "./worker/activity/context";
@@ -41,6 +43,7 @@ import { type Frames, hear } from "./worker/routes/frames";
 import { route, type Tables } from "./worker/routes/messages";
 import { TIDIED, tidyUp } from "./worker/tidy-up";
 import { lookForUpdate } from "./worker/update";
+import { Pages } from "./worker/view/pages";
 import { View } from "./worker/view/view";
 import { SOCKET } from "./worker/where";
 
@@ -68,6 +71,7 @@ const connection = new Connection({
     turned: stand,
     met: (epoch) => {
         void view.met();
+        seen.met();
         lifecycle.met();
         void participant.connected(epoch);
         void readings.met();
@@ -108,6 +112,8 @@ const focus = new Focus({
 const readings = new Readings({ say: (activities) => connection.say("ACTIVITY_SYNC", { activities }), now });
 const workspace = new Workspace(readings);
 const whereabouts = new Whereabouts((front) => connection.say("IN_FRONT", front));
+const seen = new Seen((on) => connection.say("PAGE_WATCH", { page: "today", on }));
+const pages = new Pages((on) => { seen.is(on); });
 const view: View = new View({ before: () => focus.now(), took: (day) => { measures(!isPaused(day)); } });
 
 // -- what Cortex says --------------------------------------------------------------------
@@ -189,6 +195,8 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
     });
     return true;
 });
+
+chrome.runtime.onConnect.addListener((line) => { pages.comes(line); });
 
 chrome.webNavigation.onCommitted.addListener(({ tabId: tab, frameId: frame, url: address, transitionType: type, transitionQualifiers: how }) => {
     if (frame !== 0) return;

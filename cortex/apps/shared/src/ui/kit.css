@@ -89,9 +89,13 @@ body > .unseen { top: 0; }
 .press.marked:hover:not(:disabled) { color: var(--on-mark); box-shadow: inset 0 -2px 0 var(--on-mark); }
 
 .bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 18px; }
-.bar > .far { margin-left: auto; }
+.bar .far { margin-left: auto; }
 .bar.answers { flex: 1; gap: 4px 16px; }
 .place { display: contents; }
+
+/* Until when Cortex says nothing. It stands above what can be pressed, or beside it. */
+.quiet { color: var(--ink-2); }
+.foot > .quiet { flex: 1 0 100%; }
 
 /* What became of a press, if nothing did. It stands below what was pressed, where it moves nothing. */
 .bar > .trouble { flex: 1 0 100%; order: 1; margin-top: 4px; }
@@ -137,6 +141,11 @@ body > .unseen { top: 0; }
 
 /* -- rows ----------------------------------------------------------------- */
 
+/* What the rows below are there for, and what is done with all of them at once. */
+.over { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+.over > .press { min-height: 0; font: var(--small); }
+.day + .over { margin-top: 14px; }
+
 .rows > li { border-top: 1px solid var(--rule-2); }
 .rows > li:first-child { border-top-color: var(--rule); }
 .rows + .trouble { padding: 0 0 9px; }
@@ -177,6 +186,13 @@ body > .unseen { top: 0; }
 .evening > .under:last-child { margin-bottom: 12px; }
 .evening .under { margin-top: 5px; }
 .evening .rows { margin-top: 12px; }
+/* Where tomorrow could begin is a stop, and a choice that was made fills it. */
+.begin .line { grid-template-columns: 9px minmax(0, 1fr) fit-content(45%); }
+.begin .line::before {
+  content: ""; align-self: center; width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1.6px var(--ink);
+}
+.begin .noted::before { background: var(--ink); }
+.begin .noted > span { color: var(--ink); }
 
 /* -- a suggestion --------------------------------------------------------- */
 
@@ -228,7 +244,7 @@ body > .unseen { top: 0; }
 @media (width < 350px) {
   /* The answers stand in two columns, and the way out comes last. */
   .bar.answers { display: grid; grid-template-columns: max-content 1fr; column-gap: 32px; }
-  .bar.answers > .far { margin-left: 0; }
+  .bar.answers .far { margin-left: 0; }
   /* What is said about a button stands under all of them, and its place stays free once it has gone. */
   .slip .bar > .note { order: 1; flex: 1 0 100%; }
   .slip .late::before { content: ""; width: var(--button); }
@@ -243,7 +259,9 @@ body > .unseen { top: 0; }
   .stops span { grid-column: 2; padding: 0; text-align: left; }
   .line { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .line > span { text-align: left; }
-  .bar > .far { margin-left: 0; }
+  .begin .line { grid-template-columns: 9px minmax(0, 1fr); column-gap: 13px; }
+  .begin .line > span { grid-column: 2; }
+  .bar .far { margin-left: 0; }
 }
 
 /* -- what somebody has asked the system for ------------------------------- */
@@ -257,7 +275,7 @@ body > .unseen { top: 0; }
   }
   .press.main, .press.marked { border: 1px solid ButtonText; }
   .press.main:disabled { border-color: GrayText; }
-  .stops > li::before, .stops > li::after, .day { forced-color-adjust: none; }
+  .stops > li::before, .stops > li::after, .begin .line::before, .day { forced-color-adjust: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

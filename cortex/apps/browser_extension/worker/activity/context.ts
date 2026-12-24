@@ -1,11 +1,12 @@
 /**
  * What is open in this browser, for Cortex to understand what somebody is at:
  * titles and the names of sites. Never what a page says, never an address
- * beyond its site, and nothing at all about private windows.
+ * beyond its site, of letters, money and health no more than that such a page
+ * is there, and nothing at all about private windows.
  */
 import type { BrowserContext, TabInfo } from "@shared/generated/cortex_schemas";
 import { digestOf, onTheWeb, parse } from "../address";
-import { cleanTitle, titleOf } from "./clean";
+import { cleanTitle, isPersonal, titleOf } from "./clean";
 import { kindOf } from "./kinds";
 
 type Tab = chrome.tabs.Tab;
@@ -35,17 +36,10 @@ export async function context(now: number): Promise<BrowserContext> {
 
 /** What Cortex may know of a tab, wherever it is told about it. */
 export async function describe(tab: Tab): Promise<Named> {
-    const { id = -1, url, active } = tab;
+    const { id = -1, url, active } = tab, about = { tab_id: id, page: await digestOf(url), is_active: active };
+    if (isPersonal(url)) return { ...about, title: "", url: "", tab_type: "other", topic_hint: "" };
     const site = onTheWeb(url);
-    return {
-        tab_id: id,
-        title: titleOf(tab) || (site?.hostname ?? ""),
-        url: site?.origin ?? "",
-        page: await digestOf(url),
-        tab_type: kindOf(url),
-        is_active: active,
-        topic_hint: subjectOf(tab),
-    };
+    return { ...about, title: titleOf(tab) || (site?.hostname ?? ""), url: site?.origin ?? "", tab_type: kindOf(url), topic_hint: subjectOf(tab) };
 }
 
 /** For how many seconds it has not been in front. */

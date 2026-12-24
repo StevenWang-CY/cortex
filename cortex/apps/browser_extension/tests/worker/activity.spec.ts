@@ -150,6 +150,24 @@ describe("what Cortex hears about the open tabs", () => {
         expect(JSON.stringify(said)).not.toMatch(/Private|example\.net/);
     });
 
+    it.each([
+        ["https://mail.google.com/mail/u/0/#inbox", "Your test results from Dr. Weiss - somebody@example.org - Gmail"], ["https://www.paypal.com/myaccount/summary", "PayPal: balance 1.204,11 EUR"],
+        ["https://mychart.example.org/visits", "MyChart - Oncology appointment, 7 January"], ["https://example.org/account/recovery", "Your code is 482913"],
+    ])("is of letters, money, health and passwords only that such a page is there: %s", async (address, title) => {
+        const extension = await browser(), { chrome } = extension;
+        chrome.window("https://example.org/").title = "Something else";
+        const tab = chrome.open(address);
+        tab.title = title;
+        const said = await context(extension);
+        // So that Cortex knows it for the same page as long as it is one.
+        expect(said.all_tabs[1]).toMatchObject({ tab_id: tab.id, title: "", url: "", tab_type: "other", topic_hint: "", is_active: true, page: await digestOf(address) });
+        expect(said).toMatchObject({ active_tab_title: "", active_tab_url: "" });
+        await extension.says("DAY_VIEW", dayNamed("two Macs"));
+        await extension.passes(2_000);
+        expect(extension.heard("IN_FRONT").at(-1)?.payload).toMatchObject({ tab: { tab_id: tab.id, title: "", url: "" } });
+        expect(JSON.stringify(extension.heard())).not.toContain(title);
+    });
+
     it("is what was looked for, but only on a page for that", async () => {
         const extension = await browser();
         const tab = extension.chrome.window("https://www.google.com/search?q=split+a+string");

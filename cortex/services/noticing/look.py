@@ -159,12 +159,13 @@ def _file(editor: EditorContext) -> File:
 
 
 def _pages(tabs: Sequence[TabInfo]) -> tuple[Page, ...]:
-    """Without a digest of its address a tab cannot be found again later."""
+    """Without a digest of its address a tab cannot be found again later. And of letters, money and
+    health the browser only says that such a page is there. No rule has anything to say about it."""
 
     return tuple(
         Page(tab.tab_id, tab.page, tab.title, tab.url, tab.tab_type)
         for tab in tabs
-        if tab.page and tab.tab_id >= 0
+        if tab.page and tab.tab_id >= 0 and (tab.title or tab.url)
     )
 
 

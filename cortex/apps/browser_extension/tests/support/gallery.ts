@@ -144,7 +144,7 @@ function pretend({ session, local, drawn, heard }: Given): void {
         told,
         chrome: {
             storage: { session: area("session", session as never), local: area("local", local as never), onChanged: { addListener: (listener: never) => { listeners.push(listener); } } },
-            runtime: { sendMessage: (message: { type: string }) => { told.push(message); return Promise.resolve(heard || message.type === "look"); }, getURL: (page: string) => `/${page}` },
+            runtime: { connect: () => ({ disconnect: () => undefined, onDisconnect: { addListener: () => undefined } }), sendMessage: (message: { type: string }) => { told.push(message); return Promise.resolve(heard || message.type === "look"); }, getURL: (page: string) => `/${page}` },
             tabs: { getCurrent: () => Promise.resolve({ id: 1 }), update: () => Promise.resolve({}), create: () => Promise.resolve({}) },
         },
     });
@@ -234,10 +234,10 @@ export function states(days: readonly string[], suggestions: readonly string[]):
         newtab("as narrow as the rows and the week have room side by side", { width: 861, height: 800 }),
         newtab("writing the goal", { presses: [GOAL] }),
         newtab("writing the first goal", { day: "nothing yet", presses: ["What are you working on?"] }),
-        newtab("writing a goal again, narrow", { day: "no goal", presses: ["What are you working on?"], width: 420, height: 800 }),
+        newtab("writing a goal again, narrow", { day: "no goal", presses: ["Set a goal"], width: 420, height: 800 }),
         newtab("a goal nobody takes", { deaf: true, presses: [GOAL, OTHER_GOAL] }),
         newtab("a pause nobody hears of", { deaf: true, presses: ["Pause", "15 min"] }),
-        newtab("things to carry on with that nobody opens", { deaf: true, presses: ["Continue from Mac Studio"] }),
+        newtab("things to carry on with that nobody opens", { deaf: true, presses: ["Continue here"] }),
         ...Object.entries(TONGUES).map(([tongue, goal]) => newtab(`a goal in ${tongue}`, { change: { title: goal } })),
         newtab("three Macs, narrow", { day: "three Macs", width: 420, height: 800 }),
         newtab("a long goal, low", { day: "a long goal", width: 1_024, height: 600 }),

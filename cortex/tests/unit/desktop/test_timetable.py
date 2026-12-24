@@ -216,10 +216,7 @@ def test_nothing_crosses_a_name(name: str, size: str) -> None:
         facts = {part.text for part in view.table.underlined}
         assert {one.words for one in read(day.window()) if one.box.top() > 30} <= facts, "one Mac needs no name"
         return
-    assert_names_stand_free(day, [
-        f"{lane.label}, {lane.note}" if size == "page" and lane.note else lane.label
-        for lane in view.table.lanes
-    ])
+    assert_names_stand_free(day, [lane.label for lane in view.table.lanes])
 
 
 @pytest.mark.parametrize(("size", "width", "margin"), [("window", 400, 24), ("page", 640, 24)])

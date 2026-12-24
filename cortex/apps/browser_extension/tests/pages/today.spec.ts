@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DAY, type Link, SNAPSHOT, UNKNOWN } from "../../between/snapshot";
 import { isStill, standing } from "../../between/standing";
 import { follow, hidesWords, type Stored } from "../../pages/stored";
-import { asOf, bare, dayOf, hasSomethingToStayOn, untilNextMinute } from "../../pages/today";
+import { asOf, bare, dayOf, untilNextMinute } from "../../pages/today";
 import { Chrome } from "../support/chrome";
 import { dayNamed, momentOf } from "../support/documents";
 
@@ -31,11 +31,20 @@ describe("the day", () => {
         expect(next.quieted).toBeUndefined();
         // Only what this browser can open by itself is left of it.
         expect((next.pick_up ?? []).map(({ id }) => id)).toEqual(["paper", "talk"]);
-        expect(next.table.lanes).toEqual([{ ...day.table.lanes?.[0], note: null }, { ...day.table.lanes?.[1], note: null }]);
+        expect(next.table.lanes).toEqual(day.table.lanes);
     });
 
     it("is a pause no longer than it lasted", () => {
         expect(asOf(dayNamed("paused"), now + 24 * HOUR).quieted).toBeUndefined();
+    });
+
+    it("is not over at four in the morning for whoever is still up", () => {
+        const four = new Date(2026, 11, 23, 4).getTime(), up = { ...day, until: four + 90 * 60_000 };
+        expect([up, day].map((one) => asOf(one, four + HOUR).title)).toEqual([day.title, dayNamed("nothing yet").title]);
+        expect(asOf(up, four + 2 * HOUR).title).toBe(dayNamed("nothing yet").title);
+        // Once they have ended it there is nobody on its line.
+        const ended = { ...dayNamed("day ended"), until: four + 24 * HOUR }, long = { ...ended.table, end: four + 6 * HOUR };
+        expect([long, { ...long, now: null }].map((table) => asOf({ ...ended, table }, four + HOUR).table.now)).toEqual([four + HOUR, null]);
     });
 
     it("is an empty sheet before the first one", () => {
@@ -47,7 +56,7 @@ describe("the day", () => {
 
     it("writes the hours as Cortex did", () => {
         const labels = (hours24: boolean) => asOf({ ...day, hours24 }, now + 24 * HOUR).table.ticks?.map(({ label }) => label);
-        expect([labels(true), labels(false)]).toEqual([["8", "10", "12", "14", "16", "18"], ["8 am", "10 am", "12 pm", "2 pm", "4 pm", "6 pm"]]);
+        expect([labels(true), labels(false)]).toEqual([["8", "10", "12", "14", "16", "18"], ["8 am", "10 am", "noon", "2 pm", "4 pm", "6 pm"]]);
     });
 
     it("writes them as this browser does before Cortex has written any", () => {
@@ -57,17 +66,10 @@ describe("the day", () => {
 
     it("is bare when others look on: when somebody worked, and nothing else", () => {
         const { lanes = [], strokes = [], underlined = [], parts = [], spoken } = bare(day.table);
-        expect([lanes.map(({ label, note }) => [label, note]), underlined, parts]).toEqual([[["", null], ["", null]], [], []]);
+        expect([lanes.map(({ label }) => label), underlined, parts]).toEqual([["", ""], [], []]);
         expect(strokes.map((stroke) => Object.keys(stroke))).toEqual((day.table.strokes ?? []).map(() => ["lane", "start", "end"]));
         // It is read aloud, and names the Macs and what was hard going.
         expect(spoken).toBe("The lines of your day.");
-    });
-
-    it("has something to stay on: a goal, or a stretch of work that goes on now", () => {
-        const { strokes = [] } = day.table;
-        const last = strokes.at(-1)?.end ?? 0, without = { ...day, title_is_goal: false };
-        expect([hasSomethingToStayOn(day, now + 24 * HOUR), hasSomethingToStayOn(without, last + 4 * 60_000), hasSomethingToStayOn(without, last + 5 * 60_000)]).toEqual([true, true, false]);
-        expect(hasSomethingToStayOn(asOf(null, now), now)).toBe(false);
     });
 
     it("wakes the page at the full minute", () => {

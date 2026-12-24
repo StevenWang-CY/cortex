@@ -22,7 +22,7 @@ export const APART: Readonly<Record<Exclude<Standing, "looking">, Apart>> = {
     down: {
         short: "Cortex isn’t running",
         title: "Cortex isn’t running on this Mac.",
-        text: "Your day so far is safe. Start it to carry on.",
+        text: "Your day so far is kept.",
         button: "Start Cortex",
     },
     missing: {

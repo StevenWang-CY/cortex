@@ -7,7 +7,7 @@ import type { Problem, Reading } from "../../between/messages";
 import { cleanTitle } from "./clean";
 
 const RESULTS: ReadonlySet<unknown> = new Set<SubmissionResult>([
-    "Accepted", "Wrong Answer", "Runtime Error", "Time Limit Exceeded", "Memory Limit Exceeded", "Compile Error",
+    "Accepted", "Wrong Answer", "Runtime Error", "Time Limit Exceeded", "Memory Limit Exceeded", "Output Limit Exceeded", "Compile Error",
 ]);
 
 /** It comes out of a web page, so nothing in it is believed unseen. */

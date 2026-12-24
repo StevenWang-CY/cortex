@@ -12,10 +12,11 @@ export class SideBarView {
     visible = true;
     private readonly said = new EventEmitter<unknown>();
     private readonly gone = new EventEmitter<undefined>();
+    private readonly turned = new EventEmitter<undefined>();
 
     /** As the extension sees it. */
     get view(): WebviewView {
-        const { documents, received, said, gone } = this;
+        const { documents, received, said, gone, turned } = this;
         const may = (options: unknown): void => { this.options = options; };
         const webview = {
             set options(options: unknown) { may(options); },
@@ -30,7 +31,13 @@ export class SideBarView {
             },
         };
         const isVisible = (): boolean => this.visible;
-        return { webview, get visible() { return isVisible(); }, onDidDispose: gone.event } as unknown as WebviewView;
+        return { webview, get visible() { return isVisible(); }, onDidDispose: gone.event, onDidChangeVisibility: turned.event } as unknown as WebviewView;
+    }
+
+    /** Somebody folds it away, or opens it again. */
+    shows(yes: boolean): void {
+        this.visible = yes;
+        this.turned.fire(undefined);
     }
 
     /** The page says something. */

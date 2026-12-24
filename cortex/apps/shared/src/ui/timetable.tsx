@@ -41,6 +41,8 @@ interface Props {
     held?: boolean;
     /** Let the line draw itself. For the first look of the day. */
     draw?: boolean;
+    /** Why something is underlined is told to the pointer alone, because more than one may be looking. */
+    discreet?: boolean;
 }
 
 export function heightOf(size: Size, lanes: number): number {
@@ -48,7 +50,7 @@ export function heightOf(size: Size, lanes: number): number {
     return head + gap * Math.max(0, lanes - 1) + foot;
 }
 
-export function Timetable({ table, width, size, margin = 0, hours24 = true, held = false, draw = false }: Props) {
+export function Timetable({ table, width, size, margin = 0, hours24 = true, held = false, draw = false, discreet = false }: Props) {
     const { gap, stroke, under, band, ring, head, hours, names } = SIZES[size];
     const drawing = layOut(table, { width, top: head, gap, left: margin, right: margin, stroke, under });
     const height = heightOf(size, drawing.lanes.length);
@@ -57,6 +59,9 @@ export function Timetable({ table, width, size, margin = 0, hours24 = true, held
     const now = band ? drawing.now : null;
     const every = hours ? sparse(drawing.ticks) : 1;
     const from = (at: number): string => clock(at, hours24);
+    // On the bars of a pause a ring would be a keyhole. One of that very moment stands to the left of them.
+    const free = now !== null && held ? now - band * BAR - 1.7 * ring : Infinity;
+    const marks = drawing.marks.map(([x, y]) => [Math.min(x, free), y - gap * 0.27] as const);
     const stays = (
         <>
             <path class="stay" d={shapeOf(drawing.bodies)} />
@@ -79,20 +84,20 @@ export function Timetable({ table, width, size, margin = 0, hours24 = true, held
                 </foreignObject>
             ) : stays}
             {now !== null && held && <path class="held" d={bars(now, band, top, bottom)} />}
-            {ring > 0 && drawing.marks.map(([x, y]) => (
-                <circle key={x} class="spoke" cx={x} cy={y - gap * 0.27} r={ring} stroke-width={ring * 0.42} />
+            {ring > 0 && marks.map(([x, y], index) => (
+                <circle key={index} class="spoke" cx={x} cy={y} r={ring} stroke-width={ring * 0.42} />
             ))}
             {underlinedIn(table, drawing).map(([part, begin, end, y]) => (
                 <rect key={part.start} class="near" x={begin} width={end - begin} y={y - under - NEAR} height={under + 2 * NEAR}>
                     <title>{`${from(part.start)} to ${from(part.end)}, ${part.text}.`}</title>
                 </rect>
             ))}
-            {ring > 0 && drawing.marks.map(([x, y], index) => (
-                <circle key={x} class="near" cx={x} cy={y - gap * 0.27} r={NEAR}>
+            {ring > 0 && marks.map(([x, y], index) => (
+                <circle key={index} class="near" cx={x} cy={y} r={NEAR}>
                     <title>{`Cortex spoke at ${from(table.marks?.[index]?.at ?? 0)}.`}</title>
                 </circle>
             ))}
-            {wordsOf(table, drawing, SIZES[size], margin + EDGE, width - margin - EDGE).map(({ text, whole, here, x, y, atEnd }) => (
+            {wordsOf(table, drawing, SIZES[size], margin + EDGE, width - margin - EDGE, discreet).map(({ text, whole, here, x, y, atEnd }) => (
                 <text key={`${x} ${y}`} class={here ? "name here" : "name"} x={x} y={y} text-anchor={atEnd ? "end" : "start"}>
                     {text}
                     {text !== whole && <title>{whole}</title>}
@@ -146,26 +151,25 @@ interface Words {
  * What stands under the lines of the Macs, and where: first why something is underlined, then the
  * names, which find another place more easily.
  */
-function wordsOf(table: Table, drawing: Drawing, look: Look, left: number, right: number): Words[] {
+function wordsOf(table: Table, drawing: Drawing, look: Look, left: number, right: number, discreet: boolean): Words[] {
     const found: Words[] = [];
     drawing.lanes.forEach((lane, index) => {
         const taken = inTheWay(drawing, lane, look);
         const y = lane + look.words;
         const underlined = drawing.underlined.filter(([, , at]) => at > lane && at < lane + look.gap);
-        for (const [from, to, , why] of look.notes ? underlined : []) {
+        for (const [from, to, , why] of look.notes && !discreet ? underlined : []) {
             const long = lengthOf(why);
             const x = beside(from, to, long, free(taken, left, right));
             if (x === undefined) continue;
             found.push({ text: why, whole: why, here: true, x, y, atEnd: false });
             taken.push([x, x + long]);
         }
-        const { label, note, here } = table.lanes?.[index] ?? {};
+        const { label, here } = table.lanes?.[index] ?? {};
         if (!look.names || !label || drawing.lanes.length < 2) return;
-        const name = look.notes && note ? `${label}, ${note}` : label;
         // Under an underline a name looks like the reason for it. That is still better than half a name.
         const apart = [...taken, ...underlined.map(([from, to]): Span => [from, to])];
         const choices = [free(apart, left, right), free(taken, left, right)];
-        found.push({ whole: name, here: Boolean(here), y, ...findPlace(name, choices, left, right) });
+        found.push({ whole: label, here: Boolean(here), y, ...findPlace(label, choices, left, right) });
     });
     return found;
 }

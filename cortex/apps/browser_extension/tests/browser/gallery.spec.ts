@@ -122,6 +122,8 @@ describe.each([["light", false], ["dark", true]] as const)("in the %s", (scheme,
     it.each(states(Object.keys(DAYS), Object.keys(SUGGESTIONS)).map((state) => [state.name, state] as const))("%s", async (name, state) => {
         const page = await gallery.show({ ...state, dark });
         await press(page, ...state.presses ?? []);
+        // That nobody has heard it is only known a moment later, and moves what stands below.
+        if (state.deaf) await page.locator(".trouble").waitFor();
         const app = await page.locator("#app").boundingBox();
         if (SHOTS && app) {
             const file = path.join(SHOTS, `${name.replace(/[^\w]+/g, "-")}-${scheme}.png`);

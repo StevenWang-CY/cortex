@@ -49,8 +49,8 @@ class TabInfo(BaseModel):
         "",
         max_length=64,
         description=(
-            "First 16 hex digits of the SHA-256 of the page's address. The browser's "
-            "number for a tab may belong to another page later; this tells."
+            "First 16 hex digits of the SHA-256 of the page's address without its #part. The "
+            "browser's number for a tab may belong to another page later; this tells."
         ),
     )
     title: str = Field(..., description="Tab title")

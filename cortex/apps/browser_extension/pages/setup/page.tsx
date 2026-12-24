@@ -76,19 +76,10 @@ export function Setup({ reach, still, hidden, day, example, width, browser, onOp
                     </section>
                 )}
                 <dl>
-                    <Point name="Sees">
-                        Addresses and titles of your tabs, and how far you are in a video or a course on fourteen learning sites.
-                    </Point>
-                    <Point name="Changes">
-                        Nothing by itself. It opens a tab or brings one forward after you agree, and takes that back when you ask.
-                    </Point>
-                    <Point name="Sends">
-                        To Cortex on this Mac, and nowhere else. Cortex passes on titles and sites if you switch on Claude, and
-                        open pages if you link your Macs and choose to.
-                    </Point>
-                    <Point name="New tab">
-                        Shows your day. If {browser} asks, keep it; you can switch it off in Cortex, under General.
-                    </Point>
+                    <Point name="Sees">Titles and addresses of your tabs. On fourteen learning sites also how far you are, and on LeetCode whether an attempt failed.</Point>
+                    <Point name="Changes">Nothing by itself. It opens a tab when you agree, and closes it when you take that back.</Point>
+                    <Point name="Sends">To Cortex on this Mac, and nowhere else. What Cortex passes on, you decide there.</Point>
+                    <Point name="New tab">Shows your day. If {browser} asks, keep it. You can switch it off in Cortex, under General.</Point>
                 </dl>
             </main>
         </>
