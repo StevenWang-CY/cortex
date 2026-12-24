@@ -10,7 +10,10 @@ import pytest
 from PySide6.QtCore import QEventLoop
 from PySide6.QtWidgets import QApplication
 
+from cortex.apps.desktop_shell.views.settings.page import PLACES
 from cortex.apps.desktop_shell.window import Place
+from cortex.services import diagnostics
+from cortex.services.following import pages
 from cortex.tests.support.app import App
 from cortex.tests.support.desktop import close_all, counted, passes, until
 from cortex.tests.support.settings import Glass
@@ -76,6 +79,25 @@ def test_a_window_in_the_dock_does_nothing_and_asks_for_nothing(
     glass.cover(app.window, False)
     assert (count.paints, count.timers, count.layouts) == (0, 0, 0), count.who
     until(lambda: bool(parts.today._seen if place == "today" else parts.diagnostics._windows))
+
+
+@pytest.mark.parametrize("page", [name for name, _ in PLACES])
+def test_in_a_pause_no_open_page_asks_what_somebody_does(
+    app: App, monkeypatch: pytest.MonkeyPatch, page: str
+) -> None:
+    """Whether others can see it, and whether something listens, has to be known then as well."""
+
+    for loop in (pages, diagnostics):
+        monkeypatch.setattr(loop, "EVERY", 0.02)
+    mac = app.mac
+    assert mac is not None
+    app.there(mac.parts.quiet.hold("pause"))
+    mac.played.asked.clear()
+    app.window.show_place("settings", page)
+    passes(0.4)
+    asked = set(mac.played.asked)
+    app.there(mac.parts.quiet.resume())
+    assert asked <= {"others_see_it", "listeners"}
 
 
 def test_the_same_day_again_is_not_drawn_again(app: App) -> None:

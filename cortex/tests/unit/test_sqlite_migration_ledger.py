@@ -329,7 +329,9 @@ async def test_a_day_goes_when_the_time_of_its_sessions_is_over(tmp_path: Path) 
     learned = SQLiteKeyValueStore(database, clock=clock)
     today = datetime.fromtimestamp(now / 1000).date()
     for ago in (0, 7, 91, 92, 93, 200):
-        await learned.set_json(f"day:{(today - timedelta(days=ago)).isoformat()}", {"ago": ago})
+        # As long as a full one, which takes more than one page of the file.
+        day = {"ago": ago, "name": f"it was {ago} days ago", "stays": [now] * 700}
+        await learned.set_json(f"day:{(today - timedelta(days=ago)).isoformat()}", day)
     await learned.set_json("goals", {"goals": []})
     maintenance = StorageMaintenance(
         database, storage_root=tmp_path, clock=clock, retention_days={"sessions": 92}
@@ -348,6 +350,8 @@ async def test_a_day_goes_when_the_time_of_its_sessions_is_over(tmp_path: Path) 
     assert (await maintenance.enforce_retention())["days"] == 2
     left = [await learned.get_json(name) for name in await learned.keys("day:")]
     assert sorted(day["ago"] for day in left if day) == [0, 7, 91, 92]
+    inside = (tmp_path / "cortex.sqlite3").read_bytes()
+    assert [ago for ago in (91, 92, 93, 200) if b"it was %d days ago" % ago in inside] == [91, 92]
     assert await learned.get_json("goals") is not None
     assert done == ["the first", "the second"], "nobody keeps the others from it"
     await database.close()

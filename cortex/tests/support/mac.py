@@ -109,6 +109,7 @@ class Mac:
             self.parts.day.look()
             await self.parts.suggestions.look()
             await self.parts.card.tend()
+            self.parts.pages.tell()
         await settled()
 
     async def waits(self, seconds: float) -> None:

@@ -209,6 +209,20 @@ def test_a_film_counts_to_no_goal() -> None:
     assert detail_of(goal_since=states.at(11), asides=(chat,)) == "Since 11:00."
 
 
+def test_whoever_touches_nothing_is_not_told_that_they_have_left() -> None:
+    """They may be listening to a lecture about it. So it says how far it had come, and until when."""
+
+    assert detail_of(now=states.at(12, 4)) == "Three hours on it, since 9:00."
+    assert detail_of(now=states.at(12, 10)) == "Three hours on it, until 12:00."
+    film = Stretch(states.at(11), states.at(12))
+    assert detail_of(now=states.at(12, 10), asides=(film,)) == "Two hours on it, until 11:00."
+    # Of two minutes there is nothing to say, but maybe of what was before them.
+    begun = {"now": states.at(12, 10), "goal_since": states.at(11, 58)}
+    assert detail_of(**begun) == "Since 11:58."
+    before = Stretch(states.at(9), states.at(10, 20))
+    assert detail_of(goal_before=before, **begun) == "One hour twenty on it this morning."
+
+
 def test_nobody_is_told_that_they_work_while_they_watch_a_film() -> None:
     film = Stretch(states.at(13), states.at(15))
     stays = [Stay("book", states.at(9), states.at(12)), Stay("book", states.at(13), states.at(15))]
@@ -464,6 +478,18 @@ def test_the_last_quarter_of_an_hour_weighs_nothing_yet() -> None:
     # On another day it has settled everywhere.
     (day,) = compose_days(replace(facts, now=states.at(9, day=23)), BERLIN).days
     assert set(day.table.strokes[0].weight) == {100}
+
+
+def test_a_day_that_somebody_has_ended_has_all_its_weight() -> None:
+    """There is nothing left that they could watch, and this is when they look at it."""
+
+    facts = worked(1.0, now=states.at(12, 5), stopped=states.at(12))
+    ended = replace(facts, quieted=states.DONE)
+    assert set(weight_of(ended)) == {100}
+    (today,) = compose_days(ended, BERLIN).days
+    assert set(today.table.strokes[0].weight) == {100}, "and Days says the same"
+    paused = weight_of(replace(facts, quieted=states.PAUSED))
+    assert paused[-1] == 0 and paused[0] == 100, "after a pause it goes on"
 
 
 def test_no_other_mac_is_told_and_none_is_spoken_for() -> None:

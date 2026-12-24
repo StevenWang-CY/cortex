@@ -60,6 +60,8 @@ class Now(NamedTuple):
     """They have been with one thing for ten minutes, and are with it now."""
     why: Fact | Said | None
     """What says that it is hard going."""
+    denied: bool = False
+    """They are with one thing, as far as was seen, and have said themselves that they are not."""
 
     @property
     def hard(self) -> bool:
@@ -231,9 +233,10 @@ class Estimate:
         said = self._said(min(began_ms, self._wall_ms - HOLDS_MS), self._wall_ms + HOLDS_MS)
         # Here as well they have the last word: if they said that it was not one thing, it is
         # none for as long as it goes on.
+        seen = [self._told(piece) for piece in sitting.pieces[-1:] if piece.thing]
         told = tell(
             (),
-            [self._told(piece) for piece in sitting.pieces[-1:] if piece.thing],
+            seen,
             [
                 Hard(self._ms(sign.start), self._ms(sign.end), sign.fact)
                 for sign in self._signs.values() if at - sign.end <= FRESH
@@ -248,6 +251,7 @@ class Estimate:
             piece=told.pieces[0] if told.pieces else None,
             deep=there and bool(told.pieces) and sitting.pieces[-1].is_deep,
             why=facts[-1] if facts else their_word(said, self._wall_ms),
+            denied=bool(seen) and not told.pieces,
         )
 
     def day(self, start_ms: int, end_ms: int) -> Told:

@@ -5,9 +5,10 @@ from one of their Macs to the next, and is still there after a restart. What a b
 :func:`~cortex.services.presentation.line.is_a_break` knows, for the line and for this.
 
 Whoever has asked to be told every so many minutes is told just that. Everybody else is offered one
-break a day: after ninety minutes without one, or after a hundred and fifty if they stay with one
-thing. Whoever says that it is hard going is offered one after fifty, also if there was one before.
-And two hours after one that was taken there may be another.
+break a day: after ninety minutes without one. Whoever stays with one thing is left alone until
+they look up from it, or for a hundred and fifty. Whoever says that it is hard going is offered one
+after fifty, also if there was one before. And two hours after one that was taken there may be
+another.
 """
 
 from __future__ import annotations

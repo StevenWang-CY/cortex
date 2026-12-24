@@ -72,6 +72,8 @@ class FocusFacts:
     """The program that does not say what is in it."""
     since: int | None = None
     """They have been with one thing from then on."""
+    denied: bool = False
+    """It looks like that, and they have said themselves that it is not so."""
     hard: str = ""
     """The fact that says so: "the same error for twenty-seven minutes"."""
     said: int | None = None
@@ -126,6 +128,8 @@ def _now(facts: FocusFacts, calendar: Calendar) -> tuple[str, str]:
             title = "{} isn’t connected."
         return sentence(title.format(facts.front or "What is in front")), text
     said = sentence(facts.hard)
+    if facts.denied:
+        return "Not with one thing, as you said.", said
     if facts.since is None:
         return "With several things in the last minutes.", said
     return f"With one thing since {calendar.clock(facts.since)}.", said

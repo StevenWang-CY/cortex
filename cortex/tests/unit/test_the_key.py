@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import stat
 import sys
@@ -107,6 +108,20 @@ def test_it_is_read_again_only_if_the_file_is_another_one(
     file.unlink()
     assert load_token_or_none(file) is None and not verify_token(EXTERNAL, path=file)
     assert verify_token(load_or_create_token(file), path=file)
+
+
+def test_the_log_says_neither_the_key_nor_in_whose_home_it_is(
+    file: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The name of an account is often that of the person."""
+
+    caplog.set_level(logging.DEBUG)
+    keys = [load_or_create_token(file), rotate_token(file)]
+    file.write_text("half", encoding="utf-8")
+    keys.append(load_or_create_token(file))
+    assert len(caplog.records) == 4
+    for word in (*keys, "half", file.parent.name):
+        assert word not in caplog.text
 
 
 def test_two_homes_have_two_keys(tmp_path: Path) -> None:

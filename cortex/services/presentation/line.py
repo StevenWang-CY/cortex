@@ -33,7 +33,7 @@ _NEAR_MS = 12 * MINUTE_MS
 _FRESH_MS = 15 * MINUTE_MS
 _SETTLES_MS = 25 * MINUTE_MS
 """The last quarter of an hour has no weight yet, and before that it comes slowly. So the
-line tells how it was, and nobody can watch it."""
+line tells how it was, and nobody can watch it. A day that is over has all of it."""
 _CLOSE_MS = 10 * MINUTE_MS
 _READ_ALOUD = 4
 """For those who listen."""
@@ -179,6 +179,7 @@ def table(
     readings = {reading.at: reading.undivided for reading in facts.readings} if told else {}
     pieces, hard = (longest(on_the_line(parts, here)) for parts in (facts.pieces, facts.hard))
     marks = sorted((at, mac) for mac, at in facts.marks if mac in lanes)
+    goes_on = None if facts.is_over else now
     return Timetable(
         start=start,
         end=at_hour(day, last, calendar),
@@ -189,7 +190,7 @@ def table(
         strokes=tuple(
             Stroke(
                 lane=lanes[stay.mac], start=stay.start, end=stay.end,
-                weight=_weight(stay, readings, now) if stay.mac in told else (),
+                weight=_weight(stay, readings, goes_on) if stay.mac in told else (),
             )
             for stay in stays
             if stay.mac in lanes

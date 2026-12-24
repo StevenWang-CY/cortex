@@ -848,3 +848,23 @@ async def test_closed_transactions_go_after_their_time_from_the_disk_and_from_me
     assert (await maintenance.enforce_retention())["interventions"] == 1
     assert await desk.coordinator.get_transaction("int_1") is None
     assert await desk.coordinator.get_transaction("int_open") is not None
+
+
+async def test_after_its_time_it_is_gone_from_the_file_to_the_last_byte(
+    database: SQLiteDatabase, tmp_path: Path
+) -> None:
+    """What was agreed to and what came of it take whole pages, and the words of a search are made from
+    what somebody had in front of them."""
+
+    desk, maintenance = await _whole_house(database, tmp_path)
+    file, words = tmp_path / "data" / "cortex.sqlite3", b"TypeError in split"
+    for number in range(4):
+        desk.name = f"int_long_{number}"
+        desk.manifest = desk.propose(desk.name, "docs", "search", "file")
+        await desk.show(desk.manifest)
+        await desk.say(await desk.agree(), docs="made", search="made", file="made")
+        await desk.coordinator.put_away(desk.name)
+    assert words in file.read_bytes()
+    desk.wait(3 * 86_400_000)
+    assert (await maintenance.enforce_retention())["interventions"] >= 4
+    assert words not in file.read_bytes()

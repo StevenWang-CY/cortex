@@ -66,7 +66,7 @@ def _headline(facts: Facts, today: Sequence[Stay], before: Sequence[Stay], calen
     now, goal = facts.now, " ".join(facts.goal.split())
     if facts.quieted is not None and facts.quieted.kind != "quiet":
         title, detail = sentence(facts.quieted.title), facts.quieted.detail
-        if _is_over(facts) and today:
+        if facts.is_over and today:
             span = calendar.span(today[0].start, today[-1].end)
             detail = sentence(f"{duration(total(today))}, from {span}")
         return _Head(title, detail)
@@ -100,21 +100,17 @@ def _about_the_goal(facts: Facts, today: Sequence[Stay], calendar: Calendar) -> 
         return "It holds only until Cortex is started again."
     if not today:
         return _last_on_it(facts, calendar) or "Nothing yet today."
-    if facts.now - today[-1].end >= BREAK_MS:
-        return f"You left it at {calendar.clock(today[-1].end)}."
     since = max(facts.goal_since, today[0].start)
-    worked = total(without(today, [Stretch(0, since), *facts.asides]))
-    if worked >= BREAK_MS:
-        return sentence(f"{duration(worked)} on it, since {calendar.clock(since)}")
+    on_it = without(today, [Stretch(0, since), *facts.asides])
+    if (worked := total(on_it)) >= BREAK_MS:
+        when = f"since {calendar.clock(since)}"
+        if facts.now - today[-1].end >= BREAK_MS:
+            # They may be on a break, or listening to a lecture about it. Nobody can tell.
+            when = f"until {calendar.clock(on_it[-1].end)}"
+        return sentence(f"{duration(worked)} on it, {when}")
     # Whoever has chatted ever since they named it has not begun, or it is just that.
     begun = "Just begun." if facts.now - since < BREAK_MS else f"Since {calendar.clock(since)}."
     return _last_on_it(facts, calendar) or begun
-
-
-def _is_over(facts: Facts) -> bool:
-    """They have ended the day."""
-
-    return facts.quieted is not None and facts.quieted.kind == "day"
 
 
 def _last_on_it(facts: Facts, calendar: Calendar) -> str:
@@ -135,7 +131,7 @@ def _told(facts: Facts, today: Sequence[Stay], calendar: Calendar) -> tuple[str,
     """What the day was like, once it is over. What is missing is never mentioned: no
     sentence says that a day had no long piece in it."""
 
-    if not _is_over(facts):
+    if not facts.is_over:
         return ()
     here = {mac.id for mac in facts.macs if mac.here}
     stays = [stay for stay in today if stay.mac in here]
@@ -151,7 +147,7 @@ def _told(facts: Facts, today: Sequence[Stay], calendar: Calendar) -> tuple[str,
 
 
 def _begin(facts: Facts) -> PickUp | None:
-    if facts.begin is None or not _is_over(facts):
+    if facts.begin is None or not facts.is_over:
         return None
     note = "Tomorrow begins here" if facts.begin.chosen else None
     return PickUp(id=facts.begin.id, title=facts.begin.place, detail="Begin tomorrow here", note=note)
@@ -179,7 +175,7 @@ def _for_all_to_see(facts: Facts) -> Facts:
 def _today(facts: Facts, calendar: Calendar) -> TheirDay:
     """Whoever has ended the day is still at the one that they have ended."""
 
-    ended = facts.stopped if _is_over(facts) else None
+    ended = facts.stopped if facts.is_over else None
     return their_day(facts.stays, facts.now if ended is None else ended, calendar)
 
 
@@ -268,7 +264,7 @@ def _marker(facts: Facts, today: TheirDay, stays: Sequence[Stay]) -> _Marker:
         return _Marker(today.date, facts.now)
     # If another Mac has stopped it, this one may have heard of that a little later.
     stopped = max([facts.stopped, *(stay.end for stay in stays[-1:])])
-    until = facts.quieted.until if facts.quieted is not None and not _is_over(facts) else None
+    until = facts.quieted.until if facts.quieted is not None and not facts.is_over else None
     is_on_it = until is not None and stopped < until <= today.until
     return _Marker(today.date, stopped, until if is_on_it else None)
 
@@ -286,7 +282,7 @@ def compose_day(facts: Facts, calendar: Calendar, *, rev: int) -> DayView:
     marker = _marker(facts, today, stays)
     moments = marker.now, marker.agreed
     hours = scale({day: past for day, (past, _) in recent.items()}, today.date, moments, calendar)
-    until = facts.quieted.until if facts.quieted is not None and _is_over(facts) else None
+    until = facts.quieted.until if facts.quieted is not None and facts.is_over else None
     return DayView(
         rev=rev,
         title=head.title,
@@ -304,8 +300,8 @@ def compose_day(facts: Facts, calendar: Calendar, *, rev: int) -> DayView:
             calendar, now=marker.now, agreed=marker.agreed, pressed=True,
         ),
         # Whoever has ended the day is offered no more work.
-        pick_up=() if _is_over(facts) else tuple(facts.pick_up[:6]),
-        continue_from=None if _is_over(facts) else facts.continue_from,
+        pick_up=() if facts.is_over else tuple(facts.pick_up[:6]),
+        continue_from=None if facts.is_over else facts.continue_from,
         week=tuple(
             _past_day(day, calendar.weekday(day)[:3], past, marker, hours, calendar, pressed=False)
             for day, past in reversed(recent.items())

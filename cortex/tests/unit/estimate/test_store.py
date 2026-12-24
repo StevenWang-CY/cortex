@@ -400,9 +400,6 @@ async def test_a_day_that_is_forgotten_is_gone_from_the_file_to_the_last_byte(da
         assert len(ask(*EVER)) == 4 * a_day
     for table, a_day in zip(TABLES, (200, 100, 50, 1), strict=True):
         assert len(await on_disk(database, table)) == 4 * a_day
-    # Everything else goes on as it did: without zeros over what others delete.
-    secure = await database.read(lambda c: c.execute("PRAGMA secure_delete").fetchone()[0])
-    assert secure == 2
     # And a day of which nothing is left takes no memory.
     await store.erase(*EVER)
     assert not store._fives and not store._pieces

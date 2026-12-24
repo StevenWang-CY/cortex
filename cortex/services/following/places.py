@@ -155,14 +155,19 @@ class Places:
 
     def last(self, pieces: Callable[[int, int], Iterable[Span]]) -> Place | None:
         """Where the longest piece of the last three hours was, or else where they were last.
-        ``pieces`` tells the pieces of time with one thing between two moments."""
+        ``pieces`` tells the pieces of time with one thing between two moments. Of one that began
+        before, only what lies within the three hours counts."""
 
         there = self._stays()
         if not there:
             return None
         until = there[-1].end
-        spans = pieces(until - LATELY, until + 1)
-        longest = max(spans, key=lambda span: span.end_ms - span.start_ms, default=None)
+        since = until - LATELY
+        longest = max(
+            pieces(since, until + 1),
+            key=lambda span: span.end_ms - max(span.start_ms, since),
+            default=None,
+        )
         within = None if longest is None else self.within(longest)
         if within is not None:
             return within

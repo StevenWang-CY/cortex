@@ -96,9 +96,9 @@ held together by [`contracts/timetable.json`](../contracts/timetable.json).
   Where it leans, it has its usual width: between two Macs somebody was at none. Beside a
   lean the weight comes slowly, so no corner sticks out of the line.
 - **The line is heavier where somebody was with one thing.** An even line says nothing:
-  an ordinary hour, a divided one, or nobody can tell. No stretch is drawn as poor. The
-  last quarter of an hour is always even, and before that the weight comes slowly, so
-  nobody can watch it.
+  an ordinary hour, a divided one, or nobody can tell. No stretch is drawn as poor. As long
+  as the day goes on its last quarter of an hour is even, and before that the weight comes
+  slowly, so nobody can watch it. Once somebody has ended the day it has all of it.
 - **What was hard going is underlined**, thinly, as with a pencil, at most twice a
   day. The words below it are a fact that anybody can check: "the same error". How long
   that was, the stroke says. They begin with the stretch or end with it, and move only as

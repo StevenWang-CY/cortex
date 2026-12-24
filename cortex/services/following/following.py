@@ -227,8 +227,10 @@ class Following:
         self._stood = FocusFacts(
             0,
             unknown=None if goes_on else now.unknown,
-            front=self._known.name_of(self._in_front()),
+            # Nobody else needs the name, and in a pause nobody asks what is in front.
+            front=self._known.name_of(self._in_front()) if now.unknown == "not told" else "",
             since=since,
+            denied=now.denied,
             hard=words(now.why) if now.why is not None and not isinstance(now.why, Said) else "",
         )
         return self._stood

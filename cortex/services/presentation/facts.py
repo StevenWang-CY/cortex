@@ -90,3 +90,9 @@ class Facts:
     """Films, chat, mail and news. They were at the Mac, and not on their goal."""
     estimated: bool = True
     """Otherwise nobody can say that a stretch was different."""
+
+    @property
+    def is_over(self) -> bool:
+        """They have ended the day."""
+
+        return self.quieted is not None and self.quieted.kind == "day"

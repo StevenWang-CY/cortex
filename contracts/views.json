@@ -4100,7 +4100,7 @@
    "title": "finish the failing parser test",
    "title_is_goal": true,
    "asks": false,
-   "detail": "You left it at 15:27.",
+   "detail": "One hour twenty on it, until 15:27.",
    "told": [],
    "begin": null,
    "day": "2026-12-22",
@@ -19883,6 +19883,103 @@
    "rev": 1,
    "on": true,
    "title": "With several things in the last minutes.",
+   "text": "",
+   "usual": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": null,
+    "agreed": null,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "",
+      "here": true
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924600000,
+      "end": 1797939000000,
+      "weight": [
+       0,
+       5,
+       23,
+       47,
+       61,
+       53,
+       26,
+       5,
+       0
+      ]
+     },
+     {
+      "lane": 0,
+      "start": 1797942600000,
+      "end": 1797958800000,
+      "weight": [
+       0,
+       2,
+       18,
+       40,
+       50,
+       46,
+       27,
+       7,
+       0,
+       0
+      ]
+     }
+    ],
+    "underlined": [],
+    "marks": [],
+    "parts": [],
+    "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
+   },
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
+   "silent": "",
+   "connect": "",
+   "hard": {
+    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
+    "said": false,
+    "label": "Say so"
+   },
+   "look": {
+    "there": true,
+    "note": "",
+    "allow": "",
+    "cameras": []
+   }
+  },
+  "not with one thing, they say": {
+   "rev": 1,
+   "on": true,
+   "title": "Not with one thing, as you said.",
    "text": "",
    "usual": {
     "start": 1797922800000,

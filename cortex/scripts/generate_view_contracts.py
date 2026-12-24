@@ -359,6 +359,7 @@ def focus() -> dict[str, FocusView]:
     states = {
         "with one thing": ordinary,
         "with several things": replace(ordinary, since=None),
+        "not with one thing, they say": replace(ordinary, since=None, denied=True),
         "hard going": replace(ordinary, hard="the same error for thirty-seven minutes"),
         "said so": replace(ordinary, said=at(14, 32), holds=at(16, 32)),
         "one of several Macs": replace(ordinary, other_macs=True),

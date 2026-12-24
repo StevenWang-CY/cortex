@@ -325,6 +325,27 @@ async def test_a_stretch_was_not_one_thing_after_all(desk: Desk) -> None:
     assert any("one piece" in part.said for part in again.days[0].table.parts)
 
 
+async def test_the_page_takes_their_word_for_it_as_well(desk: Desk) -> None:
+    """For as long as that goes on. Of what comes after a break they have said nothing."""
+
+    await desk.works(40)
+    await desk.opens()
+    [part] = [part for part in desk.parts.today.view().table.parts if part.told]
+    about = {"start": part.start, "end": part.end}
+    await desk.says("not one thing", **about)
+    await desk.works(25)
+    assert desk.page.title == "Not with one thing, as you said."
+    await desk.says("not one thing", **about, take_back=True)
+    await desk.is_told()
+    assert desk.page.title == "With one thing since 14:00."
+    await desk.says("not one thing", **about)
+    desk.touched = None
+    await desk.passes(6 * MINUTE)
+    desk.touched = 5.0
+    await desk.works(12)
+    assert desk.page.title == "With one thing since 15:11."
+
+
 async def test_nobody_can_say_how_tomorrow_was(desk: Desk) -> None:
     now = desk.clock.unix_ms()
     desk.window.say("SAID_ACT", word="hard", start=now + 10**8, end=now + 2 * 10**8)

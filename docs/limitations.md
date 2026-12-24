@@ -15,12 +15,13 @@ It speaks for four reasons. The numbers in them are judgement, not results.
 | Ten minutes somewhere else. Twenty if it is videos, after a break or after fifty minutes of work | a goal you have written down, fifteen sites it knows by name, such as YouTube, Reddit and Slack, and those you have named yourself for *Stay on this* | If no word of your goal is in the title of the page, the video that explains your problem counts as somewhere else, and so does a colleague who needs you. Any other site never counts, nor does one that you always let through. Once you were away for half an hour, nothing counts until you have begun again. |
 | Eight pages in four minutes | the tabs of Chrome or Edge, and one among them that you had stayed with | Whoever goes through what a search has found does the same, and nothing is wrong. |
 
-Once a day it may also offer a break: after ninety minutes without one, or after a hundred and
-fifty if you stay with one thing. If you took it, there may be another two hours later. It counts
-as one of the hour's suggestions, and all of that is judgement too. For Cortex a break is five
-minutes without your hands. A talk in the kitchen counts, and so does a paper that you read on
-the screen without touching anything. A call is no break, also if you only listen, but after two
-hours without a touch Cortex takes you for gone.
+Once a day it may also offer a break: after ninety minutes without one. If you stay with one
+thing it waits until you look up from it, if only at your mail, or for a hundred and fifty. If you
+took it, there may be another two hours later. It counts as one of the hour's suggestions, and all
+of that is judgement too. For Cortex a break is five minutes without your hands. A talk in the
+kitchen counts, and so does a paper that you read on the screen without touching anything. A call
+is no break, also if you only listen, but after two hours without a touch Cortex takes you for
+gone.
 
 If you say that it is hard going, it speaks of an error after five minutes and of a problem
 after the second attempt, and offers the break after fifty minutes.
@@ -45,8 +46,8 @@ measured on 24 people who wrote reports in a laboratory; with others like them i
 between 63 and 73. Nobody has measured it on a Mac, on people who write programs, in
 Chinese, or beside an agent that writes for them. Whether it is the right thing Cortex
 cannot tell: a film is undivided too. So films, mail, chat and news do not count to your goal,
-unless a word of it is in their name. The [model card](model-cards/focus-and-strain.md) has the
-rest.
+unless a word of it is in their name. A call counts to it, whatever it was about. The [model
+card](model-cards/focus-and-strain.md) has the rest.
 
 Strain it does not estimate. Keys, pointer, pulse and face say too little about it. Cortex
 goes by errors that stay, attempts that fail, and your own word.
