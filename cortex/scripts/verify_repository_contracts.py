@@ -1,6 +1,6 @@
 """What has to hold between files that nobody writes together.
 
-Links lead to files, every setting and every message is used by something, and the
+Links and names lead to files, every setting and every message is used by something, and the
 workflows use the versions the repository names. Files that a program wrote are the
 business of ``cortex.scripts.generated``.
 """
@@ -15,8 +15,9 @@ import subprocess
 import sys
 import tokenize
 import tomllib
+from fnmatch import fnmatch
 from io import StringIO
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
@@ -101,6 +102,89 @@ def check_local_markdown_links() -> list[str]:
             kind = "repository link" if self_link is not None else "local link"
             problems.append(f"{document.relative_to(_ROOT)}:{line}: missing {kind} {raw!r}")
     return problems
+
+
+_OF_THE_PAST = ("CHANGELOG.md", "docs/adr/", "docs/release/", "docs/implementation-")
+"""These say how it was when they were written, and are not rewritten."""
+_FILE = r"[\w@*{},-][\w@*{},.-]*\.(?:py|tsx?|m?js|sh|css|spec|plist|c)"
+_DATA = r"\.?[\w@*{},.-]+\.(?:json|ya?ml|toml|md|html|sql)"
+"""A name without a folder may be that of a file somebody makes, if it holds data."""
+_OUTER = r"cortex|packages|relay|specs|contracts|site|research|docs|wiki|\.github|\w+_extension|desktop_shell"
+_INNER = r"application|apps|libs|link|scripts|services|storage|tests"
+"""Below ``cortex/``. `application/json` is no folder, so one of these ends with a slash."""
+_NAMED_FILE_RE = re.compile(
+    rf"(?:\.?[\w@-][\w.@*{{}},-]*/)*{_FILE}|(?:\.?[\w@-][\w.@*{{}},-]*/)+{_DATA}"
+    rf"|(?:{_OUTER})/[\w.@/*{{}},-]*|(?:{_INNER})/(?:[\w.@*{{}},-]+/)*"
+)
+
+
+def _documents_with_paths() -> tuple[Path, ...]:
+    """Those that say how it is now, and the notes that somebody keeps beside a checkout for
+    their assistant. Git does not know these, and nobody else notices when they are out of date."""
+
+    known = [
+        file for file in _repository_markdown()
+        if not file.relative_to(_ROOT).as_posix().startswith(_OF_THE_PAST)
+    ]  # fmt: skip
+    return (*known, *(notes for notes in (_ROOT / "CLAUDE.md",) if notes.is_file() and notes not in known))
+
+
+def _in_every_way(name: str) -> list[str]:
+    """``a/{b,c}.py`` as the two files it stands for."""
+
+    found = re.search(r"\{([^{}]*)\}", name)
+    if found is None:
+        return [name]
+    return [
+        way for part in found.group(1).split(",")
+        for way in _in_every_way(name[: found.start()] + part + name[found.end() :])
+    ]  # fmt: skip
+
+
+def check_paths_that_are_named() -> list[str]:
+    """Every file, folder, module and target of make that a document names is there."""
+
+    files = {file.relative_to(_ROOT).as_posix() for file in _repository_files()}
+    there = files | {
+        folder.as_posix() for file in files for folder in PurePosixPath(file).parents
+    }
+    # What git leaves out, a build or a person makes: it need not be there.
+    made = [line.strip().strip("/") for line in _ignored() if line.strip() and line[0] not in "#!"]
+    targets = set(re.findall(r"^([\w-]+):", (_ROOT / "Makefile").read_text(encoding="utf-8"), re.MULTILINE))
+
+    def is_there(name: str) -> bool:
+        plain = name.split("::", 1)[0].strip("/")
+        if any(plain == one or f"/{one}/" in f"/{plain}/" for one in made):
+            return True
+        if "*" in plain:
+            return any(fnmatch(file, f"*{plain}") for file in there)
+        return plain in there or any(file.endswith(f"/{plain}") for file in there)
+
+    problems: list[str] = []
+    for document in _documents_with_paths():
+        lines = document.read_text(encoding="utf-8").splitlines()
+        for number, line in enumerate(lines, start=1):
+            missing = [
+                name for quoted in re.findall(r"`([^`\n]+)`", line)
+                if _NAMED_FILE_RE.fullmatch(quoted.split("::", 1)[0])
+                for name in _in_every_way(quoted) if not is_there(name)
+            ]  # fmt: skip
+            missing += [
+                f"python -m {name}" for name in re.findall(r"python3? -m (cortex[\w.]*)", line)
+                if not is_there(f"{name.replace('.', '/')}.py") and not is_there(name.replace(".", "/"))
+            ]  # fmt: skip
+            missing += [
+                f"make {name}" for name in re.findall(r"(?:^|`)make ([a-z][\w-]*)", line)
+                if name not in targets
+            ]  # fmt: skip
+            where = document.relative_to(_ROOT)
+            problems += [f"{where}:{number}: {name!r} is not there" for name in missing]
+    return problems
+
+
+def _ignored() -> list[str]:
+    ignored = _ROOT / ".gitignore"
+    return ignored.read_text(encoding="utf-8").splitlines() if ignored.is_file() else []
 
 
 def _flatten_yaml(value: object, prefix: tuple[str, ...] = ()) -> set[str]:
@@ -382,6 +466,7 @@ def check_toolchain_pins() -> list[str]:
 def all_problems() -> list[str]:
     return [
         *check_local_markdown_links(),
+        *check_paths_that_are_named(),
         *check_configuration_contract(),
         *check_live_message_catalog(),
         *check_workflow_action_pins(),

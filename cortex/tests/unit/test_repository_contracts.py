@@ -111,3 +111,46 @@ def test_the_external_link_check_excludes_exactly_the_locally_checked_self_links
         "https://github.com/someone-else/cortex/blob/main/README.md",
     ):
         assert not excluded(url), url
+
+
+def _names(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, page: str) -> list[str]:
+    for name in ("cortex/services/parts.py", "cortex/apps/browser_extension/worker/view.ts", "docs/setup.md"):
+        file = tmp_path / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("there")
+    (tmp_path / "Makefile").write_text("app: ## start it\n")
+    (tmp_path / ".gitignore").write_text("dist/\nCLAUDE.md\n")
+    (tmp_path / "docs/page.md").write_text(page)
+    monkeypatch.setattr(verify_repository_contracts, "_ROOT", tmp_path)
+    monkeypatch.setattr(verify_repository_contracts, "_repository_files", lambda: tuple(
+        file for file in tmp_path.rglob("*") if file.is_file() and file.name != "CLAUDE.md"
+    ))
+    return verify_repository_contracts.check_paths_that_are_named()
+
+
+@pytest.mark.parametrize("named", [
+    "`cortex/services/parts.py`", "`services/parts.py`", "`parts.py`", "`cortex/services/`", "`parts.py::Parts`",
+    "`browser_extension/worker/{view,view}.ts`", "`worker/*.ts`", "`dist/Cortex.app`", "`make app`",
+    "`python -m cortex.services.parts`", "`application/json`", "`github.com/me/thesis`", "`notes.json`",
+    "make sure of it", "`feat/linked-macs`", "`~/Library/Logs/Cortex`",
+])  # fmt: skip
+def test_what_a_page_names_is_there(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, named: str) -> None:
+    assert _names(tmp_path, monkeypatch, f"Look at {named}.\n") == []
+
+
+@pytest.mark.parametrize("named", [
+    "`cortex/services/webcam.py`", "`webcam.py`", "`cortex/services/capture_service/`", "`docs/gone.json`",
+    "`browser_extension/worker/{view,popup}.ts`", "`make start`", "`python -m cortex.scripts.launcher_agent`",
+])  # fmt: skip
+def test_a_page_that_names_what_is_gone_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, named: str
+) -> None:
+    (problem,) = _names(tmp_path, monkeypatch, f"# Page\n\nLook at {named}.\n")
+    assert problem.startswith("docs/page.md:3: ")
+
+
+def test_the_notes_that_git_leaves_out_are_read_as_well(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """They steer an assistant, and nobody else notices when they are out of date."""
+
+    (tmp_path / "CLAUDE.md").write_text("Begin with `controller.py`.\n")
+    assert _names(tmp_path, monkeypatch, "") == ["CLAUDE.md:1: 'controller.py' is not there"]
