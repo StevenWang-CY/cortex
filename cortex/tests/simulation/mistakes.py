@@ -21,7 +21,7 @@ from cortex.link.node import Node
 from cortex.link.outcome import Outcome
 from cortex.link.purse import Purse
 from cortex.link.relay import Refused, Relay
-from cortex.link.shared import DAY_MS, HOUR_MS, Shared
+from cortex.link.shared import DAY_MS, HOUR_MS, Quiet, Shared
 from cortex.link.stamps import Daytime, Instant
 from cortex.tests.link import test_a_hostile_relay as hostile
 from cortex.tests.link import test_linked_macs as scenes
@@ -106,6 +106,12 @@ def _deaf_after_a_restart() -> Any:
             real(self, message, now, out)
 
     return patch.object(Node, "_on_please_yield", on_please_yield)
+
+
+def _not_now_means_not_here() -> Any:
+    """Give the floor back whenever nobody is to be spoken to."""
+
+    return patch.object(Quiet, "is_a_pause", True)
 
 
 def _no_fence_at_the_head() -> Any:
@@ -499,6 +505,9 @@ FOUND_BY_LUCK: dict[str, tuple[Mistake, set[str]]] = {
     "the relay says yes to two at once": (_two_answers_at_once, ONE_VOICE),
     "a new process ignores what the last one was given": (
         _deaf_after_a_restart, {"the floor follows the person"},
+    ),
+    "whoever wants to hear nothing is taken to be nowhere": (
+        _not_now_means_not_here, {"the floor follows the person"},
     ),
     "a Mac uses a larger share while it is still asking for it": (_share_raised_before_the_answer, LIMIT),
     "it speaks first and writes it down afterwards": (_speaking_before_writing_it_down, LIMIT),

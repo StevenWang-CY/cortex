@@ -16,6 +16,7 @@ from cortex.link.shared import goal_key
 from cortex.services.following.onward import _At
 from cortex.services.following.places import Place
 from cortex.services.handoff import _File, _is_clean, _Workspace
+from cortex.services.keeping.week import DAYS
 from cortex.tests.link.driver import until
 from cortex.tests.support.linked import Patient, WholeMac, two_whole
 from cortex.tests.support.mac import Mac
@@ -372,6 +373,41 @@ async def test_whoever_closes_the_lid_finds_it_at_the_other_mac(
     await until(lambda: book.window.told("MAC_NEWS") == [{"what": "falls asleep"}])
     assert not book.link.speaks, "macOS may go on now"
     await offers(studio, "The paper")
+
+
+ALL_WEEK = {day: [[0, 24]] for day in DAYS}
+
+
+@pytest.mark.parametrize("why", ["not now", "a break", "the quiet hours"])
+async def test_while_it_is_quiet_what_is_open_is_told_as_at_any_other_time(
+    macs: tuple[WholeMac, WholeMac], why: str
+) -> None:
+    """Whoever wants to hear nothing, or gets up for ten minutes, is at this Mac as before, and may
+    well go on at the other one."""
+
+    book, studio = macs
+    reader = Reader(book, "paper")
+    await book.mac.comes(reader)
+    await rests(book)
+    await offers(studio, "The paper")
+    if why == "not now":
+        await book.parts.quiet.not_now()
+    elif why == "a break":
+        await book.parts.rest()
+    else:
+        await book.mac.chooses(quiet_hours=ALL_WEEK)
+    await until(lambda: studio.parts.quiet.on and book.parts.quiet.on)
+
+    reader.pages = Reader(book, "talk").pages
+    book.mac.played.wait(60)
+    await rests(book)
+    await offers(studio, "The talk")
+    # They write on, and close the lid in the middle of a word.
+    reader.pages = Reader(book, "notes").pages
+    book.mac.played.was_left(0)
+    book.window.say("MAC_NEWS", "question_1", what="falls asleep")
+    await offers(studio, "The notes")
+    assert studio.parts.quiet.on, "and it was quiet all the time"
 
 
 async def test_during_a_pause_nobody_is_asked_anything(macs: tuple[WholeMac, WholeMac]) -> None:

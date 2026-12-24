@@ -134,6 +134,12 @@ class Quiet:
         until = None if None in ends else max(end for end in ends if end is not None)
         return cls(strictest.kind, until, strictest.by, strictest.since)
 
+    @property
+    def is_a_pause(self) -> bool:
+        """Nothing is measured either, so no Mac knows whether somebody is at it."""
+
+        return self.kind != "quiet"
+
 
 @dataclass(frozen=True, slots=True)
 class MacInfo:

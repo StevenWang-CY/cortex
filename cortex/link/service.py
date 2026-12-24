@@ -73,6 +73,8 @@ CLOSES_WITHIN: Final = 1.0
 """Seconds. Whoever has pressed something waits for twenty, so the reason has to come before."""
 _A_MOMENT: Final = 1.0
 """Seconds in which there is another node, if one can be made at all."""
+_SHARE_COMES_WITHIN: Final = 3.0
+"""Seconds. Whoever has just come to this Mac may press something before it has its share."""
 SPOKE: Final = "suggestion"
 """All that the others hear about why Cortex spoke. The rest stays on this Mac."""
 MARK: Final = "linked-here"
@@ -428,10 +430,19 @@ class LinkService:
         me = replace(me, speaks=self.speaks, connected=up)
         return Status(
             (me, *_in_order(others)), self.relay, connected=up,
-            connecting=not up and driver.connecting and self.is_known_at(self.relay),
+            connecting=self._is_connecting,
             unsent=node.unsent, trouble=trouble,
             since=None if up else driver.apart_since,
         )  # fmt: skip
+
+    @property
+    def _is_connecting(self) -> bool:
+        """It is just trying, so nobody can say yet that the others cannot be reached."""
+
+        driver = self._driver
+        if driver is None or driver.is_up or driver.barred:
+            return False
+        return driver.connecting and self.is_known_at(self.relay)
 
     def _trouble(self) -> tuple[str, str, str] | None:
         """The one that is in the way of the others. What is wrong with a link that is just being left
@@ -502,11 +513,32 @@ class LinkService:
             left = self._account.left(MONEY, its_share=self._waits_for_the_others)
         if max(1, micros) <= left:
             return Verdict(True)
-        spent, alone = self.spent(), self._driver is None or self._driver.is_up
-        is_full = spent.limit is not None and spent.micros + micros > spent.limit
-        return Verdict(False, "enough" if alone or is_full else "out of touch")
+        spent, driver = self.spent(), self._driver
+        is_full = spent.limit is not None and spent.micros + max(1, micros) > spent.limit
+        if driver is None or is_full:
+            return Verdict(False, "enough")
+        it_may_come = driver.is_up or self._is_connecting
+        return Verdict(False, "not yet" if it_may_come else "out of touch")
 
     async def reserve(self, micros: int) -> bool:
+        if await self._take_of_its_share(micros):
+            return True
+        if self.fits(micros).why != "not yet":
+            return False
+        await self._until_it_fits(micros)
+        return await self._take_of_its_share(micros)
+
+    async def _until_it_fits(self, micros: int) -> None:
+        """The share follows the person, and they are here now."""
+
+        self.look_now()
+        with contextlib.suppress(Shut, TimeoutError):
+            async with asyncio.timeout(_SHARE_COMES_WITHIN):
+                await self._open_one.until(
+                    lambda node: max(1, micros) <= node.left(MONEY, self._now())
+                )
+
+    async def _take_of_its_share(self, micros: int) -> bool:
         try:
             return await self._use(
                 lambda node, now: node.reserve(micros, now),
@@ -650,6 +682,15 @@ class LinkService:
         """The person is at this Mac, as far as all of them know."""
 
         return self._node is not None and self._node.floor.held(self._now().steady_ms)
+
+    @property
+    def is_elsewhere(self) -> bool:
+        """The person is at another Mac, as far as all of them know."""
+
+        node, driver = self._node, self._driver
+        if node is None or driver is None or not driver.is_up:
+            return False
+        return node.floor.holder not in (None, self.mac)
 
     def label(self, name: str) -> str:
         """What something is called between the Macs of this link. To anybody else it says nothing."""

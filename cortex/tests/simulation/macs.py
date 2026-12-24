@@ -380,19 +380,20 @@ class LinkStory:
 
         return act
 
-    def _pause(self, name: str) -> Callable[[], None]:
+    def _pause(self, name: str, *kinds: str) -> Callable[[], None]:
         def act() -> None:
             self.count += 1
             pause_id = f"p{self.count}"
             minutes = self.world.tape.pick([None, 30])
+            kind = self.world.tape.pick(kinds or ["pause", "quiet"])
             before = self._node(name).state.standing()
             self.deeds.maybe_lifted |= before.keys()
 
             def work(node: Node, now: Instant) -> Outcome:
                 until = None if minutes is None else now.wall_ms + minutes * 60_000
-                return node.pause(pause_id, Pause("pause", now.wall_ms, until), now)
+                return node.pause(pause_id, Pause(kind, now.wall_ms, until), now)
 
-            self.world.note(name, f"pause {pause_id}")
+            self.world.note(name, f"{kind} {pause_id}")
             if self._at(name, work):
                 self.deeds.lifted |= dict.fromkeys(before, name)
                 if minutes is None:
@@ -856,10 +857,13 @@ class LinkStory:
             self._let_time_pass(20_000)
         self._nobody_lingers()
         # The closing scene: nothing is paused any more, and the person gets up
-        # and sits down at another Mac.
+        # and sits down at another Mac. Perhaps they do not want to be spoken to.
         *others, last = self.names
         self._resume(last)()
         self._settle_down()
+        if self.world.tape.draw(2):
+            self._pause(last, "quiet")()
+            self._settle_down()
         self._sit_down(others[0])()
         self._settle_down()
         if self.world.tape.draw(3) == 2:
@@ -871,7 +875,13 @@ class LinkStory:
         self._settle_down()
         node = self.macs[last].node
         if node is None or not node.floor.held(self._instant(last).steady_ms):
-            raise Broken("the floor follows the person", f"{last} is in use and may not speak")
+            raise Broken("the floor follows the person", f"{last} is in use and does not have it")
+        self._at(last, lambda node, now: node.left_off({"n": "the last"}, now))
+        self._settle_down()
+        for name in others:
+            offer = self._node(name).offered(self._instant(name))
+            if offer is None or offer.workspace != {"n": "the last"}:
+                raise Broken("the floor follows the person", f"{name} hears {offer} of where they were")
         unsent = {name: mac.node.unsent for name, mac in self.macs.items() if mac.node}
         if any(unsent.values()):
             raise Broken("everything arrives", f"still unsent: {unsent}")

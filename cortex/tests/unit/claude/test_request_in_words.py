@@ -187,6 +187,7 @@ def test_without_room_there_is_no_button_and_somebody_who_reads_an_example_needs
         "", "Your other Macs can’t be reached, so Cortex can’t tell what is left of the limit.",
     )  # fmt: skip
     assert told(example(room=Verdict(False, "enough"))).send, "that is for later ones"
+    assert told(shown(room=Verdict(False, "not yet"))) == told(shown()), "by the press it is there"
 
 
 @pytest.mark.parametrize("stands", ["shown", "sending", "failed"])
@@ -265,7 +266,8 @@ def test_if_the_planner_says_whether_it_went_that_is_what_holds() -> None:
 
 BEFORE = {
     CLAUDE_IS_OFF: False, NO_KEY: False, KEYCHAIN_SILENT: True, NO_PROJECT: False,
-    "budget_reached": False, "out_of_touch": True, "budget_unaccountable": False,
+    "budget_reached": False, "out_of_touch": True, "budget_elsewhere": True,
+    "budget_unaccountable": False,
     "not_written_down": False, "no_connection": True, "too_late": True, "not_there": False,
 }  # fmt: skip
 AFTERWARDS = {

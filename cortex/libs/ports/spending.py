@@ -20,6 +20,13 @@ class Verdict:
     may: bool
     why: str = ""
 
+    @property
+    def refuses(self) -> bool:
+        """It is a no that somebody has to hear of. ``not yet`` is none: whoever asks all the same gets
+        it a moment later."""
+
+        return not self.may and self.why != "not yet"
+
 
 @dataclass(frozen=True, slots=True)
 class Spent:
@@ -46,7 +53,8 @@ class Spending(Protocol):
     def fits(self, micros: int) -> Verdict:
         """What :meth:`reserve` would say. It takes nothing. ``enough``: so much is not left of the
         limit. ``out of touch``: this Mac has used up its share, and the others, who may have some
-        left, cannot be reached."""
+        left, cannot be reached. ``not yet``: they can be, and this Mac gets a share as soon as
+        somebody is at it. :meth:`reserve` waits a moment for that."""
 
     async def reserve(self, micros: int) -> bool:
         """Set aside the most that a request can cost, before it is sent. ``False``: there is no

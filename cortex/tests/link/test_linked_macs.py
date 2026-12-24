@@ -256,6 +256,43 @@ def test_a_pause_reaches_every_mac_and_so_does_its_end() -> None:
     assert macs.speak("mac1") == ""
 
 
+def test_while_it_is_only_to_be_quiet_the_floor_follows_the_person_all_the_same() -> None:
+    """Nobody is spoken to then. But where they left off goes with them as at any other time, and as
+    soon as it is over the Mac they are at may speak."""
+
+    macs = Calm()
+    macs.sit_down("mac1")
+    macs.do("mac2", lambda node, now: node.pause(
+        "q", Pause("quiet", now.wall_ms, now.wall_ms + 15 * MINUTE), now
+    ))  # fmt: skip
+    macs.wait(2 * FLOOR_MS)
+    for here, there in (("mac1", "mac2"), ("mac2", "mac1")):
+        macs.wait(12_000)
+        macs.sit_down(here)
+        assert macs.node(here).floor.held(macs.now(here).steady_ms)
+        assert macs.speak(here) == macs.speak(there) == "paused"
+        macs.do(here, lambda node, now, here=here: node.left_off({"open at": here}, now))
+        offer = macs.node(there).offered(macs.now(there))
+        assert offer is not None and offer.workspace == {"open at": here}
+    macs.wait(15 * MINUTE)
+    assert macs.speak("mac2") == "" and macs.speak("mac1") == "elsewhere"
+
+
+@pytest.mark.parametrize("kind", ["pause", "day"])
+def test_in_a_pause_no_mac_has_the_floor_and_none_tells_what_is_open(kind: str) -> None:
+    """Nothing is measured then, so nobody knows where the person is."""
+
+    macs = Calm()
+    macs.sit_down("mac1")
+    macs.do("mac1", lambda node, now: node.left_off({"open": "before"}, now))
+    macs.do("mac2", lambda node, now: node.pause("p", Pause(kind, now.wall_ms), now))
+    macs.wait(FLOOR_MS)
+    assert not any(macs.node(name).floor.held(macs.now(name).steady_ms) for name in macs.names)
+    macs.do("mac1", lambda node, now: node.left_off({"open": "meanwhile"}, now))
+    offer = macs.node("mac2").offered(macs.now("mac2"))
+    assert offer is not None and offer.workspace == {"open": "before"}
+
+
 def test_a_pause_made_elsewhere_at_the_same_moment_stands() -> None:
     macs = Calm()
     macs.do("mac1", lambda node, now: node.pause("p1", Pause("pause", now.wall_ms), now))
@@ -323,6 +360,16 @@ def test_where_the_person_left_off_is_news_for_one_day() -> None:
     assert macs.node("mac2").offered(macs.now("mac2")) is None
     macs.dial("mac2")
     assert "head" not in macs.relay_disk
+
+
+def test_what_is_left_open_after_everything_was_erased_is_news_also_by_a_clock_that_is_behind() -> None:
+    macs = Calm()
+    macs.world.machines["mac2"].offset_ms = -4 * MINUTE
+    macs.do("mac1", lambda node, now: node.forget_everything(now))
+    macs.sit_down("mac2")
+    macs.do("mac2", lambda node, now: node.left_off({"goal": "parser"}, now))
+    offer = macs.node("mac1").offered(macs.now("mac1"))
+    assert offer is not None and offer.workspace == {"goal": "parser"}
 
 
 @pytest.mark.parametrize("out_of_touch", [False, True])

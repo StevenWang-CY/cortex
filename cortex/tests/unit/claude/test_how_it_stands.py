@@ -137,6 +137,13 @@ def test_without_room_it_says_whether_the_limit_is_reached_or_nobody_can_tell() 
     assert "until it can tell what is left" in alone.text
 
 
+def test_a_mac_that_has_not_been_told_its_share_of_the_limit_makes_no_words_of_it() -> None:
+    """That is so in any pause, and for a moment wherever somebody sits down."""
+
+    for how in ({"ahead": True}, {"came": "busy"}, {}):
+        assert told(room=Verdict(False, "not yet"), **how) == told(**how)
+
+
 @pytest.mark.parametrize(
     ("spent", "limit", "says"),
     [

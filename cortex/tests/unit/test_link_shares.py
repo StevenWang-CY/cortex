@@ -174,9 +174,81 @@ async def test_what_is_left_of_the_money_nobody_can_tell_alone_for_long(
         await until(lambda: not here.is_up)
         assert here.link.fits(MOST_FOR_ONE_REQUEST).may
         here.clock.passes(2 * 24 * 3_600)
-        assert here.link.fits(1) == Verdict(False, "out of touch")
+        await until(lambda: here.link.fits(1) == Verdict(False, "out of touch"))
         assert not await here.link.reserve(1)
         assert here.link.spent().micros == 0
         # At the limit nobody has to be asked.
         limit = here.link.spent().limit
         assert limit is not None and here.link.fits(limit + 1) == Verdict(False, "enough")
+
+
+NOT_YET = Verdict(False, "not yet")
+
+
+async def test_a_mac_that_has_got_nothing_so_far_does_not_take_that_for_the_limit(
+    tmp_path: Path, relay: Patient
+) -> None:
+    """What there is lies where somebody sits. Elsewhere, and everywhere in a pause, there is none,
+    although nothing was spent. The limit is reached when it was spent, and then everywhere."""
+
+    async with linked(tmp_path, relay.address, names(2)) as macs:
+        here, there = macs
+        person, one = Somebody(relay, macs), MOST_FOR_ONE_REQUEST
+        assert here.link.fits(one) == there.link.fits(one) == NOT_YET, "nobody has come yet"
+        await person.sits_at(here)
+        await person.waits_for(lambda: here.link.fits(one).may)
+        assert there.link.fits(one) == NOT_YET
+        # The third is one below the limit, and there is no room for it.
+        for _ in range(2):
+            assert await here.link.reserve(one)
+            await here.link.settle(one, one)
+            await person.works(A_MINUTE)
+        assert here.link.spent().micros == 2 * one
+        await until(lambda: there.link.fits(one) == Verdict(False, "enough"))
+        assert here.link.fits(one) == Verdict(False, "enough")
+        assert there.link.fits(1) == NOT_YET, "of what is left something may come"
+
+
+async def test_whoever_is_faster_than_the_share_of_their_mac_gets_what_they_ask_for(
+    tmp_path: Path, relay: Patient
+) -> None:
+    """They come back to this Mac and press at once."""
+
+    async with linked(tmp_path, relay.address, names(2)) as macs:
+        here, there = macs
+        person = Somebody(relay, macs)
+        await person.sits_at(there)
+        person.at = None
+        await person.works(12)
+        assert here.link.fits(MOST_FOR_ONE_REQUEST) == NOT_YET
+        here.idle = 0.0
+        assert await here.link.reserve(MOST_FOR_ONE_REQUEST)
+        assert here.speaks, "it is this Mac that they are at"
+
+
+async def test_nobody_waits_for_ever_for_a_share_that_does_not_come(
+    tmp_path: Path, relay: Patient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("cortex.link.service._SHARE_COMES_WITHIN", 0.3)
+    async with linked(tmp_path, relay.address, names(2)) as macs:
+        with relay.stands_still():
+            assert macs[0].is_up and not await macs[0].link.reserve(1)
+
+
+async def test_while_it_is_still_dialling_nobody_says_that_the_others_cannot_be_reached(
+    tmp_path: Path, relay: Patient
+) -> None:
+    async with linked(tmp_path, relay.address, names(2)) as macs:
+        here = macs[0]
+        with relay.stands_still():
+            await here.begins_again()
+            assert here.link.fits(1) == NOT_YET
+            await until(lambda: here.link.is_open)
+            assert here.link.fits(1) == NOT_YET
+        relay.end(signal.SIGKILL)
+        await until(lambda: here.link.fits(1) == Verdict(False, "out of touch"))
+        # Without its keys it does not even dial.
+        here.pocket.silent = True
+        await here.begins_again()
+        await until(lambda: here.link.status().trouble is not None)
+        assert here.link.fits(1) == Verdict(False, "out of touch")

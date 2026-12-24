@@ -28,6 +28,7 @@ import random
 from collections.abc import Callable, Iterable
 from contextlib import suppress
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Final
 
 from cortex.application.clock import SYSTEM_CLOCK, Clock
@@ -65,9 +66,14 @@ _PAUSE: Final = (0.4, 0.9)
 _ABOUT_A_KEY: Final = 8.0
 """Seconds. Somebody has just pasted it and looks at the page."""
 _NOT_SENT: Final = frozenset(
-    {"budget_reached", "out_of_touch", "budget_unaccountable", "not_written_down"}
-)
+    {
+        "budget_reached", "out_of_touch", "budget_elsewhere", "budget_unaccountable",
+        "not_written_down",
+    }
+)  # fmt: skip
 """Why a second attempt was not made. Then the first one is told."""
+_NO_MONEY: Final = MappingProxyType({"out of touch": "out_of_touch", "not yet": "budget_elsewhere"})
+"""What is said if whoever keeps account has this against it. Whatever else that is, it is the limit."""
 _ANSWERS: Final = frozenset({ANSWERED, "no_step"})
 """Claude has done what it was asked for."""
 _KEPT: Final = 4_000
@@ -285,8 +291,8 @@ class AnthropicPlanner:
         if self._spending is None or (reserved := await self._reserve(attempt.most)) is None:
             return Trouble("budget_unaccountable")
         if not reserved:
-            apart = self._spending.fits(attempt.most).why == "out of touch"
-            return Trouble("out_of_touch" if apart else "budget_reached")
+            against = self._spending.fits(attempt.most).why
+            return Trouble(_NO_MONEY.get(against, "budget_reached"))
         came: Heard | Trouble = Trouble("broken_off")
         try:
             if not await self._write_down(asking, attempt.most):

@@ -240,11 +240,13 @@ async def test_a_mistake_of_our_own_is_told_like_any_other_and_repeats_nothing(
 
 
 @pytest.mark.parametrize(
-    ("against", "why"), [("", "budget_reached"), ("out of touch", "out_of_touch")]
+    ("against", "why"),
+    [("", "budget_reached"), ("out of touch", "out_of_touch"), ("not yet", "budget_elsewhere")],
 )
 async def test_at_the_limit_nothing_goes(sit: Sit, against: str, why: str) -> None:
     """Of several Macs it may only be the share of this one that is used up. Then nobody can tell what
-    is left until the others can be reached, and that is what is said."""
+    is left until the others can be reached, or it is still with one of them, and that is what is
+    said."""
 
     desk = await sit(Reply(), dollars=0.0001)
     desk.money.against = against

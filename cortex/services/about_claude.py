@@ -111,7 +111,7 @@ class AboutClaude:
     def may_be_asked(self) -> bool:
         """Somebody can be shown what Claude would get, and can send that."""
 
-        return self.claude.state == READY and self._has_window() and self.claude.fits().may
+        return self.claude.state == READY and self._has_window() and not self.claude.fits().refuses
 
     def _in_the_way(self) -> str:
         """Why nothing may go at this moment that nobody has read."""

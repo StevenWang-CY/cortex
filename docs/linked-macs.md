@@ -103,7 +103,7 @@ Each promise has a name in the simulator, which checks it after every step.
 | **A withdrawal counts everywhere.** | It has a name. A permission knows which withdrawals came before it, and is void if there is another. | comparing times, when one of the clocks is slow |
 | **Forgotten is forgotten.** | What the person wants forgotten is erased as soon as a Mac hears of it, from its disk too, and is not taken in again. A summary follows at once, so that the relay and every Mac can drop the sealed entries that held it. If the Mac whose turn it is cannot write one, the next in line does. The relay waits for a Mac that is away, for a month at most. | hiding it, because the note that hides it is dropped after a month; a session that still waits to be told |
 | **Everyone agrees** once connected, and **everything arrives**. | Logs are read to the end; merging is commutative, associative and idempotent. | |
-| **The floor follows the person.** | The Mac just touched asks, and the relay asks the other to step back. | a new process that ignores what the last one was given |
+| **The floor follows the person**, and where they left off goes with it, also while nobody is to be spoken to. | The Mac just touched asks, and the relay asks the other to step back. Only in a pause, when nothing is measured, does no Mac have the floor. | a new process that ignores what the last one was given; taking "not now" for "not here" |
 | **Gone means gone.** A Mac that was unlinked reads nothing new, and nothing counts that appears in its name afterwards. | The statement that removes it is signed, hands a new key to those who stay, and names the last entry of its log. | dropping its log with it: what it wrote while it belonged still counts |
 | **The talking stops.** | One announcement causes at most one request from each Mac, and whoever stepped back does not ask again at once. | asking whenever nobody seems to hold it |
 
@@ -257,7 +257,7 @@ another: the other Mac shows what is offered, and only a press there does it.
   back, somebody hopping between two desks, Macs that come and Macs that go. A run is
   a tape of choices, so it can be played again and shortened.
   `cortex/tests/simulation`.
-- **Planted mistakes.** Forty-one errors a careful person could make are put back
+- **Planted mistakes.** Forty-two errors a careful person could make are put back
   into the code, one at a time. Each has to be noticed. A simulation that finds
   nothing when something is wrong says nothing when it finds nothing.
 - **Scenes.** The situations a person would describe, told step by step.

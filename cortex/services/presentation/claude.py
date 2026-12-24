@@ -119,7 +119,7 @@ def _first_line(how: How, now: int, calendar: Calendar) -> tuple[str, str]:
         title, until = _STAYS[last.came]
         by_itself = f"has written by itself{since}, and will" if since else "writes by itself"
         return title.format(**called), f"Cortex {by_itself} until {until}."
-    if not how.room.may:
+    if how.room.refuses:
         return _no_room(how.room)
     if last.is_trouble:
         why = _PASSES.get(last.came, "Something went wrong in Cortex itself")

@@ -103,7 +103,7 @@ def _shown(name: Mapping[str, object], request: Request, now: int) -> RequestVie
         title, text, send = "This is what Claude would get.", _FOR_THE_CARD.format(
             what="problem" if request.rule == "hard problem" else "error"
         ), "Send it once"  # fmt: skip
-        if not seen.room.may:
+        if seen.room.refuses:
             send, note = "", _OUT_OF_TOUCH if seen.room.why == "out of touch" else _NO_ROOM
     if over:
         send, note = "", "Its time is over." if is_example else "Its time is over. Nothing was sent."
@@ -210,6 +210,9 @@ _TROUBLES: Final[Mapping[str, Trouble]] = MappingProxyType(
         "too_late": Trouble(_STAYED, "Its time was over.", again=True),
         "budget_reached": Trouble(_STAYED, _NO_ROOM),
         "out_of_touch": Trouble(_STAYED, _OUT_OF_TOUCH, again=True),
+        "budget_elsewhere": Trouble(
+            _STAYED, "What is left of your limit is still with another of your Macs.", again=True
+        ),
         "budget_unaccountable": Trouble(
             _STAYED, "Cortex can’t tell what was spent so far, so it spends nothing."
         ),

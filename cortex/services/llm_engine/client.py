@@ -23,6 +23,7 @@ Reason                     What it means                                      It
 ``budget_reached``         It could cost more than the limit leaves.          no
 ``out_of_touch``           The other Macs cannot be reached, so nobody knows  no
                            what is left of the limit.
+``budget_elsewhere``       What is left of it is still with another Mac.      no
 ``budget_unaccountable``   Nobody keeps account of what is spent.             no
 ``not_written_down``       It does not stand in the list of what goes.        no
 ``no_connection``          The provider was not reached.                      no

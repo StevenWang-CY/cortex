@@ -247,6 +247,13 @@ class Node:
         held = self.pauses(now).items()
         return Quiet.of(self._by_this_wall(name, pause, now) for name, pause in held)
 
+    def _is_paused(self, now: Instant) -> bool:
+        """Then this Mac has no floor. While it is only to be quiet the person is at it as
+        before. It says nothing, but keeps the floor, and tells what is open here."""
+
+        quiet = self.quiet(now)
+        return quiet is not None and quiet.is_a_pause
+
     def _by_this_wall(self, name: str, pause: Pause, now: Instant) -> Pause:
         """Whoever made it goes by another clock, or by this one before it was set."""
 
@@ -388,7 +395,8 @@ class Node:
             self._heard_of[name] = over - length, over
         out = self.share(Shared(pauses={name: pause}, lifted=lifted), now)
         self._keep_what_was_heard(now, out)
-        self._step_back(now, out)
+        if self._is_paused(now):
+            self._step_back(now, out)
         return out
 
     def resume(self, now: Instant) -> Outcome:
@@ -443,7 +451,9 @@ class Node:
         elif self.may_offer(now):
             self.offers = dict(workspace)
             bound = canonical({**head, "space": self.space})
-            contents = {"at": now.wall_ms, "workspace": dict(workspace)}
+            # Where everything was erased, the clock may be a little ahead of this one.
+            erased = max(self.state.cleared.values(), default=0)
+            contents = {"at": max(now.wall_ms, erased + 1), "workspace": dict(workspace)}
             box = seal(keys.for_head(keys.epoch), contents, bound)
             signature = self.replica.identity.sign("head", bound + box)
             out.send.append({"op": "head", **head, "box": encode(box), "sig": encode(signature)})
@@ -531,7 +541,7 @@ class Node:
         if self._parting:
             self.books.look_after(turn=None, now=now, out=out)
             return out
-        if self.quiet(now) is not None:
+        if self._is_paused(now):
             self._step_back(now, out)
         else:
             idle = now.steady_ms - self._last_touch
@@ -644,13 +654,13 @@ class Node:
     # -- the logs ----------------------------------------------------------
 
     def _on_entries(self, message: Mapping[str, Any], now: Instant, out: Outcome) -> None:
-        was_quiet = self.quiet(now) is not None
+        was_paused = self._is_paused(now)
         self.books.read(message, self.here, now, out)
         self._keep_what_was_heard(now, out)
-        quiet = self.quiet(now) is not None
-        if quiet and not was_quiet:
+        paused = self._is_paused(now)
+        if paused and not was_paused:
             self._step_back(now, out)
-        elif was_quiet and not quiet:
+        elif was_paused and not paused:
             self.floor.person_is_back()
         # A limit may have changed, or somebody may have said goodbye.
         self._look_after_shares(now, out)
@@ -673,7 +683,7 @@ class Node:
             and idle < ACTIVE_MS
             and self._dozing is None
             and not self._parting
-            and self.quiet(now) is None
+            and not self._is_paused(now)
             and self.floor.may_take_free_floor(now.steady_ms)
         ):
             out.send.append(self.floor.ask(idle, now.steady_ms))
