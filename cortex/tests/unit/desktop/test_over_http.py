@@ -8,17 +8,34 @@ import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 
 from cortex.apps.desktop_shell.app import over_http
 from cortex.apps.desktop_shell.app.over_http import Refused
+from cortex.apps.desktop_shell.views.settings.linking import (
+    GiveKey,
+    Help,
+    HideCode,
+    Leave,
+    LetIn,
+    MacsPress,
+    Rename,
+    Share,
+    ShowCode,
+    SpeakApart,
+    StopWaiting,
+    Unlink,
+    UseCode,
+)
 from cortex.libs.auth import load_or_create_token
 from cortex.libs.config.settings import APIConfig, CortexConfig, StorageConfig
+from cortex.services.api_gateway import link_routes
 from cortex.tests.support.daemon import a_free_port
 
 MOMENT = {"observed_at_unix_ms": 1, "observed_at_mono_ns": 1, "boot_id": "0" * 32}
+DOOR, CODE = "a door key for this test", "K7QM-2XPD-9RTW-4HNB"
 
 
 class Cortex:
@@ -103,10 +120,51 @@ def test_a_copy_that_does_not_fit_is_no_copy(
 
 def test_everything_is_erased_with_the_words_it_takes(cortex: Cortex) -> None:
     cortex.answers = 200, {**MOMENT, "deleted_counts": {}, "vacuumed": True, "may_stay": ["Edge was not open."]}
-    assert over_http.erase_everything(cortex.config) == ("Edge was not open.",)
+    for everywhere in (False, True):
+        said = over_http.erase_everything(cortex.config, everywhere=everywhere)
+        assert said == ("Edge was not open.",)
+    words = {"scopes": ["all"], "confirmation": "DELETE CORTEX DATA"}
     assert cortex.asked == [
-        ("POST", "/storage/delete", {"scopes": ["all"], "confirmation": "DELETE CORTEX DATA"})
+        ("POST", "/storage/delete", {**words, "everywhere": everywhere}) for everywhere in (False, True)
     ]
+
+
+ABOUT_MACS: list[tuple[MacsPress, str, Any]] = [
+    (ShowCode("relay.example.org", DOOR), "code", {"relay": "relay.example.org", "door_key": DOOR}),
+    (ShowCode(), "code", {}), (HideCode(), "code/hide", None), (LetIn(True), "answer", {"yes": True}),
+    (UseCode("relay.example.org", CODE), "join", {"relay": "relay.example.org", "code": CODE}),
+    (StopWaiting(), "join/stop", None), (Rename("Studio"), "name", {"label": "Studio"}),
+    (Unlink("0" * 32), "unlink", {"mac": "0" * 32}), (Leave(), "leave", None),
+    (Share("workspace", True), "share", {"what": "workspace", "on": True}),
+    (SpeakApart(False), "apart", {"on": False}), (GiveKey(DOOR), "door", {"door_key": DOOR}),
+    (Help("retry"), "retry", None),
+]
+
+
+@pytest.mark.parametrize(("press", "where", "what"), ABOUT_MACS)
+def test_a_press_about_the_macs_goes_where_cortex_expects_it(
+    cortex: Cortex, press: MacsPress, where: str, what: Any
+) -> None:
+    cortex.answers = 200, {"ok": True}
+    over_http.press_about_macs(cortex.config, press)
+    assert cortex.asked == [("POST", f"/link/{where}", what)]
+    [route] = [one for one in link_routes.router.routes if one.path == f"/link/{where}"]  # type: ignore[attr-defined]
+    if what is not None:
+        [body] = [part.field_info.annotation for part in route.dependant.body_params]  # type: ignore[attr-defined]
+        body.model_validate(what)
+
+
+def test_there_is_a_press_for_every_route_about_the_macs() -> None:
+    asked = {f"/link/{where}" for _, where, _ in ABOUT_MACS}
+    assert {one.path for one in link_routes.router.routes} == asked  # type: ignore[attr-defined]
+    assert {type(press) for press, _, _ in ABOUT_MACS} == set(get_args(MacsPress))
+
+
+def test_whoever_presses_too_often_is_told_so(cortex: Cortex) -> None:
+    cortex.answers = 429, {"error": "rate_limited", "route": "/link/code", "retry_after_seconds": 12}
+    with pytest.raises(Refused) as refused:
+        over_http.press_about_macs(cortex.config, HideCode())
+    assert over_http.why(refused.value) == "That was too often. Try again in a minute."
 
 
 def test_a_request_to_claude_is_prepared_sent_and_dropped(cortex: Cortex) -> None:

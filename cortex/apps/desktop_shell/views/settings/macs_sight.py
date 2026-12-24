@@ -82,7 +82,9 @@ def _main(view: MacsView, doing: Doing, blocks: set[Block], *, full: bool) -> Bl
         return "form"
     if view.trouble is not None and view.trouble.label and doing != "again":
         return "trouble"
-    return "begin" if "begin" in blocks and not full else None
+    # Whoever has linked Macs is done here. One more is possible, and nothing that waits.
+    waits = doing == "again" or len(view.macs) < 2
+    return "begin" if "begin" in blocks and waits and not full else None
 
 
 def _words(view: MacsView) -> tuple[str, str]:
@@ -142,7 +144,7 @@ def begun(sight: Sight, doing: Doing) -> Begun:
     if sight.full:
         return Begun(aside=FULL)
     if sight.linked:
-        return Begun((Way("Link another Mac", None),), main, aside="It takes a code and about a minute.")
+        return Begun((Way("Link another Mac", None),), main)
     return Begun((Way("Link another Mac", "beginning"), Way("Enter a code", "entering")), main)
 
 

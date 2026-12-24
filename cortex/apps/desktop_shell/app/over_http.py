@@ -1,5 +1,5 @@
-"""What is asked of Cortex over HTTP: a copy of everything, erasing it, another key, and one
-request to Claude. No Qt.
+"""What is asked of Cortex over HTTP: a copy of everything, erasing it, another key, what is
+pressed about the Macs, and one request to Claude. No Qt.
 
 It takes longer than a letter may, and each of these waits for the answer: it is something for
 ``Errands``. If it went wrong it raises ``Refused``, and :func:`why` says it to the person.
@@ -12,12 +12,14 @@ import logging
 import urllib.error
 import urllib.request
 from collections.abc import Mapping
+from http import HTTPStatus
 from pathlib import Path
 from typing import Any, Final
 from urllib.parse import quote
 
 from cortex.apps.desktop_shell.views.claude.outcome import NO_ANSWER, NOT_RUNNING
 from cortex.apps.desktop_shell.views.days import export
+from cortex.apps.desktop_shell.views.settings import linking
 from cortex.libs.auth import load_token_or_none
 from cortex.libs.config.settings import CortexConfig
 from cortex.libs.schemas.storage import StorageCopyResponse, StorageDeleteResponse
@@ -28,6 +30,7 @@ logger = logging.getLogger(__name__)
 _WITHIN: Final = 55.0
 """Seconds. The page gives up after a minute."""
 _LOG: Final = "Its log says what happened."
+_TOO_OFTEN: Final = "That was too often. Try again in a minute."
 _DIRECTLY: Final = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 """A proxy, set in the environment or for the whole Mac, knows no way to this Mac's own ports."""
 
@@ -55,10 +58,11 @@ def save_copy(config: CortexConfig, file: str) -> None:
         copy.unlink(missing_ok=True)
 
 
-def erase_everything(config: CortexConfig) -> tuple[str, ...]:
-    """Here, in the browser and in the editor. Says what may be left, in sentences."""
+def erase_everything(config: CortexConfig, *, everywhere: bool = False) -> tuple[str, ...]:
+    """Here, in the browser and in the editor, or on every linked Mac. Says what may be left, in
+    sentences."""
 
-    asked = {"scopes": ["all"], "confirmation": "DELETE CORTEX DATA"}
+    asked = {"scopes": ["all"], "confirmation": "DELETE CORTEX DATA", "everywhere": everywhere}
     return StorageDeleteResponse.model_validate(_ask(config, "/storage/delete", asked)).may_stay
 
 
@@ -67,6 +71,41 @@ def make_another_key(config: CortexConfig) -> None:
     one by themselves."""
 
     _ask(config, "/key/another")
+
+
+def press_about_macs(config: CortexConfig, press: linking.MacsPress) -> None:
+    """Something on the page "Your Macs". What comes of it is in the next ``MacsView``."""
+
+    where, what = _about_macs(press)
+    _ask(config, f"/link/{where}", what)
+
+
+def _about_macs(press: linking.MacsPress) -> tuple[str, Mapping[str, object] | None]:
+    match press:
+        case linking.ShowCode(relay, key):
+            return "code", {name: said for name, said in (("relay", relay), ("door_key", key)) if said}
+        case linking.HideCode():
+            return "code/hide", None
+        case linking.LetIn(yes):
+            return "answer", {"yes": yes}
+        case linking.UseCode(relay, code):
+            return "join", {"relay": relay, "code": code}
+        case linking.StopWaiting():
+            return "join/stop", None
+        case linking.Rename(label):
+            return "name", {"label": label}
+        case linking.Unlink(mac):
+            return "unlink", {"mac": mac}
+        case linking.Leave():
+            return "leave", None
+        case linking.Share(what, on):
+            return "share", {"what": what, "on": on}
+        case linking.SpeakApart(on):
+            return "apart", {"on": on}
+        case linking.GiveKey(key):
+            return "door", {"door_key": key}
+        case linking.Help():
+            return "retry", None
 
 
 def show_the_window(config: CortexConfig) -> bool:
@@ -122,6 +161,8 @@ def _ask(config: CortexConfig, path: str, what: object = None, *, method: str = 
 def _refused(error: urllib.error.HTTPError) -> Refused:
     """With its reason, if it has given one."""
 
+    if error.code == HTTPStatus.TOO_MANY_REQUESTS:
+        return Refused(_TOO_OFTEN)
     try:
         detail = json.loads(error.read())["detail"]
     except (OSError, ValueError, KeyError, TypeError):
@@ -133,6 +174,6 @@ def _refused(error: urllib.error.HTTPError) -> Refused:
 
 
 __all__ = [
-    "Refused", "drop_request", "erase_everything", "make_another_key", "prepare_request", "save_copy",
-    "send_request", "show_the_window", "why",
+    "Refused", "drop_request", "erase_everything", "make_another_key", "prepare_request",
+    "press_about_macs", "save_copy", "send_request", "show_the_window", "why",
 ]

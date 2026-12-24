@@ -11,6 +11,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QKeyEvent, QPainter
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme import focus
 from cortex.apps.desktop_shell.theme.palette import palette_of
 from cortex.apps.desktop_shell.theme.typeface import face
@@ -28,7 +29,8 @@ class Ask(QWidget):
 
     There is nothing to confirm, because every answer can be taken back with
     one press. Where one cannot, the kind is ``stop``: the answers are in its
-    colour, each says what it does, and the keyboard waits at the way out.
+    colour, each says what it does, and the keyboard waits at the way out. The
+    button that asks is plain, because it does nothing yet.
 
     An open question takes the width there is, and as many lines as its answers
     need. ``opened`` tells the view, if it has to make room.
@@ -53,7 +55,7 @@ class Ask(QWidget):
         """``question`` is for those who listen. ``never`` is the way out."""
 
         super().__init__()
-        self.button = Button(label, kind)
+        self.button = Button(label, "plain" if kind == "stop" else kind)
         self.holds: Answer | None = None
         self._question = question
         self._never = never
@@ -131,6 +133,7 @@ class Ask(QWidget):
         if index < len(self._given):
             self.answered.emit(self._given[index][1])
 
+    @called_by_qt
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         if event.key() == Qt.Key.Key_Escape and self._open is not None:
             self.close_question()

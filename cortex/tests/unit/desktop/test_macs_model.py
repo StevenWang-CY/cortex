@@ -43,8 +43,12 @@ def view(name: str, /, **changes: object) -> MacsView:
     return MacsView.model_validate({**documents("macs")[name], **changes})
 
 
+DIALLING = documents("macs")["connecting"]["line"]
+"""It says as much as the line of a connection that stands, so nothing below it moves."""
+
+
 def dialling(name: str, **changes: object) -> MacsView:
-    return view(name, state="connecting", line="Connecting through relay.example.org.", **changes)
+    return view(name, state="connecting", line=DIALLING, **changes)
 
 
 # -- what stands on the page ------------------------------------------------
@@ -60,13 +64,13 @@ def test_only_the_first_sentence_is_large() -> None:
     ("inviting", {"code"}, None),
     ("somebody at the door", {"door"}, "door"),
     ("joining", {"waiting"}, None),
-    ("linked", {"begin"}, "begin"),
+    ("linked", {"begin"}, None),
     ("out of touch", set(), None),
     ("clocks disagree", {"trouble", "begin"}, "trouble"),
     ("another door key", {"trouble"}, "trouble"),
     ("a copy", {"trouble"}, "trouble"),
 ])
-def test_in_every_state_one_thing_is_the_main_one(state: str, blocks: set[str], main: str | None) -> None:
+def test_in_every_state_one_thing_at_most_is_the_main_one(state: str, blocks: set[str], main: str | None) -> None:
     standing = stand(view(state), "")
     assert (standing.blocks, standing.main) == (blocks, main)
 
@@ -86,9 +90,12 @@ def test_what_somebody_has_begun_comes_before_what_went_wrong() -> None:
     assert stand(view("somebody at the door"), "beginning").main == "door"
 
 
-def test_a_trouble_with_nothing_to_press_leaves_the_main_button_to_others() -> None:
+def test_there_is_a_main_button_only_while_something_waits_to_be_done() -> None:
+    assert stand(view("alone"), "").main == "begin"
+    assert stand(view("linked"), "").main is None, "one more is possible, and nothing that waits"
     broken = {"title": "Something from iMac can’t be read.", "text": "It was left out.", "act": None, "label": None}
-    assert stand(view("linked", trouble=broken), "").main == "begin"
+    assert stand(view("linked", trouble=broken), "").main is None, "there is nothing to press"
+    assert stand(view("alone", trouble=broken), "").main == "begin"
 
 
 def test_when_there_is_no_room_no_button_offers_any() -> None:
@@ -97,7 +104,7 @@ def test_when_there_is_no_room_no_button_offers_any() -> None:
     for count, full in ((MOST_MACS - 1, False), (MOST_MACS, True)):
         crowd = view("linked", macs=[{**mac, "id": str(at)} for at in range(count)])
         sight = stand(crowd, "")
-        assert (sight.full, sight.main) == (full, None if full else "begin")
+        assert (sight.full, sight.main) == (full, None)
         shown = begun(sight, "")
         assert (shown.ways == (), shown.aside == FULL) == (full, full)
         assert begun(stand(crowd, "again"), "again").ways, "a link that is to be given up can be full"
@@ -118,20 +125,21 @@ def test_the_relay_is_explained_in_two_sentences() -> None:
 
 def test_whoever_is_at_the_door_is_named() -> None:
     standing = stand(view("somebody at the door"), "")
-    assert standing.first_line == "Mac Studio is at the door." and "Mac14,13" in standing.about
+    assert standing.first_line == "Mac Studio is at the door."
+    assert "that it is a Mac Studio with an Apple M2 Max." in standing.about
 
 
 @pytest.mark.parametrize("state", documents("macs"))
 def test_that_cortex_tries_once_more_changes_nothing_until_it_gets_through(state: str) -> None:
     before = view(state)
     for trouble in (before.trouble, None):
-        after = still(before, dialling(state, trouble=trouble, unsent=5))
+        after = still(before, dialling(state, trouble=trouble, speaks_apart=True))
         said = (after.state, after.line, after.trouble)
         if before.state == "apart":
-            assert said == ("apart", before.line, before.trouble) and after.unsent == 5
+            assert said == ("apart", before.line, before.trouble) and after.speaks_apart
             assert still(after, dialling(state, trouble=None)).line == before.line, "however often"
         else:
-            assert said == ("connecting", "Connecting through relay.example.org.", trouble)
+            assert said == ("connecting", DIALLING, trouble)
         assert still(after, view("linked")) == view("linked")
     assert still(None, dialling(state)) == dialling(state)
     assert still(before, before) == before
@@ -203,15 +211,15 @@ PRESSES: list[tuple[MacsPress, MacsView, MacsView, MacsView]] = [
     (Unlink("studio"), view("linked"), view("both here"), view("to be unlinked")),
     (Unlink("studio"), view("linked"), view("out of touch"), view("alone")),
     (Leave(), view("linked"), view("out of touch"), view("alone")),
-    (LetIn(True), view("somebody at the door"), view("somebody at the door", unsent=1), view("linked")),
-    (LetIn(False), view("somebody at the door"), view("somebody at the door", unsent=1), view("inviting")),
-    (ShowCode("relay.example.org", "x"), view("alone"), view("alone", unsent=1), view("inviting")),
-    (HideCode(), view("inviting"), view("inviting", unsent=1), view("alone")),
-    (UseCode("relay.example.org", "x"), view("alone"), view("alone", unsent=1), view("joining")),
-    (UseCode("relay.example.org", "x"), view("alone"), view("alone", unsent=1), view("linked")),
-    (StopWaiting(), view("joining"), view("joining", unsent=1), view("alone")),
-    (GiveKey("x"), view("another door key"), view("another door key", unsent=1), view("linked")),
-    (Help("retry"), view("out of touch", trouble=RETRY), view("out of touch", trouble=RETRY, unsent=8), view("linked")),
+    (LetIn(True), view("somebody at the door"), view("somebody at the door", speaks_apart=True), view("linked")),
+    (LetIn(False), view("somebody at the door"), view("somebody at the door", speaks_apart=True), view("inviting")),
+    (ShowCode("relay.example.org", "x"), view("alone"), view("alone", speaks_apart=True), view("inviting")),
+    (HideCode(), view("inviting"), view("inviting", speaks_apart=True), view("alone")),
+    (UseCode("relay.example.org", "x"), view("alone"), view("alone", speaks_apart=True), view("joining")),
+    (UseCode("relay.example.org", "x"), view("alone"), view("alone", speaks_apart=True), view("linked")),
+    (StopWaiting(), view("joining"), view("joining", speaks_apart=True), view("alone")),
+    (GiveKey("x"), view("another door key"), view("another door key", speaks_apart=True), view("linked")),
+    (Help("retry"), view("out of touch", trouble=RETRY), view("out of touch", trouble=RETRY, speaks_apart=True), view("linked")),
     (Help("retry"), view("out of touch", trouble=RETRY), dialling("out of touch", trouble=RETRY), view("out of touch", trouble=RETRY)),
 ]
 
@@ -295,7 +303,7 @@ def test_with_cortex_goes_whatever_was_pressed_but_not_what_is_being_typed() -> 
 def test_a_key_that_the_relay_does_not_take_either_is_said_to_be_wrong() -> None:
     latest = after("giving the key", "another door key")
     latest.press(GiveKey("x"))
-    latest.hear(view("another door key", unsent=1))
+    latest.hear(view("another door key", speaks_apart=True))
     assert latest.waits_for("beginning"), "Cortex has not been to the relay yet"
     latest.hear(dialling("another door key", trouble=None))
     latest.hear(view("another door key"))

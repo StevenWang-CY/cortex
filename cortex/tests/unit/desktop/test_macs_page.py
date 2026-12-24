@@ -56,6 +56,7 @@ from cortex.tests.support.desktop import (
 from cortex.tests.support.settings import button, control_of, in_sight, row_of
 
 KEY = "correct horse battery"
+DIALLING = documents("macs")["connecting"]["line"]
 
 
 class Desk:
@@ -88,7 +89,7 @@ class Desk:
         """The line to the relay comes and goes, as whenever Cortex dials."""
 
         for _ in range(times):
-            self.show(state, state="connecting", line="Connecting through relay.example.org.")
+            self.show(state, state="connecting", line=DIALLING)
             self.show(state)
 
     def press(self, *keys: Qt.Key) -> None:
@@ -147,7 +148,7 @@ def test_nothing_moves_under_the_pointer_while_cortex_dials_again(state: str) ->
     desk = Desk(state)
     before = controls(desk)
     for trouble in (view(state).trouble, None):
-        desk.show(state, state="connecting", line="Connecting through relay.example.org.", trouble=trouble)
+        desk.show(state, state="connecting", line=DIALLING, trouble=trouble)
         assert controls(desk) == before, "every minute, for as long as the relay is out of reach"
         desk.show(state)
         assert controls(desk) == before
@@ -155,7 +156,7 @@ def test_nothing_moves_under_the_pointer_while_cortex_dials_again(state: str) ->
 
 def test_a_trouble_can_be_pressed_also_while_cortex_dials_again() -> None:
     desk = Desk("another door key")
-    desk.show("another door key", state="connecting", line="Connecting through relay.example.org.", trouble=None)
+    desk.show("another door key", state="connecting", line=DIALLING, trouble=None)
     desk.button("Enter the key").click()
     assert desk.page.beginning.form is not None
 
@@ -184,7 +185,7 @@ def test_without_cortex_there_are_the_names_and_nothing_that_needs_it() -> None:
     assert desk.words() == ["Start Cortex"] == [one.words for one in main_buttons(desk.window)]
     assert [row.row.title.text() for row in desk.page.rows] == ["MacBook Pro", "Mac Studio"]
     said = " ".join(one.text() for one in desk.page.findChildren(Text) if one.isVisible())
-    for claim in ("Connected", "Speaks for Cortex", "Away", "share"):
+    for claim in ("Connected", "This Mac", "Last here", "share"):
         assert claim not in said
     assert desk.window.focusWidget() is desk.page.first_line
     desk.button("Start Cortex").click()
@@ -251,7 +252,7 @@ def test_an_older_document_is_ignored_unless_cortex_has_begun_anew() -> None:
     desk.rev = 10
     desk.show("out of touch")
     desk.page.apply(view("linked", rev=3))
-    assert desk.page.first_line.text() == "Cortex can’t reach the other."
+    assert desk.page.first_line.text() == "Cortex can’t reach Mac Studio."
     desk.page.apply(view("linked", rev=3), anew=True)
     assert desk.page.first_line.text() == "Connected through relay.example.org."
 
@@ -319,14 +320,6 @@ def test_whoever_gives_up_is_back_where_they_began() -> None:
         pump()
         assert desk.page.beginning.form is None and desk.window.isVisible()
         assert desk.window.focusWidget() is desk.button("Link another Mac")
-
-
-def test_how_long_it_takes_is_said_where_it_takes_one_press() -> None:
-    def said(desk: Desk) -> bool:
-        words = [one.text() for one in desk.page.beginning.findChildren(Text) if one.isVisible()]
-        return "It takes a code and about a minute." in words
-
-    assert said(Desk("linked")) and not said(Desk("alone"))
 
 
 def test_with_a_link_the_relay_is_known() -> None:
@@ -412,7 +405,7 @@ def test_a_form_that_was_begun_goes_only_when_a_document_answers_it(ways: list[s
     form = desk.page.beginning.form
     form.fields[0].line.setText("relay.exam")
     for state in ("alone", "alone"):
-        desk.show(state, unsent=3)
+        desk.show(state, speaks_apart=True)
     assert desk.page.beginning.form is form and form.fields[0].text == "relay.exam"
     desk.show("inviting" if ways == ["Link another Mac"] else "joining")
     assert desk.page.beginning.form is None
@@ -581,7 +574,7 @@ def test_trying_again_waits() -> None:
     desk = Desk("out of touch", trouble=trouble)
     desk.button("Try now").click()
     assert desk.presses == [Help("retry")] and desk.page.trouble.button.busy
-    desk.show("out of touch", trouble=trouble, unsent=9)
+    desk.show("out of touch", trouble=trouble, speaks_apart=True)
     assert desk.page.trouble.button.busy
     desk.show("out of touch", state="connecting", trouble=trouble)
     assert desk.page.trouble.button.busy, "it is trying"
@@ -754,15 +747,32 @@ def test_another_mac_is_unlinked_after_one_question() -> None:
     desk.show("both here")
     assert row.unlink.is_open and "gets nothing new" in row.row.help.text(), "news does not close a question"
     row.unlink.choices[1].click()
-    assert not desk.presses and row.row.help.text() == "Listening"
+    assert not desk.presses and row.row.help.text() == "Connected"
     desk.button("Unlink").click()
     assert "gets nothing new" in spoken(row.unlink.choices[0].parentWidget()), "read out with the question"
     assert [one.words for one in row.unlink.choices] == ["Unlink it", "Keep it"]
     assert row.unlink.choices[0].kind == "stop"
     row.unlink.choices[0].click()
     assert desk.presses == [Unlink("studio")] and row.unlink.button.busy
-    desk.show("both here", unsent=2)
+    desk.show("both here", speaks_apart=True)
     assert row.unlink.button.busy
+
+
+def test_the_mark_is_where_the_person_is() -> None:
+    desk = Desk("both here")
+    rows = list(desk.page.rows)
+
+    def marked() -> list[str]:
+        return [
+            row.row.title.text() for row in desk.page.rows
+            if row.row.mark is not None and row.row.mark.isVisible()
+        ]
+
+    assert marked() == ["MacBook Pro"]
+    desk.show("used elsewhere")
+    assert marked() == ["Mac Studio"] and list(desk.page.rows) == rows, "nothing else has changed"
+    desk.show("alone")
+    assert marked() == [], "with one Mac there is nothing to find"
 
 
 def test_what_is_to_be_unlinked_is_not_unlinked_again() -> None:
@@ -778,7 +788,7 @@ def test_eight_macs_are_as_many_as_there_can_be() -> None:
     assert "Link another Mac" not in desk.words() and not main_buttons(desk.window)
     assert FULL in [one.text() for one in desk.page.beginning.findChildren(Text) if one.isVisible()]
     desk.show("linked", macs=eight[:7])
-    assert desk.button("Link another Mac").kind == "main"
+    assert desk.button("Link another Mac").kind == "plain"
 
 
 def test_one_return_too_many_unlinks_nobody() -> None:
@@ -826,7 +836,7 @@ def test_leaving_asks_one_question_and_says_what_it_means() -> None:
     desk.button("Stop linking this Mac").click()
     desk.button("Stop linking").click()
     assert desk.presses == [Leave()] and desk.page.leaving.ask.button.busy
-    assert desk.page.leaving.ask.button.kind == "stop", "in the ink of what cannot be taken back"
+    assert desk.page.leaving.ask.button.kind == "plain", "it only asks"
 
 
 def test_a_mac_alone_has_nothing_to_leave() -> None:
@@ -896,5 +906,5 @@ def test_whoever_listens_hears_how_it_stands_once(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(text, "say", lambda part, words: heard.append(words))
     desk = Desk("linked")
     desk.show("out of touch")
-    desk.show("out of touch", unsent=4)
-    assert heard == ["Cortex can’t reach the other."]
+    desk.show("out of touch", speaks_apart=True)
+    assert heard == ["Cortex can’t reach Mac Studio."]

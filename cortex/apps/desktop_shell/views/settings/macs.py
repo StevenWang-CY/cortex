@@ -9,6 +9,7 @@ from PySide6.QtCore import Signal
 from PySide6.QtGui import QHideEvent
 from PySide6.QtWidgets import QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import BLOCK, SECTION, SNUG
 from cortex.apps.desktop_shell.ui.arrange import Column
 from cortex.apps.desktop_shell.ui.button import Button
@@ -129,6 +130,7 @@ class MacsPage(Leaf):
                 self._latest.lose()
             self._draw()
 
+    @called_by_qt
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
         super().hideEvent(event)
         if not event.spontaneous():

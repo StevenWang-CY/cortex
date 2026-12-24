@@ -235,6 +235,18 @@ class Node:
 
         return Quiet.of(self.pauses(now).values())
 
+    def next_end(self, now: Instant) -> int | None:
+        """In how many milliseconds the first of :meth:`pauses` is over, if one of them has an end."""
+
+        ends = []
+        for name, pause in self.pauses(now).items():
+            if pause.until is not None:
+                heard, over = self._heard_of[name]
+                by_the_clocks = max(pause.until - self.daytime.earliest(now), over - now.steady_ms)
+                by_its_length = heard + pause.until - pause.since - now.steady_ms
+                ends.append(min(by_the_clocks, by_its_length))
+        return min(ends, default=None)
+
     def offered(self, now: Instant) -> LeftOff | None:
         """Where the person left off elsewhere, while that is still today's news."""
 

@@ -7,10 +7,12 @@ somebody types. Its frameworks are loaded with the first question.
 
 from __future__ import annotations
 
+import ctypes
 import logging
 import sys
 import threading
 from collections.abc import Callable
+from functools import cache
 from typing import Any, TypeVar
 
 from cortex.libs.utils.listening import DICTATION, listeners, the_usual_microphone_runs
@@ -70,6 +72,9 @@ class ThisMac:
 
     def microphone_in_use(self) -> bool:
         return self._ask(False, _on_a_call)
+
+    def something_plays(self) -> bool:
+        return self._ask(False, _display_is_kept_awake)
 
     def others_see_it(self) -> bool:
         def ask() -> bool:
@@ -150,6 +155,29 @@ def _is_covered() -> bool:
 def _bounds(display: int) -> tuple[float, float, float, float]:
     box = _quartz().CGDisplayBounds(display)
     return box.origin.x, box.origin.y, box.size.width, box.size.height
+
+
+def _display_is_kept_awake() -> bool:
+    """Whoever shows a film or slides asks macOS for that. Music asks only that the Mac stays
+    awake, and that is another thing."""
+
+    import objc
+
+    found = ctypes.c_void_p()
+    if _framework("IOKit").IOPMCopyAssertionsStatus(ctypes.byref(found)) or not found.value:
+        return False
+    try:
+        return bool(objc.objc_object(c_void_p=found.value).get("PreventUserIdleDisplaySleep"))
+    finally:
+        # It is a copy, and belongs to whoever has asked.
+        _framework("CoreFoundation").CFRelease(found)
+
+
+@cache
+def _framework(name: str) -> ctypes.CDLL:
+    """For what has no binding."""
+
+    return ctypes.CDLL(f"/System/Library/Frameworks/{name}.framework/{name}")
 
 
 def _on_a_call() -> bool:

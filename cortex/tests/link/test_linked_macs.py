@@ -15,7 +15,7 @@ import pytest
 from cortex.link import shared_json
 from cortex.link.books import CHECKPOINT_EVERY, GREET_AGAIN_MS
 from cortex.link.node import READING_MS
-from cortex.link.outcome import Changed, FloorMoved, Left
+from cortex.link.outcome import Changed, FloorMoved, Instant, Left
 from cortex.link.relay import FLOOR_MS, HEAD_MS
 from cortex.link.shared import (
     DAY_MS,
@@ -870,6 +870,33 @@ def test_a_pause_for_half_an_hour_lasts_half_an_hour_whichever_clock_is_wrong(wh
     macs._die("mac2")()
     _dial_again(macs)
     assert macs.speak("mac2") != "paused"
+
+
+@pytest.mark.parametrize("whose", ["mac1", "mac2", "relay"])
+@pytest.mark.parametrize("apart", [0, 300, -300, DAY_MS, -DAY_MS])
+def test_a_mac_knows_the_moment_in_which_the_next_pause_is_over(whose: str, apart: int) -> None:
+    macs = Calm()
+    _set_the_clock(macs, whose, apart)
+
+    def begins(name: str, kind: str, minutes: int) -> None:
+        macs.do(name, lambda node, now: node.share(
+            Shared(pauses={kind: Pause(kind, now.wall_ms, now.wall_ms + minutes * MINUTE)}), now
+        ))
+
+    assert macs.node("mac1").next_end(macs.now("mac1")) is None
+    begins("mac1", "pause", 30)
+    macs.wait(2 * MINUTE)
+    begins("mac2", "quiet", 15)
+    macs.wait(3 * MINUTE)
+    for node, now in ((macs.node(name), macs.now(name)) for name in macs.names):
+        held = [node.pauses(now)]
+        while (left := node.next_end(now)) is not None:
+            just_before, now = (
+                Instant(now.wall_ms + by, now.steady_ms + by) for by in (left - 1, left)
+            )
+            assert left > 0 and node.pauses(just_before) == held[-1]
+            held.append(node.pauses(now))
+        assert [set(those) for those in held] == [{"pause", "quiet"}, {"pause"}, set()]
 
 
 def test_putting_the_clock_forward_does_not_end_a_pause() -> None:

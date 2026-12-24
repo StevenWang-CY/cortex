@@ -13,11 +13,13 @@ from cortex.libs.schemas.views import (
     MacView,
     TroubleView,
 )
-from cortex.services.presentation.words import Calendar, count
+from cortex.services.presentation.words import Calendar
 
 What = Literal[
     "copied", "unlinked", "clocks disagree", "needs update", "broken entry", "relay differs",
-    "kept back", "full", "not let in", "no network", "proxy", "refused", "keychain",
+    "kept back", "full", "not let in", "no network", "proxy", "refused", "keychain", "lost",
+    "not told", "switched off", "not trusted", "no relay", "no room", "other version",
+    "code over", "code lost", "declined", "no answer there", "key not kept",
 ]
 
 
@@ -50,18 +52,32 @@ class LinkFacts:
     shares_goals: bool = True
     shares_workspace: bool = False
     speaks_apart: bool = False
-    unsent: int = 0
+
+
+def tell_arrival(name: str, model: str) -> ArrivalView:
+    """``model`` is "Mac Studio, Apple M2 Max", as the other Mac has said it."""
+
+    kind, _, chip = model.partition(", ")
+    article = "an" if chip[:1].lower() in tuple("aeiou") else "a"
+    return ArrivalView(
+        label=name or "Another Mac",
+        model=f"{kind} with {article} {chip}" if chip else kind or "Mac of a kind it does not name",
+    )
 
 
 def compose_macs(facts: LinkFacts, calendar: Calendar, *, rev: int) -> MacsView:
     state, line = _state(facts)
+    # If no other Mac is known to be in use, it is the one on which this page is looked at.
+    used = next((mac for mac in facts.macs if mac.speaks), None)
     return MacsView(
         rev=rev, state=state, line=line,
-        macs=tuple(_mac(mac, facts, calendar) for mac in facts.macs),
+        macs=tuple(
+            _mac(mac, facts, calendar, in_use=mac is used if used else mac.here) for mac in facts.macs
+        ),
         invitation=facts.invitation, arrival=facts.arrival, trouble=_trouble(facts),
         shares_day=facts.shares_day, shares_goals=facts.shares_goals,
         shares_workspace=facts.shares_workspace, speaks_apart=facts.speaks_apart,
-        relay=facts.relay, unsent=facts.unsent,
+        relay=facts.relay,
     )
 
 
@@ -78,36 +94,24 @@ def _state(
         return "connected", f"Connected through {facts.relay}."
     if facts.connecting:
         return "connecting", f"Connecting through {facts.relay}."
-    waiting = f" {_changes(facts.unsent)}." if facts.unsent else ""
-    others = "the other" if len(facts.macs) == 2 else "the others"
-    manner = (
-        "It makes at most one suggestion an hour here until it can."
-        if facts.speaks_apart
-        else "It makes no suggestions until it can."
-    )
-    return "apart", f"Cortex can’t reach {others}. {manner}{waiting}"
+    away = [mac.label for mac in facts.macs if not mac.here]
+    until = "At most one suggestion an hour" if facts.speaks_apart else "No suggestions"
+    return "apart", f"Cortex can’t reach {away[0] if len(away) == 1 else 'the others'}. {until} until it can."
 
 
-def _changes(unsent: int) -> str:
-    noun = count(unsent, "change")
-    return f"{noun[0].upper()}{noun[1:]} {'waits' if unsent == 1 else 'wait'} here"
-
-
-def _mac(mac: Mac, facts: LinkFacts, calendar: Calendar) -> MacView:
+def _mac(mac: Mac, facts: LinkFacts, calendar: Calendar, *, in_use: bool) -> MacView:
     if mac.unlinking:
-        line = "Unlinked, as soon as the relay can be reached"
-    elif mac.speaks:
-        line = "Speaks for Cortex until you move" if len(facts.macs) > 1 else "This Mac"
+        line = "Unlinked as soon as the relay can be reached"
     elif mac.here:
         line = "This Mac"
     elif mac.connected:
-        line = "Listening"
+        line = "Connected"
     elif mac.seen is None:
         line = "Not here yet"
     else:
-        line = f"Away, last here {calendar.when(mac.seen, facts.now)}"
+        line = f"Last here {calendar.when(mac.seen, facts.now)}"
     return MacView(
-        id=mac.id, label=mac.label, line=line, here=mac.here, speaks=mac.speaks,
+        id=mac.id, label=mac.label, line=line, here=mac.here, in_use=in_use,
         connected=mac.connected or (mac.here and facts.connected), unlinking=mac.unlinking,
     )
 
@@ -177,6 +181,70 @@ def _trouble(facts: LinkFacts) -> TroubleView | None:
             "The relay wants another door key.",
             "Whoever runs it has changed it. Enter the new one here, and on your other Macs.",
             "door_key", "Enter the key",
+        ),
+        "lost": (
+            "This Mac has lost its key.",
+            "What it needs to open the letters of the others is not in the keychain any more, or"
+            " can’t be read. Your days are here. Link it again, and unlink its old name elsewhere.",
+            "link_again", "Link this Mac again",
+        ),
+        "not told": (
+            "The relay could not be reached.",
+            "This Mac is not linked any more, but the others still list it. Unlink it on one of"
+            " them, too.",
+            None, None,
+        ),
+        "switched off": (
+            "Linking is switched off.",
+            "Somebody has set that in the configuration of Cortex on this Mac.",
+            None, None,
+        ),
+        "not trusted": (
+            "This Mac does not trust the relay.",
+            "Its certificate says nothing that macOS believes, so nothing was sent. Whoever runs the"
+            " relay can put that right.",
+            "retry", "Try now",
+        ),
+        "no relay": (
+            "There is no relay at this address.",
+            f"Something else answers at {facts.relay}, or a relay that goes by another name.",
+            "retry", "Try now",
+        ),
+        "no room": (
+            "The relay takes nobody in.",
+            "It has too many visitors just now, or nobody has given it a door key yet.",
+            "retry", "Try now",
+        ),
+        "other version": (
+            "The relay is of another version.",
+            "Cortex and the relay don’t understand each other. Update the older one of the two.",
+            "update", None,
+        ),
+        "code over": (
+            "Nobody came with the code.",
+            "It works for ten minutes, and is worth nothing now. Nothing has changed.",
+            "retry", "Show a new code",
+        ),
+        "code lost": (
+            "The code is worth nothing any more.",
+            "The connection to the relay was interrupted. Nothing has changed.",
+            "retry", "Show a new code",
+        ),
+        "declined": (
+            "The other Mac said no.",
+            "Somebody turned this one away there. Nothing has changed.",
+            "link_again", "Try again",
+        ),
+        "no answer there": (
+            "The other Mac did not answer.",
+            "Its code is worth nothing any more. Show a new one there, and enter it here.",
+            "link_again", "Try again",
+        ),
+        "key not kept": (
+            "This Mac could not keep its key.",
+            "The keychain did not take it, so this Mac is not linked. The other one lists it already:"
+            " unlink it there, then try again.",
+            "link_again", "Try again",
         ),
         "keychain": (
             "The keychain is locked.",

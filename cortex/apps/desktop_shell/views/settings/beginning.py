@@ -9,6 +9,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import BLOCK, TIGHT
 from cortex.apps.desktop_shell.ui.arrange import Bar, Column
 from cortex.apps.desktop_shell.ui.button import Button
@@ -195,6 +196,7 @@ class Form(QWidget):
 
         self.fields[0].refuse(why)
 
+    @called_by_qt
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         """Escape first takes back what was typed, then the form, and only then the window."""
 

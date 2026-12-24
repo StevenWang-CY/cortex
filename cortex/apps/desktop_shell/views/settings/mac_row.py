@@ -8,6 +8,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QWidget
 
+from cortex.apps.desktop_shell.qt_calls import called_by_qt
 from cortex.apps.desktop_shell.theme.metrics import HAIR
 from cortex.apps.desktop_shell.ui.arrange import Column
 from cortex.apps.desktop_shell.ui.ask import Ask
@@ -42,7 +43,7 @@ class MacRow(QWidget):
         )
         self.row = Told(
             mac.label, "" if bare else mac.line, self.rename or self.unlink, role="head",
-            marked="" if alone or not mac.here else "you are here",
+            marked="" if alone or bare else "you are here",
         )
         self.why = self.row.trouble
         self._column = Column(self)
@@ -68,6 +69,8 @@ class MacRow(QWidget):
 
         self._mac = mac
         self.row.title.setText(mac.label)
+        if self.row.mark is not None:
+            self.row.mark.setVisible(mac.in_use)
         if self.rename is not None:
             self.rename.set_about(mac.label)
             self.rename.set_busy(waits, "Renaming…")
@@ -132,6 +135,7 @@ class Naming(QWidget):
     def _finish(self) -> None:
         self.done.emit(" ".join(self.field.text.split()))
 
+    @called_by_qt
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         """Escape comes here once there is nothing left in the field to take back."""
 
