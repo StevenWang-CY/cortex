@@ -90,7 +90,7 @@ class Hand:
         patch.setattr(BreathSound, "stop", lambda _: None)
         patch.setattr(progress, "finished_path", lambda: over)
         patch.setattr(progress, "progress_path", lambda: folder / "first day.json")
-        for name in ("show_page", "show_camera_access", "show_the_clock", "show_log"):
+        for name in ("show_page", "show_camera_access", "show_the_clock", "show_log", "show_licences"):
             patch.setattr(elsewhere, name, lambda *what, name=name: note(" ".join((name, *what))))
         patch.setattr(QDesktopServices, "openUrl", lambda url: note(f"openUrl {url.toString()}"))
         patch.setattr(QFileDialog, "getSaveFileName", lambda *_: (str(folder / "a file"), ""))

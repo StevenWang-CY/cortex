@@ -22,6 +22,7 @@ from cortex.application.task_supervisor import TaskGroupName, TaskSupervisor
 from cortex.application.threads import OwnThreads
 from cortex.application.urgency import unhurried
 from cortex.libs.auth import load_or_create_token
+from cortex.libs.config.ports import HERE
 from cortex.libs.config.settings import CortexConfig, get_config
 from cortex.libs.logging import configure_logging
 from cortex.libs.ports.mac import Mac
@@ -206,7 +207,7 @@ class CortexDaemon:
         if threading.current_thread() is not threading.main_thread():
             unhurried()
         for port in (config.api.port, config.api.ws_port):
-            self._doors.append(_open(config.api.host, port))
+            self._doors.append(_open(port))
         since = SYSTEM_CLOCK.monotonic_ns()
         # A server closes its door when it ends. With a second hand on it the port stays taken until
         # all of Cortex has ended: whoever is still connected to the one takes whoever answers at
@@ -366,11 +367,12 @@ class CortexDaemon:
         await asyncio.gather(*serving, return_exceptions=True)
 
 
-def _open(host: str, port: int) -> socket.socket:
-    """Take this port. Whoever comes before everything has begun waits in front of it."""
+def _open(port: int) -> socket.socket:
+    """Take this port, for this Mac alone. Whoever comes before everything has begun waits in front of
+    it."""
 
     try:
-        door = socket.create_server((host, port), backlog=100)
+        door = socket.create_server((HERE, port), backlog=100)
     except OSError as error:
         raise PortTaken(port, DaemonProcess().at(port)) from error
     door.setblocking(False)

@@ -153,6 +153,7 @@ def diagnostics(shared: Shared) -> DiagnosticsPage:
     page.camera_access_wanted.connect(elsewhere.show_camera_access)
     page.page_wanted.connect(elsewhere.show_page)
     page.log_wanted.connect(elsewhere.show_log)
+    page.licences_wanted.connect(elsewhere.show_licences)
     cortex.health.follow(page.apply_state)
     cortex.look.follow(page.apply_look)
     cortex.day.follow(lambda day: page.apply_quieted(day.quieted))

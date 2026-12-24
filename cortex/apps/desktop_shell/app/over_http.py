@@ -18,6 +18,7 @@ from cortex.apps.desktop_shell.mistakes import note
 from cortex.apps.desktop_shell.views.days import export
 from cortex.apps.desktop_shell.views.settings import linking
 from cortex.libs.auth import calling, load_token_or_none
+from cortex.libs.config.ports import HERE
 from cortex.libs.config.settings import CortexConfig
 from cortex.libs.schemas.storage import StorageCopyResponse, StorageDeleteResponse
 from cortex.libs.utils.daemon_process import DaemonProcess
@@ -123,12 +124,12 @@ def show_the_window(config: CortexConfig) -> WhyNot:
     try:
         raised = _ask(config, "/dashboard/raise", within=_AT_ONCE)["raised"]
     except Refused as error:
-        host, port = config.api.host, config.api.port
+        port = config.api.port
         if not (error.known or DaemonProcess().is_ours(port)):
             return "other account"
         # Whoever has opened that one has its key in their home. If it lets nobody in all the same,
         # it is one from before the update that still runs.
-        older = not error.known and calling.is_older(host, port, within=_AT_ONCE)
+        older = not error.known and calling.is_older(HERE, port, within=_AT_ONCE)
         return "older" if older else "no answer"
     return "" if raised else "no window"
 
@@ -158,7 +159,7 @@ def _ask(config: CortexConfig, path: str, what: object = None, *, within: float 
         if key is None:
             raise calling.NotCortex("Cortex has never run here, or it would have left a key")
         code, said = calling.ask(
-            config.api.host, config.api.port, "POST", path, key=key, body=body, within=within
+            HERE, config.api.port, "POST", path, key=key, body=body, within=within
         )
         if code < HTTPStatus.BAD_REQUEST:
             return json.loads(said)

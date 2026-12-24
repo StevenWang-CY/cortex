@@ -32,7 +32,7 @@ FILES = {
     ("assets/voice-greek.woff",): 18_000,
     ("assets/voice-cyrillic.woff",): 18_000,
 }
-WHOLE = 275_000
+WHOLE = 245_000
 
 pytestmark = pytest.mark.skipif(
     not (CHROME / "background.js").is_file(),
@@ -67,6 +67,14 @@ def test_a_file_has_its_limit(names: tuple[str, ...], most: int) -> None:
 
 def test_the_whole_package_stays_small() -> None:
     assert size(*files(CHROME)) < WHOLE
+
+
+def test_whatever_was_built_in_brings_its_licence() -> None:
+    notices, font = (
+        (CHROME / "assets" / name).read_text(encoding="utf-8") for name in ("NOTICES.txt", "OFL.txt")
+    )
+    assert notices.startswith("preact ") and "Permission is hereby granted" in notices
+    assert "SIL OPEN FONT LICENSE" in font
 
 
 def test_every_file_a_page_or_the_manifest_names_is_there() -> None:

@@ -47,7 +47,6 @@ has chosen in the window goes before both. All of it is read once, at the start.
 
 | Setting | Without it | What it is |
 | --- | --- | --- |
-| `CORTEX_API__HOST` | `127.0.0.1` | Where both listen. Nobody outside this Mac is to reach them. |
 | `CORTEX_API__PORT` | `9472` | For HTTP. |
 | `CORTEX_API__WS_PORT` | `9473` | For the WebSocket. The extension of the browser knows these two numbers and no others. That of the editor has a setting for another. |
 | `CORTEX_API__EXPOSE_API_DOCS` | `false` | Serve `/docs`, `/redoc` and `/openapi.json`. They ask for no key, so any program of this Mac can then read what can be asked of Cortex. |

@@ -11,6 +11,8 @@ import os
 import tomllib
 from pathlib import Path
 
+from cortex.scripts.notices import notices
+
 ROOT = Path(os.environ.get("CORTEX_ROOT", os.getcwd()))
 CORTEX = ROOT / "cortex"
 # Installed in editable form, which PyInstaller cannot be relied on to follow.
@@ -37,7 +39,7 @@ datas = [
 hiddenimports = ["cortex.storage.migrations"]
 
 # Whoever builds has these, and a library that is needed names them for people who write code.
-excludes = ["mypy", "pygments", "rich", "tkinter"]
+excludes = ["mypy", "pygments", "_pytest", "pytest", "rich", "tkinter"]
 
 # What comes along with Qt and nobody here uses: its words in thirty languages, pictures that
 # are no PNG, and a network of its own.
@@ -86,6 +88,21 @@ native_host_a = Analysis(
 )
 
 a.binaries, a.datas = used(a.binaries), used(a.datas)
+
+# With what others have made goes the licence under which it may. If one is missing, this ends here.
+# What PyInstaller has put together itself lies in ``workpath``, and is all from Python.
+_packed = [
+    source
+    for part in (a, native_host_a)
+    for entries in (part.scripts, part.pure, part.binaries, part.datas)
+    for _, source, _ in entries
+    if source and source != "-" and not source.startswith(workpath)  # noqa: F821
+]
+_notices = Path(workpath) / "NOTICES.txt"  # noqa: F821
+_notices.write_text(notices(_packed), encoding="utf-8")
+a.datas += [
+    (path.name, str(path), "DATA") for path in (_notices, ROOT / "NOTICE", ROOT / "LICENSE")
+]
 
 pyz = PYZ(a.pure, a.zipped_data)
 native_host_pyz = PYZ(native_host_a.pure, native_host_a.zipped_data)

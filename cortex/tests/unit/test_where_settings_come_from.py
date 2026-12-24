@@ -10,8 +10,9 @@ from pathlib import Path
 import pytest
 
 from cortex.libs.config import settings
-from cortex.libs.config.ports import WEBSOCKET_PORT
+from cortex.libs.config.ports import HTTP_API_PORT, WEBSOCKET_PORT
 from cortex.libs.config.settings import CortexConfig, NotUnderstood, get_config
+from cortex.services.runtime_daemon import _open
 
 
 @pytest.fixture
@@ -48,6 +49,21 @@ def test_the_environment_goes_before_both(
     (app[1] / ".env").write_text("CORTEX_API__PORT=2222\n")
     monkeypatch.setenv("CORTEX_API__PORT", "4444")
     assert _read().api.port == 4444
+
+
+@pytest.mark.parametrize("where", ["in the file", "in the environment"])
+def test_nobody_can_open_the_ports_to_the_network(
+    app: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    """A line from when that could be set is passed over, like any other that nobody knows."""
+
+    if where == "in the file":
+        (app[1] / ".env").write_text("CORTEX_API__HOST=0.0.0.0\n")
+    else:
+        monkeypatch.setenv("CORTEX_API__HOST", "0.0.0.0")
+    assert (_read().api.port, "0.0.0.0" in str(_read())) == (HTTP_API_PORT, False)
+    with _open(0) as door:
+        assert door.getsockname()[0] == "127.0.0.1"
 
 
 def test_while_developing_the_file_of_this_mac_goes_before_the_shared_one(

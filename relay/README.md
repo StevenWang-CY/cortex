@@ -229,12 +229,14 @@ copy, or the Macs say afterwards that the relay tells a different story, link th
 again, through the same relay: each of them has the whole history.
 
 A copy tells a stranger nothing but what the relay itself can see. But it still
-holds, sealed, what you have had forgotten since. So do not keep old ones.
+holds, sealed, what you have had erased since. So do not keep old ones.
 
 ### Updates, and moving
 
 Stop it, `git pull`, install `relay/requirements.txt` again, start it. Your Macs
-wait meanwhile and come back by themselves. To move it to another machine, stop
+wait meanwhile and come back by themselves. A container is built anew instead, and
+also only after `git pull`: the system in it is named by its fingerprint, so without
+that you get the old one again. To move it to another machine, stop
 it, take the folder with the records along, and let the same address lead to the
 new machine. The address must not change: it is part of what the Macs sign.
 

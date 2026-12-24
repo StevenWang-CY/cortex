@@ -99,16 +99,19 @@ class Report(Section):
 
     page_wanted = Signal(str)
     log_wanted = Signal()
+    licences_wanted = Signal()
 
     def __init__(self, store: Store, system: System, facts: Callable[[], str]) -> None:
         super().__init__("If something is wrong")
         self._tell = facts
         self._told = ""
         self.begin, self.log = Button("Report a problem"), Button("Show the log")
+        self.licences = Button("Licences")
         self.copy = CopyButton("Copy a report", facts)
         self.send, self.leave = Button("Open the form", "main"), Button(NEVER)
         self.begin.clicked.connect(lambda: self.open(True))
         self.log.clicked.connect(self.log_wanted)
+        self.licences.clicked.connect(self.licences_wanted)
         self.send.clicked.connect(self._send)
         self.leave.clicked.connect(lambda: self.open(False))
         self.facts = Quoted()
@@ -128,7 +131,8 @@ class Report(Section):
         self.add(self._closed, gap=BLOCK)
         self.add(self.sent, gap=SNUG)
         self.add(self._opened, gap=BLOCK)
-        self.add(Text(f"Cortex {system.cortex}, {system.line}", "body", "ink_3"), gap=BLOCK)
+        this_one = Text(f"Cortex {system.cortex}, {system.line}", "body", "ink_3")
+        self.add(_bar(this_one, self.licences), gap=BLOCK)
         present(self._opened, False)
 
     def open(self, wanted: bool) -> None:
@@ -161,11 +165,11 @@ class Report(Section):
             self._turn(False)
 
 
-def _bar(*buttons: Button) -> QWidget:
+def _bar(*parts: QWidget) -> QWidget:
     whole = QWidget()
     bar = Bar(whole)
-    for button in buttons:
-        bar.put(button)
+    for part in parts:
+        bar.put(part)
     return whole
 
 

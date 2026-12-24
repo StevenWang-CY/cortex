@@ -941,34 +941,42 @@ def test_source_release_smoke_covers_critical_resources() -> None:
     assert report.checks["link"] == "loaded"
 
 
+IN_THE_APP = (
+    "LICENSE", "NOTICE", "NOTICES.txt",
+    "cortex/libs/config/defaults.yaml",
+    "cortex/storage/migrations/0001_initial.sql",
+    "cortex/storage/migrations/0002.sql",
+    "cortex/storage/migrations/0003.sql",
+    "cortex/storage/migrations/0004.sql",
+    "cortex/storage/migrations/0005.sql",
+    "cortex/storage/migrations/0006.sql",
+    "cortex/assets/fonts/YsabeauOffice[wght].ttf",
+    "cortex/assets/fonts/OFL.txt",
+    "cortex/assets/icons/menuTemplate.png",
+    "cortex/assets/icons/pausedTemplate@2x.png",
+    "browser_extension_chrome/manifest.json",
+    "browser_extension_edge/manifest.json",
+    f"cortex-somatic-{__version__}.vsix",
+)  # fmt: skip
+
+
+def _an_app(folder: Path) -> Path:
+    for name in IN_THE_APP:
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(b"fixture")
+    return folder
+
+
+@pytest.mark.parametrize("name", IN_THE_APP)
+def test_an_app_without_something_that_belongs_to_it_is_refused(tmp_path: Path, name: str) -> None:
+    (_an_app(tmp_path) / name).unlink()
+    with pytest.raises(RuntimeError, match="missing or empty|directory is empty|exactly one"):
+        inspect_release_resources(tmp_path, frozen=True)
+
+
 @pytest.mark.parametrize("name", [".env", ".env.local"])
 def test_an_app_with_settings_of_its_own_is_refused(tmp_path: Path, name: str) -> None:
-    required = (
-        "cortex/libs/config/defaults.yaml",
-        "cortex/storage/migrations/0001_initial.sql",
-        "cortex/storage/migrations/0002.sql",
-        "cortex/storage/migrations/0003.sql",
-        "cortex/storage/migrations/0004.sql",
-        "cortex/storage/migrations/0005.sql",
-        "cortex/storage/migrations/0006.sql",
-        "cortex/scripts/native_host.py",
-        "cortex/scripts/install_native_host.py",
-        "cortex/assets/fonts/YsabeauOffice[wght].ttf",
-        "cortex/assets/fonts/OFL.txt",
-        "cortex/assets/icons/menuTemplate.png",
-        "cortex/assets/icons/pausedTemplate@2x.png",
-    )
-    for relative in required:
-        path = tmp_path / relative
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(b"fixture")
-    for relative in ("browser_extension_chrome", "browser_extension_edge"):
-        directory = tmp_path / relative
-        directory.mkdir()
-        (directory / "manifest.json").write_text("{}", encoding="utf-8")
-    (tmp_path / f"cortex-somatic-{__version__}.vsix").write_bytes(b"fixture")
-    (tmp_path / name).write_text("CORTEX_API__PORT=1111\n", encoding="utf-8")
-
+    (_an_app(tmp_path) / name).write_text("CORTEX_API__PORT=1111\n", encoding="utf-8")
     with pytest.raises(RuntimeError, match="settings of its own"):
         inspect_release_resources(tmp_path, frozen=True)
 

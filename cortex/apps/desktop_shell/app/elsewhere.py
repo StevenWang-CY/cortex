@@ -11,6 +11,8 @@ from PySide6.QtGui import QDesktopServices
 from cortex.apps.desktop_shell import mac_native
 from cortex.apps.desktop_shell.bootstrap import log_folder
 
+_ROOT: Final = Path(__file__).resolve().parents[4]
+"""Of the checkout, or of what is packed into the app."""
 NEWEST: Final = "https://github.com/StevenWang-CY/cortex/releases/latest"
 """Where the newest Cortex is to be had."""
 _CAMERA: Final = "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera"
@@ -51,6 +53,18 @@ def show_log() -> None:
     QDesktopServices.openUrl(QUrl.fromLocalFile(str(log_folder())))
 
 
+def show_licences() -> None:
+    """What others have made of it, and under which terms. The app has one file with every word of
+    that, and a checkout has a list."""
+
+    packed = _ROOT / "NOTICES.txt"
+    if packed.is_file():
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(packed)))
+    else:
+        show_in_the_finder(_ROOT / "NOTICE")
+
+
 __all__ = [
-    "NEWEST", "show_camera_access", "show_in_the_finder", "show_log", "show_page", "show_the_clock",
+    "NEWEST", "show_camera_access", "show_in_the_finder", "show_licences", "show_log", "show_page",
+    "show_the_clock",
 ]

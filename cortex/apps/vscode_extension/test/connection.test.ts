@@ -481,14 +481,14 @@ describe("a line that was let go of", () => {
 });
 
 describe("the address", () => {
-    it.each(["ws://127.0.0.1:9473", "ws://127.0.0.1", "ws://localhost:9473", "ws://LOCALHOST:1", "ws://[::1]:9473", "ws://127.1.2.3:9473/"])(
-        "%s is on this Mac", (address) => expect(isHere(address)).toBe(true));
+    it.each(["ws://127.0.0.1:9473", "ws://127.0.0.1", "ws://localhost:9473", "ws://LOCALHOST:1", "ws://127.0.0.1:9500/"])(
+        "%s may be that of Cortex", (address) => expect(isHere(address)).toBe(true));
 
     it.each([
         "ws://10.0.0.5:9473", "ws://cortex.example.com:9473", "ws://127.0.0.1.evil.example:9473", "ws://localhost.evil.example:9473",
         "ws://user@127.0.0.1:9473", "ws://:pw@127.0.0.1:9473", "http://127.0.0.1:9472", "wss://127.0.0.1:9473", "ws://0.0.0.0:9473",
-        "not an address", "",
-    ])("%s is not", (address) => expect(isHere(address)).toBe(false));
+        "ws://[::1]:9473", "ws://127.0.0.2:9473", "not an address", "",
+    ])("%s may not", (address) => expect(isHere(address)).toBe(false));
 });
 
 describe("the key", () => {

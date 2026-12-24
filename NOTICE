@@ -2,37 +2,30 @@ Cortex
 Copyright (c) 2026 Steven Wang
 
 Cortex itself is under the MIT License (LICENSE). What is listed here was made by
-others and keeps the license they gave it. This is what ships with the app, both
-extensions and the relay; the exact versions stand in cortex/uv.lock,
-cortex/apps/browser_extension/pnpm-lock.yaml and
-cortex/apps/vscode_extension/package-lock.json.
+others and keeps the licence they gave it.
 
 ## In the app
 
-Python                   PSF-2.0                      https://www.python.org/
-Qt for Python, Qt        LGPL-3.0                     https://wiki.qt.io/Qt_for_Python
+Python, Qt, and more than fifty packages. The build writes all that it packs into
+one file, NOTICES.txt: the version of each, and every word of its licence. If one has
+none, it ends there (cortex/scripts/notices.py). In the app, "Licences" in the last
+line of Settings, Diagnostics leads to it. Nearly all of them are under the licence
+of Python, MIT, BSD or Apache 2.0, and want no more than that. These want more:
+
+Qt for Python, Qt        LGPL-3.0      https://wiki.qt.io/Qt_for_Python
     The libraries lie as files of their own in Cortex.app/Contents/Frameworks and
-    can be replaced there.
-PyObjC                   MIT                          https://github.com/ronaldoussoren/pyobjc
-NumPy                    BSD-3-Clause                 https://numpy.org/
-FastAPI, Starlette       MIT, BSD-3-Clause            https://github.com/fastapi
-Uvicorn, h11             BSD-3-Clause, MIT            https://github.com/encode/uvicorn
-websockets               BSD-3-Clause                 https://github.com/python-websockets/websockets
-Pydantic                 MIT                          https://github.com/pydantic/pydantic
-PyYAML                   MIT                          https://github.com/yaml/pyyaml
-cryptography             Apache-2.0 or BSD-3-Clause   https://github.com/pyca/cryptography
-truststore               MIT                          https://github.com/sethmlarson/truststore
-keyring                  MIT                          https://github.com/jaraco/keyring
-Anthropic SDK            MIT                          https://github.com/anthropics/anthropic-sdk-python
-google-auth              Apache-2.0                   https://github.com/googleapis/google-auth-library-python
-HTTPX                    BSD-3-Clause                 https://github.com/encode/httpx
+    can be replaced there. Their source: https://download.qt.io/official_releases/
+certifi                  MPL-2.0       https://github.com/certifi/python-certifi
+    It goes along as it was made, and is its own source.
 PyInstaller, its loader  GPL-2.0-or-later with an exception for what it packs
-                                                      https://pyinstaller.org/
+                                       https://pyinstaller.org/
 
 ## In the extensions for the browser and the editor
 
-Preact                   MIT                          https://github.com/preactjs/preact
-ws (editor only)         MIT                          https://github.com/websockets/ws
+Each has a NOTICES.txt beside its scripts, with every word of these.
+
+Preact                   MIT           https://github.com/preactjs/preact
+ws (editor only)         MIT           https://github.com/websockets/ws
 
 ## The typeface
 

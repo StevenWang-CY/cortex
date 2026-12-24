@@ -601,6 +601,7 @@ PRESSES: dict[str, dict[str, str]] = {
         "Report a problem": "asks",
         "Copy a report": f"copies Cortex {VERSION}",
         "Show the log": "show_log",
+        "Licences": "show_licences",
         "Report a problem / Open the form": (
             "show_page https://github.com/StevenWang-CY/cortex/issues/new?template=bug_report.yml; "
             f"copies Cortex {VERSION}"

@@ -56,6 +56,9 @@ def inspect_release_resources(root: Path, *, frozen: bool) -> ReleaseSmokeReport
             "migration_0006": root / "cortex/storage/migrations/0006.sql",
             "font_voice": root / "cortex/assets/fonts/YsabeauOffice[wght].ttf",
             "font_license": root / "cortex/assets/fonts/OFL.txt",
+            "license": root / "LICENSE",
+            "notice": root / "NOTICE",
+            "notices": root / "NOTICES.txt",
             "menu_icon": root / "cortex/assets/icons/menuTemplate.png",
             "menu_icon_paused": root / "cortex/assets/icons/pausedTemplate@2x.png",
         }

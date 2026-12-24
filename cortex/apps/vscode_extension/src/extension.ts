@@ -165,7 +165,7 @@ function join(journal: WindowJournal, extension: vscode.ExtensionContext, shown:
 
     function connect(): void {
         const address = vscode.workspace.getConfiguration("cortex").get("address", USUAL);
-        if (!isHere(address)) log.error(`${address} is not on this Mac, so Cortex is looked for at ${USUAL}.`);
+        if (!isHere(address)) log.error(`Cortex cannot be at ${address}, so it is looked for at ${USUAL}.`);
         connection.open(isHere(address) ? address : USUAL);
     }
 

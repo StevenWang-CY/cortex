@@ -97,7 +97,7 @@ async function make(out, { watch = false, test = false } = {}) {
     await once({
         ...common,
         root: at("pages"),
-        plugins: [paintOnce()],
+        plugins: [paintOnce(), notices()],
         build: {
             ...output,
             assetsInlineLimit: 0,
@@ -152,6 +152,24 @@ function paintOnce() {
                     attrs: { rel: "preload", href: `./${file}`, as: "font", type: "font/woff2", crossorigin: true },
                 })),
             }),
+        },
+    };
+}
+
+/** The licences of everything that was built into the pages. A script does not keep them when it is made small. */
+function notices() {
+    return {
+        name: "notices",
+        generateBundle(_, bundle) {
+            const files = Object.values(bundle).flatMap(({ modules = {} }) => Object.keys(modules));
+            const folders = new Set(files.flatMap((file) => /^\/.*node_modules\/(?:@[^/]+\/)?[^/]+/.exec(file)?.[0] ?? []));
+            const source = [...folders].sort().map((folder) => {
+                const { name, version } = JSON.parse(readFileSync(path.join(folder, "package.json"), "utf8"));
+                const licence = readdirSync(folder).find((file) => /^licen[cs]e/i.test(file));
+                if (!licence) throw new Error(`${name} comes without a licence`);
+                return `${name} ${version}\n\n${readFileSync(path.join(folder, licence), "utf8").trim()}\n`;
+            }).join(`\n${"-".repeat(72)}\n\n`);
+            this.emitFile({ type: "asset", fileName: "assets/NOTICES.txt", source });
         },
     };
 }

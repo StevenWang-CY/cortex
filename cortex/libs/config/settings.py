@@ -330,11 +330,8 @@ class InterventionConfig(BaseModel):
 
 
 class APIConfig(BaseModel):
-    """Where the programs of this Mac reach the daemon."""
+    """Where the programs of this Mac reach the daemon. Nobody else does: see ``HERE``."""
 
-    host: str = Field(
-        "127.0.0.1", description="Where both listen. Nobody outside this Mac is to reach them"
-    )
     port: int = Field(HTTP_API_PORT, description="For HTTP")
     ws_port: int = Field(
         WEBSOCKET_PORT,

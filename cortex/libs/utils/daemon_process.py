@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Literal
 
 from cortex.libs.auth import calling
-from cortex.libs.config.ports import HTTP_API_PORT, WEBSOCKET_PORT
+from cortex.libs.config.ports import HERE, HTTP_API_PORT, WEBSOCKET_PORT
 from cortex.libs.utils.platform import get_config_dir
 
 APP = "/Applications/Cortex.app"
@@ -201,7 +201,7 @@ class DaemonProcess:
         """Whether programs can connect to it. That somebody has its ports says nothing: Cortex is
         only who knows the key."""
 
-        return calling.is_cortex("127.0.0.1", HTTP_API_PORT, key, within=_ANSWERS_WITHIN)
+        return calling.is_cortex(HERE, HTTP_API_PORT, key, within=_ANSWERS_WITHIN)
 
     def ask(self, method: str, path: str, key: str = "", body: bytes | None = None) -> int | None:
         """The code of its answer, 0 if somebody is there and does not answer in time, or
@@ -217,7 +217,7 @@ class DaemonProcess:
 
         try:
             return calling.ask(
-                "127.0.0.1", HTTP_API_PORT, method, path, key=key, body=body, within=_ANSWERS_WITHIN
+                HERE, HTTP_API_PORT, method, path, key=key, body=body, within=_ANSWERS_WITHIN
             )
         except ConnectionRefusedError:
             return None, b""

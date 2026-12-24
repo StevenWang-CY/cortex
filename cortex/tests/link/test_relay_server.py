@@ -1358,13 +1358,20 @@ def test_the_examples_start_this_program_with_options_it_has(
     assert settings.name == "relay.example.com"
 
 
-def test_a_relay_of_ones_own_gets_the_versions_that_cortex_was_tested_with() -> None:
+def test_a_relay_of_ones_own_gets_what_cortex_was_tested_with_and_nothing_else() -> None:
     lock = tomllib.loads((ROOT / "cortex" / "uv.lock").read_text(encoding="utf-8"))
-    locked = {package["name"]: package.get("version") for package in lock["package"]}
-    lines = (ROOT / "relay" / "requirements.txt").read_text(encoding="utf-8").splitlines()
-    pinned = dict(line.split("==") for line in lines if not line.startswith("#"))
-    assert pinned.keys() == {"cffi", "cryptography", "pycparser", "websockets"}
-    assert pinned == {name: locked[name] for name in pinned}
+    locked = {package["name"]: package for package in lock["package"]}
+    said = (ROOT / "relay" / "requirements.txt").read_text(encoding="utf-8").replace("\\\n", "")
+    pinned = [line.split() for line in said.splitlines() if not line.startswith("#")]
+    assert [one[0].partition("==")[0] for one in pinned] == ["cffi", "cryptography", "pycparser", "websockets"]
+    for named, *prints in pinned:
+        name, _, version = named.partition("==")
+        files = [locked[name]["sdist"], *locked[name]["wheels"]]
+        assert version == locked[name]["version"]
+        assert {*prints} == {f"--hash={file['hash']}" for file in files}, name
+    container = (ROOT / "relay" / "Containerfile").read_text(encoding="utf-8")
+    [base] = re.findall(r"^FROM (.+)$", container, re.MULTILINE)
+    assert re.fullmatch(r"\S+@sha256:[0-9a-f]{64}", base), "another one could go by the same name"
 
 
 # -- real Macs, and a relay that dies ----------------------------------------

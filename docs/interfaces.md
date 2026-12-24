@@ -95,7 +95,7 @@ A proof is the HMAC-SHA256 of seven lines, in hexadecimal digits, with the key a
 | who proves it | `cortex` or `client` |
 | the version | `3.0` |
 | your `nonce`, then that of Cortex | two lines |
-| the address you have reached | `127.0.0.1:9473`, or `[::1]:9473` |
+| the address you have reached | `127.0.0.1:9473` |
 | `listening_ms` | `86400000` |
 
 [`contracts/greeting.json`](../contracts/greeting.json) has some to compare yours with. The last two lines are

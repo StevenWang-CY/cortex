@@ -528,11 +528,11 @@ describe("the app", () => {
 });
 
 describe("the address", () => {
-    it("is the usual one if somebody has set one that is not on this Mac", async () => {
+    it("is the usual one if Cortex cannot be at the one that somebody has set", async () => {
         world.settings.set("cortex.address", "ws://cortex.example.com:9473");
         mac.usual = door.address;
         await meet();
-        expect(world.log.join("\n")).toContain("ws://cortex.example.com:9473 is not on this Mac");
+        expect(world.log.join("\n")).toContain("Cortex cannot be at ws://cortex.example.com:9473");
     });
 
     it("can be changed while the extension runs", async () => {

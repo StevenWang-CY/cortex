@@ -37,7 +37,7 @@ class DiagnosticsPage(Leaf):
     ``look_wanted`` asks for a minute with the camera, or lets go of one: only somebody who
     presses for it opens the camera, never this page. ``camera_access_wanted`` is for the place in
     System Settings where it can be allowed. ``page_wanted`` is an address to open in the browser,
-    ``log_wanted`` the folder with the log.
+    ``log_wanted`` the folder with the log, and ``licences_wanted`` what others have made of Cortex.
     """
 
     watching = Signal(bool)
@@ -45,6 +45,7 @@ class DiagnosticsPage(Leaf):
     camera_access_wanted = Signal()
     page_wanted = Signal(str)
     log_wanted = Signal()
+    licences_wanted = Signal()
 
     def __init__(
         self, store: Store, *, calendar: Callable[[], Calendar], system: System | None = None,
@@ -75,6 +76,7 @@ class DiagnosticsPage(Leaf):
         self.report = Report(store, self._system, self._facts)
         self.report.page_wanted.connect(self.page_wanted)
         self.report.log_wanted.connect(self.log_wanted)
+        self.report.licences_wanted.connect(self.licences_wanted)
         self.add(self.remedies, SNUG)
         self.add(self.help, TIGHT)
         for section in (self.needs, self.look, self.events, self.report):

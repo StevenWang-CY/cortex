@@ -88,6 +88,10 @@ MADE = (
         write=("--apply",),
     ),
     Made(
+        "needs", "sync_relay", "what a relay needs that runs by itself",
+        r"cortex/uv\.lock|relay/requirements\.txt|cortex/scripts/sync_relay\.py",
+    ),
+    Made(
         "versions", "sync_versions", "the version in every manifest",
         r"cortex/pyproject\.toml|.*/package(-lock)?\.json|cortex/_version\.py",
         write=("--apply",),

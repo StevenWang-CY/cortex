@@ -12,10 +12,11 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 import yaml
 from PySide6.QtCore import QSize, Qt, QTimer
-from PySide6.QtGui import QGuiApplication, QHideEvent
+from PySide6.QtGui import QDesktopServices, QGuiApplication, QHideEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QWidget
 
+from cortex.apps.desktop_shell.app import elsewhere as other_programs
 from cortex.apps.desktop_shell.theme.focus import ring_of
 from cortex.apps.desktop_shell.ui import text
 from cortex.apps.desktop_shell.ui.ask import Ask
@@ -829,12 +830,30 @@ def test_at_most_one_button_is_filled() -> None:
     assert [one.words for one in main_buttons(page.window)] == ["Open the form"]
 
 
-def test_the_log_is_one_press_away() -> None:
+def test_the_log_and_the_licences_are_one_press_away() -> None:
     page = Page()
-    wanted: list[bool] = []
-    page.page.log_wanted.connect(lambda: wanted.append(True))
-    button(page.page, "Show the log").click()
-    assert wanted == [True]
+    wanted: list[str] = []
+    page.page.log_wanted.connect(lambda: wanted.append("the log"))
+    page.page.licences_wanted.connect(lambda: wanted.append("the licences"))
+    for words in ("Show the log", "Licences"):
+        button(page.page, words).click()
+    assert wanted == ["the log", "the licences"]
+
+
+def test_the_licences_are_those_of_the_app_and_in_a_checkout_the_list(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[Path] = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(Path(url.toLocalFile())))
+    monkeypatch.setattr(other_programs, "show_in_the_finder", opened.append)
+    other_programs.show_licences()
+    [notice] = opened
+    assert "NOTICES.txt" in notice.read_text(encoding="utf-8"), "it says where every word is"
+
+    (tmp_path / "NOTICES.txt").touch()
+    monkeypatch.setattr(other_programs, "_ROOT", tmp_path)
+    other_programs.show_licences()
+    assert opened == [notice, tmp_path / "NOTICES.txt"]
 
 
 def test_more_goes_into_the_log_only_on_request() -> None:

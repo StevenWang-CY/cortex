@@ -35,7 +35,6 @@ intervention:
   break_after_minutes: 50
 
 api:
-  host: "127.0.0.1"
   port: 9472
   ws_port: 9473
   expose_api_docs: false

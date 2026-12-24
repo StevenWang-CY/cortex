@@ -624,7 +624,6 @@ def _probe_frozen_startup(
             {
                 "HOME": str(home),
                 "CORTEX_STORAGE__PATH": str(storage),
-                "CORTEX_API__HOST": "127.0.0.1",
                 "CORTEX_API__PORT": str(http_port),
                 "CORTEX_API__WS_PORT": str(ws_port),
                 "CORTEX_HEADLESS_STARTUP": "1",
