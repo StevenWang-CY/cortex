@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 import os
 import sys
+from collections.abc import Callable
 from typing import Any, Final
 
 from PySide6.QtGui import QColor, QGuiApplication
@@ -20,11 +21,13 @@ from PySide6.QtWidgets import QWidget
 
 logger = logging.getLogger(__name__)
 
-# What AppKit calls NSWindowTitleHidden, NSWindowCollectionBehaviorCanJoinAllSpaces and
-# NSWindowCollectionBehaviorFullScreenAuxiliary.
+# What AppKit calls NSWindowTitleHidden, NSWindowCollectionBehaviorCanJoinAllSpaces,
+# NSWindowCollectionBehaviorFullScreenAuxiliary and NSWindowOcclusionStateVisible.
 _TITLE_HIDDEN: Final = 1
 _ON_EVERY_SPACE: Final = 1 << 0
 _BESIDE_FULL_SCREEN: Final = 1 << 8
+_IN_SIGHT: Final = 1 << 1
+_SIGHT_CHANGED: Final = "NSWindowDidChangeOcclusionStateNotification"
 
 
 def is_macos() -> bool:
@@ -108,6 +111,29 @@ def float_above(widget: QWidget) -> bool:
     return True
 
 
+def is_in_sight(widget: QWidget) -> bool:
+    """Whether macOS shows any of this window to anybody. It does not while the screen is locked, while
+    the display sleeps, or while others lie over all of it. ``True`` where nobody can be asked."""
+
+    window = window_of(widget)
+    return window is None or bool(window.occlusionState() & _IN_SIGHT)
+
+
+def follow_sight(changed: Callable[[], None]) -> Callable[[], None]:
+    """Call ``changed`` whenever that may be otherwise for one of the windows, until somebody calls what
+    this returns. Qt hears of a change as well, but believes that a window is in sight if it was out
+    of it from the beginning."""
+
+    kit = appkit() if qt_draws_through_appkit() else None
+    if kit is None:
+        return lambda: None
+    centre = kit.NSNotificationCenter.defaultCenter()
+    follower = centre.addObserverForName_object_queue_usingBlock_(
+        _SIGHT_CHANGED, None, None, lambda _: changed()
+    )
+    return lambda: centre.removeObserver_(follower)
+
+
 def prefers_reduced_motion() -> bool:
     """Whether this person asked macOS for less motion.
 
@@ -122,6 +148,6 @@ def prefers_reduced_motion() -> bool:
 
 
 __all__ = [
-    "appkit", "dress", "float_above", "is_macos", "objective_c", "prefers_reduced_motion",
-    "qt_draws_through_appkit", "window_of",
+    "appkit", "dress", "float_above", "follow_sight", "is_in_sight", "is_macos", "objective_c",
+    "prefers_reduced_motion", "qt_draws_through_appkit", "window_of",
 ]

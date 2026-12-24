@@ -28,6 +28,7 @@ from cortex.apps.desktop_shell.views.keyboard import give_keyboard, hand_on, is_
 from cortex.apps.desktop_shell.views.programs.connecting import Programs
 from cortex.apps.desktop_shell.views.programs.model import to_update
 from cortex.apps.desktop_shell.views.remedies import Remedies
+from cortex.apps.desktop_shell.views.seen import Seen
 from cortex.apps.desktop_shell.views.settings.leaf import SIDE, TOP, WIDEST
 from cortex.apps.desktop_shell.views.settings.store import Store
 from cortex.apps.desktop_shell.views.setup.claude import ClaudeStop
@@ -130,6 +131,8 @@ class SetupWindow(AppWindow):
         whole.addLayout(below)
         whole.addSpacerItem(self._rest)
         self.destroyed.connect(store.listen(self._follow))
+        self._seen = Seen(self)
+        self._seen.changed.connect(lambda _: self._note_what_was_seen())
         begins = progress.next_after()
         self.go_to(len(STOPS) - 1 if begins is None else begins)
 
@@ -191,9 +194,10 @@ class SetupWindow(AppWindow):
         self._note_what_was_seen()
 
     def _note_what_was_seen(self) -> None:
-        """What is new was on the screen, and that is all somebody from before has to hear."""
+        """What is new was before somebody's eyes, and that is all somebody from before has to hear. A
+        window that opens behind a locked screen was not."""
 
-        if self.isVisible() and self.stops[self.here] is self.news:
+        if self._seen.now and self.stops[self.here] is self.news:
             self.news.was_seen()
             if self._progress.from_before and self.news.is_told:
                 self._progress.finish()
@@ -297,7 +301,6 @@ class SetupWindow(AppWindow):
     @called_by_qt
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802
         super().showEvent(event)
-        self._note_what_was_seen()
         self._look_for_old_ones()
 
     @called_by_qt

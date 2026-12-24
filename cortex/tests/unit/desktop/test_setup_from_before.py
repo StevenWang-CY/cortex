@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from cortex.apps.desktop_shell import mac_native
 from cortex.apps.desktop_shell.ui.button import Button
 from cortex.apps.desktop_shell.views.now import STARTING
 from cortex.apps.desktop_shell.views.setup.progress import Progress
@@ -58,9 +59,28 @@ def test_it_counts_as_told_only_once_it_was_on_the_screen(before: Path) -> None:
     day = Day(before, show=False)
     assert not Progress(*files_in(before)).is_over
     day.window.show()
+    pump()
     assert Progress(*files_in(before)).is_over
     day.window.close()
     assert day.ended == [""]
+
+
+def test_a_window_that_opens_behind_a_locked_screen_was_read_by_nobody(
+    before: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """After an update in the night, or if somebody opens it from afar. For Qt it is open."""
+
+    in_sight, tell = [False], []
+    monkeypatch.setattr(mac_native, "is_in_sight", lambda _: in_sight[0])
+    monkeypatch.setattr(mac_native, "follow_sight", lambda changed: tell.append(changed) or (lambda: None))
+    day = Day(before)
+    pump()
+    assert day.window.isVisible() and not Progress(*files_in(before)).is_over
+    in_sight[0] = True
+    for changed in tell:
+        changed()
+    pump()
+    assert Progress(*files_in(before)).is_over
 
 
 def test_to_somebody_new_it_is_no_news_and_nothing_has_gone(tmp_path: Path) -> None:
@@ -128,6 +148,7 @@ def test_what_was_never_on_the_screen_was_not_read(before: Path) -> None:
     day.window.apply_others(False)
     assert not Progress(*files_in(before)).is_over
     day.window.show()
+    pump()
     assert Progress(*files_in(before)).is_over
 
 
