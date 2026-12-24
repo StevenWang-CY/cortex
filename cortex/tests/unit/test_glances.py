@@ -13,7 +13,6 @@ from cortex.application.clock import FakeClock
 from cortex.services.camera.cameras import Found
 from cortex.services.following import Glances
 from cortex.services.looking import Looking
-from cortex.services.presentation.words import Calendar
 from cortex.tests.support.eyes import NOT_ALLOWED, PlayedEyes
 
 TWO = round(datetime(2026, 12, 22, 14, tzinfo=UTC).timestamp() * 1000)
@@ -27,6 +26,8 @@ class Reader:
         self.eyes = PlayedEyes()
         self.wanted, self.worth, self.plays, self.paused = True, True, False, False
         self.chosen = ""
+        self.morning = TWO - 10 * 3_600_000
+        """When their day began."""
         self.heard: list[str] = []
         self.notes: list[str] = []
         self.tasks: set[asyncio.Task[Any]] = set()
@@ -36,7 +37,7 @@ class Reader:
             spawn=self.spawn,
         )  # fmt: skip
         self.glances = Glances(
-            self.clock, lambda: Calendar(UTC), looking, wanted=lambda: self.wanted,
+            self.clock, looking, began=lambda: self.morning, wanted=lambda: self.wanted,
             chosen=lambda: self.chosen, worth_it=lambda: self.worth, plays=lambda: self.plays,
             is_there=lambda: self.heard.append("there"),
             has_left=lambda: self.heard.append("away"), spawn=self.spawn,
@@ -155,7 +156,7 @@ async def test_the_page_says_how_often_it_has_looked_today(reader: Reader) -> No
     assert reader.notes == [
         "The camera was open for one second: Cortex wanted to know whether you are there."
     ] * 2  # fmt: skip
-    reader.clock.advance(wall_ms=24 * 3_600_000)
+    reader.morning = reader.clock.unix_ms() + 1
     assert (reader.glances.told().times, reader.glances.told().last) == (0, None)
 
 

@@ -13,7 +13,7 @@ no permission. So it has to be said here.
 | --- | --- | --- | --- |
 | Keyboard, mouse and trackpad | How many seconds ago you touched them last. Not which key, not how many, not where the pointer is. | Whether you are there, and whether your hands rest | When you were at this Mac |
 | The program in front | Which one it is, and whether its window covers the display | How long you stay with one thing | How undivided each five minutes were, and each quarter of an hour or more with one thing. A digest stands for the thing, not its name. |
-| macOS | Whether the Mac is locked or asleep, whether a program uses a microphone or keeps the display awake, and whether others can see the screen | To be silent then, and to show them no words | Nothing |
+| macOS | Whether the Mac is locked or asleep, which programs use a microphone, whether one keeps the display awake, and whether others can see the screen | To be silent then, to show others no words, and to count a call as time at your Mac | Nothing |
 | Chrome or Edge, once connected | Title, site and kind of each tab, when it was in front, and a fingerprint of its address. On a search page also what you searched for. Of a private window nothing. | To notice when you go round in circles, and to find a tab again | Nothing |
 | Thirteen sites to learn on, such as YouTube, Coursera and MDN | Address and title of the page, and how far you are | To offer it again later | 200 pages, in the browser, for 90 days |
 | LeetCode | Which problem it is, its topics, how many attempts failed, and how the last one was judged. Not your code. | To offer a page about the method | Nothing |

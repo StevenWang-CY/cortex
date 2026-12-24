@@ -21,8 +21,8 @@ Alpha, for macOS 13 and later, on Apple silicon and Intel. MIT.
 
 **The day is one line.** One ruled line for each Mac, one stroke for wherever you
 are. Where you stop, it stops. Where you were with one thing for long it is heavier,
-and what was hard going is underlined, with the reason: *the same error for 27
-minutes*. There is no score and no streak.
+and what was hard going is underlined, with the reason: *the same error*. There is no
+score and no streak.
 
 **One suggestion, one press.** You have worked beside the same error for eight
 minutes: Cortex offers to open the page that explains it, when you save, when a run ends

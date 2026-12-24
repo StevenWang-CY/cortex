@@ -61,8 +61,8 @@ class Played(Mac):
     def in_front(self) -> str:
         return ""
 
-    def microphone_in_use(self) -> bool:
-        return False
+    def listeners(self) -> frozenset[str] | None:
+        return frozenset()
 
     def something_plays(self) -> bool:
         return False

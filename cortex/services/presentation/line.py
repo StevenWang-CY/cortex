@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date
 from math import ceil
 
 from cortex.libs.schemas.views import Lane, Mark, Part, Stroke, Timetable, Underline, Word
 from cortex.link.strokes import BREAK_MS
 from cortex.services.presentation.facts import Facts, MacLane, Stay, Stretch
-from cortex.services.presentation.hours import at_hour, day_of, ticks
+from cortex.services.presentation.hours import NIGHT_ENDS, at_hour, day_of, next_morning, ticks
 from cortex.services.presentation.words import (
     HOUR_MS,
     MINUTE_MS,
@@ -102,10 +102,43 @@ def without(stays: Iterable[Stay], parts: Iterable[Stretch]) -> list[Stay]:
     return left
 
 
+# -- which day it is for them -------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class TheirDay:
+    """The day that somebody is at. Moments are Unix milliseconds."""
+
+    date: date
+    began: int
+    until: int
+    """From then on it is over, unless they were there a little before."""
+
+
+def their_day(stays: Iterable[Stay], now: int, calendar: Calendar) -> TheirDay:
+    """A day begins at four in the morning. But nobody's evening ends in the middle of their work:
+    whoever is still up then is at the day before, until they have had a break. And what they did
+    in that night is no part of the day that begins after it."""
+
+    day, stretches = day_of(now, calendar), without_breaks(stays)
+    began, until = at_hour(day, NIGHT_ENDS, calendar), next_morning(now, calendar)
+    ends = stretches[-1][-1].end + BREAK_MS if stretches else 0
+    night = [stretch for stretch in stretches if stretch[0].start < began]
+    if not night or (over := night[-1][-1].end + BREAK_MS) <= began:
+        return TheirDay(day, began, max(until, ends))
+    if now < over:
+        return replace(their_day(stays, night[-1][0].start, calendar), until=over)
+    # They may have pressed something before anybody saw that they were back.
+    back = [stretch[0].start - BREAK_MS for stretch in stretches[len(night) :]]
+    return TheirDay(day, max([over, *back[:1]]), max(until, ends))
+
+
 # -- the drawing ------------------------------------------------------------
 
 
-def scale(days: Mapping[date, Sequence[Stay]], now: int, calendar: Calendar) -> tuple[int, int]:
+def scale(
+    days: Mapping[date, Sequence[Stay]], today: date, now: int, calendar: Calendar
+) -> tuple[int, int]:
     """The even hours that show all of these days, on one scale."""
 
     first, last = _DAY_SHOWS
@@ -114,7 +147,7 @@ def scale(days: Mapping[date, Sequence[Stay]], now: int, calendar: Calendar) -> 
         for stay in stays:
             first = min(first, (stay.start - midnight) // HOUR_MS)
             last = max(last, -((midnight - stay.end) // HOUR_MS))
-        if day == day_of(now, calendar):
+        if day == today:
             last = max(last, (now - midnight) // HOUR_MS + 1)
     return first - first % 2, last + last % 2
 
@@ -126,19 +159,20 @@ def table(
     hours: tuple[int, int],
     calendar: Calendar,
     *,
+    now: int | None,
     pressed: bool,
 ) -> Timetable:
-    """``pressed``: it is drawn so large that somebody can press on a stretch of it."""
+    """``facts`` have what was said on this day and on no other, and ``now`` is the present moment, if
+    that is on it. ``pressed``: it is drawn so large that somebody can press on a stretch of it."""
 
     first, last = hours
-    now = facts.now if day == day_of(facts.now, calendar) else None
     macs = [mac for mac in facts.macs if not mac.gone or any(stay.mac == mac.id for stay in stays)]
     lanes = {mac.id: index for index, mac in enumerate(macs)}
     told = {mac.id for mac in macs if mac.here}
     here = [stay for stay in stays if stay.mac in told]
     readings = {reading.at: reading.undivided for reading in facts.readings} if told else {}
     pieces, hard = (longest(on_the_line(parts, here)) for parts in (facts.pieces, facts.hard))
-    marks = sorted((at, mac) for mac, at in facts.marks if mac in lanes and day_of(at, calendar) == day)
+    marks = sorted((at, mac) for mac, at in facts.marks if mac in lanes)
     return Timetable(
         start=at_hour(day, first, calendar),
         end=at_hour(day, last, calendar),

@@ -70,8 +70,9 @@ class ThisMac:
 
         return self._ask("", ask)
 
-    def microphone_in_use(self) -> bool:
-        return self._ask(False, _on_a_call)
+    def listeners(self) -> frozenset[str] | None:
+        nobody: frozenset[str] | None = frozenset()
+        return self._ask(nobody, _who_listens)
 
     def something_plays(self) -> bool:
         return self._ask(False, _display_is_kept_awake)
@@ -180,14 +181,13 @@ def _framework(name: str) -> ctypes.CDLL:
     return ctypes.CDLL(f"/System/Library/Frameworks/{name}.framework/{name}")
 
 
-def _on_a_call() -> bool:
-    """Some program listens to a microphone. Dictation does not count, because whoever talks to
-    their own Mac is alone with it."""
+def _who_listens() -> frozenset[str] | None:
+    """Dictation does not count: whoever talks to their own Mac is alone with it."""
 
     who = listeners()
     if who is None:
-        return bool(the_usual_microphone_runs())
-    return any(not name.startswith(DICTATION) for name in who)
+        return None if the_usual_microphone_runs() else frozenset()
+    return frozenset(name for name in who if not name.startswith(DICTATION))
 
 
 __all__ = ["ThisMac"]

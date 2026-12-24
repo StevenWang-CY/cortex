@@ -3,7 +3,8 @@
 There is one answer to both questions, for everybody who asks. ``quiet`` holds back
 suggestions: somebody has just said "Not now", or it is one of the quiet hours of their
 week. A ``pause`` stops every sensor as well. ``day`` is a pause until the next morning,
-because work is over.
+because work is over. Whoever ends their day only after four in the morning wants no pause
+for the whole of the next one: theirs is over once they have slept.
 
 Whatever has an end is over as soon as one of two clocks says so: the one on the wall,
 which can be set, or the one that nobody sets and that goes on while the Mac sleeps. Both
@@ -39,6 +40,8 @@ logger = logging.getLogger(__name__)
 
 NOT_NOW = 15
 """Minutes. Whoever turns one suggestion down does not want the next one either."""
+SLEPT = 5 * 60 * 60.0
+"""Seconds. Whoever has touched nothing for so long after a night of work has slept."""
 LOOK = 30.0
 """Seconds. A timer stands still while the Mac sleeps, so nobody waits for one for long."""
 
@@ -93,8 +96,10 @@ class Quiet:
 
     ``changed`` is called whenever the answer is another one, also when something has
     ended by itself, and it is on the disk by then. ``stop`` is called before that, as soon as
-    there is a pause: whoever measures something waits for no disk. ``older`` is the file in
-    which versions up to 0.6 kept a pause.
+    there is a pause: whoever measures something waits for no disk. ``was_over`` says whether the
+    day of somebody had ended by the clock at a moment at which they were still up. ``idle`` says
+    for how many seconds nobody has touched this Mac, and is asked only after such a night.
+    ``older`` is the file in which versions up to 0.6 kept a pause.
     """
 
     def __init__(
@@ -105,6 +110,8 @@ class Quiet:
         changed: Callable[[], None],
         *,
         stop: Callable[[], None] = lambda: None,
+        was_over: Callable[[int], bool] = lambda moment: False,
+        idle: Callable[[], float | None] = lambda: None,
         all_macs: AllMacs | None = None,
         older: Path | None = None,
     ) -> None:
@@ -112,6 +119,10 @@ class Quiet:
         self._calendar = calendar
         self._changed = changed
         self._stop = stop
+        self._was_over = was_over
+        self._idle = idle
+        self._touched: float | None = None
+        """When somebody was at this Mac last after such a night, on the clock nobody sets."""
         self._all = all_macs or NoOther()
         self._older = older
         self._record = Record(store, "quiet", self._to_json)
@@ -256,6 +267,8 @@ class Quiet:
     async def look(self) -> None:
         """Notice what has ended, or begun, by itself or on another Mac."""
 
+        if self._have_slept():
+            await self.resume()
         await self._tell_the_others()
         before, now = self._asked, self._in_force()
         if now is None:
@@ -282,6 +295,23 @@ class Quiet:
             if left > 0:
                 at = min(at, clock() + left / 1000 + 0.01)
             await wait_until(at, self._news)
+
+    def _have_slept(self) -> bool:
+        """They are back after the night that they ended too late for the clock."""
+
+        held = self._in_force()
+        if held is None or held.kind != "day" or not self._was_over(held.since):
+            self._touched = None
+            return False
+        if (idle := self._idle()) is None:
+            return False
+        now = self._steady() / 1000
+        before = self._touched
+        if before is None:
+            # The press was the last that is known.
+            before = now - (self._clock.unix_ms() - held.since) / 1000
+        self._touched = max(before, now - idle)
+        return self._touched - before >= SLEPT
 
     def _hours(self) -> Pause | None:
         if not self._week:

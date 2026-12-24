@@ -98,7 +98,7 @@ def test_a_day_and_the_morning_after_it(tmp_path: Path, estimate: bool) -> None:
             "Done for today.", "parser.py, line 131"
         )  # fmt: skip
         told = " ".join(her.day.told)
-        assert ("The longest piece was one hour" in told, "The same error for" in told) == (estimate, estimate)
+        assert ("The longest piece was one hour" in told, "The same error, from " in told) == (estimate, estimate)
         assert any(stroke.weight for stroke in her.day.table.strokes) is estimate
         assert bool(her.day.table.underlined) is estimate
         assert her.day.begin is not None
@@ -155,6 +155,54 @@ def test_a_film_in_the_evening_is_no_work_on_the_goal(tmp_path: Path) -> None:
         await until(lambda: her.day.begin is not None)
         assert her.day.begin is not None and her.day.begin.title == "parser.py, line 40"
         await her.ends()
+
+    in_played_time(story, within=60)
+
+
+def test_whoever_listens_on_calls_all_morning_is_at_their_mac_and_offered_a_break(
+    tmp_path: Path,
+) -> None:
+    async def story(time: PlayedTime) -> None:
+        her = Somebody(tmp_path, time, MONDAY)
+        await her.begins()
+        await her.writes(12)
+        await her.is_on_a_call(50, listens=True)
+        her.goes_to(CODE)
+        await her.writes(4)
+        await her.is_on_a_call(40, listens=True)
+        assert her.said == [], "nobody interrupts a call"
+        her.goes_to(CODE)
+        await her.writes(3)
+        [stroke] = her.day.table.strokes
+        assert stroke.end - stroke.start > 107 * MINUTE_MS
+        [a_break] = her.said
+        assert a_break.title == "One hour forty-five without a break."
+        await her.ends()
+
+    in_played_time(story, within=60)
+
+
+def test_a_night_that_goes_on_past_four_is_one(tmp_path: Path) -> None:
+    async def story(time: PlayedTime) -> None:
+        him = Somebody(tmp_path, time, MONDAY.replace(day=15, hour=1, minute=30))
+        await him.begins()
+        him.window.say("GOAL_SET", title="Migrate the database")
+        him.opens("src/migrate.py", 40)
+        await him.writes(158)
+        assert (him.day.title, him.day.day) == ("Migrate the database", "2026-12-14")
+        assert him.day.detail == "Two hours thirty-five on it, since 1:30."
+        [a_break] = him.said
+        assert a_break.title.endswith("without a break.")
+
+        him.window.say("PAUSE_ACT", kind="day")
+        await until(lambda: him.day.begin is not None)
+        assert him.day.detail.startswith("Two hours thirty-five, from 1:30 to 4:0")
+        await him.is_away(16 * 60 + 50)
+        assert him.day.title == "Done for today."
+        await him.writes(12)
+        assert (him.day.day, him.day.quieted) == ("2026-12-15", None), "he has slept"
+        assert him.day.title == "Working since 20:58."
+        await him.ends()
 
     in_played_time(story, within=60)
 

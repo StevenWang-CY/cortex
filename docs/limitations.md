@@ -19,7 +19,8 @@ Once a day it may also offer a break: after ninety minutes without one, or after
 fifty if you stay with one thing. If you took it, there may be another two hours later. It counts
 as one of the hour's suggestions, and all of that is judgement too. For Cortex a break is five
 minutes without your hands. A talk in the kitchen counts, and so does a paper that you read on
-the screen without touching anything.
+the screen without touching anything. A call is no break, also if you only listen, but after two
+hours without a touch Cortex takes you for gone.
 
 If you say that it is hard going, it speaks of an error after five minutes and of a problem
 after the second attempt, and offers the break after fifty minutes.
@@ -27,8 +28,10 @@ after the second attempt, and offers the break after fifty minutes.
 In Safari and Firefox Cortex sees that a browser is in front, and nothing more. Private
 windows it leaves alone.
 
-It also has to guess when to be silent. It knows a call by the microphone, so a call that
-does not use it is none. A program that covers the whole display counts as slides or a film.
+It also has to guess when to be silent. While a program listens to a microphone it says nothing,
+unless that program is for dictation. If it is one for calls, or a browser, you are on a call at
+once, and with any other after a minute. So a long talk with an assistant is a call too, and a call
+without a microphone is none. A program that covers the whole display counts as slides or a film.
 An editor or a browser does not, because many people always work like that. So Cortex may
 speak while you show slides in the browser, unless a microphone is in use or the display is
 mirrored.

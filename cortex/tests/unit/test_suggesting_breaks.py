@@ -12,6 +12,7 @@ import pytest
 from cortex.application.clock import FakeClock
 from cortex.libs.schemas.settings import Chosen
 from cortex.services.presentation.facts import Stay
+from cortex.services.presentation.line import their_day
 from cortex.services.presentation.words import HOUR_MS, MINUTE_MS, Calendar
 from cortex.services.suggesting.breaks import Breaks
 from cortex.tests.support.shelf import Shelf
@@ -40,7 +41,7 @@ class Person:
         """A process, with what was written down before."""
 
         self.breaks = Breaks(
-            self.shelf, self.clock, lambda: Calendar(UTC), line=self, here="here",
+            self.shelf, self.clock, line=self, here="here",
             chosen=lambda: self.chosen, hard=lambda: self.hard, was_taken=self._was_taken,
         )  # fmt: skip
         return self.breaks
@@ -52,6 +53,10 @@ class Person:
         await self.begins().load()
 
     # -- as the line -----------------------------------------------------
+
+    @property
+    def began(self) -> int:
+        return their_day(self.line, self.now, Calendar(UTC)).began
 
     def stays(self) -> Sequence[Stay]:
         return self.line
@@ -188,8 +193,17 @@ async def test_one_a_day_for_whoever_did_not_take_it(person: Person) -> None:
     for _ in range(300):
         person.works(1)
         assert not await person.is_due()
-    person.rests(12 * 60)
+    person.rests(15 * 60)
     assert await person.works_until_due() == 90
+
+
+async def test_whoever_is_still_up_at_four_is_offered_no_second_one(person: Person) -> None:
+    person.rests(16 * 60 + 30)
+    assert await person.works_until_due() == 90, "at three in the morning"
+    await person.breaks.offered()
+    for _ in range(150):
+        person.works(1)
+        assert not await person.is_due()
 
 
 async def test_another_one_two_hours_after_each_that_was_taken(person: Person) -> None:
@@ -239,7 +253,7 @@ async def test_whoever_was_offered_one_at_the_other_mac_is_not_offered_it_here_a
     for _ in range(300):
         person.works(1)
         assert not await person.is_due()
-    person.rests(12 * 60)
+    person.rests(15 * 60)
     assert await person.works_until_due() == 90, "tomorrow is another day"
 
 

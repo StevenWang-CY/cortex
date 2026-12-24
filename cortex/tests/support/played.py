@@ -12,7 +12,7 @@ from cortex.libs.utils.hardware import Computer
 
 SECOND = 1_000_000_000
 CODE, CHROME, EDGE = "com.microsoft.VSCode", "com.google.Chrome", "com.microsoft.edgemac"
-KEYNOTE, TERMINAL = "com.apple.iWork.Keynote", "com.apple.Terminal"
+KEYNOTE, TERMINAL, ZOOM = "com.apple.iWork.Keynote", "com.apple.Terminal", "us.zoom.xos"
 
 
 def the_computer() -> Computer:
@@ -29,6 +29,8 @@ class PlayedMac(Mac):
         self.front = CODE
         self.locked = False
         self.on_a_call = False
+        self.listening: frozenset[str] | None = frozenset()
+        """What else listens to a microphone. ``None``: something does, and nobody can tell what."""
         self.mirrored = False
         self.plays = False
         self.covered = False
@@ -91,9 +93,9 @@ class PlayedMac(Mac):
         self.asked["in_front"] += 1
         return self.front
 
-    def microphone_in_use(self) -> bool:
-        self.asked["microphone_in_use"] += 1
-        return self.on_a_call
+    def listeners(self) -> frozenset[str] | None:
+        self.asked["listeners"] += 1
+        return frozenset({ZOOM}) if self.on_a_call else self.listening
 
     def something_plays(self) -> bool:
         self.asked["something_plays"] += 1
@@ -133,5 +135,5 @@ def keys(words_a_minute: float, seed: int = 1) -> Iterator[float]:
 
 
 __all__ = [
-    "CHROME", "CODE", "EDGE", "KEYNOTE", "TERMINAL", "PlayedMac", "keys", "the_computer",
+    "CHROME", "CODE", "EDGE", "KEYNOTE", "TERMINAL", "ZOOM", "PlayedMac", "keys", "the_computer",
 ]  # fmt: skip

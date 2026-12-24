@@ -1,4 +1,4 @@
-"""Whether somebody is on a call is asked of macOS, which says which programs listen."""
+"""Which programs listen to a microphone, and that dictation is nobody's business."""
 
 from __future__ import annotations
 
@@ -68,25 +68,25 @@ ZOOM, MUSIC, FLOW = "us.zoom.xos", "com.apple.Music", "com.electron.wispr-flow.h
 @pytest.mark.parametrize(
     ("what", "sound", "answer"),
     [
-        ("nothing runs", Sound(programs={ZOOM: False}), False),
-        ("a call", Sound(runs=(MICROPHONE,), programs={MUSIC: False, ZOOM: True}), True),
-        ("a call through another microphone", Sound(runs=(IN_ONE,), programs={ZOOM: True}), True),
+        ("nothing runs", Sound(programs={ZOOM: False}), set()),
+        ("a call", Sound(runs=(MICROPHONE,), programs={MUSIC: False, ZOOM: True}), {ZOOM}),
+        ("a call through another microphone", Sound(runs=(IN_ONE,), programs={ZOOM: True}), {ZOOM}),
         ("music in a headset with a microphone", Sound(
             runs=(IN_ONE,), programs={MUSIC: False}, usual=IN_ONE,
-        ), False),
-        ("dictation", Sound(runs=(MICROPHONE,), programs={FLOW: True, MUSIC: False}), False),
-        ("dictation during a call", Sound(runs=(MICROPHONE,), programs={FLOW: True, ZOOM: True}), True),
-        ("a program without a name", Sound(runs=(MICROPHONE,), programs={"": True}), True),
-        ("an older macOS, on a call", Sound(runs=(MICROPHONE,)), True),
-        ("an older macOS, with music", Sound(runs=(SPEAKER,)), False),
-        ("an older macOS, and no microphone", Sound(runs=(SPEAKER,), usual=0), False),
+        ), set()),
+        ("dictation", Sound(runs=(MICROPHONE,), programs={FLOW: True, MUSIC: False}), set()),
+        ("dictation during a call", Sound(runs=(MICROPHONE,), programs={FLOW: True, ZOOM: True}), {ZOOM}),
+        ("a program without a name", Sound(runs=(MICROPHONE,), programs={"": True}), {""}),
+        ("an older macOS, on a call", Sound(runs=(MICROPHONE,)), None),
+        ("an older macOS, with music", Sound(runs=(SPEAKER,)), set()),
+        ("an older macOS, and no microphone", Sound(runs=(SPEAKER,), usual=0), set()),
     ],
 )  # fmt: skip
-def test_who_is_on_a_call(
-    monkeypatch: pytest.MonkeyPatch, what: str, sound: Sound, answer: bool
+def test_who_listens(
+    monkeypatch: pytest.MonkeyPatch, what: str, sound: Sound, answer: set[str] | None
 ) -> None:
     sound.install(monkeypatch)
-    assert ThisMac().microphone_in_use() is answer, what
+    assert ThisMac().listeners() == answer, what
     assert len(sound.released) == len(listening.listeners() or ()), "every name is given back"
 
 
@@ -108,7 +108,7 @@ def test_a_program_that_has_ended_listens_no_more(monkeypatch: pytest.MonkeyPatc
 
 def test_where_nobody_can_tell_there_is_no_answer(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sys, "platform", "linux")
-    assert listening.listeners() is None and ThisMac().microphone_in_use() is False
+    assert listening.listeners() is None and ThisMac().listeners() == frozenset()
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="there is no CoreAudio elsewhere")

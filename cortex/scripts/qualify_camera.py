@@ -307,10 +307,9 @@ def about_the_pulse(all_: Sequence[Look]) -> str:
 
 
 def of_this_mac(hardware: Hardware) -> Camera:
-    from cortex.libs.utils import this_mac
     from cortex.services.camera.mac import FactsOfThisMac
 
-    facts = FactsOfThisMac(lambda: False, this_mac.ThisMac().microphone_in_use)
+    facts = FactsOfThisMac(lambda: False, lambda: False)
     return Camera(facts, SYSTEM_CLOCK, hardware=hardware)
 
 

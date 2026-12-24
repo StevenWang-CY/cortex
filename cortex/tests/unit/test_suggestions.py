@@ -95,7 +95,7 @@ class Scene(Stage):
         self.films = False
         """They are in the middle of one."""
         self.said_hard: int | None = None
-        self.began: int | None = None
+        self.at_work_since: int | None = None
         """When they began to work."""
         self.writer: Any = None
         self.study: Any = None
@@ -110,7 +110,7 @@ class Scene(Stage):
         self.limits.set_limits(an_hour=self.chosen.suggestions_an_hour, micros=0)
         self.moment = Moment(self.clock)
         self.breaks_due = Breaks(
-            self.shelf, self.clock, lambda: Calendar(UTC), line=self, here="here",
+            self.shelf, self.clock, line=self, here="here",
             chosen=lambda: self.chosen, hard=lambda: self.said_hard,
             was_taken=lambda: self.helpfulness.taken_up(BREAK),
         )  # fmt: skip
@@ -166,7 +166,7 @@ class Scene(Stage):
 
     # -- as the surroundings ---------------------------------------------
 
-    def on_a_call(self) -> bool:
+    def listens(self) -> bool:
         return False
 
     def presenting(self) -> bool:
@@ -177,9 +177,13 @@ class Scene(Stage):
 
     # -- as the line of the day ------------------------------------------
 
+    @property
+    def began(self) -> int:
+        return 0
+
     def stays(self) -> Sequence[Stay]:
         now = self.clock.unix_ms()
-        return [Stay("here", now if self.began is None else self.began, now)]
+        return [Stay("here", now if self.at_work_since is None else self.at_work_since, now)]
 
     def spoke_elsewhere(self) -> Sequence[int]:
         return ()
@@ -198,7 +202,7 @@ class Scene(Stage):
     async def goes_by(self, seconds: float, *, every: float = LOOK) -> None:
         """Let time pass, with a look every ten seconds."""
 
-        self.began = self.clock.unix_ms() if self.began is None else self.began
+        self.at_work_since = self.clock.unix_ms() if self.at_work_since is None else self.at_work_since
         for _ in range(max(1, round(seconds / every))):
             self.passes(int(every * 1000))
             await self.desk.coordinator.close_what_is_over()
@@ -433,7 +437,7 @@ async def test_it_does_not_come_in_the_second_in_which_a_quiet_hour_is_over(scen
     assert "waited" not in " ".join(scene.view.why)
 
 
-@pytest.mark.parametrize("why", ["on_a_call", "presenting"])
+@pytest.mark.parametrize("why", ["listens", "presenting"])
 async def test_a_call_is_no_wait_for_their_hands(
     scene: Scene, monkeypatch: pytest.MonkeyPatch, why: str
 ) -> None:

@@ -25,7 +25,6 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
-from math import inf
 from typing import NoReturn, Protocol
 
 from cortex.application.clock import Clock
@@ -131,7 +130,7 @@ class Suggestions:
 
     ``wanted`` says whether there may be suggestions at all, and ``off`` which rules are not to
     speak. ``idle`` says for how long nobody has touched this Mac, or ``None`` if nobody can be
-    there, and ``hands`` the same without the pointer. ``watches`` says that they are in the middle
+    there, and ``hands`` for how long they have rested and said nothing. ``watches`` says that they are in the middle
     of a film: that is no work, and nobody needs a break from it. ``spoken`` knows what was said
     before. ``looked`` is called after each look at somebody who is there.
     """
@@ -144,7 +143,7 @@ class Suggestions:
         wanted: Callable[[], bool],
         off: Callable[[], Collection[str]],
         idle: Callable[[], float | None],
-        hands: Callable[[], float | None],
+        hands: Callable[[], float],
         watches: Callable[[], bool],
         goal: Callable[[], str],
         programs: Programs,
@@ -315,14 +314,11 @@ class Suggestions:
                 # A step may be over at any time.
                 soon.append(SOON)
             else:
-                soon.append(max(SOON, AT_REST - (self._hands() or 0.0)))
+                soon.append(max(SOON, AT_REST - self._hands()))
         self._soon = min(soon, default=None)
 
     def _is_good(self, waiting: _Waiting) -> Good | None:
-        hands = self._hands()
-        return self._moment.good(
-            hands=inf if hands is None else hands, the_task=waiting.is_about_the_task
-        )
+        return self._moment.good(hands=self._hands(), the_task=waiting.is_about_the_task)
 
     def _how(self, waiting: _Waiting, good: Good) -> How:
         waited = round(self._now() - waiting.since)

@@ -6,7 +6,7 @@ from itertools import permutations
 
 import pytest
 
-from cortex.services.estimate import FailedAttempts, Said, SameError, words
+from cortex.services.estimate import FailedAttempts, Said, SameError, called, words
 from cortex.services.estimate.hard import Sign, fact_of, their_word
 
 HOUR = 3_600_000
@@ -20,6 +20,11 @@ def test_it_is_said_as_everything_else_is() -> None:
     assert words(SameError(83)) == "the same error for one hour twenty-five"
     assert words(FailedAttempts(4)) == "four failed attempts"
     assert words(FailedAttempts(1)) == "one failed attempt"
+
+
+def test_beside_its_times_nobody_says_how_long_it_was() -> None:
+    assert called(SameError(27)) == "the same error"
+    assert called(FailedAttempts(4)) == "four failed attempts", "nobody can see that number"
 
 
 def test_a_quarter_of_an_hour_or_three_attempts_are_worth_a_line() -> None:

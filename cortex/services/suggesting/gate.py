@@ -13,9 +13,7 @@ from math import inf
 from typing import Protocol
 
 from cortex.application.clock import Clock
-from cortex.libs.ports.mac import Mac
 from cortex.libs.ports.spending import Spending
-from cortex.services.context_engine.known import what_is
 
 AT_WORK = 3.0
 """Seconds since the last key, click or turn of the wheel. For less than that somebody is in
@@ -27,51 +25,20 @@ APART = 10 * 60.0
 class Surroundings(Protocol):
     """What can be told of the moment from outside."""
 
-    def on_a_call(self) -> bool:
-        """The microphone is in use."""
+    def listens(self) -> bool:
+        """They are on a call, or speak to something else than their own Mac."""
 
     def presenting(self) -> bool:
         """Slides, a film or a call cover the display, or others see it too."""
 
     def hands(self) -> float:
-        """Seconds since they did something last. Very many if nobody can tell."""
+        """Seconds since they did or said something last. Very many if nobody can tell."""
 
 
 class Quiet(Protocol):
     @property
     def on(self) -> bool:
         """Nobody is to be spoken to."""
-
-
-class MacSurroundings:
-    """As the Mac tells them. ``since_hands`` says how long ago somebody used the keys, the
-    buttons or the wheel, or ``None`` if nobody can tell.
-
-    Many people work with their editor or their browser in full screen, so only another
-    program that covers the display is one that must not be disturbed.
-    """
-
-    def __init__(self, mac: Mac, since_hands: Callable[[], float | None]) -> None:
-        self._mac = mac
-        self._since_hands = since_hands
-
-    def on_a_call(self) -> bool:
-        return self._mac.microphone_in_use()
-
-    def presenting(self) -> bool:
-        return self._mac.others_see_it() or (
-            what_is(self._mac.in_front()) == "other" and self._mac.is_covered()
-        )
-
-    def hands(self) -> float:
-        since = self._since_hands()
-        return inf if since is None else since
-
-    def watched(self) -> bool:
-        """Others may see this screen. A call can share a window without macOS telling
-        anybody, but then a microphone is in use."""
-
-        return self._mac.others_see_it() or self.on_a_call()
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,8 +101,8 @@ class Gate:
         hands = self._surroundings.hands()
         if hands < AT_WORK:
             return Closed("their hands are at work", soon=AT_WORK - hands)
-        if self._surroundings.on_a_call():
-            return Closed("they are on a call", held=True)
+        if self._surroundings.listens():
+            return Closed("a microphone listens to them", held=True)
         if self._surroundings.presenting():
             return Closed("others see the display, or another program covers it", held=True)
         return None
@@ -178,4 +145,4 @@ _WHY = {
 """In words, what whoever keeps the limits has against it."""
 
 
-__all__ = ["APART", "Closed", "Gate", "MacSurroundings", "Quiet", "Surroundings"]
+__all__ = ["APART", "Closed", "Gate", "Quiet", "Surroundings"]

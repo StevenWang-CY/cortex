@@ -22,7 +22,6 @@ from cortex.services.following.places import Place, Places, Span, place_of
 from cortex.services.keeping.record import Record
 from cortex.services.noticing.about import is_the_same_goal
 from cortex.services.presentation.facts import Begin
-from cortex.services.presentation.hours import day_of
 from cortex.services.presentation.words import HOUR_MS, MINUTE_MS, Calendar
 
 ENOUGH = 2 * HOUR_MS
@@ -51,8 +50,9 @@ class WhyNot:
 
 class Onward:
     """``pieces`` tells the pieces of time with one thing between two moments, and ``piece`` the one
-    they are in the middle of. ``worked`` says for how long somebody has worked today, on any of
-    their Macs, and ``why_not`` what stands in the way of opening something."""
+    they are in the middle of. ``began`` says when the day began that they are at, ``worked`` for how
+    long somebody has worked on it, on any of their Macs, and ``why_not`` what stands in the way of
+    opening something."""
 
     def __init__(
         self,
@@ -64,6 +64,7 @@ class Onward:
         goal: Callable[[], str],
         pieces: Callable[[int, int], Sequence[Span]],
         piece: Callable[[], Span | None],
+        began: Callable[[], int],
         worked: Callable[[], int],
         why_not: Callable[[], WhyNot],
     ) -> None:
@@ -73,6 +74,7 @@ class Onward:
         self._goal = goal
         self._pieces = pieces
         self._piece = piece
+        self._began = began
         self._worked = worked
         self._why_not = why_not
         self._record = Record(store, "onward", self._to_json)
@@ -185,9 +187,9 @@ class Onward:
 
         rows: list[tuple[_At, str]] = []
         chosen, there = self._chosen, self._goals.get(self._on_the_goal())
-        if chosen is not None and self._is_past(chosen, now) and self._worked() < ENOUGH:
+        if chosen is not None and self._is_past(chosen) and self._worked() < ENOUGH:
             rows.append((chosen, "where you wanted to begin"))
-        if there is not None and self._is_past(there, now):
+        if there is not None and self._is_past(there):
             if not rows or not there.place.is_the_same(rows[0][0].place):
                 when = self._calendar().which_day(there.at, now)
                 rows.append((there, f"where you left it {when}"))
@@ -203,17 +205,16 @@ class Onward:
             return name
         return next((name for name in reversed(self._goals) if is_the_same_goal(goal, name)), "")
 
-    def _is_past(self, there: _At, now: int) -> bool:
+    def _is_past(self, there: _At) -> bool:
         """It was on an earlier day."""
 
-        calendar = self._calendar()
-        return day_of(there.at, calendar) < day_of(now, calendar)
+        return there.at < self._began()
 
     def _is_there(self, place: Place, now: int) -> bool:
         """They are where a row leads to, or on their way. Says whether there was such a row."""
 
         def leads_there(row: _At | None) -> bool:
-            return row is not None and self._is_past(row, now) and place.is_the_same(row.place)
+            return row is not None and self._is_past(row) and place.is_the_same(row.place)
 
         chosen, goal = leads_there(self._chosen), self._on_the_goal()
         if chosen:

@@ -16,7 +16,7 @@ offer is written down by the coordinator in
 
 from cortex.services.suggesting.breaks import Breaks
 from cortex.services.suggesting.card import Card, Suggestion
-from cortex.services.suggesting.gate import Gate, MacSurroundings
+from cortex.services.suggesting.gate import Gate
 from cortex.services.suggesting.messenger import Messenger
 from cortex.services.suggesting.suggestions import Suggestions
 from cortex.services.suggesting.writer import ClaudeWriter
@@ -26,7 +26,6 @@ __all__ = [
     "Card",
     "ClaudeWriter",
     "Gate",
-    "MacSurroundings",
     "Messenger",
     "Suggestion",
     "Suggestions",

@@ -7,6 +7,7 @@
 :mod:`~.names`         Digests in the place of names.
 :mod:`~.glances`       When a glance of the camera is worth it, to see whether they are there.
 :mod:`~.places`        Where somebody has been in the last hours.
+:mod:`~.silent`        How long they were in programs that do not say what is in them.
 :mod:`~.onward`        What they can go on with, and where they want to begin tomorrow.
 :mod:`~.before`        When they were on this goal before.
 :mod:`~.pages`         The two pages of the desktop that are told while they are seen.
@@ -22,6 +23,7 @@ from cortex.services.following.names import Names
 from cortex.services.following.onward import Onward, WhyNot
 from cortex.services.following.pages import FocusPage, Pages, SpokenPage
 from cortex.services.following.places import Places
+from cortex.services.following.silent import Silent
 
 __all__ = [
     "AboutFocus",
@@ -33,6 +35,7 @@ __all__ = [
     "Onward",
     "Pages",
     "Places",
+    "Silent",
     "SpokenPage",
     "WhyNot",
 ]

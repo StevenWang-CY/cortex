@@ -117,7 +117,7 @@ def test_a_morning_with_cortex(tmp_path: Path) -> None:
             assert (await window.hears("LOOK_VIEW", 3))["refused"] == "Cortex is paused"
             await time.passes(5 * MINUTE)
             assert (editor.asked, browser.asked) == asked
-            assert set(mac.asked) <= {"others_see_it", "microphone_in_use"}, "about the person"
+            assert set(mac.asked) <= {"others_see_it", "listeners"}, "about the person"
             window.say("PAUSE_ACT", kind="resume")
             await until(lambda: window.day.quieted is None)
 

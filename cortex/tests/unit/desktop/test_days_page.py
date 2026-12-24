@@ -589,7 +589,7 @@ def test_everything_is_back_as_soon_as_nobody_looks_on(eventful: Life, opened: s
     life.answer()
     assert all(weighty(life)) and len(life.dates) == 40
     said = everything_said(life)
-    assert "Mac Studio" in said and "The same error for twenty-seven minutes" in said
+    assert "Mac Studio" in said and "The same error" in said
     assert LOOKED_ON[0] not in said
     if opened:
         assert life.reports and life.reports[-1] == opened

@@ -23,8 +23,8 @@ from cortex.libs.schemas.ws_message_types import MessageType
 from cortex.services.estimate.hard import HOLDS_MS
 from cortex.services.eval.helpfulness import BREAK, Helpfulness
 from cortex.services.following.following import Following
+from cortex.services.following.silent import Silent
 from cortex.services.presentation.focus import FocusFacts, Look, compose_focus
-from cortex.services.presentation.hours import day_of
 from cortex.services.presentation.spoken import tell_spoken
 from cortex.services.presentation.words import LOOKED_ON, Calendar
 
@@ -94,8 +94,9 @@ class Pages:
 
 
 class FocusPage:
-    """``watched`` says whether others may see the screen, ``look`` what there is to say of the
-    camera, and ``other_macs`` whether they have some."""
+    """``began`` says when the day began that they are at, and ``worked`` for how long they were there
+    since a moment of it. ``look`` says what there is to say of the camera, ``other_macs`` whether
+    they have some, and ``watched`` whether others may see the screen."""
 
     def __init__(
         self,
@@ -103,6 +104,9 @@ class FocusPage:
         calendar: Callable[[], Calendar],
         *,
         following: Following,
+        silent: Silent,
+        began: Callable[[], int],
+        worked: Callable[[int], int],
         look: Callable[[], Look],
         other_macs: Callable[[], bool],
         watched: Callable[[], bool],
@@ -111,6 +115,9 @@ class FocusPage:
         self._clock = clock
         self._calendar = calendar
         self._following = following
+        self._silent = silent
+        self._began = began
+        self._worked = worked
         self._look = look
         self._other_macs = other_macs
         self._watched = watched
@@ -122,18 +129,19 @@ class FocusPage:
             return FocusView(rev=rev, title=LOOKED_ON[0], text=LOOKED_ON[1])
         if not self._chosen().keyboard_and_mouse:
             return compose_focus(FocusFacts(now, on=False), calendar, rev=rev)
-        word = self._following.their_word()
+        word, began = self._following.their_word(), self._began()
+        last = max((piece.end_ms for piece in self._following.pieces(began, now)), default=None)
+        since = last or began
         facts = replace(
             self._following.stands(),
             now=now,
             said=None if word is None else word.at_ms,
             holds=0 if word is None else word.end_ms + HOLDS_MS,
+            last=last,
+            mostly=self._silent.most_of(self._worked(since), since),
             other_macs=self._other_macs(),
             usual=self._following.estimate.usual_day(calendar.zone),
-            silent=[
-                name for name, at in self._following.unheard().items()
-                if day_of(at, calendar) == day_of(now, calendar)
-            ],
+            silent=self._silent.not_connected(),
             look=self._look(),
         )
         return compose_focus(facts, calendar, rev=rev)

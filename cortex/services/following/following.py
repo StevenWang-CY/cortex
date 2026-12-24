@@ -19,7 +19,7 @@ from cortex.application.clock import Clock
 from cortex.libs.ports.clients import Client
 from cortex.libs.schemas.context import InFront
 from cortex.libs.schemas.views import SaidAct
-from cortex.services.context_engine.known import name_of, what_is, who_answers
+from cortex.services.context_engine.known import name_of, what_is
 from cortex.services.estimate import (
     Estimate,
     FailedAttempts,
@@ -28,6 +28,7 @@ from cortex.services.estimate import (
     Rows,
     Said,
     SameError,
+    called,
     words,
 )
 from cortex.services.estimate.hard import HOLDS_MS, their_word
@@ -41,6 +42,7 @@ from cortex.services.following.in_front import (
 )
 from cortex.services.following.names import Names
 from cortex.services.following.places import Places
+from cortex.services.following.silent import Silent
 from cortex.services.keeping.today import Measured
 from cortex.services.noticing import Going, HardGoing, Look
 from cortex.services.presentation.facts import Reading, Stretch
@@ -77,7 +79,8 @@ class Following:
 
     ``in_front`` names the program that has the keyboard, ``goal`` is what they have named, and
     ``calling`` says whether somebody is on a call. ``wanted`` is whether there is to be an estimate,
-    and while ``paused`` says so nobody looks at anything.
+    and while ``paused`` says so nobody looks at anything. ``silent`` counts the time of which nobody
+    can tell what it was about.
 
     Films, mail, chat and news are no work. The estimate is told of them like of everything else,
     but they are no piece of the day, no place to go back to and no time on a goal.
@@ -91,6 +94,7 @@ class Following:
         names: Names,
         places: Places,
         words: Words,
+        silent: Silent,
         in_front: Callable[[], str],
         goal: Callable[[], str],
         calling: Callable[[], bool],
@@ -103,6 +107,7 @@ class Following:
         self.estimate = Estimate(rows, clock, names.digest)
         self._places = places
         self._words = words
+        self._silent = silent
         self._in_front = in_front
         self._goal = goal
         self._calling = calling
@@ -117,10 +122,8 @@ class Following:
         """What the estimate was told last."""
         self._since = 0
         """When that came to the front, or when they were on a call last. Unix milliseconds."""
-        self._silent: tuple[str, float] | None = None
-        """A program in front that does not say what it shows, and since when."""
-        self._unheard: dict[str, int] = {}
-        """When which program was in front last that is not connected. Unix milliseconds."""
+        self._expected: tuple[str, float] | None = None
+        """A program in front whose word may still come, and since when."""
         self._stood = _NOTHING_KNOWN
         """How it stood when somebody was there last."""
 
@@ -178,7 +181,7 @@ class Following:
             [Reading(five.end_ms, five.undivided) for five in told.fives if not five.aside],
             [Stretch(piece.start_ms, piece.end_ms) for piece in _at_work(told.pieces, told.fives)],
             [
-                Stretch(hard.start_ms, hard.end_ms, words(hard.fact) if hard.fact else _AS_THEY_SAID)
+                Stretch(hard.start_ms, hard.end_ms, called(hard.fact) if hard.fact else _AS_THEY_SAID)
                 for hard in told.hard
             ],
             self._asides(told.fives, end),
@@ -226,15 +229,6 @@ class Following:
         )
         return self._stood
 
-    def unheard(self) -> dict[str, int]:
-        """Browsers and editors by name that could say what is in them, and are not connected. And
-        when each was in front last, in Unix milliseconds."""
-
-        return {
-            name_of(program): at for program, at in self._unheard.items()
-            if not self._words.could_say(program)
-        }  # fmt: skip
-
     @property
     def waits(self) -> bool:
         """They are in the middle of a piece, and have something in front of them that needs no
@@ -252,12 +246,13 @@ class Following:
         self._told_on = self.on
         if not self.on:
             self.estimate.gone("paused")
+            self._silent.turn("")
             return
         self.estimate.back()
         if self._call:
             self.estimate.gone("on a call")
         # Nobody has looked meanwhile, so the estimate knows nothing of what is in front.
-        self._with = self._silent = None
+        self._with = self._expected = None
         self.front()
 
     def look(self, idle: float | None) -> None:
@@ -276,6 +271,7 @@ class Following:
             self.front()
             return
         self._touched = touched
+        self._silent.here(idle)
         self.front()
         self._places.here()
         if self.on:
@@ -301,7 +297,10 @@ class Following:
         if self._paused() or passes_by(program := self._in_front()):
             return
         thing = self._what_is_in(program)
-        if self.on and thing is not None and thing != self._with:
+        if not self.on or thing is None:
+            return
+        self._silent.turn(program if thing == SOMETHING else "")
+        if thing != self._with:
             self._with, self._since = thing, self._clock.unix_ms()
             self.estimate.turn(thing.thing, thing.role, reading=thing.reading)
 
@@ -382,14 +381,14 @@ class Following:
                 self.estimate.back()
 
     def _know_nothing(self) -> None:
-        self._with = self._silent = None
-        self._unheard.clear()
+        self._with = self._expected = None
+        self._silent.forget()
         self._stood = _NOTHING_KNOWN
 
     def _what_is_in(self, program: str) -> With | None:
         """What to tell of it, or ``None`` as long as its own word may still come."""
 
-        silent, self._silent = self._silent, None
+        expected, self._expected = self._expected, None
         if what_is(program) == "other":
             self._places.turn(None)
             return a_program(program, self._goal())
@@ -404,11 +403,11 @@ class Following:
                 return a_file(front.file, window.id)
         self._places.turn(None)
         if not self._words.could_say(program):
-            if who_answers(program):
-                self._unheard[program] = self._clock.unix_ms()
             return SOMETHING
-        self._silent = silent if silent is not None and silent[0] == program else (program, self._now())
-        return SOMETHING if self._now() - self._silent[1] >= SAYS_WITHIN else None
+        if expected is None or expected[0] != program:
+            expected = program, self._now()
+        self._expected = expected
+        return SOMETHING if self._now() - expected[1] >= SAYS_WITHIN else None
 
     def _asides(self, fives: Sequence[Five], until: int) -> list[Stretch]:
         """Where most of five minutes was no work. The last of them are not told yet, so what is in

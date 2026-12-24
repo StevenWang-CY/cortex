@@ -46,15 +46,18 @@ describe("the timetable", () => {
     it("says under a stretch why it is underlined, where there is room", () => {
         const page = drawn("two Macs", "page", 1440);
         expect(underlinesIn(page)).toBe(1);
-        expect(wordsIn(page)).toContain("the same error for twenty-seven minutes");
-        // A change of Macs is in the way of the first, which ends with its stretch. Between that and
-        // now there is no room for the second.
+        expect(wordsIn(page)).toContain("the same error");
+        // A change of Macs is in the way of the first, which ends with its stretch.
         const hard = drawn("hard going", "page", 1440);
         expect(underlinesIn(hard)).toBe(2);
         const first = [...hard.querySelectorAll(".name")].find((each) => each.textContent === "four failed attempts");
         const [, end] = hard.querySelector(".under")?.getAttribute("d")?.match(/H([\d.]+)/) ?? [];
         expect(Number(first?.getAttribute("x")) + "four failed attempts".length * 7).toBeCloseTo(Number(end));
-        expect(wordsIn(hard)).not.toContain("the same error for thirty-seven minutes");
+        expect(wordsIn(hard)).toContain("the same error");
+        // In less room there is none for the second between the first and now.
+        const narrow = drawn("hard going", "page", 740);
+        expect(underlinesIn(narrow)).toBe(2);
+        expect(wordsIn(narrow)).not.toContain("the same error");
     });
 
     it("has only the line where there is no room for words", () => {
@@ -69,7 +72,7 @@ describe("the timetable", () => {
             const svg = drawn("hard going", size, width), { gap } = SIZES[size];
             const told = explained(svg), rings = [...svg.querySelectorAll(".spoke")].map((ring) => [Number(ring.getAttribute("cx")), Number(ring.getAttribute("cy"))]);
             expect(told.map(([words]) => words)).toEqual([
-                "10:30 to 10:53, four failed attempts.", "14:21 to 14:58, the same error for thirty-seven minutes.", "Cortex spoke at 10:36.", "Cortex spoke at 14:29.",
+                "10:30 to 10:53, four failed attempts.", "14:21 to 14:58, the same error.", "Cortex spoke at 10:36.", "Cortex spoke at 14:29.",
             ]);
             expect(told.slice(2).map(([, x, y]) => [x, y])).toEqual(rings);
             // The first underline, in the middle of itself and as far below its Mac as it is drawn.

@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Final, Literal
 
-from cortex.libs.schemas.views import Timetable
+from cortex.libs.schemas.views import DayView, Timetable
 from cortex.services.presentation.words import MINUTE_MS
 
 Running = Literal["starting", "running", "stopping", "stopped"]
@@ -101,6 +101,13 @@ def this_moment() -> int:
     return time.time_ns() // 1_000_000
 
 
+def is_over(day: DayView, now: int) -> bool:
+    """Cortex says until when the day is the one that somebody is at. If it has said nothing since,
+    another one has begun."""
+
+    return now >= (day.until or 0)
+
+
 def marked(table: Timetable, now: int | None) -> Timetable:
     """The line of a day with the marker at the present minute, however old the document is.
 
@@ -123,6 +130,6 @@ def unheard(table: Timetable) -> Timetable:
 
 
 __all__ = [
-    "STARTING", "STOPPING", "Away", "Kind", "Remedy", "Running", "Trouble", "away", "marked",
-    "this_moment", "unheard",
+    "STARTING", "STOPPING", "Away", "Kind", "Remedy", "Running", "Trouble", "away", "is_over",
+    "marked", "this_moment", "unheard",
 ]

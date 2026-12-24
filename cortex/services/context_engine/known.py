@@ -1,4 +1,5 @@
-"""The programs that can tell what is in front of them, by the names macOS has for them.
+"""The programs that can tell what is in front of them, and those in which people talk to each other,
+by the names macOS has for them.
 
 Every browser that is made from Chromium can have the extension. It says that it is Edge if
 it is, and else that it is Chrome.
@@ -29,6 +30,15 @@ _CHROMIUM = {
     "org.chromium.Chromium": "Chromium",
 }
 _OTHER_BROWSERS = {"com.apple.Safari": "Safari", "org.mozilla.firefox": "Firefox"}
+_FOR_CALLS = (
+    "com.alibaba.DingTalkMac", "com.apple.FaceTime", "com.cisco.webexmeetingsapp",
+    "com.electron.lark", "com.hnc.Discord", "com.larksuite.larkApp", "com.microsoft.teams",
+    "com.microsoft.teams2", "com.tencent.WeWorkMac", "com.tencent.meeting", "com.tencent.qq",
+    "com.tencent.xinWeChat", "com.tinyspeck.slackmacgap", "net.whatsapp.WhatsApp",
+    "org.whispersystems.signal-desktop", "ru.keepcoder.Telegram", "us.zoom.xos",
+    # In this name a page in Safari listens.
+    "com.apple.WebKit",
+)
 
 
 def what_is(program: str) -> App:
@@ -57,10 +67,17 @@ def who_answers(program: str) -> tuple[Kind, ...]:
     return ("chrome",) if any(_is(program, name) for name in _CHROMIUM) else ()
 
 
+def is_for_calls(program: str) -> bool:
+    """If this one listens to a microphone, somebody talks to others. Many calls are in a browser."""
+
+    return what_is(program) == "chrome" or any(_is(program, name) for name in _FOR_CALLS)
+
+
 def _is(program: str, name: str) -> bool:
-    """Early versions of a browser have the same name with a word more: ``.canary``."""
+    """Early versions of a program have the same name with a word more, ``.canary``, and so have its
+    helpers."""
 
     return program == name or program.startswith(f"{name}.")
 
 
-__all__ = ["App", "name_of", "what_is", "who_answers"]
+__all__ = ["App", "is_for_calls", "name_of", "what_is", "who_answers"]

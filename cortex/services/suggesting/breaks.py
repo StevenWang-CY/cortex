@@ -23,9 +23,8 @@ from cortex.libs.schemas.settings import Chosen
 from cortex.link.strokes import BREAK_MS
 from cortex.services.keeping.record import Record
 from cortex.services.presentation.facts import Stay, Stretch
-from cortex.services.presentation.hours import day_of
 from cortex.services.presentation.line import is_a_break, total, without, without_breaks
-from cortex.services.presentation.words import HOUR_MS, MINUTE_MS, Calendar
+from cortex.services.presentation.words import HOUR_MS, MINUTE_MS
 
 BREATHING = 5 * 60
 """Seconds for which the breathing screen is open."""
@@ -45,6 +44,10 @@ _KEPT = 10
 
 class Line(Protocol):
     """Of the day, on all Macs of this person."""
+
+    @property
+    def began(self) -> int:
+        """When the day began that they are at, in Unix milliseconds."""
 
     def stays(self) -> Sequence[Stay]:
         """The latest, at least those of the last day and night."""
@@ -81,7 +84,6 @@ class Breaks:
         self,
         store: Store,
         clock: Clock,
-        calendar: Callable[[], Calendar],
         *,
         line: Line,
         here: str,
@@ -90,7 +92,6 @@ class Breaks:
         was_taken: Callable[[], Awaitable[None]],
     ) -> None:
         self._clock = clock
-        self._calendar = calendar
         self._line = line
         self._here = here
         self._chosen = chosen
@@ -228,12 +229,10 @@ class Breaks:
         """One a day, wherever they are. Two hours after one that was taken there may be another, and
         whenever they say that it is hard going."""
 
-        now, calendar, hard = self._clock.unix_ms(), self._calendar(), self._hard()
-        today = day_of(now, calendar)
+        now, hard = self._clock.unix_ms(), self._hard()
         offers = [*self._offers, *self._offered_elsewhere(now)]
-        offers = [offer for offer in offers if day_of(offer.at, calendar) == today]
         last = max(offers, key=lambda offer: offer.at, default=None)
-        if last is None or (hard is not None and hard > last.at):
+        if last is None or last.at < self._line.began or (hard is not None and hard > last.at):
             return True
         return last.taken and now - last.at >= AGAIN
 

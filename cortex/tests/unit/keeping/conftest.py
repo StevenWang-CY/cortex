@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from cortex.application.clock import FakeClock
+from cortex.services.presentation.hours import NIGHT_ENDS, at_hour, day_of
 from cortex.services.presentation.words import MINUTE_MS, Calendar
 from cortex.tests.support.shelf import Shelf
 
@@ -18,6 +19,12 @@ def at(hour: int, minute: int = 0, day: int = 22, month: int = 12) -> int:
     """A moment of a week in December 2026. The 22nd is a Tuesday."""
 
     return int(datetime(2026, month, day, hour, minute, tzinfo=HERE.zone).timestamp() * 1000)
+
+
+def this_morning(clock: FakeClock, calendar: Calendar = HERE) -> int:
+    """When the day began for somebody who sleeps at night."""
+
+    return at_hour(day_of(clock.unix_ms(), calendar), NIGHT_ENDS, calendar)
 
 
 class Time(FakeClock):

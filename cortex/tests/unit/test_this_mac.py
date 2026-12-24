@@ -13,10 +13,10 @@ import pytest
 from cortex.libs.utils.this_mac import ThisMac
 
 QUESTIONS = (
-    "since_input", "since_hands", "in_use", "in_front", "microphone_in_use", "others_see_it",
+    "since_input", "since_hands", "in_use", "in_front", "listeners", "others_see_it",
     "is_covered", "something_plays",
 )  # fmt: skip
-NO_ANSWER = (None, None, False, "", False, False, False, False)
+NO_ANSWER = (None, None, False, "", frozenset(), False, False, False)
 on_a_mac = pytest.mark.skipif(sys.platform != "darwin", reason="there is no macOS to ask")
 
 
@@ -62,8 +62,10 @@ def quartz(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 
 @on_a_mac
 def test_this_very_mac_answers_every_question() -> None:
-    kinds = (float, float, bool, str, bool, bool, bool, bool)
-    assert [type(answer) for answer in answers(ThisMac())] == list(kinds)
+    *said, mirrored, covered, plays = answers(ThisMac())
+    assert [type(answer) for answer in said[:4]] == [float, float, bool, str]
+    assert said[4] is None or isinstance(said[4], frozenset)
+    assert {type(answer) for answer in (mirrored, covered, plays)} == {bool}
 
 
 @on_a_mac

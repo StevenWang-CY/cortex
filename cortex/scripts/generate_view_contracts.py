@@ -135,7 +135,7 @@ ORDINARY = Facts(
     recent_goals=("finish the failing parser test", "write chapter two", "answer the reviewers"),
     readings=readings([*DEPTH_BEFORE, *DEPTH]),
     pieces=(Stretch(at(9, 14), at(10, 8)), Stretch(at(14, 20), at(15, 27))),
-    hard=(Stretch(at(8, 41), at(9, 8), "the same error for twenty-seven minutes"),),
+    hard=(Stretch(at(8, 41), at(9, 8), "the same error"),),
 )
 
 
@@ -208,7 +208,7 @@ def days() -> dict[str, DayView]:
             readings=[Reading(one.at, 0.5 + 0.35 * (one.undivided - 0.5)) for one in ORDINARY.readings],
             hard=(
                 Stretch(at(10, 30), at(10, 53), "four failed attempts"),
-                Stretch(at(14, 21), at(14, 58), "the same error for thirty-seven minutes"),
+                Stretch(at(14, 21), at(14, 58), "the same error"),
             ),
         ),
     }
@@ -324,6 +324,13 @@ def focus() -> dict[str, FocusView]:
         "said so": replace(ordinary, said=at(14, 32), holds=at(16, 32)),
         "one of several Macs": replace(ordinary, other_macs=True),
         "nothing yet": FocusFacts(now=at(9, 4), unknown="too little seen", look=Look(asked=False)),
+        "after a break": replace(ordinary, since=None, unknown="too little seen", last=at(14, 58)),
+        "most of the day was silent": replace(
+            ordinary, since=None, unknown="too little seen", mostly="Safari",
+        ),
+        "silent since a break": replace(
+            ordinary, since=None, unknown="too little seen", last=at(11, 55), mostly="Safari",
+        ),
         "nobody says what is open": replace(
             ordinary, since=None, unknown="not told", front="Chrome", silent=("Chrome",),
         ),

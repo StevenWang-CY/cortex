@@ -135,6 +135,53 @@ async def test_it_says_what_nobody_can_tell_and_why(desk: Desk) -> None:
     assert desk.page.title == "You are on a call."
 
 
+async def test_it_says_which_program_was_silent_since_they_were_with_one_thing(desk: Desk) -> None:
+    async def comes_back() -> None:
+        """After a break of six minutes, to a program of which too little is known yet."""
+
+        desk.touched = None
+        await desk.passes(6 * MINUTE)
+        desk.touched, desk.played.front = 5.0, TERMINAL
+        await desk.passes(MINUTE)
+
+    await desk.works(30)
+    await comes_back()
+    await desk.opens()
+    assert (desk.page.title, desk.page.text) == (
+        "With one thing until 14:30.", "Since then too little was seen."
+    )
+    desk.played.front = SAFARI
+    await desk.passes(15 * MINUTE)
+    await comes_back()
+    await desk.is_told()
+    assert (desk.page.title, desk.page.text) == (
+        "With one thing until 14:30.",
+        "Since then you were mostly in Safari, which doesn’t say what is in it.",
+    ), "and not most of the day, of which half was in the editor"
+
+
+async def test_it_says_which_program_was_silent_for_most_of_the_day(desk: Desk) -> None:
+    desk.played.front = SAFARI
+    await desk.passes(25 * MINUTE)
+    desk.touched = None
+    await desk.passes(6 * MINUTE)
+    desk.touched, desk.played.front = 5.0, TERMINAL
+    await desk.passes(MINUTE)
+    await desk.opens()
+    assert (desk.page.title, desk.page.text) == (
+        "Nothing to say yet.", "Most of today was in Safari, which doesn’t say what is in it."
+    )
+
+
+async def test_whoever_only_passes_by_a_program_is_not_told_to_connect_it(desk: Desk) -> None:
+    desk.played.front = CHROME
+    await desk.passes(20)
+    desk.played.front = CODE
+    await desk.works(12)
+    await desk.opens()
+    assert desk.page.silent == ""
+
+
 async def test_a_pause_is_there_at_once_and_so_is_its_end(desk: Desk) -> None:
     await desk.works(12)
     await desk.opens()

@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-from math import inf
 from types import SimpleNamespace
 
 import pytest
 
 from cortex.application.clock import FakeClock
 from cortex.libs.ports.spending import Spent, Verdict
-from cortex.services.keeping.presence import Presence
-from cortex.services.suggesting.gate import AT_WORK, Gate, MacSurroundings
-from cortex.tests.support.played import CHROME, CODE, KEYNOTE, PlayedMac, keys
+from cortex.services.suggesting.gate import Gate
 
 
 class Room:
@@ -22,7 +19,7 @@ class Room:
         self.since_hands = 60.0
         self.asked: list[str] = []
 
-    def on_a_call(self) -> bool:
+    def listens(self) -> bool:
         self.asked.append("a call")
         return self.calls
 
@@ -110,7 +107,7 @@ async def test_quiet_closes_it_for_everything(moment: Moment) -> None:
     ("change", "why"),
     [
         ({"since_hands": 1.0}, "their hands are at work"),
-        ({"calls": True}, "they are on a call"),
+        ({"calls": True}, "a microphone listens to them"),
         ({"presents": True}, "others see the display, or another program covers it"),
     ],
 )
@@ -241,74 +238,3 @@ async def test_the_dear_questions_come_last(moment: Moment) -> None:
     moment.room.since_hands, moment.limit.left = 60.0, 0
     moment.gate.closed()
     assert moment.room.asked == []
-
-
-# -- what the Mac tells -----------------------------------------------------
-
-
-@pytest.fixture
-def mac() -> PlayedMac:
-    return PlayedMac(FakeClock(wall_unix_ms=1_900_000_000_000, mono_ns=10**12))
-
-
-def surroundings(mac: PlayedMac) -> MacSurroundings:
-    return MacSurroundings(mac, Presence(mac.clock, mac).since_hands)
-
-
-@pytest.mark.parametrize("words", [30, 60, 100])
-def test_whoever_types_is_left_alone_and_three_seconds_later_no_more(
-    mac: PlayedMac, words: float
-) -> None:
-    """For ten minutes, with the pauses that hands make. It is asked every second."""
-
-    room, presses = surroundings(mac), keys(words)
-    last, following, spoken_to = 0.0, next(presses), 0
-    for second in range(1, 601):
-        mac.wait(1)
-        while following <= second:
-            last, following = following, next(presses)
-        mac.was_left(second - last)
-        spoken_to += room.hands() >= AT_WORK
-    assert spoken_to == 0
-    mac.is_typed_on()
-    mac.wait(2.9)
-    assert room.hands() < AT_WORK
-    mac.wait(0.2)
-    assert room.hands() >= AT_WORK
-
-
-def test_a_pointer_that_only_moves_keeps_nobody_from_speaking(mac: PlayedMac) -> None:
-    room = surroundings(mac)
-    mac.was_left(60)
-    mac.is_bumped()
-    assert room.hands() == 60
-
-
-def test_nobody_is_at_work_if_nobody_can_tell(mac: PlayedMac) -> None:
-    mac.tells = False
-    assert surroundings(mac).hands() == inf
-
-
-def test_slides_are_not_disturbed_and_an_editor_in_full_screen_is_work(mac: PlayedMac) -> None:
-    mac.covered = True
-    for front, presenting in ((KEYNOTE, True), (CODE, False), (CHROME, False)):
-        mac.front = front
-        assert surroundings(mac).presenting() is presenting, front
-    mac.front, mac.covered = KEYNOTE, False
-    assert not surroundings(mac).presenting()
-
-
-def test_nobody_else_gets_to_see_a_suggestion(mac: PlayedMac) -> None:
-    mac.mirrored = True
-    assert surroundings(mac).presenting()
-
-
-@pytest.mark.parametrize(
-    ("calls", "seen", "watched"), [(False, False, False), (True, False, True), (False, True, True)]
-)
-def test_a_screen_may_be_watched_during_a_call_and_on_a_second_display(
-    mac: PlayedMac, calls: bool, seen: bool, watched: bool
-) -> None:
-    mac.on_a_call, mac.mirrored = calls, seen
-    assert surroundings(mac).watched() is watched
-    assert surroundings(mac).on_a_call() is calls

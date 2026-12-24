@@ -15,7 +15,7 @@ from typing import Literal
 from cortex.application.clock import Clock
 
 AT_REST = 10.0
-"""Seconds without a key, a click or a word."""
+"""Seconds without a key, a click or a word that something listens to."""
 SETTLED = 2.0
 """The same after a step. Whoever goes on at once is in the middle of the next one."""
 

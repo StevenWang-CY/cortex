@@ -159,7 +159,15 @@ class DayView(View):
         description="Offered when the day has ended: a row like those to pick up, with a place such"
         " as 'parser.py, line 88'. Once it was pressed, its note says that tomorrow begins there.",
     )
-    day: str = Field(description="ISO date. A document from yesterday is not today's.")
+    day: str = Field(
+        description="ISO date of the day that somebody is at. Whoever works past four in the morning"
+        " is still at the one before."
+    )
+    until: int | None = Field(
+        default=None,
+        description="Unix ms. From then on this day is over, unless Cortex has told another"
+        " document. It always says so. Without it, the date tells.",
+    )
     date: str = Field(description="'Tuesday 22 December'.")
     hours24: bool = Field(
         default=True, description="How this Mac writes the hours: '14:20', or else '2:20 pm'."

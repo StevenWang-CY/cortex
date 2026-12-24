@@ -89,7 +89,7 @@ class Desk:
 
 
 @pytest.mark.parametrize(("index", "words"), [
-    (ERROR, ["8:41 to 9:08, the same error for twenty-seven minutes.", "It was easy", "Never mind"]),
+    (ERROR, ["8:41 to 9:08, the same error.", "It was easy", "Never mind"]),
     (MORNING, ["9:14 to 10:08, in one piece.", "It wasn’t", "It was hard going", "Never mind"]),
     (HOURS + 1, ["10:28 to 10:55.", "It was hard going", "Never mind"]),
 ])
@@ -186,7 +186,7 @@ def test_a_stretch_with_something_else_in_the_middle_of_it() -> None:
     is known that it was hard going."""
 
     start, end = told().parts[HOURS].start, told().parts[HOURS].end
-    error = Stretch(start + 40 * MINUTE, end - 30 * MINUTE, "the same error for thirty-three minutes")
+    error = Stretch(start + 40 * MINUTE, end - 30 * MINUTE, "the same error")
     facts = replace(ORDINARY, pieces=[], hard=[error])
     desk = Desk(facts=facts)
     [(_, begin, _, y)] = desk.line.places([next(part for part in desk.line.parts if part.start == start)])
@@ -282,7 +282,7 @@ def test_the_whole_way_by_keyboard() -> None:
     desk.is_told(replace(ORDINARY, pieces=ORDINARY.pieces[1:]))
     assert desk.window.focusWidget() is desk.slip.undo and is_by_key(desk.slip.undo)
     assert key(Qt.Key.Key_Tab) == "Got it"
-    assert key(Qt.Key.Key_Return).endswith("the same error for twenty-seven minutes."), "back on the line, at the nearest"
+    assert key(Qt.Key.Key_Return).endswith("the same error."), "back on the line, at the nearest"
 
 
 def test_return_pressed_twice_opens_it_and_says_nothing(monkeypatch: pytest.MonkeyPatch) -> None:

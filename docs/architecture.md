@@ -23,9 +23,10 @@ A path on this page that does not begin with `cortex/` begins in `cortex/service
    what it shows, and gives the answer to the four rules in `noticing/rules.py`.
 3. One of them notices something, for example an error that has stayed in sight for eight minutes
    of work. It brings one step along that can be taken back: the page about this error.
-4. `suggesting/gate.py` knows whether anything may be said now: no pause, no call, room below the
-   limit, ten minutes since the last time. `suggesting/moment.py` waits for a good moment, when
-   you save or your hands rest. `eval/helpfulness.py` remembers what you did not want.
+4. `suggesting/gate.py` knows whether anything may be said now: no pause, no call, which
+   `surroundings.py` can tell, room below the limit, ten minutes since the last time.
+   `suggesting/moment.py` waits for a good moment, when you save or your hands rest.
+   `eval/helpfulness.py` remembers what you did not want.
 5. If you have allowed that, `suggesting/writer.py` asks Claude for a better step and better words,
    and waits eight seconds at most. Its answer is checked like anything a stranger has written.
 6. `intervention_engine/manifest.py` writes the step as a list of exactly what would be done, with
@@ -54,8 +55,9 @@ reaches the camera, the card and the drawing of the day is written in one place,
 | `keeping/goals.py` | your goal, and the fifty before it | database |
 | `keeping/day.py` | when you were at this Mac, and when Cortex spoke | database, a row for each day |
 | `keeping/sessions.py` | the session that goes on, and those that are over | a file for each |
-| `keeping/today.py` | nothing: it makes the document of the day out of the others | |
+| `keeping/today.py` | nothing: it says when your day began, and makes the document of it out of the others | |
 | `context_engine/programs.py` | which window is in front, and what it shows | memory |
+| `surroundings.py` | since when something listens to a microphone, and when you spoke last | memory |
 | `following/`, with `estimate/` | how long you stay with one thing, where you were with a goal, and what a usual day of yours is like | database, tables of their own |
 | `keeping/rows.py`, `handoff.py` | what you could pick up, here and from your other Macs | memory |
 | `looking.py`, with `camera/` | who has the camera, and for how long | memory |

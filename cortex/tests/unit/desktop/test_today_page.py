@@ -267,7 +267,7 @@ def test_a_document_brings_the_keyboard_nowhere(host: Host) -> None:
 
 def test_tab_goes_down_the_page(host: Host) -> None:
     assert [spoken(stop) for stop in chain(host.window)] == [
-        "finish the failing parser test", "8:41 to 9:08, the same error for twenty-seven minutes.",
+        "finish the failing parser test", "8:41 to 9:08, the same error.",
         "Mac Studio, Continue here", "test_parser.py, line 212, Mac Studio",
         "Time, Clocks, and the Ordering of Events in a Distributed System, page 8 of 24",
         "A practical guide to distributed tracing, 29 min left", "Pause", "End the day",

@@ -17,7 +17,15 @@ stays on this Mac, and is forgotten with the day it belongs to.
 """
 
 from cortex.services.estimate.estimate import Away, Estimate, Now, Unknown
-from cortex.services.estimate.hard import Answer, Fact, FailedAttempts, Said, SameError, words
+from cortex.services.estimate.hard import (
+    Answer,
+    Fact,
+    FailedAttempts,
+    Said,
+    SameError,
+    called,
+    words,
+)
 from cortex.services.estimate.roles import is_read, role_of_page, role_of_program
 from cortex.services.estimate.rows import Rows
 from cortex.services.estimate.told import Five, Hard, Piece, Told
@@ -39,6 +47,7 @@ __all__ = [
     "Told",
     "Unknown",
     "Usual",
+    "called",
     "is_read",
     "role_of_page",
     "role_of_program",

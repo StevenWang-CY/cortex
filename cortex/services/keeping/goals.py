@@ -1,7 +1,7 @@
 """What the person works on today, and what they have worked on before.
 
 A goal is a line in their own words. It holds until they change it, and at the latest
-until the day is over: nobody is told in the morning what they wanted yesterday. Their
+until their day is over: nobody is told in the morning what they wanted yesterday. Their
 former goals are offered again, the latest first. Of a person with several Macs it does not
 matter at which of them they said it.
 """
@@ -18,8 +18,6 @@ from cortex.application.clock import Clock
 from cortex.libs.ports.store import Store
 from cortex.link.shared import goal_key
 from cortex.services.keeping.record import Record
-from cortex.services.presentation.hours import day_of
-from cortex.services.presentation.words import Calendar
 from cortex.storage.database import StorageError
 from cortex.storage.key_value_store import GOALS
 
@@ -36,19 +34,20 @@ class Goal:
 
 
 class Goals:
-    """``changed`` is called when there is another goal, and it is on the disk by then. If it could
-    not be written, :attr:`written` says so to whoever is told."""
+    """``began`` says when the day began that they are at. ``changed`` is called when there is another
+    goal, and it is on the disk by then. If it could not be written, :attr:`written` says so to
+    whoever is told."""
 
     def __init__(
         self,
         store: Store,
         clock: Clock,
-        calendar: Callable[[], Calendar],
+        began: Callable[[], int],
         changed: Callable[[], None],
     ) -> None:
         self._record = Record(store, GOALS, self._to_json)
         self._clock = clock
-        self._calendar = calendar
+        self._began = began
         self._changed = changed
         self._former: list[Goal] = []
         self._current: Goal | None = None
@@ -68,11 +67,7 @@ class Goals:
 
         # Taken once: the app asks from a thread of its own, and in between it may be erased.
         goal, _ = self._told
-        if goal is None:
-            return None
-        calendar = self._calendar()
-        today = day_of(self._clock.unix_ms(), calendar)
-        return goal if day_of(goal.since, calendar) == today else None
+        return goal if goal is not None and goal.since >= self._began() else None
 
     @property
     def title(self) -> str:

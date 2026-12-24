@@ -17,6 +17,7 @@ from cortex.services.following.places import LATELY, Place
 from cortex.services.keeping.rows import Rows
 from cortex.services.presentation.words import HOUR_MS, MINUTE_MS, Calendar
 from cortex.tests.support.shelf import Shelf
+from cortex.tests.unit.keeping.conftest import this_morning
 
 MONDAY = round(datetime(2026, 12, 21, 9, tzinfo=UTC).timestamp() * 1000)
 PARSER, LEXER, NOTES = "src/parser.py", "src/lexer.py", "/home/notes.md"
@@ -58,7 +59,8 @@ class Person:
         self.onward = Onward(
             self.shelf, self.clock, lambda: Calendar(UTC), places=self.places,
             goal=lambda: self.goal, pieces=self.pieces, piece=lambda: self.piece,
-            worked=lambda: self.worked, why_not=lambda: self.why_not,
+            began=lambda: this_morning(self.clock, Calendar(UTC)), worked=lambda: self.worked,
+            why_not=lambda: self.why_not,
         )  # fmt: skip
 
     async def starts_again(self) -> None:

@@ -16,7 +16,7 @@ from cortex.tests.support.programs import Browser, Editor, until
 from cortex.tests.support.somebody import DOCS, HERE, MINUTE, PAPER, RAIN, SHOP, ZOOM
 
 MORNING = round(datetime(2026, 12, 21, 9, tzinfo=UTC).timestamp() * 1000)
-NOT_ABOUT_THEM = {"others_see_it", "microphone_in_use"}
+NOT_ABOUT_THEM = {"others_see_it", "listeners"}
 """What a Mac may be asked in a pause: whether others see its screen."""
 
 

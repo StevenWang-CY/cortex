@@ -62,12 +62,19 @@ def fact_of(kind: str, number: int) -> Fact:
     return SameError(number) if kind == SameError.kind else FailedAttempts(number)
 
 
+def called(fact: Fact) -> str:
+    """"the same error", for a stretch with its times beside it: they say how long that was. How
+    often somebody has tried they do not: "four failed attempts"."""
+
+    return "the same error" if isinstance(fact, SameError) else count(fact.count, "failed attempt")
+
+
 def words(fact: Fact) -> str:
-    """"the same error for twenty-seven minutes", "four failed attempts"."""
+    """The same by itself: "the same error for twenty-seven minutes"."""
 
     if isinstance(fact, SameError):
-        return f"the same error for {duration(fact.minutes * MINUTE_MS)}"
-    return count(fact.count, "failed attempt")
+        return f"{called(fact)} for {duration(fact.minutes * MINUTE_MS)}"
+    return called(fact)
 
 
 @dataclass(frozen=True, slots=True)

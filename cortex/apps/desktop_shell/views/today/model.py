@@ -11,12 +11,19 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Final, Literal
 
-from cortex.apps.desktop_shell.views.now import STARTING, STOPPING, Away, Remedy, marked, unheard
+from cortex.apps.desktop_shell.views.now import (
+    STARTING,
+    STOPPING,
+    Away,
+    Remedy,
+    is_over,
+    marked,
+    unheard,
+)
 from cortex.libs.schemas.views import DayView, PauseAct, PickUp, Quieted, Timetable
 from cortex.link.shared import Pause
 from cortex.services.presentation.day import QUESTION, compose_day
 from cortex.services.presentation.facts import Facts, MacLane, Stay
-from cortex.services.presentation.hours import day_of
 from cortex.services.presentation.quieted import tell_quiet
 from cortex.services.presentation.words import LOOKED_ON, Calendar, sentence
 
@@ -119,7 +126,7 @@ class Latest:
             return _today(_as_of(self.day, now, calendar))
         # Until the first document has come, it is as good as starting.
         away = self.away or STARTING
-        day = self.day if self.day is not None and self.day.day == _day_at(now, calendar) else None
+        day = self.day if self.day is not None and not is_over(self.day, now) else None
         # Nobody is there to say where the day stands now.
         table = unheard(day.table) if day is not None else None
         return Sight(
@@ -154,16 +161,12 @@ def _today(day: DayView) -> Sight:
 # -- what of a document still holds -----------------------------------------
 
 
-def _day_at(now: int, calendar: Calendar) -> str:
-    return day_of(now, calendar).isoformat()
-
-
 def _as_of(day: DayView, now: int, calendar: Calendar) -> DayView:
     """Cortex tells the day anew when something changes, and every minute while somebody works.
     So whoever comes back from lunch, or in the morning, sees one that is as old as the break.
     """
 
-    if day.day != _day_at(now, calendar):
+    if is_over(day, now):
         day = _anew(day, now, calendar)
     return day.model_copy(update={"table": marked(day.table, now)})
 

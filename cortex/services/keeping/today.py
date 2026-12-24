@@ -25,7 +25,14 @@ from cortex.services.keeping.quiet import Quiet
 from cortex.services.presentation.day import compose_day, compose_days
 from cortex.services.presentation.facts import Begin, Facts, MacLane, Reading, Stay, Stretch
 from cortex.services.presentation.hours import NIGHT_ENDS, at_hour, day_of
-from cortex.services.presentation.line import tidy, total
+from cortex.services.presentation.line import (
+    TheirDay,
+    their_day,
+    tidy,
+    total,
+    without,
+    without_breaks,
+)
 from cortex.services.presentation.quieted import tell_quiet
 from cortex.services.presentation.words import MINUTE_MS, Calendar
 
@@ -122,12 +129,40 @@ class Today:
         """Somebody has been told something else meanwhile."""
         self._hidden = False
         """The words were left out of the last document."""
-        self._as_of: date | None = None
-        """The day on which the last document was made."""
+        self._their_day = TheirDay(date.min, 0, 0)
+        """As it was when somebody asked last."""
         self._due = False
         self._news = asyncio.Event()
         self._seen: set[tuple[Client, PageName]] = set()
         """Who has which of the private pages in front of them."""
+
+    @property
+    def began(self) -> int:
+        """When the day began that they are at, in Unix milliseconds. It is not yet over at four in
+        the morning for whoever is still up."""
+
+        if not self._their_day.began <= self._clock.unix_ms() < self._their_day.until:
+            self._their_day = self._which_day()
+        return self._their_day.began
+
+    def was_over(self, moment: int) -> bool:
+        """The day that they were at then had ended already, by the clock."""
+
+        calendar = self._calendar()
+        return their_day(self.stays(), moment, calendar).date < day_of(moment, calendar)
+
+    def _which_day(self) -> TheirDay:
+        ended = self._ended
+        return their_day(
+            self.stays(), self._clock.unix_ms() if ended is None else ended, self._calendar()
+        )
+
+    @property
+    def _ended(self) -> int | None:
+        """When they ended the day, as long as that holds."""
+
+        held = self._quiet.told
+        return held.since if held is not None and held.kind == "day" else None
 
     # -- documents ---------------------------------------------------------
 
@@ -145,7 +180,8 @@ class Today:
         """Fourteen days, those before a date if one is given."""
 
         pages, others, calendar = await self._day.all(), self._elsewhere(0), self._calendar()
-        there = {day_of(stay.start, calendar) for stay in tidy([*_stays(pages), *others.stays])}
+        stretches = without_breaks([*_stays(pages), *others.stays])
+        there = {day_of(stretch[0].start, calendar) for stretch in stretches}
         page = sorted((d for d in there if before is None or d.isoformat() < before), reverse=True)
         facts = self._facts(pages, others, page[:A_PAGE])
         return await asyncio.to_thread(
@@ -173,12 +209,14 @@ class Today:
     ) -> Facts:
         """``drawn`` are the days of which more is to be told than when somebody was there."""
 
+        self._their_day = self._which_day()
         now, goal, calendar = self._clock.unix_ms(), self._goals.current, self._calendar()
         held, self._hidden = self._quiet.told, self.watched()
-        self._as_of = day_of(now, calendar)
         measured = Measured()
         if drawn:
-            end = at_hour(max(drawn) + timedelta(days=1), NIGHT_ENDS, calendar)
+            last = max(drawn)
+            ends = [end for _, end in pages[last].stays] if last in pages else []
+            end = max([at_hour(last + timedelta(days=1), NIGHT_ENDS, calendar), *ends])
             measured = self._measured(at_hour(min(drawn), NIGHT_ENDS, calendar), end)
         rows, continue_from = self._onward.rows(now)
         return Facts(
@@ -197,7 +235,8 @@ class Today:
             ),
             pick_up=rows,
             continue_from=continue_from,
-            begin=self._onward.begin() if held is not None and held.kind == "day" else None,
+            ended=self._ended,
+            begin=self._onward.begin() if self._ended is not None else None,
             hide_words=self._hidden,
             recent_goals=self._goals.recent(),
             readings=measured.readings,
@@ -214,12 +253,11 @@ class Today:
 
         return [*_stays(self._day.pages()), *self._elsewhere(self._since).stays]
 
-    def worked(self) -> int:
-        """Milliseconds of work today."""
+    def worked(self, since: int | None = None) -> int:
+        """Milliseconds of work today, or since a moment of it."""
 
-        calendar = self._calendar()
-        today = day_of(self._clock.unix_ms(), calendar)
-        return total(stay for stay in tidy(self.stays()) if day_of(stay.start, calendar) == today)
+        before = Stretch(0, self.began if since is None else since)
+        return total(without(tidy(self.stays()), [before]))
 
     def since_spoke(self) -> float | None:
         """Seconds since Cortex has said something last on any of their Macs, or ``None`` if nobody
@@ -298,7 +336,7 @@ class Today:
         if self.watched() != self._hidden:
             self.changed()
             self._onlookers()
-        if day_of(self._clock.unix_ms(), self._calendar()) != self._as_of:
+        if not self._their_day.began <= self._clock.unix_ms() < self._their_day.until:
             # Nobody is to come back in the morning and find yesterday.
             self.changed()
         pause = self._day.look()

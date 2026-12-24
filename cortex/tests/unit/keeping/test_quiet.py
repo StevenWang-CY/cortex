@@ -88,6 +88,81 @@ async def test_a_day_ended_after_midnight_begins_again_the_same_morning(
     assert quiet.now is not None and quiet.now.until == at(4, day=23)
 
 
+class Hands:
+    """When somebody has touched this Mac last, and how often anybody wanted to know."""
+
+    def __init__(self, clock: Time) -> None:
+        self._clock = clock
+        self.asked = 0
+        self.touch()
+
+    def touch(self) -> None:
+        self._last = self._clock.continuous_ns()
+
+    def idle(self) -> float:
+        self.asked += 1
+        return (self._clock.continuous_ns() - self._last) / 1e9
+
+
+async def looks_for(quiet: Quiet, clock: Time, minutes: int) -> None:
+    for _ in range(minutes * 2):
+        clock.passes(0.5)
+        await quiet.look()
+
+
+async def ends_the_night(shelf: Shelf, clock: Time, *, late: bool = True) -> tuple[Quiet, Hands]:
+    """At ten past four, when by the clock another day has begun."""
+
+    clock.wall_unix_ms = at(4, 10, day=23)
+    hands = Hands(clock)
+    quiet = await begin(shelf, clock, idle=hands.idle, was_over=lambda moment: late)
+    await quiet.hold("day")
+    assert quiet.now is not None and quiet.now.until == at(4, day=24), "at the most"
+    return quiet, hands
+
+
+async def test_a_night_that_was_ended_after_four_is_over_once_they_have_slept(
+    shelf: Shelf, clock: Time
+) -> None:
+    quiet, hands = await ends_the_night(shelf, clock)
+    for _ in range(8):
+        # They clear up, and look at something else for a while.
+        await looks_for(quiet, clock, 5)
+        hands.touch()
+    await looks_for(quiet, clock, 4 * 60 + 59)
+    hands.touch()
+    await quiet.look()
+    assert quiet.paused, "that was a short sleep"
+    await looks_for(quiet, clock, 6 * 60)
+    assert quiet.paused, "nobody is back yet"
+    hands.touch()
+    clock.passes(0.1)
+    await quiet.look()
+    assert not quiet.paused
+
+
+async def test_the_mac_may_sleep_as_well(shelf: Shelf, clock: Time) -> None:
+    quiet, hands = await ends_the_night(shelf, clock)
+    await looks_for(quiet, clock, 3)
+    clock.sleep(9 * 3_600_000)
+    hands.touch()
+    await quiet.look()
+    assert not quiet.paused
+
+
+async def test_every_other_pause_goes_by_the_clock_and_asks_the_mac_nothing(
+    shelf: Shelf, clock: Time
+) -> None:
+    quiet, hands = await ends_the_night(shelf, clock, late=False)
+    await looks_for(quiet, clock, 10 * 60)
+    hands.touch()
+    await quiet.look()
+    assert quiet.paused and hands.asked == 0
+    await quiet.hold("pause")
+    await looks_for(quiet, clock, 10 * 60)
+    assert quiet.paused and hands.asked == 0
+
+
 async def test_it_ends_by_the_clock_on_the_wall(shelf: Shelf, clock: Time) -> None:
     quiet = await begin(shelf, clock)
     await quiet.hold("pause", 60)

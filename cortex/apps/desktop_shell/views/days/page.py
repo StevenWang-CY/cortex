@@ -19,7 +19,14 @@ from cortex.apps.desktop_shell.views.days.list_page import ListPage
 from cortex.apps.desktop_shell.views.days.model import LATEST, Days
 from cortex.apps.desktop_shell.views.days.saying import about_days
 from cortex.apps.desktop_shell.views.keyboard import deafen, give_keyboard, is_by_key
-from cortex.apps.desktop_shell.views.now import STARTING, Away, marked, this_moment, unheard
+from cortex.apps.desktop_shell.views.now import (
+    STARTING,
+    Away,
+    is_over,
+    marked,
+    this_moment,
+    unheard,
+)
 from cortex.apps.desktop_shell.views.seen import Seen
 from cortex.apps.desktop_shell.views.waiting import Waiting
 from cortex.libs.schemas.realtime import GoalElsewhere
@@ -63,6 +70,7 @@ class DaysPage(QWidget):
         self._away: Away | None = STARTING
         """Until somebody says that Cortex is there."""
         self._held = False
+        self._latest: DayView | None = None
         self._rev = -1
 
         self.list, self.day = ListPage(where), DayPage()
@@ -114,7 +122,7 @@ class DaysPage(QWidget):
 
         if view.rev < self._rev:
             return
-        self._rev = view.rev
+        self._latest, self._rev = view, view.rev
         self._held = view.quieted is not None and view.quieted.kind != "quiet"
         calendar = self._calendar()
         others_came_or_left = self._days.watch(view.hide_words, calendar)
@@ -236,7 +244,12 @@ class DaysPage(QWidget):
         self.list.look_ahead()
 
     def _today(self) -> str:
-        return day_of(self._now(), self._calendar()).isoformat()
+        """The day that somebody is at, for as long as what Cortex has said of it holds."""
+
+        now = self._now()
+        if self._latest is not None and not is_over(self._latest, now):
+            return self._latest.day
+        return day_of(now, self._calendar()).isoformat()
 
     @called_by_qt
     def showEvent(self, event: QShowEvent) -> None:  # noqa: N802

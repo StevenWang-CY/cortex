@@ -57,6 +57,7 @@ from cortex.services.following import (
     Onward,
     Pages,
     Places,
+    Silent,
     SpokenPage,
     WhyNot,
 )
@@ -89,12 +90,13 @@ from cortex.services.reception import Owners, Reception, Requests
 from cortex.services.sharing import OnAllMacs, Sharing
 from cortex.services.suggesting.breaks import BREATHING, TEN_MINUTES, Breaks
 from cortex.services.suggesting.card import Card, Suggestion
-from cortex.services.suggesting.gate import Gate, MacSurroundings
+from cortex.services.suggesting.gate import Gate
 from cortex.services.suggesting.messenger import Messenger
 from cortex.services.suggesting.moment import Moment
 from cortex.services.suggesting.reasons import take_over_kinds
 from cortex.services.suggesting.suggestions import Suggestions
 from cortex.services.suggesting.writer import ClaudeWriter
+from cortex.services.surroundings import Surroundings
 from cortex.storage.database import SQLiteDatabase, StorageError
 from cortex.storage.estimate_store import EstimateStore
 from cortex.storage.key_value_store import LASTING, Firmly, SQLiteKeyValueStore
@@ -195,7 +197,9 @@ class Parts:
         self._spawn = spawn
         self._ending = False
         self.presence = Presence(clock, senses.mac)
-        self._surroundings = surroundings = MacSurroundings(senses.mac, self.presence.since_hands)
+        self._surroundings = surroundings = Surroundings(
+            senses.mac, clock, self.presence.since_hands
+        )
 
         self._lasting = lasting = SQLiteKeyValueStore(
             home.database, key_prefix=LASTING, clock=clock
@@ -211,6 +215,7 @@ class Parts:
         self.spending = self.link
         self.quiet = Quiet(
             lasting, clock, calendar, self._quiet_changed, stop=self._stop_at_once,
+            was_over=lambda moment: self.today.was_over(moment), idle=self.presence.idle,
             all_macs=OnAllMacs(self.link), older=home.settings / _OLD_PAUSE,
         )  # fmt: skip
         self.went = WentStore(home.database, clock)
@@ -219,9 +224,9 @@ class Parts:
             ahead=Ahead(lambda: self.settings.now.claude_ahead, self._in_the_way_of_claude),
         )  # fmt: skip
         self.writer = ClaudeWriter(lambda: self.claude.client, clock)
-        self.goals = Goals(learned, clock, calendar, self._goal_changed)
+        self.goals = Goals(learned, clock, self._day_began, self._goal_changed)
         self.day = Day(
-            learned, clock, calendar, idle=self._idle,
+            learned, clock, calendar, idle=lambda: surroundings.is_there(self._idle()),
             paused=lambda: self.quiet.paused, changed=self._day_changed,
             stayed=lambda start, end: self.sharing.stayed(start, end),
         )  # fmt: skip
@@ -238,16 +243,19 @@ class Parts:
         self.programs = Programs(server, self.presence.in_front, clock)
         self.moment = Moment(clock)
         places = Places(clock, self.rows.known)
+        silent = Silent(clock, began=self._day_began, could_say=self.programs.could_say)
         self.following = Following(
             clock, rows=EstimateStore(home.database), names=names, places=places,
-            words=self.programs, in_front=self.presence.in_front, goal=lambda: self.goals.title,
-            calling=surroundings.on_a_call, paused=lambda: self.quiet.paused,
+            words=self.programs, silent=silent, in_front=self.presence.in_front,
+            goal=lambda: self.goals.title, calling=surroundings.on_a_call,
+            paused=lambda: self.quiet.paused,
             wanted=lambda: self.settings.now.keyboard_and_mouse and not self._ending,
         )  # fmt: skip
         self.onward = Onward(
             learned, clock, calendar, places=places,
             goal=lambda: self.goals.title, pieces=self.following.pieces,
-            piece=lambda: self.following.piece, worked=lambda: self.today.worked(),
+            piece=lambda: self.following.piece, began=self._day_began,
+            worked=lambda: self.today.worked(),
             why_not=self._why_not,
         )  # fmt: skip
         self.last_on_it = LastOnIt(
@@ -259,7 +267,7 @@ class Parts:
             Firmly(lasting), clock, server, spawn, note=self.diagnostics.note
         )
         eyes = senses.eyes(
-            clock, lambda: self.quiet.paused, surroundings.on_a_call,
+            clock, lambda: self.quiet.paused, surroundings.listens,
             lambda: self.settings.now.camera,
         )  # fmt: skip
         self.looking = Looking(
@@ -267,7 +275,7 @@ class Parts:
             paused=lambda: self.quiet.paused, note=self.diagnostics.note, spawn=spawn,
         )  # fmt: skip
         self.glances = Glances(
-            clock, calendar, self.looking,
+            clock, self.looking, began=self._day_began,
             wanted=lambda: self.settings.now.look_if_there and not self.quiet.paused,
             chosen=lambda: self.settings.now.camera,
             worth_it=lambda: self.following.waits,
@@ -325,7 +333,7 @@ class Parts:
             elsewhere=self.macs.elsewhere,
         )  # fmt: skip
         self.breaks = Breaks(
-            learned, clock, calendar, line=self.today, here=HERE.id,
+            learned, clock, line=self.today, here=HERE.id,
             chosen=lambda: self.settings.now, hard=self._said_that_it_is_hard,
             was_taken=self._break_was_taken,
         )  # fmt: skip
@@ -335,7 +343,7 @@ class Parts:
         )  # fmt: skip
         self.suggestions = Suggestions(
             clock=clock, calendar=calendar, wanted=self._suggestions_wanted,
-            off=lambda: self.settings.now.reasons_off, idle=self._idle, hands=self.presence.since_hands,
+            off=lambda: self.settings.now.reasons_off, idle=self._idle, hands=surroundings.hands,
             watches=lambda: self.following.aside and senses.mac.something_plays(),
             goal=lambda: self.goals.title, programs=self.programs, attempt=self.attempts.at,
             following=self.following, moment=self.moment, gate=gate, card=self.card,
@@ -343,8 +351,8 @@ class Parts:
             writer=self.writer, study=self.study,
         )  # fmt: skip
         focus = FocusPage(
-            clock, calendar, following=self.following,
-            look=self.glances.told, other_macs=lambda: self.link.belongs,
+            clock, calendar, following=self.following, silent=silent, began=self._day_began,
+            worked=self.today.worked, look=self.glances.told, other_macs=lambda: self.link.belongs,
             watched=surroundings.watched, chosen=lambda: self.settings.now,
         )  # fmt: skip
         spoken = SpokenPage(
@@ -730,6 +738,9 @@ class Parts:
         self.sharing.look()
 
     # -- answers to questions of the parts ---------------------------------
+
+    def _day_began(self) -> int:
+        return self.today.began
 
     def _claude_as_chosen(self) -> LLMConfig:
         return claude_as_chosen(self.settings.now, self._config.llm)

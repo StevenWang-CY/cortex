@@ -55,7 +55,7 @@ class Daemon:
         return Facts(
             now=now or moment(FIRST, 17), macs=self.macs, stays=stays, hide_words=self.watched,
             readings=[Reading(moment(day, 9) + 5 * at * MINUTE_MS, 0.95) for day in some for at in range(1, 18)],
-            hard=[Stretch(moment(day, 11), moment(day, 11, 27), "the same error for twenty-seven minutes") for day in some],
+            hard=[Stretch(moment(day, 11), moment(day, 11, 27), "the same error") for day in some],
             marks=[("here", moment(day, 11, 8)) for day in some],
         )
 

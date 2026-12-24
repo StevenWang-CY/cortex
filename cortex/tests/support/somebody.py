@@ -22,14 +22,13 @@ from cortex.services.presentation.words import Calendar
 from cortex.services.runtime_daemon import CortexDaemon
 from cortex.tests.support.daemon import Wire, a_free_port
 from cortex.tests.support.eyes import PlayedEyes
-from cortex.tests.support.played import CHROME, CODE, PlayedMac
+from cortex.tests.support.played import CHROME, CODE, ZOOM, PlayedMac
 from cortex.tests.support.played_time import PlayedTime
 from cortex.tests.support.programs import Browser, Editor, Open, Tab, Window, until
 
 HERE = Calendar(UTC)
 MINUTE = 60.0
 SHOP = "github.com/mira/shop"
-ZOOM = "us.zoom.xos"
 
 DOCS = Tab(1, "str.split", "https://docs.python.org/3/library/stdtypes.html", "documentation")
 PAPER = Tab(2, "Parsing expression grammars", "https://arxiv.org/abs/cs/0402001", "paper")
@@ -167,10 +166,13 @@ class Somebody:
         self.mac.locked = False
         self.mac.is_typed_on()
 
-    async def is_on_a_call(self, minutes: float) -> None:
+    async def is_on_a_call(self, minutes: float, *, listens: bool = False) -> None:
+        """Whoever only listens touches nothing."""
+
         self.goes_to(ZOOM)
         self.mac.on_a_call = True
-        await self.reads(minutes)
+        self._hands(iter(()) if listens else _now_and_then(self._seed, 6, 55))
+        await self.time.passes(minutes * MINUTE)
         self.mac.on_a_call = False
 
     def goes_to(self, program: str, page: Tab | None = None) -> None:

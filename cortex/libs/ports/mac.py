@@ -26,9 +26,9 @@ class Mac(Protocol):
         """The program that has the keyboard, as macOS names it: ``com.apple.Terminal``.
         Empty if it cannot tell."""
 
-    def microphone_in_use(self) -> bool:
-        """Some program listens, and it is not one for dictation. That is a call, nearly
-        always."""
+    def listeners(self) -> frozenset[str] | None:
+        """The programs that listen to a microphone, as macOS names them, but for those that write
+        down what somebody says. ``None``: one may listen, and it cannot tell which."""
 
     def something_plays(self) -> bool:
         """A program keeps the display awake: a film, slides or a call."""

@@ -9,6 +9,7 @@
    "told": [],
    "begin": null,
    "day": "2026-12-22",
+   "until": 1797994800000,
    "date": "Tuesday 22 December",
    "hours24": true,
    "table": {
@@ -141,7 +142,7 @@
       "lane": 0,
       "start": 1797925260000,
       "end": 1797926880000,
-      "text": "the same error for twenty-seven minutes"
+      "text": "the same error"
      }
     ],
     "marks": [
@@ -158,7 +159,7 @@
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error for twenty-seven minutes.",
+      "said": "8:41 to 9:08, the same error.",
       "told": true,
       "words": [
        {
@@ -236,7 +237,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
    },
    "pick_up": [
     {
@@ -815,7 +816,7 @@
         "lane": 0,
         "start": 1797925260000,
         "end": 1797926880000,
-        "text": "the same error for twenty-seven minutes"
+        "text": "the same error"
        }
       ],
       "marks": [
@@ -829,7 +830,7 @@
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
      }
     }
    ],
@@ -850,6 +851,7 @@
    "told": [],
    "begin": null,
    "day": "2026-12-22",
+   "until": 1797994800000,
    "date": "Tuesday 22 December",
    "hours24": true,
    "table": {
@@ -965,7 +967,7 @@
       "lane": 0,
       "start": 1797925260000,
       "end": 1797926880000,
-      "text": "the same error for twenty-seven minutes"
+      "text": "the same error"
      }
     ],
     "marks": [
@@ -978,7 +980,7 @@
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error for twenty-seven minutes.",
+      "said": "8:41 to 9:08, the same error.",
       "told": true,
       "words": [
        {
@@ -1056,7 +1058,7 @@
       ]
      }
     ],
-    "spoken": "Three hours forty at the Mac: 8:32 to 10:15, 10:28 to 10:55 and 13:58 to 15:27. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+    "spoken": "Three hours forty at the Mac: 8:32 to 10:15, 10:28 to 10:55 and 13:58 to 15:27. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
    },
    "pick_up": [
     {
@@ -1517,7 +1519,7 @@
         "lane": 0,
         "start": 1797925260000,
         "end": 1797926880000,
-        "text": "the same error for twenty-seven minutes"
+        "text": "the same error"
        }
       ],
       "marks": [
@@ -1527,7 +1529,7 @@
        }
       ],
       "parts": [],
-      "spoken": "Three hours forty at the Mac: 8:32 to 10:15, 10:28 to 10:55 and 13:58 to 15:27. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+      "spoken": "Three hours forty at the Mac: 8:32 to 10:15, 10:28 to 10:55 and 13:58 to 15:27. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
      }
     }
    ],
@@ -1548,6 +1550,7 @@
    "told": [],
    "begin": null,
    "day": "2026-12-22",
+   "until": 1797994800000,
    "date": "Tuesday 22 December",
    "hours24": true,
    "table": {
@@ -2335,6 +2338,7 @@
    "told": [],
    "begin": null,
    "day": "2026-12-22",
+   "until": 1797994800000,
    "date": "Tuesday 22 December",
    "hours24": true,
    "table": {
@@ -2467,7 +2471,7 @@
       "lane": 0,
       "start": 1797925260000,
       "end": 1797926880000,
-      "text": "the same error for twenty-seven minutes"
+      "text": "the same error"
      }
     ],
     "marks": [
@@ -2484,7 +2488,7 @@
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error for twenty-seven minutes.",
+      "said": "8:41 to 9:08, the same error.",
       "told": true,
       "words": [
        {
@@ -2562,7 +2566,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
    },
    "pick_up": [
     {
@@ -3141,7 +3145,7 @@
         "lane": 0,
         "start": 1797925260000,
         "end": 1797926880000,
-        "text": "the same error for twenty-seven minutes"
+        "text": "the same error"
        }
       ],
       "marks": [
@@ -3155,7 +3159,7 @@
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
      }
     }
    ],
@@ -3176,6 +3180,7 @@
    "told": [],
    "begin": null,
    "day": "2026-12-22",
+   "until": 1797994800000,
    "date": "Tuesday 22 December",
    "hours24": true,
    "table": {
@@ -3308,7 +3313,7 @@
       "lane": 0,
       "start": 1797925260000,
       "end": 1797926880000,
-      "text": "the same error for twenty-seven minutes"
+      "text": "the same error"
      }
     ],
     "marks": [
@@ -3325,7 +3330,7 @@
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error for twenty-seven minutes.",
+      "said": "8:41 to 9:08, the same error.",
       "told": true,
       "words": [
        {
@@ -3403,7 +3408,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
    },
    "pick_up": [
     {
@@ -3982,7 +3987,7 @@
         "lane": 0,
         "start": 1797925260000,
         "end": 1797926880000,
-        "text": "the same error for twenty-seven minutes"
+        "text": "the same error"
        }
       ],
       "marks": [
@@ -3996,7 +4001,7 @@
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
      }
     }
    ],
@@ -4017,6 +4022,7 @@
    "told": [],
    "begin": null,
    "day": "2026-12-22",
+   "until": 1797994800000,
    "date": "Tuesday 22 December",
    "hours24": true,
    "table": {
@@ -4149,7 +4155,7 @@
       "lane": 0,
       "start": 1797925260000,
       "end": 1797926880000,
-      "text": "the same error for twenty-seven minutes"
+      "text": "the same error"
      }
     ],
     "marks": [
@@ -4166,7 +4172,7 @@
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error for twenty-seven minutes.",
+      "said": "8:41 to 9:08, the same error.",
       "told": true,
       "words": [
        {
@@ -4244,7 +4250,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
    },
    "pick_up": [
     {
@@ -4823,7 +4829,7 @@
         "lane": 0,
         "start": 1797925260000,
         "end": 1797926880000,
-        "text": "the same error for twenty-seven minutes"
+        "text": "the same error"
        }
       ],
       "marks": [
@@ -4837,7 +4843,7 @@
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
      }
     }
    ],
@@ -4858,6 +4864,7 @@
    "told": [],
    "begin": null,
    "day": "2026-12-22",
+   "until": 1797994800000,
    "date": "Tuesday 22 December",
    "hours24": true,
    "table": {
@@ -4990,7 +4997,7 @@
       "lane": 0,
       "start": 1797925260000,
       "end": 1797926880000,
-      "text": "the same error for twenty-seven minutes"
+      "text": "the same error"
      }
     ],
     "marks": [
@@ -5007,7 +5014,7 @@
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error for twenty-seven minutes.",
+      "said": "8:41 to 9:08, the same error.",
       "told": true,
       "words": [
        {
@@ -5085,7 +5092,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
    },
    "pick_up": [
     {
@@ -5664,7 +5671,7 @@
         "lane": 0,
         "start": 1797925260000,
         "end": 1797926880000,
-        "text": "the same error for twenty-seven minutes"
+        "text": "the same error"
        }
       ],
       "marks": [
@@ -5678,7 +5685,7 @@
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
      }
     }
    ],
@@ -5699,6 +5706,7 @@
    "told": [],
    "begin": null,
    "day": "2026-12-22",
+   "until": 1797994800000,
    "date": "Tuesday 22 December",
    "hours24": true,
    "table": {
@@ -5831,7 +5839,7 @@
       "lane": 0,
       "start": 1797925260000,
       "end": 1797926880000,
-      "text": "the same error for twenty-seven minutes"
+      "text": "the same error"
      }
     ],
     "marks": [
@@ -5848,7 +5856,7 @@
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error for twenty-seven minutes.",
+      "said": "8:41 to 9:08, the same error.",
       "told": true,
       "words": [
        {
@@ -5926,7 +5934,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
    },
    "pick_up": [
     {
@@ -6505,7 +6513,7 @@
         "lane": 0,
         "start": 1797925260000,
         "end": 1797926880000,
-        "text": "the same error for twenty-seven minutes"
+        "text": "the same error"
        }
       ],
       "marks": [
@@ -6519,7 +6527,7 @@
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
      }
     }
    ],
@@ -6540,6 +6548,7 @@
    "told": [],
    "begin": null,
    "day": "2026-12-22",
+   "until": 1797994800000,
    "date": "Tuesday 22 December",
    "hours24": true,
    "table": {
@@ -6601,6 +6610,7 @@
    "told": [],
    "begin": null,
    "day": "2026-12-22",
+   "until": 1797994800000,
    "date": "Tuesday 22 December",
    "hours24": true,
    "table": {
@@ -7130,6 +7140,7 @@
    "told": [],
    "begin": null,
    "day": "2026-12-22",
+   "until": 1797994800000,
    "date": "Tuesday 22 December",
    "hours24": true,
    "table": {
@@ -7541,6 +7552,7 @@
    "told": [],
    "begin": null,
    "day": "2026-12-21",
+   "until": 1797908400000,
    "date": "Monday 21 December",
    "hours24": true,
    "table": {
@@ -7721,6 +7733,7 @@
    "told": [],
    "begin": null,
    "day": "2026-12-22",
+   "until": 1797994800000,
    "date": "Tuesday 22 December",
    "hours24": true,
    "table": {
@@ -7853,7 +7866,7 @@
       "lane": 0,
       "start": 1797925260000,
       "end": 1797926880000,
-      "text": "the same error for twenty-seven minutes"
+      "text": "the same error"
      }
     ],
     "marks": [
@@ -7870,7 +7883,7 @@
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error for twenty-seven minutes.",
+      "said": "8:41 to 9:08, the same error.",
       "told": true,
       "words": [
        {
@@ -7948,7 +7961,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
    },
    "pick_up": [
     {
@@ -8527,7 +8540,7 @@
         "lane": 0,
         "start": 1797925260000,
         "end": 1797926880000,
-        "text": "the same error for twenty-seven minutes"
+        "text": "the same error"
        }
       ],
       "marks": [
@@ -8541,7 +8554,7 @@
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
      }
     }
    ],
@@ -8568,6 +8581,7 @@
    "told": [],
    "begin": null,
    "day": "2026-12-22",
+   "until": 1797994800000,
    "date": "Tuesday 22 December",
    "hours24": true,
    "table": {
@@ -8700,7 +8714,7 @@
       "lane": 0,
       "start": 1797925260000,
       "end": 1797926880000,
-      "text": "the same error for twenty-seven minutes"
+      "text": "the same error"
      }
     ],
     "marks": [
@@ -8717,7 +8731,7 @@
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error for twenty-seven minutes.",
+      "said": "8:41 to 9:08, the same error.",
       "told": true,
       "words": [
        {
@@ -8795,7 +8809,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
    },
    "pick_up": [
     {
@@ -9374,7 +9388,7 @@
         "lane": 0,
         "start": 1797925260000,
         "end": 1797926880000,
-        "text": "the same error for twenty-seven minutes"
+        "text": "the same error"
        }
       ],
       "marks": [
@@ -9388,7 +9402,7 @@
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
      }
     }
    ],
@@ -9415,6 +9429,7 @@
    "told": [],
    "begin": null,
    "day": "2026-12-22",
+   "until": 1797994800000,
    "date": "Tuesday 22 December",
    "hours24": true,
    "table": {
@@ -9547,7 +9562,7 @@
       "lane": 0,
       "start": 1797925260000,
       "end": 1797926880000,
-      "text": "the same error for twenty-seven minutes"
+      "text": "the same error"
      }
     ],
     "marks": [
@@ -9564,7 +9579,7 @@
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error for twenty-seven minutes.",
+      "said": "8:41 to 9:08, the same error.",
       "told": true,
       "words": [
        {
@@ -9642,7 +9657,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
    },
    "pick_up": [
     {
@@ -10221,7 +10236,7 @@
         "lane": 0,
         "start": 1797925260000,
         "end": 1797926880000,
-        "text": "the same error for twenty-seven minutes"
+        "text": "the same error"
        }
       ],
       "marks": [
@@ -10235,7 +10250,7 @@
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
      }
     }
    ],
@@ -10261,7 +10276,7 @@
    "detail": "Eight hours thirty-five, from 8:32 to 18:40.",
    "told": [
     "The longest piece was one hour five, from 14:20.",
-    "The same error for twenty-seven minutes, from 8:41."
+    "The same error, from 8:41."
    ],
    "begin": {
     "id": "file",
@@ -10271,6 +10286,7 @@
     "note": null
    },
    "day": "2026-12-22",
+   "until": 1797994800000,
    "date": "Tuesday 22 December",
    "hours24": true,
    "table": {
@@ -10430,7 +10446,7 @@
       "lane": 0,
       "start": 1797925260000,
       "end": 1797926880000,
-      "text": "the same error for twenty-seven minutes"
+      "text": "the same error"
      }
     ],
     "marks": [
@@ -10447,7 +10463,7 @@
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error for twenty-seven minutes.",
+      "said": "8:41 to 9:08, the same error.",
       "told": true,
       "words": [
        {
@@ -10537,7 +10553,7 @@
       ]
      }
     ],
-    "spoken": "Eight hours thirty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:58 to 16:50 on MacBook Pro, 17:05 to 18:40 on MacBook Pro and two shorter ones. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+    "spoken": "Eight hours thirty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:58 to 16:50 on MacBook Pro, 17:05 to 18:40 on MacBook Pro and two shorter ones. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
    },
    "pick_up": [],
    "continue_from": null,
@@ -11137,7 +11153,7 @@
         "lane": 0,
         "start": 1797925260000,
         "end": 1797926880000,
-        "text": "the same error for twenty-seven minutes"
+        "text": "the same error"
        }
       ],
       "marks": [
@@ -11151,7 +11167,7 @@
        }
       ],
       "parts": [],
-      "spoken": "Eight hours thirty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:58 to 16:50 on MacBook Pro, 17:05 to 18:40 on MacBook Pro and two shorter ones. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+      "spoken": "Eight hours thirty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:58 to 16:50 on MacBook Pro, 17:05 to 18:40 on MacBook Pro and two shorter ones. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
      }
     }
    ],
@@ -11177,7 +11193,7 @@
    "detail": "Eight hours thirty-five, from 8:32 to 18:40.",
    "told": [
     "The longest piece was one hour five, from 14:20.",
-    "The same error for twenty-seven minutes, from 8:41."
+    "The same error, from 8:41."
    ],
    "begin": {
     "id": "file",
@@ -11187,6 +11203,7 @@
     "note": "Tomorrow begins here"
    },
    "day": "2026-12-22",
+   "until": 1797994800000,
    "date": "Tuesday 22 December",
    "hours24": true,
    "table": {
@@ -11346,7 +11363,7 @@
       "lane": 0,
       "start": 1797925260000,
       "end": 1797926880000,
-      "text": "the same error for twenty-seven minutes"
+      "text": "the same error"
      }
     ],
     "marks": [
@@ -11363,7 +11380,7 @@
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error for twenty-seven minutes.",
+      "said": "8:41 to 9:08, the same error.",
       "told": true,
       "words": [
        {
@@ -11453,7 +11470,7 @@
       ]
      }
     ],
-    "spoken": "Eight hours thirty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:58 to 16:50 on MacBook Pro, 17:05 to 18:40 on MacBook Pro and two shorter ones. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+    "spoken": "Eight hours thirty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:58 to 16:50 on MacBook Pro, 17:05 to 18:40 on MacBook Pro and two shorter ones. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
    },
    "pick_up": [],
    "continue_from": null,
@@ -12053,7 +12070,7 @@
         "lane": 0,
         "start": 1797925260000,
         "end": 1797926880000,
-        "text": "the same error for twenty-seven minutes"
+        "text": "the same error"
        }
       ],
       "marks": [
@@ -12067,7 +12084,7 @@
        }
       ],
       "parts": [],
-      "spoken": "Eight hours thirty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:58 to 16:50 on MacBook Pro, 17:05 to 18:40 on MacBook Pro and two shorter ones. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+      "spoken": "Eight hours thirty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:58 to 16:50 on MacBook Pro, 17:05 to 18:40 on MacBook Pro and two shorter ones. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
      }
     }
    ],
@@ -12094,6 +12111,7 @@
    "told": [],
    "begin": null,
    "day": "2026-12-22",
+   "until": 1797994800000,
    "date": "Tuesday 22 December",
    "hours24": true,
    "table": {
@@ -12226,7 +12244,7 @@
       "lane": 0,
       "start": 1797925260000,
       "end": 1797926880000,
-      "text": "the same error for twenty-seven minutes"
+      "text": "the same error"
      }
     ],
     "marks": [
@@ -12243,7 +12261,7 @@
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error for twenty-seven minutes.",
+      "said": "8:41 to 9:08, the same error.",
       "told": true,
       "words": [
        {
@@ -12321,7 +12339,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
    },
    "pick_up": [
     {
@@ -12900,7 +12918,7 @@
         "lane": 0,
         "start": 1797925260000,
         "end": 1797926880000,
-        "text": "the same error for twenty-seven minutes"
+        "text": "the same error"
        }
       ],
       "marks": [
@@ -12914,7 +12932,7 @@
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
      }
     }
    ],
@@ -12935,6 +12953,7 @@
    "told": [],
    "begin": null,
    "day": "2026-12-22",
+   "until": 1797994800000,
    "date": "Tuesday 22 December",
    "hours24": true,
    "table": {
@@ -13067,7 +13086,7 @@
       "lane": 0,
       "start": 1797925260000,
       "end": 1797926880000,
-      "text": "the same error for twenty-seven minutes"
+      "text": "the same error"
      }
     ],
     "marks": [
@@ -13084,7 +13103,7 @@
      {
       "start": 1797925260000,
       "end": 1797926880000,
-      "said": "8:41 to 9:08, the same error for twenty-seven minutes.",
+      "said": "8:41 to 9:08, the same error.",
       "told": true,
       "words": [
        {
@@ -13162,7 +13181,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
    },
    "pick_up": [
     {
@@ -13741,7 +13760,7 @@
         "lane": 0,
         "start": 1797925260000,
         "end": 1797926880000,
-        "text": "the same error for twenty-seven minutes"
+        "text": "the same error"
        }
       ],
       "marks": [
@@ -13755,7 +13774,7 @@
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
      }
     }
    ],
@@ -13776,6 +13795,7 @@
    "told": [],
    "begin": null,
    "day": "2026-12-22",
+   "until": 1797994800000,
    "date": "Tuesday 22 December",
    "hours24": true,
    "table": {
@@ -14251,6 +14271,7 @@
    "told": [],
    "begin": null,
    "day": "2026-12-22",
+   "until": 1797994800000,
    "date": "Tuesday 22 December",
    "hours24": true,
    "table": {
@@ -14389,7 +14410,7 @@
       "lane": 0,
       "start": 1797945660000,
       "end": 1797947880000,
-      "text": "the same error for thirty-seven minutes"
+      "text": "the same error"
      }
     ],
     "marks": [
@@ -14418,7 +14439,7 @@
      {
       "start": 1797945660000,
       "end": 1797947880000,
-      "said": "14:21 to 14:58, the same error for thirty-seven minutes.",
+      "said": "14:21 to 14:58, the same error.",
       "told": true,
       "words": [
        {
@@ -14464,7 +14485,7 @@
       ]
      }
     ],
-    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. Four failed attempts, from 10:30 to 10:53. The same error for thirty-seven minutes, from 14:21 to 14:58."
+    "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. Four failed attempts, from 10:30 to 10:53. The same error, from 14:21 to 14:58."
    },
    "pick_up": [
     {
@@ -15049,7 +15070,7 @@
         "lane": 0,
         "start": 1797945660000,
         "end": 1797947880000,
-        "text": "the same error for thirty-seven minutes"
+        "text": "the same error"
        }
       ],
       "marks": [
@@ -15063,7 +15084,7 @@
        }
       ],
       "parts": [],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. Four failed attempts, from 10:30 to 10:53. The same error for thirty-seven minutes, from 14:21 to 14:58."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. Four failed attempts, from 10:30 to 10:53. The same error, from 14:21 to 14:58."
      }
     }
    ],
@@ -15214,7 +15235,7 @@
         "lane": 0,
         "start": 1797925260000,
         "end": 1797926880000,
-        "text": "the same error for twenty-seven minutes"
+        "text": "the same error"
        }
       ],
       "marks": [
@@ -15231,7 +15252,7 @@
        {
         "start": 1797925260000,
         "end": 1797926880000,
-        "said": "8:41 to 9:08, the same error for twenty-seven minutes.",
+        "said": "8:41 to 9:08, the same error.",
         "told": true,
         "words": [
          {
@@ -15309,7 +15330,7 @@
         ]
        }
       ],
-      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error for twenty-seven minutes, from 8:41 to 9:08."
+      "spoken": "Five hours forty at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:27 on MacBook Pro and one shorter one. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
      }
     },
     {
@@ -17584,6 +17605,297 @@
    "look": {
     "there": true,
     "note": "macOS will ask you first.",
+    "allow": "",
+    "cameras": []
+   }
+  },
+  "after a break": {
+   "rev": 1,
+   "on": true,
+   "title": "With one thing until 14:58.",
+   "text": "Since then too little was seen.",
+   "usual": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": null,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "",
+      "note": null,
+      "here": true
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924600000,
+      "end": 1797939000000,
+      "weight": [
+       0,
+       5,
+       23,
+       47,
+       61,
+       53,
+       26,
+       5,
+       0
+      ]
+     },
+     {
+      "lane": 0,
+      "start": 1797942600000,
+      "end": 1797958800000,
+      "weight": [
+       0,
+       2,
+       18,
+       40,
+       50,
+       46,
+       27,
+       7,
+       0,
+       0
+      ]
+     }
+    ],
+    "underlined": [],
+    "marks": [],
+    "parts": [],
+    "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
+   },
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
+   "silent": "",
+   "connect": "",
+   "hard": {
+    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
+    "said": false,
+    "label": "Say so"
+   },
+   "look": {
+    "there": true,
+    "note": "",
+    "allow": "",
+    "cameras": []
+   }
+  },
+  "most of the day was silent": {
+   "rev": 1,
+   "on": true,
+   "title": "Nothing to say yet.",
+   "text": "Most of today was in Safari, which doesn’t say what is in it.",
+   "usual": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": null,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "",
+      "note": null,
+      "here": true
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924600000,
+      "end": 1797939000000,
+      "weight": [
+       0,
+       5,
+       23,
+       47,
+       61,
+       53,
+       26,
+       5,
+       0
+      ]
+     },
+     {
+      "lane": 0,
+      "start": 1797942600000,
+      "end": 1797958800000,
+      "weight": [
+       0,
+       2,
+       18,
+       40,
+       50,
+       46,
+       27,
+       7,
+       0,
+       0
+      ]
+     }
+    ],
+    "underlined": [],
+    "marks": [],
+    "parts": [],
+    "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
+   },
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
+   "silent": "",
+   "connect": "",
+   "hard": {
+    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
+    "said": false,
+    "label": "Say so"
+   },
+   "look": {
+    "there": true,
+    "note": "",
+    "allow": "",
+    "cameras": []
+   }
+  },
+  "silent since a break": {
+   "rev": 1,
+   "on": true,
+   "title": "With one thing until 11:55.",
+   "text": "Since then you were mostly in Safari, which doesn’t say what is in it.",
+   "usual": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": null,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "",
+      "note": null,
+      "here": true
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924600000,
+      "end": 1797939000000,
+      "weight": [
+       0,
+       5,
+       23,
+       47,
+       61,
+       53,
+       26,
+       5,
+       0
+      ]
+     },
+     {
+      "lane": 0,
+      "start": 1797942600000,
+      "end": 1797958800000,
+      "weight": [
+       0,
+       2,
+       18,
+       40,
+       50,
+       46,
+       27,
+       7,
+       0,
+       0
+      ]
+     }
+    ],
+    "underlined": [],
+    "marks": [],
+    "parts": [],
+    "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
+   },
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
+   "silent": "",
+   "connect": "",
+   "hard": {
+    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
+    "said": false,
+    "label": "Say so"
+   },
+   "look": {
+    "there": true,
+    "note": "",
     "allow": "",
     "cameras": []
    }

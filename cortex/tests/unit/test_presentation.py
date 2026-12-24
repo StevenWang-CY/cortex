@@ -12,7 +12,8 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from cortex.libs.schemas.views import MacsView, PickUp, Quieted
+from cortex.libs.schemas.views import DayView, MacsView, PickUp, Quieted
+from cortex.link.strokes import BREAK_MS
 from cortex.scripts import generate_view_contracts as states
 from cortex.services.presentation import words
 from cortex.services.presentation.day import QUESTION, compose_day, compose_days
@@ -215,6 +216,74 @@ def test_nobody_is_told_that_they_work_while_they_watch_a_film() -> None:
     assert compose_day(replace(facts, asides=(looked,)), BERLIN, rev=1).title == "Working since 13:00."
 
 
+# -- past four in the morning -------------------------------------------------
+
+
+def at_night(now: int, end: int, **changed: Any) -> DayView:
+    """Somebody began at half past one on Tuesday, which is still Monday, and worked until then."""
+
+    facts = Facts(
+        now=now, macs=(states.BOOK, states.STUDIO), stays=[Stay("book", states.at(1, 30), end)],
+        goal="Migrate the database", goal_since=states.at(1, 30),
+    )
+    return compose_day(replace(facts, **changed), BERLIN, rev=1)
+
+
+def test_nobodys_evening_ends_at_four_while_they_work() -> None:
+    now = states.at(4, 10)
+    view = at_night(now, now)
+    assert (view.title, view.detail) == ("Migrate the database", "Two hours forty on it, since 1:30.")
+    assert (view.day, view.date) == ("2026-12-21", "Monday 21 December")
+    [stroke] = view.table.strokes
+    assert (stroke.start, stroke.end, view.table.now) == (states.at(1, 30), now, now)
+    assert view.table.start < stroke.start and now < view.table.end
+    assert view.until == now + BREAK_MS, "from then on it is Tuesday"
+    assert at_night(now, now, goal="").title == "Working since 1:30."
+
+
+def test_once_they_have_had_a_break_another_day_has_begun() -> None:
+    view = at_night(states.at(4, 16), states.at(4, 10), goal="")
+    assert (view.title, view.detail) == (QUESTION, "You stopped at 4:10.")
+    assert (view.day, view.table.strokes) == ("2026-12-22", ())
+    assert view.until == states.at(4, day=23)
+    assert [day.date for day in view.week] == ["2026-12-21"]
+
+
+def test_shortly_before_four_a_document_holds_until_there_would_have_been_a_break() -> None:
+    assert at_night(states.at(3, 58), states.at(3, 58)).until == states.at(4, 3)
+    assert at_night(states.at(3, 40), states.at(3, 40)).until == states.at(4)
+
+
+def test_what_was_said_after_four_stands_on_the_line_of_that_night_alone() -> None:
+    marks = [("book", states.at(4, 5)), ("book", states.at(9))]
+    stays = [Stay("book", states.at(1, 30), states.at(4, 10)), Stay("book", states.at(9), states.at(10))]
+    facts = Facts(now=states.at(10), macs=(states.BOOK,), stays=stays, marks=marks)
+    tuesday, monday = compose_days(facts, BERLIN).days
+    assert [mark.at for mark in monday.table.marks] == [states.at(4, 5)]
+    assert [mark.at for mark in tuesday.table.marks] == [states.at(9)]
+
+
+def test_a_night_that_goes_on_at_the_other_mac_is_one() -> None:
+    stays = [Stay("book", states.at(1, 30), states.at(4, 10)), Stay("studio", states.at(4, 14), states.at(5))]
+    [monday] = compose_days(
+        Facts(now=states.at(5), macs=(states.BOOK, states.STUDIO), stays=stays), BERLIN
+    ).days
+    assert (monday.date, monday.label, len(monday.table.strokes)) == ("2026-12-21", "Today", 2)
+
+
+def test_a_day_that_was_ended_after_four_is_that_of_the_night() -> None:
+    until = states.at(4, day=23)
+    over = Quieted(kind="day", until=until, title="Done for today")
+    view = at_night(states.at(9), states.at(4, 10), quieted=over, ended=states.at(4, 10))
+    assert (view.title, view.detail) == ("Done for today.", "Two hours forty, from 1:30 to 4:10.")
+    assert (view.day, view.until, len(view.table.strokes)) == ("2026-12-21", until, 1)
+
+
+def test_every_document_says_until_when_it_is_todays() -> None:
+    for name, view in states.days().items():
+        assert view.until is not None, name
+
+
 def test_six_minutes_to_the_other_mac_are_no_break_and_five_at_the_same_are_one() -> None:
     def title(away: int, back: str) -> str:
         begins = states.at(10, 0) + away * MINUTE_MS
@@ -322,19 +391,19 @@ def test_no_other_mac_is_told_and_none_is_spoken_for() -> None:
 
 def test_two_stretches_are_underlined_and_told() -> None:
     parts = (
-        Stretch(states.at(9, 0), states.at(9, 20), "the same error for twenty minutes"),
+        Stretch(states.at(9, 0), states.at(9, 20), "the same error"),
         Stretch(states.at(10, 0), states.at(10, 5), "three failed attempts"),
-        Stretch(states.at(11, 0), states.at(11, 30), "the same error for thirty minutes"),
+        Stretch(states.at(11, 0), states.at(11, 30), "hard going, as you said"),
         Stretch(states.at(11, 0, 21), states.at(11, 50, 21), "yesterday"),
     )
     table = compose_day(worked(0.5, hard=parts), BERLIN, rev=1).table
 
     assert [part.text for part in table.underlined] == [
-        "the same error for twenty minutes", "the same error for thirty minutes",
+        "the same error", "hard going, as you said",
     ]
     assert table.spoken == (
-        "Three hours at the Mac: 9:00 to 12:00. The same error for twenty minutes, from 9:00 to 9:20."
-        " The same error for thirty minutes, from 11:00 to 11:30."
+        "Three hours at the Mac: 9:00 to 12:00. The same error, from 9:00 to 9:20."
+        " Hard going, as you said, from 11:00 to 11:30."
     )
 
 
@@ -414,7 +483,7 @@ def test_an_ended_day_is_told_in_two_facts_at_most() -> None:
         pieces=(Stretch(states.at(9), states.at(9, 41)), Stretch(states.at(10), states.at(11, 5))),
         hard=(
             Stretch(states.at(9, 41), states.at(10), "four failed attempts"),
-            Stretch(states.at(11, 5), states.at(11, 32), "the same error for twenty-seven minutes"),
+            Stretch(states.at(11, 5), states.at(11, 32), "the same error"),
         ),
     )
 
@@ -423,7 +492,7 @@ def test_an_ended_day_is_told_in_two_facts_at_most() -> None:
 
     assert told() == (
         "The longest piece was one hour five, from 10:00.",
-        "The same error for twenty-seven minutes, from 11:05.",
+        "The same error, from 11:05.",
     )
     assert told(quieted=None) == () == told(hide_words=True)
     # What is missing is not mentioned.
@@ -612,6 +681,27 @@ def test_no_fact_stands_on_the_page_twice() -> None:
     assert compose_focus(elsewhere, BERLIN, rev=1).silent.startswith("Chrome isn’t connected")
 
 
+def test_after_a_day_of_work_nobody_reads_that_it_takes_a_few_minutes_of_it() -> None:
+    little = FocusFacts(now=states.at(16), unknown="too little seen")
+
+    def says(**known: Any) -> tuple[str, str]:
+        view = compose_focus(replace(little, **known), BERLIN, rev=1)
+        return view.title, view.text
+
+    assert says() == ("Nothing to say yet.", "It takes a few minutes of work.")
+    assert says(last=states.at(14, 36)) == (
+        "With one thing until 14:36.", "Since then too little was seen."
+    )
+    assert says(mostly="Safari") == (
+        "Nothing to say yet.",
+        "Most of today was in Safari, which doesn’t say what is in it.",
+    )
+    assert says(mostly="Safari", last=states.at(11, 55)) == (
+        "With one thing until 11:55.",
+        "Since then you were mostly in Safari, which doesn’t say what is in it.",
+    )
+
+
 def test_nobody_is_called_focused_divided_or_stressed() -> None:
     about_a_mind = re.compile(
         r"\b(focus(ed)?|distract\w*|divided|stress\w*|tired|productive|attention|concentrat\w*)\b",
@@ -657,7 +747,7 @@ def test_a_usual_night_goes_on_after_midnight() -> None:
 def test_a_press_on_the_line_finds_the_fact_first() -> None:
     parts = compose_day(states.ORDINARY, BERLIN, rev=1).table.parts
     assert [part.said for part in parts if part.told] == [
-        "8:41 to 9:08, the same error for twenty-seven minutes.",
+        "8:41 to 9:08, the same error.",
         "9:14 to 10:08, in one piece.", "14:20 to 15:27, in one piece.",
     ]
     assert [[word.word for word in part.words] for part in parts if part.told] == [

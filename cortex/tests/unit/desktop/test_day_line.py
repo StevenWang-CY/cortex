@@ -31,7 +31,7 @@ from cortex.tests.support.desktop import (
 
 MINUTE = 60_000
 ERROR, MORNING, AFTERNOON = (
-    "8:41 to 9:08, the same error for twenty-seven minutes.", "9:14 to 10:08, in one piece.", "14:20 to 15:27, in one piece.",
+    "8:41 to 9:08, the same error.", "9:14 to 10:08, in one piece.", "14:20 to 15:27, in one piece.",
 )
 
 

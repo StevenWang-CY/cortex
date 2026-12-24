@@ -41,7 +41,7 @@ class World:
         self.others = Elsewhere()
         changed = later(lambda: self.today.changed())
         self.quiet = Quiet(shelf, clock, lambda: HERE, changed)
-        self.goals = Goals(shelf, clock, lambda: HERE, changed)
+        self.goals = Goals(shelf, clock, lambda: self.today.began, changed)
         self.day = Day(
             shelf, clock, lambda: HERE,
             idle=self.person.idle, paused=lambda: self.quiet.paused, changed=changed,
@@ -313,7 +313,7 @@ async def works_on_the_thesis(world: World) -> None:
     world.known = Measured(
         [Reading(at(14, minute), 1.0) for minute in range(5, 60, 5)],
         [Stretch(at(14), at(15))],
-        [Stretch(at(14, 10), at(14, 40), "the same error for twenty-nine minutes")],
+        [Stretch(at(14, 10), at(14, 40), "the same error")],
     )
 
 
@@ -324,7 +324,7 @@ async def test_what_is_known_of_the_time_is_drawn_and_said(world: World) -> None
     assert view.detail == "One hour on it, since 14:00."
     [stroke] = view.table.strokes
     assert max(stroke.weight) == 100
-    assert [line.text for line in view.table.underlined] == ["the same error for twenty-nine minutes"]
+    assert [line.text for line in view.table.underlined] == ["the same error"]
     assert [part.told for part in view.table.parts].count(True) >= 1
 
 
@@ -408,3 +408,61 @@ async def test_the_days_around_a_moment_are_those_a_window_needs_anew(
         assert (await world.today.days_with(when)).days[0].label == "Today"
     older = await world.today.days_with(at(14) - 20 * 86_400_000)
     assert older.days[0].date == "2026-12-02"
+
+
+# -- past four in the morning ---------------------------------------------------
+
+
+async def is_still_up(world: World) -> None:
+    """They took up a goal at two, and it is ten past four."""
+
+    world.clock.wall_unix_ms = at(2, day=23)
+    await world.goals.set("Migrate the database")
+    world.day.look()
+    await works(world.day, world.clock, world.person, 130)
+
+
+async def test_whoever_is_still_up_at_four_keeps_their_goal_and_their_line(world: World) -> None:
+    await is_still_up(world)
+    world.asked.clear()
+    view = world.today.view()
+    assert (view.title, view.day) == ("Migrate the database", "2026-12-22")
+    assert view.detail == "Two hours ten on it, since 2:00."
+    assert world.asked == [(at(4), at(4, 10, day=23))], "and nothing of it is missing"
+    assert (world.today.began, world.today.worked()) == (at(4), 130 * 60_000)
+    assert [day.label for day in (await world.today.past(None)).days] == ["Today"]
+
+
+async def test_after_a_break_it_is_another_day_and_everybody_hears_it(world: World) -> None:
+    await is_still_up(world)
+    await settled()
+    world.clock.passes(6)
+    world.today._look()
+    await settled()
+    assert (world.told[-1].day, world.told[-1].title_is_goal) == ("2026-12-23", False)
+    assert (world.goals.current, world.today.worked()) == (None, 0)
+
+
+async def test_a_goal_of_that_night_is_none_of_the_day_after_it(world: World) -> None:
+    await is_still_up(world)
+    await world.goals.set("Write it down")
+    assert world.goals.title == "Write it down"
+    world.clock.passes(5 * 60)
+    assert world.goals.current is None
+    # They name one with their first press, and nobody has seen yet that they are back.
+    await world.goals.set("Sleep more")
+    assert world.goals.title == "Sleep more"
+    world.clock.passes(1)
+    await works(world.day, world.clock, world.person, 10)
+    assert world.goals.title == "Sleep more"
+
+
+async def test_a_day_that_was_ended_after_four_is_told_until_it_goes_on(world: World) -> None:
+    await is_still_up(world)
+    now = world.clock.unix_ms()
+    await world.quiet.hold("day")
+    world.clock.passes(4 * 60)
+    view = world.today.view()
+    assert (view.title, view.detail) == ("Done for today.", "Two hours ten, from 2:00 to 4:10.")
+    assert (view.day, view.until) == ("2026-12-22", at(4, day=24))
+    assert world.today.was_over(now) and not world.today.was_over(at(3, day=23))

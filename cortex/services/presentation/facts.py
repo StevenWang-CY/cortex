@@ -36,7 +36,7 @@ class Stretch:
     start: int
     end: int
     what: str = ""
-    """If it was hard going, the fact that says so: 'the same error for twenty-nine minutes'."""
+    """If it was hard going, what says so: 'the same error'. How long that was, the stretch says."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,6 +74,8 @@ class Facts:
     goal_written: bool = True
     """Otherwise it holds only as long as Cortex runs."""
     quieted: Quieted | None = None
+    ended: int | None = None
+    """When they ended the day, as long as that holds."""
     pick_up: Sequence[PickUp] = ()
     continue_from: str | None = None
     begin: Begin | None = None

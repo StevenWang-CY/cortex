@@ -253,8 +253,14 @@ def test_what_was_hard_is_underlined_and_says_why(name: str) -> None:
     assert len(window.drawing().underlined) == len(table.underlined)
 
 
+@pytest.mark.parametrize("width", [860, 1440], ids=["as the window opens", "in a wide one"])
+def test_the_reason_can_be_read_under_the_stroke_of_an_ordinary_day(width: int) -> None:
+    page = wide(DAYS["two Macs"].table, "page", width, 56)
+    assert "the same error" in {one.words for one in read(page.window())}
+
+
 def test_words_that_have_no_room_at_the_beginning_move_only_as_far_as_they_must() -> None:
-    page = wide(DAYS["hard going"].table, "page", 1440, 56)
+    page = wide(DAYS["hard going"].table, "page", 860, 56)
     (_, first_end, _, first), (second_begin, _, _, second) = page.drawing().underlined
     said = {one.words: one.box for one in read(page.window())}
     now = page.drawing().now
@@ -264,10 +270,10 @@ def test_words_that_have_no_room_at_the_beginning_move_only_as_far_as_they_must(
 
 
 def test_words_without_room_are_not_there() -> None:
-    page = wide(DAYS["hard going"].table, "page", 1200, 56)
+    page = wide(DAYS["hard going"].table, "page", 740, 56)
     _, (*_, second) = page.drawing().underlined
     assert second not in {one.words for one in read(page.window())}
-    assert second.capitalize() in page._table.spoken, "but the sentence has them"
+    assert f"{second.capitalize()}, from 14:21 to 14:58." in page._table.spoken, "but the sentence has them"
 
 
 def test_the_line_is_as_heavy_as_the_day_says() -> None:

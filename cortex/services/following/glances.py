@@ -18,8 +18,6 @@ from cortex.services.camera.allowed import Permission
 from cortex.services.camera.cameras import Found
 from cortex.services.looking import Looking
 from cortex.services.presentation.focus import Look
-from cortex.services.presentation.hours import day_of
-from cortex.services.presentation.words import Calendar
 
 logger = logging.getLogger(__name__)
 
@@ -30,17 +28,17 @@ _THE_SAME = 0.5
 
 
 class Glances:
-    """``wanted`` is the switch, and ``chosen`` names the camera. ``worth_it`` says whether the
-    answer would change anything, and ``plays`` whether something keeps the display awake: whoever
-    watches a film is there, and wants no light beside it. ``is_there`` and ``has_left`` hear the
-    answer."""
+    """``began`` says when the day began that they are at. ``wanted`` is the switch, and ``chosen``
+    names the camera. ``worth_it`` says whether the answer would change anything, and ``plays``
+    whether something keeps the display awake: whoever watches a film is there, and wants no light
+    beside it. ``is_there`` and ``has_left`` hear the answer."""
 
     def __init__(
         self,
         clock: Clock,
-        calendar: Callable[[], Calendar],
         looking: Looking,
         *,
+        began: Callable[[], int],
         wanted: Callable[[], bool],
         chosen: Callable[[], str],
         worth_it: Callable[[], bool],
@@ -50,8 +48,8 @@ class Glances:
         spawn: Callable[[Coroutine[Any, Any, object], str], object],
     ) -> None:
         self._clock = clock
-        self._calendar = calendar
         self._looking = looking
+        self._began = began
         self._wanted = wanted
         self._chosen = chosen
         self._worth_it = worth_it
@@ -86,8 +84,7 @@ class Glances:
     def told(self) -> Look:
         """What the page says about it."""
 
-        calendar, now = self._calendar(), self._clock.unix_ms()
-        today = [at for at in self._today if day_of(at, calendar) == day_of(now, calendar)]
+        today = [at for at in self._today if at >= self._began()]
         known, chosen = self._cameras or (), self._chosen()
         # As the camera itself does it: one that somebody has left at the desk is not there, and the
         # one of this Mac is in front of them.

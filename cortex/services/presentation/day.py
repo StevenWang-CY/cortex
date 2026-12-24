@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
@@ -19,11 +20,12 @@ from cortex.link.strokes import BREAK_MS
 from cortex.services.presentation.facts import Facts, Stay, Stretch
 from cortex.services.presentation.hours import day_of
 from cortex.services.presentation.line import (
+    TheirDay,
     longest,
     on_the_line,
     scale,
     table,
-    tidy,
+    their_day,
     total,
     when_there,
     without,
@@ -120,8 +122,8 @@ def _last_on_it(facts: Facts, calendar: Calendar) -> str:
     if before is None or before.end - before.start < _SOMETHING_MS:
         return ""
     long = duration(before.end - before.start)
-    day, today = day_of(before.end, calendar), day_of(facts.now, calendar)
-    if day == today:
+    day, today = day_of(before.end, calendar), _today(facts, calendar).date
+    if day >= today:
         morning = calendar.moment(before.end).hour < 12 <= calendar.moment(facts.now).hour
         return sentence(f"{long} on it {'this morning' if morning else 'earlier today'}")
     return sentence(f"last on it {calendar.seen_from(day, today)}, for {long}")
@@ -171,13 +173,30 @@ def _for_all_to_see(facts: Facts) -> Facts:
     )
 
 
-def _by_day(facts: Facts, calendar: Calendar) -> dict[date, list[Stay]]:
-    """Stays by the day they began on, the latest day first."""
+def _today(facts: Facts, calendar: Calendar) -> TheirDay:
+    """Whoever has ended the day is still at the one that they have ended."""
+
+    return their_day(facts.stays, facts.now if facts.ended is None else facts.ended, calendar)
+
+
+def _by_day(facts: Facts, calendar: Calendar) -> dict[date, tuple[list[Stay], Facts]]:
+    """The stays of each day, the latest day first, and the facts with nothing but what was said on
+    it. Time without a break belongs to the day on which it began."""
 
     days: dict[date, list[Stay]] = {}
-    for stay in tidy(facts.stays):
-        days.setdefault(day_of(stay.start, calendar), []).append(stay)
-    return dict(sorted(days.items(), reverse=True))
+    marks: dict[date, list[tuple[str, int]]] = {}
+    stretches = without_breaks(facts.stays)
+    for stretch in stretches:
+        days.setdefault(day_of(stretch[0].start, calendar), []).extend(stretch)
+    begins = [stretch[0].start for stretch in stretches]
+    for mac, at in facts.marks:
+        place = bisect_right(begins, at) - 1
+        within = place >= 0 and at < stretches[place][-1].end + BREAK_MS
+        marks.setdefault(day_of(begins[place] if within else at, calendar), []).append((mac, at))
+    return {
+        day: (days[day], replace(facts, marks=marks.get(day, ())))
+        for day in sorted(days, reverse=True)
+    }
 
 
 def for_all_to_see(day: PastDay, calendar: Calendar) -> PastDay:
@@ -203,31 +222,43 @@ def for_all_to_see(day: PastDay, calendar: Calendar) -> PastDay:
 def _past_day(
     day: date,
     label: str,
-    stays: Sequence[Stay],
-    facts: Facts,
+    of_it: tuple[Sequence[Stay], Facts],
+    today: TheirDay,
     hours: tuple[int, int],
     calendar: Calendar,
     *,
     pressed: bool,
 ) -> PastDay:
+    stays, facts = of_it
     return PastDay(
         date=day.isoformat(),
-        label="Today" if day == day_of(facts.now, calendar) else label,
+        label="Today" if day == today.date else label,
         detail=calendar.short_date(day),
         total=short_duration(total(stays)),
-        table=table(day, stays, facts, hours, calendar, pressed=pressed),
+        table=table(
+            day, stays, facts, hours, calendar, now=_now_on(day, today, facts), pressed=pressed
+        ),
     )
+
+
+def _now_on(day: date, today: TheirDay, facts: Facts) -> int | None:
+    """The present moment, if it is on this day. A night that was ended after four is over."""
+
+    return facts.now if day == today.date and facts.now < today.until else None
 
 
 def compose_day(facts: Facts, calendar: Calendar, *, rev: int) -> DayView:
     facts = _for_all_to_see(facts)
-    days = _by_day(facts, calendar)
-    today = day_of(facts.now, calendar)
-    stays = days.get(today, [])
-    before = next((past for day, past in days.items() if day < today), [])
+    today, days = _today(facts, calendar), _by_day(facts, calendar)
+    stays, of_today = days.get(today.date, ([], replace(facts, marks=())))
+    before = next((past for day, (past, _) in days.items() if day < today.date), [])
     head = _headline(facts, stays, before, calendar)
-    recent = {day: past for day, past in list(days.items())[:5] if today - day < timedelta(days=8)}
-    hours = scale(recent, facts.now, calendar)
+    recent = {
+        day: past for day, past in list(days.items())[:5] if today.date - day < timedelta(days=8)
+    }
+    latest = min(facts.now, today.until)
+    hours = scale({day: past for day, (past, _) in recent.items()}, today.date, latest, calendar)
+    until = facts.quieted.until if facts.quieted is not None and _is_over(facts) else None
     return DayView(
         rev=rev,
         title=head.title,
@@ -236,15 +267,19 @@ def compose_day(facts: Facts, calendar: Calendar, *, rev: int) -> DayView:
         detail=head.detail,
         told=_told(facts, stays, calendar),
         begin=_begin(facts),
-        day=today.isoformat(),
-        date=calendar.long_date(today),
+        day=today.date.isoformat(),
+        until=until or today.until,
+        date=calendar.long_date(today.date),
         hours24=calendar.hours24,
-        table=table(today, stays, facts, scale({today: stays}, facts.now, calendar), calendar, pressed=True),
+        table=table(
+            today.date, stays, of_today, scale({today.date: stays}, today.date, latest, calendar),
+            calendar, now=_now_on(today.date, today, facts), pressed=True,
+        ),
         # Whoever has ended the day is offered no more work.
         pick_up=() if _is_over(facts) else tuple(facts.pick_up[:6]),
         continue_from=None if _is_over(facts) else facts.continue_from,
         week=tuple(
-            _past_day(day, calendar.weekday(day)[:3], past, facts, hours, calendar, pressed=False)
+            _past_day(day, calendar.weekday(day)[:3], past, today, hours, calendar, pressed=False)
             for day, past in reversed(recent.items())
         ),
         quieted=facts.quieted,
@@ -259,13 +294,15 @@ def compose_days(
     """Past days for the page that lists them, all on one scale."""
 
     facts = _for_all_to_see(facts)
-    days = _by_day(facts, calendar)
-    hours = scale(days, facts.now, calendar)
+    today, days = _today(facts, calendar), _by_day(facts, calendar)
+    hours = scale(
+        {day: past for day, (past, _) in days.items()}, today.date, min(facts.now, today.until), calendar
+    )
     wanted = [day for day in days if before is None or day.isoformat() < before]
     page = wanted[:limit]
     return DaysView(
         days=tuple(
-            _past_day(day, calendar.weekday(day), days[day], facts, hours, calendar, pressed=True)
+            _past_day(day, calendar.weekday(day), days[day], today, hours, calendar, pressed=True)
             for day in page
         ),
         before=page[-1].isoformat() if len(wanted) > limit else None,

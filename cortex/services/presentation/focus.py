@@ -74,6 +74,11 @@ class FocusFacts:
     """When they said themselves that it is hard going."""
     holds: int = 0
     """Until when that counts."""
+    last: int | None = None
+    """When their last long time with one thing today ended, for whom too little was seen since."""
+    mostly: str = ""
+    """The program in which most of the time since then was, or most of today, if it says nothing
+    about that."""
     other_macs: bool = False
     """They have some, and what they say here counts for this one alone."""
     usual: Sequence[tuple[int, float]] = ()
@@ -107,6 +112,13 @@ def compose_focus(facts: FocusFacts, calendar: Calendar, *, rev: int) -> FocusVi
 def _now(facts: FocusFacts, calendar: Calendar) -> tuple[str, str]:
     if facts.unknown is not None:
         title, text = _UNKNOWN[facts.unknown]
+        if facts.unknown == "too little seen":
+            silent = f"in {facts.mostly}, which doesn’t say what is in it."
+            if facts.last is not None:
+                title = f"With one thing until {calendar.clock(facts.last)}."
+                text = f"Since then you were mostly {silent}" if facts.mostly else "Since then too little was seen."
+            elif facts.mostly:
+                text = f"Most of today was {silent}"
         return sentence(title.format(facts.front or "What is in front")), text
     said = sentence(facts.hard)
     if facts.since is None:

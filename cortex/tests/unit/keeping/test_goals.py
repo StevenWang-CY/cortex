@@ -11,11 +11,11 @@ from cortex.services.keeping.goals import LONGEST, MOST, Goal, Goals
 from cortex.storage.database import StorageError
 from cortex.storage.key_value_store import GOALS
 from cortex.tests.support.shelf import Shelf
-from cortex.tests.unit.keeping.conftest import HERE, Time, Told, at
+from cortex.tests.unit.keeping.conftest import Time, Told, at, this_morning
 
 
 async def begin(shelf: Shelf, clock: Time, told: Told | None = None) -> Goals:
-    goals = Goals(shelf, clock, lambda: HERE, told or Told())
+    goals = Goals(shelf, clock, lambda: this_morning(clock), told or Told())
     await goals.load()
     return goals
 
@@ -56,6 +56,19 @@ async def test_the_next_morning_there_is_none(shelf: Shelf, clock: Time) -> None
     clock.passes(1)
     assert (goals.current, (await begin(shelf, clock)).current) == (None, None)
     assert goals.recent() == ["Thesis"]
+
+
+async def test_it_holds_for_as_long_as_their_day_does(shelf: Shelf, clock: Time) -> None:
+    """Also if they name it after four in the morning, and are still up."""
+
+    began = [at(4)]
+    goals = Goals(shelf, clock, lambda: began[0], Told())
+    clock.passes(14.5 * 60)
+    await goals.set("Migrate the database")
+    clock.passes(60)
+    assert goals.title == "Migrate the database"
+    began[0] = at(5, day=23)
+    assert goals.current is None
 
 
 async def test_the_same_goal_again_was_not_begun_anew(shelf: Shelf, clock: Time) -> None:
@@ -122,7 +135,9 @@ async def test_nobody_hears_of_a_goal_that_a_crash_could_still_undo(
     shelf: Shelf, clock: Time
 ) -> None:
     on_the_disk: list[str] = []
-    goals = Goals(shelf, clock, lambda: HERE, lambda: on_the_disk.append(shelf.written[GOALS]))
+    goals = Goals(
+        shelf, clock, lambda: this_morning(clock), lambda: on_the_disk.append(shelf.written[GOALS])
+    )
     await goals.set("Thesis")
     await goals.learn([Goal("Taxes", at(9))])
     await goals.forget_before(at(10))
@@ -163,7 +178,9 @@ async def test_whoever_hears_of_one_that_could_not_be_written_down_hears_that_as
     shelf: Shelf, clock: Time
 ) -> None:
     heard: list[tuple[str, bool]] = []
-    goals = Goals(shelf, clock, lambda: HERE, lambda: heard.append((goals.title, goals.written)))
+    goals = Goals(
+        shelf, clock, lambda: this_morning(clock), lambda: heard.append((goals.title, goals.written))
+    )
     shelf.broken = True
     await goals.set("Thesis")
     assert heard == [("Thesis", False)]

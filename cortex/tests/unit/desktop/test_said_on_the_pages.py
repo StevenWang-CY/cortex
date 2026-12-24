@@ -63,7 +63,7 @@ def test_what_is_said_of_today_leaves_the_page(host: Host) -> None:
 def test_nothing_is_seen_of_it_before_somebody_presses(host: Host) -> None:
     before = host.words()
     press(host.page.timetable, ERROR)
-    assert "8:41 to 9:08, the same error for twenty-seven minutes." in host.words()
+    assert "8:41 to 9:08, the same error." in host.words()
     click(host.button("Never mind"))
     assert host.words() == before
 
@@ -143,7 +143,7 @@ def test_a_day_that_is_over_is_pressed_like_today(life: Life) -> None:
     table = life.page.day.table
     hard = next(index for index, part in enumerate(table.parts) if part.said.startswith("11:00 to 11:27"))
     press(table, hard)
-    assert "11:00 to 11:27, the same error for twenty-seven minutes. / It was easy / Never mind" in life.words
+    assert "11:00 to 11:27, the same error. / It was easy / Never mind" in life.words
     slip(life).answers[0].click()
     yesterday = FIRST - timedelta(days=1)
     assert said == [SaidAct(word="easy", start=moment(yesterday, 11), end=moment(yesterday, 11, 27))]

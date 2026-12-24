@@ -96,9 +96,9 @@ held together by [`contracts/timetable.json`](../contracts/timetable.json).
   last quarter of an hour is always even, and before that the weight comes slowly, so
   nobody can watch it.
 - **What was hard going is underlined**, thinly, as with a pencil, at most twice a
-  day. The words below it are a fact that anybody can check: "the same error for
-  twenty-seven minutes". They begin with the stretch or end with it, and move only as far as
-  something else makes them. Where there is no room there is only the line, and the
+  day. The words below it are a fact that anybody can check: "the same error". How long
+  that was, the stroke says. They begin with the stretch or end with it, and move only as
+  far as something else makes them. Where there is no room there is only the line, and the
   day's own sentence has the words.
 - **A press on the line means the stretch there.** The highlighter goes from now to that
   stretch, and right under the day stands what Cortex took it for, what can be said to

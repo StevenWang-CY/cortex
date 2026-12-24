@@ -424,9 +424,13 @@ export interface DayView {
    */
   begin?: PickUp | null;
   /**
-   * ISO date. A document from yesterday is not today's.
+   * ISO date of the day that somebody is at. Whoever works past four in the morning is still at the one before.
    */
   day: string;
+  /**
+   * Unix ms. From then on this day is over, unless Cortex has told another document. It always says so. Without it, the date tells.
+   */
+  until?: number | null;
   /**
    * 'Tuesday 22 December'.
    */
