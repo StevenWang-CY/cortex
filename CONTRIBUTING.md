@@ -42,7 +42,7 @@ pasted into the app goes first. Until you switch Claude on, nobody is asked.
 | --- | --- |
 | `make app` | The app, with the daemon in it. |
 | `make dev` | The daemon alone, in the terminal. |
-| `make test` | The tests in Python. |
+| `make test` | The tests in Python, on all cores. `make test JOBS=2` leaves some of the Mac to you. |
 | `make together` | The app, a real browser and an editor, all connected, through whole days. It builds what it needs and takes about three minutes. |
 | `make lint`, `make typecheck` | ruff, and mypy at its strictest. |
 | `make generate` | Writes again whatever a program has written. |

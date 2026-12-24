@@ -87,7 +87,6 @@ def main(arguments: Sequence[str] | None = None) -> int:
     parser.add_argument("--macs", type=int, default=2)
     parser.add_argument("--all", action="store_true", help="routine letters as well")
     asked = parser.parse_args(arguments)
-    logging.disable(logging.CRITICAL)
     names = [*FOUND_BY_LUCK, *FOUND_BY_A_SCENE]
     words = " ".join(asked.words).casefold()
     meant = [name for name in names if words and words in name.casefold()]
@@ -112,4 +111,5 @@ def main(arguments: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    logging.disable(logging.CRITICAL)
     sys.exit(main())

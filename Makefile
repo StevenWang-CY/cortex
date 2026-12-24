@@ -5,6 +5,8 @@ UV            := uv
 UV_RUN        := $(UV) run --project cortex --locked --extra dev
 PY            := $(UV_RUN) python
 PYTEST        := $(UV_RUN) pytest
+# How many tests run at the same time. `auto`: as many as this Mac has cores.
+JOBS          ?= auto
 RUFF          := $(UV_RUN) ruff
 MYPY          := $(UV_RUN) mypy
 EXT_DIR       := cortex/apps/browser_extension
@@ -42,8 +44,8 @@ dev: ## Start the daemon by itself, in this terminal (HTTP :9472, WebSocket :947
 
 # ─── Tests / quality ──────────────────────────────────────────────────
 
-test: ## Python tests (use verify for the full release checks)
-	$(PYTEST) cortex/tests/
+test: ## Python tests on all cores, or on fewer with JOBS=2 (use verify for the full release checks)
+	$(PYTEST) cortex/tests/ -q --numprocesses $(JOBS) --dist loadfile
 
 test-unit: ## Unit tests only
 	$(PYTEST) cortex/tests/unit/

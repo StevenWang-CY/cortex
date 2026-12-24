@@ -6,6 +6,7 @@ because many of them look up their paths once and keep them.
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import tempfile
@@ -174,3 +175,14 @@ def _what_is_kept_ends_with_its_test() -> Iterator[None]:
     shutil.rmtree(_SANDBOX_HOME / "storage", ignore_errors=True)
     for name in ("goals", "quiet_mode_history", "cost_ledger", "store"):  # Of older versions.
         (get_config_dir() / f"{name}.json").unlink(missing_ok=True)
+
+
+@pytest.fixture(autouse=True)
+def _whoever_switches_the_log_off_switches_it_on() -> Iterator[None]:
+    """It goes for the whole process. Whatever comes after such a test hears nothing any more, and
+    what that is depends on how many processes there are."""
+
+    yield
+    if logging.root.manager.disable:
+        logging.disable(logging.NOTSET)
+        pytest.fail("it has left the log switched off for every test after it")
