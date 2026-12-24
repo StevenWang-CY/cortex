@@ -41,10 +41,11 @@ class Diagnostics:
         self._happened.appendleft(Happened(at=self._clock.unix_ms(), text=text))
         self.changed()
 
-    def forget(self) -> None:
-        """What has happened until now is nobody's business any more."""
+    def forget_between(self, first: int, until: int) -> None:
+        """What has happened between these two moments is nobody's business any more."""
 
-        self._happened.clear()
+        left = [one for one in self._happened if not first <= one.at < until]
+        self._happened = deque(left, maxlen=MOST)
         self.changed()
 
     def changed(self) -> None:

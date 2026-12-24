@@ -108,6 +108,13 @@ async def test_what_was_erased_is_not_offered_any_more() -> None:
     assert titles(rows) == []
 
 
+async def test_of_a_day_that_was_erased_no_page_is_offered() -> None:
+    rows = Rows()
+    rows.hear([visit("talk", 36), visit("paper", 30), visit("film", 2)])
+    await rows.forget_between(at(4, day=21), at(4))
+    assert titles(rows) == ["The film", "The talk"]
+
+
 def test_under_a_goal_there_is_no_film_that_has_nothing_to_do_with_it() -> None:
     goal = ["Write the parser"]
     rows = Rows(goal=lambda: goal[0])

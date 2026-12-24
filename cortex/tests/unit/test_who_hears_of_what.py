@@ -10,6 +10,7 @@ import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -335,7 +336,8 @@ async def test_nobody_speaks_of_what_was_noticed_before_everything_was_erased(
     if where == "here":
         await maintenance.erase(EVERYTHING)
     else:
-        await maintenance.erase_before(mac.clock.unix_ms())
+        # This one hears of it a little later, or of another day, since which nothing has changed.
+        await maintenance.erase_between(0, mac.clock.unix_ms() - 5_000)
     await mac.passes(20 * MINUTE)
     assert mac.window.views == []
 
@@ -378,14 +380,19 @@ async def test_what_was_learned_of_somebody_goes_with_everything_else(begin: Beg
     assert (await _kept(learned, "breaks"))["offers"] == []
 
 
-async def test_nobody_remembers_when_they_were_on_a_goal_that_is_erased(begin: Begin) -> None:
+@pytest.mark.parametrize("what", ["everything", "that day"])
+async def test_nobody_remembers_when_they_were_on_a_goal_that_is_erased(begin: Begin, what: str) -> None:
     mac = await _has_learned_something(begin)
+    day = date.fromisoformat(mac.window.day.day)
     mac.parts.sessions.look()
     await mac.parts.sessions.keep()
     mac.clock.sleep(DAY_MS)
     before, now = mac.parts.last_on_it, mac.clock.unix_ms()
     await until(lambda: before.of("finish the parser", now) is not None)
-    await mac.daemon.home.maintenance.erase(EVERYTHING)
+    if what == "everything":
+        await mac.daemon.home.maintenance.erase(EVERYTHING)
+    else:
+        await mac.parts.erasing.day(*await mac.parts.today.edges(day))
     assert before.of("finish the parser", now) is None
     await settled(50)
     assert before.of("finish the parser", now) is None, "nor does anybody find it again"

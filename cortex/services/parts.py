@@ -66,7 +66,7 @@ from cortex.services.handoff import Handoff
 from cortex.services.intervention_engine.transaction import InterventionTransactionCoordinator
 from cortex.services.keeping.day import Day
 from cortex.services.keeping.forgetting import Forgetting
-from cortex.services.keeping.goals import Goals
+from cortex.services.keeping.goals import Goal, Goals
 from cortex.services.keeping.local_time import this_mac
 from cortex.services.keeping.presence import Presence
 from cortex.services.keeping.quiet import Quiet
@@ -210,7 +210,7 @@ class Parts:
         self.day = Day(
             learned, clock, calendar, idle=lambda: surroundings.is_there(self._idle()),
             paused=lambda: self.quiet.paused, changed=self._day_changed,
-            stayed=lambda start, end: self.sharing.stayed(start, end),
+            stayed=lambda start, end: self.sharing.stayed(start, end), begins=self.link.begins,
         )  # fmt: skip
         self._archive = SessionFiles(
             home.storage / "sessions", home.database, most_mb=config.storage.max_total_size_mb
@@ -302,7 +302,8 @@ class Parts:
             sessions=self.sessions, consent=desk.consent, app=__version__,
             chosen=lambda: self.reception.tell_settings(),
             step_back=self.card.step_back, withdrawn=self.card.nudge,
-            erase_before=lambda moment: self.erasing.before(moment), changed=self._link_changed,
+            erase_between=lambda first, until: self.erasing.between(first, until),
+            changed=self._link_changed,
             note=self.diagnostics.note,
         )  # fmt: skip
         self.macs = Macs(
@@ -317,8 +318,9 @@ class Parts:
             changed=lambda: self.today.changed(), spawn=spawn,
         )  # fmt: skip
         self.erasing = Erasing(
-            home.maintenance, self.link, self.sharing, self.forgetting, self.handoff.forget
-        )
+            home.maintenance, self.link, self.sharing, self.forgetting, self.handoff.forget,
+            Firmly(lasting), clock,
+        )  # fmt: skip
         self.today = Today(
             clock, calendar, day=self.day, goals=self.goals, quiet=self.quiet,
             measured=self.following.of, before=self.last_on_it.of, onward=self.handoff,
@@ -389,17 +391,18 @@ class Parts:
         # Consent that was withdrawn a moment ago still has something taken back.
         home.maintenance.before_erasing("consent", desk.coordinator.close_what_is_over)
         erased = home.maintenance.when_erased
-        erased("interventions", desk.coordinator.forget)
         erased("consent", desk.consent.forget)
-        erased("sessions", self.sessions.forget, before=self.sessions.forget_before)
-        erased("derived", self.day.forget, before=self.day.forget_before)
-        erased("derived", self.goals.forget, before=self.goals.forget_before)
+        erased("sessions", self.sessions.forget, between=self.sessions.forget_between)
+        erased("derived", self.day.forget, between=self.day.forget_between)
+        # Those of sessions that are left by then are still theirs.
+        erased("derived", self.goals.forget, between=self._forget_goals_between)
         for owner in (self.rows, desk.helpfulness, self.breaks, self.onward):
-            erased("derived", owner.forget)
-        erased("derived", self.following.erased, before=self.following.forget_before)
+            erased("derived", owner.forget, between=owner.forget_between)
+        erased("derived", self.following.erased, between=self.following.forget_between)
         # The rows themselves go with the rest. Nobody has another copy of them.
-        erased("derived", nullcontext, before=about_claude.went.forget)
-        erased("derived", self._forget_the_moment)
+        erased("derived", nullcontext, between=about_claude.went.forget)
+        home.maintenance.while_erased("interventions", desk.coordinator.forget)
+        home.maintenance.while_erased("derived", self._forget_the_moment)
         for let_go in (
             self.forgetting.tidy, desk.helpfulness.tidy, self.onward.tidy, self.link.tidy,
             self._forget_old_times,
@@ -433,6 +436,7 @@ class Parts:
         await self.sessions.load()
         await self.breaks.load()
         await self.onward.load()
+        await self.erasing.load()
         if self.study is not None:
             await self.study.start()
         await self._desk.coordinator.begin_again()
@@ -525,10 +529,17 @@ class Parts:
             "known": shared_json.to_json(known),
         }  # fmt: skip
 
+    async def _forget_goals_between(self, first: int, until: int) -> None:
+        """All but those that they were at on another day, too."""
+
+        others = await self.sessions.goals() if first else ()
+        await self.goals.forget_between(first, until, (Goal(title, at) for title, at in others))
+
     @asynccontextmanager
-    async def _forget_the_moment(self) -> AsyncIterator[None]:
-        """Nothing more goes to Claude of what is erased now. Once everything else is gone, what was
-        only remembered goes too."""
+    async def _forget_the_moment(self, first: int, until: int) -> AsyncIterator[None]:
+        """Nothing more goes to Claude of what is erased now. Once everything else is gone, what is
+        only remembered goes too, whichever day it was: what is on the screen may have been there
+        since then."""
 
         self.about_claude.nothing_unread()
         yield
@@ -540,7 +551,7 @@ class Parts:
         self.last_on_it.forget()
         self.asking.forget()
         self.looking.forget()
-        self.diagnostics.forget()
+        self.diagnostics.forget_between(first, until)
 
     async def _forget_old_times(self) -> None:
         """What the estimate knows of a day goes together with the day."""

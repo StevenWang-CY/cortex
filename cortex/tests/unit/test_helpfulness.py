@@ -378,3 +378,24 @@ async def test_once_everything_is_erased_nothing_is_known_of_it(said: Said) -> N
     assert "adrift" not in str(said.shelf.written)
     assert said.knows.may_say("adrift", "write the report")
     assert (said.knows.spoken(), dict(said.knows.open)) == (Spoken(), {})
+
+
+async def test_of_a_day_that_was_erased_nothing_is_known_of_it(said: Said) -> None:
+    """Neither what was said on it, nor a silence that has begun then."""
+
+    await said.says("same error", "kept", about="before")
+    said.passes(days=1)
+    first = said.clock.unix_ms()
+    for _ in range(3):
+        await said.says("adrift", "turned_down", about="private")
+    assert not said.knows.may_say("adrift", "private")
+    said.passes(days=1)
+    until = said.clock.unix_ms()
+    await said.says("same error", "kept", about="after")
+    await said.knows.forget_between(first, until)
+    for _ in range(2):
+        assert [one.reason for one in said.knows._spoken] == ["same error", "same error"]
+        assert said.knows.may_say("adrift", "private")
+        await said.starts_again()
+    kept = json.loads(said.shelf.written["what_was_said"])
+    assert "adrift" not in str(kept) and len(kept["said"]) == 2

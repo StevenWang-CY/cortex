@@ -175,7 +175,9 @@ neither the relay nor the Mac that wrote it.
 
 **Today can be forgotten up to now.** Up to when that is goes by whichever clock is ahead, and is later
 than any date that a Mac has told. Whatever happens from then on is to stay, so a Mac whose clock is some
-minutes behind gives it that date instead of its own.
+minutes behind gives it that date instead of its own. On one whose clock is ahead, what it has not told
+yet may bear a later date although it was before. So the wish also says when it was made by the clock of
+the relay, which is the same one for all of them, and each Mac works out what its own has shown then.
 
 **What stays** are pauses, and how much money was spent in which hour, because a limit counts on it. Both
 are numbers that do not say what somebody did.

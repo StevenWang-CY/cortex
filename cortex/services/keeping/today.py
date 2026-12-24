@@ -25,7 +25,14 @@ from cortex.services.keeping.quiet import Quiet
 from cortex.services.presentation.day import compose_day, compose_days
 from cortex.services.presentation.facts import Begin, Facts, MacLane, Reading, Stay, Stretch
 from cortex.services.presentation.hours import NIGHT_ENDS, at_hour, day_of
-from cortex.services.presentation.line import TheirDay, their_day, tidy, total, without_breaks
+from cortex.services.presentation.line import (
+    TheirDay,
+    edges,
+    their_day,
+    tidy,
+    total,
+    without_breaks,
+)
 from cortex.services.presentation.quieted import tell_quiet
 from cortex.services.presentation.words import MINUTE_MS, Calendar
 
@@ -197,6 +204,12 @@ class Today:
         return await asyncio.to_thread(
             compose_days, facts, calendar, before=before, limit=A_PAGE
         )
+
+    async def edges(self, day: date) -> tuple[int, int]:
+        """Between which moments the page of this day lies."""
+
+        pages, others = await self._day.all(), self._elsewhere(0)
+        return edges(day, [*_stays(pages), *others.stays], self._calendar())
 
     async def days_with(self, at: int | None) -> DaysView:
         """The fourteen days that end with the one of this moment, or the latest if it is among

@@ -16,8 +16,8 @@ from typing import Any
 
 from cortex.application.clock import Clock
 from cortex.libs.ports.store import Shelf
-from cortex.link.strokes import BREAK_MS, Strokes
-from cortex.services.presentation.hours import day_of, next_morning
+from cortex.link.strokes import BREAK_MS, Strokes, joined
+from cortex.services.presentation.hours import NIGHT_ENDS, at_hour, day_of, next_morning
 from cortex.services.presentation.words import MINUTE_MS, Calendar
 from cortex.storage.database import StorageCorruptionError, StorageError
 from cortex.storage.key_value_store import DAYS
@@ -42,13 +42,18 @@ class Page:
     stays: list[tuple[int, int]] = field(default_factory=list)
     marks: list[int] = field(default_factory=list)
 
-    def since(self, moment: int) -> Page:
-        """The same without what was over before a moment."""
+    def lose(self, first: int, until: int) -> list[tuple[int, int]]:
+        """Whatever began between these two moments. Returns what of it went on after them."""
 
-        return Page(
-            [stay for stay in self.stays if stay[1] >= moment],
-            [at for at in self.marks if at >= moment],
-        )
+        rest = [(until, end) for start, end in self.stays if first <= start < until < end]
+        self.stays = [stay for stay in self.stays if not first <= stay[0] < until]
+        self.marks = [at for at in self.marks if not first <= at < until]
+        return rest
+
+    def has(self, first: int, until: int) -> bool:
+        """Something in it began between these two moments."""
+
+        return any(first <= at < until for at in (*self.marks, *(start for start, _ in self.stays)))
 
     def to_json(self) -> dict[str, Any]:
         return {"stays": self.stays, "marks": self.marks}
@@ -64,7 +69,8 @@ class Day:
     ``idle`` says for how many seconds nobody has touched this Mac, or ``None`` if nobody
     can be there. While ``paused`` says so, nobody is looked after. ``changed`` is called
     when the drawing is another one, and once a minute while somebody works. ``stayed`` hears
-    of a stay when it is over, and every quarter of an hour in between.
+    of a stay when it is over, and every quarter of an hour in between. ``begins`` says which date
+    this moment has. It is a later one if this time was forgotten a moment ago, by another clock.
     """
 
     def __init__(
@@ -77,6 +83,7 @@ class Day:
         paused: Callable[[], bool],
         changed: Callable[[], None],
         stayed: Callable[[int, int], None] = lambda start, end: None,
+        begins: Callable[[int], int] = lambda at: at,
     ) -> None:
         self._shelf = shelf
         self._clock = clock
@@ -85,6 +92,7 @@ class Day:
         self._paused = paused
         self._changed = changed
         self._stayed = stayed
+        self._begins = begins
         self._pages: dict[date, Page] = {}
         self._strokes = Strokes()
         self._told: tuple[int, int] | None = None
@@ -126,10 +134,13 @@ class Day:
         if idle is None:
             self._stop()
             return AWAY
-        for start, end in self._strokes.touched(now, round(idle * 1000)):
-            if self.stay is None or self.stay[0] != start:
-                self._add(start, end)
-            self._stayed(start, end)
+        touched = now - round(idle * 1000)
+        # Whoever has touched nothing since that time was forgotten has not been there again.
+        if self._begins(touched) == touched:
+            for start, end in self._strokes.touched(now, now - touched):
+                if self.stay is None or self.stay[0] != start:
+                    self._add(start, end)
+                self._stayed(start, end)
         self._tell(idle)
         return IN_USE if idle < 60.0 else AWAY
 
@@ -143,7 +154,7 @@ class Day:
     def spoke(self) -> None:
         """Cortex said something at this moment."""
 
-        now = self._clock.unix_ms()
+        now = self._begins(self._clock.unix_ms())
         self._page(now).marks.append(now)
         self._written_at = 0
         self._changed()
@@ -179,7 +190,7 @@ class Day:
             for day, before in older.items():
                 at_hand = today - day < timedelta(days=AT_HAND)
                 page = (self._pages if at_hand else kept).get(day) or Page()
-                page.stays = _joined([*before, *page.stays])
+                page.stays = joined([*before, *page.stays])
                 if at_hand:
                     self._pages[day] = page
                     page = self._page_with_stay(day)
@@ -231,31 +242,44 @@ class Day:
             self._strokes = Strokes()
         self._changed()
 
-    async def forget_before(self, moment: int) -> None:
-        """Erase what was over before a moment, on the disk too. A stay that goes beyond it was
-        not. Raises if the disk cannot be written: then some of it still stands there, and is known
-        here, until this is asked for again."""
+    async def forget_between(self, first: int, until: int) -> None:
+        """Erase whatever began between these two moments, on the disk too. A stay that went on after
+        that begins with the second one, also if it goes on now. Raises if the disk cannot be written:
+        then some of it still stands there, until this is asked for again."""
 
+        calendar = self._calendar()
         async with self._turn:
-            stay, its_day = self.stay, self._day_of_stay()
-            over = stay is not None and stay[1] < moment
-            kept = {**{day: page async for day, page in self._written()}, **self._pages}
-            for day, page in kept.items():
-                left = page.since(moment)
-                if left == page and not (over and day in its_day):
-                    continue
-                if stay is not None and not over and day in its_day:
-                    left.stays.append(stay)
-                name = f"{DAYS}{day.isoformat()}"
-                if left.stays or left.marks:
-                    await self._shelf.set_json(name, left.to_json())
+            written = dict[date, Page]()
+            for name in await self._shelf.keys(DAYS):
+                if (page := await self._read(name)) is not None:
+                    written[_day(name)] = page
+                elif first <= at_hour(_day(name), NIGHT_ENDS, calendar) < until:
+                    await self._shelf.delete(name)
+            # All of this is one step. Whoever looks or speaks while it is written down adds to what
+            # is left.
+            older = {day: page for day, page in written.items() if day not in self._pages}
+            news = {
+                day for pages in (written, self._pages) for day, page in pages.items()
+                if page.has(first, until)
+            }  # fmt: skip
+            rest = [stay for pages in (older, self._pages) for page in pages.values()
+                    for stay in page.lose(first, until)]
+            if self.stay is not None and first <= self.stay[0] < until:
+                news |= self._day_of_stay()
+                self._strokes = Strokes(until, self.stay[1]) if until < self.stay[1] else Strokes()
+                news |= self._day_of_stay()
+            for start, end in rest:
+                day = day_of(start, calendar)
+                page = older.get(day) or self._pages.setdefault(day, Page())
+                page.stays = joined([*page.stays, (start, end)])
+                news.add(day)
+            for day in sorted(news):
+                page, name = older.get(day) or self._page_with_stay(day), f"{DAYS}{day.isoformat()}"
+                if page.stays or page.marks:
+                    await self._shelf.set_json(name, page.to_json())
                 else:
                     await self._shelf.delete(name)
-                # Something may have been added to it while that was written.
-                left = page.since(moment)
-                page.stays, page.marks = left.stays, left.marks
-            if over and self.stay == stay:
-                self._strokes = Strokes()
+            self._pages = {day: page for day, page in self._pages.items() if page.stays or page.marks}
         self._changed()
 
     # -- inside ------------------------------------------------------------
@@ -307,29 +331,18 @@ class Day:
 
         try:
             for name in await self._shelf.keys(DAYS):
-                if _day(name) < since:
-                    continue
-                try:
-                    kept = await self._shelf.get_json(name)
-                except StorageCorruptionError as error:
-                    logger.warning("%s cannot be read: %s", name, error)
-                    continue
-                if kept is not None:
-                    yield _day(name), Page.from_json(kept)
+                if _day(name) >= since and (page := await self._read(name)) is not None:
+                    yield _day(name), page
         except StorageError as error:
             logger.warning("The days before cannot be read: %s", error)
 
-
-def _joined(stays: Iterable[tuple[int, int]]) -> list[tuple[int, int]]:
-    """In order, and none within another."""
-
-    found: list[tuple[int, int]] = []
-    for start, end in sorted(stays):
-        if found and start <= found[-1][1]:
-            found[-1] = found[-1][0], max(found[-1][1], end)
-        else:
-            found.append((start, end))
-    return found
+    async def _read(self, name: str) -> Page | None:
+        try:
+            kept = await self._shelf.get_json(name)
+        except StorageCorruptionError as error:
+            logger.warning("%s cannot be read: %s", name, error)
+            return None
+        return None if kept is None else Page.from_json(kept)
 
 
 def _day(name: str) -> date:

@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from datetime import date, timedelta
+from typing import Any
 
 import pytest
 
 from cortex.services.keeping.day import AWAY, IN_USE, Day
-from cortex.storage.database import StorageError
+from cortex.storage.database import StorageCorruptionError, StorageError
 from cortex.tests.support.shelf import Shelf
 from cortex.tests.unit.keeping.conftest import HERE, Time, Told, at
 
@@ -284,10 +285,10 @@ async def test_days_from_before_the_line_are_drawn_too(
     assert date(2026, 12, 21) in again.pages(), "it is one of the days at hand"
 
 
-async def test_what_was_over_before_a_moment_can_be_erased_alone(
+async def test_what_was_before_a_moment_can_be_erased_alone(
     shelf: Shelf, clock: Time, person: Person
 ) -> None:
-    """A stay that went on beyond it was not over."""
+    """Of a stay that went on beyond it the rest is left."""
 
     await shelf.set_json("day:2026-11-03", {"stays": [[at(9, 0, 3, 11), at(10, 0, 3, 11)]], "marks": []})
     day = await begin(shelf, clock, person)
@@ -296,24 +297,104 @@ async def test_what_was_over_before_a_moment_can_be_erased_alone(
         await works(day, clock, person, minutes)
         day.spoke()
         clock.passes(20)
-    later = [(at(14, 30) + 10_000, at(14, 50)), (at(15, 10) + 10_000, at(15, 20))]
-    await day.forget_before(at(14, 40))
+    later = [(at(14, 40), at(14, 50)), (at(15, 10) + 10_000, at(15, 20))]
+    await day.forget_between(0, at(14, 40))
     assert stays(day) == later and [page.marks for page in day.pages().values()] == [[at(14, 50), at(15, 20)]]
     assert [*shelf.written] == ["day:2026-12-22"] and stays(await begin(shelf, clock, person)) == later
     shelf.broken = True
     with pytest.raises(StorageError):
-        await day.forget_before(at(16))
+        await day.forget_between(0, at(16))
     shelf.broken = False
-    await day.forget_before(at(16))
+    await day.forget_between(0, at(16))
     assert (day.stay, stays(day), shelf.written) == (None, [], {})
     # The next stay is all there is of this day.
     await works(day, clock, person, 5)
     assert stays(await begin(shelf, clock, person)) != []
-    await day.forget_before(at(18))
+    await day.forget_between(0, at(18))
     assert (stays(day), shelf.written) == ([], {})
 
 
-async def test_whoever_comes_back_while_it_is_erased_was_not_gone(
+async def test_one_day_can_be_erased_and_the_days_beside_it_stay_whole(
+    shelf: Shelf, clock: Time, person: Person
+) -> None:
+    """Also one so long ago that it is on the disk alone, and one that nobody can read."""
+
+    def page(day: int, month: int = 12) -> dict[str, Any]:
+        stays = [[at(9, 0, day, month), at(12, 0, day, month)], [at(23, 0, day, month), at(5, 30, day + 1, month)]]
+        return {"stays": stays, "marks": [at(10, 0, day, month)]}
+
+    days = {f"day:2026-{month}-{day:02}": page(day, month) for month in (11, 12) for day in (18, 19, 20)}
+    for name, kept in days.items():
+        await shelf.set_json(name, kept)
+    day = await begin(shelf, clock, person)
+    day.look()
+    await works(day, clock, person, 10)
+    await day.keep(now=True)
+    today = stays(day)[-1]
+    shelf.broken = True
+    for month in (11, 12):
+        with pytest.raises(StorageError):
+            await day.forget_between(at(5, 35, 19, month), at(5, 35, 20, month))
+    shelf.broken = False
+    for month in (11, 12):
+        await day.forget_between(at(5, 35, 19, month), at(5, 35, 20, month))
+        del days[f"day:2026-{month}-19"]
+    for known in (day, await begin(shelf, clock, person)):
+        assert {f"day:{date}": page.to_json() for date, page in (await known.all()).items()} == {
+            name: {"stays": [tuple(stay) for stay in kept["stays"]], "marks": kept["marks"]}
+            for name, kept in days.items()
+        } | {"day:2026-12-22": {"stays": [today], "marks": []}}
+    await shelf.set_json("day:2026-11-18", {})
+    get_json = shelf.get_json
+
+    async def damaged(name: str) -> dict[str, object] | None:
+        if name == "day:2026-11-18":
+            raise StorageCorruptionError(name)
+        return await get_json(name)
+
+    shelf.get_json = damaged  # type: ignore[method-assign]
+    await day.forget_between(at(5, 35, 20, 11), at(5, 35, 21, 11))
+    assert "day:2026-11-18" in shelf.written and "day:2026-11-20" not in shelf.written
+    await day.forget_between(at(4, 0, 18, 11), at(5, 35, 19, 11))
+    assert "day:2026-11-18" not in shelf.written
+
+
+async def test_what_went_on_after_it_goes_to_the_day_on_which_it_begins_then(
+    shelf: Shelf, clock: Time, person: Person
+) -> None:
+    """Another Mac has had a day forgotten, and could not know of a night on this one."""
+
+    night = {"stays": [[at(23, 0, 19), at(6, 0, 20)]], "marks": [at(23, 30, 19)]}
+    await shelf.set_json("day:2026-12-19", night)
+    await shelf.set_json("day:2026-12-20", {"stays": [[at(9, 0, 20), at(10, 0, 20)]], "marks": []})
+    day = await begin(shelf, clock, person)
+    for _ in range(2):
+        await day.forget_between(at(4, 0, 19), at(4, 0, 20))
+        assert stays(day) == [(at(4, 0, 20), at(6, 0, 20)), (at(9, 0, 20), at(10, 0, 20))]
+        assert [*shelf.written] == ["day:2026-12-20"]
+        assert stays(await begin(shelf, clock, person)) == stays(day)
+
+
+async def test_what_goes_on_begins_anew_also_by_a_clock_that_is_behind(
+    shelf: Shelf, clock: Time, person: Person, told: Told
+) -> None:
+    until = at(14, 13)
+    day = Day(
+        shelf, clock, lambda: HERE, idle=person.idle, paused=lambda: False, changed=told,
+        begins=lambda moment: max(moment, until) if day.stay is None else moment,
+    )  # fmt: skip
+    day._strokes.touched(clock.unix_ms(), 0)
+    await works(day, clock, person, 10)
+    day.spoke()
+    await day.forget_between(at(4), until)
+    assert (day.pages(), shelf.written) == ({}, {})
+    day.spoke()
+    await works(day, clock, person, 5)
+    assert stays(day) == [(until, at(14, 15))]
+    assert [page.marks for page in day.pages().values()] == [[until]]
+
+
+async def test_whoever_comes_back_while_it_is_erased_is_there_from_then_on(
     shelf: Shelf, clock: Time, person: Person, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     day = await begin(shelf, clock, person)
@@ -329,11 +410,12 @@ async def test_whoever_comes_back_while_it_is_erased_was_not_gone(
         await delete(name)
 
     monkeypatch.setattr(shelf, "delete", takes_a_moment)
-    await day.forget_before(at(14, 11))
-    assert day.stay == (at(14), at(14, 12))
+    await day.forget_between(0, at(14, 11))
+    assert day.stay == (at(14, 12), at(14, 12))
+    await works(day, clock, person, 1)
     await day.keep(now=True)
     again = await begin(shelf, clock, person)
-    assert stays(again) == [(at(14), at(14, 12))]
+    assert stays(again) == [(at(14, 12), at(14, 13))]
     assert [page.marks for page in again.pages().values()] == [[at(14, 12)]]
 
 

@@ -8,6 +8,7 @@ the day without hearing about every minute of it.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 BREAK_MS = 5 * 60_000
@@ -50,3 +51,15 @@ class Strokes:
         """The stroke as it stands, for drawing."""
 
         return None if self.start is None else (self.start, self.end)
+
+
+def joined(stretches: Iterable[tuple[int, int]]) -> list[tuple[int, int]]:
+    """In order, with those that touch as one."""
+
+    found: list[tuple[int, int]] = []
+    for first, until in sorted(stretches):
+        if found and first <= found[-1][1]:
+            found[-1] = found[-1][0], max(found[-1][1], until)
+        else:
+            found.append((first, until))
+    return found

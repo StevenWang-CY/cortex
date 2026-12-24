@@ -27,6 +27,7 @@ from cortex.services.keeping.record import Record
 from cortex.services.presentation.facts import Stay, Stretch
 from cortex.services.presentation.line import is_a_break, total, without, without_breaks
 from cortex.services.presentation.words import HOUR_MS, MINUTE_MS
+from cortex.storage.key_value_store import BREAKS
 
 BREATHING = 5 * 60
 """Seconds for which the breathing screen is open."""
@@ -99,7 +100,7 @@ class Breaks:
         self._chosen = chosen
         self._hard = hard
         self._was_taken = was_taken
-        self._record = Record(store, "breaks", self._to_json)
+        self._record = Record(store, BREAKS, self._to_json)
         self._offers: list[Offer] = []
         self._rested = 0
         """Until when they have breathed along last, or have done nothing but watch a film. The line
@@ -205,6 +206,13 @@ class Breaks:
             yield
             self._offers.clear()
             self._rested = 0
+
+    async def forget_between(self, first: int, until: int) -> None:
+        """Know nothing of those between these two moments. Raises if the disk cannot be written."""
+
+        self._offers = [offer for offer in self._offers if not first <= offer.at < until]
+        self._rested = 0 if first <= self._rested < until else self._rested
+        await self._record.surely()
 
     # -- inside ------------------------------------------------------------
 

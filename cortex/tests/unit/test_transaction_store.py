@@ -22,13 +22,15 @@ from cortex.services.intervention_engine.transaction import InterventionTransact
 from cortex.services.intervention_engine.transaction_store import (
     InMemoryInterventionTransactionStore,
 )
+from cortex.services.keeping.local_time import this_mac
+from cortex.services.presentation.hours import NIGHT_ENDS, at_hour, day_of
 from cortex.storage import SQLiteDatabase, StorageCapacityError, StorageError
 from cortex.storage.intervention_store import (
     SQLiteInterventionTransactionStore,
     _canonical_json,
     _sha256,
 )
-from cortex.storage.key_value_store import CONSENT, DIGESTS, GOALS, SQLiteKeyValueStore
+from cortex.storage.key_value_store import CONSENT, DIGESTS, GOALS, SAID, SQLiteKeyValueStore
 from cortex.storage.maintenance import ActiveInterventionDataError, StorageMaintenance
 from cortex.storage.whole_copy import WholeCopy
 from cortex.tests.unit.transaction_desk import BROWSER, MINUTE_MS, Desk
@@ -456,7 +458,7 @@ async def _whole_house(database: SQLiteDatabase, tmp_path: Path) -> tuple[Desk, 
         retention_days={"interventions": 3},
     )
     maintenance.when_erased("consent", desk.ladder.forget)
-    maintenance.when_erased("interventions", desk.coordinator.forget)
+    maintenance.while_erased("interventions", desk.coordinator.forget)
     await desk.show(desk.manifest)
     return desk, maintenance
 
@@ -597,7 +599,7 @@ async def test_what_came_after_a_moment_stays_and_can_be_undone_when_what_was_be
     desk, maintenance = await _whole_house(database, tmp_path)
     await desk.ladder.switch("search_error", on=False)
     await desk.say(await desk.agree(), docs="made")
-    for name in ("day:2026-12-01", GOALS, DIGESTS, "what_was_said"):
+    for name in ("day:2026-12-01", GOALS, DIGESTS, SAID, "suggestions_by_rule"):
         await desk.shelf.set_json(name, {})
     desk.wait(60 * MINUTE_MS)
     moment = desk.clock.unix_ms()
@@ -615,14 +617,58 @@ async def test_what_came_after_a_moment_stays_and_can_be_undone_when_what_was_be
         written = moment + (-1_000 if "older" in name else 1_000)
         os.utime(file, times=(written / 1_000, written / 1_000))
 
-    await maintenance.erase_before(moment)
+    await maintenance.erase_between(0, moment)
     assert set((await desk.store.load()).transactions) == {"int_2"}
     left = await desk.shelf.keys()  # type: ignore[attr-defined]
-    assert left == [CONSENT, "day:2026-12-01", DIGESTS, GOALS], "three of them have an owner who sees to it"
+    assert left == [CONSENT, "day:2026-12-01", DIGESTS, GOALS, SAID], "each of them has an owner who sees to it"
     assert not (await desk.ladder.kinds())["search_error"], "nobody allows it from elsewhere"
     there = {name for name, file in files.items() if file.exists()}
     assert there == {"sessions/session_later.json"}, "in every copy there is something older"
     assert await desk.undo() is not None
+
+
+async def test_of_one_day_goes_what_was_offered_on_it_and_every_file_that_may_be_about_it(
+    database: SQLiteDatabase, tmp_path: Path
+) -> None:
+    """While something from another day is just being made, and is to be taken back as well."""
+
+    day = 24 * 60 * MINUTE_MS
+    desk, maintenance = await _whole_house(database, tmp_path)
+    began, command = desk.clock.unix_ms(), None
+    for number in (1, 2, 3):
+        if number > 1:
+            desk.name, desk.manifest = f"int_{number}", desk.propose(f"int_{number}", "docs")
+            await desk.show(desk.manifest)
+        command = await desk.agree()
+        if number < 3:
+            await desk.say(command, docs="made")
+            await desk.undo()
+            desk.wait(day)
+    dates = [day_of(began + number * day, this_mac()) for number in range(3)]
+    first, until = (at_hour(date, NIGHT_ENDS, this_mac()) for date in dates[1:])
+    files = {
+        **{f"policy_log/{date}.jsonl": 9 for date in dates},
+        **{f"{name} {n}.json": n for n in range(3) for name in (
+            "exports/cortex-copy", "calibration/profiles/profile", "sessions/session_about",
+        )},
+    }  # fmt: skip
+    for name, written in files.items():
+        file = tmp_path / "data" / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("{}")
+        os.utime(file, times=2 * ((began + written * day + MINUTE_MS) / 1000,))
+
+    assert await maintenance.erase_between(first, until) == (
+        "One tab in Chrome may stay open.",
+    )
+    assert set((await desk.store.load()).transactions) == {"int_1", "int_3"}
+    assert {name for name in files if not (tmp_path / "data" / name).exists()} == {
+        f"policy_log/{dates[1]}.jsonl",
+        # Nobody can take a day out of these, and it may stand in whatever was written since.
+        "exports/cortex-copy 1.json", "exports/cortex-copy 2.json",
+        "calibration/profiles/profile 1.json", "calibration/profiles/profile 2.json",
+    }, "sessions have an owner who sees to it"
+    assert command is not None and (await desk.say(command, docs="made")).verdict != "unknown"
 
 
 async def test_nothing_is_erased_in_the_seconds_in_which_something_is_being_made(
@@ -634,7 +680,7 @@ async def test_nothing_is_erased_in_the_seconds_in_which_something_is_being_made
     with pytest.raises(ActiveInterventionDataError):
         await maintenance.erase(("all",))
     with pytest.raises(ActiveInterventionDataError):
-        await maintenance.erase_before(desk.clock.unix_ms() + 1)
+        await maintenance.erase_between(0, desk.clock.unix_ms() + 1)
     # A refusal takes nothing from anybody.
     assert await desk.state() == "applying"
     assert (await desk.ladder.kinds())["search_error"] is False
@@ -667,7 +713,7 @@ async def test_what_the_last_process_left_does_not_stand_in_the_way(
     )
     desk.wait(MINUTE_MS)
     await desk.restart()
-    maintenance.when_erased("interventions", desk.coordinator.forget)
+    maintenance.while_erased("interventions", desk.coordinator.forget)
     assert (await maintenance.erase(("interventions",))).counts["interventions"] == 1
 
 

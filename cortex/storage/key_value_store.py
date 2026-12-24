@@ -26,6 +26,8 @@ GOALS = "goals"
 """The one under which stand the goals."""
 DAYS = "day:"
 """How the names begin under which each day stands."""
+SAID, BREAKS, ONWARD = "what_was_said", "breaks", "onward"
+"""And those for what Cortex has said, which breaks it has offered, and where somebody left off."""
 DIGESTS = "digests"
 """The one under which lies the key for the digests of what somebody was with. Whoever gets
 a copy of everything does not get this."""

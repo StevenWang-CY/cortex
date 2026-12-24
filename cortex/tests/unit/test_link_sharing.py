@@ -595,6 +595,34 @@ async def test_what_was_kept_back_is_not_told_later_either(
         await until(lambda: [one.goal for one in goals_of_today(studio)] == [JOB])
 
 
+@pytest.mark.parametrize("where", ["here", "there"])
+async def test_a_goal_that_was_kept_back_stays_so_when_today_is_erased(
+    tmp_path: Path, relay: str, sealed: list[str], where: str
+) -> None:
+    """It still holds, and it bears a later date from then on, like one that was said just now."""
+
+    async with two_whole(tmp_path, relay) as (studio, book):
+        await book.sharing.choose("goals", False)
+        await works_toward(book, JOB)
+        await book.sharing.choose("goals", True)
+        book.clock.passes(MINUTE)
+        studio.clock.passes(11 * MINUTE)
+        parts = (book if where == "here" else studio).parts
+        await parts.erasing.day(*await parts.today.edges(date.fromisoformat(parts.today.view().day)))
+        await until(lambda: not book.parts.day.pages())
+        for _ in range(2):
+            await works(book, 10)
+            await book.parts.sessions.keep()
+            await book.sharing.settle()
+            assert book.parts.goals.title == JOB and book.parts.today.view().table.strokes
+            assert not [letter for letter in sealed if JOB in letter]
+            assert (studio.parts.goals.recent(), goals_of_today(studio)) == ([], [])
+            await book.parts.day.keep(now=True)
+            await book.dies()
+            await book.begins()
+            await until(lambda: book.is_up)
+
+
 @pytest.mark.parametrize(
     ("chosen", "there"),
     [
@@ -1158,12 +1186,18 @@ async def test_nobody_is_told_to_erase_what_cannot_be_erased_here_now(
 ) -> None:
     async with two_whole(tmp_path, relay) as (studio, book):
         await lives(studio, book)
-        monkeypatch.setattr("cortex.storage.maintenance._something_is_being_made", lambda *_: True)
-        for everywhere in (True, False):
+        monkeypatch.setattr("cortex.storage.maintenance._something_is_being_made", lambda *_, **__: True)
+        erasing, now = studio.parts.erasing, studio.clock.unix_ms()
+        for erase in (
+            lambda: erasing.everything(True), lambda: erasing.everything(False),
+            lambda: erasing.day(now - 3_600_000, now),
+        ):  # fmt: skip
             with pytest.raises(ActiveInterventionDataError):
-                await studio.parts.erasing.everything(everywhere)
+                await erase()
         await asyncio.sleep(0.1)
-        assert studio.link.belongs and not studio.link.state.cleared
+        assert studio.link.belongs and not studio.link.state.cleared and not studio.link.state.forgotten
+        await studio.dies()
+        await studio.begins()
         assert knows(book) == knows(studio) == {"Write the thesis", "Look for another job"}
 
 
@@ -1221,19 +1255,19 @@ async def test_what_could_not_be_erased_is_tried_again(
         await works(book, 10)
         studio.clock.passes(20 * MINUTE)
         book.clock.passes(10 * MINUTE)
-        erase, tried = book.sharing._erase_before, []
+        erase, tried = book.sharing._erase_between, []
 
-        async def stumbles(moment: int) -> object:
-            tried.append(moment)
+        async def stumbles(first: int, until: int) -> object:
+            tried.append((first, until))
             if len(tried) == 1:
                 raise StorageError("the disk is full")
-            return await erase(moment)
+            return await erase(first, until)
 
-        book.sharing._erase_before = stumbles
+        book.sharing._erase_between = stumbles
         await studio.parts.erasing.everything(True)
         await until(lambda: len(tried) == 2)
         await book.sharing.settle()
-        assert [page.stays for page in book.parts.day.pages().values()] == [[]] and len(tried) == 2
+        assert book.parts.day.pages() == {} and len(tried) == 2
 
 
 async def test_what_the_others_have_told_goes_when_its_time_is_over(

@@ -904,6 +904,15 @@ export interface LookRow {
   cameras?: CameraChoice[];
 }
 /**
+ * What of it ``FORGET_EVERYTHING`` is about.
+ */
+export interface Forget {
+  /**
+   * Only what was between two moments, for each of these: from when, until when, in Unix milliseconds. Without any it is everything
+   */
+  between?: [number, number][];
+}
+/**
  * The answer to ``FORGET_EVERYTHING``, and to ``FORGET_FOCUS``.
  */
 export interface Forgotten {

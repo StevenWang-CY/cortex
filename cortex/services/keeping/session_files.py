@@ -63,14 +63,17 @@ class SessionFiles:
         )
         return await asyncio.to_thread(self._read_all, rows)
 
-    async def erase_before(self, moment: int) -> None:
-        """Those that were over by then. Raises if one of them cannot be erased."""
+    async def erase_between(self, first: int, until: int) -> None:
+        """Those that began between these two moments and were over by the second. Raises if one of
+        them cannot be erased."""
 
         names = await self._database.read(
             lambda connection: [
                 str(name)
                 for (name,) in connection.execute(
-                    "SELECT session_id FROM session_aggregates WHERE ended_at_unix_ms < ?", (moment,)
+                    "SELECT session_id FROM session_aggregates "
+                    "WHERE started_at_unix_ms >= ? AND started_at_unix_ms < ? AND ended_at_unix_ms <= ?",
+                    (first, until, until),
                 )
             ]
         )
@@ -84,7 +87,10 @@ class SessionFiles:
 
     def _remove(self, names: list[str]) -> None:
         for name in names:
-            self._path(name).unlink(missing_ok=True)
+            # Versions up to 0.6 wrote two more for each.
+            for ending in ("", "l"):
+                self._path(name).with_suffix(f".json{ending}").unlink(missing_ok=True)
+            self._path(name).with_suffix(".md").unlink(missing_ok=True)
 
     async def before_the_line(self) -> list[tuple[int, int]]:
         """From when to when each session went in versions up to 0.6. They drew no days, so

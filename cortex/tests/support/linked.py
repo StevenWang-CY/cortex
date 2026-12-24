@@ -448,7 +448,7 @@ async def linked(
         for mac in macs:
             await mac.link.rename(mac.name)
         await until(lambda: all(len(mac.link.others()) == len(macs) - 1 for mac in macs))
-        await _know_the_same(macs)
+        await know_the_same(macs)
         yield macs
     finally:
         for mac in macs:
@@ -476,14 +476,14 @@ async def two_whole(
         if before is not None:
             await before(studio, book)
         await let_in(studio, book, relay)
-        await _know_the_same((studio, book))
+        await know_the_same((studio, book))
         yield studio, book
     finally:
         for mac in (studio, book):
             await mac.dies()
 
 
-async def _know_the_same(macs: Sequence[LinkedMac] | Sequence[WholeMac]) -> None:
+async def know_the_same(macs: Sequence[LinkedMac] | Sequence[WholeMac]) -> None:
     """Wait until nothing is on its way any more, and all of it is on every disk."""
 
     first = macs[0].link
@@ -495,6 +495,6 @@ async def _know_the_same(macs: Sequence[LinkedMac] | Sequence[WholeMac]) -> None
 
 
 __all__ = [
-    "AtWork", "LinkedMac", "Patient", "Pocket", "Soon", "Wall", "WholeMac", "let_in", "linked",
-    "runs_on", "says_yes", "two_linked", "two_whole",
+    "AtWork", "LinkedMac", "Patient", "Pocket", "Soon", "Wall", "WholeMac", "know_the_same", "let_in",
+    "linked", "runs_on", "says_yes", "two_linked", "two_whole",
 ]  # fmt: skip

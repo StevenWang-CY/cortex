@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, timedelta
 from math import ceil
 
 from cortex.libs.schemas.views import Lane, Mark, Part, Stroke, Tick, Timetable, Underline, Word
@@ -131,6 +131,23 @@ def their_day(stays: Iterable[Stay], now: int, calendar: Calendar) -> TheirDay:
     # They may have pressed something before anybody saw that they were back.
     back = [stretch[0].start - BREAK_MS for stretch in stretches[len(night) :]]
     return TheirDay(day, max([over, *back[:1]]), max(until, ends))
+
+
+def edges(day: date, stays: Iterable[Stay], calendar: Calendar) -> tuple[int, int]:
+    """Between which moments all of a day lies, as it is drawn, whoever is at it and whoever was. The
+    night before it, if somebody worked through that, is no part of it. Its own is, to the end."""
+
+    morning, next_one = (
+        at_hour(each, NIGHT_ENDS, calendar) for each in (day, day + timedelta(days=1))
+    )
+    first, until = morning, next_one
+    for stretch in without_breaks(stays):
+        over = stretch[-1].end + BREAK_MS
+        if stretch[0].start < morning:
+            first = max(first, over)
+        elif stretch[0].start < next_one:
+            until = max(until, over)
+    return first, until
 
 
 # -- the drawing ------------------------------------------------------------

@@ -23,6 +23,7 @@ from cortex.services.keeping.record import Record
 from cortex.services.noticing.about import is_the_same_goal
 from cortex.services.presentation.facts import Begin
 from cortex.services.presentation.words import HOUR_MS, MINUTE_MS, Calendar
+from cortex.storage.key_value_store import ONWARD
 
 ENOUGH = 2 * HOUR_MS
 """Whoever has worked for so long today has begun somewhere."""
@@ -77,7 +78,7 @@ class Onward:
         self._began = began
         self._worked = worked
         self._why_not = why_not
-        self._record = Record(store, "onward", self._to_json)
+        self._record = Record(store, ONWARD, self._to_json)
         self._chosen: _At | None = None
         """Where they want to begin on another day."""
         self._goals: dict[str, _At] = {}
@@ -179,6 +180,17 @@ class Onward:
         async with self._record.held():
             yield
             self._chosen, self._goals = None, {}
+
+    async def forget_between(self, first: int, until: int) -> None:
+        """Know nothing of where they were between these two moments. Raises if the disk cannot be
+        written."""
+
+        if self._chosen is not None and first <= self._chosen.at < until:
+            self._chosen = None
+        self._goals = {
+            name: there for name, there in self._goals.items() if not first <= there.at < until
+        }
+        await self._record.surely()
 
     # -- inside ------------------------------------------------------------
 

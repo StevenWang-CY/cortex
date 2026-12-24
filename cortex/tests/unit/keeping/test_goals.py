@@ -140,7 +140,7 @@ async def test_nobody_hears_of_a_goal_that_a_crash_could_still_undo(
     )
     await goals.set("Thesis")
     await goals.learn([Goal("Taxes", at(9))])
-    await goals.forget_before(at(10))
+    await goals.forget_between(0, at(10))
     await goals.set("")
     first, second, third, fourth = on_the_disk
     assert "Thesis" in first and "Taxes" not in first
@@ -205,15 +205,54 @@ async def test_those_from_before_a_moment_can_be_erased_alone(shelf: Shelf, cloc
     await goals.set("Thesis")
     clock.passes(60)
     await goals.set("Taxes")
-    await goals.forget_before(at(14, 30))
+    await goals.forget_between(0, at(14, 30))
     assert (goals.title, goals.recent()) == ("Taxes", ["Taxes"])
-    await goals.forget_before(at(15, 1))
+    await goals.forget_between(0, at(15, 1))
     assert (goals.title, goals.recent()) == ("", [])
     again = await begin(shelf, clock)
     assert (again.said_last, again.recent()) == (None, [])
     shelf.broken = True
     with pytest.raises(StorageError):
-        await goals.forget_before(at(15, 2))
+        await goals.forget_between(0, at(15, 2))
+
+
+async def test_those_of_one_day_can_be_erased_alone(shelf: Shelf, clock: Time) -> None:
+    """One that they were at on another day, too, belongs to that one from then on."""
+
+    goals = await begin(shelf, clock)
+    for title in ("Before", "Private", "Thesis"):
+        await goals.set(title)
+        clock.passes(60)
+    clock.passes(20 * 60)
+    await goals.set("After")
+    private = Goal("private", at(16, 30))
+    thesis = [Goal("thesis", at(12, day=21)), Goal("Thesis", at(11, day=20)), Goal("Thesis", at(16, 45))]
+    await goals.forget_between(at(15), at(17), [private, *thesis, Goal("Before", at(14, 50))])
+    for known in (goals, await begin(shelf, clock)):
+        assert known.former == (
+            Goal("After", at(13, day=23)), Goal("Before", at(14)), Goal("thesis", at(12, day=21)),
+        )  # fmt: skip
+        assert known.title == "After"
+    assert "rivate" not in str(shelf.written)
+
+
+async def test_the_one_that_holds_goes_on_once_today_is_erased(shelf: Shelf, clock: Time) -> None:
+    told = Told()
+    goals = await begin(shelf, clock, told)
+    await goals.set("Private")
+    clock.passes(60)
+    await goals.set("Thesis")
+    clock.passes(60)
+    told.times = 0
+    await goals.forget_between(at(4), at(16))
+    for known in (goals, await begin(shelf, clock)):
+        assert (known.current, known.former) == (Goal("Thesis", at(16)), (Goal("Thesis", at(16)),))
+    assert told.times == 1
+    # The next morning it does not hold any more, and then it is one of those of that day.
+    clock.passes(24 * 60)
+    await goals.forget_between(at(16), at(4, day=23))
+    assert (goals.said_last, goals.recent()) == (None, [])
+    assert "Thesis" not in str(shelf.written)
 
 
 async def test_a_goal_set_while_everything_is_erased_brings_no_former_one_back(

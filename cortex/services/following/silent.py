@@ -58,6 +58,13 @@ class Silent:
     def forget(self) -> None:
         self._before, self._since = (), self._clock.unix_ms()
 
+    def forget_between(self, first: int, until: int) -> None:
+        """Nothing was in front between these two moments."""
+
+        self._before = tuple(time for time in self._before if time.end <= first or until <= time.start)
+        if first <= self._since < until:
+            self._since = min(until, self._clock.unix_ms())
+
     def not_connected(self) -> list[str]:
         """Those of today by name that could say what is in them if they were connected."""
 

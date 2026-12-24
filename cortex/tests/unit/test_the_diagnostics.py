@@ -121,6 +121,21 @@ async def test_only_the_last_hundred_are_remembered(world: World) -> None:
 
 
 @played
+async def test_what_happened_on_a_day_that_was_erased_is_not_told(world: World) -> None:
+    began = world.time.clock.unix_ms()
+    for number in range(3):
+        world.diagnostics.note(str(number))
+        world.time.clock.advance(wall_ms=1_000)
+    world.diagnostics.watch(world.window, on=True)
+    world.diagnostics.forget_between(began + 1_000, began + 2_000)
+    await world.time.passes(0.01)
+    assert [one.text for one in world.heard()[-1].happened] == ["2", "0"]
+    for number in range(MOST):
+        world.diagnostics.note(str(number))
+    assert len(world.happened) == MOST
+
+
+@played
 async def test_a_disk_that_takes_nothing_is_an_event_when_it_begins_and_when_it_ends(
     world: World,
 ) -> None:

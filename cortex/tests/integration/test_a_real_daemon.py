@@ -362,7 +362,7 @@ async def test_an_editor_that_was_not_open_erases_everything_as_soon_as_it_is(
         await editor.comes(Wire(daemon))
         await editor.goes()
         assert await asyncio.to_thread(_erases_everything, daemon) == [
-            "VS Code was not open.", "It forgets as soon as it is."
+            "VS Code was not open.", "It follows as soon as it is."
         ]
     for start in ("the next one", "the one after that"):
         async with running(tmp_path) as daemon:

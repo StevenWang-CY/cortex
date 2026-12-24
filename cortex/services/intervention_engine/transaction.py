@@ -579,8 +579,11 @@ class InterventionTransactionCoordinator:
     # -- erasing -----------------------------------------------------------
 
     @asynccontextmanager
-    async def forget(self) -> AsyncIterator[tuple[str, ...]]:
-        """Hold still while somebody erases what is stored, then know nothing of it.
+    async def forget(
+        self, first: int = 0, until: int | None = None
+    ) -> AsyncIterator[tuple[str, ...]]:
+        """Hold still while somebody erases what is stored, or what was offered between two moments,
+        then know nothing of it.
 
         Nothing is written back from memory: the next question reads the disk, and what is
         not there is forgotten. An undo that waits for somebody is given up with the rest.
@@ -589,7 +592,10 @@ class InterventionTransactionCoordinator:
 
         async with self._alone() as memory:
             self._memory = None
-            yield what_may_stay(memory.values())
+            yield what_may_stay(
+                known for known in memory.values()
+                if first <= known.created_at_unix_ms < (until or known.created_at_unix_ms + 1)
+            )  # fmt: skip
 
     # -- inside the lock ---------------------------------------------------
 

@@ -188,7 +188,8 @@ class Shared:
     """The hours of every week in which Cortex says nothing by itself."""
     sessions: Mapping[str, Mapping[str, Any]] = field(default_factory=_empty)
     forgotten: Mapping[tuple[int, int], int] = field(default_factory=_empty)
-    """From when, until when, and when the person asked for it."""
+    """From when, until when, and when the person asked for it, by the clock of the relay. If that was
+    before the end, it was a day that went on."""
     stretches: Mapping[tuple[str, int], int] = field(default_factory=_empty)
     marks: Mapping[tuple[str, int], str] = field(default_factory=_empty)
     spent: Mapping[tuple[str, int], int] = field(default_factory=_empty)

@@ -32,8 +32,8 @@ SHORTEST_MS = MINUTE_MS
 """Somebody who only passes by has no session."""
 JUST_BEGUN_MS = 10 * MINUTE_MS
 """Whoever says what they want to do so soon after they came has come for that."""
-_STILL_KNOWN = 20
-"""What was suggested in a session may be decided after it."""
+_WAIT = 20
+"""So many sessions that are over wait for a disk that is full."""
 _LONGEST_WORDS = 400
 _AGREED_TO = ("kept", "undone", "failed")
 
@@ -47,8 +47,8 @@ class Archive(Protocol):
     async def between(self, start: int, end: int) -> Found:
         """The sessions that began in this time."""
 
-    async def erase_before(self, moment: int) -> None:
-        """Those that were over by then."""
+    async def erase_between(self, first: int, until: int) -> None:
+        """Those that began between these two moments and were over by the second."""
 
     def again(self, write: Callable[[], Awaitable[object]], why: Exception) -> None:
         """This could not be written. Have it tried once more when there may be room."""
@@ -108,6 +108,21 @@ class _Session:
             break_records=list(self.breaks),
         )
 
+    def is_left_without(self, first: int, until: int) -> bool:
+        """Take out of it what happened between these two moments. Says whether anything is left."""
+
+        def stays(at: datetime) -> bool:
+            return not first <= _unix_ms(at) < until
+
+        self.suggestions = [one for one in self.suggestions if stays(one.at)]
+        self.breaks = [one for one in self.breaks if stays(one.started_at)]
+        if not first <= self.start < until:
+            return True
+        self.start = until
+        if first <= self.stay < until:
+            self.stay = until
+        return self.end > until
+
     @classmethod
     def of(cls, report: SessionReport, stay: int) -> _Session:
         return cls(
@@ -142,9 +157,10 @@ class Sessions:
         self._goal = goal
         self._is_over = over
         self._now: _Session | None = None
-        self._over: deque[_Session] = deque(maxlen=_STILL_KNOWN)
+        self._over: deque[_Session] = deque(maxlen=_WAIT)
+        """Those that are not on the disk as they are now."""
         self._late: dict[str, Ending] = {}
-        """What ended after its session was forgotten here. It is only on the disk now."""
+        """What became of something that was suggested in a session which is only on the disk."""
         self._not_before = 0
         """What happened earlier was erased."""
         self._kept_at = 0
@@ -163,14 +179,15 @@ class Sessions:
         """The stay or the goal may be another one now."""
 
         stay, goal, session = self._stay(), self._goal(), self._now
-        if session is not None and (stay is None or stay[0] != session.stay):
+        came = None if stay is None else max(stay[0], self._not_before)
+        if session is not None and came != session.stay:
             self._end()
             session = None
-        if stay is None:
+        if stay is None or came is None:
             return
-        start, end = max(stay[0], self._not_before), max(stay[1], self._not_before)
+        end = max(stay[1], self._not_before)
         if session is None:
-            self._now = _Session(stay[0], start, end, goal)
+            self._now = _Session(came, came, end, goal)
             return
         session.end = max(session.end, end)
         if goal_key(goal) == goal_key(session.goal):
@@ -179,7 +196,7 @@ class Sessions:
             session.goal = goal
         else:
             self._end()
-            self._now = _Session(stay[0], session.end, session.end, goal)
+            self._now = _Session(came, session.end, session.end, goal)
 
     def suggested(self, suggestion: str, title: str) -> None:
         self._with_now().suggestions.append(
@@ -237,9 +254,15 @@ class Sessions:
 
         known = {report.session_id: report for report in found.reports}
         for session in (*self._over, self._now):
-            if session and self._counts(session):
-                known[session.id] = session.report()
+            if session and self._counts(session) and (now := session.report()) != session.written:
+                known[session.id] = now
         return sorted(known.values(), key=lambda report: report.start_time)
+
+    async def goals(self) -> list[tuple[str, int]]:
+        """What all of them that are kept were for, and when they were at it last."""
+
+        found = self._as_they_are(await self._archive.between(0, self._clock.unix_ms() + 1))
+        return [(report.goal_title, _unix_ms(report.end_time)) for report in found if report.goal_title]
 
     async def ended_since(self, moment: int) -> list[SessionReport]:
         """All that began since then and are over."""
@@ -289,6 +312,9 @@ class Sessions:
                     session.written = report
                 except Exception as error:
                     self._archive.again(self.keep, error)
+            # From here on the files count. Somebody may delete one of them.
+            left = [one for one in self._over if self._counts(one) and one.report() != one.written]
+            self._over = deque(left, maxlen=_WAIT)
             for suggestion, ending in [*self._late.items()]:
                 try:
                     await self._end_late(suggestion, ending)
@@ -326,20 +352,28 @@ class Sessions:
             self._not_before = self._clock.unix_ms()
         self.changed()
 
-    async def forget_before(self, moment: int) -> None:
-        """Erase what was over by then, on the disk too. Of what goes on the part before it goes."""
+    async def forget_between(self, first: int, until: int) -> None:
+        """Erase what happened between these two moments, on the disk too. A session that went on
+        after that begins with the second one, also if it goes on now."""
 
         async with self._turn:
-            await self._archive.erase_before(moment)
-            later = [session for session in self._over if session.end >= moment]
-            self._over = deque(later, maxlen=_STILL_KNOWN)
-            if self._now is not None and self._now.end < moment:
+            await self._archive.erase_between(first, until)
+            here = {session.id for session in (*self._over, self._now) if session is not None}
+            for report in (await self._archive.between(first - DAY_MS, until)).reports:
+                if report.session_id not in here:
+                    kept = _Session.of(report, _unix_ms(report.stay_since or report.start_time))
+                    before = kept.report()
+                    if kept.is_left_without(first, until) and (left := kept.report()) != before:
+                        await self._archive.keep(left)
+            over = [session for session in self._over if session.is_left_without(first, until)]
+            self._over = deque(over, maxlen=_WAIT)
+            if self._now is not None and not self._now.is_left_without(first, until):
                 self._now = None
-            for session in filter(None, (*self._over, self._now)):
-                session.start = max(session.start, moment)
-                session.suggestions = [s for s in session.suggestions if _unix_ms(s.at) >= moment]
-                session.breaks = [b for b in session.breaks if _unix_ms(b.started_at) >= moment]
-            self._not_before = max(self._not_before, moment)
+            self._late = {
+                name: ending for name, ending in self._late.items() if not first <= ending.since < until
+            }
+            if first <= self._clock.unix_ms() < until or not first:
+                self._not_before = max(self._not_before, until)
         self.changed()
 
     # -- inside ------------------------------------------------------------

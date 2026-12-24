@@ -148,12 +148,22 @@ class Goals:
             self._current, self._former = None, []
         self._tell()
 
-    async def forget_before(self, moment: int) -> None:
-        """Erase those that were said last before a moment. Raises if the disk cannot be written."""
+    async def forget_between(self, first: int, until: int, others: Iterable[Goal] = ()) -> None:
+        """Erase those that were said last between these two moments. If ``others`` have one of them,
+        which say when somebody was at a goal besides, it belongs to that day and is written like
+        there. The one that holds goes on from the second moment, unless all that was before is to go.
+        Raises if the disk cannot be written."""
 
-        self._former = [goal for goal in self._former if goal.since >= moment]
-        if self._current is not None and self._current.since < moment:
-            self._current = None
+        def is_gone(goal: Goal) -> bool:
+            return first <= goal.since < until
+
+        holds, last = self.current, self._current
+        gone = {goal_key(goal.title) for goal in self._former if is_gone(goal)}
+        self._former = [goal for goal in self._former if not is_gone(goal)]
+        self._offer(one for one in others if goal_key(one.title) in gone and not is_gone(one))
+        if last is not None and is_gone(last):
+            self._current = Goal(last.title, until) if holds is not None and first else None
+            self._offer([self._current] if self._current is not None else [])
         if not await self.keep():
             raise StorageError("the goals are still on the disk")
 

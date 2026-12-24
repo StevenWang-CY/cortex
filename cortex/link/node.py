@@ -454,7 +454,7 @@ class Node:
             # Up to what the others have told it is certain. The rest goes by a clock that may turn
             # out to be wrong, and then the end of it is put right.
             edges = [first, *([told] if first < told < end else ()), end]
-            stretches = dict.fromkeys(pairwise(edges), now.wall_ms)
+            stretches = dict.fromkeys(pairwise(edges), self.daytime.there(now))
             out.then(self.share(Shared(forgotten=stretches), now))
             self._take_back_offers(first, end, now, out)
         return end, out

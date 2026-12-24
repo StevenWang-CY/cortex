@@ -589,6 +589,18 @@ class LinkService:
         self._past = self._past.heeding(gone)
         return end
 
+    def begins(self, at: int) -> int:
+        """The date of what happens here then. If that time was forgotten by a clock that is ahead of
+        this one, it is the first moment after it."""
+
+        return self.state.after_what_is_forgotten(at)
+
+    def shown_here(self, moment: int) -> int:
+        """What the clock of this Mac has shown when that of the relay showed this."""
+
+        node, now = self._at_hand.node, self._at_hand.now()
+        return moment if node is None else moment + now.wall_ms - node.daytime.there(now)
+
     async def _heed(
         self, records: Mapping[str, Any], kept: Mapping[str, Any], damaged: Set[str]
     ) -> None:

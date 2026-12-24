@@ -95,15 +95,15 @@ class WentStore:
 
     # -- erasing -------------------------------------------------------------
 
-    async def forget(self, before: int | None = None) -> None:
-        """All of it, or what went before that moment. Raises if it is still there afterwards.
+    async def forget(self, first: int = 0, until: int | None = None) -> None:
+        """All of it, or what went between these two moments. Raises if it is still there afterwards.
 
         What is on its way does not bring its row back: one that is gone cannot be completed. The
         file is written anew at last, because SQLite leaves copies of rows behind where it has
         moved them. On a disk without room for that, something may stay in a corner of it.
         """
 
-        which = ("1",) if before is None else ("at_unix_ms < ?", before)
+        which = ("1",) if until is None else ("at_unix_ms >= ? AND at_unix_ms < ?", first, until)
         await self._database.transaction(lambda connection: remove(connection, *which), firm=True)
         try:
             await self._database.maintenance(lambda connection: connection.execute("VACUUM"))

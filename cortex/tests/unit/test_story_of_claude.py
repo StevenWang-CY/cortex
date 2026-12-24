@@ -696,7 +696,7 @@ async def test_what_went_before_everything_was_erased_on_another_mac_goes_here_t
     await until(lambda: len(day.server.seen) == 2)
     await day.request("gone")
     assert len((await day.what_went()).rows) == 2
-    await day.daemon.home.maintenance.erase_before(moment)
+    await day.daemon.home.maintenance.erase_between(0, moment)
     [row] = (await day.what_went()).rows
     assert "lexer.py, line 12" in row.words
 

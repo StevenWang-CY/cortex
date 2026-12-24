@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import random
 import re
 from dataclasses import replace
 from datetime import date, datetime
@@ -21,7 +22,7 @@ from cortex.services.presentation.day import QUESTION, compose_day, compose_days
 from cortex.services.presentation.facts import Begin, Facts, Reading, Stay, Stretch
 from cortex.services.presentation.focus import FocusFacts, compose_focus
 from cortex.services.presentation.hours import at_hour, day_of, next_morning
-from cortex.services.presentation.line import tidy
+from cortex.services.presentation.line import edges, tidy
 from cortex.services.presentation.quieted import tell_quiet
 from cortex.services.presentation.spoken import Silent, Spoken, tell_spoken
 from cortex.services.presentation.suggestion import tell
@@ -404,6 +405,35 @@ def test_a_past_day_shows_where_cortex_spoke_on_it_and_no_other_day_does() -> No
     assert [[mark.at for mark in day.table.marks] for day in days] == [
         [states.at(9, 0)], [states.at(9, 0, 21)], [],
     ]
+
+
+def test_all_that_a_page_shows_lies_between_its_edges_and_nothing_that_another_one_shows() -> None:
+    """Also for whoever works through a night, or through two. That is what goes when a day is
+    erased."""
+
+    nights = 0
+    for seed in range(150):
+        dice, now = random.Random(seed), states.at(9, day=8)
+        stays, marks = [], []
+        while now < states.at(9):
+            now += round(dice.choice((0, 2, 4, 6, 12, 45, 240, 600)) * MINUTE_MS * dice.uniform(1, 1.3))
+            end = now + round(dice.choice((0.5, 3, 20, 90, 300, 900)) * MINUTE_MS)
+            stays.append(Stay(dice.choice(("book", "studio")), now, end))
+            marks.append((dice.choice(("book", "studio")), dice.randint(now, end + 9 * MINUTE_MS)))
+            now = max(now, end - dice.choice((0, 0, 1)) * MINUTE_MS)
+        facts = Facts(now=now, macs=(states.BOOK, states.STUDIO), stays=stays, marks=marks)
+        pages = compose_days(facts, BERLIN, limit=30).days
+        for page in pages:
+            day = date.fromisoformat(page.date)
+            first, until = edges(day, stays, BERLIN)
+            assert all(first <= stroke.start and stroke.end < until for stroke in page.table.strokes)
+            assert {mark.at for mark in page.table.marks} == {at for _, at in marks if first <= at < until}
+            for other in pages:
+                assert other is page or not any(
+                    stroke.start < until and first < stroke.end for stroke in other.table.strokes
+                ), seed
+            nights += first > at_hour(day, 4, BERLIN)
+    assert nights > 50
 
 
 def test_paging_through_the_days() -> None:

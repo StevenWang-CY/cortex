@@ -25,6 +25,7 @@ from cortex.services.keeping.record import Record
 from cortex.services.presentation.request import Fate
 from cortex.services.presentation.spoken import Silent, Spoken
 from cortex.services.presentation.words import HOUR_MS
+from cortex.storage.key_value_store import SAID
 
 DAY_MS = 24 * HOUR_MS
 KEPT_FOR = 28 * DAY_MS
@@ -127,7 +128,7 @@ class Helpfulness:
     def __init__(self, store: Store, clock: Clock, digest: Callable[[str], str]) -> None:
         self._clock = clock
         self._digest = digest
-        self._record = Record(store, "what_was_said", self._to_json)
+        self._record = Record(store, SAID, self._to_json)
         self._spoken: list[_Remark] = []
         self._missed: dict[str, _Missed] = {}
 
@@ -279,6 +280,17 @@ class Helpfulness:
         async with self._record.held():
             yield
             self._spoken, self._missed = [], {}
+
+    async def forget_between(self, first: int, until: int) -> None:
+        """Know nothing of what was said between these two moments, and of no silence that began
+        then. Raises if the disk cannot be written."""
+
+        self._spoken = [one for one in self._spoken if not first <= one.at < until]
+        self._missed = {
+            reason: missed for reason, missed in self._missed.items()
+            if not first <= missed.last < until
+        }  # fmt: skip
+        await self._record.surely()
 
     # -- inside ------------------------------------------------------------
 

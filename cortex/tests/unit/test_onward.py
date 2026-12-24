@@ -16,6 +16,7 @@ from cortex.services.following import Onward, Places, WhyNot
 from cortex.services.following.places import LATELY, Place
 from cortex.services.keeping.rows import Rows
 from cortex.services.presentation.words import HOUR_MS, MINUTE_MS, Calendar
+from cortex.storage.database import StorageError
 from cortex.tests.support.shelf import Shelf
 from cortex.tests.unit.keeping.conftest import this_morning
 
@@ -434,5 +435,28 @@ async def test_once_everything_is_erased_nothing_is_offered(person: Person) -> N
     person.places.forget()
     person.passes(24 * 60)
     assert (person.titles, person.onward.begin()) == ([], None)
+
+
+async def test_what_they_left_on_a_day_that_was_erased_is_not_offered(person: Person) -> None:
+    person.goal = "Write the parser"
+    await person.is_at_one_thing(file(PARSER), 20, line=88)
+    person.passes(24 * 60)
+    until = person.clock.unix_ms()
+    person.goal = "Write the report"
+    await person.is_at_one_thing(file("report.py"), 20, line=12)
+    await person.chooses_tomorrow()
+    chosen = person.onward._chosen
+    assert chosen is not None
+    await person.onward.forget_between(until - 48 * HOUR_MS, until)
+    assert "parser" not in str(person.shelf.written)
+    assert person.onward._chosen == chosen and [*person.onward._goals] == ["write the report"]
+    await person.starts_again()
+    assert person.onward._chosen == chosen and [*person.onward._goals] == ["write the report"]
+    await person.onward.forget_between(until, person.clock.unix_ms() + 1)
+    assert (person.onward._chosen, person.onward._goals) == (None, {})
+    assert "report" not in str(person.shelf.written)
+    person.shelf.broken = True
+    with pytest.raises(StorageError):
+        await person.onward.forget_between(0, until)
 
 

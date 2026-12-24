@@ -1,18 +1,26 @@
-"""Erasing everything, on this Mac or on all of them, in an order that can be cut off anywhere.
+"""Erasing everything, on this Mac or on all of them, or one day, in an order that can be cut off
+anywhere.
 
 The link goes first. What it has written down would bring all of it back, if Cortex ended before that
-was erased as well.
+was erased as well. Of a day it is written down before that what is to go, for there may be no link, and
+many owners erase their part of it one after the other. The next start brings it to an end.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Sequence
 
+from cortex.application.clock import Clock
+from cortex.libs.ports.store import Store
 from cortex.link.service import LinkService, Status
 from cortex.services.keeping.forgetting import Forgetting
+from cortex.services.keeping.record import Record
 from cortex.services.presentation.words import listed
 from cortex.services.sharing import Sharing
 from cortex.storage.maintenance import Erased, StorageMaintenance
+
+logger = logging.getLogger(__name__)
 
 
 class Erasing:
@@ -26,12 +34,28 @@ class Erasing:
         sharing: Sharing,
         programs: Forgetting,
         forget: Callable[[], None],
+        store: Store,
+        clock: Clock,
     ) -> None:
         self._maintenance = maintenance
         self._link = link
         self._sharing = sharing
         self._programs = programs
         self._forget = forget
+        self._clock = clock
+        self._record = Record(store, "days_to_erase", lambda: {"days": self._days})
+        self._days: list[tuple[int, int]] = []
+        """Somebody wants these gone, and some of it may still be there."""
+
+    async def load(self) -> None:
+        """Bring to an end what an earlier process had begun."""
+
+        self._days = [(first, until) for first, until in (await self._record.read()).get("days", ())]
+        for first, until in [*self._days]:
+            try:
+                await self._day(first, until)
+            except Exception:
+                logger.exception("A day that is to go is still there. The next start tries it again")
 
     async def everything(self, everywhere: bool) -> Erased:
         """Here and in the programs, and on the other Macs too if that is wanted. Raises as
@@ -53,12 +77,39 @@ class Erasing:
         stays = (*erased.may_stay, *there, *await self._programs.everything())
         return Erased(erased.counts, whole, stays)
 
-    async def before(self, moment: int) -> None:
-        """Somebody had everything erased on all their Macs at that moment."""
+    async def day(self, first: int, until: int) -> tuple[str, ...]:
+        """What was between these two moments, which are the edges of a day: here, in the programs and
+        on all Macs. Of a day that goes on it is what has happened so far. Says what may stay. Raises as
+        :meth:`StorageMaintenance.erase` does while something is just being changed, and then nothing
+        has gone. After any other error the next start sees to it."""
 
-        await self._maintenance.erase_before(moment)
+        await self._maintenance.nothing_is_being_made(first, until)
+        now = self._clock.unix_ms()
+        self._days.append((first, min(until, now + 1) if first <= now else until))
+        await self._record.surely()
+        return await self._day(first, until)
+
+    async def _day(self, first: int, until: int) -> tuple[str, ...]:
+        async with self._sharing.holds_still():
+            end = await self._sharing.forget(first, until)
+            # A page of a day that has not come is there after a clock was wrong. Nobody else has it.
+            end = end if first < end else until
+            stays = await self.between(first, end)
+            await self._sharing.has_forgotten(first, end)
+        self._days = [day for day in self._days if day[0] != first]
+        await self._record.write()
+        others = self._what_the_others_do(everywhere=True) if self._link.has_one else ()
+        return (*stays, *others)
+
+    async def between(self, first: int, until: int) -> tuple[str, ...]:
+        """Only here and in the programs, because somebody had it erased on another of their Macs. If
+        the first moment is 0, that was everything from before."""
+
+        stays = await self._maintenance.erase_between(first, until)
         self._forget()
-        await self._programs.everything(before=moment)
+        if not first:
+            return *stays, *await self._programs.everything(before=until)
+        return *stays, *await self._programs.day(first, until)
 
     def _what_the_others_do(self, everywhere: bool) -> tuple[str, ...]:
         """In words, once it is erased here."""

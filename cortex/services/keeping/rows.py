@@ -103,6 +103,14 @@ class Rows:
         yield
         self._pages = {}
 
+    async def forget_between(self, first: int, until: int) -> None:
+        """Of those that somebody was on last between these two moments. The browser forgets them
+        by itself."""
+
+        self._pages = {
+            name: page for name, page in self._pages.items() if not first <= page.seen < until
+        }
+
 
 def _read(activities: object) -> Iterable[tuple[str, Page]]:
     for told in activities if isinstance(activities, list) else ():

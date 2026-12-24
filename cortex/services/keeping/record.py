@@ -59,6 +59,12 @@ class Record:
                 self.written = True
             return self.written
 
+    async def surely(self) -> None:
+        """The same for whoever cannot go on without. Raises if it is not on the disk."""
+
+        if not await self.write():
+            raise StorageError(f"what is kept as {self._key!r} is not on the disk as it is now")
+
     @asynccontextmanager
     async def held(self) -> AsyncIterator[None]:
         """Write nothing while somebody erases it. The owner forgets in here what was in it, or the

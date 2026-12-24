@@ -168,6 +168,12 @@ class Daytime:
             return now.wall_ms
         return min(now.wall_ms, self._range[0] + now.steady_ms)
 
+    def there(self, now: Instant) -> int:
+        """The time of day by the relay's clock, which is the same one for all Macs. Until it has
+        been heard, it is that of this Mac."""
+
+        return now.wall_ms if self._range is None else self._range[0] + now.steady_ms
+
     def latest(self, now: Instant) -> int:
         """The time of day by whichever clock is ahead."""
 

@@ -257,9 +257,10 @@ async def test_whatever_is_forgotten_is_gone_from_the_file(world: World) -> None
     for number in range(20):
         await world.goes(f"request {number:02}, {'x' * 9_000}")
         world.later(1_000)
-    await world.store.forget(NOW + 5_000)
-    left = world.bytes
-    assert [f"request {n:02}".encode() in left for n in (4, 5)] == [False, True]
+    await world.store.forget(0, NOW + 5_000)
+    await world.store.forget(NOW + 8_000, NOW + 12_000)
+    left = [number for number in range(20) if f"request {number:02}".encode() in world.bytes]
+    assert left == [5, 6, 7, *range(12, 20)]
     await world.store.forget()
     assert await world.store.of_the_week() == [] and b"xxxxxxxx" not in world.bytes
 

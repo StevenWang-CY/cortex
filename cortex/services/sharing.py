@@ -54,6 +54,7 @@ from cortex.link.shared import (
     INTERRUPTIONS,
     KEEP_MS,
     MONEY,
+    OWN_DAYS_MS,
     MacInfo,
     Pause,
     Shared,
@@ -61,6 +62,7 @@ from cortex.link.shared import (
     goal_key,
 )
 from cortex.link.stamps import Stamp
+from cortex.link.strokes import joined
 from cortex.services.consent.ladder import ConsentLadder
 from cortex.services.keeping.day import Day
 from cortex.services.keeping.goals import Goal, Goals
@@ -160,7 +162,7 @@ class _Register:
 
 class Sharing:
     """``step_back`` hears that this Mac may not speak any more, ``chosen`` that a setting is
-    another one now, ``erase_before`` that everything before a moment is to go, and ``changed``
+    another one now, ``erase_between`` what is to go from here, and ``changed``
     that something is to be drawn anew."""
 
     def __init__(
@@ -179,7 +181,7 @@ class Sharing:
         chosen: Callable[[], Awaitable[object]],
         step_back: Callable[[], Awaitable[object]],
         withdrawn: Callable[[], object],
-        erase_before: Callable[[int], Awaitable[object]],
+        erase_between: Callable[[int, int], Awaitable[object]],
         changed: Callable[[], None],
         note: Callable[[str], None],
     ) -> None:
@@ -191,7 +193,7 @@ class Sharing:
         self._chosen = chosen
         self._step_back = step_back
         self._withdrawn = withdrawn
-        self._erase_before = erase_before
+        self._erase_between = erase_between
         self._changed = changed
         self._note = note
 
@@ -210,6 +212,8 @@ class Sharing:
         """Withdrawals from before this Mac was in the link. They mean nothing here."""
         self._erased = 0
         """Everything before this moment was erased on all Macs, and here too."""
+        self._forgotten: list[tuple[int, int]] = []
+        """The same of these stretches of time."""
         self._changed_here: dict[str, str] = {}
         """Which of somebody's choices here linking has replaced, and with that of which Mac, until
         they have read it."""
@@ -256,6 +260,7 @@ class Sharing:
         }
         self._known = set(kept.get("known", ()))
         self._erased = kept.get("erased", 0)
+        self._forgotten = joined((first, until) for first, until in kept.get("forgotten", ()))
         self._changed_here = dict(kept.get("changed here", {}))
         self._set_manner()
 
@@ -327,7 +332,7 @@ class Sharing:
     def spoke(self) -> None:
         """Cortex said something that takes nothing from the limit."""
 
-        at = self._clock.unix_ms()
+        at = self._link.begins(self._clock.unix_ms())
         self._tell(lambda mac: Shared(marks={(mac, at): SPOKE}), True)
 
     def session_over(self, report: SessionReport) -> None:
@@ -359,6 +364,38 @@ class Sharing:
         self._erased = since
         # Nobody else erases this record, and the last goal stands in it.
         self._same.pop("goal", None)
+        await self._record.write()
+
+    async def forget(self, first: int, until: int) -> int:
+        """Whatever was between these two moments is to go on all Macs, and this still holds still.
+        From here on that happens in any case. Returns the end of it, which for a day that goes on is
+        now. Raises ``StorageError``, and then nothing has gone."""
+
+        self._waiting = self._waiting.heeding(Shared(forgotten={(first, until): 0}))
+        if self._link.begins(first) >= until:
+            return until  # They have heard of it from an earlier process.
+        end = await self._link.forget(first, until)
+        await self._forget_the_goal(first, end)
+        return end
+
+    async def has_forgotten(self, first: int, until: int) -> None:
+        """And here it is done."""
+
+        # In the link it is known for that long that it was asked for.
+        since = self._clock.unix_ms() - OWN_DAYS_MS - DAY_MS
+        done = joined([*self._forgotten, (first, until)])
+        self._forgotten = [stretch for stretch in done if stretch[1] >= since]
+        await self._record.write()
+
+    async def _forget_the_goal(self, first: int, until: int) -> None:
+        """The last one stands in this record as well. The one that holds goes on from the end of what
+        is forgotten, and if it was nobody else's business it is not from then on either."""
+
+        goal, (at, mine) = self._goals.said_last, self._same.get("goal", (None, None))
+        if goal is not None and first <= goal.since < until and self._is_private(goal.title):
+            self._goals_since = max(self._goals_since, until + 1)
+        if mine is not None and first <= mine[1] < until:
+            self._same["goal"] = at, None
         await self._record.write()
 
     def _tells_of(self, start: int) -> bool:
@@ -404,7 +441,7 @@ class Sharing:
 
     async def _settle(self) -> None:
         if not self._link.is_open:
-            if self._of and not self._link.belongs:
+            if self._of and not self._link.has_one:
                 await self._begin_anew("")
             elif self._of == self._link.mac:
                 # Its keys are out of reach. What is to be erased is known all the same.
@@ -449,6 +486,7 @@ class Sharing:
     async def _begin_anew(self, mac: str) -> None:
         self._of, self._same = mac, {}
         self._known.clear()
+        self._forgotten.clear()
         self._erased, self._waiting, self._waits_since = 0, Shared(), None
         await self._record.write()
 
@@ -604,12 +642,24 @@ class Sharing:
     async def _forget_what_was_erased(self) -> None:
         since = max(self._link.state.cleared.values(), default=0)
         if since > self._erased:
-            await self._erase_before(since)
+            await self._erase_between(0, since)
             await self._is_erased(since)
             if self._link.state.cleared.get(self._link.mac) == since:
                 self._note("Everything was erased. Cortex had ended in the middle of it.")
             else:
                 self._note("Everything from before was erased, as on another of your Macs.")
+        asked = self._link.state.forgotten
+        for first, until in joined(stretch for stretch in asked if not self._is_forgotten(*stretch)):
+            await self._forget_the_goal(first, until)
+            # Of a day that went on it is what had happened by then. If the clock of this Mac is ahead,
+            # that bears later dates here.
+            went_on = [self._link.shown_here(at) for (_, end), at in asked.items() if at <= end == until]
+            await self._erase_between(first, max([until, *went_on]))
+            await self.has_forgotten(first, until)
+            self._note("One day was erased, as on another of your Macs.")
+
+    def _is_forgotten(self, first: int, until: int) -> bool:
+        return any(since <= first and until <= end for since, end in self._forgotten)
 
     async def _give_the_rest(self) -> None:
         """What has happened here, and what an earlier process could not tell any more."""
@@ -669,7 +719,7 @@ class Sharing:
 
         link, mac, state = self._link, self._link.mac, self._link.state
         self._known |= {name for _, name in state.revoked}
-        self._erased = max(state.cleared.values(), default=0)
+        self._erased, self._forgotten = max(state.cleared.values(), default=0), joined(state.forgotten)
         await self._record.write()
         await self._agree_on_limits(state)
         if state.week is None:
@@ -755,7 +805,8 @@ class Sharing:
             "shares": self._shares, "since": self._since, "goals since": self._goals_since,
             "speaks apart": self._speaks_apart, "of": self._of,
             "same": {name: [at and at.to_json(), mine] for name, (at, mine) in self._same.items()},
-            "known": sorted(self._known), "erased": self._erased, "changed here": self._changed_here,
+            "known": sorted(self._known), "erased": self._erased,
+            "forgotten": self._forgotten, "changed here": self._changed_here,
         }  # fmt: skip
 
 

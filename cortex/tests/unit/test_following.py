@@ -18,7 +18,9 @@ from cortex.services.following import Following, Names, Places, Silent
 from cortex.services.keeping.presence import Presence
 from cortex.services.noticing import Going, HardGoing, Look
 from cortex.services.presentation.facts import Stay, Stretch
+from cortex.services.presentation.focus import FocusFacts
 from cortex.services.presentation.line import without
+from cortex.services.presentation.words import HOUR_MS
 from cortex.storage.database import SQLiteDatabase
 from cortex.storage.estimate_store import EstimateStore
 from cortex.storage.key_value_store import SQLiteKeyValueStore
@@ -565,7 +567,7 @@ async def test_what_is_in_front_is_told_under_its_new_name_at_once(
             async with somebody.following.erased():
                 await database.transaction(lambda c: c.execute("DELETE FROM estimate_pieces"))
         case "erased elsewhere":
-            await somebody.following.forget_before(forgotten)
+            await somebody.following.forget_between(0, forgotten)
     assert somebody.silent.not_connected() == []
     if how != "forgotten":
         assert somebody.places.last(lambda start, end: []) is None
@@ -577,3 +579,69 @@ async def test_what_is_in_front_is_told_under_its_new_name_at_once(
     piece = somebody.following.piece
     assert piece is not None and piece.start_ms >= forgotten
     assert (somebody.names.digest("github.com/a/parser") == before) is (how == "erased elsewhere")
+
+
+async def test_whoever_forgets_yesterday_loses_nothing_of_today(somebody: Somebody) -> None:
+    """Except what the page still says of yesterday, if nobody has been there since."""
+
+    somebody.turns_to(CODE, file("github.com/a/lexer", "lexer.py"))
+    somebody.works(20)
+    first, until = somebody.clock.unix_ms() - 8 * HOUR_MS, somebody.clock.unix_ms() + 1
+    before = somebody.following.stands()
+    somebody.mac.locked = True
+    somebody.rests(60)
+    somebody.looks()
+    assert somebody.following.stands() == before != FocusFacts(0, unknown="too little seen")
+    await somebody.following.forget_between(first, until)
+    somebody.looks()
+    assert somebody.following.stands() == FocusFacts(0, unknown="too little seen")
+
+    somebody.mac.locked = False
+    somebody.turns_to(SAFARI)
+    somebody.works(4)
+    somebody.turns_to(CODE, file())
+    somebody.works(20)
+    known = somebody.following.piece, somebody.places.now, somebody.silent.not_connected()
+    await somebody.following.forget_between(first, until)
+    assert (somebody.following.piece, somebody.places.now, somebody.silent.not_connected()) == known
+    somebody.works(5)
+    piece = somebody.following.piece
+    assert piece is not None and known[0] is not None and piece.start_ms == known[0].start_ms
+
+
+async def test_no_program_was_silent_on_a_day_that_was_erased(somebody: Somebody) -> None:
+    """Neither the one that is in front, nor one that was before."""
+
+    first = somebody.clock.unix_ms()
+    somebody.turns_to(SAFARI)
+    somebody.works(20)
+    until = somebody.clock.unix_ms()
+    assert somebody.silent.most_since(first) == "Safari"
+    await somebody.following.forget_between(first, until)
+    assert somebody.silent.most_since(first) == ""
+    somebody.works(20)
+    somebody.turns_to(CODE, file())
+    somebody.works(1)
+    await somebody.following.forget_between(first, until)
+    assert somebody.silent.most_since(until) == "Safari", "since then it was"
+    await somebody.following.forget_between(first, somebody.clock.unix_ms())
+    assert somebody.silent.most_since(until) == ""
+
+
+async def test_what_was_erased_an_hour_ago_elsewhere_is_no_place_to_go_back_to(somebody: Somebody) -> None:
+    somebody.turns_to(CODE, file(path="before.py"))
+    somebody.works(20)
+    until = somebody.clock.unix_ms()
+    first = until - 8 * HOUR_MS
+    somebody.works(5)
+    assert somebody.places.now is not None
+    await somebody.following.forget_between(first, until)
+    assert somebody.places.last(lambda start, end: []) is None, "they were there since then"
+    somebody.works(1)
+    assert somebody.places.now is not None, "and they still are"
+    somebody.turns_to(CODE, file(path="after.py"))
+    somebody.works(30)
+    somebody.turns_to(TERMINAL)
+    await somebody.following.forget_between(first, until)
+    place = somebody.places.last(lambda start, end: [])
+    assert place is not None and place.path == "after.py"

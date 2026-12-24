@@ -165,8 +165,8 @@ class MessageType(str, Enum):  # noqa: UP042 — StrEnum is written differently 
     ``WorkspaceReport``."""
 
     FORGET_EVERYTHING = "FORGET_EVERYTHING"
-    """The person wants everything erased. A browser and an editor erase what they keep of
-    it, and then answer by the same name: ``Forgotten``."""
+    """The person wants everything erased, or one day: ``Forget``. A browser and an editor erase
+    what they keep of it, and then answer by the same name: ``Forgotten``."""
 
     FORGET_FOCUS = "FORGET_FOCUS"
     """The desktop wants everything forgotten that is known of focus and strain on this Mac: what

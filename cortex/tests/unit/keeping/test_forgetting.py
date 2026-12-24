@@ -54,7 +54,12 @@ class Desk:
         asked of it."""
 
         line = replace(client, asked=[], heard=[], answers=dict(client.answers))
-        line.answers.setdefault(FORGET, lambda _: answer() if answer else {"forgotten": True})
+
+        def forgets(what: Mapping[str, Any]) -> Mapping[str, Any]:
+            line.say(FORGET, what)
+            return answer() if answer else {"forgotten": True}
+
+        line.answers.setdefault(FORGET, forgets)
         self.there.comes(line)
         await self.forgetting.came(line)
         await settled()
@@ -97,7 +102,7 @@ async def test_whoever_is_there_is_asked_at_once(desk: Desk) -> None:
 async def test_whoever_was_not_open_is_asked_as_soon_as_it_is_and_only_once(desk: Desk) -> None:
     await desk.goes(await desk.comes(edge()))
     assert await desk.forgetting.everything() == (
-        "Edge was not open.", "It forgets as soon as it is."
+        "Edge was not open.", "It follows as soon as it is."
     )
     desk.clock.passes(3 * DAYS)
     line = await desk.comes(edge())
@@ -119,6 +124,55 @@ async def test_what_the_programs_tell_from_after_a_moment_still_counts(desk: Des
     assert line.asked == [FORGET] and desk.forgetting.since == moment
     await desk.starts_again()
     assert desk.forgetting.since == moment
+
+
+async def test_of_one_day_they_forget_what_was_on_it_and_no_more(desk: Desk) -> None:
+    """Also one that was not open, whatever else was erased until it is, and one that nobody knew."""
+
+    here = await desk.comes(browser())
+    await desk.goes(await desk.comes(edge()))
+    assert await desk.forgetting.day(1_000, 2_000) == ("Edge was not open.", "It follows as soon as it is.")
+    assert here.told(FORGET) == [{"between": [[1_000, 2_000]]}]
+    assert desk.notes == ["Chrome has erased that day, too."]
+    await desk.starts_again()
+    await desk.forgetting.day(5_000, 6_000)
+    await desk.forgetting.day(2_000, 3_000)
+    missed = [{"between": [[1_000, 3_000], [5_000, 6_000]]}]
+    assert (await desk.comes(edge())).told(FORGET) == missed
+    assert (await desk.comes(cursor())).told(FORGET) == missed
+    assert (await desk.comes(browser())).told(FORGET) == [{"between": [[2_000, 3_000], [5_000, 6_000]]}]
+    assert desk.forgetting.since == 0, "they still tell what is from another day"
+    await desk.starts_again()
+    for client in (edge(), cursor(), browser()):
+        assert (await desk.comes(client)).asked == []
+
+
+async def test_who_has_to_forget_everything_is_not_asked_for_a_day(desk: Desk) -> None:
+    """And whoever has done so has nothing of any day before."""
+
+    await desk.goes(await desk.comes(edge()), await desk.comes(browser()))
+    await desk.forgetting.day(1_000, 2_000)
+    await desk.forgetting.everything()
+    line = await desk.comes(edge())
+    assert line.told(FORGET) == [{"between": []}]
+    await desk.forgetting.day(3_000, 4_000)
+    assert line.told(FORGET)[1:] == [{"between": [[3_000, 4_000]]}]
+    assert (await desk.comes(browser())).told(FORGET) == [{"between": []}]
+    assert (await desk.comes(browser())).asked == []
+
+
+async def test_a_day_that_nobody_has_forgotten_is_asked_for_again(desk: Desk) -> None:
+    line = await desk.comes(browser(), dict)
+    assert await desk.forgetting.day(1_000, 2_000) == (
+        "Chrome has not said that it has erased that day. Cortex asks it again.",
+    )
+    await desk.goes(line)
+    assert (await desk.comes(browser())).asked == [FORGET]
+    await desk.goes(await desk.comes(edge()))
+    await desk.forgetting.day(desk.clock.unix_ms(), desk.clock.unix_ms() + 1)
+    desk.clock.passes(KEEPS_MS / 60_000 + 1)
+    await desk.forgetting.tidy()
+    assert (await desk.comes(edge())).asked == [], "nobody has anything left of so long ago"
 
 
 async def test_a_new_start_of_cortex_changes_nothing_about_that(desk: Desk) -> None:
@@ -224,7 +278,7 @@ async def test_what_was_done_for_an_earlier_time_does_not_count_for_a_later_one(
     await desk.goes(await desk.comes(edge()))
     desk.clock.passes(DAYS)
     assert await desk.forgetting.everything() == (
-        "Edge was not open.", "It forgets as soon as it is."
+        "Edge was not open.", "It follows as soon as it is."
     )
     assert line.asked == [FORGET, FORGET]
     assert (await desk.comes(edge())).asked == [FORGET]
@@ -249,24 +303,24 @@ async def test_whoever_has_not_been_here_for_long_is_not_named(desk: Desk) -> No
     desk.clock.passes(KEEPS_MS / 60_000)
     await desk.forgetting.tidy()
     assert await desk.forgetting.everything() == (
-        "Chrome was not open.", "It forgets as soon as it is."
+        "Chrome was not open.", "It follows as soon as it is."
     )
 
 
 @pytest.mark.parametrize(
     ("there", "away", "says"),
     [
-        ([], ["edge", "chrome"], "Chrome and Edge were not open. They forget as soon as they are."),
-        ([], ["vscode", "vscode"], "VS Code was not open. It forgets as soon as it is."),
+        ([], ["edge", "chrome"], "Chrome and Edge were not open. They follow as soon as they are."),
+        ([], ["vscode", "vscode"], "VS Code was not open. It follows as soon as it is."),
         # No profile reaches another one, but a window erases for those that are closed.
-        (["chrome"], ["chrome"], "Another profile of Chrome was not open. It forgets as soon as it is."),
+        (["chrome"], ["chrome"], "Another profile of Chrome was not open. It follows as soon as it is."),
         (
             ["chrome"], ["chrome", "chrome"],
-            "Other profiles of Chrome were not open. They forget as soon as they are.",
+            "Other profiles of Chrome were not open. They follow as soon as they are.",
         ),
         (
             ["chrome"], ["chrome", "edge", "vscode"],
-            "Edge, VS Code and another profile of Chrome were not open. They forget as soon as they are.",
+            "Edge, VS Code and another profile of Chrome were not open. They follow as soon as they are.",
         ),
         (["vscode"], ["vscode", "vscode"], ""),
     ],
@@ -285,7 +339,7 @@ async def test_every_editor_goes_by_its_own_name(desk: Desk) -> None:
     await desk.comes(FakeClient("code_1", "vscode", program="Visual Studio Code"))
     await desk.goes(await desk.comes(cursor()))
     assert await desk.forgetting.everything() == (
-        "Cursor was not open.", "It forgets as soon as it is."
+        "Cursor was not open.", "It follows as soon as it is."
     )
     assert desk.notes == ["VS Code has erased what it had kept."]
 

@@ -143,6 +143,13 @@ class Places:
         self._visits.clear()
         self._there = False
 
+    def forget_between(self, first: int, until: int) -> None:
+        """Nobody has been anywhere between these two moments."""
+
+        left = [one for one in self._visits if one.end < first or until <= one.start]
+        self._there = self._there and self._visits[-1:] == left[-1:]
+        self._visits = left
+
     # -- questions ---------------------------------------------------------
 
     @property

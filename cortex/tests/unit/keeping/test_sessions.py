@@ -36,11 +36,12 @@ class Drawer(Room):
         self.writes += 1
         self.kept[report.session_id] = report.model_dump_json()
 
-    async def erase_before(self, moment: int) -> None:
+    async def erase_between(self, first: int, until: int) -> None:
         reports = {name: SessionReport.model_validate_json(kept) for name, kept in self.kept.items()}
         self.kept = {
-            name: self.kept[name] for name, report in reports.items() if _ms(report.end_time) >= moment
-        }
+            name: self.kept[name] for name, report in reports.items()
+            if not (first <= _ms(report.start_time) < until and _ms(report.end_time) <= until)
+        }  # fmt: skip
 
     async def between(self, start: int, end: int) -> Found:
         reports = [SessionReport.model_validate_json(kept) for kept in self.kept.values()]
@@ -179,7 +180,7 @@ async def test_a_decision_after_the_session_still_belongs_to_it(life: Life) -> N
     life.goes()
     await life.sessions.keep()
     life.clock.passes(30)
-    life.sessions.became("one", Ending("kept", "Done. One tab opened."))
+    life.sessions.became("one", Ending("kept", "Done. One tab opened.", since=at(14, 5)))
     await life.sessions.keep()
     [kept] = (await life.drawer.between(at(0), at(23))).reports
     assert kept.suggestions[0].became == "kept"
@@ -334,7 +335,7 @@ async def test_what_was_erased_does_not_come_back(life: Life, drawer: Drawer) ->
     assert await life.told() == [(at(14, 30), at(14, 40), None)]
 
 
-async def test_what_was_over_before_a_moment_can_be_erased_alone(life: Life, drawer: Drawer) -> None:
+async def test_what_was_before_a_moment_can_be_erased_alone(life: Life, drawer: Drawer) -> None:
     """Of the session that went on then only what came later stays."""
 
     life.goal = "Thesis"
@@ -346,12 +347,70 @@ async def test_what_was_over_before_a_moment_can_be_erased_alone(life: Life, dra
     life.sessions.break_taken(BreakRecord(started_at=datetime.fromtimestamp(at(14, 30) / 1000, UTC), duration_seconds=60))
     await life.works(30)
     life.sessions.suggested("late", "Two")
-    await life.sessions.forget_before(at(14, 40))
+    await life.sessions.forget_between(0, at(14, 40))
     assert await life.told() == [(at(14, 40), at(15), "Taxes")]
     await life.works(5)
     assert await life.told() == [(at(14, 40), at(15, 5), "Taxes")] and len(drawer.kept) == 1
     [report] = (await life.sessions.of(TODAY)).reports
     assert ([one.id for one in report.suggestions], report.break_records) == (["late"], [])
+
+
+async def test_one_day_can_be_erased_and_the_days_beside_it_stay_whole(
+    life: Life, drawer: Drawer, clock: Time
+) -> None:
+    for goal in ("before", "private", "private, too", "after"):
+        life.goal = goal
+        life.comes()
+        life.sessions.suggested(f"about {goal}", f"{goal}?")
+        await life.works(30)
+        life.goes()
+        if goal != "private":
+            clock.passes(24 * 60 - 30 * (3 if goal == "private, too" else 1))
+        else:
+            clock.passes(30)
+    kept = dict(drawer.kept)
+    await life.sessions.keep()
+    first = at(4, 0, 23)
+    await life.sessions.forget_between(first, at(4, 0, 24))
+    assert len(kept) == 4 and "private" not in str(drawer.kept)
+    assert len(drawer.kept) == 2 and drawer.kept.items() <= kept.items()
+    # What became of something on that day has no session any more in which it could stand.
+    life.sessions.became("about private", Ending("kept", "Opened", since=at(14, 10, 23)))
+    await life.sessions.keep()
+    assert "private" not in str(drawer.kept) and drawer.waiting == {}
+
+
+async def test_of_a_night_that_went_on_after_it_the_rest_is_left(life: Life, drawer: Drawer, clock: Time) -> None:
+    """On the disk alone, and also where it goes on now."""
+
+    clock.passes(13 * 60 + 40)  # 3:40
+    life.goal = "Thesis"
+    life.comes()
+    life.sessions.suggested("early", "One")
+    await life.works(40)
+    life.sessions.suggested("late", "Two")
+    await life.sessions.keep()
+    another = life.begin()
+    for sessions in (another, life.sessions):
+        await sessions.forget_between(at(4), at(4, 0, 23))
+        [report] = (await life.sessions.of(date(2026, 12, 23))).reports
+        assert (_ms(report.start_time), _ms(report.end_time)) == (at(4, 0, 23), at(4, 20, 23))
+        assert _ms(report.stay_since or report.end_time) == at(4, 0, 23)
+        assert [one.id for one in report.suggestions] == ["late"]
+
+
+async def test_a_file_that_somebody_deletes_does_not_come_back(life: Life, drawer: Drawer) -> None:
+    life.goal = "Thesis"
+    life.comes()
+    life.sessions.suggested("one", "?")
+    await life.works(20)
+    life.goes()
+    await life.sessions.keep()
+    drawer.kept.clear()
+    assert await life.told() == []
+    life.sessions.became("one", Ending("kept", "Opened", since=at(14)))
+    await life.sessions.keep()
+    assert drawer.kept == {} and await life.told() == []
 
 
 # -- files ------------------------------------------------------------------
@@ -380,6 +439,20 @@ async def test_a_session_is_found_by_when_it_began(files: SessionFiles, tmp_path
     assert sorted(path.name for path in (tmp_path / "sessions").iterdir()) == [
         "session_early.json", "session_late.json", "session_noon.json",
     ]  # fmt: skip
+
+
+async def test_all_that_stands_for_a_session_goes_with_it(
+    files: SessionFiles, tmp_path: Path
+) -> None:
+    for name, hour in (("one", 9), ("two", 12), ("three", 15)):
+        await files.keep(report(name, hour))
+    for ending in ("jsonl", "md"):
+        (tmp_path / "sessions" / f"session_two.{ending}").write_text("something")
+    await files.erase_between(at(12), at(15))
+    assert sorted(path.name for path in (tmp_path / "sessions").iterdir()) == [
+        "session_one.json", "session_three.json",
+    ]  # fmt: skip
+    assert [r.session_id for r in (await files.between(0, at(23))).reports] == ["one", "three"]
 
 
 async def test_a_file_that_is_gone_or_damaged_costs_no_other(

@@ -147,6 +147,16 @@ class Identify(BaseModel):
     )
 
 
+class Forget(BaseModel):
+    """What of it ``FORGET_EVERYTHING`` is about."""
+
+    between: tuple[tuple[int, int], ...] = Field(
+        (),
+        description="Only what was between two moments, for each of these: from when, until when, in"
+        " Unix milliseconds. Without any it is everything",
+    )
+
+
 class Forgotten(BaseModel):
     """The answer to ``FORGET_EVERYTHING``, and to ``FORGET_FOCUS``."""
 
@@ -199,6 +209,7 @@ class ReceiptRejected(BaseModel):
 
 
 __all__ = [
+    "Forget",
     "Forgotten",
     "GoalSet",
     "Identify",

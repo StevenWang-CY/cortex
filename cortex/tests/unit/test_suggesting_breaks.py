@@ -421,6 +421,25 @@ async def test_whoever_has_everything_erased_begins_anew(person: Person) -> None
     assert await person.works_until_due() == 90
 
 
+async def test_of_a_day_that_was_erased_no_break_counts(person: Person) -> None:
+    offered = []
+    for _ in range(3):
+        await person.works_until_due()
+        offered.append(person.now)
+        await person.is_offered(taken=True)
+        await person.breaks.breathed(300)
+        person.rests(24 * 60)
+    first, until = offered[1] - 60 * MINUTE_MS, offered[1] + 60 * MINUTE_MS
+    await person.breaks.forget_between(first, until)
+    for _ in range(2):
+        assert [offer.at for offer in person.breaks._offers] == [offered[0], offered[2]]
+        assert person.breaks._rested > until
+        await person.starts_again()
+    await person.breaks.forget_between(until, person.now + 1)
+    kept = json.loads(person.shelf.written["breaks"])
+    assert (len(kept["offers"]), kept["rested"]) == (1, 0)
+
+
 async def test_whoever_wants_it_forgotten_what_became_of_them_begins_anew(person: Person) -> None:
     person.works(60)
     await person.breaks.offered()

@@ -355,12 +355,15 @@ class Following:
         self._know_nothing()
         self.front()
 
-    async def forget_before(self, moment: int) -> None:
-        """Somebody had everything erased at that moment, on another of their Macs."""
+    async def forget_between(self, first: int, until: int) -> None:
+        """Forget what was between these two moments. What is in front now is told anew, because it may
+        have been there since then."""
 
-        await self.estimate.forget(0, moment)
-        self._know_nothing()
-        self._places.forget()
+        await self.estimate.forget(first, until)
+        self._silent.forget_between(first, until)
+        self._places.forget_between(first, until)
+        self._with, self._expected, self._stood = None, None, _NOTHING_KNOWN
+        self.front()
 
     @asynccontextmanager
     async def erased(self) -> AsyncIterator[None]:

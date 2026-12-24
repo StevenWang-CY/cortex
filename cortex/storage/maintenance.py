@@ -18,27 +18,39 @@ from contextlib import (
     AbstractAsyncContextManager,
     AsyncExitStack,
     asynccontextmanager,
-    suppress,
 )
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import partial
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import Any, TypeVar
 
 from cortex.application.clock import SYSTEM_CLOCK, Clock
 from cortex.libs.schemas.storage import StorageDeleteScope, StorageHealthReport
 from cortex.storage.database import DEFAULT_SESSION_RETENTION_DAYS, SQLiteDatabase
+from cortex.storage.estimate_store import FOREVER
 from cortex.storage.estimate_store import TABLES as ESTIMATE_TABLES
 from cortex.storage.kept_files import kept_files
-from cortex.storage.key_value_store import CONSENT, DAYS, DIGESTS, GOALS, LEARNED, OLD_STORE
+from cortex.storage.key_value_store import (
+    BREAKS,
+    CONSENT,
+    DAYS,
+    DIGESTS,
+    GOALS,
+    LEARNED,
+    OLD_STORE,
+    ONWARD,
+    SAID,
+)
 from cortex.storage.leftovers import Leftovers
 from cortex.storage.went_store import remove as remove_what_went
 from cortex.storage.went_store import sweep as sweep_what_went
 from cortex.storage.whole_copy import FOLDER as COPIES
 
 logger = logging.getLogger(__name__)
+
+T = TypeVar("T")
 
 RESEARCH_POLICY_MODE = "research_randomized"
 """Decisions of a study are its data, so they outlive the time after which others are swept
@@ -72,19 +84,26 @@ _IMPORTED_AS: Mapping[str, frozenset[str]] = MappingProxyType(
 
 
 _JUST_NOW = "Something is just being changed. Try again in a moment."
+_DATED = (
+    ("intervention_transactions", "created_at_unix_ms"), ("policy_decisions", "occurred_at_unix_ms"),
+)
+"""The tables without an owner who erases what was between two moments, and what says when it was."""
+_OWNED = (CONSENT, GOALS, DIGESTS, SAID, BREAKS, ONWARD)
+"""The records among what was learned whose owners see to that by themselves, besides the days."""
 
 
 class ActiveInterventionDataError(RuntimeError):
     """Something is being changed at this moment, and these rows say what."""
 
 
-Forget = Callable[[], AbstractAsyncContextManager[Sequence[str] | None]]
+Forget = Callable[[], AbstractAsyncContextManager[object]]
 """Entered before the rows go and left when they are gone. In between its owner must not
-write, and afterwards it must know nothing of what was erased. It may yield sentences for
-the person about what stays behind although it is erased."""
-ForgetBefore = Callable[[int], Awaitable[object]]
-"""For an owner who can tell what is older than a moment. It erases that by itself, on the disk
-too, and raises if it cannot."""
+write, and afterwards it must know nothing of what was erased."""
+ForgetBetween = Callable[[int, int], Awaitable[object]]
+"""Erases what was between two moments by itself, on the disk too, and raises if it cannot."""
+HoldStill = Callable[[int, int], AbstractAsyncContextManager[Sequence[str] | None]]
+"""The same as :data:`Forget` for whoever has no rows of their own, about the time between two
+moments. It may yield sentences for the person about what stays behind although it is erased."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,20 +139,27 @@ class StorageMaintenance:
             database, storage_root=self._storage, settings_root=settings_root, clock=self._clock
         )
         self._last_health_report: StorageHealthReport | None = None
-        self._owners: dict[str, list[tuple[Forget, ForgetBefore | None]]] = {}
+        self._owners: dict[str, list[tuple[Forget, ForgetBetween | None]]] = {}
+        self._others: dict[str, list[HoldStill]] = {}
         self._before: dict[str, list[Callable[[], Awaitable[object]]]] = {}
         self._old: list[Callable[[], Awaitable[object]]] = []
 
     def when_erased(
-        self, scope: StorageDeleteScope, forget: Forget, *, before: ForgetBefore | None = None
+        self, scope: StorageDeleteScope, forget: Forget, *, between: ForgetBetween | None = None
     ) -> None:
         """Let whoever remembers rows of this kind forget them together with the disk.
 
-        Otherwise the next write would bring them back. ``before`` is for the case that only what
-        is older than some moment is to go. Whoever has none forgets everything then.
+        Otherwise the next write would bring them back. ``between`` is for the case that only one
+        day is to go, or what was before some moment. What somebody has allowed goes with everything
+        and never like that, so its owner has none.
         """
 
-        self._owners.setdefault(scope, []).append((forget, before))
+        self._owners.setdefault(scope, []).append((forget, between))
+
+    def while_erased(self, scope: StorageDeleteScope, hold: HoldStill) -> None:
+        """Let whoever remembers something of rows that are erased here hold still meanwhile."""
+
+        self._others.setdefault(scope, []).append(hold)
 
     def before_erasing(self, scope: StorageDeleteScope, act: Callable[[], Awaitable[object]]) -> None:
         """Do this while everything is still known."""
@@ -149,26 +175,20 @@ class StorageMaintenance:
 
     @asynccontextmanager
     async def _held(
-        self, scopes: Collection[str], *, unless_they_can_tell: bool = False
+        self, scopes: Collection[str], first: int = 0, until: int = FOREVER, *, owners: bool = True
     ) -> AsyncIterator[tuple[str, ...]]:
         """Everybody who remembers any of this holds still. Yields what they had to say. In the end
         each forgets on its own: one that cannot keeps nobody else from it."""
 
         said: list[str] = []
         async with AsyncExitStack() as held:
-            for forget, before in self._who_remembers(scopes):
-                if before is None or not unless_they_can_tell:
-                    owner = forget()
-                    said.extend(await owner.__aenter__() or ())
-                    held.push_async_exit(partial(_on_its_own, owner))
+            for scope in (scope for scope in _DELETE_SCOPES if scope in scopes):
+                for forget, _ in self._owners.get(scope, ()) if owners else ():
+                    await _enter(forget(), held)
+                for hold in self._others.get(scope, ()):
+                    told = await _enter(hold(first, until), held)
+                    said.extend(told or ())
             yield tuple(said)
-
-    def _who_remembers(self, scopes: Collection[str]) -> list[tuple[Forget, ForgetBefore | None]]:
-        """In the order in which they are asked."""
-
-        return [
-            owner for scope in _DELETE_SCOPES if scope in scopes for owner in self._owners.get(scope, ())
-        ]
 
     @property
     def last_health_report(self) -> StorageHealthReport | None:
@@ -191,12 +211,12 @@ class StorageMaintenance:
         self._last_health_report = report
         return report
 
-    async def nothing_is_being_made(self) -> None:
+    async def nothing_is_being_made(self, first: int = 0, until: int = FOREVER) -> None:
         """Otherwise :meth:`erase` would refuse, and this raises what it would raise. For whoever has
         to do something first that cannot be taken back."""
 
-        now = self._clock.unix_ms()
-        if await self._database.read(lambda connection: _something_is_being_made(connection, now)):
+        look = partial(_something_is_being_made, now=self._clock.unix_ms(), first=first, until=until)
+        if await self._database.read(look):
             raise ActiveInterventionDataError(_JUST_NOW)
 
     async def erase(self, scopes: Collection[StorageDeleteScope]) -> Erased:
@@ -219,45 +239,44 @@ class StorageMaintenance:
         await self._clear_up(selected, counts)
         return Erased(counts, await self.write_anew(), may_stay)
 
-    async def erase_before(self, moment: int) -> None:
-        """Erase what was before a moment. Somebody had everything erased then, on another of their
-        Macs, and what they did here since is theirs to keep.
+    async def erase_between(self, first: int, until: int) -> tuple[str, ...]:
+        """Erase what was between these two moments: one day, or everything from before the second if
+        the first is 0. Then somebody had everything erased on another of their Macs, and what they
+        did here since is theirs to keep. Says what may stay outside.
 
         What may not be offered on this Mac stays as it is: nobody allows anything here from
         elsewhere. Raises as :meth:`erase` does. Then all of it is to be asked for again.
         """
 
         selected = {scope for scope in _DELETE_SCOPES if scope != "consent"}
-        for act in [act for scope in selected for act in self._before.get(scope, ())]:
-            await act()
-        for _, before in self._who_remembers(selected):
-            if before is not None:
-                await before(moment)
+        for scope in (scope for scope in _DELETE_SCOPES if scope in selected):
+            for _, between in self._owners.get(scope, ()):
+                assert between is not None, f"nobody has said what of {scope} is from when"
+                await between(first, until)
         now = self._clock.unix_ms()
 
         def erase(connection: Any) -> None:
-            if _something_is_being_made(connection, now):
-                raise ActiveInterventionDataError("a change is just being made; try again in a moment")
+            if _something_is_being_made(connection, now, first, until):
+                raise ActiveInterventionDataError(_JUST_NOW)
+            for table, when in _DATED:
+                connection.execute(f"DELETE FROM {table} WHERE {when} >= ? AND {when} < ?", (first, until))
+            if not first:
+                for table in ("policy_states", "research_exports"):
+                    connection.execute(f"DELETE FROM {table}")
+            # What nobody owns any more is from versions up to 0.6. There is no telling what of it is
+            # from when, so it goes if it was written since.
             connection.execute(
-                "DELETE FROM intervention_transactions WHERE created_at_unix_ms < ?", (moment,)
+                f"DELETE FROM key_values WHERE namespace=? AND key NOT IN ({','.join('?' for _ in _OWNED)})"
+                " AND substr(key, 1, ?) <> ? AND updated_at_unix_ms >= ?",
+                (LEARNED, *_OWNED, len(DAYS), DAYS, first),
             )
-            connection.execute("DELETE FROM policy_decisions WHERE occurred_at_unix_ms < ?", (moment,))
-            for table in ("policy_states", "research_exports"):
-                connection.execute(f"DELETE FROM {table}")
-            # Days and goals are not among these: their owners have seen to them. And without the
-            # key to the digests nobody would know what the rows of the estimate that stay are about.
-            connection.execute(
-                "DELETE FROM key_values WHERE namespace=? AND key NOT IN (?, ?, ?) "
-                "AND substr(key, 1, ?) <> ?",
-                (LEARNED, CONSENT, GOALS, DIGESTS, len(DAYS), DAYS),
-            )
+            self._leftovers.note(connection, self._files_between(selected, first, until))
 
-            self._leftovers.note(connection, self._older_files(selected, moment))
-
-        async with self._held(selected, unless_they_can_tell=True):
+        async with self._held(selected, first, until, owners=False) as may_stay:
             await self._database.transaction(erase, firm=True)
         await self._clear_up(selected, {})
         await self.write_anew()
+        return may_stay
 
     async def _erase_rows(self, selected: set[str]) -> dict[str, int]:
         """Returns how many went from where. With the rows goes the note that older files were taken
@@ -332,14 +351,24 @@ class StorageMaintenance:
             # Whoever wants everything gone means the copies that were made of it too.
             yield from self._copies()
 
-    def _older_files(self, selected: set[str], moment: int) -> Iterator[Path]:
-        """Those that nobody has written since, and every copy: it has something older in it."""
+    def _files_between(self, selected: set[str], first: int, until: int) -> Iterator[Path]:
+        """Those that may have something in them that was between these two moments. Nobody can take
+        it out of a file, so they go whole: every copy that was made since, and what versions up to
+        0.6 have written since. A file that is called after a day is about that one. Those of sessions
+        have an owner. If the first moment is 0, whatever was written after the second one stays."""
 
+        for path in self._copies():
+            if _written(path) >= first:
+                yield path
         for path in self._files(selected, ()):
-            with suppress(OSError):
-                if path.lstat().st_mtime * 1000 < moment:
-                    yield path
-        yield from self._copies()
+            if not first:
+                goes = _written(path) < until
+            elif (day := _day_in(path)) is not None:
+                goes = first <= day < until
+            else:
+                goes = _written(path) >= first and path.parent.name != "sessions"
+            if goes:
+                yield path
 
     def _copies(self) -> Iterator[Path]:
         """Those that were made of everything: for the person, and before each migration."""
@@ -435,6 +464,12 @@ class StorageMaintenance:
         return deleted
 
 
+async def _enter(owner: AbstractAsyncContextManager[T], held: AsyncExitStack[Any]) -> T:
+    said = await owner.__aenter__()
+    held.push_async_exit(partial(_on_its_own, owner))
+    return said
+
+
 async def _on_its_own(owner: AbstractAsyncContextManager[object], *error: Any) -> bool:
     """Leave this one, also if it stumbles."""
 
@@ -451,14 +486,37 @@ def _imported_as(scopes: Collection[str]) -> tuple[str, ...]:
     return tuple(sorted({kind for scope in scopes for kind in _IMPORTED_AS.get(scope, ())}))
 
 
-def _something_is_being_made(connection: Any, now: int) -> bool:
-    """Whether somebody has a permission in hand that is still good.
+def _written(path: Path) -> float:
+    """When somebody wrote it last, in Unix milliseconds. Never, if it is not there any more."""
+
+    try:
+        return path.lstat().st_mtime * 1000
+    except OSError:
+        return -1.0
+
+
+def _day_in(path: Path) -> int | None:
+    """Noon of the day after which this file is called, in Unix milliseconds."""
+
+    try:
+        day = datetime.fromisoformat(path.stem)
+    except ValueError:
+        return None
+    return round(day.replace(hour=12).timestamp() * 1000)
+
+
+def _something_is_being_made(
+    connection: Any, now: int, first: int = 0, until: int = FOREVER
+) -> bool:
+    """Whether somebody has a permission in hand that is still good, about something that was offered
+    between these two moments.
 
     What is left from an earlier process, or cannot be believed any more, has none.
     """
 
     for (text,) in connection.execute(
         "SELECT aggregate_json FROM intervention_transactions WHERE lifecycle_state='applying'"
+        " AND created_at_unix_ms >= ? AND created_at_unix_ms < ?", (first, until)
     ):
         try:
             permissions = [entry["authorization"] for entry in json.loads(text)["authorizations"]]
