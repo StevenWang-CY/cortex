@@ -271,9 +271,14 @@ class Node:
                 return Verdict(False, "out of touch")
             if now.steady_ms - self._last_touch > AT_HAND_MS:
                 return Verdict(False, "not here")
-        if self.purses[INTERRUPTIONS].left(now.steady_ms, self._own(INTERRUPTIONS)) < 1:
+        if self.left(INTERRUPTIONS, now) < 1:
             return Verdict(False, "enough")
         return Verdict(True)
+
+    def left(self, name: str, now: Instant) -> int:
+        """How much of a limit this Mac may still use, as far as it can tell alone."""
+
+        return self.purses[name].left(now.steady_ms, self._own(name))
 
     def _own(self, name: str) -> int | None:
         """How much of a limit is this Mac's alone. ``None``: only its share of it."""

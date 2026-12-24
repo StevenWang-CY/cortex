@@ -20590,6 +20590,52 @@
    "note": "There is no room for it below your limit for 24 hours.",
    "reply": null
   },
+  "the other Macs are out of reach": {
+   "rev": 1,
+   "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "about": "int_1",
+   "phase": "shown",
+   "example": false,
+   "title": "This is what Claude would get.",
+   "text": "Every word about you and your work, and nothing has gone yet. Only Cortex’s own instructions go with it, the same for everybody. It would go to Anthropic, and Claude Sonnet 5.6 would read it.",
+   "words": "<NOTICED>\nThe same error for eight minutes.\nparser.py, line 88: \"group\" is not a known attribute of \"None\".\nIt appeared nine minutes ago, while you were working on parser.py.\n</NOTICED>\n<CONTEXT>\nThey are working on: finish the failing parser test\nFile: parser.py\nIn: parse_header\nError in line 88: \"group\" is not a known attribute of \"None\"\nCode in sight:\ndef parse_header(line: str) -> tuple[str, str]:\n    found = HEADER.match(line)\n    return found.group(1), found.group(2)\nTab 0 [documentation]: re, regular expression operations, https://docs.python.org\nTab 1 [video]: Rain, https://www.youtube.com\n</CONTEXT>",
+   "same": false,
+   "kinds": [
+    {
+     "id": "noticed",
+     "name": "What Cortex noticed",
+     "note": ""
+    },
+    {
+     "id": "user_goal",
+     "name": "Your goal",
+     "note": ""
+    },
+    {
+     "id": "editor_metadata",
+     "name": "Where you are in a file",
+     "note": ""
+    },
+    {
+     "id": "editor_content",
+     "name": "Code and errors",
+     "note": ""
+    },
+    {
+     "id": "browser_metadata",
+     "name": "Open tabs",
+     "note": ""
+    }
+   ],
+   "along": "What Cortex noticed, your goal, where you are in a file, code and errors, open tabs.",
+   "keeps": "Anthropic deletes what it gets and what Claude answers within 30 days. It keeps for longer what breaks its rules, and what a law tells it to keep. What your organization has agreed with Anthropic goes before that, and Cortex can’t see it.",
+   "rules": "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
+   "until": null,
+   "send": "",
+   "again": "",
+   "note": "Your other Macs can’t be reached, so Cortex can’t tell what is left of the limit.",
+   "reply": null
+  },
   "through Amazon": {
    "rev": 1,
    "id": "ctx_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

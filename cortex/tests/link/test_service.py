@@ -194,6 +194,20 @@ async def test_no_request_can_go_beyond_the_limit(mac: LinkedMac) -> None:
     assert await mac.link.reserve(600_000)
 
 
+async def test_whether_a_request_fits_is_what_would_be_said_to_it(mac: LinkedMac) -> None:
+    for limit in (0, 1_000_000, None):
+        mac.link.set_limits(an_hour=1, micros=limit)
+        for micros in (1, 400_000, 400_001, 1_000_001):
+            fits, before = mac.link.fits(micros), mac.link.spent().micros
+            assert fits.why == ("" if fits.may else "enough")
+            assert await mac.link.reserve(micros) is fits.may, "to ask takes nothing"
+            await mac.link.settle(micros if fits.may else 0, 0)
+            assert mac.link.spent().micros == before
+    mac.link.set_limits(an_hour=1, micros=1_000_000)
+    assert await mac.link.reserve(600_000)
+    assert mac.link.fits(400_000).may and not mac.link.fits(400_001).may
+
+
 async def test_what_was_under_way_when_the_power_went_counts_in_full(mac: LinkedMac) -> None:
     await mac.link.reserve(600_000)
     mac.clock.reboot()

@@ -247,9 +247,8 @@ class Asking:
         except Exception:
             logger.exception("A request to Claude could not be prepared")
             return nothing
-        spent, most = self._spending.spent(), (seen.costs_at_most_usd or 0) * MICROS
-        fits = spent.limit is None or spent.micros + most <= spent.limit
-        return replace(request, stands="shown", seen=seen, fits=fits)
+        most = round((seen.costs_at_most_usd or 0) * MICROS)
+        return replace(request, stands="shown", seen=seen, room=self._spending.fits(most))
 
     async def _ask(self, place: _Place, phrase: str) -> Request:
         request, told = place.request, place.told

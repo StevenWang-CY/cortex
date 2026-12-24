@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from cortex.libs.config.settings import ProviderId
+from cortex.libs.ports.spending import Verdict
 from cortex.libs.ports.went import ANSWERED, LATE, UNKNOWN, Question, Went
 from cortex.libs.schemas.context import (
     BrowserContext,
@@ -254,11 +255,15 @@ def test_it_never_costs_more_than_it_says(dollars: float, says: str) -> None:
 
 
 def test_without_room_or_without_anything_chosen_there_is_no_button() -> None:
-    no_room = told(replace(shown(), fits=False))
+    no_room = told(replace(shown(), room=Verdict(False, "enough")))
     assert no_room.send == "" and no_room.note == (
         "There is no room for it below your limit for 24 hours."
     )
-    assert told(replace(shown(), fits=False, example=True)).send, "that is about later ones"
+    assert told(replace(shown(), room=Verdict(False, "enough"), example=True)).send, "for later ones"
+    alone = told(replace(shown(), room=Verdict(False, "out of touch")))
+    assert (alone.send, alone.note) == (
+        "", "Your other Macs can’t be reached, so Cortex can’t tell what is left of the limit.",
+    )  # fmt: skip
     nothing = told(shown(kinds=()))
     assert (nothing.send, nothing.note) == ("", "Choose what may go along.")
     assert nothing.along == "Nothing yet." and nothing.kinds == ()

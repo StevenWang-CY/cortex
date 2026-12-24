@@ -12,6 +12,7 @@ from typing import Final
 from cortex.application.clock import FakeClock
 from cortex.libs.config.settings import LLMConfig, ProviderId
 from cortex.libs.llm.models import MODELS
+from cortex.libs.ports.spending import Verdict
 from cortex.libs.ports.went import ANSWERED, LATE, UNKNOWN, Question, Went
 from cortex.libs.schemas.context import (
     BrowserContext,
@@ -114,7 +115,8 @@ def requests(now: int) -> dict[str, RequestView]:
         "seconds are left": replace(shown, seen=prepared(now, seconds=6)),
         "too late": replace(shown, seen=prepared(now, seconds=-1)),
         "with a secret in it": replace(shown, seen=with_a_secret),
-        "no money left": replace(shown, fits=False),
+        "no money left": replace(shown, room=Verdict(False, "enough")),
+        "the other Macs are out of reach": replace(shown, room=Verdict(False, "out of touch")),
         "through Amazon": replace(shown, seen=prepared(now, through="bedrock")),
         "long": replace(shown, seen=long),
         "in Chinese": replace(shown, seen=prepared(now, goal=CHINESE)),

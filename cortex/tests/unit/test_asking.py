@@ -10,7 +10,7 @@ import pytest
 
 from cortex.application.clock import FakeClock
 from cortex.libs.config.settings import LLMConfig
-from cortex.libs.ports.spending import MICROS, Spent
+from cortex.libs.ports.spending import MICROS, Verdict
 from cortex.libs.schemas.context import TaskContext
 from cortex.libs.schemas.intervention import InterventionPlan
 from cortex.libs.schemas.privacy import CONTEXT_SEND_CONFIRMATION, ContextSourceSelection
@@ -107,8 +107,9 @@ class World:
         self.tasks.append(asyncio.create_task(work, name=name))
         return self.tasks[-1]
 
-    def spent(self) -> Spent:
-        return Spent(0, self.limit)
+    def fits(self, micros: int) -> Verdict:
+        may = self.limit is None or micros <= self.limit
+        return Verdict(may, "" if may else "enough")
 
     async def look(self) -> Told | None:
         await self.program_may_answer.wait()

@@ -14,7 +14,7 @@ from types import MappingProxyType
 from typing import Final, Literal
 from urllib.parse import urlsplit
 
-from cortex.libs.ports.spending import MICROS
+from cortex.libs.ports.spending import MICROS, Verdict
 from cortex.libs.ports.went import ANSWERED, LATE, UNKNOWN, Went
 from cortex.libs.schemas.intervention import InterventionPlan, SuggestedAction
 from cortex.libs.schemas.privacy import ContextPreviewResponse, Standing
@@ -83,8 +83,8 @@ class Request:
     """The suggestion it is about."""
     example: bool = False
     seen: ContextPreviewResponse | None = field(default=None, repr=False)
-    fits: bool = True
-    """There is room below the limit for the most that it can cost."""
+    room: Verdict = Verdict(True)
+    """Whether the most that it can cost can be paid now, and why not."""
     plan: InterventionPlan | None = field(default=None, repr=False)
     """What came back. It is here if the card could not take it."""
     why: str = ""
@@ -158,8 +158,9 @@ def _shown(view: RequestView, request: Request, now: int) -> RequestView:
             "phase": "over", "again": _ANEW, "until": None,
             "note": "Its time is over." if request.example else "Its time is over. Nothing was sent.",
         })  # fmt: skip
-    if not request.fits and not request.example:
-        return said.model_copy(update={"until": None, "note": _NO_ROOM})
+    if not request.room.may and not request.example:
+        note = _NOBODY_CAN_TELL if request.room.why == "out of touch" else _NO_ROOM
+        return said.model_copy(update={"until": None, "note": note})
     if not whole.kinds:
         return said.model_copy(update={"until": None, "note": _NOTHING_CHOSEN})
     doing = "say so" if request.example else "send it"
@@ -327,6 +328,9 @@ _NO_KEY: Final = "Claude needs a key or a sign-in first."
 _LOCKED: Final = "The Keychain does not say whether there is a key. Unlock it first."
 _NO_PROJECT: Final = "Google asks which project pays, and this Mac names none."
 _NO_ROOM: Final = "There is no room for it below your limit for 24 hours."
+_NOBODY_CAN_TELL: Final = (
+    "Your other Macs can’t be reached, so Cortex can’t tell what is left of the limit."
+)
 _NOTHING_CHOSEN: Final = "Choose what may go along."
 _NO_ACCOUNT: Final = "Cortex can’t tell what was spent so far, so it spends nothing."
 _NOT_READY: Final = Trouble(_STAYED, "It was no longer ready to be sent.", again=True)

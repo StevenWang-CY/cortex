@@ -54,14 +54,17 @@ class WentStore:
 
     async def ends(
         self, name: str, came: str, *, answer: str = "", micros: int = 0, at_most: bool = False
-    ) -> None:
+    ) -> bool:
         said = "UPDATE claude_requests SET came=?, answer=?, micros=?, at_most=? WHERE id=?"
         row = came, answer, micros, int(at_most), name
         try:
-            await self._database.transaction(lambda connection: connection.execute(said, row))
+            found = await self._database.transaction(
+                lambda connection: connection.execute(said, row).rowcount
+            )
         finally:
             if came:
                 self._on_the_way.discard(name)
+        return found == 1
 
     async def stays(self, name: str) -> None:
         try:

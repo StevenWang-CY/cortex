@@ -163,7 +163,7 @@ async def test_with_go_ahead_the_card_comes_with_what_claude_wrote(begin: Begin)
     assert (card.title, card.text) == (CLAUDE, ANSWER["summary"])
     assert (card.main and card.main.label, card.steps[0].where) == ("Open it", "docs.python.org")
     assert "ask" not in [choice.act for choice in card.asides]
-    assert card.why[0].startswith("It appeared"), "the reasons are those of the rule"
+    assert card.why[0].startswith("It came up"), "the reasons are those of the rule"
     [words] = day.words
     assert RULE in words and "File: parser.py" in words and "/work/shop" not in words
 
@@ -484,6 +484,28 @@ async def test_the_list_can_be_forgotten_and_goes_with_everything_else(begin: Be
         assert row.title == "A question of yours"
         await forget()
         assert (await day.what_went()).rows == ()
+
+
+@pytest.mark.parametrize("what", ["Forget it", "Erase everything"])
+async def test_what_waits_for_its_second_attempt_does_not_go_once_all_of_it_is_forgotten(
+    begin: Begin, what: str
+) -> None:
+    """Otherwise it would go, and the list would say that nothing did."""
+
+    busy = Reply(refused("overloaded_error"), 529, headers={"retry-after": "1"})
+    day = await begin(busy, Reply())
+    await day.browser.goes()
+    await day.says_go_ahead()
+    writing = asyncio.create_task(day.an_error_appears())
+    await until(lambda: len(day.server.seen) == 1)
+    if what == "Forget it":
+        assert (await day.what_went(forget=True)).rows == ()
+    else:
+        await day.daemon.home.maintenance.erase(("all",))
+    await writing
+    await asyncio.sleep(1.2)
+    assert len(day.server.seen) == 1
+    assert (await day.what_went()).rows == ()
 
 
 async def test_a_request_that_is_on_the_screen_goes_with_everything_else(begin: Begin) -> None:

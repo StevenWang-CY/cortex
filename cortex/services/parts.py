@@ -78,7 +78,7 @@ from cortex.services.keeping.today import Today
 from cortex.services.llm_engine import LLMClient, create_llm_client
 from cortex.services.llm_engine.client import TRANSPORT_READY
 from cortex.services.llm_engine.facts import Facts
-from cortex.services.llm_engine.request import one_more_fits
+from cortex.services.llm_engine.request import costs_at_most
 from cortex.services.llm_engine.standing import OTHERS_CAN_SEE, PAUSED, Ahead
 from cortex.services.looking import Looking, MakeEyes
 from cortex.services.macs import Macs
@@ -586,15 +586,17 @@ class Parts:
 
     @asynccontextmanager
     async def _forget_the_moment(self) -> AsyncIterator[None]:
-        """Once everything else is erased, what was only remembered goes too."""
+        """Nothing more goes to Claude of what is erased now. Once everything else is gone, what was
+        only remembered goes too."""
 
+        self._nothing_unread()
         yield
+        self._nothing_unread()
         self.programs.pause()
         self.attempts.forget()
         self.last_on_it.forget()
         self.asking.forget()
         self.claude.forget()
-        self.writer.forget()
         self.looking.forget()
         self.diagnostics.forget()
 
@@ -729,7 +731,7 @@ class Parts:
         return OTHERS_CAN_SEE if self._surroundings.watched() else ""
 
     def _one_more_fits(self) -> bool:
-        return one_more_fits(self.spending.spent(), self.claude.config)
+        return self.spending.fits(costs_at_most(self.claude.config)).may
 
     def _idle(self) -> float | None:
         """Seconds since somebody was known to be at this Mac."""
@@ -775,6 +777,8 @@ class Parts:
 
     async def _what_went(self, forget: bool) -> WentView:
         if forget:
+            # What waits for its second attempt would go without standing there.
+            self._nothing_unread()
             await self.went.forget()
         if self._surroundings.watched():
             return withheld()

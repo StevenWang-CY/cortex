@@ -325,6 +325,23 @@ async def test_a_pause_between_two_attempts_ends_it(
     assert went.came == "busy", "that is what became of what went"
 
 
+async def test_what_was_forgotten_between_two_attempts_does_not_go_again(
+    begin: Begin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nobody has broken it off. It does not stand in the book any more, and that is enough."""
+
+    monkeypatch.setattr(anthropic_planner, "_PAUSE", (0.2, 0.2))
+    world = await begin(Reply(refused("overloaded_error"), 529), Reply())
+    asking = asyncio.create_task(world.fails())
+    await world.until_it_is_there()
+    await world.settled()
+    world.desk.paper.went.clear()
+    error = await asking
+    assert (error.reason, error.went) == ("busy", True), "that is what became of what went"
+    assert (len(world.desk.server.seen), world.desk.paper.went) == (1, {})
+    assert world.desk.spent == 0
+
+
 async def test_a_late_one_is_broken_off_as_well(begin: Begin) -> None:
     world = await begin(NEVER)
     assert (await world.fails(within=1.0)).reason == "out_of_time"
@@ -346,6 +363,97 @@ async def test_what_somebody_has_read_and_sent_goes_on(sit: Sit) -> None:
     assert (await sending).headline == ANSWER["headline"]
     [went] = world.desk.paper.went.values()
     assert went.question.read
+
+
+# -- a refusal that will not pass ----------------------------------------------
+
+REFUSED = Reply(refused("authentication_error"), 401)
+YES_IT_WORKS = Reply({"data": [], "has_more": False})
+NO_MONEY = Reply(refused("billing_error", "Your credit balance is too low"), 402)
+WILL_NOT_PASS = {
+    "auth_error": REFUSED,
+    "account_limit": NO_MONEY,
+    "model_unavailable": Reply(refused("not_found_error"), 404),
+    "retention_too_short": Reply(
+        refused("invalid_request_error", "your organization must have data retention enabled"), 400
+    ),
+    "bad_request": Reply(refused("invalid_request_error"), 400),
+}
+
+
+async def test_after_a_refused_key_only_a_question_without_a_word_of_theirs_goes(
+    begin: Begin,
+) -> None:
+    world = await begin(REFUSED, REFUSED, REFUSED)
+    for _ in range(3):
+        assert (await world.fails()).reason == "auth_error"
+    first, *later = world.desk.server.seen
+    assert first.method == "POST"
+    assert [(one.method, one.body) for one in later] == [("GET", b"")] * 2
+    assert len(world.desk.paper.went) == 1
+
+
+async def test_once_the_key_is_taken_again_the_request_goes(begin: Begin) -> None:
+    """The network of somebody's hotel had turned it away."""
+
+    world = await begin(REFUSED, YES_IT_WORKS, Reply())
+    assert (await world.fails()).went
+    assert (await world.asks()).headline == ANSWER["headline"]
+    assert [one.method for one in world.desk.server.seen] == ["POST", "GET", "POST"]
+
+
+@pytest.mark.parametrize("why", [why for why in WILL_NOT_PASS if why != "auth_error"])
+async def test_where_no_question_shows_it_nothing_goes_for_an_hour(begin: Begin, why: str) -> None:
+    world = await begin(WILL_NOT_PASS[why], Reply())
+    assert (await world.fails()).reason == why
+    world.desk.clock.sleep(3_590_000)
+    error = await world.fails()
+    assert (error.reason, error.went) == (why, False)
+    assert len(world.desk.server.seen) == 1
+    world.desk.clock.sleep(20_000)
+    await world.asks()
+    assert len(world.desk.server.seen) == 2
+
+
+async def test_at_amazon_nobody_can_ask_about_the_key_so_an_hour_has_to_do(begin: Begin) -> None:
+    world = await begin(REFUSED, Reply(), provider="bedrock")
+    await world.fails()
+    assert (await world.fails()).reason == "auth_error"
+    assert len(world.desk.server.seen) == 1
+    world.desk.clock.sleep(3_610_000)
+    await world.asks()
+
+
+async def test_with_another_key_it_goes_at_once(begin: Begin) -> None:
+    world = await begin(NO_MONEY, Reply())
+    await world.fails()
+    world.desk.keychain.keep("direct", f"{KEY}-another")
+    world.client.reload_credentials()
+    await world.asks()
+
+
+async def test_what_they_send_themselves_goes_all_the_same_and_shows_that_it_is_over(
+    begin: Begin,
+) -> None:
+    world = await begin(NO_MONEY, Reply(), Reply())
+    await world.fails()
+    request = ContextPreviewRequest(task_context=WORK, selection=KINDS)
+    shown = await world.client.preview_external_request(request, facts=FACTS)
+    await world.client.confirm_external_request(shown.preview_id, shown.confirmation_phrase)
+    await world.asks()
+    assert len(world.desk.server.seen) == 3
+
+
+@pytest.mark.parametrize(
+    "passes", [Reply(refused("overloaded_error"), 529), Reply(message(stopped="refusal"))]
+)
+async def test_after_what_passes_by_itself_the_next_one_goes(begin: Begin, passes: Reply) -> None:
+    world = await begin(passes, passes, Reply())
+    await world.fails(within=2.0)
+    before = len(world.desk.server.seen)
+    world.desk.server.replies = [Reply()]
+    await world.asks()
+    assert len(world.desk.server.seen) == before + 1
 
 
 # -- time, and answers that nobody can use ------------------------------------

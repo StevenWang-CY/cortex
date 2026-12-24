@@ -17,11 +17,11 @@ from cortex.libs.config.settings import LLMConfig
 from cortex.libs.llm import wire
 from cortex.libs.llm.keys import Key, Pass
 from cortex.libs.llm.providers import route
-from cortex.libs.ports.spending import MICROS, Spent
+from cortex.libs.ports.spending import MICROS
 from cortex.services.llm_engine import anthropic_planner
 from cortex.services.llm_engine.anthropic_planner import AnthropicPlanner
 from cortex.services.llm_engine.client import PlannerError
-from cortex.services.llm_engine.request import costs_at_most, one_more_fits, request_for
+from cortex.services.llm_engine.request import costs_at_most, request_for
 from cortex.tests.support.claude import (
     ANSWER,
     KEY,
@@ -414,22 +414,14 @@ async def test_what_came_out_of_a_cache_has_a_price_of_its_own(sit: Sit) -> None
 # -- whether another one fits -----------------------------------------------
 
 
-def test_another_one_fits_as_long_as_its_most_can_be_set_aside() -> None:
-    config = LLMConfig()
-    price = costs_at_most(config)
-    assert one_more_fits(Spent(0, price), config)
-    assert not one_more_fits(Spent(1, price), config)
-    assert one_more_fits(Spent(10**12, None), config), "there is no limit"
-
-
 async def test_whoever_is_told_that_one_fits_is_not_turned_away(sit: Sit) -> None:
     """Up to the usual size, which is a page of code and thirty tabs."""
 
     desk = await sit(Reply(), Reply())
     desk.allow(costs_at_most(desk.config) / MICROS)
-    assert one_more_fits(desk.money.spent(), desk.config)
+    assert desk.money.fits(costs_at_most(desk.config)).may
     await desk.asks(what=replace(outbound(), words="x" * 8_000))
-    assert not one_more_fits(desk.money.spent(), desk.config)
+    assert not desk.money.fits(costs_at_most(desk.config)).may
     error = await desk.fails(what=replace(outbound(), words="x" * 8_000))
     assert (error.reason, error.went) == ("budget_reached", False)
 

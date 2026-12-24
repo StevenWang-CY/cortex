@@ -40,6 +40,10 @@ class Limits:
             self._purses[INTERRUPTIONS].spend(1, self._now(), self._whole(INTERRUPTIONS))
         return verdict
 
+    def fits(self, micros: int) -> Verdict:
+        may = micros <= self._purses[MONEY].left(self._now(), self._whole(MONEY))
+        return Verdict(may, "" if may else self.against or "enough")
+
     async def reserve(self, micros: int) -> bool:
         if self.broken:
             raise NotKept

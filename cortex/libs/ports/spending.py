@@ -43,6 +43,11 @@ class Spending(Protocol):
     async def speak(self, kind: str) -> Verdict:
         """Ask directly before something is shown, and show it only after a yes."""
 
+    def fits(self, micros: int) -> Verdict:
+        """What :meth:`reserve` would say. It takes nothing. ``enough``: so much is not left of the
+        limit. ``out of touch``: this Mac has used up its share, and the others, who may have some
+        left, cannot be reached."""
+
     async def reserve(self, micros: int) -> bool:
         """Set aside the most that a request can cost, before it is sent. ``False``: there is no
         room for it below the limit. Raises :class:`NotKept`."""

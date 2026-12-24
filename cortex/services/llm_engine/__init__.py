@@ -54,5 +54,5 @@ def create_llm_client(
     if cfg.privacy.planner_mode != "external_redacted":
         return NoPlanner()
     agreed = cfg.privacy.external_transport_enabled
-    inner = AnthropicPlanner(cfg, spending=spending, book=book) if agreed else None
+    inner = AnthropicPlanner(cfg, clock=clock, spending=spending, book=book) if agreed else None
     return PrivacyAwarePlanner(cfg, inner, clock=clock, ahead=ahead)

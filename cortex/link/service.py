@@ -458,6 +458,17 @@ class LinkService:
             return Verdict(False, "not kept")
         return Verdict(may, "" if may else "enough")
 
+    def fits(self, micros: int) -> Verdict:
+        if self._node is not None:
+            left = self._node.left(MONEY, self._now())
+        else:
+            left = self._account.left(MONEY, its_share=self._waits_for_the_others)
+        if max(1, micros) <= left:
+            return Verdict(True)
+        spent, alone = self.spent(), self._driver is None or self._driver.is_up
+        is_full = spent.limit is not None and spent.micros + micros > spent.limit
+        return Verdict(False, "enough" if alone or is_full else "out of touch")
+
     async def reserve(self, micros: int) -> bool:
         try:
             if self._driver is not None and self._node is not None:
@@ -971,7 +982,7 @@ class _Account:
         return off_for if off_for >= 0 else None
 
     def may_speak(self) -> Verdict:
-        may = self._left(INTERRUPTIONS) >= 1
+        may = self.left(INTERRUPTIONS) >= 1
         return Verdict(may, "" if may else "enough")
 
     def take(self, name: str, units: int, *, its_share: bool = False) -> bool:
@@ -979,6 +990,11 @@ class _Account:
 
         whole = None if its_share else self._whole(name)
         return self._purses[name].spend(units, self._steady(), whole)
+
+    def left(self, name: str, *, its_share: bool = False) -> int:
+        """What :meth:`take` would still give."""
+
+        return self._purses[name].left(self._steady(), None if its_share else self._whole(name))
 
     def give_back(self, name: str, units: int) -> None:
         self._purses[name].correct(units, 0, self._steady())
@@ -994,9 +1010,6 @@ class _Account:
 
         for name, purse in self._purses.items():
             purse.forget_everything(self.limits[name] or 0, self._steady())
-
-    def _left(self, name: str) -> int:
-        return self._purses[name].left(self._steady(), self._whole(name))
 
     def _whole(self, name: str) -> int:
         limit = self.limits[name]

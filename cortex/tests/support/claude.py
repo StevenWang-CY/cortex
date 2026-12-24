@@ -349,11 +349,14 @@ class Paper:
 
     async def ends(
         self, name: str, came: str, *, answer: str = "", micros: int = 0, at_most: bool = False
-    ) -> None:
+    ) -> bool:
         self._can_be_written_on()
+        if name not in self.went:
+            return False
         self.went[name] = replace(
             self.went[name], came=came, answer=answer, micros=micros, at_most=at_most
         )
+        return True
 
     async def stays(self, name: str) -> None:
         self._can_be_written_on()
@@ -381,7 +384,9 @@ class Desk:
         if self.config.provider != "vertex":
             self.keychain.keep(self.config.provider, KEY)
         self.paper = Paper()
-        self.planner = AnthropicPlanner(self.config, spending=self.money, book=self.paper)
+        self.planner = AnthropicPlanner(
+            self.config, clock=self.clock, spending=self.money, book=self.paper
+        )
 
     def allow(self, dollars: float | None) -> None:
         micros = None if dollars is None else round(dollars * MICROS)

@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from cortex.libs.ports.spending import Verdict
 from cortex.link.service import MOST_FOR_ONE_REQUEST
 from cortex.tests.link.driver import until
 from cortex.tests.support.linked import LinkedMac, Patient, linked
@@ -156,3 +157,26 @@ async def test_out_of_reach_all_of_them_say_no_more_than_that(
             heard.append(await person.hears())
         assert sum(heard) <= cap, heard
         assert heard[0] == 1, f"where they sat they can still be told one thing: {heard}"
+
+
+async def test_what_is_left_of_the_money_nobody_can_tell_alone_for_long(
+    tmp_path: Path, relay: Patient
+) -> None:
+    """A Mac has something in hand for the day after. Then the limit is not reached, as far as it
+    knows, and still nothing fits: that is not the same, and is not said to be."""
+
+    async with linked(tmp_path, relay.address, names(2)) as macs:
+        person = Somebody(relay, macs)
+        here = macs[0]
+        await person.sits_at(here)
+        await person.waits_for(lambda: here.link.fits(MOST_FOR_ONE_REQUEST).may)
+        relay.end(signal.SIGKILL)
+        await until(lambda: not here.is_up)
+        assert here.link.fits(MOST_FOR_ONE_REQUEST).may
+        here.clock.passes(2 * 24 * 3_600)
+        assert here.link.fits(1) == Verdict(False, "out of touch")
+        assert not await here.link.reserve(1)
+        assert here.link.spent().micros == 0
+        # At the limit nobody has to be asked.
+        limit = here.link.spent().limit
+        assert limit is not None and here.link.fits(limit + 1) == Verdict(False, "enough")

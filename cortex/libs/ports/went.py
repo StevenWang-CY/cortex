@@ -58,8 +58,9 @@ class Book(Protocol):
 
     async def ends(
         self, name: str, came: str, *, answer: str = "", micros: int = 0, at_most: bool = False
-    ) -> None:
-        """Say what came of it. ``came`` may be empty: it goes once more."""
+    ) -> bool:
+        """Say what came of it. ``came`` may be empty: it goes once more. ``False`` if it does not
+        stand there any more, because somebody has had all of it forgotten."""
 
     async def stays(self, name: str) -> None:
         """It has not gone after all, so nothing of it is kept."""

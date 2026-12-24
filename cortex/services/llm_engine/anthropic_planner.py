@@ -7,7 +7,9 @@
     what it has cost takes its place afterwards. If nobody can say what that was, it stays at the
     most. If nobody keeps account, nothing is sent.
 *   **It stands in the book before it leaves,** with every word, and afterwards what came of it. If
-    it cannot be written there, it is not sent.
+    it cannot be written there, or somebody has had it forgotten between two attempts, it is not sent.
+*   **After a refusal that will not pass by itself** nothing goes that nobody has read, until there
+    is reason to think that it would be taken.
 *   **Whoever stops waiting still pays.** A request that has left goes on to its end after its
     caller has given up, because only its answer says what it costs. The answer itself is thrown
     away. A request that has not left by then does not leave any more.
@@ -27,6 +29,7 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Final
 
+from cortex.application.clock import SYSTEM_CLOCK, Clock
 from cortex.libs.config.settings import LLMConfig
 from cortex.libs.llm import wire
 from cortex.libs.llm.google import NobodyPays, SignedOut
@@ -61,6 +64,17 @@ _ABOUT_A_KEY: Final = 8.0
 """Seconds. Somebody has just pasted it and looks at the page."""
 _NOT_SENT: Final = frozenset({"budget_reached", "budget_unaccountable", "not_written_down"})
 """Why a second attempt was not made. Then the first one is told."""
+_WILL_NOT_PASS: Final = frozenset(
+    {
+        "auth_error", "workspace_missing", "model_unavailable", "retention_too_short", "bad_request",
+        "account_limit",
+    }
+)  # fmt: skip
+"""The next request would be turned away like this one, unless somebody does something about it."""
+_ABOUT_THE_KEY: Final = frozenset({"auth_error", "workspace_missing"})
+"""Whether that is still so shows a question that costs nothing."""
+_AN_HOUR: Final = 3_600.0
+"""Seconds until one more goes, where there is no such question."""
 _KEPT: Final = 4_000
 """Letters of an answer. One that can be used has far fewer."""
 
@@ -116,6 +130,17 @@ class _Asking:
             attempt.break_off()
 
 
+@dataclass(frozen=True, slots=True)
+class _TurnedAway:
+    """The last request was, for a reason that will not pass by itself."""
+
+    why: str
+    opener: Opener
+    """Whoever has another key or another sign-in by now may have better luck."""
+    at: float
+    """Seconds on a clock that goes on while the Mac sleeps."""
+
+
 class AnthropicPlanner:
     """Turns what the broker lets out into a plan. ``spending`` keeps account, and into ``book``
     goes whatever is sent.
@@ -124,9 +149,11 @@ class AnthropicPlanner:
     """
 
     def __init__(
-        self, config: LLMConfig, *, spending: Spending | None = None, book: Book | None = None
-    ) -> None:
+        self, config: LLMConfig, *, clock: Clock | None = None, spending: Spending | None = None,
+        book: Book | None = None,
+    ) -> None:  # fmt: skip
         self._config = config
+        self._clock = clock or SYSTEM_CLOCK
         self._spending = spending
         self._book = book
         self.route = route(config)
@@ -135,6 +162,7 @@ class AnthropicPlanner:
         """A sign-in that is over. It counts for none until there is another one."""
         self.key_answer: KeyAnswer | None = None
         """What the provider has said to the key that is there, last. ``None``: nothing."""
+        self._turned_away: _TurnedAway | None = None
         self._state = TRANSPORT_CREDENTIALS_MISSING
         self._waiting: set[_Asking] = set()
         """Whose caller is still there."""
@@ -196,6 +224,20 @@ class AnthropicPlanner:
         self._was_said(said, opener)
         return said
 
+    async def _why_not_unread(self) -> str:
+        """Why nothing goes at the moment that nobody has read, although it may. It would be turned
+        away like the last one, and all of it would have gone for nothing."""
+
+        away = self._turned_away
+        if away is None or away.opener != self._opener:
+            return ""
+        if away.why in _ABOUT_THE_KEY and self.route.provider.tells_whether_a_key_works:
+            return "" if await self.does_the_key_work() == "works" else away.why
+        return "" if self._now() - away.at >= _AN_HOUR else away.why
+
+    def _now(self) -> float:
+        return self._clock.continuous_ns() / 1e9
+
     def forget_key_answer(self) -> None:
         """Another key has just been kept, and is about to be looked for."""
 
@@ -230,6 +272,8 @@ class AnthropicPlanner:
         raise PlannerError("out_of_time", went=asking.went, first=asking.first)
 
     async def _twice_at_most(self, asking: _Asking, limit: asyncio.Timeout) -> InterventionPlan:
+        if asking.unless is not None and (why := await self._why_not_unread()):
+            raise PlannerError(why)
         first = await self._once(asking)
         if isinstance(first, InterventionPlan):
             return first
@@ -313,6 +357,10 @@ class AnthropicPlanner:
             return Trouble(why)
         came = await wire.ask(self.route, shown, body, attempt.departure)
         self._was_said(wire.about_the_key(came), opener)
+        if isinstance(came, Heard):
+            self._turned_away = None
+        elif came.reason in _WILL_NOT_PASS:
+            self._turned_away = _TurnedAway(came.reason, opener, self._now())
         return came
 
     # -- what it costs -----------------------------------------------------
@@ -365,13 +413,14 @@ class AnthropicPlanner:
             return False
         try:
             if asking.name:
-                await self._book.ends(asking.name, "", micros=asking.micros + most, at_most=True)
-            else:
-                about = Question(
-                    asking.outbound.rule, self.route.receiver, self.model, asking.outbound.words,
-                    read=asking.unless is None,
-                )  # fmt: skip
-                asking.name = await self._book.goes(about, most)
+                return await self._book.ends(
+                    asking.name, "", micros=asking.micros + most, at_most=True
+                )
+            about = Question(
+                asking.outbound.rule, self.route.receiver, self.model, asking.outbound.words,
+                read=asking.unless is None,
+            )  # fmt: skip
+            asking.name = await self._book.goes(about, most)
         except Exception as error:
             logger.warning("What goes cannot be written down: %s", type(error).__name__)
             return False

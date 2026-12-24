@@ -13,7 +13,6 @@ from typing import Any, Final
 from cortex.libs.config.settings import LLMConfig
 from cortex.libs.llm.models import Used, cost
 from cortex.libs.llm.providers import Route, route
-from cortex.libs.ports.spending import Spent
 from cortex.services.llm_engine.plan_draft import structured_output_schema
 from cortex.services.llm_engine.prompts import SYSTEM_PROMPT
 
@@ -55,10 +54,4 @@ def costs_at_most(config: LLMConfig, words: str | None = None) -> int:
     return cost(way.model, Used(own + size + _ADDED, LONGEST_ANSWER), share=way.place.share)
 
 
-def one_more_fits(spent: Spent, config: LLMConfig) -> bool:
-    """Whether another request of the usual size can be paid."""
-
-    return spent.limit is None or spent.micros + costs_at_most(config) <= spent.limit
-
-
-__all__ = ["LONGEST_ANSWER", "costs_at_most", "one_more_fits", "request_for"]
+__all__ = ["LONGEST_ANSWER", "costs_at_most", "request_for"]
