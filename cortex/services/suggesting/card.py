@@ -5,7 +5,8 @@ place at a time. How it stands is read out of the journal and told to every surf
 document. What somebody presses there comes back here, and nowhere else.
 
 Every document is newer than the one before. After a press there is always a new one, also
-if nothing is another now, because the buttons wait for it.
+if nothing is another now, because the buttons wait for it. If the disk is full, nothing is done that
+nobody would know of after a crash, and the card says so.
 """
 
 from __future__ import annotations
@@ -44,9 +45,10 @@ from cortex.services.keeping.sessions import Ending
 from cortex.services.llm_engine.facts import Facts
 from cortex.services.presentation.breaks import gone, tell_break
 from cortex.services.presentation.story import Program, read_story
-from cortex.services.presentation.suggestion import WAITS_MS, in_the_end, tell
+from cortex.services.presentation.suggestion import WAITS_MS, in_the_end, nothing_opened, tell
 from cortex.services.presentation.words import Calendar
 from cortex.services.suggesting.writer import signed
+from cortex.storage.database import StorageError
 
 logger = logging.getLogger(__name__)
 
@@ -210,6 +212,10 @@ class Card:
         self._breathing: asyncio.Task[object] | None = None
         self._refused = ""
         """Why the last press on this suggestion did nothing."""
+        self._unwritten = ""
+        """The suggestion on which the last press came to nothing, for it could not be written down."""
+        self._is_full = False
+        """What is over cannot be closed. One line in the log is enough about that."""
         self._aside = ""
         """A suggestion that nobody wants to look at while it is being done. It keeps the place,
         and is on the card again as soon as there is something to say."""
@@ -322,9 +328,16 @@ class Card:
             logger.info("Nothing of what was picked up can be opened here")
             return
         async with self._turn:
-            await self._make_room()
             suggestion = Suggestion("", manifest, plan)
-            await self._write_down(suggestion)
+            try:
+                await self._make_room()
+                await self._write_down(suggestion)
+            except StorageError as error:
+                logger.warning("What was picked up could not be written down: %s", error)
+                word = nothing_opened(suggestion.id, self._clock.unix_ms(), rev=0)
+                self._publish(word, anew=True)
+                self._last, self._word = None, word
+                return
             self._take(suggestion)
             await self._helpfulness.shown(suggestion.id, suggestion.rule)
             named = tuple(step.action_id for step in manifest.body.actions)
@@ -390,21 +403,12 @@ class Card:
             if self._break is not None and self._break.id == act.id:
                 await self._press_break(self._break, act)
                 return
-            match act.act:
-                case "do":
-                    await self._do(act, client)
-                case "undo":
-                    await self._desk.undo(act.id)
-                    await self._tell_programs()
-                case "not_now" if not await self._is_agreed_to(act.id):
-                    put_away = await self._leave(act.id)
-                    await self._not_now()
-                case "close":
-                    put_away = await self._leave(act.id)
-                case "ask":
-                    await self._ask_about(act.id)
-                case "not_now" | "why" | "breathe":
-                    pass
+            self._unwritten = ""
+            try:
+                put_away = await self._carry_out(act, client)
+            except StorageError as error:
+                logger.warning("A press on the card could not be written down: %s", error)
+                self._unwritten = act.id
             if self._is_current(act.id):
                 await self._tell(anew=True, put_away=put_away)
             elif self.taken:
@@ -412,6 +416,27 @@ class Card:
             else:
                 # It was a last word that was still to be read somewhere.
                 self._over(act.id)
+
+    async def _carry_out(self, act: SuggestionAct, client: Client) -> bool:
+        """Do what was pressed. Says whether the card is done with it."""
+
+        match act.act:
+            case "do":
+                await self._do(act, client)
+            case "undo":
+                await self._desk.undo(act.id)
+                await self._tell_programs()
+            case "not_now" if not await self._is_agreed_to(act.id):
+                put_away = await self._leave(act.id)
+                await self._not_now()
+                return put_away
+            case "close":
+                return await self._leave(act.id)
+            case "ask":
+                await self._ask_about(act.id)
+            case "not_now" | "why" | "breathe":
+                pass
+        return False
 
     # -- asking Claude -----------------------------------------------------
 
@@ -492,7 +517,11 @@ class Card:
             self._aside = name
             return False
         if known is not None and known.stage is not State.APPLIED:
-            await self._desk.put_away(name)
+            try:
+                await self._desk.put_away(name)
+            except StorageError as error:
+                # It goes from the screen all the same, and is closed when its time is over.
+                logger.warning("What was put away could not be written down: %s", error)
         return True
 
     async def _do(self, act: SuggestionAct, client: Client) -> None:
@@ -609,12 +638,25 @@ class Card:
     async def tend(self) -> None:
         """Let everything go on that has to go on by itself."""
 
-        for closed in await self._desk.close_what_is_over():
+        for closed in await self._close_what_is_over():
             async with self._turn:
                 if not self._is_current(closed.intervention_id):
                     await self._end_without_the_card(closed.intervention_id)
         await self._tell_programs()
         await self.look_again()
+
+    async def _close_what_is_over(self) -> Sequence[InterventionTransaction]:
+        """On a disk that is full this has to wait, and nothing else does."""
+
+        try:
+            closed = await self._desk.close_what_is_over()
+        except StorageError as error:
+            if not self._is_full:
+                logger.warning("What is over cannot be closed yet: %s", error)
+            self._is_full = True
+            return ()
+        self._is_full = False
+        return closed
 
     async def run(self) -> NoReturn:
         while True:
@@ -673,6 +715,8 @@ class Card:
             story = read_story(current.plan, known, self._hands.places(current.hands), now)
             if current.why_now:
                 story = replace(story, reasons=(*story.reasons, *current.why_now))
+            if self._unwritten == current.id:
+                story = replace(story, unwritten=True)
             if not story.agreed and story.steps:
                 refused = self._refused or (_ONLY_SHOWN if self._only_shown() else "")
                 story = replace(

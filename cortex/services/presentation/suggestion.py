@@ -51,6 +51,7 @@ _HAPPENED = {
     "open": "opened", "search": "opened", "bring": "brought forward", "show": "shown",
 }
 
+_FULL = "Cortex can’t write it down. Look whether the disk is full."
 _LATER = Choice(act="not_now", label="Not now")
 _ASK = Choice(act="ask", label="Ask Claude")
 _WHY = Choice(act="why", label="Why this?")
@@ -104,11 +105,30 @@ class Story:
     may_ask: bool = False
     """Claude can be asked for something better. That press shows what Claude would get, and sends
     nothing."""
+    unwritten: bool = False
+    """Nothing came of the last press, for it could not be written down."""
 
 
 def tell(story: Story, now: int, calendar: Calendar, *, rev: int) -> SuggestionView:
     """Compose the card for this moment."""
 
+    view = _tell(story, now, calendar, rev=rev)
+    if not story.unwritten or view.main is None:
+        return view
+    what = "done" if view.main.act == "do" else "taken back"
+    return view.model_copy(update={"text": f"Nothing was {what}, because {_FULL}"})
+
+
+def nothing_opened(name: str, now: int, *, rev: int) -> SuggestionView:
+    """What somebody wanted to go on with, if that could not be written down."""
+
+    return SuggestionView(
+        rev=rev, id=name, phase="nothing", title="Nothing was opened.", text=_FULL,
+        asides=(_CLOSE,), ends=now + LINGER_MS,
+    )  # fmt: skip
+
+
+def _tell(story: Story, now: int, calendar: Calendar, *, rev: int) -> SuggestionView:
     if story.closed:
         return _card(story, rev, phase="gone", title=sentence(story.headline))
     states = {step.state for step in story.steps}

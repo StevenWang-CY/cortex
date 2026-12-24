@@ -18488,6 +18488,48 @@
    ],
    "ends": 1797949980000
   },
+  "not written down": {
+   "rev": 1,
+   "id": "int_example",
+   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+   "step_ids": [
+    "docs"
+   ],
+   "phase": "proposed",
+   "title": "The same error for eight minutes.",
+   "text": "Nothing was done, because Cortex can’t write it down. Look whether the disk is full.",
+   "steps": [
+    {
+     "id": "docs",
+     "text": "Open re.match in the Python docs",
+     "where": "docs.python.org",
+     "state": "proposed"
+    }
+   ],
+   "main": {
+    "act": "do",
+    "label": "Open it",
+    "marked": false
+   },
+   "note": "",
+   "asides": [
+    {
+     "act": "not_now",
+     "label": "Not now",
+     "marked": false
+    },
+    {
+     "act": "why",
+     "label": "Why this?",
+     "marked": false
+    }
+   ],
+   "why": [
+    "The error came up at 15:19 in parser.py, and has been there since.",
+    "The Python docs have a page about re.match."
+   ],
+   "ends": 1797949980000
+  },
   "two steps": {
    "rev": 1,
    "id": "int_example",
@@ -18673,6 +18715,47 @@
     "The error came up at 15:19 in parser.py, and has been there since.",
     "The Python docs have a page about re.match."
    ],
+   "ends": 1797949940000
+  },
+  "undo not written down": {
+   "rev": 1,
+   "id": "int_example",
+   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+   "step_ids": [
+    "docs",
+    "file"
+   ],
+   "phase": "done",
+   "title": "Done. One tab opened, one file shown.",
+   "text": "Nothing was taken back, because Cortex can’t write it down. Look whether the disk is full.",
+   "steps": [
+    {
+     "id": "docs",
+     "text": "re.match in the Python docs",
+     "where": "docs.python.org",
+     "state": "done"
+    },
+    {
+     "id": "file",
+     "text": "parser.py, line 88",
+     "where": "VS Code",
+     "state": "done"
+    }
+   ],
+   "main": {
+    "act": "undo",
+    "label": "Undo both",
+    "marked": true
+   },
+   "note": "until 15:32",
+   "asides": [
+    {
+     "act": "close",
+     "label": "Got it",
+     "marked": false
+    }
+   ],
+   "why": [],
    "ends": 1797949940000
   },
   "already so": {
@@ -19145,6 +19228,27 @@
     "The Python docs have a page about re.match."
    ],
    "ends": 1797949980000
+  },
+  "nothing opened": {
+   "rev": 1,
+   "id": "picked up",
+   "manifest_sha256": null,
+   "step_ids": [],
+   "phase": "nothing",
+   "title": "Nothing was opened.",
+   "text": "Cortex can’t write it down. Look whether the disk is full.",
+   "steps": [],
+   "main": null,
+   "note": "",
+   "asides": [
+    {
+     "act": "close",
+     "label": "Got it",
+     "marked": false
+    }
+   ],
+   "why": [],
+   "ends": 1797949690000
   },
   "a break": {
    "rev": 1,

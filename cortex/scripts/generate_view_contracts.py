@@ -49,7 +49,7 @@ from cortex.services.presentation.macs import (
     tell_changed,
 )
 from cortex.services.presentation.spoken import Silent, Spoken, tell_spoken
-from cortex.services.presentation.suggestion import Step, Story, tell
+from cortex.services.presentation.suggestion import Step, Story, nothing_opened, tell
 from cortex.services.presentation.words import HOUR_MS, MINUTE_MS, Calendar
 
 CONTRACTS = Path(__file__).resolve().parents[2] / "contracts"
@@ -294,6 +294,7 @@ def suggestions() -> dict[str, SuggestionView]:
             reasons=STORY.reasons[:1],
         ),
         "cannot act": replace(STORY, obstacle="Chrome isn’t connected"),
+        "not written down": replace(STORY, unwritten=True),
         "two steps": GOING_ON,
         "working": replace(undoable, steps=steps("done", "working")),
         "still working": replace(undoable, steps=steps("done", "working"), changed_at=now - 9_000),
@@ -301,6 +302,7 @@ def suggestions() -> dict[str, SuggestionView]:
         "one step done": replace(
             STORY, agreed=True, ends=ends, steps=(replace(DOCS, state="done"),),
         ),
+        "undo not written down": replace(undoable, steps=steps("done", "done"), unwritten=True),
         "already so": replace(undoable, steps=steps("already", "already")),
         "taking back": replace(undoable, steps=steps("done", "undone"), taking_back=True),
         "taking back a failure": replace(
@@ -334,6 +336,7 @@ def suggestions() -> dict[str, SuggestionView]:
     }
     return {
         **{name: tell(story, now, CALENDAR, rev=1) for name, story in states.items()},
+        "nothing opened": nothing_opened("picked up", now, rev=1),
         "a break": tell_break(
             "break", worked=130 * MINUTE_MS, ends=now + 10 * MINUTE_MS, screen=True, rev=1
         ),

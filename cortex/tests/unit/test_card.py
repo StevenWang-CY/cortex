@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
+from unittest.mock import patch
 
 import pytest
+from countermand.coordinator import CLOSED
 
 from cortex.libs.schemas.intervention import InterventionPlan, SuggestedAction
 from cortex.libs.schemas.views import SuggestionView
@@ -748,6 +751,86 @@ async def test_no_page_is_opened_where_that_is_switched_off(stage: Stage) -> Non
     await stage.desk.ladder.switch("open_url", on=False)
     await stage.card.pick_up(pages("talk"), "a" * 32, stage.window)
     assert (stage.commands(stage.browser), stage.card.taken) == ([], False)
+
+
+# -- a disk that is full ----------------------------------------------------
+
+LOOK_THERE = "because Cortex can’t write it down. Look whether the disk is full."
+
+
+@contextmanager
+def full(stage: Stage) -> Iterator[None]:
+    """Nothing can be written meanwhile, and what stands there can be read."""
+
+    async def takes_nothing(*_: object, **__: object) -> None:
+        raise StorageError("unable to open database file")
+
+    with patch.object(stage.desk.coordinator._store, "commit", takes_nothing):
+        yield
+
+
+async def test_a_press_that_cannot_be_written_down_does_nothing_and_says_so(stage: Stage) -> None:
+    """After a crash nobody would know of the change, or that it is gone. The button stays, and works
+    once there is room."""
+
+    await stage.offers("docs")
+    with full(stage):
+        offer = await stage.press("do")
+    assert (offer.phase, offer.text) == ("proposed", f"Nothing was done, {LOOK_THERE}")
+    assert offer.main is not None and stage.commands(stage.browser) == []
+    assert (await stage.press("do")).phase == "working"
+    done = await stage.says(stage.browser, docs="made")
+    with full(stage):
+        still = await stage.press("undo")
+    assert (still.phase, still.title, still.main) == ("done", done.title, done.main)
+    assert still.text == f"Nothing was taken back, {LOOK_THERE}"
+    assert stage.undos(stage.browser) == []
+    await stage.card.look_again()
+    assert stage.view == still, "it stands there until somebody presses once more"
+    assert (await stage.press("undo")).phase == "undoing"
+    assert "full" not in (await stage.says(stage.browser, docs="undone")).text
+
+
+@pytest.mark.parametrize(("act", "quiet"), [("not_now", 1), ("close", 0)])
+async def test_whoever_wants_to_see_no_more_of_it_does_not_have_to_make_room_first(
+    stage: Stage, act: str, quiet: int
+) -> None:
+    await stage.offers("docs")
+    with full(stage):
+        assert (await stage.press(act)).phase == "gone"
+        assert (stage.card.taken, stage.quiet_asked_for) == (False, quiet)
+    stage.passes(60 * MINUTE)
+    await stage.card.tend()
+    assert await stage.desk.state() in CLOSED, "and the journal hears of it later"
+
+
+async def test_what_is_picked_up_is_not_opened_without_a_word(stage: Stage) -> None:
+    with full(stage):
+        await stage.card.pick_up(pages("talk"), "a" * 32, stage.window)
+    assert (stage.view.phase, stage.view.title) == ("nothing", "Nothing was opened.")
+    assert "Look whether the disk is full." in stage.view.text and stage.view.ends is not None
+    assert (stage.commands(stage.browser), stage.card.taken) == ([], False)
+    await stage.card.pick_up(pages("talk"), "b" * 32, stage.window)
+    assert stage.view.phase == "working"
+
+
+async def test_a_full_disk_holds_up_nothing_else_and_is_one_line_in_the_log(
+    stage: Stage, caplog: pytest.LogCaptureFixture
+) -> None:
+    """What is over cannot be closed. The programs are told all the same what is to be undone."""
+
+    await stage.offers("docs")
+    await stage.press("do")
+    await stage.says(stage.browser, docs="made")
+    await stage.press("undo")
+    stage.browser.heard.clear()
+    with full(stage):
+        stage.passes(8 * 24 * 60 * MINUTE)
+        for _ in range(3):
+            stage.passes(MINUTE)
+            await stage.card.tend()
+    assert stage.undos(stage.browser), "it is said again to whoever has not answered"
+    assert [(line.levelname, line.exc_info) for line in caplog.records] == [("WARNING", None)]
 
 
 # -- a break ----------------------------------------------------------------
