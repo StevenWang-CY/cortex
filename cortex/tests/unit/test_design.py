@@ -86,6 +86,30 @@ def test_lines_never_run_backwards() -> None:
             assert across == sorted(across), (a, b, c)
 
 
+def test_the_outline_never_runs_backwards_either() -> None:
+    """However heavy the line is, and however short a stay between two others."""
+
+    for a, b, c, gap in itertools.product((1, 5, 30), (0, 3, 20), (1, 4, 40), (14, 40)):
+        day = table((0, 100, 100 + a), (1, 100 + a + b, 100 + a + b + c), (0, 100 + a + b + c, 300))
+        heavy = tuple(stay.model_copy(update={"weight": (100, 100, 100)}) for stay in day.strokes)
+        for body in lay_out(day.model_copy(update={"strokes": heavy}), replace(FRAME, gap=gap, stroke=5)).bodies:
+            half = len(body) // 2
+            for side in (body[:half], body[half:][::-1]):
+                across = [x for x, _ in side]
+                assert across == sorted(across), (a, b, c, gap)
+
+
+def test_a_line_has_its_usual_width_where_it_leans() -> None:
+    """How heavy it is says how somebody stayed, and between two Macs they were at none."""
+
+    day = table((0, 0, 100), (1, 130, 230))
+    heavy = tuple(stay.model_copy(update={"weight": (100, 100, 100)}) for stay in day.strokes)
+    (body,) = lay_out(day.model_copy(update={"strokes": heavy}), replace(FRAME, stroke=4)).bodies
+    half = len(body) // 2
+    tall = [low[1] - high[1] for high, low in zip(body[:half], body[half:][::-1], strict=True)]
+    assert tall == [10, 10, 4, 4, 10, 10]
+
+
 def test_one_weight_for_a_whole_stay_says_nothing_about_how_it_changes() -> None:
     day, frame = table((0, 0, 100)), replace(FRAME, stroke=5)
 

@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from cortex.apps.desktop_shell.theme.motion import FirstLook
 from cortex.apps.desktop_shell.theme.palette import DAY
 from cortex.apps.desktop_shell.ui import text
+from cortex.apps.desktop_shell.ui.rows import Entry
 from cortex.apps.desktop_shell.ui.text import Text
 from cortex.apps.desktop_shell.views.edge import Edge
 from cortex.apps.desktop_shell.views.today.below import PickUps
@@ -35,7 +36,7 @@ from cortex.tests.support.settings import Glass
 from cortex.tests.support.today import NOW, Host, click, day, opened, place_of
 
 PAUSED, ENDED = day("paused"), day("day ended")
-OFFER = "Begin tomorrow at parser.py, line 88"
+PLACE, OFFER = "parser.py, line 88", "Begin tomorrow here"
 
 
 @pytest.fixture
@@ -72,9 +73,9 @@ def test_every_word_of_the_document_is_there(state: str) -> None:
 
 
 def test_without_a_goal_it_asks_and_says_the_rest_below(host: Host) -> None:
-    host.tells(day("no goal", detail="5 h 38 today."))
+    host.tells(day("no goal", detail="Five hours thirty-eight today."))
     words = host.words()
-    assert words.index("What are you working on?") < words.index("Working since 13:58. 5 h 38 today.")
+    assert words.index("What are you working on?") < words.index("Working since 13:58. Five hours thirty-eight today.")
     asked = picture(host.page.goal.headline)
     assert not pixels(asked, DAY.ink) and pixels(asked, DAY.ink_3), "pale, for it is no goal"
     host.tells(day())
@@ -343,14 +344,20 @@ def test_the_label_stays_where_it_is_with_and_without_the_button_beside_it(host:
 # -- the end of the day -----------------------------------------------------
 
 
+def offered(host: Host) -> Entry:
+    [row] = host.page.evening.begin.entries
+    return row
+
+
 def test_tomorrow_begins_with_one_press_and_the_answer_takes_its_place(host: Host) -> None:
     host.tells(ENDED)
-    offer = host.button(OFFER)
+    offer = offered(host)
 
-    def line() -> tuple[int, int]:
-        [seen] = [one for one in read(host.window) if "tomorrow" in one.words.lower()]
-        at = seen.part.mapTo(host.window, QPoint(0, 0))
-        return at.x(), at.y() + seen.part.baseline  # type: ignore[attr-defined]
+    def line() -> list[int]:
+        """The place, and at the right what a press does, or did."""
+
+        seen = [one for one in read(host.window) if one.words == PLACE or "tomorrow" in one.words.lower()]
+        return [one.part.mapTo(host.window, one.box.bottomLeft()).y() for one in seen]
 
     before = line()
     host.said.clear()
@@ -358,14 +365,15 @@ def test_tomorrow_begins_with_one_press_and_the_answer_takes_its_place(host: Hos
     click(offer)
     assert host.said == [("picked_for_tomorrow", "file")]
     host.tells(day("tomorrow is set", rev=2))
-    assert "Tomorrow begins at parser.py, line 88." in host.words() and OFFER not in host.words()
-    assert line() == before, "nothing moves"
+    assert "Tomorrow begins here" in host.words() and OFFER not in host.words()
+    assert len(before) == 2 and line() == before, "nothing moves"
+    assert not offered(host).isEnabled()
 
 
 def test_nobody_goes_home_believing_that_tomorrow_is_set(host: Host, heard: list[str]) -> None:
     host.tells(ENDED)
     host.said.clear()
-    offer, sentence = host.button(OFFER), "Cortex didn’t answer. Tomorrow does not begin there yet."
+    offer, sentence = offered(host), "Cortex didn’t answer. Tomorrow does not begin there yet."
     for time in (1, 2):
         click(offer)
         assert sentence not in host.words()
@@ -380,11 +388,12 @@ def test_nobody_goes_home_believing_that_tomorrow_is_set(host: Host, heard: list
 
 def test_another_place_to_begin_at_is_another_offer(host: Host) -> None:
     host.tells(ENDED)
-    click(host.button(OFFER))
-    other = PickUp(id="paper", title="Begin tomorrow at page 8")
+    click(offered(host))
+    other = PickUp(id="paper", title="Time, Clocks, page 8", detail=OFFER)
     host.tells(ENDED.model_copy(update={"rev": 2, "begin": other}))
     host.said.clear()
-    click(host.button("Begin tomorrow at page 8"))
+    assert offered(host).words == other.title
+    click(offered(host))
     assert host.said == [("picked_for_tomorrow", "paper")]
 
 

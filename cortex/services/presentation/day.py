@@ -55,7 +55,7 @@ def _headline(facts: Facts, today: Sequence[Stay], before: Sequence[Stay], calen
     if facts.quieted is not None and facts.quieted.kind != "quiet":
         if _is_over(facts) and today:
             span = calendar.span(today[0].start, today[-1].end)
-            return "Done for today.", False, f"{short_duration(total(today))}, from {span}."
+            return "Done for today.", False, sentence(f"{duration(total(today))}, from {span}")
         return sentence(facts.quieted.title), False, facts.quieted.detail
     if facts.hide_words:
         return LOOKED_ON[0], False, LOOKED_ON[1]
@@ -79,13 +79,13 @@ def _headline(facts: Facts, today: Sequence[Stay], before: Sequence[Stay], calen
             return goal, True, _last_on_it(facts, calendar) or "Just begun."
         so_far = sentence(f"{duration(worked)} on it, since {calendar.clock(since)}")
         return goal, True, f"{so_far} {_in_one_piece(facts, since)}".rstrip()
-    so_far = f"{short_duration(total(today))} today"
+    so_far = f"{duration(total(today))} today"
     used = {stay.mac for stay in today}
     if len(used) > 1:
         so_far += f", on {count(len(used), 'Mac')}"
     if on_break:
-        return f"On a break since {calendar.clock(today[-1].end)}.", False, f"{so_far}."
-    detail = f"{so_far}. {_in_one_piece(facts, facts.now)}".rstrip()
+        return f"On a break since {calendar.clock(today[-1].end)}.", False, sentence(so_far)
+    detail = f"{sentence(so_far)} {_in_one_piece(facts, facts.now)}".rstrip()
     return f"Working since {calendar.clock(working_since(today))}.", False, detail
 
 
@@ -139,8 +139,8 @@ def _told(facts: Facts, today: Sequence[Stay], calendar: Calendar) -> tuple[str,
 def _begin(facts: Facts) -> PickUp | None:
     if facts.begin is None or not _is_over(facts):
         return None
-    note = f"Tomorrow begins at {facts.begin.place}." if facts.begin.chosen else None
-    return PickUp(id=facts.begin.id, title=f"Begin tomorrow at {facts.begin.place}", note=note)
+    note = "Tomorrow begins here" if facts.begin.chosen else None
+    return PickUp(id=facts.begin.id, title=facts.begin.place, detail="Begin tomorrow here", note=note)
 
 
 # -- the documents ----------------------------------------------------------
@@ -178,6 +178,7 @@ def for_all_to_see(day: PastDay, calendar: Calendar) -> PastDay:
     table = day.table
     names = ["this Mac" if lane.here else "another Mac" for lane in table.lanes]
     where = [names[stroke.lane] if len(names) > 1 else "" for stroke in table.strokes]
+    whole = duration(sum(stroke.end - stroke.start for stroke in table.strokes))
     return day.model_copy(update={"table": Timetable(
         start=table.start, end=table.end, now=table.now, ticks=table.ticks, marks=table.marks,
         lanes=tuple(
@@ -186,7 +187,7 @@ def for_all_to_see(day: PastDay, calendar: Calendar) -> PastDay:
         strokes=tuple(
             Stroke(lane=stroke.lane, start=stroke.start, end=stroke.end) for stroke in table.strokes
         ),
-        spoken=work(day.total, zip(table.strokes, where, strict=True), calendar),
+        spoken=work(whole, zip(table.strokes, where, strict=True), calendar),
     )})
 
 

@@ -108,7 +108,7 @@ def in_a_bar(width: int, *parts: QWidget, far: QWidget | None = None) -> AppWind
 
 
 def test_everything_in_a_bar_stands_on_one_line() -> None:
-    parts = [Brand("Cortex"), Button("Undo both", "marked"), Text("for 4 more minutes"), Button("Got it")]
+    parts = [Brand("Cortex"), Button("Undo both", "marked"), Text("for four more minutes"), Button("Got it")]
     window = in_a_bar(600, *parts, Text("5 h 38", "title"), far=Switch())
     lines = {part.mapTo(window, QPoint(0, 0)).y() + part.baseline for part in parts}
     assert len(lines) == 1

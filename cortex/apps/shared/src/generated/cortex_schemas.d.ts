@@ -481,7 +481,7 @@ export interface DayView {
    */
   told?: [] | [string] | [string, string];
   /**
-   * Offered when the day has ended. The title is what the button says: 'Begin tomorrow at parser.py, line 88'. Once it was pressed, there is a note instead.
+   * Offered when the day has ended: a row like those to pick up, with a place such as 'parser.py, line 88'. Once it was pressed, its note says that tomorrow begins there.
    */
   begin?: PickUp | null;
   /**
@@ -1746,7 +1746,7 @@ export interface SuggestionView {
   steps?: StepView[];
   main?: Choice | null;
   /**
-   * Beside the button: 'for 4 more minutes'.
+   * Beside the button: 'for four more minutes'.
    */
   note?: string;
   /**

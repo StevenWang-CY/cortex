@@ -50,10 +50,10 @@ CONTRACTS = Path(__file__).resolve().parents[2] / "contracts"
 ZONE = ZoneInfo("Europe/Berlin")
 CALENDAR = Calendar(ZONE)
 FRAMES = {
-    "page": Frame(width=1440, top=62, gap=76, left=56, right=56, stroke=5.4, under=8.7),
-    "window": Frame(width=400, top=46, gap=46, left=24, right=24, stroke=3.6, under=6.3),
-    "popup": Frame(width=360, top=18, gap=26, left=20, right=20, stroke=3.1, under=5.4),
-    "small": Frame(width=112, top=6, gap=14, stroke=1.9),
+    "page": Frame(width=1440, top=62.5, gap=76, left=56, right=56, stroke=5.4, under=8.2),
+    "window": Frame(width=400, top=46.5, gap=46, left=24, right=24, stroke=3.6, under=6.3),
+    "popup": Frame(width=360, top=18.5, gap=26, left=20, right=20, stroke=3.1, under=5.4),
+    "small": Frame(width=112, top=6.5, gap=14, stroke=1.9),
 }
 """The sizes of ``timetable.tsx`` and of the desktop. Their tests look here."""
 

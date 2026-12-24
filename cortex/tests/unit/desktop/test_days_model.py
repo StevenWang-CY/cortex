@@ -400,7 +400,7 @@ def test_yesterday_is_not_passed_off_as_today() -> None:
     assert days.rows[0].is_today, "it still is"
     days.turn_to((FIRST + timedelta(days=1)).isoformat(), CALENDAR)
     assert days.rows[0].day.label == "Tuesday" and not days.rows[0].is_today
-    assert days.rows[0].spoken.startswith("Tuesday, 22 Dec. 8 h 00 of work")
+    assert days.rows[0].spoken.startswith("Tuesday, 22 Dec. Eight hours of work")
 
 
 # -- one scale --------------------------------------------------------------
@@ -546,4 +546,4 @@ def test_today_goes_on_for_all_to_see() -> None:
     daemon.watched, daemon.days[FIRST] = True, 18
     assert goes_on(days, daemon, moment(FIRST, 18))
     assert days.rows[0].day.total == "9 h 00" and days.rows[0].bare
-    assert days.rows[0].spoken == "Today, 22 Dec. 9 h 00 of work: 9:00 to 18:00 on this Mac."
+    assert days.rows[0].spoken == "Today, 22 Dec. Nine hours of work: 9:00 to 18:00 on this Mac."

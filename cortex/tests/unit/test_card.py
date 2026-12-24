@@ -90,7 +90,7 @@ async def test_the_undo_counts_down_once_a_minute_and_then_the_change_stays(stag
         if stage.view.note != notes[-1]:
             notes.append(stage.view.note)
     assert notes == [
-        "for 5 more minutes", "for 4 more minutes", "for 3 more minutes", "for 2 more minutes",
+        "for five more minutes", "for four more minutes", "for three more minutes", "for two more minutes",
         "for one more minute", "for a few more seconds", "",
     ]  # fmt: skip
     assert (stage.view.phase, stage.card.taken) == ("gone", False)

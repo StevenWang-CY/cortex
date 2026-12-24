@@ -8,14 +8,14 @@ from typing import Final
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QHideEvent
 
-from cortex.apps.desktop_shell.theme.metrics import BUTTON_HEIGHT, HAIR, TIGHT
+from cortex.apps.desktop_shell.theme.metrics import BUTTON_HEIGHT, HAIR, SNUG, TIGHT
 from cortex.apps.desktop_shell.theme.palette import Ink
 from cortex.apps.desktop_shell.theme.typeface import Role, face
 from cortex.apps.desktop_shell.ui.arrange import Bar, Column, present
 from cortex.apps.desktop_shell.ui.button import Button
 from cortex.apps.desktop_shell.ui.group import Group
 from cortex.apps.desktop_shell.ui.rows import Entries, Item
-from cortex.apps.desktop_shell.ui.text import LiveText, Text
+from cortex.apps.desktop_shell.ui.text import LiveText, Text, say
 from cortex.apps.desktop_shell.views.waiting import Waiting
 from cortex.libs.schemas.views import PickUp
 
@@ -35,27 +35,24 @@ class _Label(Text):
 
 
 class Evening(Group):
-    """What the day was like, a line for each fact, and one press: where tomorrow begins."""
+    """What the day was like, a line for each fact, and where tomorrow could begin: a row like
+    those to pick up. Once it was pressed, it says that tomorrow begins there."""
 
     chosen = Signal(str)
 
     def __init__(self) -> None:
         super().__init__("What the day was like")
         self.facts = [Text("", "body", "ink_2") for _ in range(2)]
-        self.begin = Button("")
-        self.begun = _Label("", "body", "ink")
+        self.begin = Entries()
         self.said = LiveText("", "body", "ink_2", aloud=True)
         self._offered: PickUp | None = None
         self._waiting = Waiting(self)
         self._waiting.lost.connect(self._nobody_answered)
-        self.begin.clicked.connect(self._choose)
-        choice = Bar()
-        choice.put(self.begin)
-        choice.put(self.begun)
+        self.begin.picked.connect(self._choose)
         column = Column(self)
         for fact in self.facts:
             column.put(fact, TIGHT)
-        column.put(choice, HAIR)
+        column.put(self.begin, SNUG)
         column.put(self.said, TIGHT)
 
     def tell(self, told: tuple[str, ...], begin: PickUp | None) -> None:
@@ -63,23 +60,20 @@ class Evening(Group):
             part.setText(told[index] if index < len(told) else "")
         if begin != self._offered:
             self.said.tell("")
+        if self._waiting.on and begin is not None and begin.note:
+            say(self, begin.note)
         self._offered = begin
         self._waiting.hear(begin)
-        self.begin.set_busy(self._waiting.on)
-        # The note is what came of the press. The words of the button are true no longer.
-        self.begin.setText(begin.title if begin and begin.note is None else "")
-        self.begun.setText(begin.note or "" if begin else "")
+        self.begin.set_items([_item(begin)] if begin else [])
         present(self, bool(told or begin))
 
-    def _choose(self) -> None:
-        if self._offered is not None:
+    def _choose(self, place: str) -> None:
+        if not self._waiting.on:
             self.said.tell("")
             self._waiting.begin(self._offered)
-            self.begin.set_busy(True)
-            self.chosen.emit(self._offered.id)
+            self.chosen.emit(place)
 
     def _nobody_answered(self) -> None:
-        self.begin.set_busy(False)
         self.said.tell(_NOT_SET)
 
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
@@ -117,9 +111,7 @@ class PickUps(Group):
     def tell(self, rows: tuple[PickUp, ...], continue_from: str) -> None:
         """``continue_from`` is the Mac they are all from, if all can be opened at once."""
 
-        self.rows.set_items([
-            Item(row.id, row.title, row.note or row.detail, opens=row.note is None) for row in rows
-        ])
+        self.rows.set_items([_item(row) for row in rows])
         self.at_once.set_about(continue_from)
         # Of a single row, that would be the row over again.
         present(self.at_once, bool(continue_from) and len(rows) > 1)
@@ -132,6 +124,10 @@ class PickUps(Group):
         if anew:
             self._pressed |= dict.fromkeys(anew, now)
             self.picked.emit(anew)
+
+
+def _item(row: PickUp) -> Item:
+    return Item(row.id, row.title, row.note or row.detail, opens=row.note is None)
 
 
 __all__ = ["Evening", "PickUps"]

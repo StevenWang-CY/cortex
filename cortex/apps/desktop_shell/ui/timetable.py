@@ -60,21 +60,23 @@ class _Look:
 Size = Literal["page", "window", "small"]
 
 LOOKS: Final[dict[Size, _Look]] = {
-    "page": _Look(gap=76, stroke=5.4, under=8.7, band=13, ring=5, head=62, foot=36, words=24),
+    "page": _Look(gap=76, stroke=5.4, under=8.2, band=13, ring=5, head=62.5, foot=35.5, words=23.5),
     "window": _Look(
-        gap=46, stroke=3.6, under=6.3, band=8, ring=3.2, head=46, foot=28, words=19, notes=False
+        gap=46, stroke=3.6, under=6.3, band=8, ring=3.2, head=46.5, foot=27.5, words=18.5, notes=False
     ),
     # One of many beside each other: the lines alone.
     "small": _Look(
-        gap=14, stroke=1.9, under=0, band=0, ring=0, head=6, foot=8, words=0,
+        gap=14, stroke=1.9, under=0, band=0, ring=0, head=6.5, foot=7.5, words=0,
         hours=False, names=False, notes=False,
     ),
 }
 
 _HOUR: Final = face("hour")
 _LABEL: Final = face("label")
-_CLEAR: Final = 6
+_CLEAR: Final = 4
 """Between words and whatever crosses the line they stand under."""
+_EDGE: Final = 2
+"""The same at the first and the last hour. Any nearer, and the paper around the words would cut them."""
 _BAR: Final = 0.42
 """The width of each of the two bars of a held marker, as a share of the marker."""
 _LEAST: Final = 48
@@ -218,7 +220,7 @@ class Timetable(QLabel):
         underlined, then the names, which find another place more easily."""
 
         look = self._look
-        left, right = float(self._margin), float(self.width() - self._margin)
+        left, right = float(self._margin + _EDGE), float(self.width() - self._margin - _EDGE)
         found: list[_Words] = []
         for lane, y in zip(self._table.lanes, drawing.lanes, strict=True):
             taken = _in_the_way(drawing, y, look)

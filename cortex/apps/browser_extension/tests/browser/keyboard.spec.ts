@@ -113,7 +113,7 @@ describe("whoever presses with the keyboard stays where they are", () => {
 
     it("where tomorrow begins is settled, and the next key goes on from there", async () => {
         const page = await gallery.show({ page: "popup", day: "day ended" }), { begin } = dayNamed("day ended");
-        await goTo(page, begin?.title ?? "");
+        await goTo(page, `${begin?.title}${begin?.detail}`);
         await page.keyboard.press("Enter");
         expect(await told(page)).toEqual([{ type: "pick up", act: { ids: [begin?.id], tomorrow: true } }]);
         await page.waitForTimeout(100);

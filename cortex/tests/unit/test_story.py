@@ -115,7 +115,7 @@ async def test_what_was_done_and_how_long_it_can_be_undone() -> None:
     for wait in (0, 2 * MINUTE_MS, 2 * MINUTE_MS + 30_000, 30_000):
         desk.wait(wait)
         notes.append((await told(desk)).note)
-    assert notes == ["for 5 more minutes", "for 3 more minutes", "for a few more seconds", ""]
+    assert notes == ["for five more minutes", "for three more minutes", "for a few more seconds", ""]
     assert (await told(desk)).main is None
 
 
@@ -709,7 +709,7 @@ async def test_the_time_on_the_card_is_the_time_that_is_left(set_to: int) -> Non
     desk.wait(2 * MINUTE_MS)
     desk.clock.jump_wall(set_to)
     view = await told(desk)
-    assert view.note == "for 3 more minutes"
+    assert view.note == "for three more minutes"
     assert view.ends == desk.clock.unix_ms() + 3 * MINUTE_MS
 
 

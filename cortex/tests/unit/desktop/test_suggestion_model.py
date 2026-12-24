@@ -262,7 +262,7 @@ def test_whoever_was_there_when_it_began_sees_it_through() -> None:
 def test_what_was_put_away_comes_back_only_with_something_else_to_say() -> None:
     standing = knowing("done", rev=1)
     standing.put_away()
-    standing.hear(view("done", rev=2, note="for 3 more minutes"), NOW)
+    standing.hear(view("done", rev=2, note="for three more minutes"), NOW)
     assert not standing.there(NOW), "that the minutes run is nothing new"
     standing.hear(view("uncertain", rev=3), NOW)
     assert standing.there(NOW)
@@ -356,7 +356,7 @@ def test_a_button_that_has_just_come_cannot_be_pressed() -> None:
 
 def test_a_button_that_stays_what_it_was_can_be_pressed_all_the_time() -> None:
     standing = knowing("done", rev=1)
-    standing.hear(view("done", rev=2, note="for 3 more minutes"), LATER)
+    standing.hear(view("done", rev=2, note="for three more minutes"), LATER)
     assert standing.may_press("undo", LATER)
 
 
@@ -428,7 +428,7 @@ def test_those_who_listen_hear_what_is_new() -> None:
     same = {"title": proposed.title, "text": proposed.text}
     assert listener.after("working", **same) == "One moment"
     assert listener.after("done") == "Done. One tab opened, one file shown. Nothing else changed."
-    assert listener.after("done", note="for 3 more minutes") == ""
+    assert listener.after("done", note="for three more minutes") == ""
     assert listener.after("proposed", id="another").startswith("Cortex suggests: ")
 
 

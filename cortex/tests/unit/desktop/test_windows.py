@@ -202,7 +202,7 @@ def test_a_sheet_rests_again_after_every_change() -> None:
     until(lambda: not sheet._presence.moving)
     assert_at_rest(sheet)
     for change in (
-        lambda: words.tell("for 3 more minutes"),
+        lambda: words.tell("for three more minutes"),
         lambda: theme().show("night"),
         lambda: sheet.column.put(Text("One part more."), 4),
     ):

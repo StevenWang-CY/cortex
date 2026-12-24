@@ -241,7 +241,7 @@ def test_a_screen_reader_hears_every_day_as_a_button_and_can_press_it(life: Life
     heard = [rows.child(at) for at in range(rows.childCount())]
     assert spoken(life.page.list.days) == "Days"
     assert [one.text(QAccessible.Text.Name) for one in heard] == [
-        f"{name}, {date} Dec. 8 h 00 of work: 9:00 to 17:00."
+        f"{name}, {date} Dec. Eight hours of work: 9:00 to 17:00."
         for name, date in (("Today", 22), ("Monday", 21), ("Sunday", 20), ("Saturday", 19), ("Friday", 18))
     ]
     assert {one.role() for one in heard} == {QAccessible.Role.Button}

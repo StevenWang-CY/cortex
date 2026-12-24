@@ -112,7 +112,7 @@ def test_totals_never_count_a_minute_twice() -> None:
     at = states.at
     stays = [Stay("book", at(9), at(11)), Stay("studio", at(10), at(12))]
     view = compose_day(replace(states.ORDINARY, stays=stays, goal=""), BERLIN, rev=1)
-    assert view.detail == "3 h 00 today, on two Macs."
+    assert view.detail == "Three hours today, on two Macs."
 
 
 def test_a_past_day_shows_where_cortex_spoke_on_it_and_no_other_day_does() -> None:
@@ -221,7 +221,7 @@ def test_two_stretches_are_underlined_and_told() -> None:
         "the same error for 20 minutes", "the same error for 30 minutes",
     ]
     assert table.spoken == (
-        "3 h 00 of work: 9:00 to 12:00. The same error for 20 minutes, from 9:00 to 9:20."
+        "Three hours of work: 9:00 to 12:00. The same error for 20 minutes, from 9:00 to 9:20."
         " The same error for 30 minutes, from 11:00 to 11:30."
     )
 
@@ -243,7 +243,7 @@ def test_what_was_forgotten_is_not_told_by_its_underline() -> None:
         (states.at(9, 50), states.at(10), "three failed attempts"),
     ]
     assert table.spoken == (
-        "1 h 00 of work: 9:00 to 10:00. In one piece from 9:20 to 10:00."
+        "One hour of work: 9:00 to 10:00. In one piece from 9:20 to 10:00."
         " Three failed attempts, from 9:50 to 10:00."
     )
     nothing = compose_day(replace(facts, stays=()), BERLIN, rev=1).table
@@ -262,7 +262,7 @@ def test_the_piece_they_are_in_is_told_once_it_is_long_and_nobody_can_watch_it()
     assert detail(25) == detail(29) == f"{so_far} Twenty-five minutes of it in one piece."
     assert detail(80) == f"{so_far} One hour twenty in one piece.", "it began before the goal"
     assert detail(50, pieces=(Stretch(states.at(11), states.at(11, 55)),)) == so_far, "it is over"
-    assert detail(50, goal="") == "3 h 00 today. Fifty minutes in one piece."
+    assert detail(50, goal="") == "Three hours today. Fifty minutes in one piece."
 
 
 def test_an_ended_day_is_told_in_two_facts_at_most() -> None:
@@ -304,9 +304,9 @@ def test_where_tomorrow_begins_is_offered_when_the_day_is_over() -> None:
     def offered(**changed: Any) -> PickUp | None:
         return compose_day(replace(facts, **changed), BERLIN, rev=1).begin
 
-    assert offered() == PickUp(id="file", title="Begin tomorrow at parser.py, line 88")
+    assert offered() == PickUp(id="file", title="parser.py, line 88", detail="Begin tomorrow here")
     chosen = offered(begin=Begin("file", "parser.py, line 88", chosen=True))
-    assert chosen is not None and chosen.note == "Tomorrow begins at parser.py, line 88."
+    assert chosen is not None and (chosen.title, chosen.note) == ("parser.py, line 88", "Tomorrow begins here")
     assert offered(quieted=None) is None and offered(hide_words=True) is None
 
 
@@ -357,10 +357,10 @@ def test_whoever_sees_a_shared_screen_learns_when_and_nothing_else() -> None:
     shared = compose_day(replace(facts, hide_words=True), BERLIN, rev=1).table
 
     assert told.spoken == (
-        "3 h 00 of work: 9:00 to 12:00. In one piece from 9:00 to 12:00."
+        "Three hours of work: 9:00 to 12:00. In one piece from 9:00 to 12:00."
         " Three failed attempts, from 9:00 to 10:00."
     )
-    assert shared.spoken == "3 h 00 of work: 9:00 to 12:00."
+    assert shared.spoken == "Three hours of work: 9:00 to 12:00."
     assert not shared.underlined and not shared.strokes[0].weight
 
 

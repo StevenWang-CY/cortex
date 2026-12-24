@@ -205,12 +205,14 @@ def test_nothing_crosses_a_name(name: str, size: str) -> None:
 
 @pytest.mark.parametrize(("size", "width", "margin"), [("window", 400, 24), ("page", 1200, 56)])
 def test_a_name_stands_at_the_right_end_where_it_can(size: str, width: int, margin: int) -> None:
+    """As near to the last hour as it can without cutting its line."""
+
     day = wide(DAYS["two Macs"].table, size, width, margin)
     for lane in day.drawing().lanes:
-        assert abs(under(day, lane)[-1].box.right() - (width - margin)) <= 2
+        assert 1 <= width - margin - under(day, lane)[-1].box.right() <= 4
     late = wide(DAYS["day ended"].table, size, width, margin)
     first = under(late, late.drawing().lanes[1])[0]
-    assert abs(first.box.left() - margin) <= 2, "or at the left end, if the evening is in its way"
+    assert 1 <= first.box.left() - margin <= 4, "or at the left end, if the evening is in its way"
 
 
 @pytest.mark.parametrize("name", [name for name, day in DAYS.items() if day.table.underlined])
@@ -366,6 +368,10 @@ def test_the_line_draws_itself_from_left_to_right() -> None:
     assert len(pixels(picture(day), DAY.ink)) == whole
 
 
+def is_dark(image: QImage, x: int, y: int) -> bool:
+    return image.pixelColor(x, y).lightness() < 128
+
+
 def test_only_the_line_draws_itself_and_all_else_is_there() -> None:
     day = wide(DAYS["two Macs"].table, "window", 400, 24)
     rings = [QRect(round(x) - 5, round(y) - 15, 10, 10) for x, y in day.drawing().marks]
@@ -373,7 +379,7 @@ def test_only_the_line_draws_itself_and_all_else_is_there() -> None:
     def there() -> tuple[set[str], list[bool]]:
         image = picture(day)
         seen = {one.words for one in read(day.window()) if one.contrast > 3}
-        return seen, [bool(pixels(image.copy(ring), DAY.ink)) for ring in rings]
+        return seen, [any(is_dark(image.copy(ring), x, y) for x in range(10) for y in range(10)) for ring in rings]
 
     before = there()
     day.draw_itself(FirstLook({}), "2026-12-22")

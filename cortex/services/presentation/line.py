@@ -14,9 +14,9 @@ from cortex.services.presentation.words import (
     HOUR_MS,
     MINUTE_MS,
     Calendar,
+    duration,
     listed,
     sentence,
-    short_duration,
 )
 
 BREAK_MS = 5 * MINUTE_MS
@@ -224,7 +224,7 @@ def _spoken(
         return "No work recorded."
     labels = {mac.id: mac.label for mac in macs}
     where = [labels.get(stay.mac, "another Mac") if len(macs) > 1 else "" for stay in stays]
-    said = [work(short_duration(total(stays)), zip(stays, where, strict=True), calendar)]
+    said = [work(duration(total(stays)), zip(stays, where, strict=True), calendar)]
     if pieces:
         parts = [calendar.span(part.start, part.end) for part in pieces]
         said.append(sentence(f"in one piece from {listed(parts)}"))
@@ -233,7 +233,7 @@ def _spoken(
 
 
 def work(whole: str, stays: Iterable[tuple[Stay | Stroke, str]], calendar: Calendar) -> str:
-    """"1 h 43 of work: 8:32 to 10:15 on Mac Studio.", each stay with the name of its Mac, if that says anything."""
+    """"One hour forty-three of work: 8:32 to 10:15 on Mac Studio.", each stay with the name of its Mac, if that says anything."""
 
     parts = [
         calendar.span(stay.start, stay.end) + (f" on {mac}" if mac else "") for stay, mac in stays

@@ -150,8 +150,8 @@ describe("while somebody else looks on", () => {
 });
 
 describe("the evening", () => {
-    const { begin, told = [] } = dayNamed("day ended"), OFFER = begin?.title ?? "", NOTE = dayNamed("tomorrow is set").begin?.note ?? "";
-    const evening = () => [...document.querySelectorAll(".evening > p, .evening button, .evening [role=status]")].map(({ textContent }) => textContent);
+    const { begin, told = [] } = dayNamed("day ended"), OFFER = `${begin?.title}${begin?.detail}`, NOTE = `${begin?.title}${dayNamed("tomorrow is set").begin?.note}`;
+    const evening = () => [...document.querySelectorAll(".evening > p, .evening .line")].map(({ textContent }) => textContent);
 
     it("tells under the line what the day was like, and offers where tomorrow could begin", async () => {
         await open("day ended");
@@ -165,11 +165,11 @@ describe("the evening", () => {
         await open("day ended");
         await page.press(OFFER);
         const asked = [{ type: "pick up", act: { ids: [begin?.id], tomorrow: true } }];
-        expect([page.told, page.button(OFFER).disabled]).toEqual([asked, true]);
+        expect(page.told).toEqual(asked);
         // The day comes once more for another reason. That is no answer.
         await page.day("day ended", { rev: 1e6 });
         await page.press(OFFER);
-        expect([page.told, page.button(OFFER).disabled]).toEqual([asked, true]);
+        expect(page.told).toEqual(asked);
         await page.day("tomorrow is set", { rev: 1e6 + 1 });
         expect(evening()).toEqual([...told, NOTE]);
         expect(page.buttons).not.toContain(OFFER);

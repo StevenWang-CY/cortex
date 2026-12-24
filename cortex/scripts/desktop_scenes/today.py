@@ -192,7 +192,7 @@ def _goal_in_vain(made: TodayPage) -> None:
 
 
 def _tomorrow_in_vain(made: TodayPage) -> None:
-    made.evening.begin.click()
+    made.evening.begin.entries[0].click()
     nobody_answers(made)
 
 

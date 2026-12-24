@@ -102,7 +102,8 @@ export function shapeOf(bodies: Drawing["bodies"]): string {
 
 /**
  * Once around a line. Every stay is level, from one point of the line to the next, and
- * between two stays the line leans over to the other Mac.
+ * between two stays the line leans over to the other Mac. There it says nothing about how
+ * somebody stayed, so it has its usual width.
  */
 function bodyOf(line: readonly Point[], strokes: readonly Stroke[], width: number): Point[] {
     const above: Point[] = [];
@@ -113,12 +114,15 @@ function bodyOf(line: readonly Point[], strokes: readonly Stroke[], width: numbe
         const before = line[2 * index - 1], after = line[2 * index + 2];
         const [start, y] = from, [end] = to, weights = (stroke.weight?.length ?? 0) > 1 ? stroke.weight ?? [] : [0, 0];
         const last = weights.length - 1;
+        const step = (end - start) / last;
         weights.forEach((weight, place) => {
-            const slant = place === 0 && before ? slantOf(before, from) : place === last && after ? slantOf(to, after) : 0;
+            const leans = place === 0 && before ? [before, from] as const : place === last && after ? [to, after] as const : null;
             const x = start + ((end - start) * place) / last;
-            const half = (width * (1 + (SWELL * weight) / 100)) / 2;
-            above.push([even(x - slant * half), even(y - half)]);
-            below.push([even(x + slant * half), even(y + half)]);
+            const half = (width * (1 + (SWELL * (leans ? 0 : weight)) / 100)) / 2;
+            // On a stay of a few minutes the cut goes no farther than its middle.
+            const cut = leans ? Math.max(-step / 2, Math.min(slantOf(...leans) * half, step / 2)) : 0;
+            above.push([even(x - cut), even(y - half)]);
+            below.push([even(x + cut), even(y + half)]);
         });
     });
     return [...above, ...below.reverse()];

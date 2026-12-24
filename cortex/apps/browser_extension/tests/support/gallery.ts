@@ -137,7 +137,7 @@ export const LONGEST_CHINESE = "把分布式系统那一章写完并且把参考
 /** An evening about a file with a name as long as they get, and about one with a Chinese name. */
 const evening = (place: string, note: string | null = null): Look["change"] => ({
     told: ["The longest piece was two hours forty-seven, from 14:20.", "Two problems on LeetCode for one hour fifty-five, from 17:05."],
-    begin: { id: "file", title: `Begin tomorrow at ${place}`, note: note === null ? null : `Tomorrow begins at ${place}.` },
+    begin: { id: "file", title: place, detail: "Begin tomorrow here", note: note === null ? null : "Tomorrow begins here" },
 });
 const DEEP = "cortex/services/presentation/suggestion_transactions.py, line 1212", HAN = "把分布式系统那一章写完并且把参考文献再检查一遍.md, line 88";
 

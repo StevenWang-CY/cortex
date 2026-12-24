@@ -244,7 +244,7 @@ def test_what_is_written_counts_for_those_who_leave_the_page(host: Host, way: st
 @pytest.mark.parametrize(("state", "words", "then"), [
     ("two Macs", "Pause", None), ("two Macs", "End the day", "paused"), ("two Macs", "Continue here", "picked"),
     ("two Macs", "test_parser.py, line 212", "picked"), ("paused", "Resume", "paused"),
-    ("day ended", "Begin tomorrow at parser.py, line 88", "picked_for_tomorrow"),
+    ("day ended", "parser.py, line 88", "picked_for_tomorrow"),
     ("day ended", "Quit Cortex", "quit_wanted"),
 ])
 @pytest.mark.parametrize("by_key", [False, True])

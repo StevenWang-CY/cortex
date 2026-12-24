@@ -11,8 +11,8 @@ from cortex.scripts.generate_view_contracts import CALENDAR, FRAMES, ORDINARY
 from cortex.scripts.pictures.ink import SUFFIX, inks, letters
 from cortex.services.presentation.day import compose_day
 
-BAND, WORDS = 13, 24
-"""How wide the marker is, and how far below a line its words stand."""
+BAND, WORDS, EDGE = 13, 23.5, 2
+"""How wide the marker is, how far below a line its words stand, and how far from an hour."""
 
 
 def drawing(table: Timetable, frame: Frame) -> tuple[float, str]:
@@ -20,7 +20,7 @@ def drawing(table: Timetable, frame: Frame) -> tuple[float, str]:
 
     page = FRAMES["page"]
     drawn = lay_out(table, replace(frame, stroke=page.stroke, under=page.under))
-    height = frame.top + frame.gap * (len(drawn.lanes) - 1) + 44
+    height = frame.top + frame.gap * (len(drawn.lanes) - 1) + 43.5
     hours = "".join(f"M{x:g} 24V{height - 8:g}" for x, _ in drawn.ticks)
     lanes = "".join(f"M0 {y:g}H{frame.width:g}" for y in drawn.lanes)
     stays = "".join("M" + "L".join(f"{x:g} {y:g}" for x, y in body) + "Z" for body in drawn.bodies)
@@ -36,13 +36,13 @@ def drawing(table: Timetable, frame: Frame) -> tuple[float, str]:
         )
     parts.append(f'<path class="lane" d="{lanes}"/>')
     parts += [
-        f'<text class="name" x="{frame.width - frame.right:g}" y="{y + WORDS:g}" text-anchor="end">'
+        f'<text class="name" x="{frame.width - frame.right - EDGE:g}" y="{y + WORDS:g}" text-anchor="end">'
         f"{escape(lane.label if lane.note is None else f'{lane.label}, {lane.note}')}</text>"
         for y, lane in zip(drawn.lanes, table.lanes, strict=True)
     ]
     parts.append(f'<path class="stay" d="{stays}"/><path class="under" d="{under}"/>')
     parts += [
-        f'<text class="name here" x="{x:g}" y="{y - frame.under + WORDS:g}">{escape(why)}</text>'
+        f'<text class="name here" x="{x:g}" y="{y - page.under + WORDS:g}">{escape(why)}</text>'
         for x, _, y, why in drawn.underlined
     ]
     parts += [
@@ -56,7 +56,7 @@ def pictures() -> dict[str, str]:
     """An ordinary day, for the top of the README."""
 
     table = compose_day(ORDINARY, CALENDAR, rev=1).table
-    frame = Frame(width=1200, top=62, gap=84, left=40, right=40)
+    frame = Frame(width=1200, top=62.5, gap=84, left=40, right=40)
     height, parts = drawing(table, frame)
     words = [*(tick.label for tick in table.ticks)]
     words += [f"{lane.label}, {lane.note or ''}" for lane in table.lanes]

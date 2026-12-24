@@ -2,20 +2,23 @@ import type { Timetable as Table } from "../generated/cortex_schemas";
 import { type Drawing, layOut, shapeOf } from "./geometry";
 
 /**
- * How a day is drawn at each size, in pixels. `stroke` is the width of the line where nothing is
- * said about it, `under` how far below it a stretch is underlined, `band` the width of the marker
+ * How a day is drawn at each size, in pixels. `head` is the middle of the first Mac's line, which is
+ * one pixel thick and lies on a whole one. `stroke` is the width of the person's line where nothing
+ * is said about it, `under` how far below it a stretch is underlined, `band` the width of the marker
  * and `words` how far below a line its words stand. `contracts/timetable.json` has the same numbers.
  */
 export const SIZES = {
-    page: { gap: 76, stroke: 5.4, under: 8.7, band: 13, ring: 5, head: 62, foot: 36, words: 24, hours: true, names: true, notes: true },
-    window: { gap: 46, stroke: 3.6, under: 6.3, band: 8, ring: 3.2, head: 46, foot: 28, words: 19, hours: true, names: true, notes: false },
-    popup: { gap: 26, stroke: 3.1, under: 5.4, band: 7, ring: 2.8, head: 18, foot: 16, words: 0, hours: false, names: false, notes: false },
+    page: { gap: 76, stroke: 5.4, under: 8.2, band: 13, ring: 5, head: 62.5, foot: 35.5, words: 23.5, hours: true, names: true, notes: true },
+    window: { gap: 46, stroke: 3.6, under: 6.3, band: 8, ring: 3.2, head: 46.5, foot: 27.5, words: 18.5, hours: true, names: true, notes: false },
+    popup: { gap: 26, stroke: 3.1, under: 5.4, band: 7, ring: 2.8, head: 18.5, foot: 15.5, words: 0, hours: false, names: false, notes: false },
     // One of many beside each other: the lines alone.
-    small: { gap: 14, stroke: 1.9, under: 0, band: 0, ring: 0, head: 6, foot: 8, words: 0, hours: false, names: false, notes: false },
+    small: { gap: 14, stroke: 1.9, under: 0, band: 0, ring: 0, head: 6.5, foot: 7.5, words: 0, hours: false, names: false, notes: false },
 } as const;
 
 /** Between words and whatever crosses the line they stand under. */
-const CLEAR = 6;
+const CLEAR = 4;
+/** The same at the first and the last hour. Any nearer, and the paper around the words would cut them. */
+const EDGE = 2;
 /** A name that is cut shorter than this says nothing. */
 const LEAST = 48;
 /** The width of each of the two bars of a held marker, as a share of the marker. */
@@ -72,7 +75,7 @@ export function Timetable({ table, width, size, margin = 0, held = false, draw =
             {ring > 0 && drawing.marks.map(([x, y]) => (
                 <circle key={x} class="spoke" cx={x} cy={y - gap * 0.27} r={ring} stroke-width={ring * 0.42} />
             ))}
-            {wordsOf(table, drawing, SIZES[size], margin, width - margin).map(({ text, whole, here, x, y, atEnd }) => (
+            {wordsOf(table, drawing, SIZES[size], margin + EDGE, width - margin - EDGE).map(({ text, whole, here, x, y, atEnd }) => (
                 <text key={`${x} ${y}`} class={here ? "name here" : "name"} x={x} y={y} text-anchor={atEnd ? "end" : "start"}>
                     {text}
                     {text !== whole && <title>{whole}</title>}

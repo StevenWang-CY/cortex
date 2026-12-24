@@ -308,7 +308,7 @@ describe("with Cortex running", () => {
         const popup = await browser.page("popup.html"), tab = await browser.page("newtab.html");
         cortex.sendDay("day ended");
         for (const page of [popup, tab]) for (const fact of told) await says(page, fact);
-        await press(tab, begin?.title ?? "");
+        await press(tab, `${begin?.title} ${begin?.detail}`);
         expect((await cortex.until("PICK_UP_ACT")).payload).toEqual({ ids: [begin?.id], tomorrow: true, request_id: expect.stringMatching(/^[0-9a-f]{32}$/) });
         cortex.sendDay("tomorrow is set");
         for (const page of [popup, tab]) await says(page, set?.note ?? "");

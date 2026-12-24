@@ -43,8 +43,6 @@ const PLACES: readonly (readonly [string, string, readonly number[], (goal: stri
     ["the popup", ".goal", [360], (title) => ({ page: "popup", change: { title } })],
     ["a new tab", "h1", WIDTHS, (title) => ({ page: "newtab", change: { title } })],
     ["the page that stands in", "h1", WIDTHS, (title) => ({ page: "away", search: VIDEO, ui: STAYING, change: { title } })],
-    ["the button for tomorrow", ".evening .press", [360], (name) => ({ page: "popup", day: "day ended", change: { begin: { id: "file", title: `Begin tomorrow at ${name}` } } })],
-    ["what has come of it", ".evening .begun", WIDTHS, (name) => ({ page: "newtab", day: "tomorrow is set", change: { begin: { id: "file", title: "", note: `Tomorrow begins at ${name}.` } } })],
 ];
 
 describe.each(PLACES)("in %s", (_, selector, widths, look) => {

@@ -541,7 +541,7 @@ def test_nothing_private_is_left_from_the_moment_others_may_see_the_screen(event
     life.others_look_on(rev=2)
     said = everything_said(life)
     assert not [word for word in PRIVATE if word in said]
-    assert not any(weighty(life)) and "8 h 00 of work: 9:00 to 17:00 on this Mac." in said
+    assert not any(weighty(life)) and "Eight hours of work: 9:00 to 17:00 on this Mac." in said
     assert all(line in said for line in LOOKED_ON) == bool(opened)
     reports = len(life.reports)
     if opened:

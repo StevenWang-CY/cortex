@@ -54,7 +54,7 @@ describe("today", () => {
         draw({ day });
         expect(textOf("h1")).toEqual([day.title]);
         expect(textOf("section .under")).toEqual([day.detail, ...(day.told ?? [])]);
-        expect(textOf(".rows strong")).toEqual((day.pick_up ?? []).map(({ title }) => title));
+        expect(textOf(".rows strong")).toEqual([...(day.begin ? [day.begin] : []), ...(day.pick_up ?? [])].map(({ title }) => title));
         expect(all("svg.day.popup").map((svg) => svg.getAttribute("aria-label"))).toEqual([day.table.spoken]);
         const held = !!day.quieted && day.quieted.kind !== "quiet";
         expect(textOf(".press.main")).toEqual([held ? "Resume" : "Pause"]);
@@ -84,7 +84,7 @@ describe("today", () => {
 
     describe("once it has ended", () => {
         const ended = views.day["day ended"] as unknown as DayView, set = views.day["tomorrow is set"] as unknown as DayView;
-        const offer = String(ended.begin?.title);
+        const offer = `${ended.begin?.title}${ended.begin?.detail}`;
 
         it("tells what it was like under its line, and offers where to begin tomorrow", () => {
             draw({ day: ended });
@@ -99,7 +99,7 @@ describe("today", () => {
             press(offer);
             expect(pressed).toEqual([{ type: "pick up", act: { ids: [ended.begin?.id], tomorrow: true } }]);
             draw({ day: { ...set, rev: ended.rev + 1 } });
-            expect([buttons().includes(offer), textOf(".evening [role=status]")]).toEqual([false, [set.begin?.note]]);
+            expect([buttons().includes(offer), textOf(".evening .line > span")]).toEqual([false, [set.begin?.note]]);
         });
 
         it("can be asked again if nothing has come of it", () => {

@@ -66,6 +66,7 @@ held together by [`contracts/timetable.json`](../contracts/timetable.json).
 
 - A change of Macs within 45 minutes is one movement and leans; the longer it
   took, the flatter the lean. After that it was a break, and the line is broken.
+  Where it leans, it has its usual width: between two Macs somebody was at none.
 - **The line is heavier where somebody was with one thing.** An even line says nothing:
   an ordinary hour, a divided one, or nobody can tell. No stretch is drawn as poor. The
   last quarter of an hour is always even, and before that the weight comes slowly, so

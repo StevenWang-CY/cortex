@@ -151,7 +151,8 @@ def _ended() -> DayView:
 
 def begin() -> str:
     offered = _ended().begin
-    return escape(offered.title) if offered else ""
+    assert offered is not None
+    return f'<div class="line"><strong>{escape(offered.title)}</strong><span>{escape(offered.detail)}</span></div>'
 
 
 def _when(clock: str) -> int:

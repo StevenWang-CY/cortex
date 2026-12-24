@@ -70,8 +70,8 @@ describe("a new tab", () => {
 });
 
 describe("the evening", () => {
-    const { begin, told = [] } = dayNamed("day ended"), OFFER = begin?.title ?? "", NOTE = dayNamed("tomorrow is set").begin?.note ?? "";
-    const evening = () => [...document.querySelectorAll(".evening > p, .evening button, .evening [role=status]")].map(({ textContent }) => textContent);
+    const { begin, told = [] } = dayNamed("day ended"), OFFER = `${begin?.title}${begin?.detail}`, NOTE = `${begin?.title}${dayNamed("tomorrow is set").begin?.note}`;
+    const evening = () => [...document.querySelectorAll(".evening > p, .evening .line")].map(({ textContent }) => textContent);
 
     it("tells under the lines what the day was like, and lets one say where tomorrow begins", async () => {
         await open("day ended");

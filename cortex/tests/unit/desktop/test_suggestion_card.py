@@ -419,7 +419,7 @@ def heard(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 def test_those_who_listen_are_told(desk: Desk, heard: list[str]) -> None:
     desk.send("both")
     desk.send("done")
-    desk.send("done", note="for 3 more minutes")
+    desk.send("done", note="for three more minutes")
     assert [one.split(".")[0] for one in heard] == ["Cortex suggests: The same error for eight minutes", "Done"]
 
 
@@ -897,7 +897,7 @@ def test_whoever_is_here_with_the_keyboard_stays_here(desk: Desk, by_key: bool) 
     undo = desk.button("Undo both")
     assert QApplication.focusWidget() is undo
     assert (focus.ring_of(undo).around is undo) is by_key
-    desk.send("done", note="for 3 more minutes")
+    desk.send("done", note="for three more minutes")
     assert QApplication.focusWidget() is undo
 
 
@@ -986,9 +986,9 @@ def test_what_escape_has_put_away_can_still_be_undone(desk: Desk) -> None:
     desk.send("done")
     QTest.keyClick(desk.card, Qt.Key.Key_Escape)
     until(lambda: not desk.card.isVisible())
-    desk.send("done", note="for 3 more minutes")
+    desk.send("done", note="for three more minutes")
     assert not desk.card.isVisible()
-    assert desk.card.focus_for_review() and "for 3 more minutes" in words(desk.card)
+    assert desk.card.focus_for_review() and "for three more minutes" in words(desk.card)
     until(desk.card.isActiveWindow)
     QTest.keyClick(QApplication.focusWidget(), Qt.Key.Key_Return)
     assert [said.act for said in desk.said] == ["undo"], "at once: they have asked for it"

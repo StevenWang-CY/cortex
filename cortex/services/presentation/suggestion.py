@@ -306,4 +306,4 @@ def _for_how_long(milliseconds: int) -> str:
     if milliseconds < MINUTE_MS:
         return "for a few more seconds"
     minutes = milliseconds // MINUTE_MS
-    return "for one more minute" if minutes == 1 else f"for {minutes} more minutes"
+    return "for one more minute" if minutes == 1 else f"for {number(minutes)} more minutes"

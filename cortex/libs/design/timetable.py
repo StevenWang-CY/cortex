@@ -108,7 +108,8 @@ def lay_out(table: Timetable, frame: Frame) -> Drawing:
 
 def _body(line: Sequence[Point], strokes: Sequence[Stroke], width: float) -> list[Point]:
     """Once around a line. Every stay is level, from one point of the line to the next, and
-    between two stays the line leans over to the other Mac.
+    between two stays the line leans over to the other Mac. There it says nothing about how
+    somebody stayed, so it has its usual width.
     """
 
     above: list[Point] = []
@@ -117,16 +118,19 @@ def _body(line: Sequence[Point], strokes: Sequence[Stroke], width: float) -> lis
         (start, y), (end, _) = line[2 * index], line[2 * index + 1]
         weights = stroke.weight if len(stroke.weight) > 1 else (0, 0)
         last = len(weights) - 1
+        step = (end - start) / last
         for place, weight in enumerate(weights):
-            slant = 0.0
+            leans = None
             if place == 0 and index:
-                slant = _slant(line[2 * index - 1], line[2 * index])
+                leans = line[2 * index - 1], line[2 * index]
             elif place == last and index + 1 < len(strokes):
-                slant = _slant(line[2 * index + 1], line[2 * index + 2])
+                leans = line[2 * index + 1], line[2 * index + 2]
             x = start + (end - start) * place / last
-            half = width * (1 + SWELL * weight / 100) / 2
-            above.append((_even(x - slant * half), _even(y - half)))
-            below.append((_even(x + slant * half), _even(y + half)))
+            half = width * (1 + SWELL * (0 if leans else weight) / 100) / 2
+            # On a stay of a few minutes the cut goes no farther than its middle.
+            cut = max(-step / 2, min(_slant(*leans) * half, step / 2)) if leans else 0.0
+            above.append((_even(x - cut), _even(y - half)))
+            below.append((_even(x + cut), _even(y + half)))
     return above + below[::-1]
 
 

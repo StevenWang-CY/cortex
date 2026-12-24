@@ -148,8 +148,8 @@ class DayView(View):
     )
     begin: PickUp | None = Field(
         default=None,
-        description="Offered when the day has ended. The title is what the button says: 'Begin"
-        " tomorrow at parser.py, line 88'. Once it was pressed, there is a note instead.",
+        description="Offered when the day has ended: a row like those to pick up, with a place such"
+        " as 'parser.py, line 88'. Once it was pressed, its note says that tomorrow begins there.",
     )
     day: str = Field(description="ISO date. A document from yesterday is not today's.")
     date: str = Field(description="'Tuesday 22 December'.")
@@ -300,7 +300,7 @@ class SuggestionView(View):
     text: str = ""
     steps: tuple[StepView, ...] = ()
     main: Choice | None = None
-    note: str = Field(default="", description="Beside the button: 'for 4 more minutes'.")
+    note: str = Field(default="", description="Beside the button: 'for four more minutes'.")
     asides: tuple[Choice, ...] = Field(default=(), max_length=3)
     why: tuple[str, ...] = Field(default=(), description="Shown on request, one fact per line.")
     ends: int | None = Field(default=None, description="The surface puts it away at this time.")
