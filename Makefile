@@ -2,6 +2,9 @@
 # Run `make` with no arguments to see the target list.
 
 UV            := uv
+# The pinned Python, unless somebody asks for another one. By itself uv takes the first on the PATH
+# that will do: it does not look for that file above the project.
+export UV_PYTHON ?= $(shell cat .python-version)
 UV_RUN        := $(UV) run --project cortex --locked --extra dev
 PY            := $(UV_RUN) python
 PYTEST        := $(UV_RUN) pytest
