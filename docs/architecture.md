@@ -10,8 +10,9 @@ in the browser and the editor, make the changes that somebody has agreed to, and
 </picture>
 
 The window is a client of the daemon like the two extensions and hears the same messages, but
-without a socket. Which ones there are is in [Interfaces](interfaces.md). `make app` starts the app
-from source, and `make dev` the daemon alone.
+without a socket. Which ones there are is in [Interfaces](interfaces.md). An extension does not take
+whoever answers at the port for Cortex: first each side proves that it knows the key of this Mac, and
+neither says it. `make app` starts the app from source, and `make dev` the daemon alone.
 
 ## One suggestion, from beginning to end
 
@@ -153,8 +154,9 @@ were here and what is open, and gives back the right to speak.
 
 **Stopping.** It takes fifteen seconds at most, one step after the other, and the next one also if one
 fails: the camera, the loops, what is not on the disk yet, a goodbye to the other Macs, the
-connections, and last the database. A change that is just being made is taken back, because nobody
-would see it through. One that was finished stays, and can still be undone after the next start.
+connections, and last the database. The two ports are given back after all of that, so nobody else can
+answer there for a Cortex that is still ending. A change that is just being made is taken back, because
+nobody would see it through. One that was finished stays, and can still be undone after the next start.
 
 ## Layers and folders
 

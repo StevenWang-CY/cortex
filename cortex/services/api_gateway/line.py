@@ -48,7 +48,7 @@ class _Question:
 
 
 class Line:
-    """One client that has shown the key. It is ``ports.clients.Client`` once it has said
+    """One client that has the key. It is ``ports.clients.Client`` once it has said
     who it is. ``cut`` ends the connection, and is told why."""
 
     def __init__(

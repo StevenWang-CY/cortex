@@ -7,7 +7,7 @@ import json
 import socket
 import threading
 from collections.abc import Iterator
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, get_args
 
@@ -34,6 +34,7 @@ from cortex.libs.auth import load_or_create_token
 from cortex.libs.config.settings import APIConfig, CortexConfig, StorageConfig
 from cortex.services.api_gateway import link_routes
 from cortex.tests.support.daemon import a_free_port
+from cortex.tests.support.greeting import KnowsTheKey
 
 MOMENT = {"observed_at_unix_ms": 1, "observed_at_mono_ns": 1, "boot_id": "0" * 32}
 DOOR, CODE = "a door key for this test", "K7QM-2XPD-9RTW-4HNB"
@@ -48,20 +49,17 @@ class Cortex:
         self.keys: list[str | None] = []
         cortex = self
 
-        class Handler(BaseHTTPRequestHandler):
+        class Handler(KnowsTheKey):
             def answer(self) -> None:
                 said = self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 cortex.asked.append((self.command, self.path, json.loads(said) if said else None))
                 cortex.keys.append(self.headers.get("X-Cortex-Auth-Token"))
                 code, body = cortex.answers
-                self.send_response(code)
-                self.end_headers()
-                self.wfile.write(body if isinstance(body, bytes) else json.dumps(body).encode())
+                self.says(code, body if isinstance(body, bytes) else json.dumps(body).encode())
 
             do_POST = answer
 
-            def log_message(self, *_: object) -> None: ...
-
+        self.handler = Handler
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.config = CortexConfig(
             storage=StorageConfig(path=str(folder)), api=APIConfig(port=self.server.server_port)
@@ -101,6 +99,29 @@ def test_whoever_runs_already_shows_its_window_or_there_is_a_reason(
 ) -> None:
     cortex.answers = answers
     assert over_http.show_the_window(cortex.config) == why_not
+
+
+def test_a_cortex_of_another_account_sees_neither_the_key_nor_what_is_asked(
+    cortex: Cortex,
+) -> None:
+    """It has the ports, so the one in this program has not begun. It may also be no Cortex at all."""
+
+    cortex.handler.key = "of another account"
+    assert over_http.show_the_window(cortex.config) == "other account"
+    with pytest.raises(Refused) as refused:
+        over_http.press_about_macs(cortex.config, GiveKey(DOOR))
+    assert over_http.why(refused.value) == "Cortex isn’t running on this Mac."
+    assert (cortex.asked, cortex.keys) == ([], [])
+
+
+def test_nothing_is_asked_while_there_is_no_key(
+    cortex: Cortex, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cortex leaves one when it begins. So whoever is there is somebody else."""
+
+    monkeypatch.setattr(over_http, "load_token_or_none", lambda: None)
+    assert over_http.show_the_window(cortex.config) == "other account"
+    assert cortex.asked == []
 
 
 def test_one_that_hangs_is_not_waited_for(cortex: Cortex, monkeypatch: pytest.MonkeyPatch) -> None:

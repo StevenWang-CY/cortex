@@ -1,6 +1,7 @@
 /** Starting Cortex, stopping it, and bringing its window forward, through the whole worker and in real numbers. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Extension, KEY } from "../support/extension";
+import { Socket } from "../support/socket";
 
 afterEach(() => { vi.useRealTimers(); });
 
@@ -54,6 +55,24 @@ class Mac {
         await mac.extension.wakes();
         await mac.extension.hangsUp();
         return mac;
+    }
+
+    /** Somebody else has taken both ports of Cortex, and knows another key. */
+    static async taken(): Promise<Mac> {
+        const mac = new Mac();
+        mac.running = true;
+        await mac.extension.wakes();
+        await mac.isTaken();
+        return mac;
+    }
+
+    /** Whoever calls has reached somebody else, and looks once more whether the key was only an old one. */
+    async isTaken(): Promise<void> {
+        for (let tries = 0; tries < 2 && this.extension.line.readyState === 0; tries += 1) {
+            this.extension.line.accept();
+            await this.extension.settles();
+            await this.extension.proves({ key: "f".repeat(64) });
+        }
     }
 
     ends(): void {
@@ -185,6 +204,17 @@ describe("starting", () => {
         expect(await mac.shows()).toEqual(["refused", null]);
     });
 
+    it("opens the app also if somebody else has the place of Cortex: it says itself what is in its way", async () => {
+        const mac = await Mac.taken();
+        expect(await mac.shows()).toEqual(["down", null]);
+        await mac.extension.press({ type: "start" });
+        for (let seconds = 0; seconds < 44; seconds += 1) {
+            await mac.isTaken();
+            await mac.extension.passes(1_000);
+        }
+        expect([mac.log, await mac.shows()]).toEqual([["launch"], ["down", "start"]]);
+    });
+
     it("has no trouble any more once Cortex is there, however it got there", async () => {
         const mac = await Mac.down();
         mac.says = { launch: { status: "error", error: "no app" } };
@@ -228,6 +258,22 @@ describe("stopping", () => {
         mac.ends();
         await mac.passes(3);
         expect([mac.story, await mac.shows()]).toEqual([["stop"], ["down", null]]);
+    });
+
+    it("shows nobody the key who has taken the port of a Cortex that is gone", async () => {
+        await mac.extension.press({ type: "stop" });
+        // Its line is lost, and somebody still answers over HTTP. They stay for as long as they like.
+        await mac.extension.hangsUp();
+        await mac.passes(30);
+        expect([mac.story, mac.extension.heard("SHUTDOWN")]).toMatchObject([["stop"], [{}]]);
+    });
+
+    it("lets the native host do all of it, and at once, if nobody has proven that they are Cortex", async () => {
+        const taken = await Mac.taken();
+        await taken.extension.press({ type: "stop" });
+        await taken.extension.settles();
+        expect([taken.log, taken.extension.heard("SHUTDOWN")]).toEqual([["stop"], []]);
+        for (const { sent } of Socket.all) expect(JSON.stringify(sent)).not.toContain(KEY);
     });
 
     it("takes a Cortex that is too busy to answer for one that is there", async () => {

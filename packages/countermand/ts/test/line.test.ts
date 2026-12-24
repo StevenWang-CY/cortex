@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { opened, sealed } from "@shared/wire/envelope";
-import { showing, whyClosed } from "@shared/wire/greeting";
 import { inTime, Late } from "@shared/wire/in-time";
 import { doubleClicks, pickUpAct, suggestionAct } from "@shared/wire/presses";
 
@@ -12,7 +11,7 @@ describe("an envelope", () => {
         const message = JSON.parse(sealed("CONTEXT_RESPONSE", { a: [1] }, { boot: BOOT, sequence: 7, answers: "q-1" })) as Record<string, unknown>;
         expect(message).toEqual({
             type: "CONTEXT_RESPONSE", payload: { a: [1] }, sequence: 7, boot_id: BOOT, correlation_id: "q-1",
-            schema_version: "2.0", protocol_version: "2.0",
+            protocol_version: "3.0",
             event_id: expect.stringMatching(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/) as string,
             sent_at_unix_ms: expect.any(Number) as number, sent_at_mono_ns: expect.any(Number) as number,
         });
@@ -41,17 +40,6 @@ describe("an envelope", () => {
     it.each(["", "{", "null", "7", "[]", '"DAY_VIEW"', "{}", '{"type":"DAY_VIEW"}', '{"type":1,"payload":{}}', '{"type":"DAY_VIEW","payload":[]}', '{"type":"DAY_VIEW","payload":null}'])(
         "that nobody can read is nothing: %s", (text) => {
             expect(opened(text)).toBeNull();
-        });
-});
-
-describe("the greeting", () => {
-    it("shows the key and says which protocol is spoken", () => {
-        expect(showing("the key")).toEqual({ auth_token: "the key", protocol_version: "2.0", supported_protocol_versions: ["2.0"] });
-    });
-
-    it.each([[1002, "outdated"], [1008, "refused"], [1011, "refused"], [1000, "down"], [1001, "down"], [1006, "down"], [1012, "down"]] as const)(
-        "that ends with %i means %s", (code, why) => {
-            expect(whyClosed(code)).toBe(why);
         });
 });
 

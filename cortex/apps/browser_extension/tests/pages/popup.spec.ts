@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DayView } from "../../between/snapshot";
 import { JUST_NOW_MS } from "@shared/ui/once";
-import { dayNamed, DAYS, DO, FILE_ROW, GOAL, QUESTION, quietOf, suggestionNamed, SUGGESTIONS, topOf } from "../support/documents";
+import { dayNamed, DAYS, DO, FILE_ROW, GOAL, momentOf, QUESTION, quietOf, suggestionNamed, SUGGESTIONS, topOf } from "../support/documents";
 import { Ours, SITES } from "../support/page";
 
 let page: Ours;
@@ -492,7 +492,7 @@ describe("a suggestion", () => {
     });
 });
 
-const STAYING = { stay: { until: "16:20", ends: 1 }, waiting: "Eleven sites wait until 16:20." };
+const STAYING = { stay: { until: "16:20", ends: momentOf(dayNamed("two Macs")) + 52 * 60_000 }, waiting: "Eleven sites wait until 16:20." };
 
 describe("staying on something", () => {
     it.each([["25 min", 25], ["50 min", 50], ["Until I let go", 0]])("%s", async (answer, minutes) => {
@@ -516,11 +516,12 @@ describe("staying on something", () => {
     it("says so in one line, and ends with one press", async () => {
         await open();
         await page.stands(STAYING);
-        expect([under(), page.buttons.includes("Stay on this")]).toEqual([["Eleven sites wait until 16:20."], false]);
+        const drawn = () => document.querySelector(".day .until")?.textContent ?? null;
+        expect([under(), page.buttons.includes("Stay on this"), drawn()]).toEqual([["Eleven sites wait until 16:20."], false, "16:20"]);
         await page.press("Let go");
         expect(page.told).toEqual([{ type: "stay", minutes: null }]);
         await page.stands({ stay: null, waiting: "Eleven sites will wait." });
-        expect(under()).toEqual([dayNamed("two Macs").detail]);
+        expect([under(), drawn()]).toEqual([[dayNamed("two Macs").detail], null]);
     });
 
     it.each<[string, () => Promise<void>, number]>([

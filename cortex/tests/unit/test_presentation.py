@@ -12,15 +12,17 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from cortex.libs.schemas.views import DayView, MacsView, PickUp, Quieted
+from cortex.libs.schemas.views import DayView, MacsView, PickUp, Quieted, Tick
+from cortex.link.shared import Pause
 from cortex.link.strokes import BREAK_MS
 from cortex.scripts import generate_view_contracts as states
 from cortex.services.presentation import words
 from cortex.services.presentation.day import QUESTION, compose_day, compose_days
 from cortex.services.presentation.facts import Begin, Facts, Reading, Stay, Stretch
 from cortex.services.presentation.focus import FocusFacts, compose_focus
-from cortex.services.presentation.hours import day_of, next_morning
+from cortex.services.presentation.hours import at_hour, day_of, next_morning
 from cortex.services.presentation.line import tidy
+from cortex.services.presentation.quieted import tell_quiet
 from cortex.services.presentation.spoken import Silent, Spoken, tell_spoken
 from cortex.services.presentation.suggestion import tell
 from cortex.services.presentation.words import LOOKED_ON, MINUTE_MS, Calendar
@@ -274,9 +276,92 @@ def test_a_night_that_goes_on_at_the_other_mac_is_one() -> None:
 def test_a_day_that_was_ended_after_four_is_that_of_the_night() -> None:
     until = states.at(4, day=23)
     over = Quieted(kind="day", until=until, title="Done for today")
-    view = at_night(states.at(9), states.at(4, 10), quieted=over, ended=states.at(4, 10))
+    view = at_night(states.at(9), states.at(4, 10), quieted=over, stopped=states.at(4, 10))
     assert (view.title, view.detail) == ("Done for today.", "Two hours forty, from 1:30 to 4:10.")
     assert (view.day, view.until, len(view.table.strokes)) == ("2026-12-21", until, 1)
+
+
+# -- a day that was stopped ---------------------------------------------------
+
+
+def paused(now: int, since: int, until: int | None = None, *, calendar: Calendar = BERLIN, **changed: Any) -> DayView:
+    """The ordinary day, on which somebody was at a Mac until 15:27, and then a pause."""
+
+    quieted = tell_quiet(Pause("pause", since, until), now, calendar)
+    facts = replace(states.ORDINARY, now=now, stopped=since, quieted=quieted)
+    return compose_day(replace(facts, **changed), calendar, rev=1)
+
+
+def test_time_stands_still_in_a_pause() -> None:
+    """So nothing is told anew, and nothing drawn, before it is over."""
+
+    since, until = states.at(15, 30), states.at(16, 32)
+    first = paused(since, since, until)
+    assert (first.table.now, first.table.agreed) == (since, Tick(at=until, label="16:32"))
+    assert [paused(states.at(*now), since, until) == first for now in ((15, 31), (16, 0), (16, 31))] == [True] * 3
+    assert paused(since, since, until, calendar=replace(BERLIN, hours24=False)).table.agreed == Tick(
+        at=until, label="4:32 pm"
+    )
+
+
+def test_so_it_does_once_the_day_was_ended() -> None:
+    over = Quieted(kind="day", until=states.at(4, day=23), title="Done for today")
+    evening = replace(states.ORDINARY, now=states.at(18, 41), stopped=states.at(18, 41), quieted=over)
+    first, later = (compose_day(replace(evening, now=now), BERLIN, rev=1) for now in (evening.now, states.at(23)))
+    assert first == later and (first.table.now, first.table.agreed) == (states.at(18, 41), None)
+
+
+@pytest.mark.parametrize(("until", "last"), [((16, 0), 18), ((18, 0), 18), ((18, 50), 20), ((23, 30), 24), ((4, 0, 23), 28)])
+def test_the_hours_reach_as_far_as_the_end_of_a_pause(until: tuple[int, ...], last: int) -> None:
+    table = paused(states.at(15, 30), states.at(15, 30), states.at(*until)).table
+    assert table.agreed is not None and table.agreed.at == states.at(*until) <= table.end
+    assert table.end == at_hour(date(2026, 12, 22), last, BERLIN)
+
+
+@pytest.mark.parametrize("until", [None, (4, 1, 23), (9, 0, 23)])
+def test_an_end_that_is_not_on_this_day_is_not_drawn(until: tuple[int, ...] | None) -> None:
+    table = paused(states.at(15, 30), states.at(15, 30), until and states.at(*until)).table
+    assert table.agreed is None and table.end == states.at(18)
+
+
+def test_a_pause_from_another_mac_begins_where_the_line_ends() -> None:
+    """This one has heard of it seven minutes later, and nobody goes on after the first bar."""
+
+    assert paused(states.at(15, 40), states.at(15, 20)).table.now == states.at(15, 27)
+    assert paused(states.at(15, 40), states.at(15, 20), states.at(15, 25)).table.agreed is None
+
+
+@pytest.mark.parametrize(("since", "now", "seen"), [
+    ((16, 30, 18), (9, 0, 21), "Monday 21 December"), ((23, 50, 17), (8, 30, 18), "Friday 18 December"),
+    ((1, 30, 18), (6, 30, 18), "Friday 18 December"),
+])  # fmt: skip
+def test_a_pause_that_goes_on_the_next_morning_is_on_that_day(
+    since: tuple[int, ...], now: tuple[int, ...], seen: str
+) -> None:
+    """It holds from the first hour on, and nothing of the day has begun."""
+
+    before = [stay for stay in states.ORDINARY.stays if stay.end <= states.at(*since)]
+    view = paused(states.at(*now), states.at(*since), stays=before)
+    assert (view.title, view.date, view.table.strokes) == ("Paused.", seen, ())
+    assert view.table.now == view.table.start == states.at(8, day=now[2]) and view.table.agreed is None
+
+
+@pytest.mark.parametrize(("until", "first", "is_drawn"), [
+    ((9, 30, 18), 8, True), ((7, 30, 18), 6, True), ((9, 30, 19), 8, False),
+])  # fmt: skip
+def test_until_the_next_morning_is_until_a_time_on_that_day(
+    until: tuple[int, ...], first: int, is_drawn: bool
+) -> None:
+    before = [stay for stay in states.ORDINARY.stays if stay.end <= states.at(18, day=17)]
+    table = paused(states.at(7, day=18), states.at(18, day=17), states.at(*until), stays=before).table
+    assert table.now == table.start == states.at(first, day=18)
+    assert table.agreed == (Tick(at=states.at(*until), label=f"{until[0]}:30") if is_drawn else None)
+
+
+def test_whoever_looks_before_anything_was_recorded_sees_the_hour_they_are_at() -> None:
+    now = states.at(6, 31)
+    table = compose_day(replace(states.ORDINARY, now=now, stays=states.PAST, marks=()), BERLIN, rev=1).table
+    assert (table.start, table.now) == (states.at(6), now)
 
 
 def test_every_document_says_until_when_it_is_todays() -> None:

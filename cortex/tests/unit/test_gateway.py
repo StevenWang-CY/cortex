@@ -12,6 +12,8 @@ from pydantic import BaseModel
 
 from cortex.application.clock import SYSTEM_CLOCK
 from cortex.libs.auth import load_or_create_token
+from cortex.libs.auth.greeting import new_nonce
+from cortex.libs.schemas.protocol import CURRENT_PROTOCOL_VERSION
 from cortex.libs.schemas.ws_message import GoalSet, WSMessage
 from cortex.libs.schemas.ws_message_types import MessageType
 from cortex.services.api_gateway import line as line_module
@@ -19,6 +21,7 @@ from cortex.services.api_gateway.door import is_ours
 from cortex.services.api_gateway.letters import Anything, Letter
 from cortex.services.api_gateway.line import Line
 from cortex.services.api_gateway.websocket_server import WebSocketServer
+from cortex.tests.support.greeting import agreed, asks, greets
 from cortex.tests.support.socket import Peer, settled, until
 
 
@@ -27,9 +30,10 @@ class Answer(BaseModel):
 
 
 class World:
-    """A server, and somebody who writes down what gets through to them."""
+    """A server that has left a key, and somebody who writes down what gets through to them."""
 
     def __init__(self) -> None:
+        self.key = load_or_create_token()
         self.server = WebSocketServer()
         self.goals: list[tuple[str, str]] = []
         self.synced: list[dict[str, Any]] = []
@@ -80,37 +84,27 @@ async def world() -> AsyncIterator[World]:
 # -- getting in -------------------------------------------------------------
 
 
-async def test_whoever_shows_the_key_and_says_who_they_are_is_told_how_things_stand(
+async def test_whoever_knows_the_key_and_says_who_they_are_is_told_how_things_stand(
     world: World,
 ) -> None:
     peer = await world.comes("chrome")
     await peer.hears("DAY_VIEW")
-    assert [frame["type"] for frame in peer.heard] == ["AUTH_OK", "DAY_VIEW"]
-    assert peer.told("AUTH_OK")[0]["selected_protocol_version"] == "2.0"
+    assert [frame["type"] for frame in peer.heard] == ["AUTH_PROOF", "AUTH_OK", "DAY_VIEW"]
+    assert {frame["protocol_version"] for frame in peer.heard} == {CURRENT_PROTOCOL_VERSION}
     [line] = world.server.connected()
     assert (line.kind, line.id) == ("chrome", peer.name)
 
 
-@pytest.mark.parametrize("key", [None, "", "wrong", 3])
-async def test_without_the_key_nobody_gets_in(world: World, key: object) -> None:
-    peer = Peer(world.server)
-    peer.open()
-    peer.say("AUTH", auth_token=key)
-    await until(lambda: peer.socket.closed)
-    assert peer.socket.closed == (1011, "invalid auth token")
-    assert (peer.heard, world.came) == ([], [])
-
-
-async def test_nothing_is_heard_before_the_key(world: World) -> None:
+async def test_nothing_is_heard_before_the_greeting(world: World) -> None:
     peer = Peer(world.server)
     peer.open()
     peer.say("GOAL_SET", title="Mine")
-    peer.say("AUTH", auth_token=load_or_create_token())
+    peer.say("AUTH", **asks(new_nonce()))
     await until(lambda: peer.socket.closed)
     assert (peer.socket.closed, world.goals, peer.heard) == ((1011, "auth required"), [], [])
 
 
-async def test_whoever_shows_no_key_is_not_waited_for(
+async def test_whoever_says_nothing_is_not_waited_for(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("cortex.services.api_gateway.websocket_server.DEADLINE", 0.01)
@@ -122,23 +116,32 @@ async def test_whoever_shows_no_key_is_not_waited_for(
 
 @pytest.mark.parametrize(
     ("offer", "code"),
-    [({"protocol_version": "9.0"}, "unsupported_protocol"), ({"protocol_version": "two"}, "malformed_protocol")],
+    [
+        ({"supported_protocol_versions": ["9.0"]}, "unsupported_protocol"),
+        ({"supported_protocol_versions": ["two"]}, "malformed_protocol"),
+        ({"supported_protocol_versions": "3.0"}, "malformed_protocol"),
+        ({"nonce": None}, "malformed_protocol"),
+        ({"nonce": "A" * 64}, "malformed_protocol"),
+        ({"nonce": "a" * 63}, "malformed_protocol"),
+    ],
 )
 async def test_without_a_common_language_the_client_is_told_so(
-    world: World, offer: dict[str, str], code: str
+    world: World, offer: dict[str, object], code: str
 ) -> None:
     peer = Peer(world.server)
     peer.open()
-    peer.say("AUTH", auth_token=load_or_create_token(), **offer)
+    peer.say("AUTH", **{**asks(new_nonce()), **offer})
     await until(lambda: peer.socket.closed)
     assert peer.socket.closed is not None and peer.socket.closed[0] == 1002
     assert peer.told("PROTOCOL_ERROR")[0]["code"] == code
 
 
 async def test_whoever_does_not_say_who_they_are_is_not_heard(world: World) -> None:
-    peer = Peer(world.server)
+    peer, nonce = Peer(world.server), new_nonce()
     peer.open()
-    peer.say("AUTH", auth_token=load_or_create_token())
+    peer.say("AUTH", **asks(nonce))
+    greeting = agreed(nonce, await peer.hears("AUTH_PROOF"), peer.socket.local_address)
+    peer.say("AUTH_PROOF", proof=greeting.proof(world.key, "client"))
     for wrong in ({"client_type": "safari", "client_instance_id": "x" * 9}, {"client_type": "chrome"}):
         peer.say("IDENTIFY", **wrong)
     peer.say("GOAL_SET", title="Mine")
@@ -175,11 +178,9 @@ async def test_the_same_over_a_real_socket() -> None:
                 pass
         assert refused.value.response.status_code == 403
         async with websockets.connect(address) as socket:
-            key = {"auth_token": load_or_create_token(), "protocol_version": "2.0"}
-            await socket.send(json.dumps({"type": "AUTH", "payload": key}))
+            await greets(socket)
             who = {"client_type": "vscode", "client_instance_id": "vscode_window"}
             await socket.send(json.dumps({"type": "IDENTIFY", "payload": who}))
-            assert json.loads(await socket.recv())["type"] == "AUTH_OK"
             await until(server.connected)
             server.say("GOAL_SET", {"title": "x"}, "vscode")
             assert json.loads(await socket.recv())["payload"] == {"title": "x"}
@@ -440,9 +441,4 @@ def test_a_message_says_when_it_was_said_on_both_clocks() -> None:
     message = WSMessage.from_clock(clock=SYSTEM_CLOCK, type="GOAL_SET", payload={"title": "x"})
     again = WSMessage.from_json(message.to_json())
     assert again == message
-    assert (again.schema_version, again.boot_id) == ("2.0", SYSTEM_CLOCK.boot_id)
-
-
-def test_a_message_of_the_first_version_can_still_be_read() -> None:
-    old = WSMessage.from_json('{"type": "GOAL_SET", "timestamp": 12.5, "payload": {}}')
-    assert (old.schema_version, old.sent_at_unix_ms, old.sent_at_mono_ns) == ("1.0", 12_500, 0)
+    assert again.boot_id == SYSTEM_CLOCK.boot_id

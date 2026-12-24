@@ -21,11 +21,16 @@ class MessageType(str, Enum):  # noqa: UP042 — StrEnum is written differently 
     # -- coming and going --------------------------------------------------
 
     AUTH = "AUTH"
-    """The first message of every client, with the key of this Mac and the versions of the
-    protocol it speaks. Nothing else is heard before."""
+    """The first message of every client: ``Auth``. A number that it has made up, and the versions
+    of the protocol it speaks. It does not say the key, because it cannot know yet who listens."""
+
+    AUTH_PROOF = "AUTH_PROOF"
+    """Whoever says this knows the key of this Mac. Cortex says it first: ``CortexProof``. If that
+    is right the client answers alike: ``ClientProof``. If not, it has reached somebody else, and
+    leaves without another word."""
 
     AUTH_OK = "AUTH_OK"
-    """The key was right. Names the version that is spoken from here on."""
+    """Both have proven it. From here on everything else is heard."""
 
     PROTOCOL_ERROR = "PROTOCOL_ERROR"
     """There is no version that both speak. The connection ends."""
@@ -38,7 +43,8 @@ class MessageType(str, Enum):  # noqa: UP042 — StrEnum is written differently 
     """The answer to a question that Cortex could not answer: ``{code, detail}``."""
 
     SHUTDOWN = "SHUTDOWN"
-    """Quit Cortex. The key has to be in it once more."""
+    """Quit Cortex. The key itself has to be in it. By then Cortex has proven that it knows it, so
+    nobody learns anything."""
 
     # -- what the surfaces draw --------------------------------------------
 

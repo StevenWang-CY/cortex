@@ -16,8 +16,9 @@ from cortex.libs.auth import verify_token
 from cortex.libs.logging.correlation import get_correlation_id
 from cortex.services.api_gateway.auth import extract_token, log_auth_rejected
 
-DEFAULT_PUBLIC_PATHS: frozenset[str] = frozenset({"/health"})
-"""Whoever starts Cortex asks whether it is there before they have a key."""
+DEFAULT_PUBLIC_PATHS: frozenset[str] = frozenset({"/health", "/key/proof"})
+"""Whoever starts Cortex asks whether it is there before they have a key, and nobody shows theirs
+before Cortex has proven that it is Cortex."""
 
 MAX_REQUEST_BODY_BYTES: int = 2 * 1024 * 1024
 """Far more than any honest request has. What is announced counts."""

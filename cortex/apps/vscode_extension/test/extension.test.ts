@@ -13,7 +13,7 @@ import { activate } from "../src/extension";
 import { VIEW } from "../src/panel/panel";
 import { thisProcess } from "../src/participant/process";
 import type { Snapshot } from "../src/snapshot";
-import { Door, type Said } from "./door";
+import { Door, KEY, type Said } from "./door";
 import { carryOn } from "./editor/acts";
 import { commandFor, commandsIn, DAEMON, LINE, SHOWN, WALL, WINDOW } from "./editor/commands";
 import { contextOf, Memento } from "./editor/extension";
@@ -59,7 +59,7 @@ beforeEach(async () => {
     command = await commandsIn(folder);
     const key = path.join(process.env.HOME ?? "", "Library", "Application Support", "Cortex");
     mkdirSync(key, { recursive: true });
-    writeFileSync(path.join(key, "auth.token"), "k".repeat(43));
+    writeFileSync(path.join(key, "auth.token"), KEY);
     door = await Door.open();
     door.epoch = DAEMON;
     world = newWorld();
@@ -230,7 +230,7 @@ describe("a suggestion", () => {
         await soon(() => expect(receipts()).toHaveLength(1));
         stop();
         await start();
-        await soon(() => expect(door.types).toEqual(["AUTH", "IDENTIFY", "INTERVENTION_RECEIPT", "AUTH", "IDENTIFY", "INTERVENTION_RECEIPT"]));
+        await soon(() => expect(door.types).toEqual(["AUTH", "AUTH_PROOF", "IDENTIFY", "INTERVENTION_RECEIPT", "AUTH", "AUTH_PROOF", "IDENTIFY", "INTERVENTION_RECEIPT"]));
         expect(receipts()[1]).toEqual(receipts()[0]);
         orders("undo");
         await soon(() => expect(world.window.looks).toBe(AS_BEFORE));
@@ -318,7 +318,7 @@ describe("what is open here", () => {
         await meet();
         says("WORKSPACE_REPORT", {}, { correlation_id: "question-1" });
         says("CONTEXT_REQUEST", {}, { correlation_id: "question-2" });
-        await soon(() => expect(door.types).toHaveLength(4));
+        await soon(() => expect(door.types).toHaveLength(5));
         expect(said("WORKSPACE_REPORT")[0]).toMatchObject({
             correlation_id: "question-1",
             payload: {
@@ -351,7 +351,7 @@ describe("what is open here", () => {
     });
 
     /** Everything that was said since the greeting, without its envelope, and without a word about the panel. */
-    const unasked = (): unknown[] => door.said.slice(2).filter(({ type }) => type !== "PAGE_WATCH").map(({ type, payload }) => [type, payload]);
+    const unasked = (): unknown[] => door.said.slice(3).filter(({ type }) => type !== "PAGE_WATCH").map(({ type, payload }) => [type, payload]);
     const inFront = (name: string): unknown => ["IN_FRONT", { file: { repository: "github.com/somebody/parser", path: name } }];
 
     it("is not told unasked, but for the name of the file in front, and that a step is over", async () => {
@@ -476,7 +476,7 @@ describe("the app", () => {
         expect(mac.asked).toEqual(["/Applications/Cortex.app"]);
         expect(hurry).toHaveBeenCalledOnce();
         door = await Door.open(port);
-        await soon(() => expect(door.types).toEqual(["AUTH", "IDENTIFY"]));
+        await soon(() => expect(door.types).toEqual(["AUTH", "AUTH_PROOF", "IDENTIFY"]));
         says("DAY_VIEW", DAY);
         await soon(() => expect(seen()).toMatchObject({ standing: "up", day: { title: DAY.title } }));
     });
@@ -528,7 +528,7 @@ describe("the address", () => {
         await soon(() => expect(door.said.at(-1)).toMatchObject({ type: "WORKSPACE_REPORT", correlation_id: "after-the-font" }));
         const other = await Door.open();
         world.set("cortex.address", other.address);
-        await soon(() => expect(other.types).toEqual(["AUTH", "IDENTIFY"]));
+        await soon(() => expect(other.types).toEqual(["AUTH", "AUTH_PROOF", "IDENTIFY"]));
         expect(door.guests).toHaveLength(1);
         await soon(() => expect(door.guests[0]?.readyState).toBe(3));
         stop();

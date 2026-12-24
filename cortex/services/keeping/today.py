@@ -228,7 +228,7 @@ class Today:
             ),
             pick_up=rows,
             continue_from=continue_from,
-            ended=self._ended,
+            stopped=held.since if held is not None and held.kind != "quiet" else None,
             begin=self._onward.begin() if self._ended is not None else None,
             hide_words=self._hidden,
             recent_goals=self._goals.recent(),

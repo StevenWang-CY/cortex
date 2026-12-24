@@ -2,10 +2,11 @@
  * The lines of a day stand where `contracts/timetable.json` says, to the hundredth of a
  * pixel. The desktop calculates the same points in Python.
  */
-import { render } from "preact";
+import { type ComponentProps, render } from "preact";
 import { describe, expect, it } from "vitest";
 import type { Timetable as Table } from "@shared/generated/cortex_schemas";
 import { type Frame, layOut } from "@shared/ui/geometry";
+import { reasonsOf } from "@shared/ui/reasons";
 import { type Size, SIZES, Timetable } from "@shared/ui/timetable";
 import { Day } from "../../pages/day";
 import drawings from "../../../../../contracts/timetable.json";
@@ -14,11 +15,20 @@ import views from "../../../../../contracts/views.json";
 const days: Readonly<Record<string, { table: unknown }>> = views.day;
 const tableOf = (day: string): Table => days[day]?.table as Table;
 
-function drawn(day: string | Table, size: Size, width: number, hours24 = true): SVGSVGElement {
+function drawn(day: string | Table, size: Size, width: number, hours24 = true, more: Partial<ComponentProps<typeof Timetable>> = {}): SVGSVGElement {
     const place = document.createElement("div"), table = typeof day === "string" ? tableOf(day) : day;
-    render(<Timetable table={table} size={size} width={width} margin={size === "page" ? 56 : 24} hours24={hours24} />, place);
+    render(<Timetable table={table} size={size} width={width} margin={size === "page" ? 56 : 24} hours24={hours24} reasons={reasonsOf} {...more} />, place);
     return place.querySelector("svg") as SVGSVGElement;
 }
+/** Three sizes in which something can be agreed on. */
+const LARGE = [["page", 1440], ["window", 400], ["popup", 360]] as const;
+/** What stands over the lines, from left to right: the hours, and the time at which something is over. */
+const headOf = (svg: SVGSVGElement): (readonly [words: string, x: number])[] => [...svg.querySelectorAll("text:not(.name, .why)")]
+    .map((each) => [each.textContent ?? "", Number(each.getAttribute("x"))] as const).sort(([, one], [, other]) => one - other);
+/** From where to where each bar of a pause is. */
+const barsIn = (svg: SVGSVGElement): (readonly [from: number, to: number])[] =>
+    [...(svg.querySelector(".held")?.getAttribute("d") ?? "").matchAll(/M([\d.]+) [\d.]+h([\d.]+)/g)].map(([, from, wide]) => [Number(from), Number(from) + Number(wide)]);
+const pathOf = (svg: SVGSVGElement, kind: string): number[] => (svg.querySelector(`.${kind}`)?.getAttribute("d")?.match(/[\d.]+/g) ?? []).map(Number);
 /** What the pointer shows, and where it has to be for that. */
 const explained = (svg: SVGSVGElement): (readonly [words: string, x: number, y: number])[] => [...svg.querySelectorAll(".near")].map((one) => {
     const at = (name: string): number => Number(one.getAttribute(name) ?? 0);
@@ -115,6 +125,64 @@ describe("the timetable", () => {
             expect(said.length * 7).toBeLessThanOrEqual(most);
             expect([cut?.querySelector("title")?.textContent, whole?.textContent]).toEqual([long, "Mac Studio"]);
             expect(linesFrom(svg)[0]).toMatch(`M${(size === "page" ? 56 : 24) + most + 12} `);
+        }
+    });
+
+    it("parts the marker into two bars: the second stands where the pause is over, and says when", () => {
+        const table = tableOf("paused"), { now = 0, agreed } = table;
+        for (const [size, width] of LARGE) {
+            const svg = drawn(table, size, width, true, { held: true }), wide = 0.42 * SIZES[size].band, head = headOf(svg);
+            const [begins = 0, ends = 0] = [head[0]?.[1], head.at(-1)?.[1]], placeOf = (at: number): number => begins + ((at - table.start) / (table.end - table.start)) * (ends - begins);
+            const [[start = 0, first = 0] = [], [second = 0, end = 0] = []] = barsIn(svg);
+            expect([size, svg.querySelectorAll(".now").length, barsIn(svg).length]).toEqual([size, 0, 2]);
+            expect(Math.abs(first - placeOf(now ?? 0)) + Math.abs(second - placeOf(agreed?.at ?? 0))).toBeLessThan(0.05);
+            expect([first - start, end - second].map((each) => each.toFixed(2))).toEqual([wide.toFixed(2), wide.toFixed(2)]);
+            // It is over its bar, and in little room the hour beside it gives way.
+            expect(head.find(([words]) => words === "16:32")?.[1]).toBeCloseTo((second + end) / 2);
+            expect(head.map(([words]) => words)).toEqual(["8", "10", "12", "14", ...(size === "page" ? ["16"] : []), "16:32", "18"]);
+            expect(svg.querySelector(".hour")?.getAttribute("d")?.match(/M/g)).toHaveLength(6);
+        }
+    });
+
+    it("has them side by side, as on a pause key, where nobody knows when it is over", () => {
+        for (const [size, width] of LARGE) for (const day of ["paused, and nobody knows for how long", "day ended"]) {
+            const svg = drawn(day, size, width, true, { held: true }), wide = 0.42 * SIZES[size].band, [[, first = 0] = [], [second = 0] = []] = barsIn(svg);
+            expect([size, day, (second - first).toFixed(2), svg.querySelector(".until")]).toEqual([size, day, wide.toFixed(2), null]);
+        }
+        // While Cortex is not there nobody can say where the day stands.
+        const apart = drawn({ ...tableOf("paused"), now: null }, "page", 1440, true, { held: true });
+        expect([barsIn(apart), apart.querySelector(".until")]).toEqual([[], null]);
+    });
+
+    it("has the time for which somebody stays on one thing in the colour of the line of this Mac, up to its end", () => {
+        for (const [size, width] of LARGE) for (const here of [0, 1]) {
+            const table = tableOf("two Macs"), now = table.now ?? 0, { band, gap, head } = SIZES[size];
+            const lanes = (table.lanes ?? []).map((lane, index) => ({ ...lane, here: index === here }));
+            const svg = drawn({ ...table, lanes, agreed: { at: now + 52 * 60_000, label: "16:20" } }, size, width);
+            const [from = 0, y, to = 0] = pathOf(svg, "ahead"), marker = Number(svg.querySelector(".now")?.getAttribute("x")) + band;
+            expect([size, y, from]).toEqual([size, head + here * gap, marker]);
+            expect(Math.abs((pathOf(svg, "end")[0] ?? 0) - to)).toBeLessThan(1);
+            expect(headOf(svg).find(([words]) => words === "16:20")?.[1]).toBeCloseTo(to);
+            expect(headOf(svg).some(([words]) => words === "16")).toBe(size === "page");
+        }
+    });
+
+    it("lets it run out of the page if it goes on for longer than that is wide", () => {
+        for (const [size, width] of LARGE) {
+            const table = tableOf("two Macs"), svg = drawn({ ...table, agreed: { at: table.end + 3 * 3_600_000, label: "21:00" } }, size, width);
+            expect([pathOf(svg, "ahead")[2], svg.querySelector(".end"), svg.querySelector(".until")]).toEqual([width, null, null]);
+        }
+    });
+
+    it("writes an end whole and beside no other time, wherever it is", () => {
+        const table = tableOf("two Macs"), now = table.now ?? 0;
+        for (const [size, width] of [...LARGE, ["page", 720]] as const) for (const [label, held] of [["16:20", false], ["12:20 pm", true]] as const) {
+            for (let at = now + 60_000; at <= table.end; at += 7 * 60_000) {
+                const head = headOf(drawn({ ...table, agreed: { at, label } }, size, width, true, { held }));
+                const spans = head.map(([words, x]) => [x - words.length * 3.5, x + words.length * 3.5] as const);
+                expect([at, head.filter(([words]) => words === label).length, Math.max(...spans.map(([, right]) => right)) <= width]).toEqual([at, 1, true]);
+                for (const [index, [, right]] of spans.entries()) expect((spans[index + 1]?.[0] ?? Infinity) - right).toBeGreaterThanOrEqual(8);
+            }
         }
     });
 

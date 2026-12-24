@@ -6,7 +6,8 @@ import { tell } from "../../between/messages";
 import { standing } from "../../between/standing";
 import { help, look } from "../press";
 import { follow, hidesWords, type Stored } from "../stored";
-import { asOf, untilNextMinute } from "../today";
+import { keepTime } from "../keep-time";
+import { asOf } from "../today";
 import { NewTab } from "./page";
 
 const root = document.getElementById("app") ?? document.body;
@@ -17,12 +18,11 @@ const DRAW_MS = 1_000;
 
 let stored: Stored | null = null;
 let drawing = false;
-let tick = 0;
 
 function draw(): void {
     if (!stored) return;
     const { ui, day } = stored;
-    const today = asOf(day, Date.now());
+    const today = asOf(day, Date.now(), ui.stay);
     if (!drawing && !document.hidden && (today.table.strokes ?? []).length > 0 && localStorage.getItem(DRAWN) !== today.day) {
         localStorage.setItem(DRAWN, today.day);
         drawing = true;
@@ -39,12 +39,6 @@ function draw(): void {
         />,
         root,
     );
-}
-
-/** Once a minute, and only while somebody can see it, the marker moves on. */
-function keepTime(): void {
-    clearTimeout(tick);
-    if (!document.hidden) tick = window.setTimeout(() => { draw(); keepTime(); }, untilNextMinute(Date.now()));
 }
 
 /**
@@ -70,8 +64,5 @@ void follow((next) => {
     stored = next;
     draw();
 });
-// Also when a scrollbar comes that takes some of the width.
-new ResizeObserver(draw).observe(document.documentElement);
-document.addEventListener("visibilitychange", () => { draw(); keepTime(); });
-keepTime();
+keepTime(draw);
 void look();

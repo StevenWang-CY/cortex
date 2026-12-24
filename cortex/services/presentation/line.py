@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from math import ceil
 
-from cortex.libs.schemas.views import Lane, Mark, Part, Stroke, Timetable, Underline, Word
+from cortex.libs.schemas.views import Lane, Mark, Part, Stroke, Tick, Timetable, Underline, Word
 from cortex.link.strokes import BREAK_MS
 from cortex.services.presentation.facts import Facts, MacLane, Stay, Stretch
 from cortex.services.presentation.hours import NIGHT_ENDS, at_hour, day_of, next_morning, ticks
@@ -137,18 +137,20 @@ def their_day(stays: Iterable[Stay], now: int, calendar: Calendar) -> TheirDay:
 
 
 def scale(
-    days: Mapping[date, Sequence[Stay]], today: date, now: int, calendar: Calendar
+    days: Mapping[date, Sequence[Stay]], today: date, moments: Iterable[int | None], calendar: Calendar
 ) -> tuple[int, int]:
-    """The even hours that show all of these days, on one scale."""
+    """The even hours that show all of these days on one scale, and those of these moments that are
+    on the one that somebody is at."""
 
     first, last = _DAY_SHOWS
     for day, stays in days.items():
-        midnight = at_hour(day, 0, calendar)
-        for stay in stays:
-            first = min(first, (stay.start - midnight) // HOUR_MS)
-            last = max(last, -((midnight - stay.end) // HOUR_MS))
+        midnight, spans = at_hour(day, 0, calendar), [(stay.start, stay.end) for stay in stays]
         if day == today:
-            last = max(last, (now - midnight) // HOUR_MS + 1)
+            began = at_hour(day, NIGHT_ENDS, calendar)
+            spans += [(moment, moment) for moment in moments if moment is not None and moment >= began]
+        for start, end in spans:
+            first = min(first, (start - midnight) // HOUR_MS)
+            last = max(last, -((midnight - end) // HOUR_MS))
     return first - first % 2, last + last % 2
 
 
@@ -160,12 +162,16 @@ def table(
     calendar: Calendar,
     *,
     now: int | None,
+    agreed: int | None,
     pressed: bool,
 ) -> Timetable:
-    """``facts`` have what was said on this day and on no other, and ``now`` is the present moment, if
-    that is on it. ``pressed``: it is drawn so large that somebody can press on a stretch of it."""
+    """``facts`` have what was said on this day and on no other. ``now`` is the moment at which the day
+    stands, if somebody is at it. If a pause goes on from the day before, that is the first hour.
+    ``agreed`` is when the pause is over. ``pressed``: it is drawn so large that somebody can press
+    on a stretch of it."""
 
     first, last = hours
+    start = at_hour(day, first, calendar)
     macs = [mac for mac in facts.macs if not mac.gone or any(stay.mac == mac.id for stay in stays)]
     lanes = {mac.id: index for index, mac in enumerate(macs)}
     told = {mac.id for mac in macs if mac.here}
@@ -174,9 +180,10 @@ def table(
     pieces, hard = (longest(on_the_line(parts, here)) for parts in (facts.pieces, facts.hard))
     marks = sorted((at, mac) for mac, at in facts.marks if mac in lanes)
     return Timetable(
-        start=at_hour(day, first, calendar),
+        start=start,
         end=at_hour(day, last, calendar),
-        now=now,
+        now=None if now is None else max(start, now),
+        agreed=None if agreed is None else Tick(at=agreed, label=calendar.clock(agreed)),
         ticks=ticks(day, first, last, calendar),
         lanes=tuple(Lane(label=mac.label, here=mac.here) for mac in macs),
         strokes=tuple(

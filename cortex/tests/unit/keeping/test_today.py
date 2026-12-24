@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Callable
+from datetime import date
 
 import pytest
 
@@ -14,6 +15,7 @@ from cortex.services.keeping.quiet import Quiet
 from cortex.services.keeping.rows import Rows
 from cortex.services.keeping.today import Elsewhere, Measured, Today
 from cortex.services.presentation.facts import Begin, MacLane, Reading, Stay, Stretch
+from cortex.services.presentation.hours import NIGHT_ENDS, at_hour
 from cortex.tests.support.shelf import Shelf
 from cortex.tests.unit.keeping.conftest import HERE, Time, at
 from cortex.tests.unit.keeping.test_day import Person, works
@@ -171,6 +173,54 @@ async def test_after_a_minute_the_marker_has_moved_and_that_is_news(world: World
     await settled()
     [view] = world.told
     assert (view.table.now or 0) - (before.table.now or 0) == 60_000
+
+
+async def test_during_a_pause_nothing_is_news_until_it_is_over(world: World) -> None:
+    """The marker stands still, however often somebody asks for the document."""
+
+    async def titles_after(minutes: int) -> list[str]:
+        world.told.clear()
+        for _ in range(minutes):
+            world.clock.passes(1)
+            world.today.changed()
+            await settled()
+        return [view.title for view in world.told]
+
+    await world.goals.set("Thesis")
+    await works(world.day, world.clock, world.person, 10)
+    await world.quiet.hold("pause", 60)
+    await settled()
+    paused = world.told[-1]
+    assert (paused.title, paused.table.now) == ("Paused until 15:10.", at(14, 10))
+    assert paused.table.agreed is not None and paused.table.agreed.at == at(15, 10)
+    assert await titles_after(59) == []
+    assert await titles_after(1) == ["Thesis"]
+    assert (world.told[-1].table.now, world.told[-1].table.agreed) == (at(15, 10), None)
+
+
+@pytest.mark.parametrize(("pressed", "seen", "day"), [
+    (at(17, 30), at(9, day=23), "2026-12-23"), (at(1, 30, day=23), at(8, day=23), "2026-12-23"),
+    (at(17, 30, day=18), at(9, day=21), "2026-12-21"),
+])  # fmt: skip
+async def test_a_pause_that_was_never_lifted_does_not_hold_yesterday(
+    world: World, pressed: int, seen: int, day: str
+) -> None:
+    """Somebody pauses in the evening "until I say", and looks on the next day at work. That may be
+    Monday. The goal and everything else is about the day they look at."""
+
+    world.clock.wall_unix_ms = pressed - 60 * 60_000
+    await world.goals.set("Thesis")
+    world.day.look()
+    await works(world.day, world.clock, world.person, 60)
+    await world.quiet.hold("pause")
+    evening = world.today.view()
+    assert (evening.title, evening.table.now, len(evening.table.strokes)) == ("Paused.", pressed, 1)
+    world.clock.passes((seen - pressed) // 60_000)
+    view = world.today.view()
+    assert (view.title, view.day, view.table.strokes) == ("Paused.", day, ())
+    assert world.today.began == at_hour(date.fromisoformat(day), NIGHT_ENDS, HERE)
+    assert view.week[-1].date < day, "and the evening is a day like the others"
+    assert (view.table.now, view.table.agreed) == (view.table.start, None)
 
 
 async def test_while_somebody_works_it_is_told_once_a_minute(world: World) -> None:

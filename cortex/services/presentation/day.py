@@ -177,7 +177,8 @@ def _for_all_to_see(facts: Facts) -> Facts:
 def _today(facts: Facts, calendar: Calendar) -> TheirDay:
     """Whoever has ended the day is still at the one that they have ended."""
 
-    return their_day(facts.stays, facts.now if facts.ended is None else facts.ended, calendar)
+    ended = facts.stopped if _is_over(facts) else None
+    return their_day(facts.stays, facts.now if ended is None else ended, calendar)
 
 
 def _by_day(facts: Facts, calendar: Calendar) -> dict[date, tuple[list[Stay], Facts]]:
@@ -209,7 +210,8 @@ def for_all_to_see(day: PastDay, calendar: Calendar) -> PastDay:
     where = [names[stroke.lane] if len(names) > 1 else "" for stroke in table.strokes]
     whole = duration(sum(stroke.end - stroke.start for stroke in table.strokes))
     return day.model_copy(update={"table": Timetable(
-        start=table.start, end=table.end, now=table.now, ticks=table.ticks, marks=table.marks,
+        start=table.start, end=table.end, now=table.now, agreed=table.agreed, ticks=table.ticks,
+        marks=table.marks,
         lanes=tuple(
             Lane(label=name, here=lane.here) for lane, name in zip(table.lanes, names, strict=True)
         ),
@@ -224,28 +226,49 @@ def _past_day(
     day: date,
     label: str,
     of_it: tuple[Sequence[Stay], Facts],
-    today: TheirDay,
+    marker: _Marker,
     hours: tuple[int, int],
     calendar: Calendar,
     *,
     pressed: bool,
 ) -> PastDay:
-    stays, facts = of_it
+    (stays, facts), is_today = of_it, day == marker.date
     return PastDay(
         date=day.isoformat(),
-        label="Today" if day == today.date else label,
+        label="Today" if is_today else label,
         detail=calendar.short_date(day),
         total=short_duration(total(stays)),
         table=table(
-            day, stays, facts, hours, calendar, now=_now_on(day, today, facts), pressed=pressed
+            day, stays, facts, hours, calendar, pressed=pressed,
+            now=marker.now if is_today else None, agreed=marker.agreed if is_today else None,
         ),
     )
 
 
-def _now_on(day: date, today: TheirDay, facts: Facts) -> int | None:
-    """The present moment, if it is on this day. A night that was ended after four is over."""
+@dataclass(frozen=True, slots=True)
+class _Marker:
+    """Where the marker stands on the day that somebody is at."""
 
-    return facts.now if day == today.date and facts.now < today.until else None
+    date: date
+    now: int | None
+    """Nowhere, if that day is over."""
+    agreed: int | None = None
+    """When a pause is over, if that is still on this day."""
+
+
+def _marker(facts: Facts, today: TheirDay, stays: Sequence[Stay]) -> _Marker:
+    """In a day that was stopped time stands still, so nothing of it is drawn anew until it goes on."""
+
+    if facts.now >= today.until:
+        # A night that was ended after four.
+        return _Marker(today.date, None)
+    if facts.stopped is None:
+        return _Marker(today.date, facts.now)
+    # If another Mac has stopped it, this one may have heard of that a little later.
+    stopped = max([facts.stopped, *(stay.end for stay in stays[-1:])])
+    until = facts.quieted.until if facts.quieted is not None and not _is_over(facts) else None
+    is_on_it = until is not None and stopped < until <= today.until
+    return _Marker(today.date, stopped, until if is_on_it else None)
 
 
 def compose_day(facts: Facts, calendar: Calendar, *, rev: int) -> DayView:
@@ -257,8 +280,9 @@ def compose_day(facts: Facts, calendar: Calendar, *, rev: int) -> DayView:
     recent = {
         day: past for day, past in list(days.items())[:5] if today.date - day < timedelta(days=8)
     }
-    latest = min(facts.now, today.until)
-    hours = scale({day: past for day, (past, _) in recent.items()}, today.date, latest, calendar)
+    marker = _marker(facts, today, stays)
+    moments = marker.now, marker.agreed
+    hours = scale({day: past for day, (past, _) in recent.items()}, today.date, moments, calendar)
     until = facts.quieted.until if facts.quieted is not None and _is_over(facts) else None
     return DayView(
         rev=rev,
@@ -273,14 +297,14 @@ def compose_day(facts: Facts, calendar: Calendar, *, rev: int) -> DayView:
         date=calendar.long_date(today.date),
         hours24=calendar.hours24,
         table=table(
-            today.date, stays, of_today, scale({today.date: stays}, today.date, latest, calendar),
-            calendar, now=_now_on(today.date, today, facts), pressed=True,
+            today.date, stays, of_today, scale({today.date: stays}, today.date, moments, calendar),
+            calendar, now=marker.now, agreed=marker.agreed, pressed=True,
         ),
         # Whoever has ended the day is offered no more work.
         pick_up=() if _is_over(facts) else tuple(facts.pick_up[:6]),
         continue_from=None if _is_over(facts) else facts.continue_from,
         week=tuple(
-            _past_day(day, calendar.weekday(day)[:3], past, today, hours, calendar, pressed=False)
+            _past_day(day, calendar.weekday(day)[:3], past, marker, hours, calendar, pressed=False)
             for day, past in reversed(recent.items())
         ),
         quieted=facts.quieted,
@@ -296,14 +320,16 @@ def compose_days(
 
     facts = _for_all_to_see(facts)
     today, days = _today(facts, calendar), _by_day(facts, calendar)
+    stays, _ = days.get(today.date, ([], facts))
+    marker = _marker(facts, today, stays)
     hours = scale(
-        {day: past for day, (past, _) in days.items()}, today.date, min(facts.now, today.until), calendar
+        {day: past for day, (past, _) in days.items()}, today.date, (marker.now, marker.agreed), calendar
     )
     wanted = [day for day in days if before is None or day.isoformat() < before]
     page = wanted[:limit]
     return DaysView(
         days=tuple(
-            _past_day(day, calendar.weekday(day), days[day], today, hours, calendar, pressed=True)
+            _past_day(day, calendar.weekday(day), days[day], marker, hours, calendar, pressed=True)
             for day in page
         ),
         before=page[-1].isoformat() if len(wanted) > limit else None,

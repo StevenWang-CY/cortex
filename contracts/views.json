@@ -16,6 +16,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": 1797949680000,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -271,6 +272,7 @@
       "start": 1797404400000,
       "end": 1797440400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797404400000,
@@ -378,6 +380,7 @@
       "start": 1797490800000,
       "end": 1797526800000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797490800000,
@@ -443,6 +446,7 @@
       "start": 1797577200000,
       "end": 1797613200000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797577200000,
@@ -579,6 +583,7 @@
       "start": 1797836400000,
       "end": 1797872400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797836400000,
@@ -680,6 +685,7 @@
       "start": 1797922800000,
       "end": 1797958800000,
       "now": 1797949680000,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797922800000,
@@ -846,6 +852,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": 1797949680000,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -1074,6 +1081,7 @@
       "start": 1797404400000,
       "end": 1797440400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797404400000,
@@ -1171,6 +1179,7 @@
       "start": 1797577200000,
       "end": 1797613200000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797577200000,
@@ -1297,6 +1306,7 @@
       "start": 1797836400000,
       "end": 1797872400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797836400000,
@@ -1394,6 +1404,7 @@
       "start": 1797922800000,
       "end": 1797958800000,
       "now": 1797949680000,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797922800000,
@@ -1540,6 +1551,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": 1797949680000,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -1745,6 +1757,7 @@
       "start": 1797404400000,
       "end": 1797440400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797404400000,
@@ -1856,6 +1869,7 @@
       "start": 1797490800000,
       "end": 1797526800000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797490800000,
@@ -1925,6 +1939,7 @@
       "start": 1797577200000,
       "end": 1797613200000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797577200000,
@@ -2065,6 +2080,7 @@
       "start": 1797836400000,
       "end": 1797872400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797836400000,
@@ -2170,6 +2186,7 @@
       "start": 1797922800000,
       "end": 1797958800000,
       "now": 1797949680000,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797922800000,
@@ -2310,6 +2327,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": 1797949680000,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -2625,6 +2643,7 @@
       "start": 1797404400000,
       "end": 1797440400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797404400000,
@@ -2736,6 +2755,7 @@
       "start": 1797490800000,
       "end": 1797526800000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797490800000,
@@ -2805,6 +2825,7 @@
       "start": 1797577200000,
       "end": 1797613200000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797577200000,
@@ -2945,6 +2966,7 @@
       "start": 1797836400000,
       "end": 1797872400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797836400000,
@@ -3050,6 +3072,7 @@
       "start": 1797922800000,
       "end": 1797958800000,
       "now": 1797949680000,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797922800000,
@@ -3252,6 +3275,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": 1797949680000,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -3507,6 +3531,7 @@
       "start": 1797404400000,
       "end": 1797440400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797404400000,
@@ -3614,6 +3639,7 @@
       "start": 1797490800000,
       "end": 1797526800000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797490800000,
@@ -3679,6 +3705,7 @@
       "start": 1797577200000,
       "end": 1797613200000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797577200000,
@@ -3815,6 +3842,7 @@
       "start": 1797836400000,
       "end": 1797872400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797836400000,
@@ -3916,6 +3944,7 @@
       "start": 1797922800000,
       "end": 1797958800000,
       "now": 1797949680000,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797922800000,
@@ -4082,6 +4111,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": 1797951000000,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -4337,6 +4367,7 @@
       "start": 1797404400000,
       "end": 1797440400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797404400000,
@@ -4444,6 +4475,7 @@
       "start": 1797490800000,
       "end": 1797526800000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797490800000,
@@ -4509,6 +4541,7 @@
       "start": 1797577200000,
       "end": 1797613200000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797577200000,
@@ -4645,6 +4678,7 @@
       "start": 1797836400000,
       "end": 1797872400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797836400000,
@@ -4746,6 +4780,7 @@
       "start": 1797922800000,
       "end": 1797958800000,
       "now": 1797951000000,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797922800000,
@@ -4912,6 +4947,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": 1797949680000,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -5167,6 +5203,7 @@
       "start": 1797404400000,
       "end": 1797440400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797404400000,
@@ -5274,6 +5311,7 @@
       "start": 1797490800000,
       "end": 1797526800000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797490800000,
@@ -5339,6 +5377,7 @@
       "start": 1797577200000,
       "end": 1797613200000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797577200000,
@@ -5475,6 +5514,7 @@
       "start": 1797836400000,
       "end": 1797872400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797836400000,
@@ -5576,6 +5616,7 @@
       "start": 1797922800000,
       "end": 1797958800000,
       "now": 1797949680000,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797922800000,
@@ -5742,6 +5783,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": 1797949680000,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -5997,6 +6039,7 @@
       "start": 1797404400000,
       "end": 1797440400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797404400000,
@@ -6104,6 +6147,7 @@
       "start": 1797490800000,
       "end": 1797526800000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797490800000,
@@ -6169,6 +6213,7 @@
       "start": 1797577200000,
       "end": 1797613200000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797577200000,
@@ -6305,6 +6350,7 @@
       "start": 1797836400000,
       "end": 1797872400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797836400000,
@@ -6406,6 +6452,7 @@
       "start": 1797922800000,
       "end": 1797958800000,
       "now": 1797949680000,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797922800000,
@@ -6572,6 +6619,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": 1797949680000,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -6827,6 +6875,7 @@
       "start": 1797404400000,
       "end": 1797440400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797404400000,
@@ -6934,6 +6983,7 @@
       "start": 1797490800000,
       "end": 1797526800000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797490800000,
@@ -6999,6 +7049,7 @@
       "start": 1797577200000,
       "end": 1797613200000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797577200000,
@@ -7135,6 +7186,7 @@
       "start": 1797836400000,
       "end": 1797872400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797836400000,
@@ -7236,6 +7288,7 @@
       "start": 1797922800000,
       "end": 1797958800000,
       "now": 1797949680000,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797922800000,
@@ -7402,6 +7455,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": 1797949680000,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -7463,6 +7517,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": 1797926760000,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -7548,6 +7603,7 @@
       "start": 1797404400000,
       "end": 1797440400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797404400000,
@@ -7645,6 +7701,7 @@
       "start": 1797490800000,
       "end": 1797526800000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797490800000,
@@ -7693,6 +7750,7 @@
       "start": 1797577200000,
       "end": 1797613200000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797577200000,
@@ -7819,6 +7877,7 @@
       "start": 1797836400000,
       "end": 1797872400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797836400000,
@@ -7916,6 +7975,7 @@
       "start": 1797922800000,
       "end": 1797958800000,
       "now": 1797926760000,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797922800000,
@@ -7987,6 +8047,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": 1797949680000,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -8059,6 +8120,7 @@
       "start": 1797404400000,
       "end": 1797440400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797404400000,
@@ -8156,6 +8218,7 @@
       "start": 1797577200000,
       "end": 1797613200000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797577200000,
@@ -8282,6 +8345,7 @@
       "start": 1797836400000,
       "end": 1797872400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797836400000,
@@ -8395,6 +8459,7 @@
     "start": 1797836400000,
     "end": 1797901200000,
     "now": 1797900060000,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797836400000,
@@ -8501,6 +8566,7 @@
       "start": 1797836400000,
       "end": 1797901200000,
       "now": 1797900060000,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797836400000,
@@ -8573,7 +8639,860 @@
    "table": {
     "start": 1797922800000,
     "end": 1797958800000,
-    "now": 1797949680000,
+    "now": 1797949200000,
+    "agreed": {
+     "at": 1797953520000,
+     "label": "16:32"
+    },
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "MacBook Pro",
+      "here": true
+     },
+     {
+      "label": "Mac Studio",
+      "here": false
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924720000,
+      "end": 1797930900000,
+      "weight": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1,
+       6,
+       16,
+       31,
+       49,
+       64,
+       74,
+       79,
+       83,
+       85,
+       84,
+       78,
+       67,
+       50,
+       35,
+       22
+      ]
+     },
+     {
+      "lane": 0,
+      "start": 1797931680000,
+      "end": 1797933300000,
+      "weight": [
+       2,
+       3,
+       4,
+       6,
+       6,
+       5,
+       3
+      ]
+     },
+     {
+      "lane": 1,
+      "start": 1797934680000,
+      "end": 1797939720000,
+      "weight": []
+     },
+     {
+      "lane": 1,
+      "start": 1797940800000,
+      "end": 1797942900000,
+      "weight": []
+     },
+     {
+      "lane": 0,
+      "start": 1797944280000,
+      "end": 1797948360000,
+      "weight": [
+       0,
+       0,
+       2,
+       12,
+       32,
+       50,
+       60,
+       67,
+       76,
+       81,
+       70,
+       48,
+       23,
+       5,
+       0
+      ]
+     },
+     {
+      "lane": 1,
+      "start": 1797948660000,
+      "end": 1797949200000,
+      "weight": []
+     }
+    ],
+    "underlined": [
+     {
+      "lane": 0,
+      "start": 1797925260000,
+      "end": 1797926880000,
+      "text": "the same error"
+     }
+    ],
+    "marks": [
+     {
+      "lane": 0,
+      "at": 1797925740000
+     },
+     {
+      "lane": 1,
+      "at": 1797937080000
+     }
+    ],
+    "parts": [
+     {
+      "start": 1797925260000,
+      "end": 1797926880000,
+      "said": "8:41 to 9:08, the same error.",
+      "told": true,
+      "words": [
+       {
+        "word": "easy",
+        "label": "It was easy"
+       }
+      ]
+     },
+     {
+      "start": 1797927240000,
+      "end": 1797930480000,
+      "said": "9:14 to 10:08, in one piece.",
+      "told": true,
+      "words": [
+       {
+        "word": "not one thing",
+        "label": "It wasn’t"
+       },
+       {
+        "word": "hard",
+        "label": "It was hard going"
+       }
+      ]
+     },
+     {
+      "start": 1797945600000,
+      "end": 1797948360000,
+      "said": "14:20 to 15:06, in one piece.",
+      "told": true,
+      "words": [
+       {
+        "word": "not one thing",
+        "label": "It wasn’t"
+       },
+       {
+        "word": "hard",
+        "label": "It was hard going"
+       }
+      ]
+     },
+     {
+      "start": 1797924720000,
+      "end": 1797930900000,
+      "said": "8:32 to 10:15.",
+      "told": false,
+      "words": [
+       {
+        "word": "hard",
+        "label": "It was hard going"
+       }
+      ]
+     },
+     {
+      "start": 1797931680000,
+      "end": 1797933300000,
+      "said": "10:28 to 10:55.",
+      "told": false,
+      "words": [
+       {
+        "word": "hard",
+        "label": "It was hard going"
+       }
+      ]
+     },
+     {
+      "start": 1797944280000,
+      "end": 1797948360000,
+      "said": "13:58 to 15:06.",
+      "told": false,
+      "words": [
+       {
+        "word": "hard",
+        "label": "It was hard going"
+       }
+      ]
+     }
+    ],
+    "spoken": "Five hours twenty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:06 on MacBook Pro and two shorter ones. In one piece from 9:14 to 10:08 and 14:20 to 15:06. The same error, from 8:41 to 9:08."
+   },
+   "pick_up": [
+    {
+     "id": "file",
+     "title": "test_parser.py, line 212",
+     "detail": "Mac Studio",
+     "href": null,
+     "note": null
+    },
+    {
+     "id": "paper",
+     "title": "Time, Clocks, and the Ordering of Events in a Distributed System",
+     "detail": "page 8 of 24",
+     "href": "https://lamport.azurewebsites.net/pubs/time-clocks.pdf",
+     "note": null
+    },
+    {
+     "id": "talk",
+     "title": "A practical guide to distributed tracing",
+     "detail": "29 min left",
+     "href": "https://example.com/tracing",
+     "note": null
+    }
+   ],
+   "continue_from": "Mac Studio",
+   "week": [
+    {
+     "date": "2026-12-16",
+     "label": "Wed",
+     "detail": "16 Dec",
+     "total": "7 h 10",
+     "table": {
+      "start": 1797404400000,
+      "end": 1797440400000,
+      "now": null,
+      "agreed": null,
+      "ticks": [
+       {
+        "at": 1797404400000,
+        "label": "8"
+       },
+       {
+        "at": 1797411600000,
+        "label": "10"
+       },
+       {
+        "at": 1797418800000,
+        "label": "12"
+       },
+       {
+        "at": 1797426000000,
+        "label": "14"
+       },
+       {
+        "at": 1797433200000,
+        "label": "16"
+       },
+       {
+        "at": 1797440400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797406200000,
+        "end": 1797418200000,
+        "weight": [
+         4,
+         8,
+         14,
+         23,
+         34,
+         46,
+         57,
+         66,
+         74,
+         78,
+         80,
+         80,
+         79,
+         78,
+         78,
+         77,
+         76,
+         74,
+         73,
+         72,
+         72,
+         71,
+         70,
+         70,
+         69,
+         68,
+         65,
+         61,
+         56,
+         50,
+         44,
+         38,
+         31,
+         25,
+         19,
+         13,
+         8,
+         5,
+         2,
+         1,
+         0
+        ]
+       },
+       {
+        "lane": 1,
+        "start": 1797419400000,
+        "end": 1797433200000,
+        "weight": []
+       }
+      ],
+      "underlined": [],
+      "marks": [],
+      "parts": [],
+      "spoken": "Seven hours ten at two Macs: 8:30 to 11:50 on MacBook Pro and 12:10 to 16:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-17",
+     "label": "Thu",
+     "detail": "17 Dec",
+     "total": "7 h 25",
+     "table": {
+      "start": 1797490800000,
+      "end": 1797526800000,
+      "now": null,
+      "agreed": null,
+      "ticks": [
+       {
+        "at": 1797490800000,
+        "label": "8"
+       },
+       {
+        "at": 1797498000000,
+        "label": "10"
+       },
+       {
+        "at": 1797505200000,
+        "label": "12"
+       },
+       {
+        "at": 1797512400000,
+        "label": "14"
+       },
+       {
+        "at": 1797519600000,
+        "label": "16"
+       },
+       {
+        "at": 1797526800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 1,
+        "start": 1797495000000,
+        "end": 1797508500000,
+        "weight": []
+       },
+       {
+        "lane": 1,
+        "start": 1797510000000,
+        "end": 1797523200000,
+        "weight": []
+       }
+      ],
+      "underlined": [],
+      "marks": [],
+      "parts": [],
+      "spoken": "Seven hours twenty-five at Mac Studio: 9:10 to 12:55 and 13:20 to 17:00."
+     }
+    },
+    {
+     "date": "2026-12-18",
+     "label": "Fri",
+     "detail": "18 Dec",
+     "total": "7 h 01",
+     "table": {
+      "start": 1797577200000,
+      "end": 1797613200000,
+      "now": null,
+      "agreed": null,
+      "ticks": [
+       {
+        "at": 1797577200000,
+        "label": "8"
+       },
+       {
+        "at": 1797584400000,
+        "label": "10"
+       },
+       {
+        "at": 1797591600000,
+        "label": "12"
+       },
+       {
+        "at": 1797598800000,
+        "label": "14"
+       },
+       {
+        "at": 1797606000000,
+        "label": "16"
+       },
+       {
+        "at": 1797613200000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797579900000,
+        "end": 1797586800000,
+        "weight": [
+         24,
+         27,
+         33,
+         42,
+         52,
+         62,
+         71,
+         78,
+         82,
+         83,
+         81,
+         78,
+         73,
+         68,
+         61,
+         55,
+         48,
+         41,
+         35,
+         30,
+         25,
+         19,
+         13,
+         7
+        ]
+       },
+       {
+        "lane": 1,
+        "start": 1797588120000,
+        "end": 1797595080000,
+        "weight": []
+       },
+       {
+        "lane": 0,
+        "start": 1797596400000,
+        "end": 1797607800000,
+        "weight": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         2,
+         4,
+         7,
+         10,
+         12,
+         15,
+         17,
+         18,
+         19,
+         20,
+         20,
+         19,
+         19,
+         18,
+         17,
+         15,
+         14,
+         12,
+         11,
+         9,
+         7,
+         6,
+         4,
+         3,
+         2,
+         1,
+         0,
+         0,
+         0
+        ]
+       }
+      ],
+      "underlined": [],
+      "marks": [],
+      "parts": [],
+      "spoken": "Seven hours at two Macs: 8:45 to 10:40 on MacBook Pro, 11:02 to 12:58 on Mac Studio and 13:20 to 16:30 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-21",
+     "label": "Mon",
+     "detail": "21 Dec",
+     "total": "5 h 50",
+     "table": {
+      "start": 1797836400000,
+      "end": 1797872400000,
+      "now": null,
+      "agreed": null,
+      "ticks": [
+       {
+        "at": 1797836400000,
+        "label": "8"
+       },
+       {
+        "at": 1797843600000,
+        "label": "10"
+       },
+       {
+        "at": 1797850800000,
+        "label": "12"
+       },
+       {
+        "at": 1797858000000,
+        "label": "14"
+       },
+       {
+        "at": 1797865200000,
+        "label": "16"
+       },
+       {
+        "at": 1797872400000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797838800000,
+        "end": 1797849000000,
+        "weight": [
+         13,
+         15,
+         19,
+         25,
+         32,
+         41,
+         49,
+         58,
+         65,
+         71,
+         76,
+         79,
+         80,
+         80,
+         80,
+         79,
+         79,
+         79,
+         78,
+         78,
+         77,
+         77,
+         77,
+         76,
+         76,
+         76,
+         73,
+         67,
+         56,
+         43,
+         30,
+         17,
+         8,
+         3,
+         1
+        ]
+       },
+       {
+        "lane": 0,
+        "start": 1797850500000,
+        "end": 1797861300000,
+        "weight": []
+       }
+      ],
+      "underlined": [],
+      "marks": [],
+      "parts": [],
+      "spoken": "Five hours fifty at MacBook Pro: 8:40 to 11:30 and 11:55 to 14:55."
+     }
+    },
+    {
+     "date": "2026-12-22",
+     "label": "Today",
+     "detail": "22 Dec",
+     "total": "5 h 26",
+     "table": {
+      "start": 1797922800000,
+      "end": 1797958800000,
+      "now": 1797949200000,
+      "agreed": {
+       "at": 1797953520000,
+       "label": "16:32"
+      },
+      "ticks": [
+       {
+        "at": 1797922800000,
+        "label": "8"
+       },
+       {
+        "at": 1797930000000,
+        "label": "10"
+       },
+       {
+        "at": 1797937200000,
+        "label": "12"
+       },
+       {
+        "at": 1797944400000,
+        "label": "14"
+       },
+       {
+        "at": 1797951600000,
+        "label": "16"
+       },
+       {
+        "at": 1797958800000,
+        "label": "18"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797924720000,
+        "end": 1797930900000,
+        "weight": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         1,
+         6,
+         16,
+         31,
+         49,
+         64,
+         74,
+         79,
+         83,
+         85,
+         84,
+         78,
+         67,
+         50,
+         35,
+         22
+        ]
+       },
+       {
+        "lane": 0,
+        "start": 1797931680000,
+        "end": 1797933300000,
+        "weight": [
+         2,
+         3,
+         4,
+         6,
+         6,
+         5,
+         3
+        ]
+       },
+       {
+        "lane": 1,
+        "start": 1797934680000,
+        "end": 1797939720000,
+        "weight": []
+       },
+       {
+        "lane": 1,
+        "start": 1797940800000,
+        "end": 1797942900000,
+        "weight": []
+       },
+       {
+        "lane": 0,
+        "start": 1797944280000,
+        "end": 1797948360000,
+        "weight": [
+         0,
+         0,
+         2,
+         12,
+         32,
+         50,
+         60,
+         67,
+         76,
+         81,
+         70,
+         48,
+         23,
+         5,
+         0
+        ]
+       },
+       {
+        "lane": 1,
+        "start": 1797948660000,
+        "end": 1797949200000,
+        "weight": []
+       }
+      ],
+      "underlined": [
+       {
+        "lane": 0,
+        "start": 1797925260000,
+        "end": 1797926880000,
+        "text": "the same error"
+       }
+      ],
+      "marks": [
+       {
+        "lane": 0,
+        "at": 1797925740000
+       },
+       {
+        "lane": 1,
+        "at": 1797937080000
+       }
+      ],
+      "parts": [],
+      "spoken": "Five hours twenty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:00 to 13:35 on Mac Studio, 13:58 to 15:06 on MacBook Pro and two shorter ones. In one piece from 9:14 to 10:08 and 14:20 to 15:06. The same error, from 8:41 to 9:08."
+     }
+    }
+   ],
+   "quieted": {
+    "kind": "pause",
+    "until": 1797953520000,
+    "title": "Paused until 16:32",
+    "detail": "From Mac Studio, at 15:20. Nothing is measured or suggested.",
+    "by_hand": false
+   },
+   "hide_words": false,
+   "recent_goals": [
+    "finish the failing parser test",
+    "write chapter two",
+    "answer the reviewers"
+   ]
+  },
+  "paused, and nobody knows for how long": {
+   "rev": 1,
+   "title": "Paused.",
+   "title_is_goal": false,
+   "asks": false,
+   "detail": "Nothing is measured or suggested.",
+   "told": [],
+   "begin": null,
+   "day": "2026-12-22",
+   "until": 1797994800000,
+   "date": "Tuesday 22 December",
+   "hours24": true,
+   "table": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": 1797949620000,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -8682,10 +9601,10 @@
        78,
        84,
        85,
-       78,
-       57,
-       32,
-       11,
+       74,
+       52,
+       27,
+       8,
        0,
        0,
        0,
@@ -8829,6 +9748,7 @@
       "start": 1797404400000,
       "end": 1797440400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797404400000,
@@ -8936,6 +9856,7 @@
       "start": 1797490800000,
       "end": 1797526800000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797490800000,
@@ -9001,6 +9922,7 @@
       "start": 1797577200000,
       "end": 1797613200000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797577200000,
@@ -9137,6 +10059,7 @@
       "start": 1797836400000,
       "end": 1797872400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797836400000,
@@ -9237,7 +10160,8 @@
      "table": {
       "start": 1797922800000,
       "end": 1797958800000,
-      "now": 1797949680000,
+      "now": 1797949620000,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797922800000,
@@ -9346,10 +10270,10 @@
          78,
          84,
          85,
-         78,
-         57,
-         32,
-         11,
+         74,
+         52,
+         27,
+         8,
          0,
          0,
          0,
@@ -9382,9 +10306,939 @@
    ],
    "quieted": {
     "kind": "pause",
-    "until": 1797953520000,
-    "title": "Paused until 16:32",
-    "detail": "From Mac Studio, at 15:20. Nothing is measured or suggested.",
+    "until": null,
+    "title": "Paused",
+    "detail": "Nothing is measured or suggested.",
+    "by_hand": false
+   },
+   "hide_words": false,
+   "recent_goals": [
+    "finish the failing parser test",
+    "write chapter two",
+    "answer the reviewers"
+   ]
+  },
+  "paused into the evening": {
+   "rev": 1,
+   "title": "Paused until 18:50.",
+   "title_is_goal": false,
+   "asks": false,
+   "detail": "Nothing is measured or suggested.",
+   "told": [],
+   "begin": null,
+   "day": "2026-12-22",
+   "until": 1797994800000,
+   "date": "Tuesday 22 December",
+   "hours24": true,
+   "table": {
+    "start": 1797922800000,
+    "end": 1797966000000,
+    "now": 1797958200000,
+    "agreed": {
+     "at": 1797961800000,
+     "label": "18:50"
+    },
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     },
+     {
+      "at": 1797966000000,
+      "label": "20"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "MacBook Pro",
+      "here": true
+     },
+     {
+      "label": "Mac Studio",
+      "here": false
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924720000,
+      "end": 1797930900000,
+      "weight": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1,
+       6,
+       16,
+       31,
+       49,
+       64,
+       74,
+       79,
+       83,
+       85,
+       84,
+       78,
+       67,
+       50,
+       35,
+       22
+      ]
+     },
+     {
+      "lane": 0,
+      "start": 1797931680000,
+      "end": 1797933300000,
+      "weight": [
+       2,
+       3,
+       4,
+       6,
+       6,
+       5,
+       3
+      ]
+     },
+     {
+      "lane": 1,
+      "start": 1797934680000,
+      "end": 1797939720000,
+      "weight": []
+     },
+     {
+      "lane": 1,
+      "start": 1797940800000,
+      "end": 1797942900000,
+      "weight": []
+     },
+     {
+      "lane": 0,
+      "start": 1797944280000,
+      "end": 1797954600000,
+      "weight": [
+       0,
+       0,
+       2,
+       13,
+       33,
+       51,
+       61,
+       69,
+       78,
+       84,
+       85,
+       85,
+       83,
+       82,
+       80,
+       78,
+       77,
+       60,
+       30,
+       8,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "lane": 0,
+      "start": 1797955500000,
+      "end": 1797958200000,
+      "weight": []
+     }
+    ],
+    "underlined": [
+     {
+      "lane": 0,
+      "start": 1797925260000,
+      "end": 1797926880000,
+      "text": "the same error"
+     }
+    ],
+    "marks": [
+     {
+      "lane": 0,
+      "at": 1797925740000
+     },
+     {
+      "lane": 1,
+      "at": 1797937080000
+     }
+    ],
+    "parts": [
+     {
+      "start": 1797925260000,
+      "end": 1797926880000,
+      "said": "8:41 to 9:08, the same error.",
+      "told": true,
+      "words": [
+       {
+        "word": "easy",
+        "label": "It was easy"
+       }
+      ]
+     },
+     {
+      "start": 1797927240000,
+      "end": 1797930480000,
+      "said": "9:14 to 10:08, in one piece.",
+      "told": true,
+      "words": [
+       {
+        "word": "not one thing",
+        "label": "It wasn’t"
+       },
+       {
+        "word": "hard",
+        "label": "It was hard going"
+       }
+      ]
+     },
+     {
+      "start": 1797945600000,
+      "end": 1797949620000,
+      "said": "14:20 to 15:27, in one piece.",
+      "told": true,
+      "words": [
+       {
+        "word": "not one thing",
+        "label": "It wasn’t"
+       },
+       {
+        "word": "hard",
+        "label": "It was hard going"
+       }
+      ]
+     },
+     {
+      "start": 1797924720000,
+      "end": 1797930900000,
+      "said": "8:32 to 10:15.",
+      "told": false,
+      "words": [
+       {
+        "word": "hard",
+        "label": "It was hard going"
+       }
+      ]
+     },
+     {
+      "start": 1797931680000,
+      "end": 1797933300000,
+      "said": "10:28 to 10:55.",
+      "told": false,
+      "words": [
+       {
+        "word": "hard",
+        "label": "It was hard going"
+       }
+      ]
+     },
+     {
+      "start": 1797944280000,
+      "end": 1797954600000,
+      "said": "13:58 to 16:50.",
+      "told": false,
+      "words": [
+       {
+        "word": "hard",
+        "label": "It was hard going"
+       }
+      ]
+     },
+     {
+      "start": 1797955500000,
+      "end": 1797958200000,
+      "said": "17:05 to 17:50.",
+      "told": false,
+      "words": [
+       {
+        "word": "hard",
+        "label": "It was hard going"
+       }
+      ]
+     }
+    ],
+    "spoken": "Seven hours forty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:58 to 16:50 on MacBook Pro, 17:05 to 17:50 on MacBook Pro and two shorter ones. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+   },
+   "pick_up": [
+    {
+     "id": "file",
+     "title": "test_parser.py, line 212",
+     "detail": "Mac Studio",
+     "href": null,
+     "note": null
+    },
+    {
+     "id": "paper",
+     "title": "Time, Clocks, and the Ordering of Events in a Distributed System",
+     "detail": "page 8 of 24",
+     "href": "https://lamport.azurewebsites.net/pubs/time-clocks.pdf",
+     "note": null
+    },
+    {
+     "id": "talk",
+     "title": "A practical guide to distributed tracing",
+     "detail": "29 min left",
+     "href": "https://example.com/tracing",
+     "note": null
+    }
+   ],
+   "continue_from": "Mac Studio",
+   "week": [
+    {
+     "date": "2026-12-16",
+     "label": "Wed",
+     "detail": "16 Dec",
+     "total": "7 h 10",
+     "table": {
+      "start": 1797404400000,
+      "end": 1797447600000,
+      "now": null,
+      "agreed": null,
+      "ticks": [
+       {
+        "at": 1797404400000,
+        "label": "8"
+       },
+       {
+        "at": 1797411600000,
+        "label": "10"
+       },
+       {
+        "at": 1797418800000,
+        "label": "12"
+       },
+       {
+        "at": 1797426000000,
+        "label": "14"
+       },
+       {
+        "at": 1797433200000,
+        "label": "16"
+       },
+       {
+        "at": 1797440400000,
+        "label": "18"
+       },
+       {
+        "at": 1797447600000,
+        "label": "20"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797406200000,
+        "end": 1797418200000,
+        "weight": [
+         4,
+         8,
+         14,
+         23,
+         34,
+         46,
+         57,
+         66,
+         74,
+         78,
+         80,
+         80,
+         79,
+         78,
+         78,
+         77,
+         76,
+         74,
+         73,
+         72,
+         72,
+         71,
+         70,
+         70,
+         69,
+         68,
+         65,
+         61,
+         56,
+         50,
+         44,
+         38,
+         31,
+         25,
+         19,
+         13,
+         8,
+         5,
+         2,
+         1,
+         0
+        ]
+       },
+       {
+        "lane": 1,
+        "start": 1797419400000,
+        "end": 1797433200000,
+        "weight": []
+       }
+      ],
+      "underlined": [],
+      "marks": [],
+      "parts": [],
+      "spoken": "Seven hours ten at two Macs: 8:30 to 11:50 on MacBook Pro and 12:10 to 16:00 on Mac Studio."
+     }
+    },
+    {
+     "date": "2026-12-17",
+     "label": "Thu",
+     "detail": "17 Dec",
+     "total": "7 h 25",
+     "table": {
+      "start": 1797490800000,
+      "end": 1797534000000,
+      "now": null,
+      "agreed": null,
+      "ticks": [
+       {
+        "at": 1797490800000,
+        "label": "8"
+       },
+       {
+        "at": 1797498000000,
+        "label": "10"
+       },
+       {
+        "at": 1797505200000,
+        "label": "12"
+       },
+       {
+        "at": 1797512400000,
+        "label": "14"
+       },
+       {
+        "at": 1797519600000,
+        "label": "16"
+       },
+       {
+        "at": 1797526800000,
+        "label": "18"
+       },
+       {
+        "at": 1797534000000,
+        "label": "20"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 1,
+        "start": 1797495000000,
+        "end": 1797508500000,
+        "weight": []
+       },
+       {
+        "lane": 1,
+        "start": 1797510000000,
+        "end": 1797523200000,
+        "weight": []
+       }
+      ],
+      "underlined": [],
+      "marks": [],
+      "parts": [],
+      "spoken": "Seven hours twenty-five at Mac Studio: 9:10 to 12:55 and 13:20 to 17:00."
+     }
+    },
+    {
+     "date": "2026-12-18",
+     "label": "Fri",
+     "detail": "18 Dec",
+     "total": "7 h 01",
+     "table": {
+      "start": 1797577200000,
+      "end": 1797620400000,
+      "now": null,
+      "agreed": null,
+      "ticks": [
+       {
+        "at": 1797577200000,
+        "label": "8"
+       },
+       {
+        "at": 1797584400000,
+        "label": "10"
+       },
+       {
+        "at": 1797591600000,
+        "label": "12"
+       },
+       {
+        "at": 1797598800000,
+        "label": "14"
+       },
+       {
+        "at": 1797606000000,
+        "label": "16"
+       },
+       {
+        "at": 1797613200000,
+        "label": "18"
+       },
+       {
+        "at": 1797620400000,
+        "label": "20"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797579900000,
+        "end": 1797586800000,
+        "weight": [
+         24,
+         27,
+         33,
+         42,
+         52,
+         62,
+         71,
+         78,
+         82,
+         83,
+         81,
+         78,
+         73,
+         68,
+         61,
+         55,
+         48,
+         41,
+         35,
+         30,
+         25,
+         19,
+         13,
+         7
+        ]
+       },
+       {
+        "lane": 1,
+        "start": 1797588120000,
+        "end": 1797595080000,
+        "weight": []
+       },
+       {
+        "lane": 0,
+        "start": 1797596400000,
+        "end": 1797607800000,
+        "weight": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         2,
+         4,
+         7,
+         10,
+         12,
+         15,
+         17,
+         18,
+         19,
+         20,
+         20,
+         19,
+         19,
+         18,
+         17,
+         15,
+         14,
+         12,
+         11,
+         9,
+         7,
+         6,
+         4,
+         3,
+         2,
+         1,
+         0,
+         0,
+         0
+        ]
+       }
+      ],
+      "underlined": [],
+      "marks": [],
+      "parts": [],
+      "spoken": "Seven hours at two Macs: 8:45 to 10:40 on MacBook Pro, 11:02 to 12:58 on Mac Studio and 13:20 to 16:30 on MacBook Pro."
+     }
+    },
+    {
+     "date": "2026-12-21",
+     "label": "Mon",
+     "detail": "21 Dec",
+     "total": "5 h 50",
+     "table": {
+      "start": 1797836400000,
+      "end": 1797879600000,
+      "now": null,
+      "agreed": null,
+      "ticks": [
+       {
+        "at": 1797836400000,
+        "label": "8"
+       },
+       {
+        "at": 1797843600000,
+        "label": "10"
+       },
+       {
+        "at": 1797850800000,
+        "label": "12"
+       },
+       {
+        "at": 1797858000000,
+        "label": "14"
+       },
+       {
+        "at": 1797865200000,
+        "label": "16"
+       },
+       {
+        "at": 1797872400000,
+        "label": "18"
+       },
+       {
+        "at": 1797879600000,
+        "label": "20"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797838800000,
+        "end": 1797849000000,
+        "weight": [
+         13,
+         15,
+         19,
+         25,
+         32,
+         41,
+         49,
+         58,
+         65,
+         71,
+         76,
+         79,
+         80,
+         80,
+         80,
+         79,
+         79,
+         79,
+         78,
+         78,
+         77,
+         77,
+         77,
+         76,
+         76,
+         76,
+         73,
+         67,
+         56,
+         43,
+         30,
+         17,
+         8,
+         3,
+         1
+        ]
+       },
+       {
+        "lane": 0,
+        "start": 1797850500000,
+        "end": 1797861300000,
+        "weight": []
+       }
+      ],
+      "underlined": [],
+      "marks": [],
+      "parts": [],
+      "spoken": "Five hours fifty at MacBook Pro: 8:40 to 11:30 and 11:55 to 14:55."
+     }
+    },
+    {
+     "date": "2026-12-22",
+     "label": "Today",
+     "detail": "22 Dec",
+     "total": "7 h 46",
+     "table": {
+      "start": 1797922800000,
+      "end": 1797966000000,
+      "now": 1797958200000,
+      "agreed": {
+       "at": 1797961800000,
+       "label": "18:50"
+      },
+      "ticks": [
+       {
+        "at": 1797922800000,
+        "label": "8"
+       },
+       {
+        "at": 1797930000000,
+        "label": "10"
+       },
+       {
+        "at": 1797937200000,
+        "label": "12"
+       },
+       {
+        "at": 1797944400000,
+        "label": "14"
+       },
+       {
+        "at": 1797951600000,
+        "label": "16"
+       },
+       {
+        "at": 1797958800000,
+        "label": "18"
+       },
+       {
+        "at": 1797966000000,
+        "label": "20"
+       }
+      ],
+      "lanes": [
+       {
+        "label": "MacBook Pro",
+        "here": true
+       },
+       {
+        "label": "Mac Studio",
+        "here": false
+       }
+      ],
+      "strokes": [
+       {
+        "lane": 0,
+        "start": 1797924720000,
+        "end": 1797930900000,
+        "weight": [
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         1,
+         6,
+         16,
+         31,
+         49,
+         64,
+         74,
+         79,
+         83,
+         85,
+         84,
+         78,
+         67,
+         50,
+         35,
+         22
+        ]
+       },
+       {
+        "lane": 0,
+        "start": 1797931680000,
+        "end": 1797933300000,
+        "weight": [
+         2,
+         3,
+         4,
+         6,
+         6,
+         5,
+         3
+        ]
+       },
+       {
+        "lane": 1,
+        "start": 1797934680000,
+        "end": 1797939720000,
+        "weight": []
+       },
+       {
+        "lane": 1,
+        "start": 1797940800000,
+        "end": 1797942900000,
+        "weight": []
+       },
+       {
+        "lane": 0,
+        "start": 1797944280000,
+        "end": 1797954600000,
+        "weight": [
+         0,
+         0,
+         2,
+         13,
+         33,
+         51,
+         61,
+         69,
+         78,
+         84,
+         85,
+         85,
+         83,
+         82,
+         80,
+         78,
+         77,
+         60,
+         30,
+         8,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0
+        ]
+       },
+       {
+        "lane": 0,
+        "start": 1797955500000,
+        "end": 1797958200000,
+        "weight": []
+       }
+      ],
+      "underlined": [
+       {
+        "lane": 0,
+        "start": 1797925260000,
+        "end": 1797926880000,
+        "text": "the same error"
+       }
+      ],
+      "marks": [
+       {
+        "lane": 0,
+        "at": 1797925740000
+       },
+       {
+        "lane": 1,
+        "at": 1797937080000
+       }
+      ],
+      "parts": [],
+      "spoken": "Seven hours forty-five at two Macs: 8:32 to 10:15 on MacBook Pro, 11:18 to 12:42 on Mac Studio, 13:58 to 16:50 on MacBook Pro, 17:05 to 17:50 on MacBook Pro and two shorter ones. In one piece from 9:14 to 10:08 and 14:20 to 15:27. The same error, from 8:41 to 9:08."
+     }
+    }
+   ],
+   "quieted": {
+    "kind": "pause",
+    "until": 1797961800000,
+    "title": "Paused until 18:50",
+    "detail": "Nothing is measured or suggested.",
     "by_hand": false
    },
    "hide_words": false,
@@ -9410,6 +11264,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": 1797949680000,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -9665,6 +11520,7 @@
       "start": 1797404400000,
       "end": 1797440400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797404400000,
@@ -9772,6 +11628,7 @@
       "start": 1797490800000,
       "end": 1797526800000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797490800000,
@@ -9837,6 +11694,7 @@
       "start": 1797577200000,
       "end": 1797613200000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797577200000,
@@ -9973,6 +11831,7 @@
       "start": 1797836400000,
       "end": 1797872400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797836400000,
@@ -10074,6 +11933,7 @@
       "start": 1797922800000,
       "end": 1797958800000,
       "now": 1797949680000,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797922800000,
@@ -10246,6 +12106,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": 1797949680000,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -10501,6 +12362,7 @@
       "start": 1797404400000,
       "end": 1797440400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797404400000,
@@ -10608,6 +12470,7 @@
       "start": 1797490800000,
       "end": 1797526800000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797490800000,
@@ -10673,6 +12536,7 @@
       "start": 1797577200000,
       "end": 1797613200000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797577200000,
@@ -10809,6 +12673,7 @@
       "start": 1797836400000,
       "end": 1797872400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797836400000,
@@ -10910,6 +12775,7 @@
       "start": 1797922800000,
       "end": 1797958800000,
       "now": 1797949680000,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797922800000,
@@ -11091,6 +12957,7 @@
     "start": 1797922800000,
     "end": 1797966000000,
     "now": 1797961260000,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -11363,6 +13230,7 @@
       "start": 1797404400000,
       "end": 1797447600000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797404400000,
@@ -11474,6 +13342,7 @@
       "start": 1797490800000,
       "end": 1797534000000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797490800000,
@@ -11543,6 +13412,7 @@
       "start": 1797577200000,
       "end": 1797620400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797577200000,
@@ -11683,6 +13553,7 @@
       "start": 1797836400000,
       "end": 1797879600000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797836400000,
@@ -11788,6 +13659,7 @@
       "start": 1797922800000,
       "end": 1797966000000,
       "now": 1797961260000,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797922800000,
@@ -11996,6 +13868,7 @@
     "start": 1797922800000,
     "end": 1797966000000,
     "now": 1797961260000,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -12268,6 +14141,7 @@
       "start": 1797404400000,
       "end": 1797447600000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797404400000,
@@ -12379,6 +14253,7 @@
       "start": 1797490800000,
       "end": 1797534000000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797490800000,
@@ -12448,6 +14323,7 @@
       "start": 1797577200000,
       "end": 1797620400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797577200000,
@@ -12588,6 +14464,7 @@
       "start": 1797836400000,
       "end": 1797879600000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797836400000,
@@ -12693,6 +14570,7 @@
       "start": 1797922800000,
       "end": 1797966000000,
       "now": 1797961260000,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797922800000,
@@ -12892,6 +14770,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": 1797949680000,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -13147,6 +15026,7 @@
       "start": 1797404400000,
       "end": 1797440400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797404400000,
@@ -13254,6 +15134,7 @@
       "start": 1797490800000,
       "end": 1797526800000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797490800000,
@@ -13319,6 +15200,7 @@
       "start": 1797577200000,
       "end": 1797613200000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797577200000,
@@ -13455,6 +15337,7 @@
       "start": 1797836400000,
       "end": 1797872400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797836400000,
@@ -13556,6 +15439,7 @@
       "start": 1797922800000,
       "end": 1797958800000,
       "now": 1797949680000,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797922800000,
@@ -13722,6 +15606,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": 1797949680000,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -13977,6 +15862,7 @@
       "start": 1797404400000,
       "end": 1797440400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797404400000,
@@ -14084,6 +15970,7 @@
       "start": 1797490800000,
       "end": 1797526800000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797490800000,
@@ -14149,6 +16036,7 @@
       "start": 1797577200000,
       "end": 1797613200000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797577200000,
@@ -14285,6 +16173,7 @@
       "start": 1797836400000,
       "end": 1797872400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797836400000,
@@ -14386,6 +16275,7 @@
       "start": 1797922800000,
       "end": 1797958800000,
       "now": 1797949680000,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797922800000,
@@ -14552,6 +16442,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": 1797949680000,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -14646,6 +16537,7 @@
       "start": 1797404400000,
       "end": 1797440400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797404400000,
@@ -14711,6 +16603,7 @@
       "start": 1797490800000,
       "end": 1797526800000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797490800000,
@@ -14776,6 +16669,7 @@
       "start": 1797577200000,
       "end": 1797613200000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797577200000,
@@ -14847,6 +16741,7 @@
       "start": 1797836400000,
       "end": 1797872400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797836400000,
@@ -14912,6 +16807,7 @@
       "start": 1797922800000,
       "end": 1797958800000,
       "now": 1797949680000,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797922800000,
@@ -15016,6 +16912,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": 1797949680000,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -15257,6 +17154,7 @@
       "start": 1797404400000,
       "end": 1797440400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797404400000,
@@ -15364,6 +17262,7 @@
       "start": 1797490800000,
       "end": 1797526800000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797490800000,
@@ -15429,6 +17328,7 @@
       "start": 1797577200000,
       "end": 1797613200000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797577200000,
@@ -15565,6 +17465,7 @@
       "start": 1797836400000,
       "end": 1797872400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797836400000,
@@ -15666,6 +17567,7 @@
       "start": 1797922800000,
       "end": 1797958800000,
       "now": 1797949680000,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797922800000,
@@ -15835,6 +17737,7 @@
       "start": 1797922800000,
       "end": 1797958800000,
       "now": 1797949680000,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797922800000,
@@ -16066,6 +17969,7 @@
       "start": 1797836400000,
       "end": 1797872400000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797836400000,
@@ -16192,6 +18096,7 @@
       "start": 1797577200000,
       "end": 1797613200000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797577200000,
@@ -16353,6 +18258,7 @@
       "start": 1797490800000,
       "end": 1797526800000,
       "now": null,
+      "agreed": null,
       "ticks": [
        {
         "at": 1797490800000,
@@ -17867,6 +19773,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": null,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -17963,6 +19870,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": null,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -18059,6 +19967,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": null,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -18155,6 +20064,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": null,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -18251,6 +20161,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": null,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -18347,6 +20258,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": null,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -18409,6 +20321,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": null,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -18505,6 +20418,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": null,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -18601,6 +20515,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": null,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -18697,6 +20612,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": null,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -18793,6 +20709,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": null,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -18889,6 +20806,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": null,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -18985,6 +20903,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": null,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -19093,6 +21012,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": null,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -19189,6 +21109,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": null,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -19285,6 +21206,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": null,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -19392,6 +21314,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": null,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -19494,6 +21417,7 @@
     "start": 1797922800000,
     "end": 1797958800000,
     "now": null,
+    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,

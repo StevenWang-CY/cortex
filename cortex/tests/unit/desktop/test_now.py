@@ -82,6 +82,11 @@ def test_the_marker_stands_at_the_present_minute_however_old_the_document_is() -
     assert rest == told, "nothing else is touched"
 
 
+def test_in_a_day_that_is_held_it_stays_where_it_is() -> None:
+    told = table(NINE + HOUR_MS)
+    assert marked(told, NINE + 3 * HOUR_MS, held=True) is told
+
+
 def test_there_is_none_while_nobody_can_say_how_the_day_stands() -> None:
     assert marked(table(NINE + HOUR_MS), None).now is None
 

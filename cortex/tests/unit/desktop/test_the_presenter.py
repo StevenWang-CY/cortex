@@ -34,7 +34,8 @@ from cortex.tests.unit.desktop.played_engine import PlayedEngine
 
 FOR_OTHERS = {
     **dict.fromkeys(
-        ("AUTH", "AUTH_OK", "PROTOCOL_ERROR", "IDENTIFY"), "the app runs in the process of the daemon"
+        ("AUTH", "AUTH_PROOF", "AUTH_OK", "PROTOCOL_ERROR", "IDENTIFY"),
+        "the app runs in the process of the daemon",
     ),
     **dict.fromkeys(
         ("INTERVENTION_APPLY", "INTERVENTION_RESTORE", "INTERVENTION_RECEIPT",

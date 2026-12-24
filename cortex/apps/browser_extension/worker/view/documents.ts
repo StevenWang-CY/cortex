@@ -59,7 +59,7 @@ const table = fields({
     lanes: maybe(list(fields({ label: text }, { note: text, here: yesOrNo }))),
     strokes: maybe(list(fields({ lane: place, start: moment, end: moment }, { weight }))),
     marks: maybe(list(fields({ lane: place, at: moment }))),
-}, { underlined: list(fields({ lane: place, start: moment, end: moment, text })) });
+}, { underlined: list(fields({ lane: place, start: moment, end: moment, text })), agreed: fields({ at: moment, label: text }) });
 
 /** Something to carry on with, today or tomorrow. */
 const pickUp = fields({ id: text, title: text }, { detail: text, href: text, note: text });

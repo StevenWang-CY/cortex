@@ -2,8 +2,8 @@
 export const USUAL = "ws://127.0.0.1:9473";
 
 /**
- * Whether an address is on this Mac. The connection carries the key to Cortex
- * and what is open in the editor, so it never leads anywhere else.
+ * Whether an address is on this Mac. The connection carries what is open in the
+ * editor, so it never leads anywhere else.
  */
 export function isHere(address: string): boolean {
     let url: URL;

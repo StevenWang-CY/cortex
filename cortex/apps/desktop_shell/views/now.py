@@ -108,14 +108,20 @@ def is_over(day: DayView, now: int) -> bool:
     return now >= (day.until or 0)
 
 
-def marked(table: Timetable, now: int | None) -> Timetable:
+def is_held(day: DayView) -> bool:
+    """Nothing is measured: somebody has paused Cortex, or ended the day."""
+
+    return day.quieted is not None and day.quieted.kind != "quiet"
+
+
+def marked(table: Timetable, now: int | None, *, held: bool = False) -> Timetable:
     """The line of a day with the marker at the present minute, however old the document is.
 
     ``now`` is ``None`` while Cortex isn't running: nobody can say then how the day stands. A
-    day that is over has no marker.
+    day that is over has no marker, and in one that is ``held`` time stands still.
     """
 
-    if table.now is None:
+    if table.now is None or held:
         return table
     there = now is not None and table.start <= now <= table.end
     minute = now - now % MINUTE_MS if now is not None and there else None
@@ -130,6 +136,6 @@ def unheard(table: Timetable) -> Timetable:
 
 
 __all__ = [
-    "STARTING", "STOPPING", "Away", "Kind", "Remedy", "Running", "Trouble", "away", "is_over",
+    "STARTING", "STOPPING", "Away", "Kind", "Remedy", "Running", "Trouble", "away", "is_held", "is_over",
     "marked", "this_moment", "unheard",
 ]

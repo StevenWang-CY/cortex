@@ -26,18 +26,19 @@ import websockets
 from pydantic import ValidationError
 
 from cortex.application.clock import SYSTEM_CLOCK, Clock
+from cortex.libs.auth.greeting import address
 from cortex.libs.ports.clients import Kind
-from cortex.libs.schemas.protocol import CURRENT_PROTOCOL_VERSION, LEGACY_PROTOCOL_VERSION
+from cortex.libs.schemas.protocol import CURRENT_PROTOCOL_VERSION
 from cortex.libs.schemas.ws_message import Identify, WSMessage
 from cortex.libs.schemas.ws_message_types import MessageType
 from cortex.services.api_gateway.door import (
     DEADLINE,
     NO_KEY,
     OURS,
+    Answer,
     Refusal,
-    admit,
+    Visitor,
     turn_pages_away,
-    welcome,
 )
 from cortex.services.api_gateway.letters import Letters, Table
 from cortex.services.api_gateway.line import Line
@@ -76,6 +77,7 @@ class WebSocketServer:
         self._arrived: Callable[[Line], Awaitable[None]] | None = None
         self._gone: Callable[[Line], None] | None = None
         self._server: Any = None
+        self._since = SYSTEM_CLOCK.monotonic_ns()
         self._sockets: dict[Line, Any] = {}
         self._taking: set[asyncio.Task[None]] = set()
 
@@ -110,9 +112,11 @@ class WebSocketServer:
 
     # -- the sockets -------------------------------------------------------
 
-    async def start(self, door: Door) -> None:
-        """Let clients in at this door, which somebody else has opened."""
+    async def start(self, door: Door, since: int | None = None) -> None:
+        """Let clients in at this door, which somebody else has opened. ``since`` is when, by the
+        monotonic clock of the system: whoever has called after that has reached Cortex."""
 
+        self._since = SYSTEM_CLOCK.monotonic_ns() if since is None else since
         self._server = await websockets.serve(
             self._serve,
             sock=door,
@@ -139,9 +143,15 @@ class WebSocketServer:
             await self._server.wait_closed()
             self._server = None
 
+    def listening_ms(self) -> int:
+        """For how long nobody but Cortex can have picked up here. Whoever has called measures the
+        same with a clock of their own, so this goes by the real one, also where time is played."""
+
+        return (SYSTEM_CLOCK.monotonic_ns() - self._since) // 1_000_000
+
     async def ask_for_the_key_again(self) -> int:
-        """There is another one. Whoever has shown the old one is sent away, and comes back with
-        that. Says how many they were."""
+        """There is another one. Whoever has come in with the old one is sent away, and comes back
+        with that. Says how many they were."""
 
         there = list(self._sockets)
         await asyncio.gather(*(self._close(line, NO_KEY, "there is another key") for line in there))
@@ -153,11 +163,11 @@ class WebSocketServer:
         try:
             line = await self._let_in(socket)
         except TimeoutError:
-            logger.warning("Somebody connected and did not show a key")
+            logger.warning("Somebody connected and did not prove that they have the key")
             await _hang_up(socket, 1008, "auth timeout")
             return
         except Exception as error:
-            logger.debug("Somebody was gone before they had shown a key: %s", error)
+            logger.debug("Somebody was gone before they were let in: %s", error)
             return
         if line is None:
             return
@@ -185,10 +195,9 @@ class WebSocketServer:
             if message is None or not line.open:
                 continue
             # A client that has just come back may say again what it said before.
-            if line.protocol != LEGACY_PROTOCOL_VERSION:
-                if (name := str(message.event_id)) in seen:
-                    continue
-                seen.append(name)
+            if (name := str(message.event_id)) in seen:
+                continue
+            seen.append(name)
             if not line.answer(message.correlation_id, message.payload):
                 await inbox.put(message)
 
@@ -200,36 +209,40 @@ class WebSocketServer:
                 logger.exception("A message from %s was lost", line.kind)
 
     async def _let_in(self, socket: Any) -> Line | None:
-        """Nothing is said before the key was shown, and nothing else is heard."""
+        """Until both sides have proven that they know the key nothing else is said, and nothing
+        else is heard."""
 
+        host, port, *_ = socket.local_address
+        visitor = Visitor(address(host, port), self.listening_ms, f"client_{id(socket)}")
         async with asyncio.timeout(DEADLINE):
             async for raw in socket:
                 message = _read(raw, "somebody")
                 if message is None:
                     continue
-                if message.type != MessageType.AUTH.value:
-                    logger.warning("Somebody said %s without a key", message.type)
-                    await _hang_up(socket, NO_KEY, "auth required")
-                    return None
-                answer = admit(message.payload, f"client_{id(socket)}")
-                if isinstance(answer, Refusal):
+                answer = visitor.says(message.type, message.payload)
+                if isinstance(answer, Answer):
+                    await _tell(socket, self._clock, MessageType.AUTH_PROOF, answer.payload)
+                elif isinstance(answer, Refusal):
                     if answer.payload is not None:
                         await _tell(socket, self._clock, MessageType.PROTOCOL_ERROR, answer.payload)
                     await _hang_up(socket, answer.code, answer.reason)
                     return None
-
-                async def send(message: WSMessage) -> None:
-                    await socket.send(message.to_json())
-
-                async def cut(why: str) -> None:
-                    await _hang_up(socket, _CUT, why)
-
-                line = Line(self._clock, send, cut, answer.protocol)
-                self._lines.append(line)
-                self._sockets[line] = socket
-                line.say(MessageType.AUTH_OK.value, answer.payload)
-                return line
+                else:
+                    return self._take_in(socket, answer.protocol)
         return None
+
+    def _take_in(self, socket: Any, protocol: str) -> Line:
+        async def send(message: WSMessage) -> None:
+            await socket.send(message.to_json())
+
+        async def cut(why: str) -> None:
+            await _hang_up(socket, _CUT, why)
+
+        line = Line(self._clock, send, cut, protocol)
+        self._lines.append(line)
+        self._sockets[line] = socket
+        line.say(MessageType.AUTH_OK.value, {})
+        return line
 
     async def _close(self, line: Line, code: int, reason: str) -> None:
         socket = self._sockets.get(line)
@@ -273,10 +286,7 @@ class WebSocketServer:
 
         about, payload = MessageType(message.type), message.payload
         name = sanitize_correlation_id(message.correlation_id)
-        if about is MessageType.AUTH:
-            # It says so again after an error on its side, and is answered alike.
-            line.say(MessageType.AUTH_OK.value, welcome(line.protocol))
-        elif about is MessageType.IDENTIFY:
+        if about is MessageType.IDENTIFY:
             try:
                 await self._identify(line, Identify.model_validate(payload))
             except ValidationError:

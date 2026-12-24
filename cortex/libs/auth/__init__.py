@@ -1,4 +1,4 @@
-"""The key of this Mac, which every program shows that wants something from Cortex."""
+"""The key of this Mac, which every program has to know that wants something from Cortex."""
 
 from cortex.libs.auth.local_token import (
     AUTH_TOKEN_FILENAME,

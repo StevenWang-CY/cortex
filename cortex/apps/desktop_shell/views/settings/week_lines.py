@@ -108,7 +108,8 @@ class WeekLines(Group):
                 typeset(name.capitalize(), _DAY).draw(painter, 0, y + 5 - _DAY.baseline, palette.ink_2)
                 painter.fillRect(QRectF(_NAMES, y, self.width() - _NAMES, 1), palette.lane)
                 for begin, end in self._week.get(name, ()):
-                    painter.fillRect(self._stroke(begin, end, y), palette.ink)
+                    # It is agreed, and has not happened yet.
+                    painter.fillRect(self._stroke(begin, end, y), palette.lane)
                 if self.pale is not None and self.pale[0] == day and not is_quiet(self._week, self.pale):
                     hour = self.pale[1]
                     painter.fillRect(self._stroke(hour, hour + 1, y), mix(palette.ink, palette.paper, 0.3))

@@ -118,10 +118,21 @@ held together by [`contracts/timetable.json`](../contracts/timetable.json).
   Mac has no name, and its line runs from edge to edge. Hours keep a margin.
 - Where words have no room, a pointer that rests on the stretch shows them. On a ring it shows
   when Cortex spoke.
-- **Paused:** the marker parts into two bars, as on a pause key. Resuming closes them
-  again. The mark of the app is parted whenever nothing is measured: while paused, once
-  the day has ended, and while Cortex isn't running. A ring of that moment stands to the
-  left of the bars: on them it would be a keyhole.
+- **Paused:** the marker parts into two bars, as on a pause key. The first stands where the
+  day was stopped, and its line ends there. The second stands where the pause is over, with
+  its time in ink among the hours, and an hour that has no room beside that gives way. The
+  hours are drawn as far as that, but never past the end of the day. Without an end on this
+  day, and once the day was ended, the two stand close together. Nothing of it moves before
+  the pause is over. Resuming closes them again. The mark of the app is parted whenever
+  nothing is measured: while paused, once the day has ended, and while Cortex isn't running.
+  A ring of that moment stands to the left of the bars: on them it would be a keyhole.
+- **What was agreed and has not happened yet has the colour of the ruled line.** In the
+  browser, which alone knows of it, that is the time for which somebody stays on one thing:
+  a stroke from the marker on, and an upright line in ink with the time at its end. On the
+  desktop it is the quiet hours of the week. The drawing repeats the sentence that says so
+  ("Eleven sites wait until 16:20.") and never says anything that stands nowhere else.
+- The page that comes instead of a site is the new tab with other things to press. The day
+  is at the same place on both.
 - Four sizes: `page`, `window`, `popup`, `small`. A page of the browser that is 700 px wide
   or less draws its day as the window of the app does. In a `popup` no Mac has a name, and in
   `small`, one of many beside each other, only the lines remain. The list of days on the
@@ -133,7 +144,8 @@ held together by [`contracts/timetable.json`](../contracts/timetable.json).
 Things move along the lines or not at all.
 
 - **Draw** (900 ms): the day's stroke draws itself from left to right, once a
-  day, on the first look.
+  day, on the first look. On the first run what is new at a stop draws itself the same way,
+  and going back takes it away without a movement.
 - **Settle** (240 ms): a stop on a suggestion fills when its change is really
   there, one after the other, and empties in the opposite order when it is taken
   back. The card itself comes in along a horizontal line, 24 px, and fades. A change
@@ -229,6 +241,15 @@ Claude, browser and editor, another Mac. Every stop can be passed, and none of t
 macOS for a permission. Closing the window leads to Today. Whoever had Cortex before is
 asked only what is new. The camera is asked for where it is of use, on the breathing screen
 or beside its switch, and nowhere else.
+
+Under all five stops lies the same example of a day, from edge to edge and at the same place.
+Each stop adds the one sign that it is about, with a few words beside it that go at the next
+one: where somebody was and was not, how the time went, where Cortex spoke, what was open, and
+the way over to another Mac. So at the end somebody can read their own day, and nobody has read
+a legend. Here one Mac alone has its name, too. The picture is there whole or not at all: where
+a stop needs the room, and in a small window, it is left out, and the buttons keep their place.
+The last button leads to the day, "Show my day", and beside it is the longer way, "Link another
+Mac".
 
 ## The website
 

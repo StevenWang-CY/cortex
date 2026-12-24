@@ -167,9 +167,13 @@ body > .unseen { top: 0; }
 .day .spoke { fill: var(--paper); stroke: var(--ink); }
 .day .now { fill: var(--mark); }
 .day .held { fill: var(--ink); }
+/* What was agreed and has not happened yet has the colour of the ruled line. */
+.day .ahead { stroke: var(--lane); }
+.day .end { stroke: var(--ink); }
 /* Where the pointer hears what a ring or an underline stands for. */
 .day .near { fill: transparent; }
 .day text { font: var(--hour); fill: var(--ink-3); font-variant-numeric: lining-nums tabular-nums; }
+.day .until { fill: var(--ink); }
 .day .name, .day .why { font: var(--label); }
 .day .name.here, .day .why { fill: var(--ink-2); }
 /* The line of an hour may pass behind these words. */

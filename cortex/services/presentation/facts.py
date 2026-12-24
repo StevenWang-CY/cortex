@@ -74,8 +74,8 @@ class Facts:
     goal_written: bool = True
     """Otherwise it holds only as long as Cortex runs."""
     quieted: Quieted | None = None
-    ended: int | None = None
-    """When they ended the day, as long as that holds."""
+    stopped: int | None = None
+    """When they paused Cortex or ended the day, as long as that holds."""
     pick_up: Sequence[PickUp] = ()
     continue_from: str | None = None
     begin: Begin | None = None

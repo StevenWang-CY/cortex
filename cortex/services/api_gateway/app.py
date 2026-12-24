@@ -87,8 +87,7 @@ def create_app(reach: Reach) -> FastAPI:
         expose_headers=[_REQUEST_ID],
     )  # fmt: skip
 
-    # Only whether Cortex is there may be asked without the key: whoever starts it asks that
-    # before it has one.
+    # Only whether Cortex is there, and whether it is Cortex, may be asked without the key.
     app.include_router(routes.health_router)
     for router in (routes.router, link_routes.router, study_routes.router):
         app.include_router(router, dependencies=[Depends(require_capability_token)])

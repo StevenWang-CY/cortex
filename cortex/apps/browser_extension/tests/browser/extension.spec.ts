@@ -34,7 +34,7 @@ describe("with Cortex running", () => {
     afterEach(async () => { await browser.close(); await cortex.stop(); });
 
     it("introduces itself before it says anything else", () => {
-        expect(cortex.heard.slice(0, 2).map((frame) => frame.type)).toEqual(["AUTH", "IDENTIFY"]);
+        expect(cortex.heard.slice(0, 3).map((frame) => frame.type)).toEqual(["AUTH", "AUTH_PROOF", "IDENTIFY"]);
         expect(cortex.heard.map((frame) => frame.sequence)).toEqual(cortex.heard.map((_, index) => index + 1));
     });
 
@@ -274,7 +274,7 @@ describe("with Cortex running", () => {
             await arrives(page, /away\.html/);
             const before = web.asked.filter((address) => address === LECTURE).length;
             cortex.sendDay("paused");
-            await says(page, "Cortex is paused.");
+            await says(page, "Paused until 16:32.");
             await page.waitForTimeout(500);
             expect(web.asked.filter((address) => address === LECTURE)).toHaveLength(before);
             cortex.sendDay("two Macs");
@@ -515,11 +515,10 @@ describe("without Cortex", () => {
 });
 
 describe("when Cortex does not let the browser in", () => {
-    const ANOTHER_KEY = "e".repeat(64);
     let cortex: Cortex, browser: Browser;
     beforeEach(async () => {
         cortex = new Cortex();
-        cortex.takes = ANOTHER_KEY;
+        cortex.shut = true;
         await cortex.start();
         browser = await Browser.open({ cortex, web });
         await browser.finds("refused");
@@ -539,7 +538,43 @@ describe("when Cortex does not let the browser in", () => {
         const setup = await browser.setup();
         await says(setup, "connect this browser");
         await setup.waitForTimeout(4_000);
-        cortex.key = ANOTHER_KEY;
+        cortex.shut = false;
         await setup.getByText("This is your day.").waitFor({ timeout: 15_000 });
+    });
+});
+
+describe("when somebody else has the place of Cortex", () => {
+    const ANOTHER_KEY = "e".repeat(64);
+    let cortex: Cortex, browser: Browser;
+    beforeEach(async () => {
+        cortex = new Cortex();
+        cortex.knows = ANOTHER_KEY;
+        await cortex.start();
+        browser = await Browser.open({ cortex, web });
+        await browser.finds("down");
+    });
+    afterEach(async () => { await browser.close(); await cortex.stop(); });
+
+    it("they hear a number and nothing else, and it is as if Cortex did not run", async () => {
+        const popup = await browser.page("popup.html");
+        await says(popup, "Cortex isn’t running on this Mac.");
+        await press(popup, "Start Cortex");
+        await expect.poll(() => browser.asked, { timeout: 10_000 }).toContain("launch");
+        // What somebody does meanwhile is nobody's business either.
+        const page = await browser.page(LETTER);
+        await page.waitForTimeout(6_000);
+        expect(cortex.said("AUTH").length).toBeGreaterThan(1);
+        expect(cortex.heard.map(({ type, payload }) => [type, Object.keys(payload)])).toEqual(cortex.heard.map(() => ["AUTH", ["nonce", "supported_protocol_versions"]]));
+        expect(JSON.stringify(cortex.heard)).not.toMatch(new RegExp(`${cortex.key}|letter|browser_`));
+        expect(cortex.shown).toEqual([]);
+    });
+
+    it("the real one is found once it is there", async () => {
+        const popup = await browser.page("popup.html");
+        await says(popup, "Cortex isn’t running on this Mac.");
+        await cortex.stop();
+        cortex.knows = null;
+        await cortex.start();
+        await popup.getByRole("button", { name: "Pause" }).waitFor({ timeout: 40_000 });
     });
 });

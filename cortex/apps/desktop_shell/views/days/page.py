@@ -22,6 +22,7 @@ from cortex.apps.desktop_shell.views.keyboard import deafen, give_keyboard, is_b
 from cortex.apps.desktop_shell.views.now import (
     STARTING,
     Away,
+    is_held,
     is_over,
     marked,
     this_moment,
@@ -123,7 +124,7 @@ class DaysPage(QWidget):
         if view.rev < self._rev:
             return
         self._latest, self._rev = view, view.rev
-        self._held = view.quieted is not None and view.quieted.kind != "quiet"
+        self._held = is_held(view)
         calendar = self._calendar()
         others_came_or_left = self._days.watch(view.hide_words, calendar)
         if others_came_or_left:
@@ -233,7 +234,10 @@ class DaysPage(QWidget):
         ))
         opened = days.day(self.day.opened)
         if opened is not None:
-            line = marked(opened.table, self._clock()) if self._away is None else unheard(opened.table)
+            line = (
+                unheard(opened.table) if self._away is not None
+                else marked(opened.table, self._clock(), held=self._held)
+            )
             self.day.show_day(
                 opened, line, calendar, held=self._held, watched=days.watched, away=self._away,
                 waits=self._for_report.stage,

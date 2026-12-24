@@ -1,5 +1,6 @@
-/** The line to Cortex: how it is opened, held, lost, found again and refused. */
+/** The line to Cortex: how it is opened, held, lost, found again and refused, and that nobody else learns anything on it. */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { answerTo, type Made } from "../../../../../packages/countermand/ts/test/other-side";
 import { dayNamed } from "../support/documents";
 import { EPOCH, Extension, INSTANCE, KEY } from "../support/extension";
 import { Socket } from "../support/socket";
@@ -7,6 +8,8 @@ import { Socket } from "../support/socket";
 afterEach(() => { vi.useRealTimers(); });
 
 const ANOTHER_KEY = "fedcba9876543210".repeat(4);
+/** Where the build for tests looks for Cortex. */
+const AT = "127.0.0.1:19473";
 const link = async (extension: Extension) => (await extension.shown()).link;
 /** How often the native host was asked for the key. */
 const asked = ({ chrome }: Extension) => chrome.asked.filter((command) => command === "get_auth_token").length;
@@ -17,29 +20,38 @@ async function awake(): Promise<Extension> {
     return extension;
 }
 
-/** Cortex looks at the key, and closes the door if it is not this one. */
-async function shows(extension: Extension, right: string): Promise<boolean> {
+/** Cortex picks up, and this is its key. Whether the browser has the same, and is let in. */
+async function picksUp(extension: Extension, key: string): Promise<boolean> {
     const { line } = extension;
     if (line.readyState !== 0) return false;
     line.accept();
     await extension.settles();
-    const shown = line.sent.find(({ type }) => type === "AUTH")?.payload.auth_token;
-    if (shown !== right) await extension.hangsUp(1011);
-    else {
-        await extension.says("AUTH_OK", {}, { boot_id: EPOCH });
-        await extension.says("DAY_VIEW", dayNamed("two Macs"));
-    }
-    return shown === right;
+    if (!await extension.proves({ key })) return false;
+    await extension.says("AUTH_OK", {}, { boot_id: EPOCH });
+    await extension.says("DAY_VIEW", dayNamed("two Macs"));
+    return true;
+}
+
+/** Somebody picks up, and closes the door as soon as the browser wants to come in. */
+async function closes(extension: Extension, code = 1011): Promise<void> {
+    const { line } = extension;
+    if (line.readyState !== 0) return;
+    line.accept();
+    await extension.settles();
+    await extension.hangsUp(code);
 }
 
 describe("the greeting", () => {
-    it("shows the key first and then says who it is", async () => {
-        const extension = await awake();
-        await extension.meets();
-        expect(extension.line.sent.slice(0, 2)).toMatchObject([
-            { type: "AUTH", payload: { auth_token: KEY, protocol_version: "2.0", supported_protocol_versions: ["2.0"] } },
-            { type: "IDENTIFY", payload: { client_type: "chrome", client_instance_id: INSTANCE } },
-        ]);
+    it("lets Cortex prove that it knows the key, then does the same, and only then says who it is", async () => {
+        const extension = await awake(), { line } = extension;
+        line.accept();
+        await extension.settles();
+        expect(line.sent).toMatchObject([{ type: "AUTH", payload: { nonce: expect.stringMatching(/^[0-9a-f]{64}$/) as string, supported_protocol_versions: ["3.0"] } }]);
+        expect(await extension.proves()).toBe(true);
+        expect(line.types).toEqual(["AUTH", "AUTH_PROOF"]);
+        await extension.says("AUTH_OK", {});
+        expect(line.sent[2]).toMatchObject({ type: "IDENTIFY", payload: { client_type: "chrome", client_instance_id: INSTANCE } });
+        expect(JSON.stringify(line.sent)).not.toContain(KEY);
     });
 
     it("says nothing, and hears nothing, before it is over", async () => {
@@ -49,6 +61,9 @@ describe("the greeting", () => {
         void extension.press({ type: "goal", title: "write" });
         await extension.settles();
         expect([extension.line.types, await extension.day()]).toEqual([["AUTH"], undefined]);
+        await extension.proves();
+        await extension.says("DAY_VIEW", dayNamed("two Macs"));
+        expect([extension.line.types, await extension.day()]).toEqual([["AUTH", "AUTH_PROOF"], undefined]);
     });
 
     it("comes before everything else, also before what a page has to report", async () => {
@@ -95,11 +110,12 @@ describe("the greeting", () => {
         const extension = await awake(), { line } = extension;
         line.accept();
         await extension.settles();
+        await extension.proves();
         line.say("AUTH_OK");
         line.say("DAY_VIEW", dayNamed("two Macs"));
         await extension.settles();
         expect(await extension.day()).toBeDefined();
-        expect(line.types.slice(0, 2)).toEqual(["AUTH", "IDENTIFY"]);
+        expect(line.types.slice(0, 3)).toEqual(["AUTH", "AUTH_PROOF", "IDENTIFY"]);
     });
 
     it("happens once, however often the door is opened", async () => {
@@ -115,11 +131,15 @@ describe("the greeting", () => {
         expect(line.readyState).toBe(0);
         await extension.passes(1_000);
         expect([line.readyState, await link(extension)]).toEqual([3, "down"]);
-        await extension.passes(30_000);
-        const { line: next } = extension;
-        next.accept();
-        await extension.passes(41_000);
-        expect([next === line, next.readyState]).toEqual([false, 3]);
+        for (const proven of [false, true]) {
+            await extension.passes(30_000);
+            const { line: next } = extension;
+            next.accept();
+            await extension.settles();
+            if (proven) await extension.proves();
+            await extension.passes(41_000);
+            expect([next === line, next.readyState, await link(extension)]).toEqual([false, 3, "down"]);
+        }
     });
 
     it("survives a key that takes longer than Cortex waits for it", async () => {
@@ -137,13 +157,91 @@ describe("the greeting", () => {
     });
 });
 
+describe("somebody else in the place of Cortex", () => {
+    /** They say whatever Cortex could say once it has let somebody in. */
+    async function goesOn(extension: Extension): Promise<void> {
+        await extension.says("AUTH_OK", {});
+        await extension.says("SETTINGS_SYNC", { execution_mode: "authorized", minimum_consent_revision: 0 });
+        await extension.says("DAY_VIEW", dayNamed("two Macs"));
+        await extension.does({ target: "https://docs.parser.test/split" });
+        await extension.says("CONTEXT_REQUEST", {}, { correlation_id: "question-1" });
+    }
+
+    it.each<readonly [string, Made | null]>([
+        ["says at once that all is well", null],
+        ["proves to know another key", { key: ANOTHER_KEY }],
+        ["sends back our own proof", { side: "client" }],
+        ["hands on what a Cortex at another port says", { at: "127.0.0.1:9473" }],
+        ["hands on what Cortex says, and has kept us waiting until it began", { listening_ms: 0 }],
+        ["speaks an older version", { version: "2.0" }],
+    ])("hears a number and what we speak, and nothing else: somebody who %s", async (_, made) => {
+        const extension = await awake();
+        extension.chrome.window("https://www.youtube.com/watch?v=a-page-that-is-nobodys-business");
+        for (let time = 0; time < 4; time += 1) {
+            while (extension.line.readyState !== 0) await extension.passes(30_000);
+            extension.line.accept();
+            await extension.passes(100);
+            if (made) await extension.proves(made);
+            void extension.press({ type: "goal", title: "a goal that is nobody's business" });
+            await goesOn(extension);
+            if (!made) await extension.hangsUp();
+        }
+        expect(Socket.all.length).toBeGreaterThanOrEqual(4);
+        for (const { sent } of Socket.all) {
+            expect(sent.map(({ type, payload }) => [type, Object.keys(payload)])).toEqual([["AUTH", ["nonce", "supported_protocol_versions"]]]);
+        }
+        const heard = JSON.stringify(Socket.all.map(({ sent }) => sent));
+        for (const secret of [KEY, INSTANCE, "nobodys-business", "nobody's business"]) expect(heard).not.toContain(secret);
+        // What the person reads is what they read when Cortex does not run, and nothing was done.
+        expect([await link(extension), await extension.day(), extension.receipts, extension.chrome.tabs.length]).toEqual(["down", undefined, [], 1]);
+    });
+
+    it.each([[1_000, "down"], [6_000, "up"]] as const)("has to have been there when we called, and not only when they picked up: there for %i ms after five seconds, %s", async (listening_ms, reads) => {
+        const extension = await awake();
+        for (let time = 0; time < 2 && extension.line.readyState === 0; time += 1) {
+            await extension.passes(5_000);
+            extension.line.accept();
+            await extension.settles();
+            if (await extension.proves({ listening_ms })) await extension.says("AUTH_OK", {});
+        }
+        await extension.says("DAY_VIEW", dayNamed("two Macs"));
+        expect(await link(extension)).toBe(reads);
+    });
+
+    it("has one chance on a line, and none before they were asked", async () => {
+        const slow = await awake(), { line: first } = slow;
+        slow.chrome.host = () => new Promise(() => undefined);
+        first.accept();
+        await slow.says("AUTH_PROOF", {});
+        expect([first.types, first.readyState]).toEqual([[], 3]);
+        const extension = await awake(), { line } = extension;
+        line.accept();
+        await extension.settles();
+        const [asked] = line.sent;
+        line.say("AUTH_PROOF", (await answerTo(asked?.payload ?? {}, { key: ANOTHER_KEY, at: AT })).says);
+        line.say("AUTH_PROOF", (await answerTo(asked?.payload ?? {}, { key: KEY, at: AT })).says);
+        await extension.settles();
+        expect([line.types, line.readyState]).toEqual([["AUTH"], 3]);
+    });
+
+    it("makes no difference to the real one, as soon as that is there", async () => {
+        const extension = await awake();
+        await picksUp(extension, ANOTHER_KEY);
+        await picksUp(extension, ANOTHER_KEY);
+        expect(await link(extension)).toBe("down");
+        while (extension.line.readyState !== 0) await extension.passes(1_000);
+        expect(await picksUp(extension, KEY)).toBe(true);
+        expect(await link(extension)).toBe("up");
+    });
+});
+
 describe("while the line is open", () => {
     it("everything that is said has a number, whoever says it, and the next line goes on counting", async () => {
         const extension = await Extension.up();
         await extension.press({ type: "pause", act: { kind: "pause" } });
         await extension.says("CONTEXT_REQUEST", {}, { correlation_id: "question-1" });
-        expect(extension.line.types).toEqual(["AUTH", "IDENTIFY", "ACTIVITY_SYNC", "IN_FRONT", "PAUSE_ACT", "CONTEXT_RESPONSE"]);
-        expect(extension.line.sent.at(-1)).toMatchObject({ type: "CONTEXT_RESPONSE", correlation_id: "question-1", schema_version: "2.0" });
+        expect(extension.line.types).toEqual(["AUTH", "AUTH_PROOF", "IDENTIFY", "ACTIVITY_SYNC", "IN_FRONT", "PAUSE_ACT", "CONTEXT_RESPONSE"]);
+        expect(extension.line.sent.at(-1)).toMatchObject({ type: "CONTEXT_RESPONSE", correlation_id: "question-1", protocol_version: "3.0" });
         await extension.hangsUp();
         await extension.passes(500);
         await extension.meets();
@@ -252,14 +350,41 @@ describe("when the line is lost", () => {
 });
 
 describe("a door that stays closed", () => {
-    it.each([1008, 1011])("is tried at once with a new key after code %i, and nobody hears of it", async (code) => {
+    /** Whoever is there has another key than ours, or closes the door in our face. What the person reads then, and how that goes. */
+    const WAYS = [
+        ["whoever is there has another key", "down", (extension: Extension) => picksUp(extension, ANOTHER_KEY)],
+        ["whoever is there sends us away", "refused", (extension: Extension) => closes(extension)],
+    ] as const;
+
+    it("is tried at once with a new key if ours is an old one, and nobody hears of it", async () => {
+        const extension = await awake();
+        extension.chrome.host = ({ command }) => ({ command, status: "ok", auth_token: asked(extension) > 1 ? ANOTHER_KEY : KEY });
+        expect(await picksUp(extension, ANOTHER_KEY)).toBe(false);
+        expect(await link(extension)).toBe("unknown");
+        expect(await picksUp(extension, ANOTHER_KEY)).toBe(true);
+        expect([await link(extension), asked(extension)]).toEqual(["up", 2]);
+    });
+
+    it.each([[1008, false], [1008, true], [1011, false], [1011, true]])("is tried at once with a new key after code %i, also after we have proven ours: %s", async (code, proven) => {
         const extension = await awake();
         extension.chrome.host = ({ command }) => ({ command, status: "ok", auth_token: asked(extension) > 1 ? ANOTHER_KEY : KEY });
         extension.line.accept();
         await extension.settles();
+        // Another key was made while we were at it.
+        if (proven) expect(await extension.proves()).toBe(true);
         await extension.hangsUp(code);
         expect(await link(extension)).toBe("unknown");
-        expect(await shows(extension, ANOTHER_KEY)).toBe(true);
+        expect(await picksUp(extension, ANOTHER_KEY)).toBe(true);
+        expect([await link(extension), asked(extension)]).toEqual(["up", 2]);
+    });
+
+    it("finds its way back when another key is made while the line is open", async () => {
+        const extension = await Extension.up();
+        extension.chrome.host = ({ command }) => ({ command, status: "ok", auth_token: ANOTHER_KEY });
+        await extension.hangsUp(1011);
+        await extension.passes(500);
+        expect(await picksUp(extension, ANOTHER_KEY)).toBe(false);
+        expect(await picksUp(extension, ANOTHER_KEY)).toBe(true);
         expect([await link(extension), asked(extension)]).toEqual(["up", 2]);
     });
 
@@ -269,7 +394,7 @@ describe("a door that stays closed", () => {
         await extension.hangsUp();
         void extension.press({ type: "goal", title: "write" });
         await extension.settles();
-        expect([await shows(extension, ANOTHER_KEY), await shows(extension, ANOTHER_KEY)]).toEqual([false, true]);
+        expect([await picksUp(extension, ANOTHER_KEY), await picksUp(extension, ANOTHER_KEY)]).toEqual([false, true]);
         expect(extension.heard("GOAL_SET")).toMatchObject([{ payload: { title: "write" } }]);
     });
 
@@ -288,29 +413,29 @@ describe("a door that stays closed", () => {
         expect(await looks(5)).toBe(2);
     });
 
-    it("is tried at once again when Cortex was gone in the meantime, for it may have changed its mind", async () => {
+    it.each(WAYS)("is tried at once again when nobody was there in the meantime, for Cortex may have changed its mind: %s", async (_, __, stays) => {
         const extension = await awake();
         for (let half = 0; half < 40; half += 1) {
-            await shows(extension, ANOTHER_KEY);
+            await stays(extension);
             await extension.passes(30_000);
         }
         // By now minutes go by between two attempts. Then Cortex ends, and comes back.
         while (extension.line.readyState !== 0) await extension.passes(30_000);
         await extension.hangsUp();
         await extension.passes(30_000);
-        expect(await shows(extension, ANOTHER_KEY)).toBe(false);
+        await stays(extension);
         extension.chrome.host = ({ command }) => ({ command, status: "ok", auth_token: ANOTHER_KEY });
-        expect(await shows(extension, ANOTHER_KEY)).toBe(true);
+        expect(await picksUp(extension, ANOTHER_KEY)).toBe(true);
     });
 
-    it("is tried again and again with a new key, and opens as soon as that fits", async () => {
+    it.each(WAYS)("is tried again and again with a new key, and opens as soon as that fits: %s", async (_, reads, stays) => {
         const extension = await awake();
-        await shows(extension, ANOTHER_KEY);
-        await shows(extension, ANOTHER_KEY);
-        expect(await link(extension)).toBe("refused");
+        await stays(extension);
+        await stays(extension);
+        expect(await link(extension)).toBe(reads);
         for (let minute = 0; minute < 60; minute += 1) {
             await extension.passes(30_000);
-            await shows(extension, ANOTHER_KEY);
+            await stays(extension);
         }
         // Every key starts a program on this Mac, so nobody asks for one twice a minute, for half an hour.
         expect(asked(extension)).toBeGreaterThan(8);
@@ -319,46 +444,44 @@ describe("a door that stays closed", () => {
         extension.chrome.host = ({ command }) => ({ command, status: "ok", auth_token: ANOTHER_KEY });
         for (let half = 0; half < 11 && await link(extension) !== "up"; half += 1) {
             await extension.passes(30_000);
-            await shows(extension, ANOTHER_KEY);
+            await picksUp(extension, ANOTHER_KEY);
         }
         expect(await link(extension)).toBe("up");
     });
 
-    it("is tried every few seconds while somebody looks on", async () => {
+    it.each(WAYS)("is tried every few seconds while somebody looks on: %s", async (_, __, stays) => {
         const extension = await awake();
-        await shows(extension, ANOTHER_KEY);
-        await shows(extension, ANOTHER_KEY);
+        await stays(extension);
+        await stays(extension);
         const before = asked(extension);
-        const looks = async (seconds: number) => {
+        const looks = async (seconds: number, then: (extension: Extension) => Promise<unknown>) => {
             for (let second = 0; second < seconds; second += 3) {
                 await extension.passes(3_000);
                 await extension.press({ type: "look", build: "first" }, "setup.html");
-                await shows(extension, ANOTHER_KEY);
+                await then(extension);
             }
         };
-        await looks(60);
+        await looks(60, stays);
         expect(asked(extension) - before).toBeGreaterThanOrEqual(9);
         expect(asked(extension) - before).toBeLessThanOrEqual(12);
         extension.chrome.host = ({ command }) => ({ command, status: "ok", auth_token: ANOTHER_KEY });
-        await looks(6);
+        await looks(6, () => picksUp(extension, ANOTHER_KEY));
         expect(await link(extension)).toBe("up");
     });
 
-    it("stands as it stood while it is tried again", async () => {
+    it.each(WAYS)("stands as it stood while it is tried again: %s", async (_, reads, stays) => {
         const extension = await awake();
-        await shows(extension, ANOTHER_KEY);
-        await shows(extension, ANOTHER_KEY);
+        await stays(extension);
+        await stays(extension);
         await extension.passes(30_000);
         extension.line.accept();
         await extension.settles();
-        expect(await link(extension)).toBe("refused");
+        expect(await link(extension)).toBe(reads);
     });
 
     it("is another matter if the two speak different versions: that is no matter of the key", async () => {
         const extension = await awake();
-        extension.line.accept();
-        await extension.settles();
-        await extension.hangsUp(1002);
+        await closes(extension, 1002);
         expect([await link(extension), Socket.all.length]).toEqual(["outdated", 1]);
         await extension.passes(30_000);
         await extension.meets();
@@ -366,9 +489,7 @@ describe("a door that stays closed", () => {
         // The same when Cortex is replaced while it runs. Nobody becomes younger by being asked again.
         await extension.hangsUp();
         await extension.passes(500);
-        extension.line.accept();
-        await extension.settles();
-        await extension.hangsUp(1002);
+        await closes(extension, 1002);
         const { length } = Socket.all;
         await extension.passes(10_000);
         expect([await link(extension), Socket.all.length - length]).toEqual(["outdated", 0]);

@@ -55,7 +55,7 @@ class Wire(WebSocketServer):
     async def _serve(self, socket: Socket) -> None:
         # Neither a browser nor the desktop asks whether Cortex is still there.
         async with websockets.connect(self._address, ping_interval=None) as wire:
-            self._wires[socket] = wire
+            self._wires[socket], socket.local_address = wire, wire.remote_address
 
             async def say() -> None:
                 async for raw in socket:

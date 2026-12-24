@@ -56,10 +56,18 @@ def test_every_route_wants_the_key(client: TestClient, method: str, path: str) -
         assert (answer.status_code, answer.headers["WWW-Authenticate"]) == (401, "Bearer")
 
 
-def test_anybody_may_ask_whether_cortex_is_there_and_nothing_else(client: TestClient) -> None:
-    assert _all(list(routes.health_router.routes)) == [("GET", "/health")]
+def test_anybody_may_ask_whether_cortex_is_there_and_whether_it_is_cortex(
+    client: TestClient, key: str
+) -> None:
+    """Nobody can know that before, and until they do they show nobody the key."""
+
+    assert _all(list(routes.health_router.routes)) == [("GET", "/health"), ("GET", "/key/proof")]
     for shown in ({}, {"Authorization": f"Bearer {WRONG}"}):
         assert client.get("/health", headers=shown).status_code == 200
+        assert client.get("/key/proof", params={"nonce": "a" * 64}, headers=shown).status_code == 200
+        assert key not in client.get("/key/proof", params={"nonce": "a" * 64}).text
+    for nonsense in ({}, {"nonce": ""}, {"nonce": "a" * 65}, {"nonce": "a\nb" * 20}):
+        assert client.get("/key/proof", params=nonsense).status_code == 422
 
 
 def test_the_key_can_be_shown_in_either_way(client: TestClient, key: str) -> None:

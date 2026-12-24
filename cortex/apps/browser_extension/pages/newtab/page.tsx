@@ -13,7 +13,6 @@ import type { Help, Standing } from "../../between/standing";
 import { useAsking } from "../asking";
 import { Day } from "../day";
 import { Headline, lookOf } from "../headline";
-import { bare } from "../today";
 
 interface Props {
     /** Cortex is not there. Then this is the day as it last knew it. */
@@ -48,7 +47,6 @@ export function NewTab({ apart, unknown, hidden, day, suggestion, width, draw, o
     // And where tomorrow begins, only if that is settled.
     const begin = !apart || day.begin?.note != null ? day.begin : null;
     const week = hidden ? [] : day.week ?? [];
-    const table = hidden ? bare(day.table) : day.table;
     const aboutAGoal = takesGoal && goal.stands;
     const [title, detail] = aboutAGoal ? ["", goal.open ? "" : day.detail] : words(day, apart, hidden);
     const button = apart?.button;
@@ -67,10 +65,7 @@ export function NewTab({ apart, unknown, hidden, day, suggestion, width, draw, o
                     {button && <div class="bar"><button type="button" class="press main" onClick={() => { onHelp(button.does); }}>{button.label}</button></div>}
                 </section>
                 {/* Nobody can say where the day stands now while Cortex is not there. And while somebody writes, the highlighter is on their words. */}
-                <Day
-                    table={apart || goal.open ? { ...table, now: null } : table} unsaid={hidden ? day.table.lanes ?? [] : []}
-                    width={width} hours24={day.hours24} held={held} draw={draw} discreet
-                />
+                <Day table={apart || goal.open ? { ...day.table, now: null } : day.table} hidden={hidden} width={width} hours24={day.hours24} held={held} draw={draw} />
                 <div class="below">
                     <div>
                         {!hidden && <Evening told={day.told} begin={begin} onBegin={onPick} />}

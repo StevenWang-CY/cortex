@@ -1,9 +1,10 @@
 """The key of this Mac: a random number in a file that only its owner can read.
 
 Any page in a browser can speak to the ports of the Mac it is shown on, and so can any
-extension. None of them can read this file. So whoever wants something from Cortex shows what is
-in it: the app, an editor, and the extension of the browser, which cannot read files either and
-is handed the key by :mod:`cortex.scripts.native_host`.
+extension. None of them can read this file. So whoever wants something from Cortex has to know what
+is in it: the app, an editor, and the extension of the browser, which cannot read files either and
+is handed the key by :mod:`cortex.scripts.native_host`. How they show that they know it, and do not
+say it to somebody else, is in :mod:`~cortex.libs.auth.greeting`.
 
 The first start makes the key, and it stays the same until the person wants another one. It is no
 protection from a program that runs as this person: that one can read whatever they can.
@@ -103,7 +104,7 @@ def load_or_create_token(path: Path | None = None) -> str:
 
 
 def rotate_token(path: Path | None = None) -> str:
-    """Make another key. From now on the old one opens nothing, and whoever has shown it has to
+    """Make another key. From now on the old one opens nothing, and whoever knows only that has to
     read the file again."""
 
     target = path or auth_token_path()

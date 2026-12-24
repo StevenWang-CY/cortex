@@ -22,7 +22,7 @@ const END_MS = 40_000;
 interface Ports {
     readonly connection: Pick<Connection, "ready" | "say" | "leave" | "state">;
     readonly ask: Ask;
-    /** The key for the ways that do not go through the connection. */
+    /** The key, for a Cortex that has proven that it knows it. */
     readonly key: () => Promise<string>;
     /** The phase or the trouble is another one now. */
     readonly changed: () => void;
@@ -133,12 +133,16 @@ export class Lifecycle {
     private ways(): Ways {
         return {
             ask: async () => {
-                const key = await this.ports.key();
+                const { connection } = this.ports, key = await this.ports.key().catch(() => null);
+                // Only on an open line is it surely Cortex that gets to see the key.
+                if (key === null || !connection.say("SHUTDOWN", { auth_token: key })) return false;
                 // Cortex reads this before anything else. Leave it time to arrive.
-                if (this.ports.connection.say("SHUTDOWN", { auth_token: key })) await this.ports.pause(300);
-                await this.ports.fetch(`${API}/shutdown`, {
+                await this.ports.pause(300);
+                // As long as the line is open Cortex has its other port as well. Later anybody could.
+                if (connection.state === "open") await this.ports.fetch(`${API}/shutdown`, {
                     method: "POST", headers: { "X-Cortex-Auth-Token": key }, signal: AbortSignal.timeout(3_000),
-                });
+                }).catch(() => undefined);
+                return true;
             },
             answers: async () => {
                 try {

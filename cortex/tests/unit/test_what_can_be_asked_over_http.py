@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import errno
 import json
 from collections.abc import AsyncIterator
@@ -12,11 +13,10 @@ import httpx
 import pytest
 import websockets
 
-from cortex.application.clock import SYSTEM_CLOCK
-from cortex.libs.auth import local_token
-from cortex.libs.schemas.ws_message import WSMessage
+from cortex.libs.auth import calling, local_token
 from cortex.storage.database import StorageCapacityError, StorageError
 from cortex.tests.support.daemon import running
+from cortex.tests.support.greeting import greets
 from cortex.tests.support.http import asking
 from cortex.tests.support.mac import Mac
 from cortex.tests.support.programs import Browser, Editor, Tab, until
@@ -101,7 +101,19 @@ async def test_the_window_is_brought_to_the_front_if_there_is_one(
     assert (await http.post("/dashboard/raise")).json()["raised"] is False
 
 
-async def test_another_key_sends_away_whoever_has_shown_the_old_one(
+async def test_cortex_proves_that_it_knows_the_key_before_anybody_shows_it(tmp_path: Path) -> None:
+    async with running(tmp_path) as daemon:
+        there, key = ("127.0.0.1", daemon.config.api.port), local_token.load_or_create_token()
+        await asyncio.sleep(0.05)
+        code, said = await asyncio.to_thread(
+            calling.ask, *there, "POST", "/dashboard/raise", key=key, within=5
+        )
+        assert (code, json.loads(said)["raised"]) == (200, False)
+        assert await asyncio.to_thread(calling.is_cortex, *there, key, within=5)
+        assert not await asyncio.to_thread(calling.is_cortex, *there, "0" * 64, within=5)
+
+
+async def test_another_key_sends_away_whoever_has_come_in_with_the_old_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Somebody else may have seen it. The window needs none, because it is in this process."""
@@ -113,8 +125,7 @@ async def test_another_key_sends_away_whoever_has_shown_the_old_one(
         said: list[str] = []
         await daemon.join("desktop_1", lambda about, *_: said.append(about))
         async with websockets.connect(address) as editor, asking(daemon, key=old or "") as http:
-            await editor.send(_shows(old))
-            assert json.loads(await editor.recv())["type"] == "AUTH_OK"
+            await greets(editor, old)
             assert (await http.post("/key/another")).json()["sent_away"] == 1
             with pytest.raises(websockets.ConnectionClosed):
                 while True:
@@ -122,14 +133,9 @@ async def test_another_key_sends_away_whoever_has_shown_the_old_one(
             assert editor.close_code == 1011, "that is how it knows that it needs another one"
             assert (await http.post("/key/another")).status_code == 401
         assert daemon.server.connected("desktop")
+        assert local_token.load_token_or_none() != old
         async with websockets.connect(address) as editor:
-            await editor.send(_shows(local_token.load_token_or_none()))
-            assert json.loads(await editor.recv())["type"] == "AUTH_OK"
-
-
-def _shows(key: str | None) -> str:
-    message = WSMessage.from_clock(clock=SYSTEM_CLOCK, type="AUTH", payload={"auth_token": key})
-    return message.to_json()
+            await greets(editor, local_token.load_token_or_none())
 
 
 async def test_if_there_is_no_other_key_the_old_one_still_holds(

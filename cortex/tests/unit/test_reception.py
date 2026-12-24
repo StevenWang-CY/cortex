@@ -67,7 +67,7 @@ async def test_whoever_comes_hears_first_what_may_be_done_and_then_the_day(
     mac: Mac, browser: Browser
 ) -> None:
     said = [frame["type"] for frame in browser.heard]
-    assert said[:3] == ["AUTH_OK", "SETTINGS_SYNC", "DAY_VIEW"]
+    assert said[:4] == ["AUTH_PROOF", "AUTH_OK", "SETTINGS_SYNC", "DAY_VIEW"]
     [settings] = browser.told("SETTINGS_SYNC")
     assert settings == {
         "execution_mode": "authorized", "minimum_consent_revision": 0, "new_tab_page": None

@@ -35,6 +35,7 @@ WIRE = (
     "intervention_transaction",
     "leetcode",
     "native_messaging",
+    "protocol",
     "views",
     "ws_message",
     "ws_message_types",

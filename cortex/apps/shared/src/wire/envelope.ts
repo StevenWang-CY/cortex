@@ -8,7 +8,7 @@
 import type { MessageType, WSMessage } from "../generated/cortex_schemas";
 
 /** The version of the protocol that is spoken here. */
-export const PROTOCOL = "2.0";
+export const PROTOCOL = "3.0";
 
 export type Payload = Readonly<Record<string, unknown>>;
 
@@ -40,7 +40,6 @@ export function sealed(type: Said, payload: object, { boot, sequence, answers = 
         type,
         payload: { ...payload },
         sequence,
-        schema_version: PROTOCOL,
         protocol_version: PROTOCOL,
         event_id: crypto.randomUUID(),
         boot_id: boot,

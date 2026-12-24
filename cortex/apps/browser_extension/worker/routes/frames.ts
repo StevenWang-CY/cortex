@@ -22,7 +22,7 @@ export function hear(frames: Frames, frame: Frame): void {
 
 /** Not for a browser: what clients say themselves, how they are let in, and what the desktop and the editor are told. */
 type Others =
-    | "AUTH" | "AUTH_OK" | "PROTOCOL_ERROR" | "IDENTIFY" | "ERROR" | "SHUTDOWN"
+    | "AUTH" | "AUTH_PROOF" | "AUTH_OK" | "PROTOCOL_ERROR" | "IDENTIFY" | "ERROR" | "SHUTDOWN"
     | "SUGGESTION_ACT" | "PICK_UP_ACT" | "PAUSE_ACT" | "GOAL_SET" | "INTERVENTION_RECEIPT"
     | "CONTEXT_RESPONSE" | "ACTIVITY_SYNC" | "LEETCODE_CONTEXT_UPDATE"
     | "REQUEST_DAYS" | "DAYS_VIEW" | "REQUEST_SESSIONS" | "SESSIONS" | "MACS_VIEW"

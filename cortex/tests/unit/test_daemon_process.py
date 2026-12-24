@@ -11,7 +11,7 @@ import threading
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -25,6 +25,7 @@ from cortex.libs.utils.daemon_process import (
     PortTaken,
     Stopped,
 )
+from cortex.tests.support.greeting import KnowsTheKey
 
 Line = tuple[str, ...]
 """A program as it was called, and what was given to it."""
@@ -338,32 +339,38 @@ def test_it_is_not_said_to_have_ended_if_nobody_can_tell() -> None:
 # -- asking it something ------------------------------------------------------
 
 
+class There(KnowsTheKey):
+    """Somebody who says "well" if the key is right."""
+
+    key = "the key"
+    shown: list[str | None] = []
+
+    def do_POST(self) -> None:
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self.shown.append(shown := self.headers.get("X-Cortex-Auth-Token"))
+        self.says(200, b"well") if shown == self.key else self.says(401)
+
+
 @pytest.fixture
-def port(monkeypatch: pytest.MonkeyPatch) -> Iterator[int]:
-    """Somebody who says "well" if the key is right, on a port of its own."""
+def there(monkeypatch: pytest.MonkeyPatch) -> Iterator[type[There]]:
+    """On a port of its own."""
 
-    class Answers(BaseHTTPRequestHandler):
-        def do_POST(self) -> None:
-            self.rfile.read(int(self.headers.get("Content-Length", 0)))
-            right = self.headers.get("X-Cortex-Auth-Token") == "the key"
-            self.send_response(200 if right else 401)
-            self.end_headers()
-            self.wfile.write(b"well" if right else b"")
+    class Handler(There):
+        shown: list[str | None] = []
 
-        def log_message(self, *_: object) -> None:
-            pass
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Answers)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     monkeypatch.setattr(daemon_process, "HTTP_API_PORT", server.server_port)
-    yield server.server_port
+    yield Handler
     server.shutdown()
     server.server_close()
     thread.join(2)
 
 
-def test_it_is_reached_whatever_proxy_is_set(port: int, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_it_is_reached_whatever_proxy_is_set(
+    there: type[There], monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A proxy knows no way to the ports of this Mac."""
 
     for name in ("http_proxy", "HTTP_PROXY", "all_proxy"):
@@ -371,6 +378,17 @@ def test_it_is_reached_whatever_proxy_is_set(port: int, monkeypatch: pytest.Monk
     assert DaemonProcess().ask("POST", "/shutdown", "the key") == 200
     assert DaemonProcess().answer("POST", "/shutdown", "the key") == (200, b"well")
     assert DaemonProcess().ask("POST", "/shutdown", "") == 401
+    assert DaemonProcess().is_there("the key")
+
+
+def test_whoever_only_has_its_ports_learns_nothing_and_is_not_it(there: type[There]) -> None:
+    """A program of another account, while Cortex does not run. It would not end if it was asked."""
+
+    there.key = "another one"
+    assert DaemonProcess().ask("POST", "/shutdown", "the key") == 401
+    assert not DaemonProcess().is_there("the key")
+    assert there.shown == []
+    assert not DaemonProcess().is_there(""), "without a key nobody can tell"
 
 
 def test_nobody_there_is_another_thing_than_nobody_who_answers(

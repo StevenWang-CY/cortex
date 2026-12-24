@@ -2,15 +2,17 @@
  * The one line to Cortex: a socket on this Mac that is opened again whenever it
  * breaks.
  *
- * Nothing is said before Cortex has let us in and knows our name, because it
- * drops what comes from a stranger. What cannot be sent is not kept: a press
- * belongs to its moment, and reports about changes have a journal of their own.
+ * Nothing is said before Cortex has let us in and knows our name. It drops what
+ * comes from a stranger, and until it has proven that it is Cortex it may be a
+ * stranger itself. What cannot be sent is not kept: a press belongs to its moment,
+ * and reports about changes have a journal of their own.
  */
+import type { Socket } from "node:net";
 import { performance } from "node:perf_hooks";
 import WebSocket from "ws";
-import type { Identify } from "@shared/generated/cortex_schemas";
-import { type Frame, opened, type Said, sealed } from "@shared/wire/envelope";
-import { showing, type Unheard, whyClosed } from "@shared/wire/greeting";
+import type { ClientProof, Identify } from "@shared/generated/cortex_schemas";
+import { type Frame, opened, type Payload, type Said, sealed } from "@shared/wire/envelope";
+import { Greeting, type Unheard, whyClosed } from "@shared/wire/greeting";
 
 export type Link =
     | "looking" // it was not tried yet
@@ -49,6 +51,10 @@ export const LARGEST = 2 ** 20;
 
 export class Connection {
     private socket: WebSocket | null = null;
+    /** What to say to somebody who proves to be Cortex. Null before we have asked them to. */
+    private prove: ((said: Payload) => Promise<ClientProof | null>) | null = null;
+    /** Both sides have proven on this line that they know the key. */
+    private proven = false;
     private address: string | null = null;
     private link: Link = "looking";
     private sequence = 0;
@@ -96,11 +102,15 @@ export class Connection {
     private dial(): void {
         clearTimeout(this.next);
         if (this.address === null) return;
+        // In this order: whoever picks up has to have been there before we called.
+        const greeting = new Greeting();
         const socket = new WebSocket(this.address, { perMessageDeflate: false, handshakeTimeout: this.pace.greeting });
         this.socket = socket;
         // A socket that was let go of speaks for nobody, whatever still arrives on it.
         const current = (): boolean => socket === this.socket;
-        socket.on("open", () => { if (current()) this.greet(); });
+        let at = "";
+        socket.on("upgrade", ({ socket: line }) => { at = whereIt(line); });
+        socket.on("open", () => { if (current()) this.greet(greeting, at); });
         socket.on("message", (data) => { if (current() && Buffer.isBuffer(data)) this.hear(data.toString()); });
         socket.on("pong", () => { if (current()) this.missed = 0; });
         socket.on("close", (code) => { if (current()) this.lost(code); });
@@ -108,15 +118,24 @@ export class Connection {
         socket.on("error", () => undefined);
     }
 
-    private greet(): void {
+    private greet(greeting: Greeting, at: string): void {
         const key = this.ports.key();
         if (key === null) {
             // Cortex writes its key before it listens. Whoever this is, it is not Cortex.
-            this.socket?.close();
+            this.socket?.terminate();
             return;
         }
         this.late = setTimeout(() => this.socket?.terminate(), this.pace.greeting);
-        this.write("AUTH", showing(key));
+        this.prove = (said) => greeting.answer(said, key, at);
+        this.write("AUTH", greeting.asks);
+    }
+
+    /** Whether it is Cortex that has picked up. Nobody else gets to hear anything more. */
+    private async look(said: Payload): Promise<void> {
+        const { socket } = this, ours = await this.prove?.(said).catch(() => null);
+        if (socket !== this.socket) return;
+        if (ours) this.proven = this.write("AUTH_PROOF", ours);
+        else socket?.terminate();
     }
 
     private introduce(epoch: string): void {
@@ -133,11 +152,10 @@ export class Connection {
 
     private hear(text: string): void {
         const frame = opened(text);
-        if (frame?.type === "AUTH_OK") {
-            if (this.link !== "up") this.introduce(frame.boot);
-        } else if (frame && this.link === "up") {
-            this.ports.heard(frame);
-        }
+        if (!frame) return;
+        if (this.link === "up") this.ports.heard(frame);
+        else if (frame.type === "AUTH_PROOF") void this.look(frame.payload);
+        else if (frame.type === "AUTH_OK" && this.proven) this.introduce(frame.boot);
     }
 
     private listenForLife(): void {
@@ -168,6 +186,8 @@ export class Connection {
     private letGo(): WebSocket | null {
         const socket = this.socket;
         this.socket = null;
+        this.prove = null;
+        this.proven = false;
         clearTimeout(this.late);
         clearInterval(this.beat);
         return socket;
@@ -187,4 +207,9 @@ export class Connection {
         this.link = link;
         this.ports.turned(link);
     }
+}
+
+/** Where this line has led to, as Cortex calls the place where it listens. A name may lead to more than one. */
+function whereIt({ remoteAddress: host = "", remotePort: port = 0 }: Socket): string {
+    return `${host.includes(":") ? `[${host}]` : host}:${port}`;
 }

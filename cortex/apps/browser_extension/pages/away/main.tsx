@@ -1,12 +1,13 @@
 import { render } from "preact";
-import { Brand } from "@shared/ui/mark";
 import { pressOnce } from "@shared/ui/once";
 import { isPaused } from "@shared/wire/front";
 import { type Press, tell } from "../../between/messages";
-import { isStill } from "../../between/standing";
+import { isStill, standing } from "../../between/standing";
 import { onTheWeb } from "../../worker/address";
 import { siteOf } from "../../worker/focus/sites";
+import { keepTime } from "../keep-time";
 import { follow, hidesWords, type Stored } from "../stored";
+import { asOf } from "../today";
 import { Away } from "./page";
 
 const root = document.getElementById("app") ?? document.body;
@@ -42,19 +43,14 @@ let leaving = false;
 
 function draw(): void {
     if (!latest || leaving) return;
-    const { ui, day } = latest, name = site ?? "This page";
-    if (ui.link === "unknown") {
-        // The browser has just started. In a moment it will be known whether anybody waits for anything.
-        render(<><header><Brand /></header><main><h1 class="unseen">{name}</h1></main></>, root);
-        return;
-    }
-    const { stay } = ui;
+    const { ui, day } = latest, { stay } = ui, name = site ?? "This page", unknown = ui.link === "unknown", hidden = hidesWords(latest);
     if (stay && stay.ends !== kept.ends) keep({ ...kept, ends: stay.ends });
     const waits = stay !== null && !ui.sites.some((one) => one.name === site && one.waits !== "yes");
-    document.title = waits ? `${name} can wait` : `${name} no longer waits`;
+    if (!unknown) document.title = waits ? `${name} can wait` : `${name} no longer waits`;
     render(
         <Away
-            site={name} waits={waits ? { goal: hidesWords(latest) || !day?.title_is_goal ? "" : day.title, until: stay.until } : null}
+            site={name} unknown={unknown} waits={waits ? { goal: hidden || !day?.title_is_goal ? "" : day.title, until: stay.until } : null}
+            day={asOf(day, Date.now(), waits ? stay : null)} apart={standing(ui) !== null} hidden={hidden} width={document.documentElement.clientWidth}
             why={stay ? "" : whyNot(latest)} still={isStill(ui, day)} leads={wanted !== null}
             onBack={back}
             onThrough={() => { through(waits && wanted ? { type: "anyway", url: wanted } : null); }}
@@ -65,7 +61,7 @@ function draw(): void {
 }
 
 function whyNot({ ui, day }: Stored): string {
-    if (ui.link === "up" && day && isPaused(day)) return "Cortex is paused.";
+    if (ui.link === "up" && day?.quieted && isPaused(day)) return `${day.quieted.title}.`;
     return kept.ends !== null && kept.ends <= Date.now() ? "The time is over." : "";
 }
 
@@ -88,6 +84,7 @@ void follow((stored) => {
     latest = stored;
     draw();
 });
+keepTime(draw);
 // The browser may have kept the whole page while somebody was at the site.
 addEventListener("pageshow", ({ persisted }) => {
     if (!persisted) return;

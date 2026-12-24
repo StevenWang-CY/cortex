@@ -29,25 +29,16 @@ def test_unknown_type_rejected() -> None:
         WSMessage(type="STAT_UPDATE", payload={})  # typo
 
 
-def test_roundtrip_pydantic_to_pydantic() -> None:
-    """``from_json(to_json(x)) == x`` for every field."""
+def test_a_message_is_read_as_it_was_written() -> None:
     original = WSMessage(
         type=MessageType.SUGGESTION_VIEW,
         payload={"headline": "Focus on one thing"},
-        timestamp=200.0,
         sequence=10,
         correlation_id="cid_abc",
         target_client_types=["chrome", "vscode"],
         source_client_type="daemon",
     )
-    restored = WSMessage.from_json(original.to_json())
-    assert restored.type == original.type
-    assert restored.payload == original.payload
-    assert restored.timestamp == original.timestamp
-    assert restored.sequence == original.sequence
-    assert restored.correlation_id == original.correlation_id
-    assert restored.target_client_types == original.target_client_types
-    assert restored.source_client_type == original.source_client_type
+    assert WSMessage.from_json(original.to_json()) == original
 
 
 def test_default_payload_is_empty_dict() -> None:

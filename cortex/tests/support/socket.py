@@ -9,7 +9,10 @@ from typing import Any, Self
 from uuid import uuid4
 
 from cortex.libs.auth import load_or_create_token
+from cortex.libs.auth.greeting import new_nonce
+from cortex.libs.config.ports import WEBSOCKET_PORT
 from cortex.services.api_gateway.websocket_server import WebSocketServer
+from cortex.tests.support.greeting import agreed, asks
 
 
 class Socket:
@@ -18,6 +21,8 @@ class Socket:
     def __init__(self, hear: Callable[[dict[str, Any]], None]) -> None:
         self._hear = hear
         self._said: asyncio.Queue[str | None] = asyncio.Queue()
+        self.local_address = "127.0.0.1", WEBSOCKET_PORT
+        """Where whoever holds the other end has reached Cortex."""
         self.closed: tuple[int, str] | None = None
         self.reads = asyncio.Event()
         """Whoever clears it has stopped reading."""
@@ -60,6 +65,7 @@ class Peer:
         self.heard: list[dict[str, Any]] = []
         self.socket = Socket(self.hear)
         self._server = server
+        self._key = self._nonce = ""
         self._answers: dict[str, Mapping[str, Any]] = {}
         self._served: asyncio.Task[None] | None = None
 
@@ -67,6 +73,8 @@ class Peer:
         """What Cortex says arrives here."""
 
         self.heard.append(frame)
+        if frame["type"] == "AUTH_PROOF" and self._nonce:
+            self._introduces_itself(frame["payload"])
         if frame["type"] in self._answers and frame["correlation_id"]:
             self.say(
                 _ANSWERS.get(frame["type"], frame["type"]), frame["correlation_id"],
@@ -85,21 +93,29 @@ class Peer:
         self._served = asyncio.create_task(self._server._serve(self.socket))
 
     async def comes(self, server: WebSocketServer | None = None) -> Self:
-        """Shows the key, says who it is, and is known when this returns."""
+        """Greets Cortex, says who it is, and is known when this returns."""
 
         self._server = there = server or self._server
         assert there is not None, "nobody has said to whom it connects"
         before = set(there.connected())
+        self._key, self._nonce = load_or_create_token(), new_nonce()
         self.open()
-        self.say("AUTH", auth_token=load_or_create_token(), protocol_version="2.0")
-        self.say(
-            "IDENTIFY", client_type=self.kind, client_instance_id=self.name,
-            **({"program": self.program} if self.program else {}),
-        )  # fmt: skip
+        self.say("AUTH", **asks(self._nonce))
         await until(
             lambda: any(line.id == self.name and line not in before for line in there.connected())
         )
         return self
+
+    def _introduces_itself(self, said: Mapping[str, Any]) -> None:
+        """Cortex has proven that it knows the key. So does this one, and says who it is."""
+
+        greeting = agreed(self._nonce, said, self.socket.local_address)
+        assert greeting.is_proven(self._key, "cortex", said["proof"]), "it is somebody else"
+        self.say("AUTH_PROOF", proof=greeting.proof(self._key, "client"))
+        self.say(
+            "IDENTIFY", client_type=self.kind, client_instance_id=self.name,
+            **({"program": self.program} if self.program else {}),
+        )  # fmt: skip
 
     async def goes(self) -> None:
         await self.socket.close()

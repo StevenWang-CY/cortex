@@ -60,6 +60,11 @@ function faults(): string[] {
         const column = Math.max(...[...day.querySelectorAll(".name")].map((name) => name.getBoundingClientRect().right));
         const near = [...day.querySelectorAll(".lane, .hour, .stay, .spoke, .under, .why, .now, .held")].filter((part) => part.getBoundingClientRect().width > 0 && part.getBoundingClientRect().left < column + 10);
         found.push(...near.map((part) => `on the names of the Macs: ${named(part)}`));
+        const words = [...day.querySelectorAll("text")].map((element) => [named(element), element.getBoundingClientRect()] as const);
+        for (const [index, [one, a]] of words.entries()) {
+            if (a.left < 0 || a.right > innerWidth) found.push(`it reaches out of the window: ${one}`);
+            for (const [other, b] of words.slice(index + 1)) if (Math.min(a.right, b.right) > Math.max(a.left, b.left) - 4 && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top) + 1) found.push(`they touch: ${one} and ${other}`);
+        }
     }
     // What is selected is highlighted as well.
     if (marked.length > 0 && document.activeElement instanceof HTMLInputElement && document.activeElement.selectionEnd !== document.activeElement.selectionStart) found.push("the highlighter is on the selection and somewhere else");

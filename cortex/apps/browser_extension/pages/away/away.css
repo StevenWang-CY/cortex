@@ -1,6 +1,5 @@
-@import "../page.css";
+@import "../lines.css";
 
-main { padding: 0 var(--side); display: grid; }
-section { align-self: end; padding-bottom: 14vh; }
-.bar { margin-top: 28px; }
+/* The room of what a new tab has below them, as long as there is some. */
+.day { grid-row: 2; margin-bottom: clamp(0px, 100vh - 560px, 240px); }
 .always { font: var(--small); color: var(--ink-3); }

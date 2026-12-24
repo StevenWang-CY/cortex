@@ -16,7 +16,6 @@ from __future__ import annotations
 import json
 import os
 import shlex
-import socket
 import struct
 import subprocess
 import sys
@@ -25,7 +24,6 @@ import traceback
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from cortex.libs.config.ports import WEBSOCKET_PORT
 from cortex.libs.utils.daemon_process import APP, DaemonProcess
 
 if TYPE_CHECKING:
@@ -116,13 +114,10 @@ def failure(why: object, *, of: str | None = None, detail: object | None = None)
 
 
 def is_running() -> bool:
-    """Programs can connect to it."""
+    """Programs can connect to it. If somebody else has its ports, nobody can, and Cortex is
+    opened like any other time: it says itself what is in its way."""
 
-    try:
-        with socket.create_connection(("127.0.0.1", WEBSOCKET_PORT), timeout=1):
-            return True
-    except OSError:
-        return False
+    return DaemonProcess().is_there(_key_if_there())
 
 
 def is_installed() -> bool:
@@ -161,7 +156,7 @@ def launch() -> Answer:
         time.sleep(0.5)
         if is_running():
             return {"status": "launched"}
-    return {"status": "timeout", "error": f"Nobody can connect to port {WEBSOCKET_PORT} yet"}
+    return {"status": "timeout", "error": "Nobody can connect to it yet"}
 
 
 def _start(*command: str) -> str:
@@ -224,8 +219,8 @@ def _key_if_there() -> str:
 def raise_window(target: str) -> Answer:
     """Have the desktop app come to the front.
 
-    If Cortex lets nobody in who comes from here, macOS brings it forward. That is when somebody
-    needs it most: it can say what is wrong.
+    If Cortex lets nobody in who comes from here, or if it is not Cortex that has its ports, macOS
+    brings it forward. That is when somebody needs it most: it can say what is wrong.
     """
 
     body = json.dumps({"target": target}).encode("utf-8")

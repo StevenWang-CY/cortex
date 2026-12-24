@@ -24,6 +24,7 @@ from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed
 
 from cortex.tests.link.driver import DOOR_KEY, ROOT, free_port, until
+from cortex.tests.support.greeting import greets
 from cortex.tests.support.linked import Patient
 
 
@@ -60,7 +61,7 @@ class Mac:
             await asyncio.sleep(0.02)
         assert self._line is not None
         key = self.home / "Library" / "Application Support" / "Cortex" / "auth.token"
-        await self.says("AUTH", auth_token=key.read_text().strip(), protocol_version="2.0")
+        await greets(self._line, key.read_text().strip())
         await self.says("IDENTIFY", client_type="desktop", client_instance_id="desktop_1")
         self._http = httpx.AsyncClient(
             base_url=f"http://127.0.0.1:{self.port}", trust_env=False, timeout=30,

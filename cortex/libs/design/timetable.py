@@ -81,6 +81,8 @@ class Drawing:
     """From where to where, how far down, and why."""
     marks: list[Point] = field(default_factory=list)
     now: float | None = None
+    agreed: tuple[float, str] | None = None
+    """Where that is over which was agreed on, and its time."""
 
 
 def lay_out(table: Timetable, frame: Frame) -> Drawing:
@@ -132,6 +134,9 @@ def lay_out(table: Timetable, frame: Frame) -> Drawing:
         ],
         marks=[(_even(across(mark.at)), _even(down(mark.lane))) for mark in table.marks],
         now=None if table.now is None else _even(across(table.now)),
+        agreed=(
+            None if table.agreed is None else (_even(across(table.agreed.at)), table.agreed.label)
+        ),
     )
 
 

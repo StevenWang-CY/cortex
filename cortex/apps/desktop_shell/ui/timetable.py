@@ -238,10 +238,10 @@ class Timetable(QLabel):
         if look.band:
             for x, _ in drawing.ticks:
                 painter.fillRect(QRectF(math.floor(x), top, 1, bottom - top), palette.rule)
-        if look.hours:
-            for x, label in drawing.ticks:
-                block = typeset(label, _HOUR)
-                block.draw(painter, x - block.width / 2, 0, palette.ink_3)
+        for hour, x in self._hours(drawing):
+            hour.draw(painter, x, 0, palette.ink_3)
+        for time, x in self._time(drawing):
+            time.draw(painter, x, 0, palette.ink)
         if now is not None and not self._held:
             painter.fillRect(QRectF(now - look.band / 2, top, look.band, bottom - top), palette.mark)
         for box in meant:
@@ -262,10 +262,8 @@ class Timetable(QLabel):
             self._draw_line(painter, drawing, palette.on_mark)
         painter.restore()
 
-        if now is not None and self._held:
-            # As on a pause key. The day's line ends at the first bar.
-            for x in (now - look.band * _BAR, now + look.band * _BAR):
-                painter.fillRect(QRectF(x, top, look.band * _BAR, bottom - top), palette.ink)
+        for x in self._bars(drawing):
+            painter.fillRect(QRectF(x, top, look.band * _BAR, bottom - top), palette.ink)
         if look.ring:
             painter.setPen(QPen(palette.ink, look.ring * 0.42))
             painter.setBrush(ground_of(self))
@@ -275,6 +273,38 @@ class Timetable(QLabel):
                 painter.drawEllipse(QPointF(min(x, free), y - look.gap * 0.27), look.ring, look.ring)
         for words, x, y in self._reasons(drawing):
             words.draw(painter, x, y, palette.ink_2, halo=ground_of(self))
+
+    def _bars(self, drawing: Drawing) -> tuple[float, ...]:
+        """Where each of the two bars of a pause begins. The day's line ends at the first. The second
+        stands where the pause is over. As long as nobody knows when, it is as on a pause key."""
+
+        if not self._held or drawing.now is None:
+            return ()
+        wide = self._look.band * _BAR
+        return drawing.now - wide, max(drawing.now + wide, drawing.agreed[0] if drawing.agreed else 0)
+
+    def _time(self, drawing: Drawing) -> list[tuple[Block, float]]:
+        """When a pause is over, if that is known, and where the words begin: over its bar."""
+
+        bars = self._bars(drawing)
+        if not bars or drawing.agreed is None or not self._look.hours:
+            return []
+        time = typeset(drawing.agreed[1], _HOUR)
+        over = bars[1] + self._look.band * _BAR / 2 - time.width / 2
+        return [(time, min(over, self.width() - _CLEAR - time.width))]
+
+    def _hours(self, drawing: Drawing) -> list[tuple[Block, float]]:
+        """Each hour, and where its words begin: over its line. One that would touch the time at
+        which a pause is over gives way to it."""
+
+        hours = [(typeset(label, _HOUR), x) for x, label in drawing.ticks if self._look.hours]
+        found = [(hour, x - hour.width / 2) for hour, x in hours]
+        for time, at in self._time(drawing):
+            found = [
+                (hour, x) for hour, x in found
+                if x + hour.width + 2 * _CLEAR <= at or at + time.width + 2 * _CLEAR <= x
+            ]
+        return found
 
     def _draw_line(self, painter: QPainter, drawing: Drawing, ink: QColor) -> None:
         """Where the person was, and what was hard going."""

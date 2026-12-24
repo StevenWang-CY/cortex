@@ -9,8 +9,6 @@ from __future__ import annotations
 
 import json
 import logging
-import urllib.error
-import urllib.request
 from collections.abc import Mapping
 from http import HTTPStatus
 from pathlib import Path
@@ -19,7 +17,7 @@ from typing import Any, Final, Literal
 from cortex.apps.desktop_shell.mistakes import note
 from cortex.apps.desktop_shell.views.days import export
 from cortex.apps.desktop_shell.views.settings import linking
-from cortex.libs.auth import load_token_or_none
+from cortex.libs.auth import calling, load_token_or_none
 from cortex.libs.config.settings import CortexConfig
 from cortex.libs.schemas.storage import StorageCopyResponse, StorageDeleteResponse
 from cortex.services.presentation.words import sentence
@@ -34,12 +32,14 @@ _LOG: Final = "Its log says what happened."
 _NOT_RUNNING: Final = "Cortex isn’t running on this Mac."
 _NO_ANSWER: Final = "Cortex didn’t answer. Try again in a moment."
 _TOO_OFTEN: Final = "That was too often. Try again in a minute."
-_DIRECTLY: Final = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-"""A proxy, set in the environment or for the whole Mac, knows no way to this Mac's own ports."""
 
 
 class Refused(Exception):
-    """Why not, in Cortex's own words."""
+    """Why not, in Cortex's own words. ``known``: it is the Cortex of this account that has said so."""
+
+    def __init__(self, why: str, *, known: bool = True) -> None:
+        super().__init__(why)
+        self.known = known
 
 
 def save_copy(config: CortexConfig, file: str) -> None:
@@ -113,9 +113,7 @@ def show_the_window(config: CortexConfig) -> Literal["", "no window", "other acc
         raised = _ask(config, "/dashboard/raise", within=_AT_ONCE)["raised"]
     except Refused as error:
         # The key is in the home of whoever has opened that one.
-        code = getattr(error.__cause__, "code", None)
-        locked = code in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN)
-        return "other account" if locked else "no answer"
+        return "no answer" if error.known else "other account"
     return "" if raised else "no window"
 
 
@@ -128,37 +126,41 @@ def why(error: Exception) -> str:
     return f"Something went wrong here. {_LOG}"
 
 
-def _ask(
-    config: CortexConfig, path: str, what: object = None, *, within: float = _WITHIN
-) -> Any:
-    request = urllib.request.Request(
-        f"http://{config.api.host}:{config.api.port}{path}", method="POST",
-        data=b"" if what is None else json.dumps(what).encode(),
-        headers={"Content-Type": "application/json", "X-Cortex-Auth-Token": load_token_or_none() or ""},
-    )  # fmt: skip
+def _ask(config: CortexConfig, path: str, what: object = None, *, within: float = _WITHIN) -> Any:
+    """Only the Cortex of this account gets to see the key, and what is asked. It need not be the
+    one in this program, which does not begin if somebody else has its ports."""
+
+    key, body = load_token_or_none(), None if what is None else json.dumps(what).encode()
     try:
-        with _DIRECTLY.open(request, timeout=within) as answer:
-            return json.loads(answer.read())
-    except urllib.error.HTTPError as error:
-        logger.error("Cortex has refused %s: %d", path.partition("?")[0], error.code)
-        raise _refused(error) from error
+        if key is None:
+            raise calling.NotCortex("Cortex has never run here, or it would have left a key")
+        code, said = calling.ask(
+            config.api.host, config.api.port, "POST", path, key=key, body=body, within=within
+        )
+        if code < HTTPStatus.BAD_REQUEST:
+            return json.loads(said)
     except (OSError, ValueError) as error:
         logger.error("Cortex has not answered %s: %s", path, type(error).__name__)
-        nobody = isinstance(getattr(error, "reason", error), ConnectionRefusedError)
-        raise Refused(_NOT_RUNNING if nobody else _NO_ANSWER) from error
+        stranger = isinstance(error, calling.NotCortex)
+        nobody = stranger or isinstance(error, ConnectionRefusedError)
+        raise Refused(_NOT_RUNNING if nobody else _NO_ANSWER, known=not stranger) from error
+    logger.error("Cortex has refused %s: %d", path.partition("?")[0], code)
+    raise _refused(code, said)
 
 
-def _refused(error: urllib.error.HTTPError) -> Refused:
+def _refused(code: int, said: bytes) -> Refused:
     """With its reason, if it has given one."""
 
-    if error.code == HTTPStatus.TOO_MANY_REQUESTS:
+    if code == HTTPStatus.TOO_MANY_REQUESTS:
         return Refused(_TOO_OFTEN)
     try:
-        reason = json.loads(error.read())["detail"]
-    except (OSError, ValueError, KeyError, TypeError):
+        reason = json.loads(said)["detail"]
+    except (ValueError, KeyError, TypeError):
         reason = None
-    said = reason if isinstance(reason, str) and reason else _LOG
-    return Refused(said)
+    return Refused(
+        reason if isinstance(reason, str) and reason else _LOG,
+        known=code not in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN),
+    )
 
 
 __all__ = [

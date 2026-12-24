@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QApplication, QToolTip
 from cortex.apps.desktop_shell.theme.motion import FirstLook
 from cortex.apps.desktop_shell.theme.palette import DAY, theme
 from cortex.apps.desktop_shell.ui.timetable import LOOKS, Hours, Timetable, height_of
-from cortex.libs.schemas.views import DayView, Stroke
+from cortex.libs.schemas.views import DayView, Stroke, Tick
 from cortex.libs.schemas.views import Timetable as Table
 from cortex.tests.support.desktop import (
     counted,
@@ -123,14 +123,69 @@ def test_the_numbers_are_those_of_the_browser() -> None:
     assert {name: asdict(look) for name, look in LOOKS.items()} == {name: theirs[name] for name in LOOKS}
 
 
-def test_paused_the_marker_parts_into_two_bars() -> None:
-    day = wide(DAYS["paused"].table, "window", 400, 24, held=True)
-    image = picture(day)
-    assert not pixels(image, DAY.mark)
-    bars = columns(image, DAY.ink, 26)
-    gaps = [there for here, there in zip(bars, bars[1:], strict=False) if there - here > 1]
-    assert len(gaps) == 1, f"not two bars: {bars}"
-    assert day.set_table(DAYS["paused"].table) and pixels(picture(day), DAY.mark), "resumed"
+def bars(day: Timetable) -> list[tuple[int, int]]:
+    """From where to where each bar of a pause is, below the hours and above the first line."""
+
+    dark = [x for x in range(day.width()) if picture(day).pixelColor(x, 27).lightness() < 130]
+    begins = [x for x in dark if x - 1 not in dark]
+    return [(begin, next(x for x in range(begin, day.width() + 1) if x not in dark)) for begin in begins]
+
+
+def over_the_lines(day: Timetable) -> dict[str, QRect]:
+    """The hours at the head, and the time at which a pause is over."""
+
+    return {one.words: one.box for one in read(day.window()) if one.box.bottom() < 24}
+
+
+@pytest.mark.parametrize("name", ["paused, and nobody knows for how long", "day ended"])
+@pytest.mark.parametrize(("size", "width", "margin"), [("window", 400, 24), ("page", 1200, 56)])
+def test_paused_the_marker_parts_into_two_bars(name: str, size: str, width: int, margin: int) -> None:
+    """As on a pause key. The day's line ends at the first."""
+
+    table, look = DAYS[name].table, LOOKS[size]  # type: ignore[index]
+    day = wide(table, size, width, margin, held=True)
+    assert not pixels(picture(day), DAY.mark)
+    (_, first), (second, end) = bars(day)
+    assert abs(first - (day.drawing().now or 0)) <= 1
+    assert abs(second - first - 0.42 * look.band) <= 1 and abs(end - second - 0.42 * look.band) <= 1
+    assert day.set_table(table) and pixels(picture(day), DAY.mark), "resumed"
+
+
+@pytest.mark.parametrize(("size", "width", "margin"), [("window", 400, 24), ("page", 1200, 56)])
+def test_the_second_bar_stands_where_a_pause_is_over_and_says_when(size: str, width: int, margin: int) -> None:
+    day = wide(DAYS["paused"].table, size, width, margin, held=True)
+    points, ((_, first), (second, end)) = day.drawing(), bars(day)
+    assert points.now is not None and points.agreed is not None
+    assert abs(first - points.now) <= 1 and abs(second - points.agreed[0]) <= 1
+    seen, hours = over_the_lines(day), {label for _, label in points.ticks}
+    assert abs(seen["16:32"].center().x() + 0.5 - (second + end) / 2) <= 1.5
+    # In little room the hour beside it gives way. Its line stays.
+    assert set(seen) == {"16:32", *hours} - ({"16"} if size == "window" else set())
+    assert len([x for x in columns(picture(day), DAY.rule, 27) if x < second]) == 5
+    dark = pixels(picture(day).copy(seen["16:32"]), DAY.ink)
+    assert dark and not pixels(picture(day).copy(seen["14"]), DAY.ink), "it is in ink, and the hours are not"
+
+
+@pytest.mark.parametrize("label", ["16:32", "12:32 pm"])
+@pytest.mark.parametrize(("size", "width", "margin"), [("window", 400, 24), ("page", 900, 56)])
+def test_wherever_a_pause_is_over_its_time_is_whole_and_touches_no_hour(
+    label: str, size: str, width: int, margin: int
+) -> None:
+    table = DAYS["paused"].table
+    day = wide(table, size, width, margin, held=True)
+    for at in range((table.now or 0) + 60_000, table.end + 1, 7 * 60_000):
+        day.set_table(table.model_copy(update={"agreed": Tick(at=at, label=label)}), held=True)
+        seen = over_the_lines(day)
+        time = seen.pop(label)
+        assert time.left() >= 0 and time.right() < width - 2, at
+        assert all(box.right() + 7 < time.left() or time.right() + 7 < box.left() for box in seen.values()), at
+
+
+def test_while_nobody_can_say_where_the_day_stands_nothing_says_when_a_pause_is_over() -> None:
+    """Cortex is not there. That is a pause of another kind, and the mark alone shows it."""
+
+    day = wide(DAYS["paused"].table.model_copy(update={"now": None}), "window", 400, 24, held=True)
+    assert bars(day) == [] and "16:32" not in over_the_lines(day) and "16" in over_the_lines(day)
 
 
 @pytest.mark.parametrize("size", ["window", "page"])

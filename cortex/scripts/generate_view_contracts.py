@@ -159,8 +159,9 @@ def days() -> dict[str, DayView]:
         ("studio", (12, 24), (13, 35)), ("book", (13, 58), (15, 27)),
     )
     night = [*stays(21, ("book", (21, 30), (23, 59))), *stays(22, ("book", (0, 4), (1, 40)))]
+    gone_over = [*TODAY[:-1], *stays(22, ("book", (13, 58), (15, 6)), ("studio", (15, 11), (15, 20)))]
     ended = replace(
-        ORDINARY, now=at(18, 41), stays=[*PAST, *TODAY, *late],
+        ORDINARY, now=at(18, 41), stays=[*PAST, *TODAY, *late], stopped=at(18, 41),
         quieted=Quieted(kind="day", until=at(4, 0, 23), title="Done for today"),
         begin=Begin("file", "parser.py, line 88"),
     )
@@ -193,10 +194,22 @@ def days() -> dict[str, DayView]:
         "the day after": replace(ORDINARY, macs=(BOOK,), stays=[s for s in PAST if s.mac == "book"], marks=[], goal=""),
         "past midnight": replace(ORDINARY, now=at(1, 41), macs=(BOOK,), stays=night, marks=[]),
         "paused": replace(
-            ORDINARY,
+            ORDINARY, stays=[*PAST, *gone_over], stopped=at(15, 20),
             quieted=Quieted(
                 kind="pause", until=at(16, 32), title="Paused until 16:32",
                 detail="From Mac Studio, at 15:20. Nothing is measured or suggested.",
+            ),
+        ),
+        "paused, and nobody knows for how long": replace(
+            ORDINARY, stopped=at(15, 27),
+            quieted=Quieted(kind="pause", title="Paused", detail="Nothing is measured or suggested."),
+        ),
+        "paused into the evening": replace(
+            ORDINARY, now=at(17, 58), stays=[*PAST, *TODAY, *late[:1], *stays(22, ("book", (17, 5), (17, 50)))],
+            stopped=at(17, 50),
+            quieted=Quieted(
+                kind="pause", until=at(18, 50), title="Paused until 18:50",
+                detail="Nothing is measured or suggested.",
             ),
         ),
         "quiet": replace(
@@ -443,7 +456,7 @@ def drawings() -> list[dict[str, Any]]:
     found = []
     for name, view in days().items():
         for size, frame in FRAMES.items():
-            if size in ("page", "small") or name in ("two Macs", "three Macs", "to and fro", "hard going"):
+            if size in ("page", "small") or name in ("two Macs", "three Macs", "to and fro", "hard going", "paused"):
                 if size in ("page", "window"):
                     frame = replace(frame, names=[LONG[lane.label] for lane in view.table.lanes])
                 found.append({

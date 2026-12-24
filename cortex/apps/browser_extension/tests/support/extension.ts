@@ -4,6 +4,7 @@
  * clock stands still until a test lets time pass.
  */
 import { vi } from "vitest";
+import { answerTo, type Made } from "../../../../../packages/countermand/ts/test/other-side";
 import type { Press, Report } from "../../between/messages";
 import { DAY, type DayView, type Snapshot, SNAPSHOT, UNKNOWN } from "../../between/snapshot";
 import { Chrome, ID, type Tab } from "./chrome";
@@ -36,8 +37,9 @@ interface Entry { readonly step: string; readonly phase: string; readonly heard:
 
 /** Taken before anybody replaces them. The first one really lets others go first. */
 const turn = globalThis.setImmediate;
-const digest = crypto.subtle.digest.bind(crypto.subtle);
-/** Timers and digests take turns, so often in a second, and in a long time at least so often. */
+/** These are worked out elsewhere, and nobody knows how long that takes. */
+const ELSEWHERE = (["digest", "importKey", "sign", "verify"] as const).map((name) => [name, crypto.subtle[name].bind(crypto.subtle) as (...asked: unknown[]) => Promise<never>] as const);
+/** Timers and what is worked out elsewhere take turns, so often in a second, and in a long time at least so often. */
 const STEP_MS = 500, STEPS = 200;
 
 export class Extension {
@@ -46,7 +48,8 @@ export class Extension {
     readonly log: string[] = [];
     /** What Cortex answers over HTTP. As a rule nobody is there. */
     http: (path: string, init: RequestInit) => Promise<Response> = () => Promise.reject(new TypeError("Failed to fetch"));
-    private digests = 0;
+    /** What is worked out elsewhere at the moment. */
+    private elsewhere = 0;
     /** The build the browser has loaded, whatever lies in the folder by now. */
     private loaded = this.chrome.folder.build;
     /** This browser goes on with what it has loaded, also when it is told to load it anew. */
@@ -58,13 +61,12 @@ export class Extension {
         const { chrome } = this;
         vi.stubGlobal("fetch", (url: string, init: RequestInit = {}) => (url.startsWith("chrome-extension:") ? chrome.fetch(url) : this.http(url, init)));
         vi.spyOn(console, "warn").mockImplementation((...said: unknown[]) => { this.log.push(said.join(" ")); });
-        // A digest is made elsewhere, and nobody knows how long that takes.
-        vi.spyOn(crypto.subtle, "digest").mockImplementation(async (...asked) => {
-            this.digests += 1;
+        for (const [name, real] of ELSEWHERE) vi.spyOn(crypto.subtle, name as "digest").mockImplementation(async (...asked) => {
+            this.elsewhere += 1;
             try {
-                return await digest(...asked);
+                return await real(...asked);
             } finally {
-                this.digests -= 1;
+                this.elsewhere -= 1;
             }
         });
         chrome.host = ({ command }) => ({ command, status: command === "get_auth_token" ? "ok" : "error", auth_token: KEY, error: "not in this test" });
@@ -128,7 +130,7 @@ export class Extension {
     }
 
     private async turns(): Promise<void> {
-        for (let calm = 0; calm < 5; calm = this.digests > 0 ? 0 : calm + 1) await new Promise((resolve) => { turn(resolve); });
+        for (let calm = 0; calm < 5; calm = this.elsewhere > 0 ? 0 : calm + 1) await new Promise((resolve) => { turn(resolve); });
     }
 
     /** So much time goes by, and alarms ring when they are due. */
@@ -181,12 +183,24 @@ export class Extension {
         if (line.readyState !== 0) throw new Error("the browser is not calling");
         line.accept();
         await this.settles();
-        if (!line.types.includes("AUTH")) throw new Error("it has not shown its key");
+        if (!await this.proves()) throw new Error("it has not proven that it knows the key");
         line.say("AUTH_OK", {}, { boot_id: epoch });
         await this.settles();
         if (settings) line.say("SETTINGS_SYNC", settings);
         if (day) line.say("DAY_VIEW", day);
         await this.settles();
+    }
+
+    /**
+     * Cortex proves that it knows the key, or somebody else tries to be taken for it. Whether
+     * the browser has proven the same after that.
+     */
+    async proves(made: Made = {}): Promise<boolean> {
+        const { line } = this, asked = line.sent.find(({ type }) => type === "AUTH");
+        if (!asked) throw new Error("it has not said that it wants to come in");
+        const { says, wants } = await answerTo(asked.payload, { key: KEY, at: new URL(line.url).host, ...made });
+        await this.says("AUTH_PROOF", says);
+        return line.sent.some(({ type, payload }) => type === "AUTH_PROOF" && payload.proof === wants);
     }
 
     /** The line is lost, or nobody picks up. */

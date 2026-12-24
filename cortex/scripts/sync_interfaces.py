@@ -47,6 +47,7 @@ _KIND: Final = {"desktop": DESKTOP, "chrome": BROWSER, "edge": BROWSER, "vscode"
 
 BEFORE: Final[Mapping[MessageType, str]] = {
     MessageType.AUTH: "client → Cortex",
+    MessageType.AUTH_PROOF: "Cortex → client, and back",
     MessageType.AUTH_OK: "Cortex → client",
     MessageType.PROTOCOL_ERROR: "Cortex → client",
     MessageType.IDENTIFY: "client → Cortex",

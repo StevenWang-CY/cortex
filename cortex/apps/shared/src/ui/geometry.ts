@@ -56,6 +56,8 @@ export interface Drawing {
     readonly underlined: readonly (readonly [from: number, to: number, y: number, why: string])[];
     readonly marks: readonly Point[];
     readonly now: number | null;
+    /** Where that is over which was agreed on, and its time. */
+    readonly agreed: readonly [x: number, label: string] | null;
 }
 
 export function layOut(table: Timetable, frame: Frame): Drawing {
@@ -96,7 +98,7 @@ export function layOut(table: Timetable, frame: Frame): Drawing {
         endedAt = stroke.end;
         lines[lines.length - 1]?.push([even(start), even(down(lane))], [even(end), even(down(lane))]);
     }
-    const now = table.now ?? null;
+    const now = table.now ?? null, agreed = table.agreed ?? null;
     return {
         begin,
         room,
@@ -110,6 +112,7 @@ export function layOut(table: Timetable, frame: Frame): Drawing {
                 [even(from), even(to), even(down(part.lane) + (frame.under ?? 0)), part.text] as const)),
         marks: (table.marks ?? []).map((mark) => [even(across(mark.at)), even(down(mark.lane))] as const),
         now: now === null ? null : even(across(now)),
+        agreed: agreed && [even(across(agreed.at)), agreed.label],
     };
 }
 

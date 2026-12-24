@@ -226,6 +226,9 @@ export function states(days: readonly string[], suggestions: readonly string[]):
 
         ...days.map((day) => newtab(day, { day })),
         newtab("unknown", { ui: { link: "unknown", ...unsaid } }),
+        newtab("staying", { ui: STAYING }),
+        newtab("staying, narrow", { ui: STAYING, width: 420, height: 800 }),
+        newtab("paused, narrow", { day: "paused", width: 420, height: 800 }),
         newtab("a long goal, narrow", { day: "a long goal", width: 420, height: 800 }),
         newtab("the longest Chinese goal", { change: { title: LONGEST_CHINESE } }),
         newtab("the longest Chinese goal, small", { change: { title: LONGEST_CHINESE }, width: 500, height: 400 }),
@@ -264,6 +267,9 @@ export function states(days: readonly string[], suggestions: readonly string[]):
 
         away("waits", {}),
         away("waits, without a goal or an end", { day: "no goal", ui: { stay: { until: "", ends: null } } }),
+        away("waits for longer than the hours are drawn", { ui: { ...STAYING, stay: { until: "20:30", ends: 1_797_967_800_000 } } }),
+        away("waits, on three Macs, low", { day: "three Macs", width: 1_024, height: 600 }),
+        away("waits, narrow", { width: 420, height: 800 }),
         away("waits, with a long goal", { day: "a long goal" }),
         ...([[1_280, 700], [1_440, 789], [1_024, 600], [1_280, 560], [420, 800]] as const).flatMap(([width, height]) => [
             away(`waits, with the longest goal, ${width} by ${height}`, { change: { title: LONGEST }, width, height }),

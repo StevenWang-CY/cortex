@@ -58,6 +58,11 @@ MADE = (
         r"|contracts/(views|timetable)\.json",
     ),
     Made(
+        "greeting", "generate_greeting_vectors", "proofs that both sides of the door make alike",
+        r"cortex/libs/auth/greeting\.py|cortex/libs/schemas/protocol\.py|cortex/libs/config/ports\.py"
+        r"|cortex/scripts/generate_greeting_vectors\.py|contracts/greeting\.json",
+    ),
+    Made(
         "participant", "generate_participant_vectors", "stories every participant ends alike",
         r"packages/countermand/src/.*\.py|cortex/libs/schemas/.*\.py|contracts/participant/.*"
         r"|cortex/scripts/(participant_stories|generate_participant_vectors)\.py",

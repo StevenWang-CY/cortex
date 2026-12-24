@@ -17,6 +17,7 @@ from cortex.apps.desktop_shell.views.now import STARTING, STOPPING, Away
 from cortex.apps.desktop_shell.views.remedies import SAYS
 from cortex.libs.schemas.realtime import GoalElsewhere
 from cortex.libs.schemas.session_report import SessionReport
+from cortex.link.shared import Pause
 from cortex.scripts.desktop_scenes import STOPPED
 from cortex.services.presentation.facts import MacLane
 from cortex.services.presentation.words import HOUR_MS, LOOKED_ON, MINUTE_MS
@@ -371,7 +372,7 @@ def test_what_was_known_a_minute_ago_stays_when_nobody_answers(life: Life) -> No
 
 def test_a_document_older_than_the_last_one_says_nothing(life: Life) -> None:
     life.opened()
-    life.tell_day(rev=7, held=True)
+    life.tell_day(rev=7, paused=Pause("pause", life.now))
     life.tell_day(rev=6)
     life.click(TODAY)
     assert not pixels(picture(life.page.day.table), DAY.mark), "still paused: two bars and no marker"
@@ -417,6 +418,20 @@ def marker(life: Life) -> int | None:
     pump()
     marked = [at.x() for at in pixels(picture(life.page.day.table), DAY.mark)]
     return time_at(life, (min(marked) + max(marked) + 1) / 2) if marked else None
+
+
+def test_an_opened_day_stands_still_in_a_pause_and_says_until_when(life: Life) -> None:
+    life.opened().click(TODAY)
+    life.tell_day(rev=7, paused=Pause("pause", life.now, life.now + 50 * MINUTE_MS))
+    line = life.page.day.table
+    before, points = picture(line), line.drawing()
+    assert points.now is not None and points.agreed is not None and points.agreed[1] == "17:50"
+    assert "17:50" in life.words and not pixels(before, DAY.mark)
+    life.now += 40 * MINUTE_MS
+    life.page._draw()
+    assert picture(line) == before
+    life.tell_day(rev=8)
+    assert line.drawing().agreed is None and pixels(picture(line), DAY.mark)
 
 
 def test_the_marker_is_at_the_present_minute_however_old_the_document_is(life: Life) -> None:
@@ -738,6 +753,6 @@ def test_a_cortex_that_was_away_counts_its_documents_anew(life: Life) -> None:
     life.tell_day(rev=500)
     life.page.apply_away(STOPPED)
     life.page.apply_away(None)
-    life.tell_day(rev=1, held=True)
+    life.tell_day(rev=1, paused=Pause("pause", life.now))
     life.click(TODAY)
     assert not pixels(picture(life.page.day.table), DAY.mark)

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IN_SIGHT } from "../../between/messages";
-import { dayNamed, DAYS, FILE, FILE_ROW, GOAL, QUESTION, quietOf, topOf } from "../support/documents";
+import { dayNamed, DAYS, FILE, FILE_ROW, GOAL, momentOf, QUESTION, quietOf, topOf } from "../support/documents";
 import { Ours } from "../support/page";
 
 let page: Ours;
@@ -103,6 +103,45 @@ describe("a new tab", () => {
             await page.press(title);
             expect(document.querySelector("input[name=goal]")?.className).toBe(long ? "headline long" : "headline");
         });
+});
+
+describe("what was agreed on", () => {
+    const NOW = momentOf(dayNamed("two Macs"));
+    const drawn = () => [document.querySelector(".page .until")?.textContent ?? null, document.querySelectorAll(".page .ahead").length];
+
+    it("is drawn up to its end while somebody stays on one thing, and gone once they let go", async () => {
+        await open();
+        expect(drawn()).toEqual([null, 0]);
+        await page.stands({ stay: { until: "16:20", ends: NOW + 52 * 60_000 } });
+        expect(drawn()).toEqual(["16:20", 1]);
+        await page.stands({ stay: { until: "", ends: null } });
+        expect(drawn()).toEqual([null, 0]);
+        await page.stands({ stay: null });
+        expect(drawn()).toEqual([null, 0]);
+    });
+
+    it("is not drawn where nobody can say how the day stands", async () => {
+        await open();
+        await page.stands({ stay: { until: "16:20", ends: NOW + 52 * 60_000 }, link: "down" });
+        expect([page.title, drawn()]).toEqual([GOAL, [null, 0]]);
+        await page.day("paused", { rev: 1e6 });
+        expect([drawn(), document.querySelector(".page .held")]).toEqual([[null, 0], null]);
+    });
+
+    it("stands still in a pause, whoever looks and for however long", async () => {
+        await open("paused");
+        // The line has drawn itself by then.
+        await page.passes(2_000);
+        const before = document.body.innerHTML, changes: MutationRecord[] = [];
+        const watching = new MutationObserver((seen) => { changes.push(...seen); });
+        watching.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+        expect(drawn()).toEqual(["16:32", 0]);
+        await page.passes(70 * 60_000);
+        await page.look(false);
+        await page.look(true);
+        expect([changes.length, document.body.innerHTML === before]).toEqual([0, true]);
+        watching.disconnect();
+    });
 });
 
 describe("the evening", () => {

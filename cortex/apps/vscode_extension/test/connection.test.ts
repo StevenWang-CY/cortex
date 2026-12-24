@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { type AddressInfo, createServer, type Socket } from "node:net";
-import { tmpdir } from "node:os";
+import { type AddressInfo, connect, createServer, type Server, type Socket } from "node:net";
+import { networkInterfaces, tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { WebSocket } from "ws";
@@ -9,11 +9,12 @@ import type { Frame } from "@shared/wire/envelope";
 import { isHere } from "../src/connection/address";
 import { Connection, LARGEST, type Link, type Pace, USUAL_PACE } from "../src/connection/connection";
 import { readKey } from "../src/connection/key";
-import { Door, type Said } from "./door";
+import { Door, KEY, type Said } from "./door";
 import { soon } from "./soon";
 
-const KEY = "k".repeat(43);
 const SELF = { client_type: "vscode", client_instance_id: "vscode_window_1", program: "Cursor" } as const;
+/** Not every machine has the second address of its own. */
+const SIX = Object.values(networkInterfaces()).flat().some((one) => one?.address === "::1");
 /** Tries often. Everything else takes longer than a test, unless it is what the test is about. */
 const QUICK: Pace = { first: 20, longest: 80, hurry: 400, greeting: 60_000, beat: 60_000 };
 
@@ -51,13 +52,14 @@ afterEach(async () => {
 });
 
 describe("the greeting", () => {
-    it("shows the key, then says who this is, then counts as up", async () => {
+    it("lets Cortex prove that it knows the key, does the same, then says who this is, then counts as up", async () => {
         connection.open(door.address);
         expect(connection.say("PAUSE_ACT", { kind: "pause" })).toBe(false);
         await soon(() => expect(links).toEqual(["up"]));
-        await soon(() => expect(door.types).toEqual(["AUTH", "IDENTIFY"]));
-        expect(door.said[0]?.payload).toEqual({ auth_token: KEY, protocol_version: "2.0", supported_protocol_versions: ["2.0"] });
-        expect(door.said[1]?.payload).toEqual(SELF);
+        await soon(() => expect(door.types).toEqual(["AUTH", "AUTH_PROOF", "IDENTIFY"]));
+        expect(door.said[0]?.payload).toEqual({ nonce: expect.stringMatching(/^[0-9a-f]{64}$/) as string, supported_protocol_versions: ["3.0"] });
+        expect(door.said[2]?.payload).toEqual(SELF);
+        expect(JSON.stringify(door.said)).not.toContain(KEY);
         expect(met).toEqual(["epoch-1"]);
     });
 
@@ -67,7 +69,7 @@ describe("the greeting", () => {
             met: () => connection.say("INTERVENTION_RECEIPT", {}),
         }, QUICK);
         connection.open(door.address);
-        await soon(() => expect(door.types).toEqual(["AUTH", "IDENTIFY", "INTERVENTION_RECEIPT"]));
+        await soon(() => expect(door.types).toEqual(["AUTH", "AUTH_PROOF", "IDENTIFY", "INTERVENTION_RECEIPT"]));
     });
 
     it("happens once, however often Cortex says welcome", async () => {
@@ -75,7 +77,7 @@ describe("the greeting", () => {
         await soon(() => expect(links).toEqual(["up"]));
         door.send(door.guests[0], "AUTH_OK", {});
         door.send(door.guests[0], "DAY_VIEW", {});
-        await soon(() => expect(heard).toHaveLength(1));
+        await soon(() => expect(heard.at(-1)?.type).toBe("DAY_VIEW"));
         expect([links, met]).toEqual([["up"], ["epoch-1"]]);
     });
 
@@ -84,8 +86,8 @@ describe("the greeting", () => {
         connection.open(door.address);
         await soon(() => expect(links).toEqual(["up"]));
         connection.again();
-        await soon(() => expect(door.types).toEqual(["AUTH", "IDENTIFY", "IDENTIFY"]));
-        expect(door.said[2]?.payload).toEqual(SELF);
+        await soon(() => expect(door.types).toEqual(["AUTH", "AUTH_PROOF", "IDENTIFY", "IDENTIFY"]));
+        expect(door.said[3]?.payload).toEqual(SELF);
         // Nothing was lost meanwhile, so nobody has to be told that they met.
         expect(met).toEqual(["epoch-1"]);
     });
@@ -98,7 +100,7 @@ describe("the greeting", () => {
         expect(connection.say("PAUSE_ACT", { kind: "pause" })).toBe(false);
         door.send(waiting[0], "DAY_VIEW", {});
         door.send(waiting[0], "AUTH_OK", {});
-        await soon(() => expect(door.types).toEqual(["AUTH", "IDENTIFY"]));
+        await soon(() => expect(door.types).toEqual(["AUTH", "AUTH_PROOF", "IDENTIFY"]));
         expect(heard).toEqual([]);
     });
 
@@ -110,8 +112,8 @@ describe("the greeting", () => {
         expect(links).toEqual(["down"]);
     });
 
-    it("is given up when nobody answers, and tried again", async () => {
-        door.welcome = () => undefined;
+    it.each(["meet", "welcome"] as const)("is given up when nobody answers, and tried again: %s", async (which) => {
+        door[which] = () => undefined;
         connection = line(KEY, { ...QUICK, greeting: 100 });
         connection.open(door.address);
         await soon(() => expect(door.guests.length).toBeGreaterThan(1));
@@ -146,12 +148,113 @@ describe("the greeting", () => {
         ["refused", 1011, "invalid auth token"],
         ["refused", 1008, "auth timeout"],
         ["outdated", 1002, "unsupported protocol"],
-    ] as const)("knows when it is %s (%i), and does not give up", async (link, code, reason) => {
-        door.welcome = (guest) => guest.close(code, reason);
+    ] as const)("knows when it is %s (%i), at whichever word, and does not give up", async (link, code, reason) => {
+        const { meet, welcome } = door;
+        for (const which of ["meet", "welcome"] as const) {
+            links.length = 0;
+            door[which] = (guest: WebSocket) => guest.close(code, reason);
+            connection.open(door.address);
+            await soon(() => expect(links.at(-1)).toBe(link));
+            Object.assign(door, { meet, welcome });
+            await soon(() => expect(links.slice(-2)).toEqual([link, "up"]));
+        }
+    });
+});
+
+describe("somebody else in the place of Cortex", () => {
+    const COMMAND = { type: "INTERVENTION_APPLY", payload: { intervention_id: "int_1" } };
+
+    it.each<readonly [string, Partial<Pick<Door, "made" | "meet">>]>([
+        ["says at once that all is well", { meet: (guest) => guest.send(JSON.stringify({ type: "AUTH_OK", payload: {} })) }],
+        ["proves to know another key", { made: { key: "f".repeat(64) } }],
+        ["sends back our own proof", { made: { side: "client" } }],
+        ["hands on what a Cortex at another port says", { made: { at: "127.0.0.1:9473" } }],
+        ["hands on what one at another address says", { made: { at: "[::1]:9473" } }],
+        ["speaks an older version", { made: { version: "2.0" } }],
+        ["sends nonsense", { meet: (guest) => guest.send('{"type": "AUTH_PROOF", "payload": {"proof": "0", "nonce": 7}}') }],
+    ])("hears a number and what we speak, and nothing else: somebody who %s", async (_, how) => {
+        const { welcome } = door;
+        Object.assign(door, how, { welcome: (guest: WebSocket) => { welcome(guest); guest.send(JSON.stringify(COMMAND)); } });
+        connection = line(KEY, { ...QUICK, greeting: 200 });
         connection.open(door.address);
-        await soon(() => expect(links).toEqual([link]));
-        door.welcome = (guest) => door.send(guest, "AUTH_OK", {});
-        await soon(() => expect(links).toEqual([link, "up"]));
+        await soon(() => {
+            for (const guest of door.guests) if (guest.readyState === guest.OPEN) guest.send(JSON.stringify(COMMAND));
+            expect(door.guests.length).toBeGreaterThan(3);
+        });
+        expect(connection.say("PAUSE_ACT", {})).toBe(false);
+        connection.close();
+        expect(door.said.map(({ type, payload }) => [type, Object.keys(payload)])).toEqual(door.said.map(() => ["AUTH", ["nonce", "supported_protocol_versions"]]));
+        expect(new Set(door.said.map(({ payload }) => payload.nonce)).size).toBe(door.said.length);
+        expect(JSON.stringify(door.said)).not.toMatch(new RegExp(`${KEY}|${SELF.client_instance_id}`));
+        // It is as if Cortex did not run.
+        expect([links, met, heard]).toEqual([["down"], [], []]);
+    });
+
+    /** They pick up, and what we say goes on to the real one, and back. */
+    async function between(port = 0): Promise<{ readonly server: Server; readonly callers: Socket[]; readonly heard: Buffer[]; hand(caller: Socket, on: number): void }> {
+        const callers: Socket[] = [], said: Buffer[] = [];
+        const server = createServer((caller) => callers.push(caller.on("error", () => undefined).on("data", (data) => said.push(data)).pause())).listen(port, "127.0.0.1");
+        await once(server, "listening");
+        return {
+            server, callers, heard: said,
+            hand(caller, on) {
+                const there = connect(on, "127.0.0.1").on("error", () => undefined);
+                caller.pipe(there).pipe(caller);
+            },
+        };
+    }
+
+    it("gets nowhere by handing on every word to a Cortex at another port", async () => {
+        const middle = await between();
+        middle.server.on("connection", (caller) => middle.hand(caller, door.port));
+        connection.open(`ws://127.0.0.1:${(middle.server.address() as AddressInfo).port}`);
+        await soon(() => expect(door.guests.length).toBeGreaterThan(1));
+        connection.close();
+        expect([links, door.types.every((type) => type === "AUTH")]).toEqual([["down"], true]);
+        expect(Buffer.concat(middle.heard).toString()).not.toContain(KEY);
+        middle.server.close();
+    });
+
+    it("gets nowhere by letting go of the port and not of us", async () => {
+        const middle = await between(), { port } = middle.server.address() as AddressInfo;
+        connection.open(`ws://127.0.0.1:${port}`);
+        await soon(() => expect(middle.callers).toHaveLength(1));
+        // Whoever has called stays on the line. Now the real one begins, at the very same address.
+        middle.server.close();
+        const real = await Door.open(port), since = performance.now();
+        real.meet = (guest, asks) => {
+            real.made = { listening_ms: Math.floor(performance.now() - since) };
+            return real.proves(guest, asks);
+        };
+        // They may take their time: what counts is when we have called, not when somebody has picked up.
+        await new Promise((resolve) => { setTimeout(resolve, 100); });
+        const [caller] = middle.callers;
+        if (caller) middle.hand(caller, port);
+        await soon(() => expect(links.at(-1)).toBe("up"));
+        // It was turned down once, and with the next call we have reached Cortex itself.
+        expect(links).toEqual(["down", "up"]);
+        expect(real.types.slice(0, 4)).toEqual(["AUTH", "AUTH", "AUTH_PROOF", "IDENTIFY"]);
+        await new Promise((resolve) => { setTimeout(resolve, 20); });
+        connection.close();
+        await real.close();
+    });
+
+    it.skipIf(!SIX)("gets nowhere by listening where a name leads as well", async () => {
+        const other = await Door.open(0, { host: "::1" });
+        other.meet = (guest, asks) => { other.made = { at: `127.0.0.1:${other.port}` }; return other.proves(guest, asks); };
+        connection.open(`ws://localhost:${other.port}`);
+        await soon(() => expect(other.guests.length).toBeGreaterThan(1));
+        connection.close();
+        expect([links, other.types.every((type) => type === "AUTH")]).toEqual([["down"], true]);
+        await other.close();
+    });
+
+    it.each(SIX ? ["127.0.0.1", "::1"] : ["127.0.0.1"])("is not Cortex itself, if somebody calls that by a name: %s", async (host) => {
+        const real = await Door.open(0, { host });
+        connection.open(`ws://localhost:${real.port}`);
+        await soon(() => expect(links).toEqual(["up"]));
+        connection.close();
+        await real.close();
     });
 });
 
@@ -164,11 +267,11 @@ describe("while it lasts", () => {
     it("numbers and dates what it says, and names the question it answers", async () => {
         const [wall, mono] = [Date.now(), Math.floor(performance.now() * 1_000_000)];
         connection.say("CONTEXT_RESPONSE", { a: 1 }, "question-7");
-        await soon(() => expect(door.said.map(({ sequence }) => sequence)).toEqual([1, 2, 3]));
-        const { sent_at_unix_ms: sent, sent_at_mono_ns: sentMono, ...rest }: Partial<Said> = door.said[2] ?? {};
+        await soon(() => expect(door.said.map(({ sequence }) => sequence)).toEqual([1, 2, 3, 4]));
+        const { sent_at_unix_ms: sent, sent_at_mono_ns: sentMono, ...rest }: Partial<Said> = door.said[3] ?? {};
         expect(rest).toEqual({
-            type: "CONTEXT_RESPONSE", payload: { a: 1 }, sequence: 3, correlation_id: "question-7", boot_id: "boot-1",
-            schema_version: "2.0", protocol_version: "2.0", event_id: expect.stringMatching(/^[0-9a-f-]{36}$/) as string,
+            type: "CONTEXT_RESPONSE", payload: { a: 1 }, sequence: 4, correlation_id: "question-7", boot_id: "boot-1",
+            protocol_version: "3.0", event_id: expect.stringMatching(/^[0-9a-f-]{36}$/) as string,
         });
         expect([Number(sent) >= wall, Number(sentMono) >= mono]).toEqual([true, true]);
     });
@@ -186,7 +289,7 @@ describe("while it lasts", () => {
         // A letter of these is three bytes long.
         expect(connection.say("CONTEXT_RESPONSE", { text: "文".repeat(LARGEST / 3) })).toBe(false);
         expect(connection.say("CONTEXT_RESPONSE", { text: "文".repeat(LARGEST / 4) })).toBe(true);
-        await soon(() => expect(door.said.map(({ type, sequence }) => [type, sequence]).at(-1)).toEqual(["CONTEXT_RESPONSE", 3]));
+        await soon(() => expect(door.said.map(({ type, sequence }) => [type, sequence]).at(-1)).toEqual(["CONTEXT_RESPONSE", 4]));
         expect(links).toEqual(["up"]);
     });
 
@@ -208,7 +311,7 @@ describe("when it breaks", () => {
         await soon(() => expect(met).toEqual(["epoch-1", "epoch-2"]));
         expect(links).toEqual(["up", "down", "up"]);
         expect(couldSay).toEqual([false]);
-        await soon(() => expect(door.types).toEqual(["AUTH", "IDENTIFY", "AUTH", "IDENTIFY"]));
+        await soon(() => expect(door.types).toEqual(["AUTH", "AUTH_PROOF", "IDENTIFY", "AUTH", "AUTH_PROOF", "IDENTIFY"]));
     });
 
     it("takes two signs of life without an answer for the end, and starts anew with whoever answers then", async () => {
@@ -350,7 +453,7 @@ describe("when it breaks", () => {
 describe("a line that was let go of", () => {
     it("is not heard any more, not even if its welcome is on the way", async () => {
         const other = await Door.open();
-        other.welcome = () => undefined;
+        other.meet = () => undefined;
         const waiting: WebSocket[] = [];
         door.welcome = (guest) => waiting.push(guest);
         connection.open(door.address);

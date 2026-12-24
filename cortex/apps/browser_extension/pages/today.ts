@@ -6,8 +6,9 @@
  * today.
  */
 import { QUESTION } from "@shared/ui/goal";
+import { isPaused } from "@shared/wire/front";
 import { hours24 } from "../between/hours";
-import type { DayView } from "../between/snapshot";
+import type { DayView, Stay } from "../between/snapshot";
 
 /** A day begins at four in the morning, as in `cortex/services/presentation/day.py`. */
 const NIGHT_ENDS = 4;
@@ -28,12 +29,18 @@ function holds({ day, until }: DayView, now: number): boolean {
     return until == null ? day === dayOf(now) : now < until;
 }
 
-export function asOf(day: DayView | null, now: number): DayView {
-    if (!day || !holds(day, now)) return blank(day, now);
-    const { table, quieted } = day;
-    // A night that was ended after four is over, and nobody is anywhere on its line any more.
-    const isOver = quieted?.kind === "day" && table.now == null;
-    return { ...day, table: { ...table, now: !isOver && now >= table.start && now <= table.end ? now : null } };
+/** The day at this moment. `stay`: until when somebody stays on one thing, which this browser alone knows. */
+export function asOf(day: DayView | null, now: number, stay: Stay | null = null): DayView {
+    if (!day || !holds(day, now)) return staying(blank(day, now), stay);
+    // In a day that was paused or ended time stands still.
+    if (isPaused(day)) return day;
+    const { table } = day;
+    return staying({ ...day, table: { ...table, now: now >= table.start && now <= table.end ? now : null } }, stay);
+}
+
+function staying(day: DayView, stay: Stay | null): DayView {
+    const { table } = day;
+    return stay?.ends && stay.ends > (table.now ?? Infinity) ? { ...day, table: { ...table, agreed: { at: stay.ends, label: stay.until } } } : day;
 }
 
 /** An empty sheet. All that is left of an earlier day are pages this browser can open by itself. */

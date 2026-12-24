@@ -1,9 +1,9 @@
 import type { ComponentChildren } from "preact";
 import { Brand } from "@shared/ui/mark";
+import { reasonsOf } from "@shared/ui/reasons";
 import type { DayView } from "../../between/snapshot";
 import { Day } from "../day";
 import { Headline } from "../headline";
-import { bare } from "../today";
 
 export type Reach =
     | "looking"
@@ -59,8 +59,8 @@ export function Setup({ reach, still, hidden, day, example, width, browser, onOp
                             <div class="bar"><button type="button" class="press main" onClick={onNewTab}>Open a new tab</button></div>
                         </section>
                         <Day
-                            table={!begun ? example : hidden ? bare(day.table) : day.table} unsaid={begun && hidden ? day.table.lanes ?? [] : []}
-                            width={width} hours24={begun ? day.hours24 : true} held={begun && still} draw
+                            table={begun ? day.table : example} hidden={begun && hidden}
+                            width={width} hours24={begun ? day.hours24 : true} held={begun && still} reasons={reasonsOf} draw
                         />
                         {!begun && (
                             <p class="under example">

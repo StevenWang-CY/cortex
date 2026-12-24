@@ -207,6 +207,11 @@ class CortexDaemon:
             unhurried()
         for port in (config.api.port, config.api.ws_port):
             self._doors.append(_open(config.api.host, port))
+        since = SYSTEM_CLOCK.monotonic_ns()
+        # A server closes its door when it ends. With a second hand on it the port stays taken until
+        # all of Cortex has ended: whoever is still connected to the one takes whoever answers at
+        # the other for Cortex too.
+        self._doors += [door.dup() for door in self._doors]
         self._is_the_daemon = True
         try:
             DaemonProcess.write()
@@ -226,8 +231,8 @@ class CortexDaemon:
         if self._over.is_set():
             return
         taking_up.result()
-        http, programs = self._doors
-        await self.server.start(programs)
+        http, programs, *_ = self._doors
+        await self.server.start(programs, since)
         if self._over.is_set():
             return
         self.http = HttpServer(create_app(self.reach()))

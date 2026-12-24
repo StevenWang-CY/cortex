@@ -72,6 +72,7 @@ export type SubmissionResult =
  */
 export type MessageType =
   | "AUTH"
+  | "AUTH_PROOF"
   | "AUTH_OK"
   | "PROTOCOL_ERROR"
   | "IDENTIFY"
@@ -274,6 +275,31 @@ export interface ArrivalView {
   model: string;
 }
 /**
+ * The first word of a client, ``AUTH``. An old one says its key here, which nobody looks at:
+ * it offers no version that is still spoken.
+ */
+export interface Auth {
+  /**
+   * Those it speaks, like '3.0'
+   *
+   * @maxItems 8
+   */
+  supported_protocol_versions?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string];
+  /**
+   * 32 random bytes. Another number every time
+   */
+  nonce?: string | null;
+}
+/**
  * Why a press changed nothing.
  */
 export interface AuthorizationDenied {
@@ -413,6 +439,30 @@ export interface ClaudeView {
    */
   limit: string;
 }
+/**
+ * ``AUTH_PROOF``, from the client: it knows the key as well.
+ */
+export interface ClientProof {
+  proof: string;
+}
+/**
+ * ``AUTH_PROOF``, from Cortex: it knows the key.
+ */
+export interface CortexProof {
+  /**
+   * What is spoken from here on
+   */
+  selected_protocol_version: string;
+  /**
+   * The number of Cortex, for the proof of the client
+   */
+  nonce: string;
+  /**
+   * For how long it has listened there. Whoever called before that has reached somebody else
+   */
+  listening_ms: number;
+  proof: string;
+}
 export interface DaemonStatusResponse {
   command: "status";
   status: "running" | "stopped";
@@ -538,9 +588,13 @@ export interface Timetable {
   start: number;
   end: number;
   /**
-   * Where the marker stands. Past days have none.
+   * Where the marker stands. Past days have none, and a day that was paused or ended stands still where that was.
    */
   now?: number | null;
+  /**
+   * When the pause is over, if that is on this day: '16:32'.
+   */
+  agreed?: Tick | null;
   ticks?: Tick[];
   lanes?: Lane[];
   /**
@@ -1357,6 +1411,14 @@ export interface PickUpAct {
   request_id: string;
 }
 /**
+ * Why the two do not understand each other. The connection ends.
+ */
+export interface ProtocolErrorPayload {
+  code: "unsupported_protocol" | "malformed_protocol";
+  offered_protocol_versions?: string[];
+  supported_protocol_versions?: string[];
+}
+/**
  * Bring the desktop app to the front.
  */
 export interface RaiseDashboardMessage {
@@ -1703,11 +1765,7 @@ export interface WSMessage {
     [k: string]: unknown;
   };
   /**
-   * Envelope schema version. Legacy decoded frames are 1.0.
-   */
-  schema_version?: string;
-  /**
-   * Negotiated transport protocol version.
+   * The version of the protocol that both have agreed on.
    */
   protocol_version?: string;
   /**
@@ -1726,11 +1784,6 @@ export interface WSMessage {
    * Producer clock domain; monotonic values compare only within it.
    */
   boot_id?: string;
-  /**
-   * @deprecated
-   * Deprecated v1 compatibility mirror of sent_at_unix_ms in UTC Unix seconds. Never use for elapsed-time decisions.
-   */
-  timestamp?: number | null;
   /**
    * Counts what the sender has said. A lower number is an older message.
    */

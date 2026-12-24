@@ -24,13 +24,13 @@ import signal
 import subprocess
 import tempfile
 import time
-import urllib.error
-import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
+from http import HTTPStatus
 from pathlib import Path
 from typing import Literal
 
+from cortex.libs.auth import calling
 from cortex.libs.config.ports import HTTP_API_PORT, WEBSOCKET_PORT
 from cortex.libs.utils.platform import get_config_dir
 
@@ -61,9 +61,6 @@ _LOOKED_FOR = (
     r"/cortex-dev( |$)",
 )
 """Words in the command lines of those that may be it."""
-
-_DIRECTLY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-"""A proxy, set in the environment or for the whole Mac, knows no way to this Mac's own ports."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,6 +167,12 @@ class DaemonProcess:
             return Stopped("stopped", "killed")
         return Stopped("failed", why="Cortex has not ended. Open it to see how it is doing.")
 
+    def is_there(self, key: str) -> bool:
+        """Whether programs can connect to it. That somebody has its ports says nothing: Cortex is
+        only who knows the key."""
+
+        return calling.is_cortex("127.0.0.1", HTTP_API_PORT, key, within=_ANSWERS_WITHIN)
+
     def ask(self, method: str, path: str, key: str = "", body: bytes | None = None) -> int | None:
         """The code of its answer, 0 if somebody is there and does not answer in time, or
         ``None`` if nobody is."""
@@ -179,22 +182,19 @@ class DaemonProcess:
     def answer(
         self, method: str, path: str, key: str = "", body: bytes | None = None
     ) -> tuple[int | None, bytes]:
-        """The same, and what it says."""
+        """The same, and what it says. Whoever cannot prove that they know the key does not get to
+        see it, and counts as one that has refused it."""
 
-        headers = {"Content-Type": "application/json"} | ({"X-Cortex-Auth-Token": key} if key else {})
-        request = urllib.request.Request(
-            f"http://127.0.0.1:{HTTP_API_PORT}{path}", method=method, headers=headers,
-            data=body if body is not None or method == "GET" else b"",
-        )  # fmt: skip
         try:
-            with _DIRECTLY.open(request, timeout=_ANSWERS_WITHIN) as answer:
-                return int(answer.status), bytes(answer.read())
-        except urllib.error.HTTPError as error:
-            return error.code, b""
-        except urllib.error.URLError as error:
-            return (None if isinstance(error.reason, ConnectionRefusedError) else 0), b""
-        except OSError as error:
-            return (None if isinstance(error, ConnectionRefusedError) else 0), b""
+            return calling.ask(
+                "127.0.0.1", HTTP_API_PORT, method, path, key=key, body=body, within=_ANSWERS_WITHIN
+            )
+        except ConnectionRefusedError:
+            return None, b""
+        except calling.NotCortex:
+            return HTTPStatus.UNAUTHORIZED, b""
+        except OSError:
+            return 0, b""
 
     def _is_gone(self, within: float) -> bool:
         until = self._now() + within

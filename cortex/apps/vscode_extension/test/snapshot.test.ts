@@ -289,7 +289,10 @@ describe("the status bar", () => {
 
     it.each(Object.entries(views.day))("in the state '%s'", (state, day) => {
         bar.show(up(day));
-        const expected: Record<string, string> = { paused: "Paused until 16:32", "day ended": "Done for today", "tomorrow is set": "Done for today" };
+        const expected: Record<string, string> = {
+            paused: "Paused until 16:32", "paused, and nobody knows for how long": "Paused", "paused into the evening": "Paused until 18:50",
+            "day ended": "Done for today", "tomorrow is set": "Done for today",
+        };
         expect(item()).toMatchObject({ text: expected[state] ?? "Cortex", color: undefined, backgroundColor: undefined });
     });
 

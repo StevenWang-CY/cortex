@@ -212,6 +212,30 @@ async def test_whoever_finds_another_cortex_leaves_everything_as_it_is(tmp_path:
     assert DaemonProcess.written() is None
 
 
+async def test_nobody_else_gets_a_port_while_a_program_is_still_connected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """HTTP ends first. A browser that has just asked Cortex to quit over its line does so there as
+    well, and shows the key."""
+
+    taken: list[bool] = []
+    async with running(tmp_path) as daemon:
+        ports, stop = (daemon.config.api.port, daemon.config.api.ws_port), daemon.server.stop
+
+        async def last() -> None:
+            for port in ports:
+                with pytest.raises(OSError):
+                    socket.create_server(("127.0.0.1", port))
+                taken.append(True)
+            await stop()
+
+        monkeypatch.setattr(daemon.server, "stop", last)
+        await daemon.stop()
+    assert taken == [True, True]
+    for port in ports:
+        socket.create_server(("127.0.0.1", port)).close()
+
+
 async def test_a_database_that_cannot_be_read_ends_the_start(tmp_path: Path) -> None:
     """Nobody could say whether something still has to be taken back."""
 

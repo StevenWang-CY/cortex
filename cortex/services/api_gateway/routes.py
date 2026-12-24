@@ -10,16 +10,19 @@ import asyncio
 import errno
 import logging
 from collections.abc import Iterator
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 
 from cortex import __version__
-from cortex.libs.auth import rotate_token
+from cortex.libs.auth import load_token_or_none, rotate_token
+from cortex.libs.auth.greeting import NONCE, OVER_HTTP, Greeting, address, new_nonce
 from cortex.libs.schemas.api import (
     AnotherKeyResponse,
     DashboardRaiseRequest,
     DashboardRaiseResponse,
     HealthResponse,
+    KeyProofResponse,
     ShutdownResponse,
 )
 from cortex.libs.schemas.storage import (
@@ -64,6 +67,24 @@ async def health(request: Request, reach: Asked) -> HealthResponse:
     )
 
 
+@health_router.get("/key/proof")
+async def key_proof(
+    request: Request, reach: Asked, nonce: Annotated[str, Query(pattern=NONCE)]
+) -> KeyProofResponse:
+    """Prove that this is Cortex, to somebody who is about to show the key. They ask first, on the
+    connection on which they will show it, and send a number that they have made up."""
+
+    key = load_token_or_none()
+    if key is None:
+        raise HTTPException(status_code=503, detail="There is no key.")
+    host, port = request.scope["server"]
+    greeting = Greeting(OVER_HTTP, nonce, new_nonce(), address(host, port), reach.server.listening_ms())
+    return KeyProofResponse(
+        nonce=greeting.cortex_nonce, listening_ms=greeting.listening_ms,
+        proof=greeting.proof(key, "cortex"),
+    )  # fmt: skip
+
+
 @router.post("/shutdown")
 async def shutdown(reach: Asked) -> ShutdownResponse:
     """Quit. The answer goes out first."""
@@ -88,7 +109,7 @@ async def raise_dashboard(
 
 @router.post("/key/another")
 async def another_key(reach: Asked) -> AnotherKeyResponse:
-    """Make another key. Whoever is connected has shown the old one, and has to come back."""
+    """Make another key. Whoever is connected has come in with the old one, and has to come back."""
 
     try:
         await asyncio.to_thread(rotate_token)

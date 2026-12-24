@@ -23,6 +23,7 @@ from cortex.apps.desktop_shell.views.suggestion.card import SuggestionCard
 from cortex.apps.desktop_shell.window import MainWindow
 from cortex.libs.auth import load_token_or_none
 from cortex.libs.schemas.realtime import BreathingScreen
+from cortex.libs.utils import daemon_process
 from cortex.scripts import native_host
 from cortex.services.camera import Reading, Value
 from cortex.services.runtime_daemon import CortexDaemon
@@ -334,7 +335,7 @@ def test_start_cortex_in_a_browser_works_while_the_app_is_open(
         QTimer.singleShot(0, app.life, app.life.comes_back)
         return ""
 
-    monkeypatch.setattr(native_host, "WEBSOCKET_PORT", app.api.ws_port)
+    monkeypatch.setattr(daemon_process, "HTTP_API_PORT", app.api.port)
     monkeypatch.setattr(native_host, "is_installed", lambda: True)
     monkeypatch.setattr(native_host, "_start", open_the_app)
     answers: list[object] = []

@@ -93,7 +93,13 @@ class Timetable(View):
 
     start: int = Field(ge=0)
     end: int = Field(ge=0)
-    now: int | None = Field(default=None, description="Where the marker stands. Past days have none.")
+    now: int | None = Field(
+        default=None, description="Where the marker stands. Past days have none, and a day that was"
+        " paused or ended stands still where that was.",
+    )
+    agreed: Tick | None = Field(
+        default=None, description="When the pause is over, if that is on this day: '16:32'."
+    )
     ticks: tuple[Tick, ...] = ()
     lanes: tuple[Lane, ...] = ()
     strokes: tuple[Stroke, ...] = Field(default=(), description="In order of time.")

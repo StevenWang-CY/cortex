@@ -11,10 +11,14 @@ Everything here stays on one Mac. What several Macs tell each other is in
 | `ws://127.0.0.1:9473` | everything that clients say and hear |
 | `http://127.0.0.1:9472` | a few things that are asked for once, and take longer |
 
-Nobody can reach them from another computer. On this Mac any program can, so both ask for the key: 64
-hexadecimal digits in `~/Library/Application Support/Cortex/auth.token`, a file that only your
-account can read. *Make a new one* in Settings, *Privacy*, puts another in its place. So read it
+Nobody can reach them from another computer. On this Mac any program can, so both want to know that
+you have the key: 64 hexadecimal digits in `~/Library/Application Support/Cortex/auth.token`, a file that
+only your account can read. *Make a new one* in Settings, *Privacy*, puts another in its place. So read it
 again each time you are turned away.
+
+The same is true the other way round. While Cortex isn't running any program of this Mac can listen at its
+ports, also one of another account. So never send the key to somebody who has not proven that they know it
+already.
 
 ## The WebSocket
 
@@ -25,21 +29,38 @@ It prints how the day stands, now and whenever that changes. It needs Python and
 
 ```python
 import asyncio
+import hashlib
+import hmac
 import json
+import secrets
+import time
 from pathlib import Path
 
 import websockets
 
 KEY = Path("~/Library/Application Support/Cortex/auth.token").expanduser()
+CORTEX = "127.0.0.1:9473"
+
+
+def proof(side, *agreed):
+    text = "\n".join(["cortex greeting", side, *map(str, agreed)])
+    return hmac.new(KEY.read_text().strip().encode(), text.encode(), hashlib.sha256).hexdigest()
 
 
 async def main():
-    async with websockets.connect("ws://127.0.0.1:9473") as cortex:
+    began, nonce = time.monotonic(), secrets.token_hex(32)
+    async with websockets.connect(f"ws://{CORTEX}") as cortex:
 
         async def say(what, **payload):
             await cortex.send(json.dumps({"type": what, "payload": payload}))
 
-        await say("AUTH", auth_token=KEY.read_text().strip(), protocol_version="2.0")
+        await say("AUTH", nonce=nonce, supported_protocol_versions=["3.0"])
+        said = json.loads(await cortex.recv())["payload"]
+        agreed = "3.0", nonce, said["nonce"], CORTEX, said["listening_ms"]
+        was_there = said["listening_ms"] >= 1000 * (time.monotonic() - began)
+        if not (was_there and hmac.compare_digest(said["proof"], proof("cortex", *agreed))):
+            raise SystemExit("That is not Cortex.")
+        await say("AUTH_PROOF", proof=proof("client", *agreed))
         await say("IDENTIFY", client_type="desktop", client_instance_id="my-first-client")
         async for said in cortex:
             message = json.loads(said)
@@ -52,12 +73,35 @@ asyncio.run(main())
 
 ### The greeting
 
-1. Say `AUTH` within 30 seconds, with the key and the versions you speak. `AUTH_OK` names the one that
-   is spoken from here on. Today that is 2.0.
-2. Say `IDENTIFY`: which kind of client you are, and a name of 8 to 128 letters that stays the same when
+Both sides show that they know the key, and neither says it.
+
+1. Say `AUTH`, with the versions you speak and a `nonce`: 32 random bytes in hexadecimal digits, others
+   each time.
+2. Cortex says `AUTH_PROOF`: the version that is spoken from here on, today 3.0, a `nonce` of its own,
+   for how many milliseconds it has listened at this address, and its proof.
+3. Look at that. If the proof is not the right one, or Cortex has listened for a shorter time than has gone
+   by since you began to call, you have reached somebody else. Hang up without another word.
+4. Otherwise say `AUTH_PROOF` with yours. Cortex says `AUTH_OK`.
+5. Say `IDENTIFY`: which kind of client you are, and a name of 8 to 128 letters that stays the same when
    you come back. If two come by one name, the later one stays.
-3. Cortex says how things stand: `SETTINGS_SYNC`, `DAY_VIEW`, what is still to be undone in your program,
+6. Cortex says how things stand: `SETTINGS_SYNC`, `DAY_VIEW`, what is still to be undone in your program,
    and `SUGGESTION_VIEW` if there is one. A desktop also hears `CONNECTED` and `MACS_VIEW`.
+
+A proof is the HMAC-SHA256 of seven lines, in hexadecimal digits, with the key as it stands in the file:
+
+| Line | For example |
+| --- | --- |
+| what it is | `cortex greeting` |
+| who proves it | `cortex` or `client` |
+| the version | `3.0` |
+| your `nonce`, then that of Cortex | two lines |
+| the address you have reached | `127.0.0.1:9473`, or `[::1]:9473` |
+| `listening_ms` | `86400000` |
+
+[`contracts/greeting.json`](../contracts/greeting.json) has some to compare yours with. The last two lines are
+there for whoever sits in between and hands every word on to the real Cortex: only one program can listen
+at an address, so if Cortex has been at the one you called since before you called, nobody else has picked
+up.
 
 There are four kinds of clients, because Cortex has to know what it may ask of one: `desktop`, `chrome`,
 `edge` and `vscode`. The last three are asked what is open and are told to change something. Whoever only
@@ -76,8 +120,8 @@ What Cortex does not understand changes nothing. A connection ends for one of th
 | Code | Why |
 | --- | --- |
 | 403, before it begins | A web page wants to connect. Only extensions may. |
-| 1008 | No key was shown within 30 seconds. |
-| 1011 | There was no key, a wrong one, or there is another by now. Or this client did not read for five seconds. |
+| 1008 | The greeting was not over within 30 seconds. |
+| 1011 | The proof was missing or wrong, or there is another key by now. Or this client did not read for five seconds. |
 | 1002 | There is no version that both speak. |
 | 1000 | Cortex has ended, or the same client has come once more. |
 
@@ -91,12 +135,13 @@ is sent to whoever is slow.
 
 | Message | Way | What it says |
 | --- | --- | --- |
-| `AUTH` | client → Cortex | The first message of every client, with the key of this Mac and the versions of the protocol it speaks. Nothing else is heard before. |
-| `AUTH_OK` | Cortex → client | The key was right. Names the version that is spoken from here on. |
+| `AUTH` | client → Cortex | The first message of every client: [`Auth`](../cortex/libs/schemas/protocol.py). A number that it has made up, and the versions of the protocol it speaks. It does not say the key, because it cannot know yet who listens. |
+| `AUTH_PROOF` | Cortex → client, and back | Whoever says this knows the key of this Mac. Cortex says it first: [`CortexProof`](../cortex/libs/schemas/protocol.py). If that is right the client answers alike: [`ClientProof`](../cortex/libs/schemas/protocol.py). If not, it has reached somebody else, and leaves without another word. |
+| `AUTH_OK` | Cortex → client | Both have proven it. From here on everything else is heard. |
 | `PROTOCOL_ERROR` | Cortex → client | There is no version that both speak. The connection ends. |
 | `IDENTIFY` | client → Cortex | Who this is: [`Identify`](../cortex/libs/schemas/ws_message.py). Cortex then says what concerns this client: its settings, the day, the suggestion, and every undo that waits for it. |
 | `ERROR` | Cortex → client | The answer to a question that Cortex could not answer: `{code, detail}`. |
-| `SHUTDOWN` | client → Cortex | Quit Cortex. The key has to be in it once more. |
+| `SHUTDOWN` | client → Cortex | Quit Cortex. The key itself has to be in it. By then Cortex has proven that it knows it, so nobody learns anything. |
 
 #### What the surfaces draw
 
@@ -216,16 +261,20 @@ done when it ends each of them the way it is written there.
 
 ## HTTP
 
-Show the key in a header, as `X-Cortex-Auth-Token: <key>` or `Authorization: Bearer <key>`. Only `/health`
-answers without it, and tells whether Cortex runs, its version and since when.
+Show the key in a header, as `X-Cortex-Auth-Token: <key>` or `Authorization: Bearer <key>`. Two routes answer
+without it. `/health` tells whether Cortex runs, its version and since when. And here the key itself goes
+over the line, so ask `/key/proof?nonce=<yours>` first, on the same connection. The answer has the `nonce`
+of Cortex, `listening_ms` and a `proof` for the side `cortex`, as in the greeting, only that `http` stands
+where the version does. [`calling.py`](../cortex/libs/auth/calling.py) does that in Python.
 
 <!-- routes: written by `python -m cortex.scripts.sync_interfaces`. Its words are those of the routes. -->
 | Route | What it does |
 | --- | --- |
 | `GET /health` | Whether Cortex is there, and works. |
+| `GET /key/proof` | Prove that this is Cortex, to somebody who is about to show the key. They ask first, on the connection on which they will show it, and send a number that they have made up. |
 | `POST /shutdown` | Quit. The answer goes out first. |
 | `POST /dashboard/raise` | Bring the window of the desktop app to the front, if there is one. It wants [`DashboardRaiseRequest`](../cortex/libs/schemas/api.py). |
-| `POST /key/another` | Make another key. Whoever is connected has shown the old one, and has to come back. |
+| `POST /key/another` | Make another key. Whoever is connected has come in with the old one, and has to come back. |
 | `GET /storage/status` | How the database is doing, looked at just now, and how long what is in it is kept. |
 | `POST /storage/copy` | Make a copy of everything, for whoever asks to move it to where the person wants it. |
 | `POST /storage/delete` | Erase what was asked for, and say what may be left outside. It wants [`StorageDeleteRequest`](../cortex/libs/schemas/storage.py). |

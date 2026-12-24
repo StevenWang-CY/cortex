@@ -50,12 +50,19 @@ Paths begin in `cortex/`. `browser_extension/` and `desktop_shell/` are in `cort
   editor that is connected, and version 0.3.15 killed those. The words of its command line
   also stand in that of a shell which looks for them. (`libs/utils/daemon_process.py`,
   `tests/unit/test_daemon_process.py`)
-- **It is ended in this order**: `SHUTDOWN`, and 300 ms before the connection is left,
-  because the message is lost otherwise; `POST /shutdown` with the key; up to 20 seconds in
-  which nobody disturbs it (the daemon takes 15 at most, the app 18); then the native host,
-  which sends `SIGTERM`, and five seconds later `SIGKILL`. It has stopped when somebody has
-  seen that the process is gone, and not when it stops answering.
-  (`browser_extension/worker/lifecycle`)
+- **The key is shown to nobody who has not proven that they know it.** A port belongs to the Mac
+  and not to an account, so while Cortex does not run a program of another account can listen
+  there. Over the WebSocket both sides prove it and neither says it, and Cortex goes first. Over
+  HTTP Cortex proves it on the connection on which the key is shown after that. That somebody
+  listens on its ports never means that Cortex runs. (`libs/auth/greeting.py`,
+  `libs/auth/calling.py`, `apps/shared/src/wire/greeting.ts`, `tests/unit/test_the_greeting.py`)
+- **It is ended in this order**: `SHUTDOWN` over the line, and 300 ms before that is left,
+  because the message is lost otherwise; `POST /shutdown` with the key, if the line is still
+  open; up to 20 seconds in which nobody disturbs it (the daemon takes 15 at most, the app 18);
+  then the native host, which asks over HTTP as well, sends `SIGTERM`, and five seconds later
+  `SIGKILL`. If there is no open line nobody has proven that they are Cortex, and the native
+  host begins at once. It has stopped when somebody has seen that the process is gone, and not
+  when it stops answering. (`browser_extension/worker/lifecycle`, `libs/utils/daemon_process.py`)
 - **One thing at a time.** A start that is pressed during a stop waits for its end.
   (`browser_extension/worker/lifecycle`, `desktop_shell/app/engine.py`)
 - **`QApplication.quit()` is a question.** `desktop_shell/app/life.py` takes it, puts everything

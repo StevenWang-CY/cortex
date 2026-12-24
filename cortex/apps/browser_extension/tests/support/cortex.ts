@@ -1,9 +1,11 @@
 /**
  * A Cortex that is only pretended: it lets the browser in, sends documents,
- * hands out commands and believes receipts, all over real sockets.
+ * hands out commands and believes receipts, all over real sockets. With another
+ * key than the native host's it is somebody else who has taken its place.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { type WebSocket, WebSocketServer } from "ws";
+import { answerTo } from "../../../../../packages/countermand/ts/test/other-side";
 import type { DayView, SuggestionView } from "../../between/snapshot";
 import { toDo, toUndo } from "./commands";
 import { dayNamed, momentOf, suggestionNamed } from "./documents";
@@ -34,14 +36,20 @@ export class Cortex {
     target = "https://example.com/";
     /** The key the native host finds. */
     key = KEY;
-    /** The key that opens the door, if that is another one. */
-    takes: string | null = null;
+    /** The key that whoever listens here knows, if that is another one. */
+    knows: string | null = null;
+    /** It sends everybody away who wants to come in. */
+    shut = false;
+    /** What it was shown over HTTP as a key. */
+    readonly shown: string[] = [];
     /** What is different about every day that is sent. */
     change: Partial<DayView> = {};
     /** How many lines have ended by themselves. */
     lost = 0;
     private rev = 0;
     private sequence = 0;
+    /** When it has begun to listen. */
+    private since = 0;
     private readonly lines = new Set<WebSocket>();
     private servers: { readonly http: Server; readonly socket: WebSocketServer } | null = null;
     private command: Awaited<ReturnType<typeof toDo>> | null = null;
@@ -61,6 +69,7 @@ export class Cortex {
             new Promise<void>((resolve, reject) => { http.once("error", reject).listen(HTTP, "127.0.0.1", resolve); }),
             new Promise((resolve, reject) => { socket.once("error", reject).once("listening", resolve); }),
         ]);
+        this.since = performance.now();
     }
 
     async stop(): Promise<void> {
@@ -115,26 +124,34 @@ export class Cortex {
     // -- letting somebody in ------------------------------------------------------
 
     private greet(line: WebSocket): void {
-        let known = false;
-        line.on("close", () => { if (this.lines.delete(line)) this.lost += 1; });
-        line.on("message", (data) => {
-            const frame = JSON.parse(String(data)) as Said;
-            this.heard.push(frame);
-            if (frame.type === "AUTH") {
-                if (frame.payload.auth_token !== (this.takes ?? this.key)) { line.close(1011, "invalid auth token"); return; }
-                known = true;
-                line.send(JSON.stringify({ type: "AUTH_OK", payload: { selected_protocol_version: "2.0" }, sequence: 0, boot_id: this.epoch }));
-            } else if (!known) {
-                line.close(1011, "auth required");
-            } else if (frame.type === "IDENTIFY") {
+        let known = false, wants: string | null = null;
+        const tell = (type: string, payload: object): void => { line.send(JSON.stringify({ type, payload, sequence: 0, boot_id: this.epoch })); };
+        const hear = async (frame: Said): Promise<void> => {
+            if (known && frame.type === "IDENTIFY") {
                 this.lines.add(line);
                 this.instance = String(frame.payload.client_instance_id);
                 this.say("SETTINGS_SYNC", { execution_mode: "authorized", minimum_consent_revision: 0 });
                 this.sendDay();
                 if (this.suggestion) this.say("SUGGESTION_VIEW", { ...this.suggestion, rev: ++this.rev });
+            } else if (known) {
+                await this.take(frame);
+            } else if (frame.type === "AUTH" && !this.shut) {
+                const listening_ms = Math.floor(performance.now() - this.since);
+                const answer = await answerTo(frame.payload, { key: this.knows ?? this.key, at: `127.0.0.1:${SOCKET}`, listening_ms });
+                wants = answer.wants;
+                tell("AUTH_PROOF", answer.says);
+            } else if (frame.type === "AUTH_PROOF" && frame.payload.proof === wants) {
+                known = true;
+                tell("AUTH_OK", {});
             } else {
-                void this.take(frame);
+                line.close(1011, "auth required");
             }
+        };
+        line.on("close", () => { if (this.lines.delete(line)) this.lost += 1; });
+        line.on("message", (data) => {
+            const frame = JSON.parse(String(data)) as Said;
+            this.heard.push(frame);
+            void hear(frame);
         });
     }
 
@@ -181,7 +198,9 @@ export class Cortex {
         response.setHeader("Access-Control-Allow-Origin", request.headers.origin ?? "*");
         response.setHeader("Access-Control-Allow-Headers", "X-Cortex-Auth-Token");
         if (request.method === "OPTIONS") { response.end(); return; }
-        if (request.url === "/shutdown" && request.headers["x-cortex-auth-token"] !== this.key) response.statusCode = 401;
+        const shown = request.headers["x-cortex-auth-token"];
+        if (typeof shown === "string") this.shown.push(shown);
+        if (request.url === "/shutdown" && shown !== (this.knows ?? this.key)) response.statusCode = 401;
         response.end("{}");
         if (request.url === "/shutdown" && response.statusCode === 200) void this.stop();
     }

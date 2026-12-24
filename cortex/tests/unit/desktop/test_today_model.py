@@ -208,6 +208,14 @@ def test_the_marker_goes_on_while_nobody_says_anything() -> None:
 # -- the next morning -------------------------------------------------------
 
 
+def test_in_a_pause_the_marker_stays_where_the_day_was_stopped() -> None:
+    view = day("paused")
+    assert [sight(view, now=now).table for now in (NOW, NOW + 40 * 60_000)] == [view.table] * 2
+    assert view.table.agreed is not None and sight(view, STOPPED).table == view.table.model_copy(
+        update={"now": None, "parts": ()}
+    ), "unless nobody is there to say so"
+
+
 def test_a_day_goes_on_until_four_in_the_morning() -> None:
     night = day("past midnight")
     assert sight(night, now=at(3, 59)).title == night.title
@@ -241,9 +249,10 @@ def test_the_new_day_is_what_cortex_itself_would_tell_of_it(state: str, date: in
     assert table.lanes == day(state).table.lanes
 
 
-def test_before_the_first_hour_there_is_no_marker_yet() -> None:
+def test_for_whoever_is_up_before_the_first_hour_the_hours_begin_earlier() -> None:
     seen = sight(day(), now=at(6, 30, day=23))
-    assert seen.table is not None and seen.table.now is None and seen.title == QUESTION
+    assert seen.table is not None and seen.table.now == at(6, 30, day=23) and seen.title == QUESTION
+    assert seen.table.ticks[0].label == "6"
 
 
 def quiet_until(until: int | None, kind: str = "quiet") -> Quieted:
@@ -266,11 +275,13 @@ def test_quiet_that_lasts_over_the_night_does_not_keep_yesterdays_words() -> Non
     assert sight(view, now=until).quiet == ""
 
 
-@pytest.mark.parametrize(("until", "title"), [
-    (None, "Paused."), (at(9, 30, day=23), "Paused until 9:30."),
-    (at(9, 30, day=24), "Paused until tomorrow at 9:30."),
+@pytest.mark.parametrize(("until", "title", "agreed"), [
+    (None, "Paused.", None), (at(9, 30, day=23), "Paused until 9:30.", "9:30"),
+    (at(9, 30, day=24), "Paused until tomorrow at 9:30.", None),
 ])
-def test_a_pause_until_told_otherwise_is_still_one_the_next_morning(until: int | None, title: str) -> None:
+def test_a_pause_until_told_otherwise_is_still_one_the_next_morning(
+    until: int | None, title: str, agreed: str | None
+) -> None:
     """While Cortex is paused it measures nothing, so nobody tells it that somebody is back.
     "Until tomorrow" was said yesterday."""
 
@@ -279,6 +290,8 @@ def test_a_pause_until_told_otherwise_is_still_one_the_next_morning(until: int |
     assert seen.still and seen.title == title and (seen.main, seen.last) == ("resume", "end")
     assert seen.detail == "Nothing is measured or suggested."
     assert seen.table is not None and not seen.table.strokes, "but the line of yesterday is not today's"
+    assert seen.table.now == at(8, day=23), "it holds from the first hour on"
+    assert (seen.table.agreed and seen.table.agreed.label) == agreed
 
 
 @pytest.mark.parametrize("until", [at(16, 32), MORNING])

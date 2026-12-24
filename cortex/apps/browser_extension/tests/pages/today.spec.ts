@@ -23,6 +23,24 @@ describe("the day", () => {
         expect(asOf(day, day.table.start - 1).table.now).toBeNull();
     });
 
+    it("stands still while it is paused, and once it was ended", () => {
+        for (const name of ["paused", "paused, and nobody knows for how long", "day ended"]) {
+            const stopped = dayNamed(name);
+            expect([0, 1, 90].map((minutes) => asOf(stopped, momentOf(stopped) + minutes * 60_000))).toEqual([stopped, stopped, stopped]);
+        }
+        // While Cortex only says nothing by itself, the day goes on.
+        expect(asOf(dayNamed("quiet"), now + 60_000).table.now).toBe(now + 60_000);
+    });
+
+    it("has the time until which somebody stays on one thing, as long as that lies ahead", () => {
+        const stay = { until: "16:20", ends: now + 52 * 60_000 }, agreed = { at: stay.ends, label: "16:20" };
+        expect(asOf(day, now, stay).table).toEqual({ ...day.table, now, agreed });
+        expect([asOf(day, stay.ends, stay), asOf(day, now, { until: "", ends: null }), asOf(day, now)].map(({ table }) => table.agreed ?? null)).toEqual([null, null, null]);
+        // Also in a day on which nothing has been recorded yet. A pause has an end of its own.
+        expect(asOf(null, new Date(2026, 11, 22, 9, 30).getTime(), stay).table.agreed).toEqual(agreed);
+        expect(asOf(dayNamed("paused"), now, stay).table.agreed?.label).toBe("16:32");
+    });
+
     it("is not yesterday", () => {
         const next = asOf(day, now + 24 * HOUR);
         const { title, asks, detail } = dayNamed("nothing yet");
@@ -43,8 +61,8 @@ describe("the day", () => {
         expect([up, day].map((one) => asOf(one, four + HOUR).title)).toEqual([day.title, dayNamed("nothing yet").title]);
         expect(asOf(up, four + 2 * HOUR).title).toBe(dayNamed("nothing yet").title);
         // Once they have ended it there is nobody on its line.
-        const ended = { ...dayNamed("day ended"), until: four + 24 * HOUR }, long = { ...ended.table, end: four + 6 * HOUR };
-        expect([long, { ...long, now: null }].map((table) => asOf({ ...ended, table }, four + HOUR).table.now)).toEqual([four + HOUR, null]);
+        const ended = { ...dayNamed("day ended"), until: four + 24 * HOUR };
+        expect(asOf({ ...ended, table: { ...ended.table, now: null } }, four + HOUR).table.now).toBeNull();
     });
 
     it("is an empty sheet before the first one", () => {

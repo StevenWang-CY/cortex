@@ -1,16 +1,12 @@
-@import "../page.css";
+@import "../lines.css";
 
 /* What became of a press on "Pause" stands beside it, where nothing has to move for it. */
 header .trouble { order: -1; margin-left: auto; }
 header .brand { order: -2; margin-right: auto; }
 header .bar.answers { flex: none; }
 
-main { display: grid; grid-template-rows: 1fr auto auto; }
-
-.now { align-self: end; padding: 24px var(--side) 30px; min-width: 0; }
 .now .writing { max-width: 960px; }
 .now input { max-width: none; margin-left: 0; }
-.now .bar { margin-top: 24px; }
 
 /* As high as three rows, so that the lines above it stay where they are when the words come. */
 .below { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(28px, 6vw, 88px); padding: 30px var(--side) 44px; min-height: 240px; }

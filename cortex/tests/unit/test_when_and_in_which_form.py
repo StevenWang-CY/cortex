@@ -29,6 +29,6 @@ def test_a_session_that_does_not_say_in_which_form_it_was_written_is_an_old_one(
 
 
 def test_a_message_says_when_it_was_sent_by_the_clock_on_the_wall() -> None:
-    before = time.time()
+    before = time.time_ns() // 1_000_000
     message = WSMessage(type=MessageType.STATE_UPDATE)
-    assert before - 1 <= message.timestamp <= time.time() + 1
+    assert before <= message.sent_at_unix_ms <= time.time_ns() // 1_000_000

@@ -6,6 +6,7 @@ import io
 import json
 import os
 import select
+import socket
 import struct
 import subprocess
 import sys
@@ -18,6 +19,7 @@ import pytest
 
 from cortex.libs.auth import load_or_create_token
 from cortex.libs.schemas.native_messaging import validate_native_response
+from cortex.libs.utils import daemon_process
 from cortex.libs.utils.daemon_process import DaemonProcess, Stopped
 from cortex.scripts import native_host
 
@@ -298,6 +300,24 @@ def test_nobody_starts_it_twice(monkeypatch: pytest.MonkeyPatch) -> None:
     start.there_after = 0
     assert native_host.launch() == {"status": "already_running"}
     assert start.started == []
+
+
+def test_cortex_is_opened_also_if_somebody_else_has_its_ports(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """It can say what is in its way. That somebody can be reached there says nothing about it."""
+
+    load_or_create_token()
+    with socket.create_server(("127.0.0.1", 0)) as somebody:
+        monkeypatch.setattr(daemon_process, "HTTP_API_PORT", somebody.getsockname()[1])
+        monkeypatch.setattr(daemon_process, "WEBSOCKET_PORT", somebody.getsockname()[1])
+        monkeypatch.setattr(daemon_process, "_ANSWERS_WITHIN", 0.05)
+        is_running = native_host.is_running
+        assert not is_running()
+        start = Start(monkeypatch, installed=True, packaged=True)
+        monkeypatch.setattr(native_host, "is_running", is_running)
+        assert native_host.launch()["status"] == "timeout"
+    assert start.started == [("open", "/Applications/Cortex.app")]
 
 
 def test_it_is_not_said_to_have_begun_before_programs_can_connect(

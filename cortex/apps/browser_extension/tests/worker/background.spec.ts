@@ -146,5 +146,5 @@ it("does nothing at all while nothing happens", async () => {
     // Three calls a minute keep the worker there. Twice a minute it looks for a line it already has.
     expect(new Set(later)).toEqual(new Set(["runtime.getPlatformInfo"]));
     expect(later.length).toBeLessThanOrEqual(31);
-    expect(extension.line.types).toEqual(["AUTH", "IDENTIFY", "ACTIVITY_SYNC", "IN_FRONT"]);
+    expect(extension.line.types).toEqual(["AUTH", "AUTH_PROOF", "IDENTIFY", "ACTIVITY_SYNC", "IN_FRONT"]);
 });

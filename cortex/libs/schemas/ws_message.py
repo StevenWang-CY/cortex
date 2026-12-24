@@ -12,8 +12,10 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from cortex.application.clock import SYSTEM_CLOCK, Clock
-from cortex.libs.schemas.temporal import LEGACY_BOOT_ID
+from cortex.libs.schemas.protocol import CURRENT_PROTOCOL_VERSION
 from cortex.libs.schemas.ws_message_types import MessageType
+
+_WHEN = ("sent_at_unix_ms", "sent_at_mono_ns", "boot_id")
 
 
 class WSMessage(BaseModel):
@@ -29,15 +31,10 @@ class WSMessage(BaseModel):
         default_factory=dict,
         description="Message-specific JSON-serialisable payload.",
     )
-    schema_version: str = Field(
-        "2.0",
-        pattern=r"^\d+\.\d+$",
-        description="Envelope schema version. Legacy decoded frames are 1.0.",
-    )
     protocol_version: str = Field(
-        "2.0",
+        CURRENT_PROTOCOL_VERSION,
         pattern=r"^\d+\.\d+$",
-        description="Negotiated transport protocol version.",
+        description="The version of the protocol that both have agreed on.",
     )
     event_id: UUID = Field(
         default_factory=uuid4,
@@ -56,14 +53,6 @@ class WSMessage(BaseModel):
     boot_id: UUID = Field(
         default_factory=lambda: SYSTEM_CLOCK.boot_id,
         description="Producer clock domain; monotonic values compare only within it.",
-    )
-    timestamp: float | None = Field(
-        None,
-        deprecated=True,
-        description=(
-            "Deprecated v1 compatibility mirror of sent_at_unix_ms in UTC "
-            "Unix seconds. Never use for elapsed-time decisions."
-        ),
     )
     sequence: int = Field(
         default=0,
@@ -95,37 +84,13 @@ class WSMessage(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def _migrate_legacy_time(cls, raw: Any) -> Any:
-        """Read messages of version 1 too, which said when they were sent in seconds.
+    def _says_when_or_does_not(cls, raw: Any) -> Any:
+        """Two clocks, and the process that one of them belongs to. One of these without the
+        others would say something else than was meant."""
 
-        Nobody knows what the steady clock showed then. So it gets the time zero of a start
-        that never was, instead of one that could be compared with anything.
-        """
-
-        if not isinstance(raw, dict):
-            return raw
-        values = dict(raw)
-        time_keys = ("sent_at_unix_ms", "sent_at_mono_ns", "boot_id")
-        supplied = tuple(key in values for key in time_keys)
-        if any(supplied) and not all(supplied):
-            raise ValueError(
-                "sent_at_unix_ms, sent_at_mono_ns, and boot_id must be supplied together"
-            )
-        has_v2_time = all(supplied)
-        legacy = values.get("timestamp")
-        if not has_v2_time and legacy is not None:
-            values.setdefault("schema_version", "1.0")
-            values.setdefault("protocol_version", "1.0")
-            values["sent_at_unix_ms"] = max(0, int(float(legacy) * 1000))
-            values["sent_at_mono_ns"] = 0
-            values["boot_id"] = LEGACY_BOOT_ID
-        elif not has_v2_time:
-            values["sent_at_unix_ms"] = SYSTEM_CLOCK.unix_ms()
-            values["sent_at_mono_ns"] = SYSTEM_CLOCK.monotonic_ns()
-            values["boot_id"] = SYSTEM_CLOCK.boot_id
-        if values.get("timestamp") is None:
-            values["timestamp"] = int(values["sent_at_unix_ms"]) / 1000.0
-        return values
+        if isinstance(raw, dict) and 0 < sum(name in raw for name in _WHEN) < len(_WHEN):
+            raise ValueError(f"{', '.join(_WHEN)} are said together, or not at all")
+        return raw
 
     @classmethod
     def from_clock(
@@ -139,23 +104,20 @@ class WSMessage(BaseModel):
         causation_id: str | None = None,
         target_client_types: list[str] | None = None,
         source_client_type: str | None = None,
-        protocol_version: str = "2.0",
+        protocol_version: str = CURRENT_PROTOCOL_VERSION,
         event_id: UUID | None = None,
     ) -> WSMessage:
         """A message of this moment."""
 
-        unix_ms = clock.unix_ms()
         canonical_type = type if isinstance(type, MessageType) else MessageType(type)
         return cls(
             type=canonical_type,
             payload=payload or {},
-            schema_version="2.0",
             protocol_version=protocol_version,
             event_id=event_id or uuid4(),
-            sent_at_unix_ms=unix_ms,
+            sent_at_unix_ms=clock.unix_ms(),
             sent_at_mono_ns=clock.monotonic_ns(),
             boot_id=clock.boot_id,
-            timestamp=unix_ms / 1000.0,
             sequence=sequence,
             correlation_id=correlation_id,
             causation_id=causation_id,

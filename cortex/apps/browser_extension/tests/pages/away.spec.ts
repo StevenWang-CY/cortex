@@ -67,7 +67,7 @@ describe("our page in the place of a site that waits", () => {
         expect(page.parted).toBe(true);
         await page.stands({ link: "up", stay: null });
         await page.day("paused", { rev: 1e6 });
-        expect([page.parted, line()]).toEqual([true, "Cortex is paused."]);
+        expect([page.parted, line()]).toEqual([true, "Paused until 16:32."]);
     });
 
     it("leads back to the page before the site, in one step", async () => {
@@ -159,7 +159,7 @@ describe("when the site no longer waits", () => {
         await open();
         await page.day("paused", { rev: 1e6 });
         await page.stands({ stay: null });
-        expect([page.title, line(), went]).toEqual(["YouTube no longer waits.", "Cortex is paused.", []]);
+        expect([page.title, line(), went]).toEqual(["YouTube no longer waits.", "Paused until 16:32.", []]);
         await page.press("Go on to YouTube");
         expect([page.told, went]).toEqual([[], [-1]]);
         window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
@@ -169,11 +169,45 @@ describe("when the site no longer waits", () => {
     });
 });
 
-it("claims nothing before anybody knows, and goes nowhere", async () => {
+describe("the line of the day on it", () => {
+    const WAITS: Partial<Snapshot> = { stay: { until: "16:20", ends: NOW + 52 * 60_000 } };
+    /** The time up to which it is drawn, whether there is a marker and what lies ahead, and how many Macs have names. */
+    const drawn = () => [document.querySelector(".day .until")?.textContent ?? null, ...["now", "ahead", "name"].map((kind) => document.querySelectorAll(`.day .${kind}`).length)];
+
+    it("shows until when the site waits, as the sentence says it", async () => {
+        await open({ stands: WAITS });
+        expect([line(), drawn()]).toEqual(["YouTube can wait until 16:20. You asked Cortex to say so.", ["16:20", 1, 1, 2]]);
+        await page.stands(STAYS);
+        expect([line(), drawn()]).toEqual(["YouTube can wait. You asked Cortex to say so.", [null, 1, 0, 2]]);
+        await page.stands({ ...WAITS, sites: SITES.map((site) => ({ ...site, waits: "never" })) });
+        expect([page.title, drawn()]).toEqual(["YouTube no longer waits.", [null, 1, 0, 2]]);
+    });
+
+    it("names no Mac while somebody else looks on, and says nothing while nobody can say how the day stands", async () => {
+        await open({ stands: { ...WAITS, hide_words: true } });
+        expect(drawn()).toEqual(["16:20", 1, 1, 0]);
+        await page.stands({ hide_words: false, link: "down" });
+        expect(drawn()).toEqual([null, 0, 0, 2]);
+    });
+
+    it("goes on every minute, and is as wide as the window", async () => {
+        await open({ stands: WAITS });
+        const marker = () => Number(document.querySelector(".day .now")?.getAttribute("x")), before = marker();
+        await page.passes(60_000);
+        expect(marker()).toBeGreaterThan(before);
+        expect(vi.getTimerCount()).toBe(1);
+        page.width(900);
+        await page.settle();
+        expect(document.querySelector(".day")?.getAttribute("viewBox")).toMatch(/^0 0 900 /);
+    });
+});
+
+it("claims nothing before anybody knows, and goes nowhere: there are the lines of the day, and not a word", async () => {
     await open({ stands: null });
-    expect([page.text, page.buttons, went]).toEqual(["CortexYouTube", [], []]);
+    const seen = () => [page.title, line(), page.buttons, went, document.querySelectorAll(".day .lane").length, document.querySelectorAll(".day .name, .day .until").length];
+    expect(seen()).toEqual(["YouTube", null, [], [], 1, 0]);
     await page.stands({ link: "unknown", ...STAYS });
-    expect([page.text, went]).toEqual(["CortexYouTube", []]);
+    expect(seen()).toEqual(["YouTube", null, [], [], 1, 0]);
     await page.stands({ link: "down" });
     expect(page.title).toBe(GOAL);
 });

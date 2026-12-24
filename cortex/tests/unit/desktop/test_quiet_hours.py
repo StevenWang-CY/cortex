@@ -357,12 +357,14 @@ def test_a_hand_that_goes_on_past_the_edge_has_drawn_up_to_it() -> None:
 
 
 def test_what_is_drawn_stands_in_the_picture() -> None:
+    """In the colour of the lines, for it has not happened yet, and thicker than they are."""
+
     hours, _ = open_week({"tuesday": ((9, 11),), "sunday": EVENING})
-    inked = pixels(picture(hours), DAY.ink)
+    grey = pixels(picture(hours), DAY.lane)
 
     def stroke(day: int) -> tuple[int, int]:
-        line = hours.box((day, 0)).center().y()
-        across = [point.x() for point in inked if point.y() == line and point.x() >= hours.box((day, 0)).left()]
+        beside = hours.box((day, 0)).center().y() + 2
+        across = [point.x() for point in grey if point.y() == beside and point.x() >= hours.box((day, 0)).left()]
         return (min(across), max(across)) if across else (0, 0)
 
     left, right = stroke(1)

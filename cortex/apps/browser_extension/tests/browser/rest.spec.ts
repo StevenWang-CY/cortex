@@ -18,8 +18,9 @@ const running = today("two Macs", 1);
 
 /** Everything Chromium does for this page in six seconds. */
 async function watch(page: Page): Promise<Record<string, number>> {
-    // It may still be busy with the beginning.
-    await page.waitForTimeout(1_500);
+    // It may still be busy with the beginning. And at the full minute the marker of a day moves on.
+    const left = 60_000 - (Date.now() % 60_000);
+    await page.waitForTimeout(left < WATCHED_MS + 3_000 ? left + 1_000 : 1_500);
     const devtools = await page.context().newCDPSession(page);
     const counts: Record<string, number> = { FireAnimationFrame: 0, Paint: 0, Layout: 0, TimerFire: 0, FunctionCall: 0 };
     devtools.on("Tracing.dataCollected", ({ value }) => {
@@ -39,6 +40,8 @@ describe("at rest", () => {
     it.each<[string, Look]>([
         ["the new tab", { page: "newtab", running }],
         ["the new tab without Cortex", { page: "newtab", running, ui: { link: "down" } }],
+        ["the new tab while somebody stays on one thing", { page: "newtab", running, ui: STAYING }],
+        ["the new tab in a pause", { page: "newtab", running: today("paused", 1) }],
         ["the popup", { page: "popup", running }],
         ["the popup with a suggestion", { page: "popup", running, suggestion: "proposed" }],
         ["the popup while a step is being made", { page: "popup", running, suggestion: "working" }],
@@ -51,8 +54,8 @@ describe("at rest", () => {
         const page = await gallery.show(look);
         const counts = await watch(page);
         expect(counts).toMatchObject(NOTHING);
-        // The marker of a new tab moves once a minute. Nothing else has a clock.
-        expect(counts.TimerFire).toBeLessThanOrEqual(look.page === "newtab" ? 1 : 0);
+        // It waits for the full minute. Nothing else has a clock.
+        expect(counts.TimerFire).toBe(0);
     });
 
     it.each(["newtab", "popup"] as const)("nobody asks the worker for anything: %s", async (page) => {

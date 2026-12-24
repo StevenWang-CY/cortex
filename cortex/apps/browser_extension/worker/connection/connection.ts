@@ -2,31 +2,34 @@
  * The one line to Cortex.
  *
  * There is one socket, and `say` numbers everything that goes out over it.
- * Nothing is said before Cortex has let us in and knows our name, because it
- * drops what comes from a stranger. What is not sent is not kept either: a
- * press belongs to its moment, and receipts have a journal of their own.
+ * Nothing is said before Cortex has let us in and knows our name. It drops what
+ * comes from a stranger, and until it has proven that it is Cortex it may be a
+ * stranger itself. What is not sent is not kept either: a press belongs to its
+ * moment, and receipts have a journal of their own.
  *
  * Chrome ends a worker after half a minute in which nothing happens, and the
  * socket with it. Cortex speaks when it has something to say, which can take
  * longer, so while the line is open a call to the browser every twenty seconds
  * keeps the worker there. While it is closed, an alarm calls `open` again.
  *
- * If Cortex does not take our key, it may have a new one, so the old one is
- * forgotten. Every new one starts a program on this Mac, so between the attempts
- * there are pauses. They grow, but not for somebody who is looking on.
+ * If whoever is there has another key than ours, or does not take our proof, Cortex
+ * may have a new one, so the old one is forgotten. Every new one starts a program on
+ * this Mac, so between the attempts there are pauses. They grow, but not for somebody
+ * who is looking on.
  */
-import { type Frame, opened, type Said, sealed } from "@shared/wire/envelope";
-import { showing, whyClosed } from "@shared/wire/greeting";
+import type { ClientProof } from "@shared/generated/cortex_schemas";
+import { type Frame, opened, type Payload, type Said, sealed } from "@shared/wire/envelope";
+import { Greeting, whyClosed } from "@shared/wire/greeting";
 import { Unanswered } from "../native";
 import type { Key } from "./key";
 import type { Self } from "./self";
 
 export type State =
-    | "closed" // nobody there
+    | "closed" // nobody there, or somebody who is not Cortex
     | "opening"
-    | "open"
+    | "open" // it is Cortex, and it knows us
     | "unlinked" // somebody is there, and the app has never given us a key
-    | "refused" // somebody is there, and our key does not open the door, or we could not get it
+    | "refused" // somebody is there and does not let us in, or we could not get the key
     | "outdated"; // somebody is there and speaks another version
 
 interface Ports {
@@ -53,6 +56,10 @@ const NEVER = { times: 0, at: 0 } as const;
 
 export class Connection {
     private socket: WebSocket | null = null;
+    /** What to say to somebody who proves to be Cortex. Null before we have asked them to. */
+    private prove: ((said: Payload) => Promise<ClientProof | null>) | null = null;
+    /** Both sides have proven on this line that they know the key. */
+    private proven = false;
     /** Null until the first attempt has had an outcome. */
     private current: State | null = null;
     private sequence = 0;
@@ -77,11 +84,14 @@ export class Connection {
     open(somebody = false): void {
         if (this.socket || this.rests(somebody)) return;
         clearTimeout(this.pause);
-        const socket = new WebSocket(this.ports.url);
+        // In this order: whoever picks up has to have been there before we called.
+        const greeting = new Greeting(), socket = new WebSocket(this.ports.url);
         this.socket = socket;
+        this.prove = null;
+        this.proven = false;
         // Whatever still arrives on a line that was let go of counts for nothing.
         const current = (): boolean => socket === this.socket;
-        socket.onopen = () => { if (current()) void this.greet(socket); };
+        socket.onopen = () => { if (current()) void this.greet(socket, greeting); };
         socket.onmessage = ({ data }) => { if (current()) this.hear(String(data)); };
         socket.onclose = ({ code }) => { if (current()) this.lost(code); };
         this.late = setTimeout(() => { this.lost(NO_ANSWER); }, GREETING_MS);
@@ -122,7 +132,7 @@ export class Connection {
     // -- the greeting ----------------------------------------------------------
 
     /** Our name is ready before the door opens, so nothing Cortex says on opening it is missed. */
-    private async greet(socket: WebSocket): Promise<void> {
+    private async greet(socket: WebSocket, greeting: Greeting): Promise<void> {
         this.turn("opening");
         let found: readonly [key: string, self: Self] | null = null, missing = false;
         try {
@@ -139,11 +149,20 @@ export class Connection {
         }
         const [key, self] = found;
         this.self = self;
-        this.write("AUTH", showing(key));
+        this.prove = (said) => greeting.answer(said, key, new URL(this.ports.url).host);
+        this.write("AUTH", greeting.asks);
+    }
+
+    /** Whether it is Cortex that has picked up. Nobody else gets to hear anything more. */
+    private async look(said: Payload): Promise<void> {
+        const { socket } = this, ours = await this.prove?.(said).catch(() => null);
+        if (socket !== this.socket) return;
+        if (ours) this.proven = this.write("AUTH_PROOF", ours);
+        else this.anotherKey("closed");
     }
 
     private introduce(epoch: string): void {
-        if (!this.self || this.current === "open") return;
+        if (!this.self) return;
         this.write("IDENTIFY", this.self);
         clearTimeout(this.late);
         this.tries = 0;
@@ -159,10 +178,12 @@ export class Connection {
         const frame = opened(text);
         if (!frame) {
             console.warn("[cortex] a message nobody can read was ignored");
-        } else if (frame.type === "AUTH_OK") {
-            this.introduce(frame.boot);
         } else if (this.current === "open") {
             this.ports.heard(frame);
+        } else if (frame.type === "AUTH_PROOF") {
+            void this.look(frame.payload);
+        } else if (frame.type === "AUTH_OK" && this.proven) {
+            this.introduce(frame.boot);
         }
     }
 
@@ -188,10 +209,7 @@ export class Connection {
     private lost(code: number): void {
         const why = this.current === "open" ? "down" : whyClosed(code);
         if (why === "refused") {
-            // The key we kept may be an old one. A new one is tried at once.
-            const again = this.refused.times === 0;
-            this.turnedAway(again ? "opening" : "refused");
-            void this.ports.key.forget().then(() => { if (again) this.open(); });
+            this.anotherKey("refused");
             return;
         }
         this.refused = NEVER;
@@ -200,6 +218,13 @@ export class Connection {
         if (why !== "down" || pause === undefined) return;
         this.tries += 1;
         this.pause = setTimeout(() => { this.open(); }, pause);
+    }
+
+    /** The key we kept may be an old one. A new one is tried at once. If that does not help either, this is how it stands. */
+    private anotherKey(otherwise: State): void {
+        const again = this.refused.times === 0;
+        this.turnedAway(again ? "opening" : otherwise);
+        void this.ports.key.forget().then(() => { if (again) this.open(); });
     }
 
     private turnedAway(state: State = "refused"): void {

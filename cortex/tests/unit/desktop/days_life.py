@@ -20,6 +20,7 @@ from cortex.apps.desktop_shell.views.days.page import DaysPage
 from cortex.apps.desktop_shell.views.days.rows import DayRow
 from cortex.apps.desktop_shell.views.waiting import Waiting
 from cortex.libs.schemas.session_report import SessionReport
+from cortex.link.shared import Pause
 from cortex.tests.support.desktop import picture, place, pump
 from cortex.tests.support.reading import read
 from cortex.tests.unit.desktop.days_daemon import BERLIN, CALENDAR, FIRST, Daemon, back, moment
@@ -75,10 +76,11 @@ class Life:
             self.page.apply_days(self.daemon.answer(self.questions.pop(0), now=self.now))
         pump()
 
-    def tell_day(self, rev: int = 1, *, held: bool = False) -> None:
+    def tell_day(self, rev: int = 1, *, paused: Pause | None = None) -> None:
         """The document of the day, as it is at this moment."""
 
-        self.page.apply_day(self.daemon.day(rev, now=self.now, held=held))
+        self.daemon.paused = paused
+        self.page.apply_day(self.daemon.day(rev, now=self.now))
         pump()
 
     def others_look_on(self, rev: int, watched: bool = True) -> None:

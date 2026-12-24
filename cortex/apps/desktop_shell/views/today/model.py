@@ -16,6 +16,7 @@ from cortex.apps.desktop_shell.views.now import (
     STOPPING,
     Away,
     Remedy,
+    is_held,
     is_over,
     marked,
     unheard,
@@ -138,7 +139,7 @@ class Heard:
 
 def _today(day: DayView) -> Sight:
     quieted = day.quieted
-    held = quieted is not None and quieted.kind != "quiet"
+    held = is_held(day)
     over = quieted is not None and quieted.kind == "day"
     # A title that says that Cortex is paused does not say why everything else is missing.
     why = LOOKED_ON[0] if held and day.hide_words else ""
@@ -168,7 +169,7 @@ def _as_of(day: DayView, now: int, calendar: Calendar) -> DayView:
 
     if is_over(day, now):
         day = _anew(day, now, calendar)
-    return day.model_copy(update={"table": marked(day.table, now)})
+    return day.model_copy(update={"table": marked(day.table, now, held=is_held(day))})
 
 
 def _anew(day: DayView, now: int, calendar: Calendar) -> DayView:
@@ -183,6 +184,7 @@ def _anew(day: DayView, now: int, calendar: Calendar) -> DayView:
         macs=[MacLane(str(at), lane.label, here=lane.here) for at, lane in enumerate(table.lanes)],
         stays=[Stay(str(stroke.lane), stroke.start, stroke.end) for stroke in table.strokes],
         quieted=_told_now(held, now, calendar) if held is not None else None,
+        stopped=(table.now or 0) if held is not None and held.kind != "quiet" else None,
         pick_up=day.pick_up, continue_from=day.continue_from,
         hide_words=day.hide_words, recent_goals=day.recent_goals,
     ), calendar, rev=day.rev)
