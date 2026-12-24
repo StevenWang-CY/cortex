@@ -104,14 +104,18 @@ const presses = new Presses({
 });
 
 const focus = new Focus({
-    changed: (stance) => { void view.stays(stance); },
+    changed: (stance) => {
+        void view.stays(stance);
+        // What they say of a site goes for the page in front as well.
+        void whereabouts.look();
+    },
     free: async (address) => await view.held() || view.offers(address),
     now,
 });
 
 const readings = new Readings({ say: (activities) => connection.say("ACTIVITY_SYNC", { activities }), now });
 const workspace = new Workspace(readings);
-const whereabouts = new Whereabouts((front) => connection.say("IN_FRONT", front));
+const whereabouts = new Whereabouts((front) => connection.say("IN_FRONT", front), (address) => focus.draws(address));
 const seen = new Seen((on) => connection.say("PAGE_WATCH", { page: "today", on }));
 const pages = new Pages((on) => { seen.is(on); });
 const view: View = new View({ before: () => focus.now(), took: (day) => { measures(!isPaused(day)); } });
@@ -129,7 +133,7 @@ const frames: Frames = {
     INTERVENTION_RESTORE: ({ payload }) => participant.undo(payload),
     INTERVENTION_TRANSACTION_STATE: ({ payload }) => participant.state(payload),
     INTERVENTION_RECEIPT_REJECTED: ({ payload }) => participant.rejected(payload),
-    CONTEXT_REQUEST: (question) => answer(question, "CONTEXT_RESPONSE", async () => ({ browser_context: await context(now()) })),
+    CONTEXT_REQUEST: (question) => answer(question, "CONTEXT_RESPONSE", async () => ({ browser_context: await context(now(), (address) => focus.draws(address)) })),
     WORKSPACE_REPORT: (question) => answer(question, "WORKSPACE_REPORT", () => workspace.report()),
     FORGET_EVERYTHING: (question) => answer(question, "FORGET_EVERYTHING", forget),
 };

@@ -24,9 +24,14 @@ const KINDS: readonly (readonly [Kind, RegExp])[] = [
     ["entertainment", /^(?:[\w-]+\.)*(?:instagram|tiktok|netflix|9gag|buzzfeed|tumblr)\.com\/|^(?:[\w-]+\.)*twitch\.tv\//],
 ];
 
-export function kindOf(address: string | undefined): Kind {
+const DRAWS_AWAY: ReadonlySet<Kind> = new Set(["video", "social", "entertainment"]);
+
+/** `draws`: whether somebody has said that this site draws them away. They know better than any list. */
+export function kindOf(address: string | undefined, draws: boolean | null = null): Kind {
     const url = onTheWeb(address);
     if (!url) return "other";
+    if (draws) return "entertainment";
     const where = `${url.hostname}${url.pathname}`.toLowerCase();
-    return KINDS.find(([, fits]) => fits.test(where))?.[0] ?? "other";
+    const kind = KINDS.find(([, fits]) => fits.test(where))?.[0] ?? "other";
+    return draws === false && DRAWS_AWAY.has(kind) ? "other" : kind;
 }

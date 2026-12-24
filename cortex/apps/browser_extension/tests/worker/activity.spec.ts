@@ -98,6 +98,15 @@ describe("what kind of page it is", () => {
         ["https://x.com/a", "social"], ["https://app.slack.com/client/1", "social"], ["https://www.netflix.com/", "entertainment"],
         ["https://example.org/", "other"], ["https://notgithub.com/", "other"], ["chrome://newtab/", "other"], [undefined, "other"],
     ])("%s: %s", (address, kind) => { expect(kindOf(address)).toBe(kind); });
+
+    it("goes by what somebody has said of the site, and by the list if they have said nothing", () => {
+        const kinds = (address: string) => [true, null, false].map((draws) => kindOf(address, draws));
+        expect(kinds("https://example.org/")).toEqual(["entertainment", "other", "other"]);
+        expect(kinds("https://www.youtube.com/watch?v=1")).toEqual(["entertainment", "video", "other"]);
+        // That they let a site through says nothing about what it is good for.
+        expect(kinds("https://github.com/a/b")).toEqual(["entertainment", "code_host", "code_host"]);
+        expect(kinds("chrome://newtab/")).toEqual(["other", "other", "other"]);
+    });
 });
 
 /** Cortex asks a question, and gets this answer. */
@@ -166,6 +175,30 @@ describe("what Cortex hears about the open tabs", () => {
         await extension.passes(2_000);
         expect(extension.heard("IN_FRONT").at(-1)?.payload).toMatchObject({ tab: { tab_id: tab.id, title: "", url: "" } });
         expect(JSON.stringify(extension.heard())).not.toContain(title);
+    });
+
+    it("goes by what they have said of a site for when they stay on something, also for another worker", async () => {
+        const extension = await browser(), { chrome } = extension;
+        const kinds = async () => (await context(extension)).all_tabs.map((tab) => (tab as { readonly tab_type: string }).tab_type);
+        for (const address of ["https://www.zhihu.com/question/1", "https://www.reddit.com/r/a", "https://mail.google.com/mail/"]) chrome.window(address);
+        expect(await kinds()).toEqual(["other", "social", "other"]);
+        for (const address of ["zhihu.com", "mail.google.com"]) await extension.press({ type: "another site", address });
+        await extension.press({ type: "site", name: "Reddit", waits: false });
+        await extension.naps();
+        // Of letters nobody says more than that they are there, whatever else is said about them.
+        expect(await kinds()).toEqual(["entertainment", "other", "other"]);
+        await extension.press({ type: "site", name: "zhihu.com", waits: false });
+        await extension.press({ type: "site", name: "Reddit", waits: true });
+        expect(await kinds()).toEqual(["other", "social", "other"]);
+    });
+
+    it("goes by the list if nobody can read what they have said", async () => {
+        const extension = await browser();
+        extension.chrome.window("https://www.reddit.com/r/a");
+        await extension.press({ type: "site", name: "Reddit", waits: false });
+        extension.chrome.refuses("storage.local.get", "IO error", ([keys]) => JSON.stringify(keys).includes("let_through"));
+        await extension.naps();
+        expect((await context(extension)).all_tabs).toMatchObject([{ tab_type: "social" }]);
     });
 
     it("is not what was looked for, unless the title says so", async () => {

@@ -109,6 +109,15 @@ describe("is said again when", () => {
         expect(extension.heard("IN_FRONT").at(-1)?.payload).toMatchObject({ tab: { page: await digestOf(NEXT) } });
     });
 
+    it("they say of the site they are on that it draws them away", async () => {
+        const { extension } = await writing();
+        await extension.press({ type: "another site", address: LETTER });
+        await extension.passes(2 * SECOND);
+        await extension.press({ type: "site", name: "example.org", waits: false });
+        await extension.passes(2 * SECOND);
+        expect(extension.heard("IN_FRONT").map(({ payload }) => (payload as { tab: { tab_type: string } }).tab.tab_type)).toEqual(["other", "entertainment", "other"]);
+    });
+
     it("the page finds its title nine seconds after it has come", async () => {
         const { extension, chrome, letter } = await writing();
         chrome.go(letter, LECTURE);

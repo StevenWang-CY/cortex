@@ -92,6 +92,14 @@ export class Focus {
         return this.stance;
     }
 
+    /** Whether a site draws them away, if they have said so: one they have named does, and one they always let through does not. */
+    async draws(address: string | undefined): Promise<boolean | null> {
+        const { always, own } = await this.now().catch((): Pick<Stance, "always" | "own"> => ({ always: [], own: [] }));
+        const site = siteOf(address, own);
+        if (site === null) return null;
+        return always.includes(site) ? false : own.includes(site) || null;
+    }
+
     /** Zero minutes: until they let go. */
     stay(minutes: number): Promise<void> {
         return this.next(async () => {

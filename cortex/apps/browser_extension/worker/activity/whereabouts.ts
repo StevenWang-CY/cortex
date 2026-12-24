@@ -9,7 +9,7 @@
  */
 import type { InFront } from "@shared/generated/cortex_schemas";
 import { Front } from "@shared/wire/front";
-import { describe } from "./context";
+import { describe, type Draws } from "./context";
 
 /** By then a page has found its title. Many have none of their own yet when they have loaded. */
 const SETTLED_MS = 10_000;
@@ -25,7 +25,7 @@ export class Whereabouts {
     private latest = { tab: -1, settles: 0 };
 
     /** `say` sends it. False if Cortex cannot hear it. */
-    constructor(say: (front: InFront) => boolean) {
+    constructor(say: (front: InFront) => boolean, private readonly draws: Draws) {
         this.front = new Front(say, withoutPage);
     }
 
@@ -43,7 +43,7 @@ export class Whereabouts {
         const mine = this.looks += 1;
         let front: InFront;
         try {
-            front = await inFront();
+            front = await inFront(this.draws);
         } catch {
             // Somebody is dragging a tab. That is no reason to say that there is none.
             return;
@@ -77,10 +77,10 @@ function withoutPage({ tab }: InFront): object {
 }
 
 /** Throws if the browser cannot tell. */
-async function inFront(): Promise<InFront> {
+async function inFront(draws: Draws): Promise<InFront> {
     // Without a window there is no last one either.
     const window = await chrome.windows.getLastFocused().catch(() => null);
     if (!window?.focused) return {};
     const [tab] = await chrome.tabs.query({ active: true, windowId: window.id });
-    return !tab || tab.incognito ? {} : { tab: await describe(tab) };
+    return !tab || tab.incognito ? {} : { tab: await describe(tab, draws) };
 }
