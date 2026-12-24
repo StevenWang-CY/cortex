@@ -41,8 +41,8 @@
     },
     "cases": {
       "type": "array",
-      "minItems": 14,
-      "maxItems": 14,
+      "minItems": 16,
+      "maxItems": 16,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -63,6 +63,8 @@
               "fault.recovery",
               "update.migration",
               "export.delete",
+              "macs.linked",
+              "sleep.night",
               "uninstall.cleanup"
             ]
           },

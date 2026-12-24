@@ -97,9 +97,8 @@ in. The five in the first rows have to pass, or nothing can be published.
 | `fault.recovery` | End Cortex by force while something is being changed, then the browser. What the card says afterwards is true. |
 | `update.migration` | Begin with the version before this one. Days, goals and settings are still there after the update. |
 | `export.delete` | Save a copy, then erase everything. The copy has all of it, and Days is empty. |
-
-No case is about two linked Macs, or about a Mac that sleeps through a night, so the
-release notes do not say whether anybody has tried that.
+| `macs.linked` | Link two Macs through a relay. Pause one while the other is without a network: it is quiet as soon as it is back. Go from one to the other: what you left is offered there. Close the lid of one, and only the other speaks. Unlink one. |
+| `sleep.night` | End the day in the evening and close the lid. In the morning the day before is whole, a new one begins, the pause is over, and nothing was measured in the night. |
 
 What was seen goes into `manual-release-evidence-arm64.json`, or `-x86_64`, made from the
 [template](release/manual-release-evidence.template.json) after its

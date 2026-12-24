@@ -94,6 +94,18 @@
       "evidence_files": []
     },
     {
+      "id": "macs.linked",
+      "result": "blocked",
+      "observed": "Not tried yet. What to try is in docs/release.md.",
+      "evidence_files": []
+    },
+    {
+      "id": "sleep.night",
+      "result": "blocked",
+      "observed": "Not tried yet. What to try is in docs/release.md.",
+      "evidence_files": []
+    },
+    {
       "id": "uninstall.cleanup",
       "result": "blocked",
       "observed": "Not tried yet. What to try is in docs/release.md.",

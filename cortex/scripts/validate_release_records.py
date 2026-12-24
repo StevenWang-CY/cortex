@@ -49,6 +49,8 @@ REQUIRED_CASE_IDS = frozenset(
         "fault.recovery",
         "update.migration",
         "export.delete",
+        "macs.linked",
+        "sleep.night",
         "uninstall.cleanup",
     }
 )
