@@ -1,9 +1,9 @@
 """Which windows there are, and what makes each of them come.
 
-None is built before that, or even loaded. The main window comes when somebody opens Cortex, the card when
-there is a suggestion, the window of a request when somebody wants to read what Claude would
-get about that, the breathing screen when a break begins, and the window of the first day for
-whoever has not been to its end. The mark in the menu bar is always there.
+None is built before that, or even loaded. The main window comes when somebody opens Cortex, the
+card when there is a suggestion, the window of a request when somebody wants to read what Claude
+would get about that, the breathing screen when a break begins, and the window of the first day
+for whoever has not been to its end. The mark in the menu bar is always there.
 
 If one of them cannot be built, all the others are there, Cortex works, and the menu says it.
 """
@@ -84,9 +84,11 @@ class Windows(QObject):
         cortex.breathe = self._breathe
 
     def _stand(self, now: Standing) -> None:
-        if now.away is not None:
-            self._shared.store.lose(now.away)
-            self._shared.programs.hear(realtime.Connected(programs=[]))
+        if now.away is None:
+            apart(self._shared.store.find)
+        else:
+            apart(self._shared.store.lose, now.away)
+            apart(self._shared.programs.hear, realtime.Connected(programs=[]))
 
     def _lack(self, window: str, *, no_longer: bool = False) -> None:
         """Somebody wanted this one, and it could not be shown."""
@@ -106,7 +108,7 @@ class Windows(QObject):
 
     def _menu(self) -> MenuBar:
         shared, cortex = self._shared, self._shared.cortex
-        menu = MenuBar(self, calendar=this_mac, now=shared.now)
+        menu = MenuBar(self, calendar=this_mac, now=shared.clock)
         menu.paused.connect(cortex.pause)
         menu.open_wanted.connect(self.show)
         menu.settings_wanted.connect(lambda: self.show("settings"))
@@ -185,7 +187,7 @@ class Windows(QObject):
             from cortex.apps.desktop_shell.views.suggestion.card import SuggestionCard
 
             cortex = self._shared.cortex
-            self._card = card = SuggestionCard(self._shared.now)
+            self._card = card = SuggestionCard(self._shared.clock)
             card.pressed.connect(cortex.press)
             cortex.day.follow(lambda day: card.hide_words(day.hide_words))
             cortex.standing.follow(lambda now: None if now.running == "running" else card.forget())

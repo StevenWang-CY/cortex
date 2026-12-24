@@ -48,7 +48,7 @@ class Shared:
     kept: Preferences
     remedy: Callable[[str], None]
     """Do what helps while Cortex is not there: a ``Remedy``."""
-    now: Callable[[], int] = this_moment
+    clock: Callable[[], int] = this_moment
 
 
 def main_window(shared: Shared) -> MainWindow:
@@ -68,7 +68,7 @@ def main_window(shared: Shared) -> MainWindow:
 
 
 def today(shared: Shared) -> TodayPage:
-    cortex, page = shared.cortex, TodayPage(shared.kept, calendar=this_mac, now=shared.now)
+    cortex, page = shared.cortex, TodayPage(shared.kept, calendar=this_mac, now=shared.clock)
     page.goal_set.connect(cortex.set_goal)
     page.paused.connect(cortex.pause)
     page.picked.connect(cortex.pick_up)

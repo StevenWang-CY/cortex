@@ -150,7 +150,7 @@ def privacy(shared: Shared) -> PrivacyPage:
 
 def diagnostics(shared: Shared) -> DiagnosticsPage:
     cortex = shared.cortex
-    page = DiagnosticsPage(shared.store, calendar=this_mac, now=shared.now)
+    page = DiagnosticsPage(shared.store, calendar=this_mac, now=shared.clock)
     page.watching.connect(cortex.watch)
     page.look_wanted.connect(lambda on: cortex.show_the_camera(on=on))
     page.camera_access_wanted.connect(elsewhere.show_camera_access)

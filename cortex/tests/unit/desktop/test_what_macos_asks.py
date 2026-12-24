@@ -12,6 +12,7 @@ pytest.importorskip("AppKit")
 
 from Foundation import NSAppleEventDescriptor
 
+from cortex.apps.desktop_shell import mistakes
 from cortex.apps.desktop_shell.app import mac
 from cortex.libs.schemas.realtime import MacNews
 
@@ -81,6 +82,46 @@ def test_the_dock_brings_it_back(asked: Any, program: Program) -> None:
         shown = asked.applicationShouldHandleReopen_hasVisibleWindows_(None, has_windows)
         assert shown is False, "macOS has nothing to open itself"
     assert program.heard == ["comes back", "comes back"]
+
+
+class Broken(Program):
+    def begins(self, *, at_login: bool) -> None:
+        raise RuntimeError("planted")
+
+    def comes_back(self) -> None:
+        raise RuntimeError("planted")
+
+    def quit(self) -> None:
+        raise RuntimeError("planted")
+
+
+@pytest.mark.usefixtures("meant")
+def test_no_error_of_ours_goes_into_appkit(asked: Any) -> None:
+    """There it could end the program. macOS hears the same as always, and waits as long."""
+
+    asked.program = Broken()
+    before = mistakes.how_many()
+    asked.applicationDidFinishLaunching_(None)
+    assert asked.applicationShouldHandleReopen_hasVisibleWindows_(None, False) is False
+    assert asked.applicationShouldTerminate_(None) == mac._LATER and asked.waits
+    assert mistakes.how_many() == before + 3, "and it is written down"
+
+
+@pytest.mark.usefixtures("meant")
+def test_without_its_menus_and_without_the_lid_it_is_still_cortex(
+    program: Program, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_: object) -> None:
+        raise RuntimeError("planted")
+
+    application = SimpleNamespace(setDelegate_=lambda _: None)
+    monkeypatch.setattr(mac, "NSApplication", SimpleNamespace(sharedApplication=lambda: application))
+    monkeypatch.setattr(mac, "menus", broken)
+    monkeypatch.setattr(mac, "Lid", broken)
+    made = mac.Mac()
+    made.asks(program)
+    made._asked.applicationDidFinishLaunching_(None)
+    assert program.heard == ["begins"]
 
 
 def test_macos_waits_when_it_is_to_go(asked: Any, program: Program) -> None:

@@ -83,6 +83,8 @@ class Program:
             [sys.executable, "-m", module, *planted], cwd=home.folder, env=around, text=True,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._errors, start_new_session=True,
         )  # fmt: skip
+        self.read = ""
+        """What stood there when somebody looked last."""
         self._said: queue.Queue[str] = queue.Queue()
         threading.Thread(target=self._listen, daemon=True).start()
 
@@ -103,7 +105,7 @@ class Program:
         end = time.monotonic() + within
         while not so():
             assert self.process.poll() is None, f"it has ended before {what}\n{self.told()}"
-            assert time.monotonic() < end, f"it never happened that {what}\n{self.told()}"
+            assert time.monotonic() < end, f"it never happened that {what}\n{self.read}\n{self.told()}"
             time.sleep(0.02)
 
     def health(self) -> dict[str, Any]:
@@ -170,7 +172,11 @@ class Program:
     def reads(self, words: str, what: str = "words") -> None:
         """Wait until this stands in the window, or in the ``menu``."""
 
-        self.until(lambda: words in str(self.does(what)), f"{words!r} can be read")
+        def look() -> bool:
+            self.read = str(self.does(what))
+            return words in self.read
+
+        self.until(look, f"{words!r} can be read")
 
     # -- its end ----------------------------------------------------------------
 

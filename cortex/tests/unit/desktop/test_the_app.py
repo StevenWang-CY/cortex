@@ -68,7 +68,7 @@ def test_closing_the_window_ends_nothing(opens: Open) -> None:
     app.reads("What are you working on?")
     app.window.close()
     passes(0.1)
-    assert app.life.engine.now.running == "running" and not app.is_over
+    assert app.life.engine.standing.running == "running" and not app.is_over
     app.life.comes_back()
     assert app.window.isVisible()
 
@@ -390,7 +390,7 @@ def test_a_second_one_shows_the_window_of_the_first_and_goes(
     second.life.begins()
     until(lambda: second.is_over)
     until(lambda: first.window.isVisible())
-    assert first.life.engine.now.running == "running" and second.went_well
+    assert first.life.engine.standing.running == "running" and second.went_well
 
 
 @pytest.mark.parametrize(("why_not", "said"), [
@@ -427,7 +427,7 @@ def test_quitting_in_the_middle_of_the_start(opens: Open, after: float) -> None:
     app.goes()
     if app.mac is not None:
         assert app.mac.daemon.home.database.closed
-    assert opens().life.engine.now.running == "running", "nothing is left in its way"
+    assert opens().life.engine.standing.running == "running", "nothing is left in its way"
 
 
 def test_nobody_starts_what_is_ending(opens: Open) -> None:
@@ -437,7 +437,7 @@ def test_nobody_starts_what_is_ending(opens: Open) -> None:
     app.life.quit()
     until(lambda: app.is_over)
     passes(0.1)
-    assert app.life.engine.now.running == "stopped"
+    assert app.life.engine.standing.running == "stopped"
 
 
 # -- what is asked for while somebody looks -------------------------------------------
@@ -557,7 +557,7 @@ def test_another_key(opens: Open) -> None:
     button(privacy(app), "Make a new one").click()
     app.reads("Done. They come back by themselves in a few seconds.")
     assert load_token_or_none() != before
-    assert app.life.engine.now.running == "running"
+    assert app.life.engine.standing.running == "running"
     # The app goes on asking with the new one.
     assert over_http.show_the_window(app.config) == ""
 

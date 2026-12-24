@@ -76,7 +76,7 @@ class Outside:
     daemon: Callable[[], Daemon] | None = None
     keys: Drawer | None = None
     installed: Installed | None = None
-    now: Callable[[], int] = this_moment
+    clock: Callable[[], int] = this_moment
     """In Unix milliseconds."""
     ends_within: Callable[[float], object] = lambda seconds: None
     """From now on this process does not live longer than that. A test does."""
@@ -105,7 +105,7 @@ class Life(QObject):
             store=open_store(outside.settings, cortex.change),
             programs=Programs(outside.installed or ThisMac(), _put_on_the_clipboard, errands=errands),
             keys=outside.keys or Keychain(), errands=errands, kept=self._kept,
-            remedy=self.remedy, now=outside.now,
+            remedy=self.remedy, clock=outside.clock,
         ))  # fmt: skip
         self.engine.stands.connect(self._stand)
         self._at_the_latest = QTimer(self, singleShot=True, interval=_DRAWN_WITHIN)
@@ -172,7 +172,7 @@ class Life(QObject):
     def _which(self, error: BaseException, had_begun: bool) -> Trouble:
         from cortex.apps.desktop_shell.app import trouble
 
-        until = this_mac().clock(self._outside.now()) if had_begun else ""
+        until = this_mac().clock(self._outside.clock()) if had_begun else ""
         return trouble.which(error, self._database, begun_until=until, log=has_log())
 
     def remedy(self, name: str) -> None:
@@ -180,7 +180,7 @@ class Life(QObject):
 
         from cortex.apps.desktop_shell.app import trouble
 
-        now = self.engine.now
+        now = self.engine.standing
         match name:
             case "start" | "again":
                 self.start()
@@ -271,7 +271,7 @@ class Life(QObject):
         self._gone = True
         apart(self._kept.written)
         had_ended, mistakes_then = self._before_the_end
-        well = (had_ended or self.engine.now.trouble is None) and mistakes.how_many() == mistakes_then
+        well = (had_ended or self.engine.standing.trouble is None) and mistakes.how_many() == mistakes_then
         if mistakes.how_many():
             logger.error("The app has ended. In it %d things have gone wrong", mistakes.how_many())
         else:

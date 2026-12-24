@@ -14,7 +14,7 @@ from cortex.services.keeping.local_time import this_mac
 
 
 def days(shared: Shared) -> DaysPage:
-    cortex, page = shared.cortex, DaysPage(calendar=this_mac, now=shared.now)
+    cortex, page = shared.cortex, DaysPage(calendar=this_mac, now=shared.clock)
     export = Export(cortex, shared.errands, this_mac, page)
 
     # Whether Cortex is there at all the page hears before that, and asks anew once it is.

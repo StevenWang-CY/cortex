@@ -127,7 +127,7 @@ class Stage:
         self.heard.append(what)
 
     def is_(self, running: str) -> None:
-        until(lambda: self.engine.now.running == running)
+        until(lambda: self.engine.standing.running == running)
 
     @property
     def course(self) -> list[str]:
@@ -147,13 +147,13 @@ def stage() -> Iterator[Stage]:
 
 
 def test_one_life(stage: Stage) -> None:
-    assert stage.engine.now == Standing("starting"), "also before anybody has asked for it"
+    assert stage.engine.standing == Standing("starting"), "also before anybody has asked for it"
     stage.engine.start()
     stage.is_("running")
     stage.engine.stop()
     stage.is_("stopped")
     assert stage.course == ["running", "stopping", "stopped"]
-    assert stage.engine.now.trouble is None, "it is what somebody wanted"
+    assert stage.engine.standing.trouble is None, "it is what somebody wanted"
     assert stage.said == ["begins", "stops", "ended"]
     assert stage.threads == {"MainThread"}, "no window hears anything from another thread"
     assert stage.engine.is_gone(5)
@@ -190,7 +190,7 @@ def test_an_end_before_the_beginning(stage: Stage) -> None:
     stage.engine.start()
     stage.engine.stop()
     stage.is_("stopped")
-    assert stage.engine.now.trouble is None
+    assert stage.engine.standing.trouble is None
     assert stage.course == ["stopping", "stopped"]
     assert stage.said in ([], ["begins", "stops", "ended"])
 
@@ -214,13 +214,13 @@ def test_who_wants_the_end_does_not_wait_for_what_hangs(stage: Stage, where: str
 
     stage.hangs = where
     stage.engine.start()
-    until(lambda: bool(stage.made) and (where == "beginning" or stage.engine.now.running == "running"))
+    until(lambda: bool(stage.made) and (where == "beginning" or stage.engine.standing.running == "running"))
     passes(0.05)
     before = time.monotonic()
     stage.engine.stop()
     stage.is_("stopped")
     assert time.monotonic() - before < 1
-    assert stage.engine.now.trouble is None
+    assert stage.engine.standing.trouble is None
     assert stage.said == ["begins", "stops", "never began" if where == "beginning" else "ended"]
 
 
@@ -229,16 +229,16 @@ def test_a_beginning_that_takes_long_says_so(stage: Stage, monkeypatch: pytest.M
     stage.hangs = "beginning"
     engine = stage.with_(lambda: Played(stage))
     engine.start()
-    until(lambda: engine.now == Standing("starting", Trouble("slow", "11:31")))
+    until(lambda: engine.standing == Standing("starting", Trouble("slow", "11:31")))
     engine.stop()
-    until(lambda: engine.now == Standing("stopped"))
+    until(lambda: engine.standing == Standing("stopped"))
     stage.hangs = ""
     engine.start()
-    until(lambda: engine.now.running == "running")
+    until(lambda: engine.standing.running == "running")
     passes(0.1)
-    assert engine.now == Standing("running"), "it is only said about a beginning"
+    assert engine.standing == Standing("running"), "it is only said about a beginning"
     engine.stop()
-    until(lambda: engine.now.running == "stopped")
+    until(lambda: engine.standing.running == "stopped")
 
 
 def test_begin_again_while_it_ends(stage: Stage) -> None:
@@ -247,7 +247,7 @@ def test_begin_again_while_it_ends(stage: Stage) -> None:
     stage.takes = 0.1
     stage.engine.stop()
     stage.engine.start()
-    assert stage.engine.now.running == "stopping"
+    assert stage.engine.standing.running == "stopping"
     stage.is_("running")
     assert stage.course == ["running", "stopping", "stopped", "starting", "running"]
     assert stage.said == ["begins", "stops", "ended", "begins"]
@@ -273,7 +273,7 @@ def test_it_does_not_start(stage: Stage) -> None:
     stage.engine.start()
     stage.is_("stopped")
     assert stage.errors == [(stage.fails, False)]
-    assert stage.engine.now == Standing("stopped", Trouble("unknown", "11:31"))
+    assert stage.engine.standing == Standing("stopped", Trouble("unknown", "11:31"))
     stage.fails = None
     stage.engine.start()
     stage.is_("running")
@@ -285,7 +285,7 @@ def test_it_cannot_even_be_made(stage: Stage) -> None:
 
     engine = stage.with_(broken)
     engine.start()
-    until(lambda: engine.now.running == "stopped")
+    until(lambda: engine.standing.running == "stopped")
     [(error, had_begun)] = stage.errors
     assert isinstance(error, ImportError) and not had_begun
     assert engine.is_gone(5)
@@ -301,7 +301,7 @@ def test_it_ends_by_itself(stage: Stage) -> None:
     stage.is_("stopped")
     [(error, had_begun)] = stage.errors
     assert isinstance(error, Ended) and had_begun
-    assert stage.engine.now == Standing("stopped", Trouble("stopped", "11:31"))
+    assert stage.engine.standing == Standing("stopped", Trouble("stopped", "11:31"))
 
 
 def test_it_breaks_in_the_middle(stage: Stage) -> None:
@@ -332,11 +332,11 @@ def test_somebody_finds_out_more_about_it(stage: Stage) -> None:
     stage.engine.start()
     stage.is_("stopped")
     stage.engine.explain(Trouble("no window"))
-    assert stage.engine.now == Standing("stopped", Trouble("no window"))
+    assert stage.engine.standing == Standing("stopped", Trouble("no window"))
     stage.fails = None
     stage.engine.start()
     stage.engine.explain(Trouble("no answer"))
-    assert stage.engine.now == Standing("starting"), "by now that is an old story"
+    assert stage.engine.standing == Standing("starting"), "by now that is an old story"
     stage.is_("running")
 
 
@@ -436,7 +436,7 @@ def test_one_that_cannot_be_taken_costs_nobody_else(stage: Stage) -> None:
     stage.engine.say(PRESS, {"breaks": True})
     stage.engine.say(PRESS, {"number": 1})
     until(lambda: len(stage.said) == 2)
-    assert stage.engine.now.running == "running"
+    assert stage.engine.standing.running == "running"
 
 
 def test_nothing_is_said_into_the_void(stage: Stage) -> None:
@@ -483,7 +483,7 @@ def test_the_real_daemon(stage: Stage, tmp_path: Path) -> None:
 
     engine = stage.with_(make)
     engine.start()
-    until(lambda: engine.now.running == "running", 20)
+    until(lambda: engine.standing.running == "running", 20)
     until(lambda: any(about == "DAY_VIEW" for about, *_ in stage.heard))
     abouts = [about for about, *_ in stage.heard]
     assert abouts[:2] == ["SETTINGS_SYNC", "DAY_VIEW"], "how it is allowed comes before what is"
@@ -491,8 +491,8 @@ def test_the_real_daemon(stage: Stage, tmp_path: Path) -> None:
     assert engine.say(MessageType.GOAL_SET, {"title": "Finish the chapter"})
     until(lambda: any(said.get("title") == "Finish the chapter" for _, said, _ in stage.heard))
     engine.stop()
-    until(lambda: engine.now.running == "stopped", 20)
-    assert engine.now.trouble is None
+    until(lambda: engine.standing.running == "stopped", 20)
+    assert engine.standing.trouble is None
     assert engine.is_gone(5)
     assert made[0].home.database.closed
 
@@ -502,7 +502,7 @@ def test_the_real_daemon_finds_its_port_taken(stage: Stage, tmp_path: Path) -> N
     with socket.create_server(("127.0.0.1", daemon.config.api.port)):
         engine = stage.with_(lambda: daemon)
         engine.start()
-        until(lambda: engine.now.running == "stopped", 20)
+        until(lambda: engine.standing.running == "stopped", 20)
     [(error, had_begun)] = stage.errors
     assert isinstance(error, PortTaken) and not had_begun
     assert not (tmp_path / "cortex.sqlite3").exists()

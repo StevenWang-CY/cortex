@@ -15,6 +15,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any, Final
 
+from cortex.apps.desktop_shell.mistakes import apart
 from cortex.apps.desktop_shell.views.now import Away
 from cortex.apps.desktop_shell.views.settings.chosen import NAMES, Chosen, Kept, note, recall, same
 from cortex.apps.desktop_shell.views.settings.older import OLDER, older_choices
@@ -215,6 +216,12 @@ class Store:
         elif answered:
             self._asked[name] = replace(asked, values=asked.values[answered:])
 
+    def find(self) -> None:
+        """Cortex is there. What holds it says in a moment, and until then a change still waits."""
+
+        self._running, self._away = None, None
+        self._tell()
+
     def lose(self, away: Away) -> None:
         """Cortex is not there. What is changed now waits."""
 
@@ -242,7 +249,7 @@ class Store:
         for heard in list(self._listeners):
             # Somebody who was told before may have taken this one away.
             if heard in self._listeners:
-                heard()
+                apart(heard)
 
     def _note(self) -> None:
         note(self._kept, self._holds, {name: asked.values[-1] for name, asked in self._asked.items()})

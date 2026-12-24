@@ -526,6 +526,7 @@ PRESSES: dict[str, dict[str, str]] = {
     },
     "Privacy": {
         "Claude, Claude’s page": "goes to MainWindow* settings claude; REQUEST_WENT",
+        "Your other Macs, Your Macs": "goes to MainWindow* settings macs",
         "A copy for yourself, Save a copy": "save_copy a file",
         "Erase everything": "asks",
         "The key of browser and editor, Make a new one": "make_another_key",

@@ -63,7 +63,7 @@ def test_the_window(opens: Open, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(elsewhere, "show_log", lambda: shown.append("the log"))
     monkeypatch.setattr(windows, "has_log", lambda: True)
     app = opens()
-    assert app.life.engine.now.running == "running", "Cortex works all the same"
+    assert app.life.engine.standing.running == "running", "Cortex works all the same"
     assert CANNOT in app.menu() and "Quit Cortex" in app.menu()
     press(app, "Show the log")
     assert shown == ["the log"]

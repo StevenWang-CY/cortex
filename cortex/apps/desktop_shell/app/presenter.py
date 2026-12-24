@@ -107,19 +107,19 @@ class Latest(News[T]):
     """The same for what says how something stands: whoever comes later hears the last one. A
     document that is older than that is no news to anybody."""
 
-    def __init__(self, now: T | None = None) -> None:
+    def __init__(self, last: T | None = None) -> None:
         super().__init__()
-        self.now = now
+        self.last = last
 
     def follow(self, hear: Callable[[T], object]) -> Callable[[], None]:
         end = super().follow(hear)
-        if self.now is not None:
-            apart(hear, self.now)
+        if self.last is not None:
+            apart(hear, self.last)
         return end
 
     def tell(self, news: T) -> None:
-        if self.now is None or _number(news) >= _number(self.now):
-            self.now = news
+        if self.last is None or _number(news) >= _number(self.last):
+            self.last = news
             super().tell(news)
 
 
@@ -133,7 +133,7 @@ class Presenter(QObject):
         self._asked: dict[str, Then] = {}
         """Questions of our own that have no answer yet."""
 
-        self.standing: Latest[Standing] = Latest(engine.now)
+        self.standing: Latest[Standing] = Latest(engine.standing)
         self.settings: News[Mapping[str, Any]] = News()
         """A ``SettingsReport``. The store of the settings remembers it."""
         self.day: Latest[DayView] = Latest()
@@ -187,8 +187,8 @@ class Presenter(QObject):
     def _stand(self, now: Standing) -> None:
         if now.running != "running":
             # What it has said is about another time, and it counts its documents anew.
-            self.day.now = self.suggestion.now = self.company.now = self.look.now = None
-            self.focus.now = self.spoken.now = self.macs.now = None
+            self.day.last = self.suggestion.last = self.company.last = self.look.last = None
+            self.focus.last = self.spoken.last = self.macs.last = None
             asked, self._asked = self._asked, {}
             for then in asked.values():
                 apart(then, NoAnswer.GONE)

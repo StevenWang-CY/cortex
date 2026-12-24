@@ -23,6 +23,7 @@ from cortex.scripts.desktop_scenes import documents
 from cortex.scripts.desktop_scenes.programs import NOT_THERE, OneMac
 from cortex.tests.support.desktop import application, pump
 from cortex.tests.support.reading import read
+from cortex.tests.support.settings import button
 from cortex.tests.unit.desktop.drawer import Drawer
 from cortex.tests.unit.desktop.played_engine import PlayedEngine
 
@@ -48,7 +49,7 @@ class Desk:
         self.windows = Windows(Shared(
             cortex=cortex, config=CortexConfig(), store=Store({}, cortex.change),
             programs=Programs(programs, lambda _: None, errands=errands), keys=Drawer(), errands=errands,
-            kept={}, remedy=lambda _: None, now=lambda: self.at[0],
+            kept={}, remedy=lambda _: None, clock=lambda: self.at[0],
         ))  # type: ignore[arg-type]  # fmt: skip
 
     def answers(self) -> None:
@@ -96,6 +97,18 @@ def first_day_is_over(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterat
     monkeypatch.setattr(progress, "finished_path", lambda: over)
     monkeypatch.setattr(progress, "progress_path", lambda: tmp_path / "first day.json")
     yield
+
+
+@pytest.mark.usefixtures("first_day_is_over")
+def test_whoever_presses_as_soon_as_cortex_is_there_is_heard() -> None:
+    """It says first what holds, and that takes a moment."""
+
+    desk = Desk()
+    desk.engine.is_("stopped")
+    desk.windows.show("privacy")
+    desk.engine.is_("running")
+    button(desk.windows.main, "Make a new one").click()
+    assert "Cortex isn’t running" not in str([one.words for one in read(desk.windows.main)])
 
 
 class Story:

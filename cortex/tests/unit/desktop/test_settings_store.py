@@ -416,6 +416,34 @@ def test_whoever_goes_while_the_others_are_told_is_not_called_any_more() -> None
     assert heard == ["the first", "the last"]
 
 
+def test_a_cortex_that_is_back_is_not_called_away_until_it_speaks() -> None:
+    """Whoever presses in that moment is heard, and nobody tells them that it does not run."""
+
+    cortex, told = Cortex(), []
+    cortex.store.lose(STARTING)
+    cortex.store.listen(lambda: told.append(cortex.store.away))
+    cortex.store.find()
+    assert told == [None] and cortex.store.running is not False
+    cortex.store.change("suggestions", False)
+    assert cortex.heard == [] and cortex.store.value("suggestions") is False
+    cortex.says(suggestions=True)
+    assert cortex.heard == [{"change": {"suggestions": False}}]
+
+
+@pytest.mark.usefixtures("meant")
+def test_a_row_that_cannot_draw_a_setting_keeps_no_other_from_it() -> None:
+    cortex, heard = Cortex(), []
+
+    def broken() -> None:
+        raise RuntimeError("planted")
+
+    cortex.says()
+    cortex.store.listen(broken)
+    cortex.store.listen(lambda: heard.append(cortex.store.value("suggestions")))
+    cortex.store.change("suggestions", False)
+    assert heard == [False] and cortex.heard == [{"change": {"suggestions": False}}]
+
+
 def test_whoever_has_stopped_listening_hears_nothing() -> None:
     cortex, others = Cortex(), list[int]()
     end = cortex.store.listen(lambda: others.append(1))

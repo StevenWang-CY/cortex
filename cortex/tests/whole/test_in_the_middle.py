@@ -110,7 +110,7 @@ def test_many_lives_one_after_the_other_leave_nothing(tmp_path: Path, patch: pyt
             # Somebody thinks better of it while it begins.
             passes(0.02 * (life % 5))
             engine.stop()
-            until(lambda: engine.now.running == "stopped", 20)
+            until(lambda: engine.standing.running == "stopped", 20)
             app.life.start()
         app.is_("running")
         begun += 1

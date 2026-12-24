@@ -88,7 +88,7 @@ class Engine(QObject):
 
         super().__init__()
         self._which = which
-        self.now = Standing("starting")
+        self.standing = Standing("starting")
         """From the first moment: an app that shows itself is about to start it."""
         self._name = f"desktop_{uuid4().hex}"
         self._make = make or _the_daemon
@@ -102,7 +102,7 @@ class Engine(QObject):
         """If it is just ending, it begins again as soon as it is gone."""
 
         if self._turn is not None:
-            self._again = self.now.running == "stopping"
+            self._again = self.standing.running == "stopping"
             return
         self._stand(Standing("starting"))
         self._turn = _Turn(self._make, self._name, self._came.emit)
@@ -112,14 +112,14 @@ class Engine(QObject):
     def explain(self, trouble: Trouble) -> None:
         """Somebody has found out more about why it did not begin."""
 
-        if self.now.running == "stopped":
+        if self.standing.running == "stopped":
             self._stand(Standing("stopped", trouble))
 
     def stop(self) -> None:
         """Have it end in order, wherever it is by then."""
 
         self._again = False
-        if self._turn is not None and self.now.running != "stopping":
+        if self._turn is not None and self.standing.running != "stopping":
             self._stand(Standing("stopping"))
             self._turn.end()
 
@@ -133,7 +133,7 @@ class Engine(QObject):
         name of a question that Cortex has asked.
         """
 
-        if self._turn is None or self.now.running != "running":
+        if self._turn is None or self.standing.running != "running":
             return False
         self._turn.say((about.value, dict(payload), answers or name), first=answers is not None)
         return True
@@ -151,13 +151,13 @@ class Engine(QObject):
         if what == _SAID:
             self.heard.emit(*news)
         elif what == _BEGUN:
-            if self.now.running == "starting":
+            if self.standing.running == "starting":
                 self._stand(Standing("running"))
         else:
             self._end(news)
 
     def _end(self, error: BaseException | None) -> None:
-        before, self._turn = self.now.running, None
+        before, self._turn = self.standing.running, None
         if error is None and before != "stopping":
             error = Ended("somebody else has ended it")
         trouble = self._which(error, before != "starting") if error is not None else None
@@ -176,8 +176,8 @@ class Engine(QObject):
     def _stand(self, now: Standing) -> None:
         if now.running != "starting":
             self._long.stop()
-        if now != self.now:
-            self.now = now
+        if now != self.standing:
+            self.standing = now
             self.stands.emit(now)
 
 

@@ -5,6 +5,8 @@ It asks one object, and Qt puts its own there. Whoever was there before is still
 and so this has to be there before Qt. Everything that ends a program on a Mac comes this way:
 Command-Q, the Dock, and somebody who logs out or shuts the Mac down. The last two are called
 off if a program says no, and wait if it asks for time.
+
+An error of ours that went back into AppKit could end the program there and then. So none does.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from AppKit import NSAppleEventManager, NSApplication, NSObject
 
 from cortex.apps.desktop_shell.app.lid import Lid
 from cortex.apps.desktop_shell.app.menus import menus
+from cortex.apps.desktop_shell.mistakes import apart
 from cortex.libs.schemas.realtime import MacNews
 
 _LATER: Final = 2
@@ -47,23 +50,29 @@ class _Asked(NSObject):  # type: ignore[misc]
     """macOS has asked for the end, and has no answer yet."""
 
     def applicationDidFinishLaunching_(self, notification: Any) -> None:  # noqa: N802
-        event = NSAppleEventManager.sharedAppleEventManager().currentAppleEvent()
-        why = event.paramDescriptorForKeyword_(_ABOUT_THE_START) if event is not None else None
         if self.program is not None:
-            self.program.begins(at_login=why is not None and why.enumCodeValue() == _AT_LOGIN)
+            apart(self.program.begins, at_login=bool(apart(_somebody_has_logged_in)))
 
     def applicationShouldHandleReopen_hasVisibleWindows_(  # noqa: N802
         self, application: Any, visible: bool
     ) -> bool:
         if self.program is not None:
-            self.program.comes_back()
+            apart(self.program.comes_back)
         return False
 
     def applicationShouldTerminate_(self, application: Any) -> int:  # noqa: N802
         self.waits = True
         if self.program is not None:
-            self.program.quit()
+            apart(self.program.quit)
         return _LATER
+
+
+def _somebody_has_logged_in() -> bool:
+    """That is why macOS has started it, and nobody has asked for it."""
+
+    event = NSAppleEventManager.sharedAppleEventManager().currentAppleEvent()
+    why = event.paramDescriptorForKeyword_(_ABOUT_THE_START) if event is not None else None
+    return why is not None and why.enumCodeValue() == _AT_LOGIN
 
 
 class Mac:
@@ -77,8 +86,8 @@ class Mac:
         """This one, from now on. It has the menus of an app as well."""
 
         self._asked.program = program
-        self._menus = menus(program.show_settings)
-        self._lid = Lid(program.hear)
+        self._menus = apart(menus, program.show_settings)
+        self._lid = apart(Lid, program.hear)
 
     def may_go_on(self) -> None:
         """Everything has been put away. If macOS has waited for that, it ends the program now, and

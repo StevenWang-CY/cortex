@@ -18,7 +18,7 @@ class PlayedEngine(QObject):
 
     def __init__(self) -> None:
         super().__init__()
-        self.now = Standing("running")
+        self.standing = Standing("running")
         self.there = True
         self.said: list[tuple[str, dict[str, Any]]] = []
         self.names: list[tuple[str | None, str | None]] = []
@@ -33,8 +33,8 @@ class PlayedEngine(QObject):
         return self.there
 
     def is_(self, running: Running) -> None:
-        self.now = Standing(running)
-        self.stands.emit(self.now)
+        self.standing = Standing(running)
+        self.stands.emit(self.standing)
 
     def tells(self, about: str, said: Mapping[str, Any], question: str | None = None) -> None:
         self.heard.emit(about, dict(said), question)

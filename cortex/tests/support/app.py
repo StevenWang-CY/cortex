@@ -68,7 +68,7 @@ class App:
             Outside(
                 self.config, QSettings(str(folder / "app.ini"), QSettings.Format.IniFormat),
                 daemon=lambda: self._make(self), keys=self.keys, installed=self.programs,
-                now=self.clock.unix_ms,
+                clock=self.clock.unix_ms,
             ),
             self._note_the_end,
         )
@@ -93,7 +93,7 @@ class App:
         return self
 
     def is_(self, running: str) -> None:
-        until(lambda: self.life.engine.now.running == running, 30)
+        until(lambda: self.life.engine.standing.running == running, 30)
 
     def there(self, work: Coroutine[Any, Any, T]) -> T:
         """Something happens in the daemon's thread. The windows live meanwhile."""

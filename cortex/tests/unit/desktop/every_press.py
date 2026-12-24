@@ -70,7 +70,7 @@ class Hand:
             cortex=self.cortex, config=CortexConfig(), store=Store({}, self.cortex.change),
             programs=Programs(self.mac, lambda text: self._note(f"copies {Path(text).name}"), errands=errands),
             keys=self.keys, errands=errands, kept=self.kept,  # type: ignore[arg-type]
-            remedy=lambda name: self._note(f"remedy {name}"), now=lambda: NOW,
+            remedy=lambda name: self._note(f"remedy {name}"), clock=lambda: NOW,
         ))  # fmt: skip
 
     def _note(self, what: str) -> None:
@@ -128,8 +128,8 @@ class Hand:
         pump()
 
     def stands(self, running: Any, trouble: Trouble | None = None) -> None:
-        self.engine.now = Standing(running, trouble)
-        self.engine.stands.emit(self.engine.now)
+        self.engine.standing = Standing(running, trouble)
+        self.engine.stands.emit(self.engine.standing)
         pump()
 
     # -- what there is to press --------------------------------------------

@@ -84,12 +84,12 @@ def test_the_same_day_again_is_not_drawn_again(app: App) -> None:
     app.window.show_place("today")
     passes(0.5)
     assert app.mac is not None and app.loop is not None
-    before = app.life.windows._shared.cortex.day.now
+    before = app.life.windows._shared.cortex.day.last
     with counted() as count:
         for _ in range(200):
             app.loop.call_soon_threadsafe(app.mac.parts.today.changed)
         passes(0.8)
-    after = app.life.windows._shared.cortex.day.now
+    after = app.life.windows._shared.cortex.day.last
     assert before is not None and after is not None and after.rev >= before.rev
     assert count.paints == 0, count.who
 
