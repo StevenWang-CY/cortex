@@ -119,9 +119,10 @@ def test_it_need_not_be_a_minute_in_one_go_but_it_has_to_be_within_five() -> Non
 
 
 def test_it_does_not_matter_when_somebody_asks() -> None:
-    """It had more than a minute of the five that ended with the first part of it."""
+    """It had more than a minute of the five that ended with the first part of it, and no more
+    when the second ended."""
 
-    known = (900.0, 970.0), (1200.0, 1210.0)
+    known = (900.0, 970.0), (1250.0, 1260.0)
     assert sitting(("parser", "work", 900)).after(Front("letter", "work", known)).home.thing == "letter"
     parts = sitting(("parser", "work", 900), ("letter", "work", 60), ("letter", "work", 1))
     assert parts.home.thing == "letter"
@@ -187,6 +188,14 @@ def test_it_is_an_aside_if_that_was_one() -> None:
 def test_what_does_not_say_what_it_is_takes_nothing_over() -> None:
     assert spent(("parser", "work", 50), ("", "aside", 500), ("terminal", "tool", 30)) == [
         ("parser", 50), ("", 500), ("parser", 30),
+    ]
+
+
+@recent
+def test_what_does_not_say_what_it_is_never_was_the_works() -> None:
+    assert spent(("", "aside", 30), ("parser", "work", 20)) == [("", 30), ("parser", 20)]
+    assert spent(("", "aside", 30), ("docs", "help", 9), ("parser", "work", 20)) == [
+        ("", 30), ("parser", 29),
     ]
 
 

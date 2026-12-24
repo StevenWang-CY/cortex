@@ -134,7 +134,8 @@ class EstimateStore:
         file has. If there is not so much, a digest or a time may stay in a corner of it.
         """
 
-        end_ms = min(end_ms, FOREVER)
+        # The database refuses larger numbers, and what it refuses is left out.
+        start_ms, end_ms = max(start_ms, 0), min(end_ms, FOREVER)
         self._forget(start_ms, end_ms)
         self._waiting.append((partial(_erase, start_ms, end_ms), True))
         await self._write_down()

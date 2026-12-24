@@ -100,12 +100,13 @@ class Whose(NamedTuple):
 class Home:
     """What tools and helping pages belong to at one moment."""
 
-    thing: str | None = None
+    thing: str = ""
+    """Empty if there was nothing yet that they could belong to."""
     is_work: bool = False
     """If not, something else stands in its place."""
     last: Whose | None = None
     """What the front before this one counted to."""
-    go: str | None = None
+    go: str = ""
     """The helping page with which they went away from there."""
     helped: float = 0.0
     """How long helping pages were in front since then."""
@@ -135,7 +136,7 @@ class Home:
         if helped <= HELPS:
             return whose, Home(whose.thing, self.is_work, whose, go, helped)
         # So much is no help any more, and it was none for a work that comes only now.
-        home = self.thing if self.is_work else None
+        home = self.thing if self.is_work else ""
         return Whose(go), Home(home, self.is_work, Whose(go), go, helped)
 
     def is_sure_of(self, front: Front) -> bool:

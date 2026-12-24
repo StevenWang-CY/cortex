@@ -110,9 +110,9 @@ class Estimate:
             )
             self._watch = Watch(last=until - ABSENCE)
             piece = focus.Piece(thing, start, end, seconds)
-            self._sitting = Sitting(Home(home or None, bool(home), Whose(thing)), (), (piece,), start)
+            self._sitting = Sitting(Home(home, bool(home), Whose(thing)), (), (piece,), start)
         over = [row for row in pieces[: len(pieces) - len(last)] if row[3] and row[2] >= KEPT]
-        self._open = bool(pieces or hard)
+        self._open = bool(pieces)
         self._keep(
             (), [*((*row[:4], 0, "") for row in over), *last], [(*row[:4], False) for row in hard]
         )
@@ -300,7 +300,7 @@ class Estimate:
         begins = [piece.start for piece in sitting.pieces]
         begins += [span.start for span in sitting.recent]
         begins += [sign.start for sign in self._signs.values()]
-        if begins and start_ms <= self._wall_ms and end_ms > self._ms(min(begins)):
+        if begins and start_ms < self._wall_ms and end_ms > self._ms(min(begins)):
             self._begin()
             # What is open on the disk ends with the last five minutes, maybe before this time.
             self._keep((), (), ())
@@ -375,7 +375,7 @@ class Estimate:
         seen = at if self._watch.there(at) or self._watch.last is None else self._watch.last
         # It goes on without a row until the next ones are written.
         back_by = self._ms(seen + ABSENCE + (0.0 if is_last else WINDOW))
-        still_open = back_by, (sitting.home.is_work and sitting.home.thing) or ""
+        still_open = back_by, sitting.home.thing if sitting.home.is_work else ""
         self._signs, signs = {}, self._signs
         hard = []
         for about, sign in signs.items():

@@ -20,7 +20,7 @@ HISTORIES = int(os.environ.get("CORTEX_HISTORIES", "2000"))
 THINGS = (
     ("parser", "work"), ("letter", "work"), ("terminal", "tool"), ("mail", "aside"),
     ("docs", "help"), ("search", "help"), ("simulator", "tool"), ("news", "aside"),
-    ("paper", "help"),
+    ("paper", "help"), ("news", "help"),
 )
 LENGTHS = (
     1, 1, 2, 3, 10, 30, 45, 59, 60, 61, 90, 119, 120, 121, 180, 250, 299, 300, 301, 400, 599,
@@ -49,7 +49,7 @@ class History:
         return round(self.desk.seconds) - self.began
 
     def play(self, seconds: int) -> None:
-        things = THINGS[: self.dice.choice((3, 5, 9))]
+        things = THINGS[: self.dice.choice((3, 5, 10))]
         # Half of them have busy hands. Of the others little is known.
         touches = TOUCHES[: self.dice.choice((3, 10))]
         while self.now < seconds:

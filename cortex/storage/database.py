@@ -563,8 +563,8 @@ class SQLiteDatabase:
         """Run a serialized connection-level operation outside a transaction.
 
         SQLite commands such as ``VACUUM`` and ``PRAGMA optimize`` reject an
-        enclosing transaction. Only the storage maintenance service should use
-        this boundary.
+        enclosing transaction. Only whoever erases something for good should use
+        this boundary: everybody else waits meanwhile.
         """
 
         await self.start()

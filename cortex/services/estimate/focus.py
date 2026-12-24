@@ -131,13 +131,14 @@ class Sitting:
         lately = (spent((*self.recent, *spans), span.end)[front.thing] for span in spans)
         whose, home = self.home.take(front, lately)
         before = self
-        if home.is_work and not self.home.is_work and self.home.thing is not None:
+        if home.is_work and not self.home.is_work and self.home.thing:
             before = self._called(self.home.thing, front.thing)
         spans = [Span(*part, *whose) for part in front.known]
         recent = [span for span in before.recent if span.end > end - WINDOW]
         for span in spans:
-            if recent and recent[-1].thing == span.thing and recent[-1].end == span.start:
-                span = replace(recent.pop(), end=span.end)
+            last = recent[-1] if recent else span
+            if (last.end, last.thing, last.aside) == (span.start, *whose):
+                span = Span(recent.pop().start, span.end, *whose)
             recent.append(span)
         began = spans[0].start if self.began is None else self.began
         return Sitting(home, tuple(recent), follow(before.pieces, spans), began)

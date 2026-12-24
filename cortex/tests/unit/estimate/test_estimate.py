@@ -7,6 +7,7 @@ import random
 import sys
 from collections.abc import Callable
 from functools import partial
+from types import FrameType
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -490,13 +491,16 @@ async def test_after_a_new_start_the_terminal_belongs_to_the_same_work_as_before
         assert pieces[0][-1] == Piece(NINE + 1_500_000, NINE + 2_700_000, 1200)
 
 
-async def test_after_a_new_start_nothing_but_work_has_tools() -> None:
+@pytest.mark.parametrize("role", ["aside", "help"])
+async def test_after_a_new_start_nothing_but_work_has_tools(role: Role) -> None:
+    """Also not a page that has stood for the work until then."""
+
     desk = Desk()
-    desk.at("mail", 1000, "aside")
+    desk.at("this", 500, role)
     await desk.estimate.close()
     desk = await again(desk)
     desk.at("terminal", 100, "tool")
-    assert desk.estimate.now().piece == Piece(NINE + 1_000_000, NINE + 1_100_000, 100)
+    assert desk.estimate.now().piece == Piece(NINE + 500_000, NINE + 600_000, 100)
 
 
 async def test_a_piece_goes_on_after_a_new_start() -> None:
@@ -607,6 +611,33 @@ async def test_a_clock_that_was_set_back_in_between_ends_it_too() -> None:
     desk.at("parser", 100)
     assert desk.estimate.now().piece == Piece(desk.wall_ms - 100_000, desk.wall_ms, 100)
     assert desk.estimate.day(*EVER).pieces == (Piece(NINE, NINE + 1_000_000, 1000),)
+
+
+@pytest.mark.parametrize(("thing", "seconds"), [("parser", 600), (None, 1000)])
+async def test_and_what_was_short_or_had_no_name_leaves_nothing_then(
+    thing: str | None, seconds: int
+) -> None:
+    desk = Desk()
+    desk.estimate.turn(thing)
+    desk.estimate.here()
+    desk.work(seconds)
+    await desk.estimate.close()
+    assert desk.rows.still != ([], [])
+    desk.clock.jump_wall(-HOUR)
+    desk = await again(desk)
+    assert desk.rows.still == ([], []) and desk.rows.rows == []
+
+
+async def test_after_a_new_start_nobody_knows_whose_a_browser_was_that_says_nothing() -> None:
+    desk = Desk()
+    desk.at("mail", 1000, "aside")
+    await desk.estimate.close()
+    desk = await again(desk)
+    desk.estimate.turn(None)
+    desk.estimate.here()
+    desk.work(70)
+    desk.at("parser", 100)
+    assert desk.estimate.now().piece == Piece(NINE + 1_070_000, NINE + 1_170_000, 100)
 
 
 async def test_what_was_hard_going_when_it_ended_is_told_afterwards() -> None:
@@ -839,6 +870,23 @@ def test_something_that_is_seen_again_after_five_minutes_is_another_stretch() ->
             [FailedAttempts(4)] if one else [FailedAttempts(3), FailedAttempts(4)]
         )
         assert hard[0].start_ms == NINE + 2 * MINUTE + 500_000
+
+
+def test_it_is_not_written_down_at_every_look() -> None:
+    desk = Desk()
+    desk.at("parser", 10)
+    since = desk.seconds
+    look(desk, "E1", since, 1190, partial(SameError, 16))
+    assert desk.rows.writes == 4 and len(desk.rows.still[1]) == 1
+
+
+def test_it_is_written_down_although_nobody_was_seen() -> None:
+    desk = Desk(NINE + 4 * MINUTE)
+    for _ in range(6):
+        desk.pass_by(10)
+        desk.estimate.struggling("two sum", desk.seconds - 5, FailedAttempts(3))
+    # As it stood when the five minutes were over, which was before the look that came then.
+    assert desk.rows.still == ([], [(NINE + 250_000, NINE + 290_000, "failed attempts", 3, True)])
 
 
 def test_what_is_seen_no_more_is_over_five_minutes_later() -> None:
@@ -1156,6 +1204,7 @@ async def test_forgetting_another_day_leaves_the_present_alone() -> None:
     desk.at("parser", 1200)
     before, still = desk.estimate.now(), desk.rows.still
     await desk.estimate.forget(NINE - 24 * HOUR, NINE)
+    await desk.estimate.forget(desk.wall_ms, desk.wall_ms + HOUR)
     await desk.estimate.forget(NINE + 24 * HOUR, NINE + 48 * HOUR)
     assert desk.estimate.now() == before and desk.rows.still == still != ([], [])
     assert len(desk.estimate.day(*EVER).fives) == 4
@@ -1233,12 +1282,17 @@ def a_day(estimate: Estimate, desk: Desk, turns_a_minute: float) -> None:
             estimate.now()
 
 
-def test_a_day_of_nine_hours_takes_less_than_a_million_calls() -> None:
-    desk, calls = Desk(), 0
+def test_a_day_of_nine_hours_takes_less_than_720_000_calls() -> None:
+    """Of its own. The test, its dice and its clock make a quarter of a million besides."""
 
-    def count(frame: object, event: str, argument: object) -> None:
+    desk, calls = Desk(), 0
+    besides = {
+        made.__code__.co_filename for made in (a_day, Desk.work, random.Random.choice, FakeClock.sleep)
+    }
+
+    def count(frame: FrameType, event: str, argument: object) -> None:
         nonlocal calls
-        calls += event in ("call", "c_call")
+        calls += event in ("call", "c_call") and frame.f_code.co_filename not in besides
 
     sys.setprofile(count)
     try:
@@ -1246,7 +1300,7 @@ def test_a_day_of_nine_hours_takes_less_than_a_million_calls() -> None:
     finally:
         sys.setprofile(None)
     assert len(desk.rows.by_five) > 90
-    assert calls < 1_000_000
+    assert 100_000 < calls < 720_000
 
 
 @pytest.mark.parametrize("turns_a_minute", [2, 40])

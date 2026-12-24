@@ -37,14 +37,16 @@ so of them the lowest and the highest are given.
 
 | Question | Found | By chance | Among whom |
 | --- | --- | --- | --- |
-| Does it tell five minutes with one task from five with several? | 0.69 [0.62, 0.75] | 0.50 | 25 people writing reports in a laboratory. Somebody else noted the task |
+| Does it tell five minutes with one task from five with several? | 0.68 [0.63, 0.73] | 0.50 | 24 people writing reports in a laboratory. Somebody else noted the task |
 | The same with tasks they had named themselves | 0.72, from 0.60 to 0.80 | 0.66 | five people at their own work, up to two months: too few to be sure that it is more than chance |
-| After ten minutes with one thing, had the last quarter of an hour been one task? | 79 % [71, 86] | 56 % | 24 people in the laboratory. After twenty minutes 81 % [71, 91], among 16 |
+| After ten minutes with one thing, had the last quarter of an hour been one task? | 79 % [71, 86] | 56 % | the same 24. After twenty minutes 80 % [67, 90], among 17 of them |
 | Is the next quarter of an hour one of their most undivided? | 34 %, from 24 to 43 | 25 % | the five |
 | After "hard", is it hard again within two hours? | 44 % [40, 47] | 25 % | 133 people, asked how calm and pleasant they felt. The next day 30 % |
 
 It describes what has just been, and hardly what comes next. The laboratory is SWELL-KW
 (CC BY-NC-SA 4.0). That was only used to test, and no number in the program is from it.
+There the estimate was told each touch of the log. With one touch a minute instead, or with
+other minutes of the same hours, the first number is between 0.66 and 0.69.
 
 Of the five nobody noted keys. If they sat at their desks all the time, the middle of real
 work is 0.41, and for 22 % of it they had been with one thing for ten minutes. If only a
@@ -81,6 +83,7 @@ This does neither, and must not begin to.
 
 | What | What it brought |
 | --- | --- |
+| Every program and page for itself, nothing joined | 0.71 instead of 0.68 in the laboratory, 0.03 [−0.02, +0.07] more. But then an editor, its terminal and the page that explains an error are three things |
 | The rhythm of the keys | 0.57 [0.49, 0.65] alone. All that hands do, beside what is in front: −0.04 [−0.08, −0.01] |
 | Keys and pointer, for strain | r = −0.26 [−0.48, +0.06] in the laboratory, the pointer 0.00 [−0.03, +0.03] in everyday work |
 | The pulse at work, for strain | r = −0.01 [−0.11, +0.08], measured on the body |

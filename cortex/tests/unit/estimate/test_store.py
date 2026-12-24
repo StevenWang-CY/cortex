@@ -81,7 +81,8 @@ async def test_what_is_kept_is_there_at_once_and_after_a_new_start(database) -> 
 async def test_what_was_open_is_replaced_and_told_to_nobody(database) -> None:
     store = await another(database)
     store.keep([], [(NINE, NINE + 9, 60, "a1", *OPEN)], [(NINE, NINE + 9, "same error", 9, True)])
-    rows = [(NINE, NINE + 20, 900, "a1", *OVER), (NINE + 20, NINE + 30, 9, "b2", *OPEN)]
+    # The second is mail or a film: it is open, and nothing belongs to it.
+    rows = [(NINE, NINE + 20, 900, "a1", *OVER), (NINE + 20, NINE + 30, 9, "b2", OPEN[0], "")]
     store.keep([], rows, [])
     await store.close()
     assert await on_disk(database, "estimate_pieces") == rows
@@ -404,6 +405,15 @@ async def test_a_day_that_is_forgotten_is_gone_from_the_file_to_the_last_byte(da
     # And a day of which nothing is left takes no memory.
     await store.erase(*EVER)
     assert not store._fives and not store._pieces
+
+
+async def test_however_long_a_time_is_to_be_forgotten_it_is(database) -> None:
+    """The database refuses such numbers, and what it refuses is left out."""
+
+    store = await another(database)
+    await fill(store, 1)
+    await store.erase(-1 << 70, 1 << 70)
+    assert [await on_disk(database, table) for table in TABLES] == [[], [], [], []]
 
 
 @pytest.mark.parametrize("seed", [0, 2, 6])

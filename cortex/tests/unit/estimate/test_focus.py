@@ -154,6 +154,9 @@ def test_five_minutes_are_an_aside_if_most_of_what_is_known_of_them_was_one() ->
         # With what does not say what it is nobody can tell.
         ([("parser", "work", 100), ("", "aside", 101), ("mail", "aside", 99)], False),
         ([("parser", "work", 99), ("", "aside", 101), ("mail", "aside", 100)], True),
+        # One site has pages of both kinds: a chat, and the documentation of it.
+        ([("chat.com", "aside", 149), ("chat.com", "help", 151)], False),
+        ([("chat.com", "help", 149), ("chat.com", "aside", 151)], True),
     ):
         sitting, at = Sitting(), 0.0
         for thing, role, seconds in parts:

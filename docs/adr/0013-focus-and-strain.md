@@ -27,11 +27,11 @@ Before building it anew we looked at what can be known, in the literature and in
   every minute does no better than always saying one in four.
 - **Whether a stretch of time was undivided can be told from what was in front.** Of two
   moments, how five minutes were spread over the things in front picks the one that an
-  observer had called "one task" in 70 of 100 cases [64, 76], where 50 is guessing. After ten
-  minutes with one thing, the last quarter of an hour had gone to one task in 80 of 100
-  [72, 87], against 56 at any time. The rhythm of the keys adds nothing to that. Without the
-  page or the file, knowing the program alone, nothing was lost in the laboratory, but a third
-  of it was at people's own work.
+  observer had called "one task" in 68 of 100 cases [63, 73], where 50 is guessing. After ten
+  minutes with one thing, the last quarter of an hour had gone to one task in 79 of 100
+  [71, 86], against 56 at any time. The rhythm of the keys adds nothing to that. Without the
+  page or the file, knowing the program alone, nothing was lost in the laboratory, but two
+  fifths of it was at people's own work.
 
 A sceptic then went through all of this and ran it again. A signal that had looked good,
 clicks and hops of the pointer as a sign of trouble, turned out to follow the form the people
