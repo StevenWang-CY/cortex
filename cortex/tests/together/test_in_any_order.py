@@ -1,7 +1,7 @@
 """Somebody who presses whatever there is, on whichever surface, and does other things in between.
 
-After each step all surfaces have to say the same, and nothing may wait for ever. A number is a
-person, and does the same each time:
+After each step all surfaces have to say the same, nothing may wait for ever, and whatever was pressed
+has to show somewhere. A number is a person, and does the same each time:
 
     SEEDS=1,2,3 STEPS=60 pytest cortex/tests/together/test_in_any_order.py
 """
@@ -22,7 +22,7 @@ from cortex.tests.support.desktop import passes, until
 from cortex.tests.support.played import CHROME, CODE, TERMINAL, ZOOM
 from cortex.tests.support.somebody import at_the_keys, now_and_then
 from cortex.tests.together.conftest import Begin
-from cortex.tests.together.said import Table
+from cortex.tests.together.said import Moment, Table
 from cortex.tests.together.whole import FILES, Whole
 
 SEEDS = [int(seed) for seed in os.environ.get("SEEDS", "3").split(",")]
@@ -54,20 +54,40 @@ def test_whatever_somebody_presses_everybody_says_the_same(begin: Begin, seed: i
     whole.hands(at_the_keys(seed))
     whole.passes(1)
     table, them = Table(whole), Somebody(whole, random.Random(seed))
+    before, in_vain = table.looks("nobody has pressed anything yet"), []
     try:
         for _ in range(STEPS):
+            them.expects = False
+            outside = them.outside()
             if (step := them.does_something()) is not None:
                 until(lambda: not them.waits, 10)
-                table.looks(step)
+                after = table.looks(step)
+                if them.expects and _shows(before) == _shows(after) and outside == them.outside():
+                    in_vain.append(step)
+                before = after
     finally:
         table.writes_down(f"in any order {seed}")
+    assert in_vain == [], "a button that does nothing"
     assert whole.beside.complaints() == []
+
+
+def _shows(moment: Moment) -> object:
+    """All that somebody can see of it."""
+
+    return moment.places, moment.bar, moment.mark
 
 
 class Somebody:
     def __init__(self, whole: Whole, dice: random.Random) -> None:
         self._whole, self._beside, self._dice = whole, whole.beside, dice
         self._tabs: list[str] = []
+        self.expects = False
+        """They have pressed something, and it has to show somewhere."""
+
+    def outside(self) -> object:
+        """The tabs of the browser, and the files of the editor."""
+
+        return self._beside.browser()["tabs"], self._beside.editor()["files"]
 
     @property
     def waits(self) -> bool:
@@ -157,8 +177,8 @@ class Somebody:
             beside.popup()
             passes(0.1)
         try:
-            before = beside.page(name).buttons
-            if not (there := [one for one in before if _can_be_pressed(one)]):
+            before = beside.page(name)
+            if not (there := [one for one in before.buttons if _can_be_pressed(one)]):
                 return None
             words = self._dice.choice(there)
             try:
@@ -167,8 +187,10 @@ class Somebody:
                 assert words not in beside.page(name).buttons, f"{words!r} cannot be pressed: {name}"
                 return f"{name}: {words!r} has gone before they could press it"
             passes(0.1)
-            opened = [one for one in beside.page(name).buttons if one not in before]
+            now = beside.page(name)
+            opened = [one for one in now.buttons if one not in before.buttons]
             if "Never mind" not in opened:
+                self.expects = now == before
                 return f"{name}: {words!r}"
             return f"{name}: {words!r}, and {self._answers(name, opened)}"
         finally:
@@ -201,6 +223,7 @@ class Somebody:
             answer = self._dice.choice(today.foot.pause.choices)
             chosen = answer.words
             answer.click()
+            self.expects = chosen != "Never mind"
             return f"window: {words!r}, and {chosen!r}"
         if today.goal.field is not None:
             goal = self._dice.choice(GOALS)
@@ -209,6 +232,7 @@ class Somebody:
             line.insert(goal)
             line.returnPressed.emit()
             return f"window: {words!r}, and writes {goal!r}"
+        self.expects = True
         return f"window: {words!r}"
 
     def _on_the_card(self) -> str | None:
@@ -221,6 +245,7 @@ class Somebody:
             return None
         words = one.words
         one.click()
+        self.expects = True
         return f"card: {words!r}"
 
     def _in_the_menu(self) -> str | None:
@@ -239,6 +264,7 @@ class Somebody:
             return None
         words = row.text()
         row.trigger()
+        self.expects = True
         return f"menu: {words!r}"
 
     def _one_of(self, window: QWidget) -> Pressable | None:

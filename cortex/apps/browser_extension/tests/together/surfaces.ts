@@ -111,6 +111,8 @@ class Surfaces {
             this.browser.worker(`chrome.windows.create(${JSON.stringify(POPUP)}).then(() => true)`),
         ]);
         await page.waitForLoadState();
+        // It has read what to draw. While the browser is busy with its disk that takes a moment, and never as long as this.
+        await page.waitForFunction(() => document.getElementById("app")?.firstElementChild, undefined, { polling: 10, timeout: 3_000 });
         return page;
     }
 

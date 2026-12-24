@@ -20,6 +20,7 @@ from cortex.tests.together.whole import Whole
 
 MONDAY = datetime(2026, 12, 14, 8, 50)
 PARSER, LEXER, README = "src/parser.py", "src/lexer.py", "README.md"
+FORUM, LECTURE = "https://forum.example/threads", "https://www.youtube.com/watch?v=1"
 
 
 def test_a_day(begin: Begin, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -28,8 +29,8 @@ def test_a_day(begin: Begin, monkeypatch: pytest.MonkeyPatch) -> None:
     table = Table(whole)
     try:
         for chapter in (
-            the_first_start, a_goal, the_same_error, somewhere_else, staying_on_it, a_call, a_pause,
-            a_break, the_afternoon, the_evening, the_next_morning,
+            the_first_start, a_goal, the_same_error, a_site_of_her_own, somewhere_else, staying_on_it,
+            a_call, a_pause, a_break, after_lunch, the_afternoon, the_evening, the_next_morning,
         ):  # fmt: skip
             chapter(whole, table)
     finally:
@@ -107,23 +108,37 @@ def the_same_error(whole: Whole, table: Table) -> None:
     whole.passes(12)
 
 
+def a_site_of_her_own(whole: Whole, table: Table) -> None:
+    """Nobody but her knows that it keeps her from her work."""
+
+    beside = whole.beside
+    beside.popup()
+    beside.presses("popup", "Stay on this", "Eleven sites will wait.", "Let it wait")
+    # Nothing was written there yet, so that press has only brought the cursor.
+    beside.writes("popup", "forum.example")
+    beside.presses("popup", "Done")
+    assert "Twelve sites will wait." in beside.page("popup").buttons
+    beside.presses("popup", "Never mind")
+    beside.closes("popup")
+
+
 def somewhere_else(whole: Whole, table: Table) -> None:
     beside = whole.beside
-    beside.opens("reddit", "https://www.reddit.com/r/cats")
-    beside.goes_to("reddit")
+    beside.opens("forum", FORUM)
+    beside.goes_to("forum")
     # The browser says a second later where somebody has gone.
     passes(1.1)
     whole.mac.front = CHROME
     whole.hands(now_and_then(4, 6, 25))
     whole.passes(10)
     _waits_for_a_card(whole)
-    moment = table.looks("ten minutes on another site")
-    assert moment.suggestion is not None and moment.suggestion.title.endswith("on reddit.com.")
+    moment = table.looks("ten minutes on the site that she has named")
+    assert moment.suggestion is not None and moment.suggestion.title.endswith("on forum.example.")
     beside.presses("panel", "Not now")
     until(lambda: whole.suggestion is None, 10)
     moment = table.looks("she presses Not now in the editor")
     assert moment.day.quieted is not None and moment.day.quieted.kind == "quiet"
-    beside.closes("reddit")
+    beside.closes("forum")
 
 
 def staying_on_it(whole: Whole, table: Table) -> None:
@@ -131,11 +146,13 @@ def staying_on_it(whole: Whole, table: Table) -> None:
     beside.popup()
     beside.presses("popup", "Stay on this", "25 min")
     beside.closes("popup")
-    beside.opens("away", "https://www.youtube.com/watch?v=1")
+    beside.opens("away", LECTURE)
     passes(0.5)
     moment = table.looks("she stays on this, and a site has to wait", "away")
     [until_when] = re.findall(r"YouTube can wait until (\d+:\d+)", moment.pages["away"].text)
     assert f"wait until {until_when}" in moment.pages["popup"].text
+    beside.presses("away", "Always let this site through")
+    until(lambda: LECTURE in beside.browser()["tabs"], 10)
     beside.closes("away")
     whole.mac.front = CODE
     whole.hands(at_the_keys(5))
@@ -232,18 +249,33 @@ def _breathes(whole: Whole, table: Table) -> None:
 # -- the rest of the day ------------------------------------------------------------------------
 
 
-def the_afternoon(whole: Whole, table: Table) -> None:
-    mac = whole.mac
+def after_lunch(whole: Whole, table: Table) -> None:
+    mac, beside = whole.mac, whole.beside
     mac.locked = True
     whole.passes(45)
     mac.locked = False
     mac.is_typed_on()
-    whole.beside.in_the_editor("opens", file=LEXER, line=12)
+    beside.in_the_editor("opens", file=LEXER, line=12)
     whole.hands(at_the_keys(8))
     whole.passes(1)
     table.looks("she is back from lunch")
-    whole.passes(70)
-    moment = table.looks("seventy minutes more, in another file")
+    whole.passes(4)
+    beside.opens("lecture", LECTURE)
+    beside.goes_to("lecture")
+    passes(1.1)
+    mac.front = CHROME
+    whole.hands(now_and_then(10, 6, 25))
+    whole.passes(22)
+    moment = table.looks("she watches a lecture on a site that is always let through")
+    assert moment.suggestion is None, "after twenty minutes of any other video she would be asked"
+    beside.closes("lecture")
+    mac.front = CODE
+
+
+def the_afternoon(whole: Whole, table: Table) -> None:
+    whole.hands(at_the_keys(11))
+    whole.passes(60)
+    moment = table.looks("an hour more, in another file")
     assert len(moment.day.table.strokes) >= 2
 
 
