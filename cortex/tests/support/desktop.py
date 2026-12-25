@@ -12,10 +12,20 @@ from collections.abc import Callable, Collection, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field, fields
 from itertools import pairwise
+from typing import Final
 
 import numpy as np
 import shiboken6
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QRect, Qt, QTimer
+from PySide6.QtCore import (
+    QAbstractAnimation,
+    QCoreApplication,
+    QEvent,
+    QObject,
+    QPoint,
+    QRect,
+    Qt,
+    QTimer,
+)
 from PySide6.QtGui import QAccessible, QColor, QImage, QPaintEvent, QTextDocument
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
@@ -495,6 +505,22 @@ def _is_a_cache_of_qt(watched: QObject) -> bool:
     return name == "QPMCache" or name == "QObject" and watched.parent() is None
 
 
+A_MOMENT: Final = 100
+"""Milliseconds. Whatever starts itself again and again to move something does so sooner."""
+
+
+def _restless(root: QWidget) -> list[str]:
+    """What will move in a moment, though nothing has happened. To wait for it would take longer than
+    a quick Mac needs for the twenty turns in which :func:`assert_at_rest` counts."""
+
+    timers = [timer for timer in root.findChildren(QTimer) if timer.isActive() and timer.interval() <= A_MOMENT]
+    moving = [one for one in root.findChildren(QAbstractAnimation) if one.state() is QAbstractAnimation.State.Running]
+    return [
+        *(f"timer of {type(timer.parent()).__name__}, {timer.interval()} ms" for timer in timers),
+        *(f"movement of {type(one.parent()).__name__}" for one in moving),
+    ]
+
+
 @contextmanager
 def counted() -> Iterator[Count]:
     """How often anything is painted or arranged, or any timer rings, while the block runs."""
@@ -530,16 +556,22 @@ class Painted(QObject):
 def assert_at_rest(root: QWidget) -> None:
     """Nobody touches the window, so nothing in it works: no paint, no timer, no arranging.
 
-    A text cursor may blink.
+    A text cursor may blink. And what somebody has just begun may still come to its one moment, such
+    as the sign that it takes a while: on a slow Mac just while this looks. So it looks again, and
+    what never stops is there each time.
     """
 
     here = root.focusWidget()
     typing = isinstance(here, QLineEdit)
-    pump(10)
-    with counted() as count:
-        pump(20)
+    for _ in range(5):
+        pump(10)
+        with counted() as count:
+            pump(20)
+        if not count.who:
+            break
     assert count.layouts == 0, f"never done with arranging: {count.who[:5]}"
     assert typing or (count.paints, count.timers) == (0, 0), count.who
+    assert not (left := _restless(root)), left
 
 
 def close_all(but: Collection[QWidget] = ()) -> None:
