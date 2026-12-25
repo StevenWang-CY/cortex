@@ -6,7 +6,7 @@ import os
 import re
 import sys
 from datetime import datetime, tzinfo
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from cortex.services.presentation.words import Calendar
 
@@ -21,11 +21,12 @@ def this_mac() -> Calendar:
 
 
 def _zone() -> tzinfo:
-    _, found, name = os.path.realpath(_WHERE).partition("/zoneinfo/")
-    if found:
+    """Whoever has set ``TZ`` for a program means it, and every other program goes by that."""
+
+    if name := os.environ.get("TZ") or os.path.realpath(_WHERE).partition("/zoneinfo/")[2]:
         try:
             return ZoneInfo(name)
-        except (OSError, ValueError):
+        except (OSError, ValueError, ZoneInfoNotFoundError):
             pass
     # Good for now, but it does not know when the clocks change.
     zone = datetime.now().astimezone().tzinfo

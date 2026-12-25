@@ -93,7 +93,7 @@ class Host:
 
 @pytest.fixture
 async def mac(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Mac]:
-    monkeypatch.setattr(local_time, "_WHERE", "/usr/share/zoneinfo/Europe/Berlin")
+    monkeypatch.setenv("TZ", "Europe/Berlin")
     monkeypatch.setattr(local_time, "_hours24", lambda: True)
     mac = Mac(tmp_path)
     await mac.begins()

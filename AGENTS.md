@@ -176,6 +176,12 @@ Paths begin in `cortex/`. `browser_extension/` and `desktop_shell/` are in `cort
 - **No test ends a program that no test has started.** Cortex finds every Cortex on this Mac, and
   one of them may be yours. (`tests/support/only_ours.py`) So a mistake is put into the code that
   ends another one only together with that.
+- **A test has the same hours wherever and whenever it runs**, those of UTC. One that begins at the
+  real time, as every test with a relay does, begins at noon. A day begins at four in the morning, and
+  at 03:36 the goal of a test on GitHub's Macs was one of yesterday before it was over.
+  (`tests/support/hours.py`)
+- **A test makes what it needs by itself.** Which one comes before it depends on how many processes
+  there are. One that is alone says it at once: `pytest <file> -k <name>`.
 - **A check that cannot fail is none.** Put the mistake in and see it turn red. For linked
   Macs and for undo, `tests/simulation` does that every time.
   `python -m cortex.tests.simulation.tell` lists the mistakes about linked Macs, and tells

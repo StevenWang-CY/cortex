@@ -105,6 +105,14 @@ def _detach_developer_env_files() -> None:
     CortexConfig.model_config["env_file"] = None
 
 
+def _have_the_same_hours() -> None:
+    """Wherever this runs."""
+
+    from cortex.tests.support.hours import the_same_everywhere
+
+    the_same_everywhere()
+
+
 def _signal_nobody_else() -> None:
     """Whoever runs the tests may have a Cortex open."""
 
@@ -117,6 +125,7 @@ _install_home_sandbox()
 _install_preferences_sandbox()
 _install_screen()
 _detach_developer_env_files()
+_have_the_same_hours()
 _signal_nobody_else()
 
 
@@ -166,6 +175,7 @@ def _what_is_kept_ends_with_its_test() -> Iterator[None]:
     Neither must a configuration that was read from what a test had set."""
 
     yield
+    _have_the_same_hours()
     if _SANDBOX_HOME is None:
         return
     from cortex.libs.config.settings import reset_config

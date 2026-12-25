@@ -31,6 +31,7 @@ from cortex.libs.auth import AUTH_TOKEN_FILENAME
 from cortex.tests.link.driver import DOOR_KEY, ROOT, free_port, how_things_stand, until
 from cortex.tests.process.way import Way
 from cortex.tests.support.greeting import greets
+from cortex.tests.support.hours import make_it_noon
 from cortex.tests.support.linked import Patient
 
 
@@ -292,8 +293,9 @@ async def agree(*macs: Mac, within: float = 30.0) -> None:
 async def macs_at_a_relay(
     folder: Path, *names: str, linked: bool = True, kind: type[Patient] = Patient
 ) -> AsyncIterator[tuple[Patient, Sequence[Mac]]]:
-    """So many Macs, each with a network of its own. The first has let the others in."""
+    """So many Macs, each with a network of its own. The first has let the others in, and it is noon."""
 
+    make_it_noon()
     (folder / "relay").mkdir(parents=True, exist_ok=True)
     relay = kind(folder / "relay")
     ways = [await Way(relay.port).opens() for _ in names]
