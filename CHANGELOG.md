@@ -4,42 +4,18 @@ All notable changes to Cortex. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [v0.8.0] — not released yet
-
-### New
-
-- **The camera can stay open while you work**, if you switch that on. It has a page of its own now,
-  *Camera*, in Settings, with everything that opens it. Cortex then knows reading from an empty
-  chair within a minute and a half, and notices when you are with your phone and not with your
-  screen. Where your screens are it learns from which way you look while you type. The page draws
-  the face that it sees with a few lines, says your pulse and your breathing of this moment, and
-  draws both over the day, with how long your eyes were closed, around what is usual for you.
-  No picture is kept, and nothing of it leaves your Mac.
-- **It asks how it was**, if you want that: *Easy*, *As usual* or *Hard going*, at most five times a day,
-  when your hands rest. From twenty answers on it guesses what you would say, and keeps count of how
-  often it is right. It speaks of a hard half hour only once it is better than a simple rule, and all
-  that follows is that a break comes sooner. For most people it will stay silent, and
-  *Focus and strain* says how it stands.
-
-### Different
-
-- *Look for a minute* and *Check that you’re there* have moved to *Camera*.
-- *It is hard going* is a question with three answers.
-- *Erase what it knows* also erases what the camera has read.
-
-## [v0.7.1] — 2026-12-25
+## [v0.8.0] — 2026-12-25
 
 Cortex was a dashboard for estimates from the camera. It is a line through your day
 now, four reasons to speak, and an undo you can rely on, on every Mac you work on.
 Most of the program is new, and more of the old one is gone than was added.
 
-There is a tag for 0.7.0 and no release: its image for Intel would have needed a library
-that only a Mac with Homebrew has, so it was never finished. Since then two things are
-different. That library is built for Intel from its source now. And the oldest macOS is 14
-and no longer 13, because numpy, which works out what the camera sees, is not made for that.
+This is all that is new since 0.6. There is a tag for 0.7.0 and no release: its image for
+Intel would have needed a library that only a Mac with Homebrew has.
 
 ### If you come from an earlier version
 
+- It needs macOS 14. For 13 there is no numpy any more that works out what a camera sees.
 - Your days, sessions, goals, settings and your key are taken over at the first start.
   A copy of the database as it was stays beside it, in `migration-backups`. If you have
   both the app and a checkout, open the app first: the first one that starts takes them.
@@ -87,10 +63,21 @@ and no longer 13, because numpy, which works out what the camera sees, is not ma
   from which program, page or file was in front. Strain cannot be read from hands, pulse
   or face, so there is no number for it: there are facts, and your own word.
   [What was measured](docs/model-cards/focus-and-strain.md).
-- **Five minutes of breathing**, with your own breath beside the line if you let the
-  camera look. The camera is closed at all other times, but for a look you ask for and,
-  if you switch that on, a second to see whether you are still there.
+- **An open camera while you work, if you want one.** It is closed until you switch that on, in
+  Settings, *Camera*, where everything is that opens it. Then Cortex knows reading from an
+  empty chair within a minute and a half, and notices when you are with your phone and not
+  with your screen. Where your screens are it learns from which way you look while you type.
+  The page draws the face that it sees with a few lines, says your pulse and your breathing of
+  this moment, and draws both over the day, with how long your eyes were closed, around what is
+  usual for you. No picture is kept, and nothing of it leaves your Mac.
   [What it can read](docs/research/camera-qualification.md).
+- **It asks how it was**, if you want that: *Easy*, *As usual* or *Hard going*, at most five
+  times a day, when your hands rest. From twenty answers on it guesses what you would say, and
+  keeps count of how often it is right. It speaks of a hard half hour only once it is better
+  than a simple rule, and all that follows is that a break comes sooner. For most people it will
+  stay silent, and *Focus and strain* says how it stands.
+- **Five minutes of breathing**, with your own breath beside the line if you let the
+  camera look.
 - **Claude, if you like.** It is asked about an error that stays, or a hard problem, and
   about nothing else. You read each request before it goes, or agree to an example once
   and read afterwards what went. Code goes along only if you want that. There is a limit
@@ -126,7 +113,8 @@ and no longer 13, because numpy, which works out what the camera sees, is not ma
 ### Gone
 
 - States, scores, body load, gauges, the seven-day average, the Week and Month pages.
-- Pulse variability, blinks, posture, calibration and personal baselines.
+- Pulse variability, counted blinks, posture and calibration. They were not right often enough,
+  or said nothing about you.
 - Focus protection with its two lists. *Stay on this* takes its place. Sites that you had
   named yourself you name once more, in the browser; the first start reads them out.
 - The slider for sensitivity, the colour palettes, choosing kinds of steps one by one,
@@ -159,6 +147,9 @@ and no longer 13, because numpy, which works out what the camera sees, is not ma
   whole days, and reads every surface after every step. `cortex/tests/process` kills real
   processes at moments that chance chooses.
 - `make test` runs on all cores.
+- `cortex/scripts/install_python.sh` installs the Python packages. For Intel it builds OpenSSL and
+  `cryptography` from their source, because nobody offers them built for these Macs any more, and CI
+  builds that image with every change.
 - `python -m cortex.scripts.generated` makes everything that a program writes.
 - 126 Python packages are locked where there were 185. MediaPipe, OpenCV, SciPy, ONNX
   Runtime, Redis, Prometheus and pynput are out, Plasmo and React as well.
