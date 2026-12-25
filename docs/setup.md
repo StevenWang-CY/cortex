@@ -14,10 +14,6 @@ Take the disk image for your Mac from the
 silicon, `x86_64` for Intel. Open it, drag Cortex into Applications, and open it there. From
 any other folder nothing can connect to it.
 
-The version on this page has not been released yet (December 2026). The newest download is
-0.4.0, which looks and works differently. Until there is a new one, whoever does not mind a
-terminal can [build it](../CONTRIBUTING.md): `make dmg`.
-
 The first time, Cortex shows five steps: what it does, whether it may estimate how long you
 stay with one thing, your browser or editor, a key for Claude, and another Mac. Each can be
 passed, and all of it is in Settings later. Without a browser or an editor Cortex draws your

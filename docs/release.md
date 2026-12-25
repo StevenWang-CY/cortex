@@ -66,9 +66,9 @@ The log of the step that failed says why.
 
 - **HTTP 403, "A required agreement is missing or has expired."** Apple has a new
   agreement, and the holder of the developer account has to accept it, on
-  developer.apple.com and in App Store Connect. Then start the workflow again. The
-  releases 0.5.0, 0.5.1 and 0.6.0 stopped here, so the latest one that can be downloaded
-  is 0.4.0.
+  [developer.apple.com](https://developer.apple.com/account) and in App Store Connect. Then
+  start the workflow again. The releases 0.5.0, 0.5.1 and 0.6.0 stopped here, and were
+  never published.
 - **Notarization was not accepted.** The step prints the number of the request. Apple's
   log for that number names the file it does not like.
 - **`release verification FAILED`.** The line behind it says what was wrong with the image.
@@ -125,9 +125,9 @@ In the folder with the image and the file of checksums:
 
 ```sh
 shasum -a 256 --ignore-missing -c SHA256SUMS-arm64
-codesign --verify --strict --verbose=2 Cortex-0.4.0-macos-arm64.dmg
-xcrun stapler validate Cortex-0.4.0-macos-arm64.dmg
-spctl -a -vv --type open --context context:primary-signature Cortex-0.4.0-macos-arm64.dmg
+codesign --verify --strict --verbose=2 Cortex-0.7.0-macos-arm64.dmg
+xcrun stapler validate Cortex-0.7.0-macos-arm64.dmg
+spctl -a -vv --type open --context context:primary-signature Cortex-0.7.0-macos-arm64.dmg
 ```
 
 The last one has to say `source=Notarized Developer ID`. The file of checksums also names

@@ -94,21 +94,22 @@ without Cortex in it, for Python and TypeScript:
 
 ## Install
 
-The [releases](https://github.com/StevenWang-CY/cortex/releases) have the last version
-that was signed and checked by Apple. That is 0.4, an earlier program with the same
-name. Until 0.7 is there, you build it yourself. It takes Xcode's command line tools,
-[uv](https://docs.astral.sh/uv/), Node 22 and [pnpm](https://pnpm.io/):
+Take the disk image for your Mac from the
+[releases](https://github.com/StevenWang-CY/cortex/releases/latest): `arm64` for Apple
+silicon, `x86_64` for Intel. Both are signed, and Apple has checked them. Open it, drag Cortex into
+Applications, and open it there. The first start has five stops, and you can pass each of
+them: what it does, focus and strain, the browser and the editor, Claude, another Mac.
+**[Setup](docs/setup.md)** goes through all of it, and says what to do when something does
+not work.
+
+Or build the image yourself, with Xcode's command line tools,
+[uv](https://docs.astral.sh/uv/), Node 22 and [pnpm](https://pnpm.io/). It is in `dist/` then:
 
 ```
 git clone https://github.com/StevenWang-CY/cortex.git
 cd cortex
 make setup dmg
 ```
-
-Open the disk image in `dist/`, drag Cortex into Applications and open it. The first
-start has five stops, and you can pass each of them: what it does, focus and strain,
-Claude, the browser and the editor, another Mac. **[Setup](docs/setup.md)** goes through
-all of it, and says what to do when something does not work.
 
 ## Work on it
 

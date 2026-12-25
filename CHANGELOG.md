@@ -4,7 +4,7 @@ All notable changes to Cortex. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [v0.7.0] — not released yet
+## [v0.7.0] — 2026-12-25
 
 Cortex was a dashboard for estimates from the camera. It is a line through your day
 now, four reasons to speak, and an undo you can rely on, on every Mac you work on.
