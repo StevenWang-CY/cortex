@@ -21,8 +21,8 @@ _LEAST: Final = 3
 """So many five minutes, and there is a line."""
 _MORE: Final = 0.05
 """Eyes that are closed for so much more of the time than usual are worth a word, if they have been for a
-quarter of an hour. Of people who were wide awake one minute in seventeen was so far above their own
-usual, and of the same people when they were drowsy four in ten were."""
+quarter of an hour. Of people who were awake and sat down anew eight in a hundred were so far above their
+usual (MCD-rPPG). That is all it says, and not that anybody is tired."""
 _JUST_NOW: Final = 15 * 60_000
 
 

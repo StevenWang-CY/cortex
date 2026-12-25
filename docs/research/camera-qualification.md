@@ -67,6 +67,34 @@ What nobody knows:
   usual, and nobody noted why.
 - A live camera, dark skin, a whole day.
 
+## Closed eyes
+
+While the camera is open at work, the points of a face say for how much of the time its lids are down.
+Closed is less than half of the person's own open eye of the last five minutes.
+
+| | People | |
+| --- | ---: | ---: |
+| [Marked](https://www.blinkingmatters.com/research) as fully closed, and called closed | 4 | 92 % |
+| Outside any blink, and called closed | 4 | 1.2 % |
+| Time with closed eyes, marked and told | 4 | 2.7 and 3.1 % |
+| Closed for longer in their [drowsy](https://sites.google.com/view/utarldd/home) video than in the alert one | 23 | 21 |
+| Of these, eight who were looked at once, at the end | 8 | 8 |
+
+Both sets were only tested on. No number in the code comes from them, though the mistakes in the first
+led to one of the rules. What tells a closed eye from one that looks down or squints was settled on
+points of 34 people of MCD-rPPG, with lids moved by hand. The program that moved them is not in this
+repository.
+
+Nothing is made of less than **five points** above the usual. Nine of the 23 drowsy videos go so far, and 8
+in 100 alert people who sit down anew (2 to 22). So it is a number beside the usual one, and says
+nothing about being tired.
+
+What nobody knows:
+
+- People at work. All of these watch, read or sit still.
+- One person on two days.
+- Glasses. In the one marked video with them the time was two points too long.
+
 ## How it was checked
 
 The videos are those of [MCD-rPPG](https://huggingface.co/datasets/kyegorov/mcd_rppg), which may
@@ -111,7 +139,7 @@ At 5 lux an earlier version gave 15 numbers in 100 looks, and none was right.
 | | Why |
 | --- | --- |
 | Variability of the pulse | 17 ms wrong for a minute; people at rest differ by about 20 |
-| Blinks | the count of one minute is 3.4 away from that of three |
+| Counting blinks | the count of one minute is 3.4 away from that of three, and it adds nothing to how long the eyes are closed |
 | Thirty pictures a second | reads 90 looks in 100, not 86, at a price nobody knows |
 | One mean colour of the face, not 58 patches | reads 82 |
 | Another projection (CHROM), not POS | reads 72 |

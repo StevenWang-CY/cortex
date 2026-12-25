@@ -96,7 +96,7 @@ report](../research/camera-qualification.md). None of it says how somebody feels
   be told from the heart's own swing in only 31 cases of 100 [24, 42], if one in twenty may be wrong.
 - **Closed eyes.** The lids were closed for more of the time in the drowsy than in the alert video
   of 21 of 23 people. But a limit of five points above the own usual finds only 4 in 10 of the
-  drowsy ones, and 6 in 100 [2, 20] of the sittings of people who were alert are beyond it too. So the
+  drowsy ones, and 8 in 100 [2, 22] of the sittings of people who were alert are beyond it too. So the
   page says for how much of the time they were closed, and since when that is more than usual, and
   nothing about being tired.
 - **Which way they look** was tried on people made up by a program, and on nobody else.

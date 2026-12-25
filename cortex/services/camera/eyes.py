@@ -34,23 +34,25 @@ there the lids do seen from the side what they do seen from the front."""
 ALIKE = 0.15
 """With the face turned further down or up than this, about 15 degrees, the lids stand differently:
 they follow the eyes to a keyboard or a phone. So the own open eye is that of the last minutes in
-which the head was held alike, and is learnt anew if somebody sits another way from now on."""
+which the head was held alike, and is learned anew if somebody sits another way from now on."""
 SMALL = 30.0
 """Pixels between the eyes. With fewer the lids are two pixels apart, or three."""
 
-CLOSED, DEEP, FALLEN = 0.5, 0.4, 0.5
+CLOSED, DEEP, FALLEN = 0.5, 0.4, 0.45
 """Of the own open eye. With a gap below the first the eye is closed: it passes this on its way down
 and up again. If it stays so for longer than a blink, the gap has to be below the second on average,
-and the upper lid must have come down by the third. Whoever looks down without moving their head has
-lids that are lowered, and not closed: the upper one comes down by a third, and the lower one rises."""
+and the upper lid must have come down by the third. Whoever looks down has lowered both lids, and who
+squints or smiles has narrowed them from both sides, but neither has closed their eyes. The last two
+are the middle of what does equally well on points of 34 people of MCD-rPPG whose lids were moved by
+hand: from 0.34 to 0.45, and from 0.41 to 0.52."""
 STOOD = 30
 """So many sightings of the open eye say where the upper lid stood before."""
 OPEN = 80
 """In each few seconds the eye is open as far as this percentile says, however often it blinks."""
 REMEMBERED, ENOUGH, USUAL = 60, 4, 75
 """Of the last so many words, five minutes, those count in which the head was held alike. At this
-percentile of them is the own open eye, once there are so few. The middle would do for most people,
-but not for somebody whose lids are down half the time."""
+percentile of them is the own open eye, once there are so few. From 60 to 85 it is all the same, unless
+the lids are down for most of five minutes. Then the lower ones take the closed eye for the open one."""
 LEAST = 0.75
 """If the own open eye is known from before, that of now is not taken for less than so much of it.
 Otherwise somebody whose eyes have been closed for minutes would seem to have them open."""
