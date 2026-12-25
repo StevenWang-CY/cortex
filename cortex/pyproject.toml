@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cortex"
-version = "0.7.0"
+version = "0.7.1"
 description = "Notices when work gets stuck, offers one step, and takes it back when asked"
 readme = "README.md"
 license = "MIT"

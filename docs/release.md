@@ -10,9 +10,9 @@ there are two of them is in [ADR 0006](adr/0006-traceable-macos-release.md) and
 
 1. Set `version` in `cortex/pyproject.toml` and run `make generate`, which writes it
    into both extensions.
-2. Give the version a heading in `CHANGELOG.md` that begins with `## [v0.7.0]`. What
+2. Give the version a heading in `CHANGELOG.md` that begins with `## [v0.7.1]`. What
    stands below it becomes the release notes.
-3. When it is on `main`, tag that commit `v0.7.0` and push the tag.
+3. When it is on `main`, tag that commit `v0.7.1` and push the tag.
    [`release.yml`](../.github/workflows/release.yml) begins by itself. It can be started
    again by hand for the same tag.
 4. [Try the draft](#what-a-person-tries), and add your record and its evidence to it.
@@ -26,7 +26,8 @@ the tests of the app and of both extensions once more, and looks for known holes
 everything they are built from. After that, on one Mac with Apple silicon and one with
 Intel:
 
-- **Build**, from the lock files alone.
+- **Build**, from the lock files alone. For Intel that includes OpenSSL and `cryptography`,
+  from their source: nobody offers them built for these Macs any more.
 - **Sign**, from the inside out. The app itself gets one entitlement, for the camera, and
   nothing else in it gets any.
 - **Notarize** the app, and then the disk image it is in. Both get Apple's ticket.
@@ -69,6 +70,10 @@ The log of the step that failed says why.
   [developer.apple.com](https://developer.apple.com/account) and in App Store Connect. Then
   start the workflow again. The releases 0.5.0, 0.5.1 and 0.6.0 stopped here, and were
   never published.
+- **`nobody knows who has made …`** A file is about to go into the app that is from no package
+  in the lock file, mostly a library of the Mac that builds. Then it would be missing on
+  every other one. 0.7.0 stopped here: [`install_python.sh`](../cortex/scripts/install_python.sh)
+  says what became of that.
 - **Notarization was not accepted.** The step prints the number of the request. Apple's
   log for that number names the file it does not like.
 - **`release verification FAILED`.** The line behind it says what was wrong with the image.
@@ -116,7 +121,7 @@ folder:
 
 ```sh
 uv run --project cortex --locked --extra dev python -m cortex.scripts.validate_release_records \
-    --records-dir DRAFT --asset-dir DRAFT --expected-version 0.7.0 --expected-commit "$(git rev-parse HEAD)"
+    --records-dir DRAFT --asset-dir DRAFT --expected-version 0.7.1 --expected-commit "$(git rev-parse HEAD)"
 ```
 
 ## Checking a download
@@ -125,9 +130,9 @@ In the folder with the image and the file of checksums:
 
 ```sh
 shasum -a 256 --ignore-missing -c SHA256SUMS-arm64
-codesign --verify --strict --verbose=2 Cortex-0.7.0-macos-arm64.dmg
-xcrun stapler validate Cortex-0.7.0-macos-arm64.dmg
-spctl -a -vv --type open --context context:primary-signature Cortex-0.7.0-macos-arm64.dmg
+codesign --verify --strict --verbose=2 Cortex-0.7.1-macos-arm64.dmg
+xcrun stapler validate Cortex-0.7.1-macos-arm64.dmg
+spctl -a -vv --type open --context context:primary-signature Cortex-0.7.1-macos-arm64.dmg
 ```
 
 The last one has to say `source=Notarized Developer ID`. The file of checksums also names

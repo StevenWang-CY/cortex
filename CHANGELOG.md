@@ -4,11 +4,16 @@ All notable changes to Cortex. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [v0.7.0] — 2026-12-25
+## [v0.7.1] — 2026-12-25
 
 Cortex was a dashboard for estimates from the camera. It is a line through your day
 now, four reasons to speak, and an undo you can rely on, on every Mac you work on.
 Most of the program is new, and more of the old one is gone than was added.
+
+There is a tag for 0.7.0 and no release: its image for Intel would have needed a library
+that only a Mac with Homebrew has, so it was never finished. Since then two things are
+different. That library is built for Intel from its source now. And the oldest macOS is 14
+and no longer 13, because numpy, which works out what the camera sees, is not made for that.
 
 ### If you come from an earlier version
 
