@@ -72,6 +72,9 @@ class Cortex:
 
 @pytest.fixture
 def cortex(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Cortex]:
+    """It has run here before, so there is a key."""
+
+    load_or_create_token()
     there = Cortex(tmp_path / "data")
     monkeypatch.setattr(DaemonProcess, "is_ours", lambda self, port: there.ours)
     yield there
