@@ -41,7 +41,7 @@ class LookNow(Section):
     access_wanted = Signal()
 
     def __init__(self, seen: Seen, *, calendar: Callable[[], Calendar], clock: Callable[[], int]) -> None:
-        super().__init__("Pulse and breathing, from the camera", _ABOUT)
+        super().__init__("Pulse and breathing", _ABOUT)
         self._seen, self._calendar, self._clock = seen, calendar, clock
         self.going = False
         """Somebody has asked for it, and neither has let go nor got an answer."""

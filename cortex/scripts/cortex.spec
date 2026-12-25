@@ -165,8 +165,8 @@ app = BUNDLE(
         # macOS asks for two things, and says these words then. For the camera, when a look is
         # wanted.
         "NSCameraUsageDescription": (
-            "To show you your breath and pulse while you breathe along, and, if you switch "
-            "that on, to see whether you are still there. No picture is kept or sent."
+            "To show you your breath and pulse, and, if you switch that on, to see whether you "
+            "are there and look at the screen while you work. No picture is kept or sent."
         ),
         # For the network at home, when Macs are linked through a relay that stands there.
         "NSLocalNetworkUsageDescription": (
@@ -182,6 +182,6 @@ app = BUNDLE(
         # keyboard. What stands here goes before that.
         "LSBackgroundOnly": False,
         "NSHighResolutionCapable": True,
-        "LSMinimumSystemVersion": "13.0",
+        "LSMinimumSystemVersion": "14.0",
     },
 )

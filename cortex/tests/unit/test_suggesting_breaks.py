@@ -33,6 +33,8 @@ class Person:
         """When Cortex has spoken at the other Mac."""
         self.hard: int | None = None
         """When they have said last that it is hard going, if that still holds."""
+        self.looks_hard = False
+        """What was learned from their answers says so."""
         self.taken = 0
         """So many times somebody heard that one was taken."""
         self.breaks = self.begins()
@@ -42,7 +44,8 @@ class Person:
 
         self.breaks = Breaks(
             self.shelf, self.clock, line=self, here="here",
-            chosen=lambda: self.chosen, hard=lambda: self.hard, was_taken=self._was_taken,
+            chosen=lambda: self.chosen, hard=lambda: self.hard,
+            looks_hard=lambda: self.looks_hard, was_taken=self._was_taken,
         )  # fmt: skip
         return self.breaks
 
@@ -134,6 +137,21 @@ async def test_it_is_due_after_long_work_and_sooner_if_it_is_hard_going(
     if hard:
         person.says_that_it_is_hard()
     assert await person.works_until_due(deep=deep) == minutes
+
+
+async def test_what_was_learned_from_them_has_a_break_come_sooner_and_never_one_more(
+    person: Person,
+) -> None:
+    """It is a guess, and not their word."""
+
+    person.looks_hard = True
+    assert await person.works_until_due(deep=True) == 50
+    await person.is_offered()
+    for _ in range(300):
+        person.works(1)
+        assert not await person.is_due()
+    person.says_that_it_is_hard()
+    assert await person.is_due()
 
 
 async def test_five_minutes_away_are_a_break_and_four_are_none(person: Person) -> None:

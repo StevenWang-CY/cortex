@@ -6,6 +6,7 @@ faces are found by the colour of their skin.
 
 from __future__ import annotations
 
+import asyncio
 import threading
 import time
 from collections.abc import Callable
@@ -156,8 +157,12 @@ def _larger(coarse: np.ndarray) -> np.ndarray:
 class SkinFinder:
     """Finds a face where the picture has the colour of skin. In place of Vision."""
 
-    def __init__(self, *, tremble: float = 0.0, seed: int = 0) -> None:
+    def __init__(
+        self, *, tremble: float = 0.0, seed: int = 0, turned: tuple[float, float] = (0.0, 0.0)
+    ) -> None:
         self.asked = 0
+        self.turned = turned
+        """Where the tip of the nose lies from its place, in widths and heights of the face."""
         self._tremble = tremble
         self._rng = np.random.default_rng(seed)
 
@@ -174,7 +179,9 @@ class SkinFinder:
         x, y = box.middle
         if abs(here.middle[0] - x) > here.width or abs(here.middle[1] - y) > here.height:
             return None
-        points = np.array([here.x, here.y]) + template() * [here.width, here.height]
+        shape = template()
+        shape[49] += self.turned
+        points = np.array([here.x, here.y]) + shape * [here.width, here.height]
         return points + self._rng.normal(0, self._tremble, points.shape)
 
     def _box(self, chroma: np.ndarray) -> Box | None:
@@ -265,9 +272,13 @@ class FakeDevice:
         picture: Callable[[float, int], tuple[np.ndarray, np.ndarray]],
         ledger: Ledger,
         now: Callable[[], float] = time.monotonic,
+        loop: asyncio.AbstractEventLoop | None = None,
     ) -> None:
         self.scene = scene
         self._now = now
+        self._loop = loop
+        self._looked = threading.Event()
+        """Somebody has looked what has become of it."""
         self.light = False
         self.came = self.went = 0.0
         """When the light came on and went out, on the clock that it was given."""
@@ -293,6 +304,7 @@ class FakeDevice:
         self._thread.start()
 
     def trouble(self) -> Lost | None:
+        self._looked.set()
         if self._lost == "broken":
             raise RuntimeError("the camera's text")
         return self._lost
@@ -318,6 +330,8 @@ class FakeDevice:
             while not scene.speed and not _wanted(self._deliver):
                 if self._stop.wait(0.001):
                     return
+            if not scene.speed and k % int(PACE) == 0:
+                self._let_everybody_have_a_turn()
             if self._stop.is_set():
                 return
         if scene.then == "error":
@@ -325,9 +339,30 @@ class FakeDevice:
         elif scene.then != "silence":
             self._lost = scene.then
 
+    def _let_everybody_have_a_turn(self) -> None:
+        """With a real camera a second lasts one. Here it is over in some milliseconds, and on a Mac that
+        has much to do a minute could go by before the loop hears of its first five seconds, or before
+        whoever looks after the camera looks at it."""
+
+        turns, session = [], _session(self._deliver)
+        if session is not None and session._patience.look < 0.1:
+            self._looked.clear()
+            turns.append(self._looked)
+        if self._loop is not None and not self._loop.is_closed():
+            turns.append(threading.Event())
+            self._loop.call_soon_threadsafe(turns[-1].set)
+        for turn in turns:
+            while not turn.wait(0.002) and not self._stop.is_set():
+                pass
+
     def _too_late(self, deliver: Callable[[Frame], None]) -> None:
         for k in range(self.scene.late):
             deliver(Frame(self._now(), *self._picture(0.0, k)))
+
+
+def _session(deliver: Callable[[Frame], None] | None) -> Session | None:
+    session = getattr(deliver, "__self__", None)
+    return session if isinstance(session, Session) else None
 
 
 def _wanted(deliver: Callable[[Frame], None]) -> bool:
@@ -335,8 +370,7 @@ def _wanted(deliver: Callable[[Frame], None]) -> bool:
     not while more of them wait in the ring than are asked for, and not once it is about to be
     closed."""
 
-    session = getattr(deliver, "__self__", None)
-    if not isinstance(session, Session):
+    if (session := _session(deliver)) is None:
         return True
     ring = getattr(getattr(session._sink, "__self__", None), "ring", None)
     return not session._enough.is_set() and (ring is None or ring._long <= ring._wanted + 0.2)
@@ -358,6 +392,10 @@ class FakeHardware:
         self.finder = finder
         self.made = 0
         self._picture = picture or somebody()
+        try:
+            self._loop: asyncio.AbstractEventLoop | None = asyncio.get_running_loop()
+        except RuntimeError:  # A test without one.
+            self._loop = None
 
     def faces(self) -> SkinFinder:
         self.made += 1
@@ -366,7 +404,7 @@ class FakeHardware:
     def device(self, chosen: str | None, now: Callable[[], float]) -> FakeDevice:
         self.chosen.append(chosen)
         scene = self.scenes.pop(0) if len(self.scenes) > 1 else self.scenes[0]
-        device = FakeDevice(scene, self._picture, self.ledger, now)
+        device = FakeDevice(scene, self._picture, self.ledger, now, self._loop)
         self.devices.append(device)
         return device
 

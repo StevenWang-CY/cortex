@@ -2,7 +2,7 @@
 
 ## What you need
 
-A Mac with macOS 13 or later, and Chrome, Edge, VS Code, Cursor or VSCodium. Without one of
+A Mac with macOS 14 or later, and Chrome, Edge, VS Code, Cursor or VSCodium. Without one of
 those your day still draws itself, but there is nothing that Cortex could suggest.
 
 You need no account. A key for Claude and the link to another Mac can come later, or never.
@@ -29,7 +29,7 @@ left its name there. macOS can ask you something in these cases:
 
 | When | What it asks | If you say no |
 | --- | --- | --- |
-| You press *Look for a minute* in Settings, *Diagnostics*, or switch on *With the camera* on the breathing screen, or *Check that you’re there* in *Focus and strain* | whether Cortex may use the camera | Everything else works. |
+| You press *Look for a minute* in Settings, *Camera*, or switch on *Look while I work* or *Check that you’re there* on the same page, or *With the camera* on the breathing screen | whether Cortex may use the camera | Everything else works. |
 | You switch on *Open at login* | whether Cortex may do that. The page then has a button that leads to System Settings. | You open Cortex yourself. |
 | Your Keychain is locked, and a key for Claude or for your other Macs is in it | your password | Cortex writes its suggestions itself, and this Mac stays apart from the others. |
 | The relay for your other Macs is in your own network, from macOS 15 on | whether Cortex may find devices there. This was not tried yet. | The Macs do not find each other. |
@@ -89,17 +89,37 @@ there, and a suggestion waits for a moment when you have saved or your hands res
 in Settings, *Focus and strain*:
 
 - *Estimate focus and strain* can be switched off.
-- *It is hard going* is for you to say. For the next two hours Cortex helps sooner, and offers a break
-  earlier.
-- *Check that you’re there* is off until you switch it on. When your hands are still, only the camera can
-  tell somebody who reads from an empty chair. It then opens for two or three seconds, at most twice
-  an hour.
+- *How was the last half hour?* is for you to say: *Easy*, *As usual* or *Hard going*. After the last one
+  Cortex helps sooner for two hours, and offers a break earlier.
+- *Ask me how it was* is off until you switch it on, for each Mac by itself. Then a small window asks
+  the same at most five times a day, when your hands rest and never about a film, and goes by itself.
+  After twenty answers Cortex begins to guess what you would say. It keeps that to itself until it is
+  right more often than a simple rule. For most people that never happens, and the page says how it
+  stands.
 
 If it was different from how Cortex took it, press that stretch on the line, on *Today* or on a day under
 *Days*, and say so: *It wasn’t*, *It was hard going*, *It was easy*. Cortex goes by your word, and *Undo*
 takes it back.
 
 What the estimate cannot tell is in [What Cortex cannot do](limitations.md#focus-strain-and-the-camera).
+
+## The camera
+
+It is closed until you want something of it, and all of that is in Settings, *Camera*:
+
+- *Look while I work* keeps it open while you are at this Mac. Cortex then knows reading from an empty
+  chair, and somebody at their screen from somebody at their phone. It learns where your screens are
+  from which way you look while you type or point, so for the first twenty minutes it only says that
+  you are here, and on battery for the first hours. Beside the lines of your face the page has your
+  pulse and your breathing of this moment, and below it today, around what is usual for you. Its light
+  is on all that time. On battery it opens for one minute in five. After five minutes with your phone
+  it closes, until you touch this Mac again.
+- *Check that you’re there* is the small way: two or three seconds, at most twice an hour, when your
+  hands are still.
+- *Look for a minute* says once what can be read of you.
+
+Sit so that your face is in the light, about as far away as you type. If the page says *The camera
+doesn’t see you*, look which one it uses: with more than one there is a row to choose.
 
 ## Another Mac
 

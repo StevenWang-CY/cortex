@@ -31,6 +31,7 @@ from cortex.services import runtime_daemon
 from cortex.storage.database import SQLiteDatabase
 from cortex.tests.link.driver import DOOR_KEY, Program, how_things_stand, until
 from cortex.tests.support import busy
+from cortex.tests.support.hours import make_it_noon
 from cortex.tests.support.mac import Mac
 
 _FOR_MANY = """
@@ -204,13 +205,14 @@ class Soon(Patience):
 
 
 class Wall(FakeClock):
-    """Shows the real time when it begins, because the relay does. Then it stands still, unless
-    somebody lets time pass."""
+    """Shows the real time when it begins, because the relay does, and that is noon here. Then it
+    stands still, unless somebody lets time pass."""
 
     @classmethod
     def now(cls) -> Wall:
         import time
 
+        make_it_noon()
         return cls(wall_unix_ms=time.time_ns() // 1_000_000, mono_ns=random.randrange(10**14, 10**15))
 
     def passes(self, seconds: float) -> None:

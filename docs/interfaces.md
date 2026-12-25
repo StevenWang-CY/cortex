@@ -158,8 +158,11 @@ is sent to whoever is slow.
 | `WENT_VIEW` | Cortex → desktop | The answer: [`WentView`](../cortex/libs/schemas/views.py). |
 | `REQUEST_CLAUDE` | desktop → Cortex | The desktop wants to know how it stands with Claude. A key that was missing is looked for once more, and nothing is sent to find out. |
 | `CLAUDE_VIEW` | Cortex → desktop | How it stands: [`ClaudeView`](../cortex/libs/schemas/views.py). Also without being asked, when something else is so. To the desktop alone. |
-| `PAGE_WATCH` | client → Cortex | Somebody looks at a page now, or does not any more: [`PageWatch`](../cortex/libs/schemas/realtime.py). While the day is seen, or what went to Claude, Cortex looks more often whether others can see it too. The two pages below are only told while they are seen. |
+| `PAGE_WATCH` | client → Cortex | Somebody looks at a page now, or does not any more: [`PageWatch`](../cortex/libs/schemas/realtime.py). While the day is seen, or what went to Claude, Cortex looks more often whether others can see it too. The three pages below are only told while they are seen. |
 | `FOCUS_VIEW` | Cortex → desktop | The page "Focus and strain": [`FocusView`](../cortex/libs/schemas/views.py). |
+| `CAMERA_VIEW` | Cortex → desktop | The page "Camera": [`CameraView`](../cortex/libs/schemas/views.py). |
+| `FACE` | Cortex → desktop | What the camera sees of somebody who has that page in front of them: [`Face`](../cortex/libs/schemas/realtime.py). Points, and no picture. |
+| `QUESTION_VIEW` | Cortex → desktop | How the last half hour was: [`QuestionView`](../cortex/libs/schemas/views.py). A [`SaidAct`](../cortex/libs/schemas/views.py) answers it. |
 | `SPOKEN_VIEW` | Cortex → desktop | What the page "Interruptions" has besides the settings: [`SpokenView`](../cortex/libs/schemas/views.py). |
 | `MACS_VIEW` | Cortex → desktop | The page "Your Macs": [`MacsView`](../cortex/libs/schemas/views.py). To the desktop alone, since the names of a person's Macs are nobody else's business. |
 

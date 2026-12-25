@@ -51,6 +51,10 @@ class WatchesTheChest(Protocol):
     def add(self, at: float, picture: Coarse | None) -> object: ...
 
 
+class WatchesTheFace(Protocol):
+    def add(self, at: float, points: Array) -> object: ...
+
+
 @dataclass(slots=True)
 class _Stretch:
     """What is known of one person since they were found, with holes in which they were away."""
@@ -97,7 +101,8 @@ class Traces:
     """Follows one face through the batches of one use.
 
     ``keep`` says for how many seconds the colours are kept, if not for all of them.
-    ``watcher`` is told of every frame, with the picture of the chest if there is one.
+    ``watcher`` is told of every frame, with the picture of the chest if there is one, and
+    ``face`` of the points of the face, each time that they are looked for and found.
     """
 
     def __init__(
@@ -105,10 +110,12 @@ class Traces:
         faces: FindsFaces,
         keep: float = float("inf"),
         watcher: WatchesTheChest | None = None,
+        face: WatchesTheFace | None = None,
     ) -> None:
         self._faces = faces
         self._keep = keep
         self._watcher = watcher
+        self._face = face
         self._now = _Stretch()
         self._longest = _Stretch()
         self._box: Box | None = None
@@ -152,6 +159,13 @@ class Traces:
         return self._window
 
     @property
+    def is_dark(self) -> bool:
+        """The last picture in which a face was looked for had so little light that nobody can say
+        there was none."""
+
+        return self._light < DARK
+
+    @property
     def seconds(self) -> float:
         """How long somebody was seen in the present stretch."""
 
@@ -179,7 +193,7 @@ class Traces:
             said = read(trace)
             if not (self.crowded and said.rate == Nothing("too short")):
                 return said
-        why: Why = "too dark" if self._light < DARK else "no face"
+        why: Why = "too dark" if self.is_dark else "no face"
         nothing = Nothing("not sure" if self.crowded else why)
         return Reading(nothing, nothing)
 
@@ -254,6 +268,8 @@ class Traces:
         self._now.points.append(points)
         self._now.head.append(skin.head(points))
         self._now.light.append(float(each.luma[::16, ::16].mean()))
+        if self._face is not None:
+            self._face.add(each.at, points)
         if self._window is None:
             self._window = self._around(points)
         return True
@@ -291,6 +307,10 @@ class Traces:
             del now.times[:old], now.cells[:old]
             old = min(int(np.searchsorted(now.seen, now.times[0])), len(now.seen) - len(now.points))
             del now.seen[:old], now.head[:old], now.light[:old]
+            for chest in now.chests:
+                chest.forget(now.times[0])
+            # Whoever sits lower now has another chest for the camera, and the one before says no more.
+            now.chests[:-1] = [chest for chest in now.chests[:-1] if chest.rises]
 
     def _aim(self) -> None:
         """Move the window if the face has strayed from the middle of it."""

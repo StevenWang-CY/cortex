@@ -30,6 +30,7 @@ PLACES: Final = (
     ("macs", "Your Macs"),
     ("programs", "Browser and editor"),
     ("focus", "Focus and strain"),
+    ("camera", "Camera"),
     ("claude", "Claude"),
     ("privacy", "Privacy"),
     ("diagnostics", "Diagnostics"),
@@ -41,7 +42,7 @@ _EDGE: Final = 211
 _WAITS: Final = "What you change here waits."
 _CHANGES_WAIT: Final = frozenset({"general", "interruptions", "claude"})
 """What somebody does on the other pages is done at once, or cannot be done without Cortex."""
-_SAY_SO_THEMSELVES: Final = frozenset({"macs", "focus", "diagnostics"})
+_SAY_SO_THEMSELVES: Final = frozenset({"macs", "focus", "camera", "diagnostics"})
 
 
 class SettingsPage(QWidget):

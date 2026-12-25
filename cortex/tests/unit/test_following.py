@@ -122,6 +122,58 @@ async def somebody(database: SQLiteDatabase) -> AsyncIterator[Somebody]:
     await somebody.following.close()
 
 
+# -- what the camera sees ----------------------------------------------------
+
+
+async def test_whoever_looks_at_their_phone_is_not_with_what_is_in_front(somebody: Somebody) -> None:
+    somebody.turns_to(CODE, file())
+    somebody.works(12)
+    assert somebody.following.estimate.now().deep
+    somebody.following.looks_away(True)
+    for _ in range(9):
+        somebody.mac.wait(10)
+        somebody.following.seen()
+        # That the editor says something meanwhile is no sign that anybody looks at it.
+        somebody.says(somebody.editor, file(path="lexer.py"))
+        somebody.looks()
+    now = somebody.following.estimate.now()
+    assert now.undivided is not None and now.undivided < 0.5 and now.piece is None
+    somebody.following.looks_away(False)
+    somebody.works(1.5)
+    piece = somebody.following.estimate.now().piece
+    assert piece is not None and piece.seconds == 90
+
+
+async def test_what_came_to_the_front_meanwhile_is_what_they_are_with_afterwards(
+    somebody: Somebody,
+) -> None:
+    somebody.turns_to(CODE, file())
+    somebody.works(3)
+    somebody.following.looks_away(True)
+    somebody.turns_to(MAIL)
+    somebody.rests(0.5)
+    assert somebody.following.aside
+    somebody.following.looks_away(False)
+    somebody.works(4)
+    # Four minutes of mail, and half a minute each for the file and for whatever it was.
+    assert somebody.following.estimate.now().undivided == pytest.approx(0.39, abs=0.01)
+    somebody.works(1)
+    assert somebody.following.estimate.now().undivided == 1.0
+
+
+async def test_after_a_pause_nobody_remembers_that_they_looked_away(somebody: Somebody) -> None:
+    somebody.turns_to(CODE, file())
+    somebody.works(3)
+    somebody.following.looks_away(True)
+    somebody.paused = True
+    somebody.following.changed()
+    somebody.mac.wait(60)
+    somebody.paused = False
+    somebody.following.changed()
+    somebody.works(4)
+    assert somebody.following.estimate.now().undivided == 1.0
+
+
 # -- what is in front -------------------------------------------------------
 
 

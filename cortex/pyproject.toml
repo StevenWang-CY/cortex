@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cortex"
-version = "0.7.0"
+version = "0.8.0"
 description = "Notices when work gets stuck, offers one step, and takes it back when asked"
 readme = "README.md"
 license = "MIT"
@@ -209,6 +209,11 @@ constraint-dependencies = [
     "urllib3>=2.8.0,<3",
     "virtualenv>=21.14.10,<22",
 ]
+
+# On a Mac with Intel this one is built where it is installed, and then needs no library of that Mac.
+# scripts/install_python.sh says why, and gives it the OpenSSL for that.
+[tool.uv.extra-build-variables]
+cryptography = { OPENSSL_STATIC = "1" }
 
 [tool.uv.sources]
 countermand = { path = "../packages/countermand", editable = true }

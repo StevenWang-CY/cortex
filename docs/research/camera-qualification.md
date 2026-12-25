@@ -1,8 +1,9 @@
 # What the camera can read
 
-How well Cortex reads a pulse and a breath from the camera, and how we know. When it opens is
-decided in [ADR 0015](../adr/0015-the-camera-looks-when-there-is-a-reason.md). All of this comes
-from recordings. Nobody has tried a live camera yet.
+How well Cortex reads a pulse, a breath and closed eyes from the camera, and how we know. When it
+opens is decided in [ADR 0015](../adr/0015-the-camera-looks-when-there-is-a-reason.md) and [ADR
+0016](../adr/0016-an-open-camera-for-whoever-wants-one.md). All of this comes from recordings. Nobody
+has tried a live camera yet.
 
 ## How well it reads
 
@@ -38,6 +39,64 @@ What the table does not say:
   [driving simulator](https://doi.org/10.5281/zenodo.16414188) 64 people were read in 9 looks of
   100, 98 in 100 rightly, with the strict limit for heads that move; with the one for still heads
   it is about 20 and 91. Somebody at work will be between the wheel and the table.
+
+## Over five minutes
+
+While the camera is open at work the last minute is read every ten seconds, and five minutes get
+one rate from all these readings, the unsure ones as well. *Read* and *right* mean the same as above.
+
+| | People | A minute: read | right | Five minutes: read | right | off by more than ten |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Students](https://doi.org/10.17632/bx8982xgwt.1) who sit still | 24 | 58 % | 98 % | 83 % | 99 % | none |
+| [At a game](https://osf.io/qrkcf/), before a webcam | 8 | 54 % | 99 % | 88 % | 22 of 22 | none |
+| [At the wheel of a simulator](https://zenodo.org/records/16414189) | 42 | 21 % | 86 % | 29 % | 96 % | 1 % |
+
+Four of the eight players move so much that hardly a minute of them is told. Over five minutes three
+of the four are read. The middle of the sure readings alone was right in 90 of 100 for the students
+and 70 for the drivers. Of 234 five minutes from which
+the pulse had been taken out, one got a rate.
+
+On the battery the camera is open for one minute in five. In one case of eight that minute is more
+than five beats away from its five, however well it is read.
+
+What nobody knows:
+
+- Whether it is right for players who move. The wrist band told the truth over five minutes for only
+  three people, one of whom moved.
+- What a rise means. In one quarter of an hour of twenty, hearts at a computer beat ten faster than
+  usual, and nobody noted why.
+- A live camera, dark skin, a whole day.
+- What a light does that goes up and down at the pace of a heart. Of 24 minutes that were made up, with
+  such a rhythm on the wall as well, all were noticed if it was as strong as a pulse, and 15 if it was
+  half as strong. What is not noticed is told as a pulse.
+
+## Closed eyes
+
+While the camera is open at work, the points of a face say for how much of the time its lids are down.
+Closed is less than half of the person's own open eye of the last five minutes.
+
+| | People | |
+| --- | ---: | ---: |
+| [Marked](https://www.blinkingmatters.com/research) as fully closed, and called closed | 4 | 92 % |
+| Outside any blink, and called closed | 4 | 1.2 % |
+| Time with closed eyes, marked and told | 4 | 2.7 and 3.1 % |
+| Closed for longer in their [drowsy](https://sites.google.com/view/utarldd/home) video than in the alert one | 23 | 21 |
+| Of these, eight who were looked at once, at the end | 8 | 8 |
+
+Both sets were only tested on. No number in the code comes from them, though the mistakes in the first
+led to one of the rules. What tells a closed eye from one that looks down or squints was settled on
+points of 34 people of MCD-rPPG, with lids moved by hand. The program that moved them is not in this
+repository.
+
+Nothing is made of less than **five points** above the usual. Nine of the 23 drowsy videos go so far, and 8
+in 100 alert people who sit down anew (2 to 22). So it is a number beside the usual one, and says
+nothing about being tired.
+
+What nobody knows:
+
+- People at work. All of these watch, read or sit still.
+- One person on two days.
+- Glasses. In the one marked video with them the time was two points too long.
 
 ## How it was checked
 
@@ -83,7 +142,7 @@ At 5 lux an earlier version gave 15 numbers in 100 looks, and none was right.
 | | Why |
 | --- | --- |
 | Variability of the pulse | 17 ms wrong for a minute; people at rest differ by about 20 |
-| Blinks | the count of one minute is 3.4 away from that of three |
+| Counting blinks | the count of one minute is 3.4 away from that of three, and it adds nothing to how long the eyes are closed |
 | Thirty pictures a second | reads 90 looks in 100, not 86, at a price nobody knows |
 | One mean colour of the face, not 58 patches | reads 82 |
 | Another projection (CHROM), not POS | reads 72 |
@@ -96,6 +155,10 @@ somebody is there takes 0.04 J, the first after a start 0.5 to 0.7, and about 40
 What the camera draws comes on top, and nobody has measured it. If it is 3 W, ten looks and ten
 glances a day take one per cent of a laptop's battery at most, and every five minutes of
 breathing half a per cent more.
+
+Open all the while somebody works, it takes 35 to 75 mW for the pictures and less than 8 % of one
+core. On battery it is open for one minute in five. With 3 W for the camera a working day of eight
+hours then takes 5 Wh, which is a tenth of a small laptop's battery.
 
 ## Ten minutes with your own Mac
 

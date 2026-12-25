@@ -50,10 +50,30 @@ MCD-rPPG                 CC BY 4.0     https://huggingface.co/datasets/kyegorov/
     doi:10.1145/3746027.3758255
     https://creativecommons.org/licenses/by/4.0/
     Changed: the numbers in cortex/services/camera were chosen with it, as
-    docs/research/camera-qualification.md tells. Three minutes of it, as mean
-    colours of 70 patches, where the head was and how wide, and the movement
-    of the chest, are in cortex/tests/unit/camera/excerpts. No picture is in
-    this repository.
+    docs/research/camera-qualification.md tells, those in eyes.py with the
+    points of the eyes of 34 people in it, whose lids were moved by hand. Three
+    minutes of it, as mean colours of 70 patches, where the head was and how
+    wide, and the movement of the chest, are in
+    cortex/tests/unit/camera/excerpts. No picture is in this repository.
+
+LOGPLAY                  CC BY 4.0     https://zenodo.org/records/22044267
+    Kyslík, F., Janoušek, O., Lacko, D., Macháčková, H., & Květon, P. (2026).
+    "LOGPLAY: A Multimodal Dataset of Prolonged MOBA Videogaming with
+    Psychophysiological, Cognitive, Behavioral and Game Telemetry for studying
+    Fatigue, Workload and Performance." doi:10.5281/zenodo.22044267
+    https://creativecommons.org/licenses/by/4.0/
+    Changed: AROUND in cortex/services/camera/minutes.py was worked out from
+    the beats of 55 people in it. The data themselves are not in this
+    repository.
+
+Driving simulator, RGB   CC BY 4.0     https://zenodo.org/records/16414189
+    Nešković, Đ. D., Stojmenova Pečečnik, K., Sodnik, J., & Miljković, N.
+    (2025). "Dataset comprising extracted R, G, and B components for assessment
+    of remote photopletismography." doi:10.5281/zenodo.16414188
+    https://creativecommons.org/licenses/by/4.0/
+    Changed: ENOUGH in cortex/services/camera/minutes.py was chosen with it, and
+    that AROUND is 4 and not 3 or 6. The data themselves are not in this
+    repository.
 
 ## What the camera's arithmetic follows
 

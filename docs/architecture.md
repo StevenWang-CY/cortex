@@ -66,6 +66,10 @@ on your other Macs, stands in `erasing.py`.
 | `following/`, with `estimate/` | how long you stay with one thing, where you were with a goal, and what a usual day of yours is like | database, tables of their own |
 | `keeping/rows.py`, `handoff.py` | what you could pick up, here and from your other Macs | memory |
 | `looking.py`, with `camera/` | who has the camera, and for how long | memory |
+| `watching/watching.py` | when the camera is open while somebody works, and why it is not | memory |
+| `watching/sight.py`, with `screens.py` | what the camera saw of them: a row for each five minutes, and where their screens are | database, a table of its own; the screens in memory |
+| `watching/question.py` | when they were asked how it was, and when they may be asked again | database |
+| `watching/learning.py`, with `learner.py` | what their answers have taught. It is worked out anew from the rows, whenever there is another answer. | memory |
 | `eval/helpfulness.py`, `suggesting/breaks.py` | what was said, what became of it, and when a break is due | database |
 | `intervention_engine/transaction.py` | every suggestion, from the offer to its end | database |
 | `consent/ladder.py` | which kinds of steps may be offered, and what you have taken back | database |

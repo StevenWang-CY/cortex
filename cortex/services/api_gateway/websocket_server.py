@@ -197,7 +197,7 @@ class WebSocketServer:
         seen: deque[str] = deque(maxlen=_REMEMBERED)
         async for raw in socket:
             message = _read(raw, line.kind)
-            if message is None or not line.open:
+            if message is None or not line.counts:
                 continue
             # A client that has just come back may say again what it said before.
             if (name := str(message.event_id)) in seen:

@@ -113,7 +113,7 @@ class Scene(Stage):
         self.moment = Moment(self.clock)
         self.breaks_due = Breaks(
             self.shelf, self.clock, line=self, here="here",
-            chosen=lambda: self.chosen, hard=lambda: self.said_hard,
+            chosen=lambda: self.chosen, hard=lambda: self.said_hard, looks_hard=lambda: False,
             was_taken=lambda: self.helpfulness.taken_up(BREAK),
         )  # fmt: skip
         self.suggestions = Suggestions(

@@ -17,6 +17,7 @@ from cortex.services.following.following import Following
 from cortex.services.following.pages import Pages
 from cortex.services.keeping.today import Today
 from cortex.services.suggesting.breaks import Breaks
+from cortex.services.watching import Learning, Question, Sight
 
 
 class AboutFocus:
@@ -25,6 +26,9 @@ class AboutFocus:
         clients: Clients,
         *,
         following: Following,
+        sight: Sight,
+        question: Question,
+        learning: Learning,
         spoken: Helpfulness,
         breaks: Breaks,
         pages: Pages,
@@ -32,6 +36,9 @@ class AboutFocus:
     ) -> None:
         self._clients = clients
         self._following = following
+        self._sight = sight
+        self._question = question
+        self._learning = learning
         self._spoken = spoken
         self._breaks = breaks
         self._pages = pages
@@ -58,6 +65,8 @@ class AboutFocus:
         at = self._following.hear(act)
         if at is not None:
             await self._following.estimate.written()
+            await self._question.heard(act)
+            await self._learning.look()
             await self._tell(at)
 
     async def _speak(self, window: Client, act: SpeakAct) -> None:
@@ -65,10 +74,12 @@ class AboutFocus:
         self._pages.tell()
 
     async def _forget(self, window: Client, nothing: Anything) -> Forgotten:
-        """Everything that is known of focus and strain on this Mac. The days stay."""
+        """Everything that is known of focus and strain on this Mac, and what the camera saw. The days
+        stay."""
 
-        for owner in (self._following, self._spoken, self._breaks):
+        for owner in (self._following, self._sight, self._spoken, self._breaks):
             await owner.begin_anew()
+        self._learning.forget()
         await self._tell(None)
         return Forgotten(forgotten=True)
 

@@ -6,7 +6,7 @@ message, is in [Interfaces](docs/interfaces.md).
 
 ## Setting up
 
-You need macOS 13 or later, and exactly these versions, because the scripts that build the app
+You need macOS 14 or later, and exactly these versions, because the scripts that build the app
 take no others:
 
 | | | It is pinned in |
@@ -15,7 +15,9 @@ take no others:
 | Node.js | 22.23.2 | `.node-version` |
 | pnpm | 9.15.9 | `cortex/apps/browser_extension/package.json` |
 
-uv fetches the right Python by itself.
+uv fetches the right Python by itself. On a Mac with Intel you need [Rust](https://rustup.rs) as
+well, and some minutes more: `cryptography` has no package for these Macs any more, so
+`make setup` builds it there.
 
 ```sh
 git clone https://github.com/StevenWang-CY/cortex.git

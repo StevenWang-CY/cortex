@@ -1,29 +1,27 @@
-"""The rows of "Focus and strain", besides the switch: who is silent, that it is hard going, and
-whether the camera may look."""
+"""The rows of "Focus and strain", besides the switches: who is silent, and how it was."""
 
 from __future__ import annotations
 
 from typing import Final
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QWidget
 
-from cortex.apps.desktop_shell.ui.arrange import Column, present
-from cortex.apps.desktop_shell.ui.ask import Ask
+from cortex.apps.desktop_shell.theme.metrics import SNUG
+from cortex.apps.desktop_shell.ui.arrange import Bar
 from cortex.apps.desktop_shell.ui.button import Button
+from cortex.apps.desktop_shell.ui.group import Group
 from cortex.apps.desktop_shell.ui.rows import Row
-from cortex.apps.desktop_shell.ui.switch import Switch
 from cortex.apps.desktop_shell.ui.text import say
-from cortex.apps.desktop_shell.views.settings.leaf import WAITS, Setting, Told
+from cortex.apps.desktop_shell.views.keyboard import deafen, give_keyboard, is_by_key
+from cortex.apps.desktop_shell.views.settings.leaf import WAITS, Section, Told, on_off
 from cortex.apps.desktop_shell.views.settings.store import NOT_TAKEN, Store, as_said
 from cortex.apps.desktop_shell.views.waiting import Waiting
-from cortex.libs.schemas.views import CameraChoice, HardRow, LookRow, SaidAct
+from cortex.libs.schemas.views import HowRow, LearnedView, SaidAct
 
-_LOOKS: Final = (
-    "When your hands are still, the camera opens for two or three seconds to see if you are there."
-    " At\u00a0most\u00a0twice an hour, and no picture is kept."
+_ASKS: Final = "How was the last half hour?"
+_ASKS_HOW: Final = (
+    "A small window asks it at most five times a day, when your hands rest, and goes by itself."
 )
-_NONE_CHOSEN: Final = "Choose one"
 
 
 class Silent(Row):
@@ -39,40 +37,67 @@ class Silent(Row):
         self.connect_it.set_about(silent)
 
 
-class Hard(Told):
-    """Somebody can say that it is hard going, and take that back."""
+class How(Told):
+    """How the last half hour was: one of three words, and the way to take it back."""
 
     said = Signal(object)
     """A ``SaidAct``. The document that follows from it is the answer."""
 
     def __init__(self) -> None:
-        self.press = Button("")
-        super().__init__("It is hard going", "", self.press)
-        self.press.clicked.connect(self._say)
-        self._row: HardRow | None = None
+        presses, bar = Group(_ASKS), Bar()
+        presses.setLayout(bar)
+        self.answers = [Button(""), Button(""), Button("")]
+        self.take_back = Button("")
+        for button in (*self.answers, self.take_back):
+            bar.put(button)
+        super().__init__(_ASKS, "", presses)
+        for index, button in enumerate(self.answers):
+            button.clicked.connect(lambda _=False, at=index: self._say(at))
+        self.take_back.clicked.connect(self._take_back)
+        self._row: HowRow | None = None
         self._answer = Waiting(self)
         self._answer.lost.connect(self._lose)
 
-    def tell_how(self, row: HardRow | None) -> None:
+    def tell_how(self, row: HowRow | None) -> None:
         if row is None or row == self._row:
             return
         answered, self._row = self._answer.on, row
+        by_key = is_by_key(self.window().focusWidget())
+        had_it = any(button.hasFocus() for button in (*self.answers, self.take_back))
         self._rest()
         self.set_help(row.text)
-        self.press.setText(row.label)
+        labels = [word.label for word in row.answers]
+        for index, button in enumerate(self.answers):
+            button.setText(labels[index] if index < len(labels) else "")
+            button.set_about(_ASKS)
+        self.take_back.setText(row.said.label if row.said is not None else "")
+        if had_it:
+            # What was pressed is gone, and what stands there now means something else.
+            to = self.take_back if row.said is not None else self.answers[0]
+            give_keyboard(to, by_key=by_key)
+            deafen(to)
         if answered:
             say(self.help, row.text)
 
-    def _say(self) -> None:
+    def _say(self, answer: int) -> None:
         if self._row is not None:
-            self.tell("")
-            self.press.set_busy(True, WAITS)
-            self._answer.begin()
-            self.said.emit(SaidAct(word="hard", take_back=self._row.said))
+            self._send(self.answers[answer], SaidAct(word=self._row.answers[answer].word))
+
+    def _take_back(self) -> None:
+        if self._row is not None and self._row.said is not None:
+            self._send(self.take_back, SaidAct(word=self._row.said.word, take_back=True))
+
+    def _send(self, pressed: Button, act: SaidAct) -> None:
+        self.tell("")
+        for button in (*self.answers, self.take_back):
+            button.set_busy(True, WAITS if button is pressed else "")
+        self._answer.begin()
+        self.said.emit(act)
 
     def _rest(self) -> None:
         self._answer.end()
-        self.press.set_busy(False)
+        for button in (*self.answers, self.take_back):
+            button.set_busy(False)
         self.tell("")
 
     def _lose(self) -> None:
@@ -80,78 +105,17 @@ class Hard(Told):
         self.tell(as_said(NOT_TAKEN))
 
 
-class There(Setting):
-    """Whether the camera may look. It is off until somebody wants it."""
+class Learned(Section):
+    """What can be told from their answers, and whether they want to be asked."""
 
     def __init__(self, store: Store) -> None:
-        self._row, self._refused = LookRow(), ""
-        self.switch = Switch()
-        self.switch.clicked.connect(lambda on: store.change("look_if_there", on))
-        super().__init__(
-            store, "look_if_there", "Check that you’re there", _LOOKS, self.switch, self.switch.setChecked
-        )
+        super().__init__("What it learns from you")
+        self.ask = on_off(store, "ask_how_it_was", "Ask me how it was", _ASKS_HOW)
+        self.add(self.ask, gap=SNUG)
 
-    def tell_how(self, row: LookRow | None) -> None:
-        self._row = row or LookRow()
-        present(self.switch, self._row.there)
-        self.tell(self._refused, in_view=False)
-
-    def tell(self, why: str, act: str = "", *, in_view: bool = True) -> None:
-        """That macOS forbids it is a trouble for whoever has switched it on. Everybody else reads
-        it before they do."""
-
-        self._refused, row = why, self._row
-        forbidden = bool(row.allow) and self.switch.isChecked()
-        self.set_help(" ".join(filter(None, (
-            _LOOKS if row.there else "", "" if forbidden else row.note,
-        ))))
-        if why or not forbidden:
-            super().tell(why, in_view=in_view)
-        else:
-            super().tell(row.note, row.allow, in_view=in_view)
+    def tell(self, view: LearnedView | None) -> None:
+        if view is not None:
+            self.about.setText(f"{view.title} {view.text}")
 
 
-class Cameras(QWidget):
-    """Which one it looks with, if there is a choice."""
-
-    def __init__(self, store: Store) -> None:
-        super().__init__()
-        self._store = store
-        self._column = Column(self)
-        self._offered: tuple[CameraChoice, ...] = ()
-        self.which: Ask | None = None
-        self.row: Setting | None = None
-        self.hide()
-
-    def offer(self, cameras: tuple[CameraChoice, ...]) -> None:
-        """Another choice is another question, so it has a row of its own."""
-
-        if cameras == self._offered:
-            return
-        self._offered, before = cameras, self.row
-        self.which = self.row = None
-        if cameras:
-            self.which = Ask("", "Which camera", [(camera.name, camera.id) for camera in cameras])
-            self.row = self._row_for(cameras, self.which)
-        self._column.set_parts([self.row] if self.row is not None else [])
-        if before is not None:
-            before.hide()
-            before.deleteLater()
-        present(self, bool(cameras))
-
-    def _row_for(self, cameras: tuple[CameraChoice, ...], which: Ask) -> Setting:
-        names = {camera.id: camera.name for camera in cameras}
-        used = next((camera.id for camera in cameras if camera.chosen), "")
-        which.answered.connect(lambda camera: self._store.change("camera", camera))
-
-        def show(chosen: str) -> None:
-            """One that was left at the desk is not among them. Then another one is used."""
-
-            now = chosen if chosen in names else used
-            which.button.setText(names.get(now, _NONE_CHOSEN))
-            which.holds = (names[now], now) if now else None
-
-        return Setting(self._store, "camera", "Camera", "", which, show)
-
-
-__all__ = ["Cameras", "Hard", "Silent", "There"]
+__all__ = ["How", "Learned", "Silent"]

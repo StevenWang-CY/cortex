@@ -46,6 +46,8 @@ class Chest:
         self.rises: list[float] = []
         """For each fifth of a second how far it is above the one before, in rows. Not a
         number: nobody has seen it."""
+        self._gone = 0
+        """So many before the first of them have been let go."""
 
     def add(self, at: float, picture: Coarse) -> None:
         if self._sum is None:
@@ -65,7 +67,18 @@ class Chest:
     def since(self, at: float) -> Array:
         """Those from this moment on."""
 
-        return np.array(self.rises[max(0, int(np.ceil((at - self._begin) * FIFTHS))) :])
+        return np.array(self.rises[self._place(at) :])
+
+    def forget(self, until: float) -> None:
+        """Nobody asks any more for what was before this moment."""
+
+        old = self._place(until)
+        del self.rises[:old]
+        self._gone += old
+
+    def _place(self, at: float) -> int:
+        first = int(np.ceil((at - self._begin) * FIFTHS)) - self._gone
+        return min(max(0, first), len(self.rises))
 
 
 def rise(before: Array, now: Array) -> float:

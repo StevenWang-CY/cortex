@@ -4,9 +4,9 @@ cache = true
 max_retries = 3
 retry_wait_time = 2
 timeout = 20
-# PubMed answers programs with 203. And 429 says that somebody has asked too often, not that a
-# page is gone.
-accept = [200, 203, 204, 206, 429]
+# PubMed answers programs with 203 and IEEE with 202, and doi.org still has a 404 for what is not
+# there. And 429 says that somebody has asked too often, not that a page is gone.
+accept = [200, 202, 203, 204, 206, 429]
 exclude = [
   # Our own files. GitHub answers the machines that run this check with 503 for hours at a time.
   # Those of ``main`` are in the checkout, and what a release holds does not change any more.

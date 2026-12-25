@@ -1,4 +1,4 @@
-"""One owner, three verbs, one at a time, and the light is off when they are through."""
+"""One owner, four verbs, one at a time, and the light is off when they are through."""
 
 from __future__ import annotations
 
@@ -213,9 +213,9 @@ async def test_a_second_wish_waits_for_nobody() -> None:
     looking = asyncio.create_task(answer(owner_.look()))
     await asyncio.sleep(0.05)
     began = time.monotonic()
-    assert await answer(owner_.look()) == "Diagnostics is using the camera."
-    assert await answer(owner_.there()) == "Diagnostics is using the camera."
-    assert await answer(owner_.follow(lambda _: None)) == "Diagnostics is using the camera."
+    assert await answer(owner_.look()) == "Cortex is already looking for a minute."
+    assert await answer(owner_.there()) == "Cortex is already looking for a minute."
+    assert await answer(owner_.follow(lambda _: None)) == "Cortex is already looking for a minute."
     assert time.monotonic() - began < 0.2
     assert not looking.done()  # and it disturbs nobody
     await owner_.stop()
@@ -238,6 +238,31 @@ async def test_breathing_along_ends_a_glance_and_nothing_else() -> None:
     await owner_.stop()
     await following
     assert mac.ledger.released == 2
+
+
+async def test_who_watches_gives_way_to_whatever_the_person_asks_for() -> None:
+    owner_, mac = camera(Scene(speed=1.0))
+    for wish in (lambda: owner_.look(), lambda: owner_.follow(lambda _: None)):
+        watching = asyncio.create_task(answer(owner_.watch(lambda _: None)))
+        await asyncio.sleep(0.1)
+        assert await answer(owner_.there()) == "Cortex is watching while you work."
+        assert await answer(owner_.watch(lambda _: None)) == "Cortex is watching while you work."
+        asked = asyncio.create_task(answer(wish()))
+        assert await watching == ""  # they have wanted it themselves, so there is nothing to say
+        await asyncio.sleep(0.2)
+        assert mac.light and mac.ledger.most == 1 and not asked.done()
+        await owner_.stop()
+        await asked
+    assert mac.ledger.opened == mac.ledger.released == 4
+
+
+async def test_whoever_has_seen_enough_ends_it_without_a_reason() -> None:
+    owner_, mac = camera(Scene(speed=1.0))
+    watching = asyncio.create_task(owner_.watch(lambda _: None))
+    await asyncio.sleep(0.2)
+    assert mac.light
+    assert await owner_.stop()
+    assert await watching == "" and not mac.light
 
 
 async def test_right_after_one_the_next_can_begin() -> None:

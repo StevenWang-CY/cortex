@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from cortex.application.clock import FakeClock
-from cortex.libs.schemas.views import DaysView, FocusView, SpokenView
+from cortex.libs.schemas.views import CameraView, DaysView, FocusView, SpokenView
 from cortex.services.presentation.words import LOOKED_ON, Calendar
 from cortex.storage.key_value_store import SQLiteKeyValueStore
 from cortex.tests.support.mac import Mac
@@ -38,7 +38,7 @@ class Desk(Mac):
     async def opens(self, page: str = "focus") -> None:
         """Somebody goes to this page of the window."""
 
-        name = "FOCUS_VIEW" if page == "focus" else "SPOKEN_VIEW"
+        name = {"focus": "FOCUS_VIEW", "camera": "CAMERA_VIEW", "interruptions": "SPOKEN_VIEW"}[page]
         before = len(self.window.told(name))
         self.window.say("PAGE_WATCH", page=page, on=True)
         await self.window.hears(name, before + 1)
@@ -63,6 +63,10 @@ class Desk(Mac):
     @property
     def page(self) -> FocusView:
         return FocusView.model_validate(self.window.told("FOCUS_VIEW")[-1])
+
+    @property
+    def camera(self) -> CameraView:
+        return CameraView.model_validate(self.window.told("CAMERA_VIEW")[-1])
 
     @property
     def spoken(self) -> SpokenView:
@@ -190,7 +194,9 @@ async def test_in_the_morning_nobody_reads_of_yesterday(desk: Desk) -> None:
     await desk.passes(6 * MINUTE)
     await desk.opens()
     assert desk.page.title == "With one thing since 14:02.", "it goes on, however little they touch"
-    assert desk.page.silent and desk.page.look is not None and "once today" in desk.page.look.note
+    assert desk.page.silent
+    await desk.opens("camera")
+    assert desk.camera.text == "It has looked once today, last at 14:36."
     desk.clock.sleep(18 * 3_600_000)
     desk.touched, desk.played.front = 5.0, TERMINAL
     await desk.passes(MINUTE)
@@ -198,7 +204,7 @@ async def test_in_the_morning_nobody_reads_of_yesterday(desk: Desk) -> None:
     assert (desk.page.title, desk.page.text) == (
         "Nothing to say yet.", "It takes a few minutes of work."
     )
-    assert desk.page.silent == "" and desk.page.look is not None and desk.page.look.note == ""
+    assert desk.page.silent == "" and desk.camera.text == "It hasn’t looked today."
 
 
 async def test_it_says_which_program_was_silent_for_most_of_the_day(desk: Desk) -> None:
@@ -272,7 +278,7 @@ async def test_switched_off_it_says_so_and_the_day_has_no_weight(desk: Desk) -> 
     await desk.opens()
     assert any(stroke.weight for stroke in desk.parts.today.view().table.strokes)
     await desk.chooses(keyboard_and_mouse=False)
-    assert (desk.page.on, desk.page.title, desk.page.hard) == (False, "Switched off.", None)
+    assert (desk.page.on, desk.page.title, desk.page.how) == (False, "Switched off.", None)
     view = desk.parts.today.view()
     assert not any(stroke.weight for stroke in view.table.strokes)
     assert not any(part.told for part in view.table.parts)
@@ -287,21 +293,38 @@ async def test_switched_off_it_says_so_and_the_day_has_no_weight(desk: Desk) -> 
 async def test_it_is_hard_going_and_everybody_hears_it_at_once(desk: Desk) -> None:
     await desk.works(30)
     await desk.opens()
-    assert desk.page.hard is not None and desk.page.hard.label == "Say so"
+    assert desk.page.how is not None and [word.word for word in desk.page.how.answers] == ["easy", "usual", "hard"]
     days = await desk.says("hard")
-    row = desk.page.hard
-    assert (row.said, row.label) == (True, "Take it back")
-    assert row.text == "Said at 14:30, holds until about 16:30."
+    row = desk.page.how
+    assert row.said is not None and (row.said.word, row.said.label) == ("hard", "Take it back")
+    assert row.text == "Hard going, you said at 14:30. That holds until about 16:30."
     [line] = days.days[0].table.underlined
     assert line.text == "hard going, as you said"
-    assert 9 * MINUTE < (line.end - line.start) / 1000 <= 10 * MINUTE, "and so were the last minutes"
+    assert 29 * MINUTE < (line.end - line.start) / 1000 <= 30 * MINUTE, "and so was the last half hour"
     assert desk.window.day.table.underlined, "and so does today"
     assert desk.parts.following.going().hard
 
     days = await desk.says("hard", take_back=True)
-    assert desk.page.hard is not None and not desk.page.hard.said
+    assert desk.page.how is not None and desk.page.how.said is None
     assert days.days[0].table.underlined == ()
     assert not desk.parts.following.going().hard
+
+
+async def test_easy_and_as_usual_end_what_was_hard_going(desk: Desk) -> None:
+    await desk.works(30)
+    await desk.opens()
+    for word, label in (("easy", "Easy"), ("usual", "As usual")):
+        await desk.says("hard")
+        assert desk.parts.following.going().hard
+        await desk.works(35)
+        assert desk.page.how is not None and desk.page.how.said is None and "Hard going" in desk.page.how.text
+        await desk.says(word)
+        assert not desk.parts.following.going().hard
+        assert desk.page.how.said is not None and desk.page.how.text.startswith(f"{label}, you said at ")
+        await desk.says(word, take_back=True)
+        assert desk.parts.following.going().hard, "and it is as it was before"
+        await desk.says("hard", take_back=True)
+        await desk.works(125)
 
 
 async def test_whoever_says_that_it_is_hard_going_is_offered_a_break_sooner(desk: Desk) -> None:
@@ -476,11 +499,11 @@ async def test_a_glance_keeps_whoever_reads_from_being_taken_for_an_empty_chair(
     await desk.passes(20 * MINUTE)
     assert desk.eyes.uses == ["glance"] * 3, "nobody looks at an empty chair twice"
 
-    await desk.opens()
-    assert desk.page.look is not None and "three times" in desk.page.look.note
+    await desk.opens("camera")
+    assert "three times" in desk.camera.text
     await desk.daemon.home.maintenance.erase(("all",))
     await desk.is_told()
-    assert desk.page.look is not None and desk.page.look.note == ""
+    assert desk.camera.text == "It hasn’t looked today."
 
 
 async def test_no_light_comes_on_for_an_answer_that_changes_nothing(desk: Desk) -> None:
@@ -496,7 +519,7 @@ async def test_no_light_comes_on_for_an_answer_that_changes_nothing(desk: Desk) 
 
 async def test_the_page_says_what_macos_says_of_the_camera(desk: Desk) -> None:
     desk.eyes.allowed = "refused"
-    await desk.opens()
+    await desk.opens("camera")
     await desk.parts.glances.look_up()
     await desk.is_told()
-    assert desk.page.look is not None and desk.page.look.allow == "Open System Settings"
+    assert desk.camera.look.allow == "Open System Settings"

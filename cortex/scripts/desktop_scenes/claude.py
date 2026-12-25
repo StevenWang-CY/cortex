@@ -173,8 +173,8 @@ def _not_running() -> ClaudePage:
 
 def _silent() -> ClaudePage:
     page = claude_page("", key=True)
-    page.look_wanted.connect(page._nobody_answers)
     page._look()
+    page._answer.give_up()
     return page
 
 

@@ -69,7 +69,7 @@ def tell(
 
     "Not one thing" takes away what was undivided about its time, and every piece that reaches
     into it. "Hard" makes it a hard stretch, and "easy" takes away every hard stretch that
-    reaches into it.
+    reaches into it. "Usual" changes nothing about what was measured.
     """
 
     fives, pieces, hard = list(fives), list(pieces), _joined(hard)
@@ -78,7 +78,7 @@ def tell(
             fives, pieces = _without(fives, word), _without(pieces, word)
         elif word.answer == "hard":
             hard = _joined([*hard, Hard(word.start_ms, word.end_ms, None)])
-        else:
+        elif word.answer == "easy":
             hard = _without(hard, word)
     return Told(tuple(sorted(fives)), tuple(sorted(pieces)), tuple(hard))
 

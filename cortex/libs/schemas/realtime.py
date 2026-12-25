@@ -147,6 +147,17 @@ class Breath(BaseModel):
     by_macos: bool = False
 
 
+class Face(BaseModel):
+    """``FACE``: where the points of somebody's face are at this moment, a few times a second, to the
+    window that shows the page "Camera". It is all that is ever shown of a picture. Without points
+    there is no face, or the camera is closed."""
+
+    points: list[tuple[int, int]] = Field(
+        default_factory=list, max_length=76,
+        description="Right and down, in pixels of a picture of 640 x 480",
+    )
+
+
 # -- Diagnostics -------------------------------------------------------------
 
 
@@ -156,7 +167,7 @@ class StateWatch(BaseModel):
     on: bool
 
 
-PageName = Literal["today", "days", "went", "focus", "interruptions"]
+PageName = Literal["today", "days", "went", "focus", "interruptions", "camera"]
 
 
 class PageWatch(BaseModel):
@@ -164,7 +175,7 @@ class PageWatch(BaseModel):
 
     ``today`` is whatever shows the day, in a browser or an editor as well, and ``went`` the list of
     what went to Claude. As long as one of these or ``days`` is seen, Cortex looks every five seconds
-    whether others can see it too, and the document of the day says so. The other two are only told
+    whether others can see it too, and the document of the day says so. The others are only told
     to the desktop, and only while they are seen.
     """
 
@@ -223,6 +234,7 @@ __all__ = [
     "CameraAct",
     "Connected",
     "DaysRequest",
+    "Face",
     "Happened",
     "LookView",
     "Measured",

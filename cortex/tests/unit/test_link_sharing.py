@@ -34,6 +34,7 @@ from cortex.services.presentation.hours import NIGHT_ENDS, at_hour
 from cortex.storage.database import StorageError
 from cortex.storage.maintenance import ActiveInterventionDataError
 from cortex.tests.link.driver import until
+from cortex.tests.support.disk import everything_in
 from cortex.tests.support.linked import Patient, WholeMac, let_in, two_whole
 
 MINUTE = 60.0
@@ -84,7 +85,7 @@ def test_nobody_adds_something_without_saying_whether_it_travels() -> None:
     of_the_settings = {"quiet_hours", "suggestions_an_hour", "dollars_a_day"}
     never_of_the_settings = {
         "suggestions", "execution_mode", "reasons_off", "offer_breaks", "break_after_minutes",
-        "keyboard_and_mouse", "camera", "look_if_there", "claude",
+        "keyboard_and_mouse", "camera", "look_at_work", "look_if_there", "ask_how_it_was", "claude",
         "claude_terms", "claude_through", "bedrock_region", "claude_code", "claude_ahead",
         "new_tab_page", "verbose",
     }  # fmt: skip
@@ -1090,7 +1091,7 @@ async def lives(studio: WholeMac, book: WholeMac) -> None:
 def stands_there(mac: WholeMac) -> set[str]:
     """Which of the goals can be read on its disk, whoever looks at it, in whatever file."""
 
-    text = b"".join(path.read_bytes() for path in mac.folder.rglob("*") if path.is_file())
+    text = everything_in(mac.folder)
     return {goal for goal in ("Write the thesis", "Look for another job") if goal.encode() in text}
 
 

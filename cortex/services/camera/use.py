@@ -18,6 +18,9 @@ SETTLE = 2.0
 ASK = 0.9
 """Seconds from one time to the next at which it is asked whether the camera may be open: a
 little less than a batch lasts, so that it is asked with every one."""
+SELDOM = 4.9
+"""The same for whoever is watched for hours. A pause and a closed lid end that at once by
+themselves."""
 JUST_NOW = 3.0
 """Seconds. macOS may go on saying for so long that a camera is in use after Cortex has
 released it."""
@@ -48,7 +51,10 @@ class Use:
         self.turn = turn
         self._now = camera.now
         self._facts = camera.facts
-        self._asked_for = turn.verb != "there"
+        self._asked_for = turn.verb in ("look", "follow")
+        self._ask_every = SELDOM if turn.verb == "watch" else ASK
+        self.at_a_time = 0.0
+        """Seconds of pictures in a batch."""
         self._check(is_open=camera.had_it_just_now(JUST_NOW))
         self.faces = camera.hardware.faces()
         self.ring = Ring()
@@ -75,15 +81,17 @@ class Use:
         self.ring.window = window
 
     def batches(self, long: float, *, settle: float = SETTLE) -> Iterator[list[Cut]]:
-        """The frames as they come, so many seconds at a time, until the time is over.
+        """The frames as they come, so many seconds at a time, until the time is over. Whoever works
+        on them can change how many while they do, with ``at_a_time``.
 
         It raises :class:`Refused` if the camera is lost, is not allowed to be open any more,
         or was closed by somebody.
         """
 
         first: float | None = None
+        self.at_a_time = long
         while True:
-            cuts = self.ring.take(long, ASK)
+            cuts = self.ring.take(self.at_a_time, ASK)
             if self.turn.ended is not None:
                 raise Refused(self.turn.ended)
             lost = self._session.lost
@@ -91,7 +99,7 @@ class Use:
                 raise Refused(_LOST[lost])
             if lost is not None:
                 return
-            if self._now() - self._asked >= ASK:
+            if self._now() - self._asked >= self._ask_every:
                 self._check(is_open=True)
             if first is None and cuts:
                 first = cuts[0].at

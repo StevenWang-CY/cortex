@@ -18,6 +18,16 @@ def test_a_stay_is_one_stroke_from_first_to_last_touch() -> None:
     assert strokes.stop() == []
 
 
+def test_a_touch_that_several_looks_have_seen_is_one() -> None:
+    """The time and how long ago it was are read one after the other, so it lies some milliseconds apart
+    from look to look, and now and then before itself."""
+
+    strokes, at, told = Strokes(), 60 * MINUTE, []
+    for late, idle_ms in ((3, 3), (10_004, 10_003), (20_002, 20_003), (30_000, 30_007), (40_010, 40_001)):
+        told += strokes.touched(at + late, idle_ms)
+    assert told == [] and strokes.current() == (at, at + 9)
+
+
 def test_a_break_ends_the_stroke_and_begins_a_new_one() -> None:
     strokes = Strokes()
     strokes.touched(0, 0)

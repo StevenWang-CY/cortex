@@ -101,6 +101,20 @@ def test_moments_that_nobody_has_seen_keep_the_time() -> None:
     assert np.array_equal(watched.since(1.0), watched.rises[5:])
 
 
+def test_what_was_forgotten_leaves_the_time_of_the_rest_as_it_was() -> None:
+    kept, forgot = Chest(), Chest()
+    for k in range(120):
+        for watched in (kept, forgot):
+            watched.add(100 + k / 10, up(np.sin(k / 9)))
+        if k in (40, 77, 78):
+            forgot.forget(100 + k / 10 - 2.05)
+    assert len(forgot.rises) == len(kept.rises) - 29
+    for since in (106.0, 107.3, 111.5, 130.0):
+        assert np.array_equal(forgot.since(since), kept.since(since), equal_nan=True)
+    forgot.forget(500.0)
+    assert not forgot.rises and not len(forgot.since(0.0))
+
+
 def test_where_a_chest_has_gone_while_somebody_was_away_is_no_breath() -> None:
     watched = Chest()
     for at in (0.0, 0.25, 2.05, 2.25, 2.45):

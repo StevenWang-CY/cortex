@@ -10,7 +10,7 @@
 :mod:`~.silent`        How long they were in programs that do not say what is in them.
 :mod:`~.onward`        What they can go on with, and where they want to begin tomorrow.
 :mod:`~.before`        When they were on this goal before.
-:mod:`~.pages`         The two pages of the desktop that are told while they are seen.
+:mod:`~.pages`         The three pages of the desktop that are told while they are seen.
 :mod:`~.letters`       What the desktop says about all this.
 =====================  =================================================================
 """
@@ -21,12 +21,13 @@ from cortex.services.following.glances import Glances
 from cortex.services.following.letters import AboutFocus
 from cortex.services.following.names import Names
 from cortex.services.following.onward import Onward, WhyNot
-from cortex.services.following.pages import FocusPage, Pages, SpokenPage
+from cortex.services.following.pages import CameraPage, FocusPage, Pages, SpokenPage
 from cortex.services.following.places import Places
 from cortex.services.following.silent import Silent
 
 __all__ = [
     "AboutFocus",
+    "CameraPage",
     "FocusPage",
     "Following",
     "Glances",

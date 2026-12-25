@@ -14,7 +14,7 @@ it can do about it, and undoes it if you ask.
 [What it cannot do](docs/limitations.md) ·
 [Changelog](CHANGELOG.md)
 
-Alpha, for macOS 13 and later, on Apple silicon and Intel. MIT.
+Alpha, for macOS 14 and later, on Apple silicon and Intel. MIT.
 [![ci](https://github.com/StevenWang-CY/cortex/actions/workflows/ci.yml/badge.svg)](https://github.com/StevenWang-CY/cortex/actions/workflows/ci.yml)
 
 ## What it does
@@ -54,10 +54,11 @@ screen.
   told from what was in front of you. How strained you are cannot be read from hands,
   pulse or face, so Cortex does not pretend to:
   [what was measured](docs/model-cards/focus-and-strain.md).
-- The camera stays closed. It opens when you want to see your own breath while you
-  breathe for five minutes, when you ask in Diagnostics what it can read, and, if you
-  allow that, for two or three seconds when only a look can tell reading from an empty
-  chair.
+- The camera is closed until you want something of it: your own breath while you
+  breathe for five minutes, a look at what can be read of you, or, if you switch that
+  on, an open camera while you work. Then Cortex knows reading from an empty chair and
+  draws your pulse through the day. No picture is kept, nothing leaves your Mac, and it
+  never says how you feel.
 - It sends nothing anywhere unless you link another Mac or add a key.
   [What leaves, and what never does](docs/privacy.md).
 

@@ -246,7 +246,14 @@ Settings apply at once, all but "Size", which holds from the next start and says
 group is one page, and its first line says how things stand ("Chrome and VS Code are
 connected."), not what the page is called. The pages are listed at the left in the order in
 which people look for them: General, Interruptions, Your Macs, Browser and editor, Focus and
-strain, Claude, Privacy, Diagnostics.
+strain, Camera, Claude, Privacy, Diagnostics.
+
+While the camera is open, its page draws the face that it sees with a few lines, as in a mirror. That
+is the one way to show somebody that it sees them, whether the light is right and how little is left
+of a picture. It is drawn nowhere else, and only while nobody else can see the screen. Under it lies
+today: three lines over the hours of the timetable, each around a thin one that is usual for this
+person. Their scale is the same every day, so a quiet day looks quiet. No line has a colour, a zone or
+a limit, because nobody can say from which pulse on something is the matter.
 
 First run is a line with stops, one question on each: what it does, focus and strain,
 browser and editor, Claude, another Mac. What Cortex can suggest nothing without comes before
@@ -254,6 +261,11 @@ what most do without. Every stop can be passed, and none of them asks macOS for 
 Closing the window leads to Today. Whoever had Cortex before is asked only what is new, and
 reads what has gone. The camera is asked for where it is of use, on the breathing screen or
 beside its switch, and nowhere else.
+
+Whoever has switched that on is asked now and then how the last half hour was. A small window comes
+in where a suggestion does, when their hands rest. It has three words to press, *Easy*, *As usual* and
+*Hard going*, goes by itself after three quarters of a minute, and nothing is missing if nobody
+answers. Whoever lets three pass is asked once a day from then on.
 
 Under all five stops lies the same example of a day, from edge to edge and at the same place.
 Each stop adds the one sign that it is about, with a few words beside it that go at the next

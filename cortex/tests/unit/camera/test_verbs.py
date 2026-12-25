@@ -1,4 +1,4 @@
-"""What the three verbs do with the camera, by the numbers that ship: how long the light is on,
+"""What the four verbs do with the camera, by the numbers that ship: how long the light is on,
 what is looked at and how often, and when it is enough. Time goes on with the pictures."""
 
 from __future__ import annotations
@@ -10,7 +10,17 @@ from typing import Any
 import numpy as np
 import pytest
 
-from cortex.services.camera import Camera, Followed, Moment, Nothing, Reading, Refused, Value
+from cortex.services.camera import (
+    Camera,
+    Followed,
+    Moment,
+    Nothing,
+    Outline,
+    Reading,
+    Refused,
+    Seen,
+    Value,
+)
 from cortex.services.camera import camera as camera_module
 from cortex.services.camera.boxes import Box
 from cortex.services.camera.session import Patience
@@ -194,6 +204,133 @@ async def test_a_pulse_is_read_every_ten_seconds() -> None:
     assert np.diff([at for at, _ in told]).min() > 9.5
 
 
+# -- watch -----------------------------------------------------------------------------
+
+
+async def watched(
+    seconds: float, show: Callable[[float, int], tuple[np.ndarray, np.ndarray]], **more: Any
+) -> tuple[list[Seen], FakeHardware]:
+    """What is told of somebody who works for so long, until they close the lid."""
+
+    told: list[Seen] = []
+    owner, mac, _ = played(show, scene=Scene(frames=int(seconds * PACE), then="lid"), **more)
+    assert await owner.watch(told.append) == "The lid was closed."
+    assert not mac.light
+    return told, mac
+
+
+async def test_of_somebody_at_work_there_is_a_word_every_five_seconds() -> None:
+    # The last comes four seconds before the lid. On a slow Mac some pictures wait to be worked on then.
+    told, _ = await watched(96, alive())
+    assert len(told) == 18
+    assert [seen.seconds for seen in told[1:]] == pytest.approx([5.0] * 17, abs=0.6)
+    assert np.diff([seen.at for seen in told]) == pytest.approx([5.0] * 17, abs=0.6)
+    assert min(seen.there or 0.0 for seen in told) > 0.9 and not any(seen.crowded for seen in told)
+
+
+async def test_the_pulse_of_the_last_minute_is_among_it_every_ten_seconds() -> None:
+    told, _ = await watched(92, alive())
+    pulses = [(k, seen.pulse) for k, seen in enumerate(told) if seen.pulse is not None]
+    assert 4 <= len(pulses) <= 6 and pulses[0][0] >= 7  # not before there are forty seconds
+    assert np.diff([k for k, _ in pulses]).min() >= 2
+    assert all(pulse.value == pytest.approx(66, abs=3) for _, pulse in pulses)
+    breaths = [seen.breathing.value for seen in told if seen.breathing is not None]
+    assert breaths and breaths == pytest.approx([15.0] * len(breaths), abs=0.7)
+
+
+async def test_it_is_told_which_way_somebody_looks() -> None:
+    ahead, _ = await watched(14, somebody())
+    aside, _ = await watched(14, somebody(), finder=lambda: SkinFinder(turned=(0.09, 0.0)))
+    below, _ = await watched(14, somebody(), finder=lambda: SkinFinder(turned=(0.0, 0.07)))
+    ways = [told[-1].way for told in (ahead, aside, below)]
+    assert None not in ways
+    (x, y), (x_aside, y_aside), (x_below, y_below) = [way for way in ways if way is not None]
+    assert abs(x) < 0.02 and x_aside - x == pytest.approx(0.2, abs=0.02)
+    assert y_below - y == pytest.approx(0.07 * 1.375 / 0.45, abs=0.03)
+    assert y_aside == pytest.approx(y, abs=0.02) and x_below == pytest.approx(x, abs=0.02)
+
+
+async def test_an_empty_chair_is_looked_at_once_a_second_and_who_comes_back_is_seen_at_once() -> None:
+    finders: list[SkinFinder] = []
+
+    def finder() -> SkinFinder:
+        finders.append(SkinFinder(tremble=0.3))
+        return finders[-1]
+
+    away, _ = await watched(62, Studio(Person(here=lambda t: False)).picture, finder=finder)
+    assert {seen.there for seen in away} == {0.0} and {seen.way for seen in away} == {None}
+    assert finders[-1].asked < 10 * 4 + 50 * 1.2 + 4
+    back, _ = await watched(62, Studio(Person(here=lambda t: t > 41)).picture, finder=finder)
+    ends = np.array([seen.at - back[0].at + back[0].seconds + 2 for seen in back])
+    there = np.array([seen.there for seen in back])
+    assert there[ends < 40].max() == 0 and there[ends > 47.5].min() > 0.9
+    assert there[(ends > 42) & (ends < 47.5)].max() > 0  # and nobody waits until it is surely so
+
+
+async def test_whom_of_two_to_look_at_nobody_can_say_but_there_is_somebody() -> None:
+    class Two(SkinFinder):
+        def find(self, *planes: Any) -> list[Box]:
+            return [box for box in super().find(*planes) for _ in range(2)]
+
+    told, _ = await watched(20, somebody(), finder=Two)
+    assert all(seen.crowded and seen.there == 1.0 for seen in told)
+    assert all(seen.way is None and seen.pulse is None for seen in told)
+
+
+async def test_in_the_dark_nobody_can_say_that_the_chair_is_empty() -> None:
+    empty = Person(here=lambda t: False, light=lambda t: 0.3)
+    told, _ = await watched(20, somebody(empty))
+    assert {seen.there for seen in told} == {None}
+
+
+async def test_the_points_of_a_face_are_shown_only_to_somebody_who_looks_at_them() -> None:
+    owner, _, _ = played(alive(), scene=Scene(frames=int(20 * PACE), then="lid"))
+    points: list[Outline] = []
+    looks = [False]
+
+    def tell(seen: Seen) -> None:
+        assert bool(points) is looks[0]
+        looks[0] = True
+
+    await owner.watch(tell, show=points.append, shown=lambda: looks[0])
+    assert 6 * 5 < len(points) < 6 * 14 and {len(face) for face in points} == {76}
+    assert all(0 <= x < 640 and 0 <= y < 480 for face in points for x, y in face)
+
+
+async def test_it_is_over_when_its_time_is_and_that_needs_no_reason() -> None:
+    owner, mac, _ = played(somebody())
+    assert await owner.watch(lambda _: None, 30) == ""
+    assert 29 < lit(mac) < 31 + ON_THE_WAY
+
+
+@pytest.mark.parametrize(("fact", "value", "why"), [
+    ("saving", True, "Low Power Mode is on."),
+    ("left", 0.25, "The battery is low."),
+    ("calling", True, "You are on a call."),
+    ("said", "not asked", "You haven’t allowed Cortex to use the camera."),
+])
+async def test_what_nobody_has_just_asked_for_is_not_worth_everything(
+    fact: str, value: Any, why: str
+) -> None:
+    facts = FakeFacts()
+    setattr(facts, fact, value)
+    owner, mac, _ = played(somebody(), facts=facts)
+    with pytest.raises(Refused, match=why):
+        await owner.watch(lambda _: None)
+    assert not mac.devices
+
+
+async def test_it_ends_with_the_reason_that_comes_in_between() -> None:
+    facts = FakeFacts()
+
+    def tell(_: Seen) -> None:
+        facts.saving = True
+
+    owner, mac, _ = played(somebody(), facts=facts)
+    assert await owner.watch(tell) == "Low Power Mode is on."
+    assert lit(mac) < 9 + ON_THE_WAY
+
+
 # -- as long as it is open -----------------------------------------------------------------
 
 
@@ -244,7 +381,9 @@ async def test_macos_lets_the_program_be_awake_as_long_as_it_works(
             return super().find(*planes)
 
     owner, _, _ = played(alive(), finder=Finder, scene=Scene(frames=90, then="lid"))
-    for wish in (owner.there(), owner.look(3), owner.follow(lambda _: None)):
+    for wish in (
+        owner.there(), owner.look(3), owner.follow(lambda _: None), owner.watch(lambda _: None),
+    ):
         await wish
     # That the lid is closed is said at once, and not only when the last picture has been looked at.
     for _ in range(500):

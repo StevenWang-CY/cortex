@@ -69,6 +69,9 @@ class Line:
         self.known = False
         """It has said who it is."""
         self.open = True
+        self.counts = True
+        """What it says is heard. That is also so once nothing can be sent to it any more: somebody may
+        have pressed something right before the end, and that is only read now."""
         self._waiting: deque[WSMessage] = deque()
         self._questions: dict[str, _Question] = {}
         self._said = 0
@@ -126,7 +129,7 @@ class Line:
     def close(self) -> None:
         """The client is gone. Whoever waits for an answer gets an empty one."""
 
-        self.open = False
+        self.open = self.counts = False
         self._sending.cancel()
         for question in self._questions.values():
             if not question.answer.done():
@@ -164,7 +167,7 @@ class Line:
     def _end(self, why: str) -> None:
         if not self.open:
             return
-        self.open = False
+        self.open, self.counts = False, why == GONE
         logger.info("The line to %s is cut: %s", self.kind, why)
         self._waiting.clear()
         cutting = asyncio.create_task(self._cut(why), name="cortex-cut")

@@ -33,6 +33,7 @@ from cortex.storage.estimate_store import FOREVER
 from cortex.storage.estimate_store import TABLES as ESTIMATE_TABLES
 from cortex.storage.kept_files import kept_files
 from cortex.storage.key_value_store import (
+    ASKED,
     BREAKS,
     CONSENT,
     DAYS,
@@ -44,6 +45,7 @@ from cortex.storage.key_value_store import (
     SAID,
 )
 from cortex.storage.leftovers import Leftovers
+from cortex.storage.seen_store import TABLE as SEEN_TABLE
 from cortex.storage.went_store import remove as remove_what_went
 from cortex.storage.went_store import sweep as sweep_what_went
 from cortex.storage.whole_copy import FOLDER as COPIES
@@ -88,7 +90,7 @@ _DATED = (
     ("intervention_transactions", "created_at_unix_ms"), ("policy_decisions", "occurred_at_unix_ms"),
 )
 """The tables without an owner who erases what was between two moments, and what says when it was."""
-_OWNED = (CONSENT, GOALS, DIGESTS, SAID, BREAKS, ONWARD)
+_OWNED = (CONSENT, GOALS, DIGESTS, SAID, BREAKS, ONWARD, ASKED)
 """The records among what was learned whose owners see to that by themselves, besides the days."""
 
 
@@ -321,7 +323,7 @@ class StorageMaintenance:
                     (LEARNED, CONSENT),
                 )
                 # The days are among these, and what was estimated of them goes with them.
-                for table in ESTIMATE_TABLES:
+                for table in (*ESTIMATE_TABLES, SEEN_TABLE):
                     execute("estimate", f"DELETE FROM {table}")
                 deleted["claude"] = remove_what_went(connection, "1")
             taken_over = f"legacy_migrations WHERE source_kind IN ({','.join('?' for _ in imported_as)})"

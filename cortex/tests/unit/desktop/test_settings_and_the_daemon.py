@@ -8,12 +8,13 @@ from pathlib import Path
 
 import pytest
 
+from cortex.apps.desktop_shell.views.settings.camera import CameraPage
 from cortex.apps.desktop_shell.views.settings.diagnostics import DiagnosticsPage
 from cortex.apps.desktop_shell.views.settings.interruptions import InterruptionsPage
 from cortex.apps.desktop_shell.views.settings.page import SettingsPage
 from cortex.apps.desktop_shell.views.settings.store import Store
 from cortex.libs.schemas.realtime import LookView, StateUpdatePayload
-from cortex.libs.schemas.views import DayView
+from cortex.libs.schemas.views import CameraView, DayView
 from cortex.scripts.desktop_scenes import STOPPED
 from cortex.services.camera import Reading, Value
 from cortex.services.keeping import local_time
@@ -37,10 +38,13 @@ class Host:
         self.interruptions = InterruptionsPage(self.store, calendar=local_time.this_mac)
         self.diagnostics = DiagnosticsPage(self.store, calendar=local_time.this_mac, clock=mac.clock.unix_ms)
         self.diagnostics.watching.connect(lambda on: self.mac.window.say("STATE_WATCH", on=on))
-        self.diagnostics.look_wanted.connect(lambda on: self.mac.window.say("CAMERA_ACT", what="look", on=on))
-        self.frame = SettingsPage(
-            {"interruptions": lambda: self.interruptions, "diagnostics": lambda: self.diagnostics}, self.store
-        )
+        self.camera = CameraPage(self.store, calendar=local_time.this_mac, clock=mac.clock.unix_ms)
+        self.camera.look_wanted.connect(lambda on: self.mac.window.say("CAMERA_ACT", what="look", on=on))
+        self.camera.seen.changed.connect(lambda on: self.mac.window.say("PAGE_WATCH", page="camera", on=on))
+        self.frame = SettingsPage({
+            "interruptions": lambda: self.interruptions, "camera": lambda: self.camera,
+            "diagnostics": lambda: self.diagnostics,
+        }, self.store)  # fmt: skip
         self.window = shown(self.frame, width=860, height=1400)
         self.read()
 
@@ -58,8 +62,10 @@ class Host:
                     self.diagnostics.apply_quieted(DayView.model_validate(payload).quieted)
                 case "STATE_UPDATE":
                     self.diagnostics.apply_state(StateUpdatePayload.model_validate(payload))
+                case "CAMERA_VIEW":
+                    self.camera.apply(CameraView.model_validate(payload))
                 case "LOOK_VIEW":
-                    self.diagnostics.apply_look(LookView.model_validate(payload))
+                    self.camera.apply_look(LookView.model_validate(payload))
         pump()
 
     async def until(self, so: Callable[[], object]) -> None:
@@ -87,13 +93,14 @@ class Host:
 
 @pytest.fixture
 async def mac(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Mac]:
-    monkeypatch.setattr(local_time, "_WHERE", "/usr/share/zoneinfo/Europe/Berlin")
+    monkeypatch.setenv("TZ", "Europe/Berlin")
     monkeypatch.setattr(local_time, "_hours24", lambda: True)
     mac = Mac(tmp_path)
     await mac.begins()
-    telling = asyncio.create_task(mac.parts.diagnostics.run())
+    telling = [asyncio.create_task(each.run()) for each in (mac.parts.diagnostics, mac.parts.pages)]
     yield mac
-    telling.cancel()
+    for task in telling:
+        task.cancel()
     await mac.ends()
 
 
@@ -131,12 +138,23 @@ async def test_nobody_is_told_who_has_gone_elsewhere(mac: Mac) -> None:
     assert len(mac.window.told("STATE_UPDATE")) == before
 
 
-async def test_a_look_is_a_first_reading_and_then_a_sure_one(mac: Mac) -> None:
+# -- the camera -------------------------------------------------------------
+
+
+async def asks_for_a_minute(mac: Mac) -> Host:
     host = Host(mac)
-    host.frame.open("diagnostics")
-    look = host.diagnostics.look
+    host.frame.open("camera")
+    await host.until(host.camera.look.isVisible)
+    button(host.camera, "Look for a minute").click()
+    return host
+
+
+async def test_a_look_is_a_first_reading_and_then_a_sure_one(mac: Mac) -> None:
+    host = await asks_for_a_minute(mac)
+    look = host.camera.look
     for found, words in ((Reading(SURE.rate, SURE.breathing), "a first reading"), (SURE, "sure")):
-        button(host.diagnostics, "Look for a minute").click()
+        if not look.going:
+            button(host.camera, "Look for a minute").click()
         await host.until(lambda: look.when.text() == f"{LOOK_MS // 1000} seconds left")
         assert mac.eyes.is_open
         mac.eyes.finds(found)
@@ -144,27 +162,24 @@ async def test_a_look_is_a_first_reading_and_then_a_sure_one(mac: Mac) -> None:
         assert (look.pulse.text(), look.breathing.text()) == (f"72 a minute, {words}", "14 a minute, sure")
         assert not mac.eyes.is_open and not look.going
     assert mac.eyes.uses == ["look", "look"]
-    await host.until(lambda: "The camera was open" in host.happened[0])
+    host.frame.open("diagnostics")
+    await host.until(lambda: host.happened and "The camera was open" in host.happened[0])
 
 
 async def test_why_the_camera_stays_closed_is_said_in_a_sentence(mac: Mac) -> None:
-    host = Host(mac)
-    host.frame.open("diagnostics")
     mac.eyes.opens_by_itself = False
-    button(host.diagnostics, "Look for a minute").click()
+    host = await asks_for_a_minute(mac)
     await until(lambda: mac.eyes.is_at_work)
     mac.eyes.refuses("You are on a call.")
-    trouble = host.diagnostics.look.trouble
+    trouble = host.camera.look.trouble
     await host.until(trouble.isVisible)
     assert trouble.text.text() == "Not now. You are on a call."
-    assert button(host.diagnostics, "Look for a minute")
+    assert button(host.camera, "Look for a minute")
 
 
 @pytest.mark.parametrize("read_before", [True, False], ids=["it is open", "it opens just then"])
 async def test_the_camera_closes_with_the_page(mac: Mac, read_before: bool) -> None:
-    host = Host(mac)
-    host.frame.open("diagnostics")
-    button(host.diagnostics, "Look for a minute").click()
+    host = await asks_for_a_minute(mac)
     await until(lambda: mac.eyes.is_open)
     if read_before:
         host.read()
@@ -172,25 +187,23 @@ async def test_the_camera_closes_with_the_page(mac: Mac, read_before: bool) -> N
     await host.until(lambda: not mac.eyes.is_open)
     await settled(200)
     host.read()
-    look = host.diagnostics.look
+    look = host.camera.look
     assert not look.going and mac.eyes.uses == ["look"]
-    host.frame.open("diagnostics")
+    host.frame.open("camera")
     pump()
     assert look.button.words == "Look for a minute" and not look.trouble.isVisible()
 
 
 async def test_a_pause_closes_the_camera_and_the_page_says_so(mac: Mac) -> None:
-    host = Host(mac)
-    host.frame.open("diagnostics")
-    button(host.diagnostics, "Look for a minute").click()
-    await host.until(lambda: host.diagnostics.look.going and mac.eyes.is_open)
+    host = await asks_for_a_minute(mac)
+    await host.until(lambda: host.camera.look.going and mac.eyes.is_open)
     await mac.pauses(minutes=30)
-    await host.until(lambda: host.line.startswith("Paused until"))
+    await host.until(lambda: host.camera.about.text() == "Cortex is paused.")
     await until(lambda: not mac.eyes.is_open)
-    assert not host.diagnostics.look.isVisible()
+    assert not host.camera.look.isVisible()
     await mac.pauses("resume")
-    await host.until(host.diagnostics.look.isVisible)
-    assert not host.diagnostics.look.going
+    await host.until(host.camera.look.isVisible)
+    assert not host.camera.look.going
 
 
 # -- what somebody chooses --------------------------------------------------

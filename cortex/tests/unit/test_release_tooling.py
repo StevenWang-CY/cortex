@@ -735,7 +735,7 @@ def _foreground_plist(**overrides: object) -> dict[str, object]:
         "CFBundleExecutable": "Cortex",
         "CFBundleShortVersionString": __version__,
         "CFBundleVersion": __version__,
-        "LSMinimumSystemVersion": "13.0",
+        "LSMinimumSystemVersion": "14.0",
         "NSCameraUseContinuityCameraDeviceType": True,
     }
     plist.update(overrides)
@@ -748,7 +748,7 @@ def test_release_verifier_accepts_foreground_gui_plist_with_or_without_flags() -
         "CFBundleExecutable": "Cortex",
         "CFBundleShortVersionString": __version__,
         "CFBundleVersion": __version__,
-        "LSMinimumSystemVersion": "13.0",
+        "LSMinimumSystemVersion": "14.0",
         "NSCameraUseContinuityCameraDeviceType": True,
         "LSBackgroundOnly": False,
         "LSUIElement": False,

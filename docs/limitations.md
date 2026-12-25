@@ -27,7 +27,9 @@ A program that plays something keeps the display awake. If it is the one in fron
 that you watch it, for up to half an hour without a touch, and the line of your day goes on. So a
 film that you have left running over lunch puts half an hour on it. A film is a break all the same,
 and a lecture with a word of your goal in its title is work. If a program lets another one play
-for it, Cortex cannot tell.
+for it, Cortex cannot tell, but for Safari. And of most players and of every browser that is not
+connected it does not know whether it is a film or a lecture. Then it offers no break and asks
+nothing meanwhile, and an open camera closes.
 
 If you say that it is hard going, it speaks of an error after five minutes and of a problem
 after the second attempt, and offers the break after fifty minutes.
@@ -66,6 +68,21 @@ that may be.
 The glance whether you are there looks for a face. In recordings it found one in each of 960
 pictures, and none once the head was covered. But all of these people faced the camera. Nobody has
 tried it on somebody who reads from paper or on a second display.
+
+*Look while I work* rests on more that nobody has tried live:
+
+- **Where your screens are** it learns from which way you look while your hands are at work. That
+  was tried on people made up by a program. Of them it took a display in use for "elsewhere" in less
+  than one case in a hundred, and one that they had hardly touched mostly. A phone that lies right
+  under the display can pass for the display. For the first twenty minutes after each start it says
+  nothing about it, and on battery for some hours, because the camera sees one minute in five.
+- **The pulse of five minutes** is right within five beats for nearly everybody of whom it is told, but
+  of somebody who moves a lot it is told seldom, and of dark skin perhaps never. And a heart swings
+  by itself: of quarters of an hour in which nothing had happened, one in six lay five beats above
+  that person's middle. So the page draws the line and concludes nothing.
+- **What your answers teach** is mostly nothing. Cortex says how often it would have been right, beside
+  a simple rule, and stays silent until it is better. How that was tried is in the [model
+  card](model-cards/focus-and-strain.md).
 
 ## What it changes, and what cannot be taken back
 
@@ -120,7 +137,7 @@ has its own list.
 
 ## Where it runs
 
-On macOS 13 and later, with Chrome from version 121, Edge, VS Code from version 1.120 and the
+On macOS 14 and later, with Chrome from version 121, Edge, VS Code from version 1.120 and the
 editors made from it. There is nothing for Windows, Linux or a phone. It speaks English; your
 goals, files and pages can be in any language.
 

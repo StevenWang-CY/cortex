@@ -48,6 +48,18 @@ def test_how_often_somebody_changes_does_not_matter_only_for_how_long() -> None:
     assert undivided(spans(*often), 300) == pytest.approx(undivided(spans(*once), 300))
 
 
+def test_looking_at_no_screen_divides_the_time_like_anything_else() -> None:
+    away = [Span(0, 240, "parser"), Span(240, 300, "", away=True)]
+    assert undivided(away, 300) == undivided(spans(("parser", 240), ("mail", 60)), 300)
+    # What does not say what it is counts for nothing, and that is something else.
+    assert undivided([Span(0, 240, "parser"), Span(240, 300, "")], 300) == 1.0
+
+
+def test_whoever_looks_at_no_screen_for_most_of_the_time_is_with_something_unknown() -> None:
+    assert undivided([Span(0, 181, "parser"), Span(181, 300, "", away=True)], 300) is not None
+    assert undivided([Span(0, 179, "parser"), Span(179, 300, "", away=True)], 300) is None
+
+
 def test_only_the_last_five_minutes_count() -> None:
     parts = spans(("mail", 1000), ("parser", 300))
     assert undivided(parts, 1300) == 1.0

@@ -80,6 +80,33 @@ def rate_of_pulse(trace: Trace, *, breathing_slowly: bool = False) -> Value | No
 
     if trace.seconds < PULSE_NEEDS - ABOUT:
         return Nothing("too short")
+    heard, still = _heard(trace, breathing_slowly)
+    if heard is not None and is_sure(heard, still):
+        return heard
+    if trace.light < DARK:
+        return Nothing("too dark")
+    return Nothing("not sure" if still else "you moved")
+
+
+def pulse_at_work(trace: Trace) -> tuple[Value | None, Value | None]:
+    """The likeliest rate, however unsure, for whoever puts many of them together
+    (:mod:`~.minutes`), and the same once more if it is sure by itself. The first is ``None`` if
+    there is too little, or if no heart has such a rhythm."""
+
+    if trace.seconds < PULSE_NEEDS - ABOUT:
+        return None, None
+    heard, still = _heard(trace, breathing_slowly=False)
+    return heard, heard if heard is not None and is_sure(heard, still) else None
+
+
+def is_sure(heard: Value, still: bool) -> bool:
+    return heard.sure >= (SURE if still else SURE_IF_MOVING)
+
+
+def _heard(trace: Trace, breathing_slowly: bool) -> tuple[Value | None, bool]:
+    """The likeliest rate, and whether they held still. It is none if the rhythm is that of a
+    machine, of the wall behind them or of their head, or an overtone."""
+
     cells = evenly(trace.times, trace.cells)
     signal = pulse.wave(cells)
     breaths = _slow_breaths(trace.rises, np.arange(len(signal)) / pulse.FS, breathing_slowly)
@@ -87,19 +114,14 @@ def rate_of_pulse(trace: Trace, *, breathing_slowly: bool = False) -> Value | No
         signal = pulse.without_the_swing(signal, breaths)
     found = pulse.rate(signal)
     moved, in_time = pulse.movement(trace.seen, trace.head, found)
-    still = moved <= STILL
-    if (
-        found.sure >= (SURE if still else SURE_IF_MOVING)
-        and in_time <= IN_TIME
-        and not pulse.regular_as_a_machine(signal, found)
-        and not pulse.beats_beside(signal, evenly(trace.times, trace.beside), found)
-        and not pulse.is_an_overtone(cells, found)
-        and (breaths is None or pulse.on_one_line(signal, found) >= ON_ONE_LINE)
-    ):
-        return Value(found.per_minute, found.sure)
-    if trace.light < DARK:
-        return Nothing("too dark")
-    return Nothing("not sure" if still else "you moved")
+    is_none = (
+        in_time > IN_TIME
+        or pulse.regular_as_a_machine(signal, found)
+        or pulse.beats_beside(signal, evenly(trace.times, trace.beside), found)
+        or pulse.is_an_overtone(cells, found)
+        or (breaths is not None and pulse.on_one_line(signal, found) < ON_ONE_LINE)
+    )
+    return None if is_none else Value(found.per_minute, found.sure), moved <= STILL
 
 
 def _slow_breaths(

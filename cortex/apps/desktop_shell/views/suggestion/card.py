@@ -19,9 +19,8 @@ from cortex.apps.desktop_shell.ui.button import Button
 from cortex.apps.desktop_shell.ui.page import bring_into_view
 from cortex.apps.desktop_shell.ui.stops import Filling, Stop, Stops
 from cortex.apps.desktop_shell.ui.text import Text, say
-from cortex.apps.desktop_shell.ui.window import FloatingSheet
-from cortex.apps.desktop_shell.views import over_others
 from cortex.apps.desktop_shell.views.now import this_moment
+from cortex.apps.desktop_shell.views.sheet import SheetOverOthers
 from cortex.apps.desktop_shell.views.suggestion.choices import Choices
 from cortex.apps.desktop_shell.views.suggestion.facts import Facts
 from cortex.apps.desktop_shell.views.suggestion.model import (
@@ -54,7 +53,7 @@ one asks whose it is. After that they know."""
 _FIRST: Final = "first suggestion"
 
 
-class SuggestionCard(FloatingSheet):
+class SuggestionCard(SheetOverOthers):
     """Draws the documents, and says what was pressed.
 
     It comes by itself, and takes the keyboard only for somebody who asks for it. After a
@@ -83,13 +82,10 @@ class SuggestionCard(FloatingSheet):
         """What those who listen have been told. Nothing, if the card has gone since."""
         self._words_hidden = False
         self._asked_why = False
-        self._apart = False
         self._held: SuggestionView | None = None
         """It says that something is being done, and nobody waits for that yet."""
         self._slow = QTimer(self, singleShot=True, interval=SLOW_MS)
         self._slow.timeout.connect(self._show_the_wait)
-        self._before: object = None
-        """The program that was in front, if this had to take its place."""
         self.title = Text("", "title")
         self.text = Text("", "body", "ink_2")
         self.stops = Stops("What it changes")
@@ -263,11 +259,6 @@ class SuggestionCard(FloatingSheet):
         self._next_look.stop() if wait is None else self._next_look.start(wait)
         return there
 
-    def hide(self) -> None:
-        before, self._before = self._before, None
-        with over_others.gone_quietly(before):
-            super().hide()
-
     @called_by_qt
     def hideEvent(self, event: QHideEvent) -> None:  # noqa: N802
         """Nothing rings for a card that is not there. One that somebody has closed from
@@ -287,19 +278,6 @@ class SuggestionCard(FloatingSheet):
         if self._first_of_all is None:
             return False
         return self._first_of_all.setdefault(_FIRST, view.id) == view.id and view.phase == "proposed"
-
-    # -- over other programs' windows --------------------------------------
-
-    def _dress_native(self) -> None:
-        super()._dress_native()
-        self._apart = over_others.stand_apart(self)
-
-    def raise_(self) -> None:
-        """It lies above everything as it is. With this, Qt brings all of Cortex to the front."""
-
-        if not self._apart:
-            self._before = over_others.in_front() or self._before
-            super().raise_()
 
     # -- pressing ----------------------------------------------------------
 

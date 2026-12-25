@@ -201,25 +201,38 @@ def test_a_window_that_fills_a_display_covers_it(
 
 # -- what plays -------------------------------------------------------------
 
+WEBKIT = (
+    "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc"
+    "/Contents/MacOS/com.apple.WebKit.GPU"
+)
+"""Where a process lies that shows films for Safari."""
 
 @on_a_mac
-@pytest.mark.parametrize(("number", "home", "plays"), [
-    ("its own", None, True), ("another", "/usr/bin", True),
-    ("another", "/System/Applications/Utilities/Terminal.app", False), ("another", None, False),
-    ("ours", "/usr/bin", False),
-], ids=["itself", "a helper inside of it", "something else", "without a home", "Cortex"])
+@pytest.mark.parametrize(("number", "home", "name", "runs", "plays"), [
+    ("its own", None, "", "", True), ("another", "/usr/bin", "", "", True),
+    ("another", "/System/Applications/Utilities/Terminal.app", "", "", False),
+    ("another", None, None, "", False), ("ours", "/usr/bin", "", "", False),
+    ("another", "/Applications/Safari.app", "com.apple.Safari", WEBKIT, True),
+    ("another", "/Applications/Safari.app", "com.apple.Safari", "", False),
+    ("another", "/System/Applications/Mail.app", "com.apple.mail", WEBKIT, False),
+], ids=["itself", "a helper inside of it", "something else", "without a home", "Cortex",
+        "Safari, by a process of WebKit", "something else beside Safari", "Safari beside something else"])
 def test_only_the_program_in_front_plays_and_nothing_that_keeps_the_mac_awake(
-    monkeypatch: pytest.MonkeyPatch, number: str, home: str | None, plays: bool
+    monkeypatch: pytest.MonkeyPatch, number: str, home: str | None, name: str | None, runs: str, plays: bool
 ) -> None:
     """``caffeinate -d`` really runs. Which program is in front is made up."""
 
+    if runs:
+        monkeypatch.setattr(this_mac, "_runs", lambda process: runs)
     awake = subprocess.Popen(["/usr/bin/caffeinate", "-d", "-t", "30"])
     try:
         while awake.pid not in this_mac._who_keeps_the_display_awake():
             assert awake.poll() is None
         numbers = {"its own": awake.pid, "another": 1, "ours": os.getpid()}
         place = None if home is None else SimpleNamespace(path=lambda: home)
-        program = SimpleNamespace(processIdentifier=lambda: numbers[number], bundleURL=lambda: place)
+        program = SimpleNamespace(
+            processIdentifier=lambda: numbers[number], bundleURL=lambda: place, bundleIdentifier=lambda: name
+        )
         monkeypatch.setattr(this_mac, "_the_one_in_front", lambda: program)
         assert ThisMac().something_plays() and ThisMac().front_plays() is plays
     finally:

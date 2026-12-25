@@ -47,7 +47,7 @@ from cortex.services.keeping.presence import THE_SAME
 from cortex.services.keeping.today import Measured
 from cortex.services.noticing import Going, HardGoing, Look
 from cortex.services.presentation.facts import Reading, Stretch
-from cortex.services.presentation.focus import FocusFacts
+from cortex.services.presentation.focus import HALF_HOUR_MS, FocusFacts
 from cortex.storage.database import StorageError
 from cortex.storage.estimate_store import FOREVER
 
@@ -56,8 +56,8 @@ logger = logging.getLogger(__name__)
 SAYS_WITHIN = 2.0
 """Seconds in which a browser or an editor says what it shows, if it does at all. After that, the
 next look takes it for something of which nobody can tell what it is."""
-JUST_NOW = 10 * 60_000
-"""Milliseconds. Whoever says that it is hard going means the last minutes."""
+JUST_NOW = HALF_HOUR_MS
+"""Milliseconds. Whoever says how it was, without saying when, means the last half hour."""
 A_WHILE = 5 * 60
 """Seconds with one thing, and it is worth saying since when. Before that it is only said of
 somebody who was with nothing else at all."""
@@ -117,6 +117,8 @@ class Following:
         self._told_on = True
         """The estimate goes by this: whether it is told anything."""
         self._call = False
+        self._away = False
+        """The camera sees that they look at no screen."""
         self._touched: float | None = None
         """When somebody touched this Mac last, as far as a look has seen it."""
         self._with: With | None = None
@@ -166,11 +168,29 @@ class Following:
         rows = self._rows.said(now - HOLDS_MS, now + HOLDS_MS)
         return their_word((Said(*row) for row in rows), now)  # type: ignore[arg-type]
 
+    def said_last(self) -> Said | None:
+        """What they have said last of how it was, if it was in the last half hour or still holds."""
+
+        now = self._clock.unix_ms()
+        rows = self._rows.said(now - HOLDS_MS, now + HOLDS_MS)
+        words = [Said(*row) for row in rows if row[2] != "not one thing"]  # type: ignore[arg-type]
+        last = max(words, key=lambda word: (word.end_ms, word.at_ms), default=None)
+        if last is None or (last.answer != "hard" and now - last.at_ms >= JUST_NOW):
+            return None
+        return last
+
     @property
     def aside(self) -> bool:
         """What is in front of them is no work, as far as anybody can tell."""
 
         return self._with is not None and self._with.role == "aside"
+
+    @property
+    def nobody_knows(self) -> bool:
+        """Nobody can tell what is in the program in front of them. If it plays, that may be a film:
+        Safari does not say, and most players nobody here has heard of."""
+
+        return self._with is None or not self._with.told
 
     def of(self, start: int, end: int) -> Measured:
         """What can be told of this time, for whoever draws it. Unix milliseconds."""
@@ -259,6 +279,7 @@ class Following:
             self.estimate.gone("on a call")
         # Nobody has looked meanwhile, so the estimate knows nothing of what is in front.
         self._with = self._expected = None
+        self._away = False
         self.front()
 
     def look(self, idle: float | None) -> None:
@@ -293,8 +314,25 @@ class Following:
     def has_left(self) -> None:
         """It has seen nobody."""
 
+        self.looks_away(False)
         if self.on:
             self.estimate.gone()
+
+    def looks_away(self, away: bool) -> None:
+        """It sees that they look at no screen, or at one again. What is in front of them then is a
+        phone, paper or somebody else, and nobody can tell which."""
+
+        if away is self._away:
+            return
+        self._away = away
+        if not self.on:
+            return
+        if away:
+            self.estimate.turn(None, "away")
+        elif self._with is None:
+            self.front()
+        else:
+            self.estimate.turn(self._with.thing, self._with.role, reading=self._with.reading)
 
     def front(self) -> None:
         """Something else may be in front now."""
@@ -307,7 +345,8 @@ class Following:
         self._silent.turn(program if thing == SOMETHING else "")
         if thing != self._with:
             self._with, self._since = thing, self._clock.unix_ms()
-            self.estimate.turn(thing.thing, thing.role, reading=thing.reading)
+            if not self._away:
+                self.estimate.turn(thing.thing, thing.role, reading=thing.reading)
 
     def saw(self, look: Look, hard: Sequence[HardGoing]) -> None:
         """This was there to be seen at a look, and this is getting nowhere."""
@@ -326,7 +365,7 @@ class Following:
 
         if not self._wanted():
             return None
-        now, word = self._clock.unix_ms(), self.their_word()
+        now, word = self._clock.unix_ms(), self.said_last()
         if act.start is not None and act.end is not None:
             start, end = act.start, act.end
         elif act.take_back:

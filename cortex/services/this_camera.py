@@ -15,7 +15,16 @@ from collections.abc import Callable, Sequence
 from contextlib import suppress
 from typing import TYPE_CHECKING
 
-from cortex.services.camera import Camera, Facts, Followed, Moment, Reading, There
+from cortex.services.camera import (
+    Camera,
+    Facts,
+    Followed,
+    Moment,
+    Outline,
+    Reading,
+    Seen,
+    There,
+)
 from cortex.services.camera.allowed import Permission
 from cortex.services.camera.camera import Hardware, OfThisMac
 from cortex.services.camera.cameras import Found, cameras
@@ -60,6 +69,19 @@ class ThisCamera:
     async def there(self, light: Light) -> There:
         self._hardware.light = _InTheLoop(light)
         return await self._camera.there()
+
+    async def watch(
+        self, light: Light, tell: Callable[[Seen], None], show: Callable[[Outline], None],
+        shown: Callable[[], bool], open_eye: float | None,
+    ) -> str:
+        self._hardware.light = _InTheLoop(light)
+        return await self._camera.watch(tell, show=show, shown=shown, open_eye=open_eye)
+
+    async def on_battery(self) -> bool:
+        try:
+            return await asyncio.to_thread(self._facts.battery) is not None
+        except Exception:
+            return True  # Nobody can tell, so it is spared.
 
     async def permission(self) -> Permission:
         return await asyncio.to_thread(self._facts.permission)

@@ -145,10 +145,11 @@ class Estimate:
         and elsewhere for two.
 
         The shell of the system, Spotlight, the Dock, the screen saver and Cortex itself only
-        pass by and are not told.
+        pass by and are not told. If the camera sees that they look at no screen, that is ``away``
+        and has no ``thing``.
         """
 
-        shown = InFront(reading=reading)
+        shown = InFront("", role, True) if role == "away" else InFront(reading=reading)
         if thing is not None:
             shown = InFront(self._digest(thing), role, reading)
         if shown != self._watch.shown:
@@ -446,7 +447,8 @@ class Estimate:
     def _unknown(self, there: bool) -> Unknown:
         if not there:
             return self._held or "nobody there"
-        return "too little seen" if self._watch.shown.thing else "not told"
+        shown = self._watch.shown
+        return "too little seen" if shown.thing or shown.role == "away" else "not told"
 
     def _told(self, piece: focus.Piece) -> Piece:
         return Piece(self._ms(piece.start), self._ms(piece.end), int(piece.known))

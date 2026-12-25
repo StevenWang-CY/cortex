@@ -1,7 +1,8 @@
-"""What the three uses of the camera cost on this Mac, with pictures from a file and no camera."""
+"""What each use of the camera costs on this Mac, with pictures from a file and no camera."""
 
 from __future__ import annotations
 
+import asyncio
 import threading
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -85,6 +86,12 @@ async def cost(video: Path, seconds: float) -> None:
     with meter:
         await camera.follow(lambda _: None, seconds)
     tell("follow")
+    # It ends after hours and not after a minute, so it is stopped.
+    for what, is_shown in (("while they work", False), ("and the page is open", True)):
+        asyncio.get_running_loop().call_later(max(seconds, 60.0), lambda: asyncio.ensure_future(camera.stop()))
+        with meter:
+            await camera.watch(lambda _: None, shown=lambda on=is_shown: on)  # type: ignore[misc]
+        tell(what)
 
 
 class _Willing:

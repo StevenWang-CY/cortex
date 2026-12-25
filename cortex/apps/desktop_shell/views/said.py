@@ -21,7 +21,8 @@ from cortex.apps.desktop_shell.views.waiting import Waiting
 from cortex.libs.schemas.views import Part, SaidAct
 
 _HEARD: Final = {
-    "not one thing": "Then it wasn’t.", "hard": "It was hard going.", "easy": "It was easy.",
+    "not one thing": "Then it wasn’t.", "hard": "It was hard going.", "usual": "It was as usual.",
+    "easy": "It was easy.",
 }
 _NOT_TAKEN: Final = "Cortex didn’t answer. Nothing has changed."
 

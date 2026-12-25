@@ -15,6 +15,8 @@ Role       What                               Counts to
 ``help``   documentation, a search, an        the same, for up to ten minutes in one go.
            assistant, a PDF, the Finder       Beyond that all of them are one thing
 ``aside``  mail, chat, news, video, music     itself
+``away``   no screen at all, as the camera    itself, and nobody can tell what it is
+           sees it: a phone, paper, somebody
 =========  =================================  ==============================================
 
 Other work takes the place of the work before it once it was in front for more than a minute
@@ -33,7 +35,7 @@ from dataclasses import dataclass, replace
 from math import inf
 from typing import Literal, NamedTuple
 
-Role = Literal["work", "tool", "help", "aside"]
+Role = Literal["work", "tool", "help", "aside", "away"]
 
 PASSING = 2.0
 """Whatever is in front for less counts to what was there before it."""
@@ -83,6 +85,8 @@ class Span:
     end: float
     thing: str
     aside: bool = False
+    away: bool = False
+    """They looked at no screen. What they were with then has no name."""
 
     @property
     def seconds(self) -> float:
@@ -90,10 +94,11 @@ class Span:
 
 
 class Whose(NamedTuple):
-    """What a front counts to, and whether that is an aside."""
+    """What a front counts to, and whether that is an aside or no screen at all."""
 
     thing: str
     aside: bool = False
+    away: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,9 +130,9 @@ class Home:
             not self.is_work or thing == self.thing or max(lately) > LOOK
         ):
             return Whose(thing), Home(thing, True, Whose(thing))
-        if front.role in ("work", "aside"):
+        if front.role in ("work", "aside", "away"):
             # No way back to the work either: whoever reads on after it goes on reading.
-            whose = Whose(thing, front.role == "aside")
+            whose = Whose(thing, front.role == "aside", front.role == "away")
             return whose, replace(self, last=whose)
         whose = Whose(self.thing or thing)
         if front.role == "tool":

@@ -58,7 +58,7 @@ class Underline(View):
 class Word(View):
     """What the person can say about a stretch of their day. It has the last word."""
 
-    word: Literal["hard", "easy", "not one thing"]
+    word: Literal["hard", "usual", "easy", "not one thing"]
     label: str = Field(description="'It wasn’t'.")
 
 
@@ -203,35 +203,21 @@ class DaysView(View):
 # -- focus and strain -------------------------------------------------------
 
 
-class HardRow(View):
-    """The row in which somebody can say that it is hard going."""
+class HowRow(View):
+    """The row in which somebody can say how the last half hour was."""
 
-    text: str = Field(description="What it does, or 'Said at 14:32, until about 16:30.'")
-    said: bool = Field(default=False, description="Then the button takes it back.")
-    label: str
-
-
-class CameraChoice(View):
-    id: str
-    name: str
-    chosen: bool = False
-
-
-class LookRow(View):
-    """The row about looking whether somebody is there."""
-
-    there: bool = Field(
-        default=True, description="There is a camera. Without one the row has a note and no switch."
+    text: str = Field(description="What it does, or 'Hard going, you said at 14:32. Holds until about 16:30.'")
+    answers: tuple[Word, ...] = Field(default=(), max_length=3, description="What they can say.")
+    said: Word | None = Field(
+        default=None, description="What they have said, instead of the answers. Its label takes it back."
     )
-    note: str = Field(default="", description="'macOS will ask you first.', or when it last looked.")
-    allow: str = Field(
-        default="", description="Set if macOS forbids it: the button that opens its settings."
-    )
-    cameras: tuple[CameraChoice, ...] = Field(
-        default=(),
-        description="Only if there is a choice. The one of this Mac comes first. While none is"
-        " chosen, none is used."
-    )
+
+
+class LearnedView(View):
+    """What can be told from their own answers, and how often that would have been right."""
+
+    title: str = Field(description="'It can’t tell yet.'")
+    text: str
 
 
 class FocusView(View):
@@ -252,8 +238,93 @@ class FocusView(View):
         description="The button for that: 'Connect Chrome'. Without `silent` it belongs to the title:"
         " nothing can be told without it.",
     )
-    hard: HardRow | None = None
-    look: LookRow | None = None
+    how: HowRow | None = None
+    learned: LearnedView | None = None
+
+
+class QuestionView(View):
+    """'How was the last half hour?' A small window asks it a few times a day, if somebody has switched
+    that on. Goes to the desktop app alone."""
+
+    rev: int = Field(ge=0)
+    id: str = Field(description="Empty: nobody is asked any more, and the window goes.")
+    title: str = ""
+    text: str = Field(default="", description="What it is for. Only the first time.")
+    answers: tuple[Word, ...] = Field(default=(), max_length=3)
+    start: int = Field(default=0, ge=0, description="It is about this time, and so is the answer.")
+    end: int = Field(default=0, ge=0)
+    ends: int | None = Field(default=None, description="The window goes by itself then.")
+
+
+# -- the camera --------------------------------------------------------------
+
+
+class CameraChoice(View):
+    id: str
+    name: str
+    chosen: bool = False
+
+
+class LookRow(View):
+    """What there is to say beside the switches of the camera."""
+
+    there: bool = Field(
+        default=True, description="There is a camera. Without one there is nothing to switch on."
+    )
+    note: str = Field(default="", description="'macOS will ask you first.', or when it last looked.")
+    allow: str = Field(
+        default="", description="Set if macOS forbids it: the button that opens its settings."
+    )
+    cameras: tuple[CameraChoice, ...] = Field(
+        default=(),
+        description="Only if there is a choice. The one of this Mac comes first. While none is"
+        " chosen, none is used."
+    )
+
+
+class SeenRow(View):
+    """One thing that the camera tells of somebody at this moment."""
+
+    name: str = Field(description="'Pulse'.")
+    said: str = Field(description="'72 a minute'.")
+
+
+class Curve(View):
+    """What the camera has read of one thing, all through today."""
+
+    name: str = Field(description="'Pulse'.")
+    said: str = Field(description="'64 to 81 a minute, usually 70'.")
+    usual: int = Field(
+        ge=0, le=100, description="How high the thin line lies, in hundredths of the room. It is what is"
+        " usual for this person, or the middle of today as long as nobody knows that.",
+    )
+    heights: tuple[Annotated[int, Field(ge=0, le=100)] | None, ...] = Field(
+        description="The line, every five minutes. Nothing where nobody could tell."
+    )
+
+
+class SeenDay(View):
+    """Today, as the camera has seen it: a few lines over the same hours."""
+
+    start: int = Field(ge=0, description="Unix milliseconds, as is the end.")
+    end: int = Field(ge=0)
+    ticks: tuple[Tick, ...] = ()
+    first: int = Field(ge=0, description="The moment of the first height of each line.")
+    curves: tuple[Curve, ...] = Field(max_length=3)
+    note: str = Field(description="What the thin line is.")
+
+
+class CameraView(View):
+    """The page 'Camera'. Goes to the desktop app alone, while it is seen."""
+
+    rev: int = Field(ge=0)
+    title: str = Field(description="'The camera is open.'")
+    text: str = ""
+    open: bool = Field(default=False, description="Then the points of the face are drawn, see Face.")
+    seen: tuple[SeenRow, ...] = Field(default=(), max_length=6, description="Beside them.")
+    look: LookRow = LookRow()
+    minute: bool = Field(default=True, description="Somebody can ask for a look of a minute.")
+    today: SeenDay | None = Field(default=None, description="Nothing before there is enough to draw.")
 
 
 # -- what became of what was said -------------------------------------------
@@ -514,10 +585,9 @@ class SpeakAct(View):
 class SaidAct(View):
     """A person said how a stretch of their day was, or took that back."""
 
-    word: Literal["hard", "easy", "not one thing"]
+    word: Literal["hard", "usual", "easy", "not one thing"]
     start: Moment | None = Field(
-        default=None, description="Together with `end`. Without both it is about now: 'It is hard"
-        " going'."
+        default=None, description="Together with `end`. Without both it is about the last half hour."
     )
     end: Moment | None = None
     take_back: bool = False
@@ -561,10 +631,11 @@ class WorkspaceReport(View):
 
 
 __all__ = [
-    "ArrivalView", "CameraChoice", "Choice", "ClaudeView", "DayView", "DaysView",
-    "FocusView", "HardRow", "InvitationView", "Lane", "LookRow", "MacView", "MacsView",
-    "Mark", "OpenFile", "OpenPage", "Part", "PastDay", "PauseAct", "PickUp", "PickUpAct", "Quieted",
-    "RequestAct", "RequestView", "SaidAct", "Silence", "SpeakAct", "SpokenView", "StepView", "Stroke",
+    "ArrivalView", "CameraChoice", "CameraView", "Choice", "ClaudeView", "DayView", "DaysView",
+    "FocusView", "HowRow", "InvitationView", "Lane", "LearnedView", "LookRow", "MacView", "MacsView",
+    "Mark", "OpenFile", "OpenPage", "Part", "PastDay", "PauseAct", "PickUp", "PickUpAct",
+    "QuestionView", "Quieted",
+    "RequestAct", "RequestView", "SaidAct", "SeenRow", "Silence", "SpeakAct", "SpokenView", "StepView", "Stroke",
     "SuggestionAct", "SuggestionView", "Tick", "Timetable",
     "TroubleView", "Underline", "View", "WentRow", "WentView", "Word", "WorkspaceReport",
 ]

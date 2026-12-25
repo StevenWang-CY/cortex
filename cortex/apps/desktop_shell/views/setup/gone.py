@@ -8,8 +8,8 @@ from typing import Final
 from cortex.services.presentation.words import LOOKED_ON, listed, number
 
 GONE: Final = (
-    "Reading your pulse all day, closing sites to you by itself, and notifications. The camera stays"
-    " closed until you ask for it."
+    "Closing sites to you by itself, and notifications. The camera is closed now. It looks while you work"
+    " only if you switch that on in Settings, Camera."
 )
 _NAMED: Final = 6
 """So many sites are called by their names. Of more than that nobody reads the last."""

@@ -2,7 +2,7 @@
   "name": "cortex-somatic",
   "displayName": "Cortex",
   "description": "Your day beside your code. Shows a file when you say so, and takes that back when you ask.",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "publisher": "cortex",
   "license": "MIT",
   "repository": {
