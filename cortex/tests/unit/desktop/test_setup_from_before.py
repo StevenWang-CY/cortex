@@ -17,8 +17,8 @@ from cortex.tests.support.desktop import assert_nothing_clipped, parts, pump, sp
 from cortex.tests.unit.desktop.first_day import NAMES, Day, files_in, used_before
 
 GONE = (
-    "Reading your pulse all day, closing sites to you by itself, and notifications. The camera stays"
-    " closed until you ask for it."
+    "Closing sites to you by itself, and notifications. The camera is closed now. It looks while you work"
+    " only if you switch that on in Settings, Camera."
 )
 WHERE = "once more in the browser, where it says which sites wait."
 TWO = {"auto_distraction_block_custom_domains": ["example.org", "example.net"]}
