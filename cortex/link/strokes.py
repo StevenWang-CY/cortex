@@ -13,6 +13,9 @@ from dataclasses import dataclass
 
 BREAK_MS = 5 * 60_000
 TELL_EVERY_MS = 15 * 60_000
+THE_SAME_MS = 500
+"""Two looks at one touch find it some milliseconds apart: the time and how long ago it was are read
+one after the other. So a touch that seems to be this little before the first is that one."""
 
 
 @dataclass(slots=True)
@@ -28,7 +31,8 @@ class Strokes:
 
         at = wall_ms - max(0, idle_ms)
         told: list[tuple[int, int]] = []
-        if self.start is not None and (at - self.end >= BREAK_MS or at < self.start):
+        if self.start is not None and (at - self.end >= BREAK_MS or at < self.start - THE_SAME_MS):
+            # They have had a break, or somebody has set the clock back.
             told += self.stop()
         if self.start is None:
             if wall_ms - at >= BREAK_MS:
