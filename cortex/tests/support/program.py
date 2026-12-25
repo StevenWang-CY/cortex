@@ -38,6 +38,9 @@ _ROOT = Path(cortex.__file__).resolve().parents[1]
 _LONG = 120.0
 """Seconds. A busy Mac may need many times what an idle one does. Where the disk is slow, the start after an
 update that was cut off took more than forty."""
+_ANSWERS = 10.0
+"""Seconds within which macOS has answered whatever a program has asked it. What is there after that
+has stayed behind."""
 
 
 class Home:
@@ -216,8 +219,8 @@ class Program:
         wrong = [f"port {port} is still open" for port in self.ports if ports and _is_open(port)]
         if (self.home.support / "daemon.pid").exists():
             wrong.append("daemon.pid is still there")
-        if _is_there(self.process.pid):
-            wrong.append("something that it has started is still running")
+        if left := _left_of(self.process.pid):
+            wrong.append(f"what it has started is still running: {left}")
         if (found := self.home.rows("PRAGMA quick_check")) != [("ok",)]:
             wrong.append(f"the database: {found}")
         if self.home.database.with_name("cortex.sqlite3-journal").exists():
@@ -234,6 +237,20 @@ def _is_open(port: int) -> bool:
     with socket.socket() as knock:
         knock.settimeout(0.3)
         return knock.connect_ex(("127.0.0.1", port)) == 0
+
+
+def _left_of(group: int) -> str:
+    """What is there of this group and stays. Whoever is quit just after the start has asked macOS
+    something, and on a slow Mac that answers a little later, and ends."""
+
+    end = time.monotonic() + _ANSWERS
+    while _is_there(group):
+        if time.monotonic() > end:
+            return subprocess.run(
+                ["ps", "-o", "command=", "-g", str(group)], capture_output=True, text=True, timeout=10
+            ).stdout.strip() or "nobody can say what"
+        time.sleep(0.02)
+    return ""
 
 
 def _is_there(group: int) -> bool:
