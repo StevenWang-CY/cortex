@@ -399,6 +399,32 @@ async def test_a_client_that_has_stopped_reading_is_cut_off(
     await until(lambda: not world.server.connected())
 
 
+@pytest.mark.parametrize("why", ["it has stopped reading", "it has come back on another"])
+async def test_whoever_was_cut_off_is_not_heard_any_more(
+    world: World, monkeypatch: pytest.MonkeyPatch, why: str
+) -> None:
+    """The goodbye takes its time. What a client says meanwhile it says again on its next line."""
+
+    monkeypatch.setattr(line_module, "PATIENCE", 0.01)
+    peer = await world.comes("chrome", "browser_profile")
+
+    async def takes_its_time(code: int = 1000, reason: str = "") -> None:
+        peer.socket.closed = code, reason
+
+    monkeypatch.setattr(peer.socket, "close", takes_its_time)
+    if why == "it has stopped reading":
+        peer.socket.reads.clear()
+        world.server.say("GOAL_SET", {"title": "x"})
+    else:
+        await world.comes("chrome", "browser_profile")
+    await until(lambda: peer.socket.closed)
+    peer.say("GOAL_SET", title="too late")
+    await settled()
+    assert world.goals == []
+    monkeypatch.undo()
+    await peer.goes()
+
+
 async def test_whoever_has_stopped_reading_is_gone_for_everybody(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
