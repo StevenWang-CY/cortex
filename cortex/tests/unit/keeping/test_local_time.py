@@ -12,7 +12,7 @@ import pytest
 
 from cortex.services.keeping import local_time
 from cortex.services.keeping.local_time import this_mac
-from cortex.tests.support.hours import make_it_noon
+from cortex.tests.support.hours import it_is_in, make_it_noon, the_same_everywhere
 
 NOON = datetime(2026, 7, 1, 12, tzinfo=UTC)
 
@@ -21,7 +21,7 @@ NOON = datetime(2026, 7, 1, 12, tzinfo=UTC)
 def zone(monkeypatch: pytest.MonkeyPatch) -> Iterator[pytest.MonkeyPatch]:
     with monkeypatch.context() as patch:
         yield patch
-    time.tzset()
+    the_same_everywhere()
 
 
 def test_it_is_where_the_system_says_and_that_is_asked_anew(zone: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -42,8 +42,7 @@ def test_whoever_has_set_it_for_this_program_goes_first(zone: pytest.MonkeyPatch
 
 @pytest.mark.parametrize("name", ["<+0330>-3:30", ":Asia/Tehran"])
 def test_one_that_python_has_no_name_for_still_has_its_hours(zone: pytest.MonkeyPatch, name: str) -> None:
-    zone.setenv("TZ", name)
-    time.tzset()
+    it_is_in(name)
     assert this_mac().zone.utcoffset(NOON) == timedelta(hours=3, minutes=30)
 
 

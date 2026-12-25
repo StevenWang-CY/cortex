@@ -11,7 +11,7 @@ EVERYWHERE = "UTC"
 def the_same_everywhere() -> None:
     """Every test begins with this. Else a moment that it names is another hour on each Mac."""
 
-    _is_in(EVERYWHERE)
+    it_is_in(EVERYWHERE)
 
 
 def make_it_noon() -> None:
@@ -22,12 +22,14 @@ def make_it_noon() -> None:
     """
 
     ahead = 12 - time.gmtime().tm_hour
-    _is_in(f"Etc/GMT{-ahead:+d}")  # In these names the sign is the other way round.
+    it_is_in(f"Etc/GMT{-ahead:+d}")  # In these names the sign is the other way round.
 
 
-def _is_in(zone: str) -> None:
+def it_is_in(zone: str) -> None:
     os.environ["TZ"] = zone
-    time.tzset()
+    if hasattr(time, "tzset"):
+        # The Python for Intel has none. There macOS looks by itself each time that it is asked.
+        time.tzset()
 
 
-__all__ = ["EVERYWHERE", "make_it_noon", "the_same_everywhere"]
+__all__ = ["EVERYWHERE", "it_is_in", "make_it_noon", "the_same_everywhere"]
