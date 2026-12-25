@@ -22,7 +22,7 @@ cd "${ROOT_DIR}"
 # fall back to a shell/system interpreter whose dependency graph is unknown.
 PYTHON_BIN="${CORTEX_DIR}/.venv/bin/python"
 if [ ! -x "${PYTHON_BIN}" ]; then
-    echo "[FATAL] Locked project interpreter is missing at ${PYTHON_BIN}. Run uv sync --project cortex --locked --all-extras." >&2
+    echo "[FATAL] Locked project interpreter is missing at ${PYTHON_BIN}. Run cortex/scripts/install_python.sh." >&2
     exit 1
 fi
 

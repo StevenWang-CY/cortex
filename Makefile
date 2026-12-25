@@ -26,7 +26,7 @@ help: ## Show this help
 # ─── Bootstrap ────────────────────────────────────────────────────────
 
 setup: ## Install the pinned Python and Node packages
-	$(UV) sync --project cortex --locked --extra dev
+	./cortex/scripts/install_python.sh
 	cd $(EXT_DIR) && pnpm install --frozen-lockfile
 	cd cortex/apps/vscode_extension && npm ci
 	@echo ""

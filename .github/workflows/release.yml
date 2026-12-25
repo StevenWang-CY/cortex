@@ -50,7 +50,7 @@ jobs:
           test "$(pnpm --version)" = "${PNPM_VERSION}"
       - name: Frozen install
         run: |
-          uv sync --project cortex --locked --extra dev
+          ./cortex/scripts/install_python.sh
           pnpm --dir cortex/apps/browser_extension install --frozen-lockfile
           npm --prefix cortex/apps/vscode_extension ci
       - name: Tag, schema, config, docs, and version contracts
@@ -149,7 +149,7 @@ jobs:
           test "$(pnpm --version)" = "${PNPM_VERSION}"
       - name: Frozen install
         run: |
-          uv sync --project cortex --locked --extra dev
+          ./cortex/scripts/install_python.sh
           pnpm --dir cortex/apps/browser_extension install --frozen-lockfile
           npm --prefix cortex/apps/vscode_extension ci
           echo "${GITHUB_WORKSPACE}/cortex/.venv/bin" >> "${GITHUB_PATH}"

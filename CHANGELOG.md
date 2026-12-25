@@ -4,7 +4,7 @@ All notable changes to Cortex. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [v0.8.0] — not released yet
 
 ### New
 
@@ -16,7 +16,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   draws both over the day, with how long your eyes were closed, around what is usual for you.
   No picture is kept, and nothing of it leaves your Mac.
 - **It asks how it was**, if you want that: *Easy*, *As usual* or *Hard going*, at most five times a day,
-  when your hands rest. From twenty answers on it guesses what you would say, and writes down how
+  when your hands rest. From twenty answers on it guesses what you would say, and keeps count of how
   often it is right. It speaks of a hard half hour only once it is better than a simple rule, and all
   that follows is that a break comes sooner. For most people it will stay silent, and
   *Focus and strain* says how it stands.
@@ -27,11 +27,16 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - *It is hard going* is a question with three answers.
 - *Erase what it knows* also erases what the camera has read.
 
-## [v0.7.0] — 2026-12-25
+## [v0.7.1] — 2026-12-25
 
 Cortex was a dashboard for estimates from the camera. It is a line through your day
 now, four reasons to speak, and an undo you can rely on, on every Mac you work on.
 Most of the program is new, and more of the old one is gone than was added.
+
+There is a tag for 0.7.0 and no release: its image for Intel would have needed a library
+that only a Mac with Homebrew has, so it was never finished. Since then two things are
+different. That library is built for Intel from its source now. And the oldest macOS is 14
+and no longer 13, because numpy, which works out what the camera sees, is not made for that.
 
 ### If you come from an earlier version
 

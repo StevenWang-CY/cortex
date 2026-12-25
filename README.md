@@ -14,7 +14,7 @@ it can do about it, and undoes it if you ask.
 [What it cannot do](docs/limitations.md) ·
 [Changelog](CHANGELOG.md)
 
-Alpha, for macOS 13 and later, on Apple silicon and Intel. MIT.
+Alpha, for macOS 14 and later, on Apple silicon and Intel. MIT.
 [![ci](https://github.com/StevenWang-CY/cortex/actions/workflows/ci.yml/badge.svg)](https://github.com/StevenWang-CY/cortex/actions/workflows/ci.yml)
 
 ## What it does

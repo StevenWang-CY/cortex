@@ -373,7 +373,7 @@ def _verify_gui_info_plist(plist: dict[str, Any]) -> dict[str, Any]:
         "CFBundleExecutable": "Cortex",
         "CFBundleShortVersionString": __version__,
         "CFBundleVersion": __version__,
-        "LSMinimumSystemVersion": "13.0",
+        "LSMinimumSystemVersion": "14.0",
         "NSCameraUseContinuityCameraDeviceType": True,
     }
     mismatches = {
