@@ -89,11 +89,21 @@ class MessageType(str, Enum):  # noqa: UP042 — StrEnum is written differently 
 
     PAGE_WATCH = "PAGE_WATCH"
     """Somebody looks at a page now, or does not any more: ``PageWatch``. While the day is seen, or
-    what went to Claude, Cortex looks more often whether others can see it too. The two pages below
-    are only told while they are seen."""
+    what went to Claude, Cortex looks more often whether others can see it too. The three pages
+    below are only told while they are seen."""
 
     FOCUS_VIEW = "FOCUS_VIEW"
     """The page "Focus and strain": ``FocusView``."""
+
+    CAMERA_VIEW = "CAMERA_VIEW"
+    """The page "Camera": ``CameraView``."""
+
+    FACE = "FACE"
+    """What the camera sees of somebody who has that page in front of them: ``Face``. Points, and no
+    picture."""
+
+    QUESTION_VIEW = "QUESTION_VIEW"
+    """How the last half hour was: ``QuestionView``. A ``SaidAct`` answers it."""
 
     SPOKEN_VIEW = "SPOKEN_VIEW"
     """What the page "Interruptions" has besides the settings: ``SpokenView``."""

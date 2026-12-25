@@ -61,14 +61,24 @@ class Chosen(BaseModel):
         description="Cortex may estimate how undivided somebody's time is, from what is in front"
         " and whether anything goes on at the keys and the pointer",
     )
+    look_at_work: bool = Field(
+        False,
+        description="The camera is open while somebody works at this Mac, on the battery one minute"
+        " in five. Not in a pause, on a call or beside a film",
+    )
     look_if_there: bool = Field(
         False,
-        description="The camera may open at most twice an hour, for two or three seconds, to see"
-        " whether somebody is there whose hands are still",
+        description="Without that, the camera may open at most twice an hour, for two or three"
+        " seconds, to see whether somebody is there whose hands are still",
     )
     camera: str = Field(
         "", max_length=200,
-        description="macOS's name for the camera to use, from FocusView. Empty: the one of this Mac",
+        description="macOS's name for the camera to use, from CameraView. Empty: the one of this Mac",
+    )
+    ask_how_it_was: bool = Field(
+        False,
+        description="A few times a day Cortex asks how the last half hour was, and learns from the"
+        " answers what a hard one looks like for this person",
     )
 
     claude: bool = Field(False, description="Claude may be asked")

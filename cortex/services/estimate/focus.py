@@ -8,6 +8,9 @@
 One thing is 1, and what is in the middle of real work is 0.5. It is the same for everybody.
 Against each person's own usual it would tell less. It says what was in front, not whether
 that was the right thing and not what went on in a mind.
+
+If the camera sees that they look at no screen, that is a thing of its own among the others. If they
+do so for more than two of the five minutes, nobody can tell what they are with.
 """
 
 from __future__ import annotations
@@ -21,7 +24,7 @@ from cortex.services.estimate.numbers import MIDDLE
 
 WINDOW = 5 * 60.0
 KNOWN = 3 * 60.0
-"""So much of the five minutes has to be known."""
+"""So much of the five minutes has to be known, and spent with a screen."""
 
 DEEP = 10 * 60.0
 """After so long with one thing Cortex holds back."""
@@ -43,9 +46,11 @@ def spent(spans: Iterable[Span], now: float) -> dict[str, float]:
 def undivided(spans: Iterable[Span], now: float) -> float | None:
     """1 for one thing, towards 0 for many. ``None`` if too little is known."""
 
-    each = spent((span for span in spans if span.thing), now).values()
+    seconds_of = spent((span for span in spans if span.thing or span.away), now)
+    each = seconds_of.values()
     known = sum(each)
-    if known < KNOWN:
+    # What has no name here is what they looked at beside the screen.
+    if known < KNOWN or "" in seconds_of and known - seconds_of[""] < KNOWN:
         return None
     spread = -sum(seconds / known * log(seconds / known) for seconds in each)
     return 1.0 / (1.0 + spread / MIDDLE)
@@ -133,12 +138,12 @@ class Sitting:
         before = self
         if home.is_work and not self.home.is_work and self.home.thing:
             before = self._called(self.home.thing, front.thing)
-        spans = [Span(*part, *whose) for part in front.known]
+        spans = [Span(*part, whose.thing, whose.aside, whose.away) for part in front.known]
         recent = [span for span in before.recent if span.end > end - WINDOW]
         for span in spans:
             last = recent[-1] if recent else span
-            if (last.end, last.thing, last.aside) == (span.start, *whose):
-                span = Span(recent.pop().start, span.end, *whose)
+            if (last.end, last.thing, last.aside, last.away) == (span.start, *whose):
+                span = Span(recent.pop().start, span.end, span.thing, span.aside, span.away)
             recent.append(span)
         began = spans[0].start if self.began is None else self.began
         return Sitting(home, tuple(recent), follow(before.pieces, spans), began)

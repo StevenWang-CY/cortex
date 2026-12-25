@@ -44,6 +44,7 @@ from cortex.storage.key_value_store import (
     SAID,
 )
 from cortex.storage.leftovers import Leftovers
+from cortex.storage.seen_store import TABLE as SEEN_TABLE
 from cortex.storage.went_store import remove as remove_what_went
 from cortex.storage.went_store import sweep as sweep_what_went
 from cortex.storage.whole_copy import FOLDER as COPIES
@@ -321,7 +322,7 @@ class StorageMaintenance:
                     (LEARNED, CONSENT),
                 )
                 # The days are among these, and what was estimated of them goes with them.
-                for table in ESTIMATE_TABLES:
+                for table in (*ESTIMATE_TABLES, SEEN_TABLE):
                     execute("estimate", f"DELETE FROM {table}")
                 deleted["claude"] = remove_what_went(connection, "1")
             taken_over = f"legacy_migrations WHERE source_kind IN ({','.join('?' for _ in imported_as)})"

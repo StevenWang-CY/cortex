@@ -59,7 +59,7 @@ def test_the_program_passes_and_what_cannot_be_built_is_noticed(tmp_path: Path) 
     with ThreadPoolExecutor() as at_once:
         logs = dict(zip(apps, at_once.map(lambda name: _checked(tmp_path / name, *apps[name]), apps), strict=True))
     pages = len(("Today", "Days", "Settings")) + len(settings._PAGES)
-    assert f"startup.windows built=4 pages={pages}" in logs["whole"], "every one was built"
+    assert f"startup.windows built=5 pages={pages}" in logs["whole"], "every one was built"
     for planted in ("no card", "no page"):
         assert logs[planted].startswith("refused: "), planted
         assert "nothing in it has gone wrong" in logs[planted], "that is what it misses in the log"

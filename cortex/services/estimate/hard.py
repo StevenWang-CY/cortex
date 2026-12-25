@@ -117,7 +117,7 @@ class Sign:
 
 # -- what somebody said -------------------------------------------------------
 
-Answer = Literal["hard", "easy", "not one thing"]
+Answer = Literal["hard", "usual", "easy", "not one thing"]
 
 
 class Said(NamedTuple):
@@ -138,7 +138,7 @@ def their_word(said: Iterable[Said], now_ms: int) -> Said | None:
 
     about_it = [word for word in said if word.answer != "not one thing"]
     about_it.sort(key=lambda word: (word.end_ms, word.at_ms))
-    if not about_it or about_it[-1].answer == "easy":
+    if not about_it or about_it[-1].answer != "hard":
         return None
     last = about_it[-1]
     return last if abs(now_ms - last.end_ms) < HOLDS_MS else None

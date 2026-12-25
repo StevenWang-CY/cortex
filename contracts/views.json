@@ -20045,16 +20045,27 @@
    "usual_note": "Your usual day, heavier where you stay with one thing.",
    "silent": "",
    "connect": "",
-   "hard": {
-    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
-    "said": false,
-    "label": "Say so"
+   "how": {
+    "text": "If it was hard going, Cortex helps sooner for two hours, and offers a break earlier.",
+    "answers": [
+     {
+      "word": "easy",
+      "label": "Easy"
+     },
+     {
+      "word": "usual",
+      "label": "As usual"
+     },
+     {
+      "word": "hard",
+      "label": "Hard going"
+     }
+    ],
+    "said": null
    },
-   "look": {
-    "there": true,
-    "note": "",
-    "allow": "",
-    "cameras": []
+   "learned": {
+    "title": "Nothing yet.",
+    "text": "After twenty answers Cortex begins to guess, and keeps that to itself until it is right often enough."
    }
   },
   "with several things": {
@@ -20142,16 +20153,27 @@
    "usual_note": "Your usual day, heavier where you stay with one thing.",
    "silent": "",
    "connect": "",
-   "hard": {
-    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
-    "said": false,
-    "label": "Say so"
+   "how": {
+    "text": "If it was hard going, Cortex helps sooner for two hours, and offers a break earlier.",
+    "answers": [
+     {
+      "word": "easy",
+      "label": "Easy"
+     },
+     {
+      "word": "usual",
+      "label": "As usual"
+     },
+     {
+      "word": "hard",
+      "label": "Hard going"
+     }
+    ],
+    "said": null
    },
-   "look": {
-    "there": true,
-    "note": "",
-    "allow": "",
-    "cameras": []
+   "learned": {
+    "title": "Nothing yet.",
+    "text": "After twenty answers Cortex begins to guess, and keeps that to itself until it is right often enough."
    }
   },
   "not with one thing, they say": {
@@ -20239,16 +20261,27 @@
    "usual_note": "Your usual day, heavier where you stay with one thing.",
    "silent": "",
    "connect": "",
-   "hard": {
-    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
-    "said": false,
-    "label": "Say so"
+   "how": {
+    "text": "If it was hard going, Cortex helps sooner for two hours, and offers a break earlier.",
+    "answers": [
+     {
+      "word": "easy",
+      "label": "Easy"
+     },
+     {
+      "word": "usual",
+      "label": "As usual"
+     },
+     {
+      "word": "hard",
+      "label": "Hard going"
+     }
+    ],
+    "said": null
    },
-   "look": {
-    "there": true,
-    "note": "",
-    "allow": "",
-    "cameras": []
+   "learned": {
+    "title": "Nothing yet.",
+    "text": "After twenty answers Cortex begins to guess, and keeps that to itself until it is right often enough."
    }
   },
   "hard going": {
@@ -20336,16 +20369,27 @@
    "usual_note": "Your usual day, heavier where you stay with one thing.",
    "silent": "",
    "connect": "",
-   "hard": {
-    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
-    "said": false,
-    "label": "Say so"
+   "how": {
+    "text": "If it was hard going, Cortex helps sooner for two hours, and offers a break earlier.",
+    "answers": [
+     {
+      "word": "easy",
+      "label": "Easy"
+     },
+     {
+      "word": "usual",
+      "label": "As usual"
+     },
+     {
+      "word": "hard",
+      "label": "Hard going"
+     }
+    ],
+    "said": null
    },
-   "look": {
-    "there": true,
-    "note": "",
-    "allow": "",
-    "cameras": []
+   "learned": {
+    "title": "Nothing yet.",
+    "text": "After twenty answers Cortex begins to guess, and keeps that to itself until it is right often enough."
    }
   },
   "said so": {
@@ -20433,16 +20477,871 @@
    "usual_note": "Your usual day, heavier where you stay with one thing.",
    "silent": "",
    "connect": "",
-   "hard": {
-    "text": "Said at 14:32, holds until about 16:30.",
-    "said": true,
-    "label": "Take it back"
+   "how": {
+    "text": "Hard going, you said at 15:12. That holds until about 17:15.",
+    "answers": [],
+    "said": {
+     "word": "hard",
+     "label": "Take it back"
+    }
    },
-   "look": {
-    "there": true,
-    "note": "",
-    "allow": "",
-    "cameras": []
+   "learned": {
+    "title": "Nothing yet.",
+    "text": "After twenty answers Cortex begins to guess, and keeps that to itself until it is right often enough."
+   }
+  },
+  "said so a while ago": {
+   "rev": 1,
+   "on": true,
+   "title": "With one thing since 14:20.",
+   "text": "",
+   "usual": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": null,
+    "agreed": null,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "",
+      "here": true
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924600000,
+      "end": 1797939000000,
+      "weight": [
+       0,
+       5,
+       23,
+       47,
+       61,
+       53,
+       26,
+       5,
+       0
+      ]
+     },
+     {
+      "lane": 0,
+      "start": 1797942600000,
+      "end": 1797958800000,
+      "weight": [
+       0,
+       2,
+       18,
+       40,
+       50,
+       46,
+       27,
+       7,
+       0,
+       0
+      ]
+     }
+    ],
+    "underlined": [],
+    "marks": [],
+    "parts": [],
+    "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
+   },
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
+   "silent": "",
+   "connect": "",
+   "how": {
+    "text": "Hard going, you said at 14:32. That holds until about 16:30.",
+    "answers": [
+     {
+      "word": "easy",
+      "label": "Easy"
+     },
+     {
+      "word": "usual",
+      "label": "As usual"
+     },
+     {
+      "word": "hard",
+      "label": "Hard going"
+     }
+    ],
+    "said": null
+   },
+   "learned": {
+    "title": "Nothing yet.",
+    "text": "After twenty answers Cortex begins to guess, and keeps that to itself until it is right often enough."
+   }
+  },
+  "said that it was easy": {
+   "rev": 1,
+   "on": true,
+   "title": "With one thing since 14:20.",
+   "text": "",
+   "usual": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": null,
+    "agreed": null,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "",
+      "here": true
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924600000,
+      "end": 1797939000000,
+      "weight": [
+       0,
+       5,
+       23,
+       47,
+       61,
+       53,
+       26,
+       5,
+       0
+      ]
+     },
+     {
+      "lane": 0,
+      "start": 1797942600000,
+      "end": 1797958800000,
+      "weight": [
+       0,
+       2,
+       18,
+       40,
+       50,
+       46,
+       27,
+       7,
+       0,
+       0
+      ]
+     }
+    ],
+    "underlined": [],
+    "marks": [],
+    "parts": [],
+    "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
+   },
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
+   "silent": "",
+   "connect": "",
+   "how": {
+    "text": "Easy, you said at 15:12.",
+    "answers": [],
+    "said": {
+     "word": "easy",
+     "label": "Take it back"
+    }
+   },
+   "learned": {
+    "title": "Nothing yet.",
+    "text": "After twenty answers Cortex begins to guess, and keeps that to itself until it is right often enough."
+   }
+  },
+  "a few answers": {
+   "rev": 1,
+   "on": true,
+   "title": "With one thing since 14:20.",
+   "text": "",
+   "usual": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": null,
+    "agreed": null,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "",
+      "here": true
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924600000,
+      "end": 1797939000000,
+      "weight": [
+       0,
+       5,
+       23,
+       47,
+       61,
+       53,
+       26,
+       5,
+       0
+      ]
+     },
+     {
+      "lane": 0,
+      "start": 1797942600000,
+      "end": 1797958800000,
+      "weight": [
+       0,
+       2,
+       18,
+       40,
+       50,
+       46,
+       27,
+       7,
+       0,
+       0
+      ]
+     }
+    ],
+    "underlined": [],
+    "marks": [],
+    "parts": [],
+    "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
+   },
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
+   "silent": "",
+   "connect": "",
+   "how": {
+    "text": "If it was hard going, Cortex helps sooner for two hours, and offers a break earlier.",
+    "answers": [
+     {
+      "word": "easy",
+      "label": "Easy"
+     },
+     {
+      "word": "usual",
+      "label": "As usual"
+     },
+     {
+      "word": "hard",
+      "label": "Hard going"
+     }
+    ],
+    "said": null
+   },
+   "learned": {
+    "title": "Eleven answers so far.",
+    "text": "After twenty answers Cortex begins to guess, and keeps that to itself until it is right often enough."
+   }
+  },
+  "it can’t tell": {
+   "rev": 1,
+   "on": true,
+   "title": "With one thing since 14:20.",
+   "text": "",
+   "usual": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": null,
+    "agreed": null,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "",
+      "here": true
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924600000,
+      "end": 1797939000000,
+      "weight": [
+       0,
+       5,
+       23,
+       47,
+       61,
+       53,
+       26,
+       5,
+       0
+      ]
+     },
+     {
+      "lane": 0,
+      "start": 1797942600000,
+      "end": 1797958800000,
+      "weight": [
+       0,
+       2,
+       18,
+       40,
+       50,
+       46,
+       27,
+       7,
+       0,
+       0
+      ]
+     }
+    ],
+    "underlined": [],
+    "marks": [],
+    "parts": [],
+    "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
+   },
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
+   "silent": "",
+   "connect": "",
+   "how": {
+    "text": "If it was hard going, Cortex helps sooner for two hours, and offers a break earlier.",
+    "answers": [
+     {
+      "word": "easy",
+      "label": "Easy"
+     },
+     {
+      "word": "usual",
+      "label": "As usual"
+     },
+     {
+      "word": "hard",
+      "label": "Hard going"
+     }
+    ],
+    "said": null
+   },
+   "learned": {
+    "title": "It can’t tell yet.",
+    "text": "Of your last forty-eight answers it would have guessed twenty-three, and a simple rule twenty-five. So it says nothing."
+   }
+  },
+  "it may be luck": {
+   "rev": 1,
+   "on": true,
+   "title": "With one thing since 14:20.",
+   "text": "",
+   "usual": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": null,
+    "agreed": null,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "",
+      "here": true
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924600000,
+      "end": 1797939000000,
+      "weight": [
+       0,
+       5,
+       23,
+       47,
+       61,
+       53,
+       26,
+       5,
+       0
+      ]
+     },
+     {
+      "lane": 0,
+      "start": 1797942600000,
+      "end": 1797958800000,
+      "weight": [
+       0,
+       2,
+       18,
+       40,
+       50,
+       46,
+       27,
+       7,
+       0,
+       0
+      ]
+     }
+    ],
+    "underlined": [],
+    "marks": [],
+    "parts": [],
+    "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
+   },
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
+   "silent": "",
+   "connect": "",
+   "how": {
+    "text": "If it was hard going, Cortex helps sooner for two hours, and offers a break earlier.",
+    "answers": [
+     {
+      "word": "easy",
+      "label": "Easy"
+     },
+     {
+      "word": "usual",
+      "label": "As usual"
+     },
+     {
+      "word": "hard",
+      "label": "Hard going"
+     }
+    ],
+    "said": null
+   },
+   "learned": {
+    "title": "It can’t tell yet.",
+    "text": "Of your last sixty-two answers it would have guessed thirty-six, and a simple rule thirty-three. That may be luck, so it says nothing. Whether the camera helps with that, nobody can say yet."
+   }
+  },
+  "it has learned": {
+   "rev": 1,
+   "on": true,
+   "title": "With one thing since 14:20.",
+   "text": "",
+   "usual": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": null,
+    "agreed": null,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "",
+      "here": true
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924600000,
+      "end": 1797939000000,
+      "weight": [
+       0,
+       5,
+       23,
+       47,
+       61,
+       53,
+       26,
+       5,
+       0
+      ]
+     },
+     {
+      "lane": 0,
+      "start": 1797942600000,
+      "end": 1797958800000,
+      "weight": [
+       0,
+       2,
+       18,
+       40,
+       50,
+       46,
+       27,
+       7,
+       0,
+       0
+      ]
+     }
+    ],
+    "underlined": [],
+    "marks": [],
+    "parts": [],
+    "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
+   },
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
+   "silent": "",
+   "connect": "",
+   "how": {
+    "text": "If it was hard going, Cortex helps sooner for two hours, and offers a break earlier.",
+    "answers": [
+     {
+      "word": "easy",
+      "label": "Easy"
+     },
+     {
+      "word": "usual",
+      "label": "As usual"
+     },
+     {
+      "word": "hard",
+      "label": "Hard going"
+     }
+    ],
+    "said": null
+   },
+   "learned": {
+    "title": "It has learned to tell.",
+    "text": "Of your last 100 answers it would have guessed sixty-nine, and a simple rule fifty-eight. When a half hour looks hard, a break is offered sooner. The camera helps with that."
+   }
+  },
+  "it is no longer ahead": {
+   "rev": 1,
+   "on": true,
+   "title": "With one thing since 14:20.",
+   "text": "",
+   "usual": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": null,
+    "agreed": null,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "",
+      "here": true
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924600000,
+      "end": 1797939000000,
+      "weight": [
+       0,
+       5,
+       23,
+       47,
+       61,
+       53,
+       26,
+       5,
+       0
+      ]
+     },
+     {
+      "lane": 0,
+      "start": 1797942600000,
+      "end": 1797958800000,
+      "weight": [
+       0,
+       2,
+       18,
+       40,
+       50,
+       46,
+       27,
+       7,
+       0,
+       0
+      ]
+     }
+    ],
+    "underlined": [],
+    "marks": [],
+    "parts": [],
+    "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
+   },
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
+   "silent": "",
+   "connect": "",
+   "how": {
+    "text": "If it was hard going, Cortex helps sooner for two hours, and offers a break earlier.",
+    "answers": [
+     {
+      "word": "easy",
+      "label": "Easy"
+     },
+     {
+      "word": "usual",
+      "label": "As usual"
+     },
+     {
+      "word": "hard",
+      "label": "Hard going"
+     }
+    ],
+    "said": null
+   },
+   "learned": {
+    "title": "It has learned to tell.",
+    "text": "Of your last 100 answers a simple rule would have guessed as many as Cortex. If that goes on, it falls silent. When a half hour looks hard, a break is offered sooner. The camera hasn’t helped with that so far."
+   }
+  },
+  "it looks hard": {
+   "rev": 1,
+   "on": true,
+   "title": "With one thing since 14:20.",
+   "text": "This looks like one of your hard half hours.",
+   "usual": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "now": null,
+    "agreed": null,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "lanes": [
+     {
+      "label": "",
+      "here": true
+     }
+    ],
+    "strokes": [
+     {
+      "lane": 0,
+      "start": 1797924600000,
+      "end": 1797939000000,
+      "weight": [
+       0,
+       5,
+       23,
+       47,
+       61,
+       53,
+       26,
+       5,
+       0
+      ]
+     },
+     {
+      "lane": 0,
+      "start": 1797942600000,
+      "end": 1797958800000,
+      "weight": [
+       0,
+       2,
+       18,
+       40,
+       50,
+       46,
+       27,
+       7,
+       0,
+       0
+      ]
+     }
+    ],
+    "underlined": [],
+    "marks": [],
+    "parts": [],
+    "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
+   },
+   "usual_note": "Your usual day, heavier where you stay with one thing.",
+   "silent": "",
+   "connect": "",
+   "how": {
+    "text": "If it was hard going, Cortex helps sooner for two hours, and offers a break earlier.",
+    "answers": [
+     {
+      "word": "easy",
+      "label": "Easy"
+     },
+     {
+      "word": "usual",
+      "label": "As usual"
+     },
+     {
+      "word": "hard",
+      "label": "Hard going"
+     }
+    ],
+    "said": null
+   },
+   "learned": {
+    "title": "It has learned to tell.",
+    "text": "Of your last 100 answers it would have guessed sixty-nine, and a simple rule fifty-eight. When a half hour looks hard, a break is offered sooner."
    }
   },
   "one of several Macs": {
@@ -20530,16 +21429,27 @@
    "usual_note": "Your usual day, heavier where you stay with one thing.",
    "silent": "",
    "connect": "",
-   "hard": {
-    "text": "For the next two hours Cortex helps sooner on this Mac, and offers a break earlier.",
-    "said": false,
-    "label": "Say so"
+   "how": {
+    "text": "If it was hard going, Cortex helps sooner on this Mac for two hours, and offers a break earlier.",
+    "answers": [
+     {
+      "word": "easy",
+      "label": "Easy"
+     },
+     {
+      "word": "usual",
+      "label": "As usual"
+     },
+     {
+      "word": "hard",
+      "label": "Hard going"
+     }
+    ],
+    "said": null
    },
-   "look": {
-    "there": true,
-    "note": "",
-    "allow": "",
-    "cameras": []
+   "learned": {
+    "title": "Nothing yet.",
+    "text": "After twenty answers Cortex begins to guess, and keeps that to itself until it is right often enough."
    }
   },
   "nothing yet": {
@@ -20593,16 +21503,27 @@
    "usual_note": "Your usual day will draw itself here, after five days of work.",
    "silent": "",
    "connect": "",
-   "hard": {
-    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
-    "said": false,
-    "label": "Say so"
+   "how": {
+    "text": "If it was hard going, Cortex helps sooner for two hours, and offers a break earlier.",
+    "answers": [
+     {
+      "word": "easy",
+      "label": "Easy"
+     },
+     {
+      "word": "usual",
+      "label": "As usual"
+     },
+     {
+      "word": "hard",
+      "label": "Hard going"
+     }
+    ],
+    "said": null
    },
-   "look": {
-    "there": true,
-    "note": "macOS will ask you first.",
-    "allow": "",
-    "cameras": []
+   "learned": {
+    "title": "Nothing yet.",
+    "text": "After twenty answers Cortex begins to guess, and keeps that to itself until it is right often enough."
    }
   },
   "after a break": {
@@ -20690,16 +21611,27 @@
    "usual_note": "Your usual day, heavier where you stay with one thing.",
    "silent": "",
    "connect": "",
-   "hard": {
-    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
-    "said": false,
-    "label": "Say so"
+   "how": {
+    "text": "If it was hard going, Cortex helps sooner for two hours, and offers a break earlier.",
+    "answers": [
+     {
+      "word": "easy",
+      "label": "Easy"
+     },
+     {
+      "word": "usual",
+      "label": "As usual"
+     },
+     {
+      "word": "hard",
+      "label": "Hard going"
+     }
+    ],
+    "said": null
    },
-   "look": {
-    "there": true,
-    "note": "",
-    "allow": "",
-    "cameras": []
+   "learned": {
+    "title": "Nothing yet.",
+    "text": "After twenty answers Cortex begins to guess, and keeps that to itself until it is right often enough."
    }
   },
   "most of the day was silent": {
@@ -20787,16 +21719,27 @@
    "usual_note": "Your usual day, heavier where you stay with one thing.",
    "silent": "",
    "connect": "",
-   "hard": {
-    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
-    "said": false,
-    "label": "Say so"
+   "how": {
+    "text": "If it was hard going, Cortex helps sooner for two hours, and offers a break earlier.",
+    "answers": [
+     {
+      "word": "easy",
+      "label": "Easy"
+     },
+     {
+      "word": "usual",
+      "label": "As usual"
+     },
+     {
+      "word": "hard",
+      "label": "Hard going"
+     }
+    ],
+    "said": null
    },
-   "look": {
-    "there": true,
-    "note": "",
-    "allow": "",
-    "cameras": []
+   "learned": {
+    "title": "Nothing yet.",
+    "text": "After twenty answers Cortex begins to guess, and keeps that to itself until it is right often enough."
    }
   },
   "silent since a break": {
@@ -20884,16 +21827,27 @@
    "usual_note": "Your usual day, heavier where you stay with one thing.",
    "silent": "",
    "connect": "",
-   "hard": {
-    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
-    "said": false,
-    "label": "Say so"
+   "how": {
+    "text": "If it was hard going, Cortex helps sooner for two hours, and offers a break earlier.",
+    "answers": [
+     {
+      "word": "easy",
+      "label": "Easy"
+     },
+     {
+      "word": "usual",
+      "label": "As usual"
+     },
+     {
+      "word": "hard",
+      "label": "Hard going"
+     }
+    ],
+    "said": null
    },
-   "look": {
-    "there": true,
-    "note": "",
-    "allow": "",
-    "cameras": []
+   "learned": {
+    "title": "Nothing yet.",
+    "text": "After twenty answers Cortex begins to guess, and keeps that to itself until it is right often enough."
    }
   },
   "nobody says what is open": {
@@ -20981,16 +21935,27 @@
    "usual_note": "Your usual day, heavier where you stay with one thing.",
    "silent": "",
    "connect": "Connect Chrome",
-   "hard": {
-    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
-    "said": false,
-    "label": "Say so"
+   "how": {
+    "text": "If it was hard going, Cortex helps sooner for two hours, and offers a break earlier.",
+    "answers": [
+     {
+      "word": "easy",
+      "label": "Easy"
+     },
+     {
+      "word": "usual",
+      "label": "As usual"
+     },
+     {
+      "word": "hard",
+      "label": "Hard going"
+     }
+    ],
+    "said": null
    },
-   "look": {
-    "there": true,
-    "note": "",
-    "allow": "",
-    "cameras": []
+   "learned": {
+    "title": "Nothing yet.",
+    "text": "After twenty answers Cortex begins to guess, and keeps that to itself until it is right often enough."
    }
   },
   "two are silent": {
@@ -21078,16 +22043,27 @@
    "usual_note": "Your usual day, heavier where you stay with one thing.",
    "silent": "Chrome and VS Code aren’t connected, so Cortex can’t tell what you were with there.",
    "connect": "Connect them",
-   "hard": {
-    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
-    "said": false,
-    "label": "Say so"
+   "how": {
+    "text": "If it was hard going, Cortex helps sooner for two hours, and offers a break earlier.",
+    "answers": [
+     {
+      "word": "easy",
+      "label": "Easy"
+     },
+     {
+      "word": "usual",
+      "label": "As usual"
+     },
+     {
+      "word": "hard",
+      "label": "Hard going"
+     }
+    ],
+    "said": null
    },
-   "look": {
-    "there": true,
-    "note": "",
-    "allow": "",
-    "cameras": []
+   "learned": {
+    "title": "Nothing yet.",
+    "text": "After twenty answers Cortex begins to guess, and keeps that to itself until it is right often enough."
    }
   },
   "on a call": {
@@ -21175,16 +22151,27 @@
    "usual_note": "Your usual day, heavier where you stay with one thing.",
    "silent": "",
    "connect": "",
-   "hard": {
-    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
-    "said": false,
-    "label": "Say so"
+   "how": {
+    "text": "If it was hard going, Cortex helps sooner for two hours, and offers a break earlier.",
+    "answers": [
+     {
+      "word": "easy",
+      "label": "Easy"
+     },
+     {
+      "word": "usual",
+      "label": "As usual"
+     },
+     {
+      "word": "hard",
+      "label": "Hard going"
+     }
+    ],
+    "said": null
    },
-   "look": {
-    "there": true,
-    "note": "",
-    "allow": "",
-    "cameras": []
+   "learned": {
+    "title": "Nothing yet.",
+    "text": "After twenty answers Cortex begins to guess, and keeps that to itself until it is right often enough."
    }
   },
   "paused": {
@@ -21272,16 +22259,27 @@
    "usual_note": "Your usual day, heavier where you stay with one thing.",
    "silent": "",
    "connect": "",
-   "hard": {
-    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
-    "said": false,
-    "label": "Say so"
+   "how": {
+    "text": "If it was hard going, Cortex helps sooner for two hours, and offers a break earlier.",
+    "answers": [
+     {
+      "word": "easy",
+      "label": "Easy"
+     },
+     {
+      "word": "usual",
+      "label": "As usual"
+     },
+     {
+      "word": "hard",
+      "label": "Hard going"
+     }
+    ],
+    "said": null
    },
-   "look": {
-    "there": true,
-    "note": "",
-    "allow": "",
-    "cameras": []
+   "learned": {
+    "title": "Nothing yet.",
+    "text": "After twenty answers Cortex begins to guess, and keeps that to itself until it is right often enough."
    }
   },
   "day ended": {
@@ -21369,16 +22367,27 @@
    "usual_note": "Your usual day, heavier where you stay with one thing.",
    "silent": "",
    "connect": "",
-   "hard": {
-    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
-    "said": false,
-    "label": "Say so"
+   "how": {
+    "text": "If it was hard going, Cortex helps sooner for two hours, and offers a break earlier.",
+    "answers": [
+     {
+      "word": "easy",
+      "label": "Easy"
+     },
+     {
+      "word": "usual",
+      "label": "As usual"
+     },
+     {
+      "word": "hard",
+      "label": "Hard going"
+     }
+    ],
+    "said": null
    },
-   "look": {
-    "there": true,
-    "note": "",
-    "allow": "",
-    "cameras": []
+   "learned": {
+    "title": "Nothing yet.",
+    "text": "After twenty answers Cortex begins to guess, and keeps that to itself until it is right often enough."
    }
   },
   "switched off": {
@@ -21390,293 +22399,107 @@
    "usual_note": "",
    "silent": "",
    "connect": "",
-   "hard": null,
-   "look": null
-  },
-  "it has looked": {
+   "how": null,
+   "learned": null
+  }
+ },
+ "camera": {
+  "closed": {
    "rev": 1,
-   "on": true,
-   "title": "With one thing since 14:20.",
-   "text": "",
-   "usual": {
-    "start": 1797922800000,
-    "end": 1797958800000,
-    "now": null,
-    "agreed": null,
-    "ticks": [
-     {
-      "at": 1797922800000,
-      "label": "8"
-     },
-     {
-      "at": 1797930000000,
-      "label": "10"
-     },
-     {
-      "at": 1797937200000,
-      "label": "12"
-     },
-     {
-      "at": 1797944400000,
-      "label": "14"
-     },
-     {
-      "at": 1797951600000,
-      "label": "16"
-     },
-     {
-      "at": 1797958800000,
-      "label": "18"
-     }
-    ],
-    "lanes": [
-     {
-      "label": "",
-      "here": true
-     }
-    ],
-    "strokes": [
-     {
-      "lane": 0,
-      "start": 1797924600000,
-      "end": 1797939000000,
-      "weight": [
-       0,
-       5,
-       23,
-       47,
-       61,
-       53,
-       26,
-       5,
-       0
-      ]
-     },
-     {
-      "lane": 0,
-      "start": 1797942600000,
-      "end": 1797958800000,
-      "weight": [
-       0,
-       2,
-       18,
-       40,
-       50,
-       46,
-       27,
-       7,
-       0,
-       0
-      ]
-     }
-    ],
-    "underlined": [],
-    "marks": [],
-    "parts": [],
-    "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
-   },
-   "usual_note": "Your usual day, heavier where you stay with one thing.",
-   "silent": "",
-   "connect": "",
-   "hard": {
-    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
-    "said": false,
-    "label": "Say so"
-   },
+   "title": "The camera is closed.",
+   "text": "It opens only when you ask for it.",
+   "open": false,
+   "seen": [],
    "look": {
     "there": true,
-    "note": "It has looked twice today, last at 14:20.",
+    "note": "",
     "allow": "",
     "cameras": []
-   }
+   },
+   "minute": true,
+   "today": null
   },
-  "the camera is forbidden": {
+  "never asked": {
    "rev": 1,
-   "on": true,
-   "title": "With one thing since 14:20.",
-   "text": "",
-   "usual": {
-    "start": 1797922800000,
-    "end": 1797958800000,
-    "now": null,
-    "agreed": null,
-    "ticks": [
-     {
-      "at": 1797922800000,
-      "label": "8"
-     },
-     {
-      "at": 1797930000000,
-      "label": "10"
-     },
-     {
-      "at": 1797937200000,
-      "label": "12"
-     },
-     {
-      "at": 1797944400000,
-      "label": "14"
-     },
-     {
-      "at": 1797951600000,
-      "label": "16"
-     },
-     {
-      "at": 1797958800000,
-      "label": "18"
-     }
-    ],
-    "lanes": [
-     {
-      "label": "",
-      "here": true
-     }
-    ],
-    "strokes": [
-     {
-      "lane": 0,
-      "start": 1797924600000,
-      "end": 1797939000000,
-      "weight": [
-       0,
-       5,
-       23,
-       47,
-       61,
-       53,
-       26,
-       5,
-       0
-      ]
-     },
-     {
-      "lane": 0,
-      "start": 1797942600000,
-      "end": 1797958800000,
-      "weight": [
-       0,
-       2,
-       18,
-       40,
-       50,
-       46,
-       27,
-       7,
-       0,
-       0
-      ]
-     }
-    ],
-    "underlined": [],
-    "marks": [],
-    "parts": [],
-    "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
+   "title": "The camera is closed.",
+   "text": "It opens only when you ask for it.",
+   "open": false,
+   "seen": [],
+   "look": {
+    "there": true,
+    "note": "macOS will ask you first.",
+    "allow": "",
+    "cameras": []
    },
-   "usual_note": "Your usual day, heavier where you stay with one thing.",
-   "silent": "",
-   "connect": "",
-   "hard": {
-    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
-    "said": false,
-    "label": "Say so"
-   },
+   "minute": true,
+   "today": null
+  },
+  "forbidden": {
+   "rev": 1,
+   "title": "The camera is closed.",
+   "text": "It opens only when you ask for it.",
+   "open": false,
+   "seen": [],
    "look": {
     "there": true,
     "note": "macOS doesn’t let Cortex use the camera.",
     "allow": "Open System Settings",
     "cameras": []
-   }
+   },
+   "minute": true,
+   "today": null
+  },
+  "no camera": {
+   "rev": 1,
+   "title": "This Mac has no camera.",
+   "text": "",
+   "open": false,
+   "seen": [],
+   "look": {
+    "there": false,
+    "note": "",
+    "allow": "",
+    "cameras": []
+   },
+   "minute": false,
+   "today": null
+  },
+  "not looked yet": {
+   "rev": 1,
+   "title": "The camera looks now and then.",
+   "text": "It hasn’t looked today.",
+   "open": false,
+   "seen": [],
+   "look": {
+    "there": true,
+    "note": "",
+    "allow": "",
+    "cameras": []
+   },
+   "minute": true,
+   "today": null
+  },
+  "it has looked": {
+   "rev": 1,
+   "title": "The camera looks now and then.",
+   "text": "It has looked twice today, last at 14:20.",
+   "open": false,
+   "seen": [],
+   "look": {
+    "there": true,
+    "note": "",
+    "allow": "",
+    "cameras": []
+   },
+   "minute": true,
+   "today": null
   },
   "two cameras": {
    "rev": 1,
-   "on": true,
-   "title": "With one thing since 14:20.",
-   "text": "",
-   "usual": {
-    "start": 1797922800000,
-    "end": 1797958800000,
-    "now": null,
-    "agreed": null,
-    "ticks": [
-     {
-      "at": 1797922800000,
-      "label": "8"
-     },
-     {
-      "at": 1797930000000,
-      "label": "10"
-     },
-     {
-      "at": 1797937200000,
-      "label": "12"
-     },
-     {
-      "at": 1797944400000,
-      "label": "14"
-     },
-     {
-      "at": 1797951600000,
-      "label": "16"
-     },
-     {
-      "at": 1797958800000,
-      "label": "18"
-     }
-    ],
-    "lanes": [
-     {
-      "label": "",
-      "here": true
-     }
-    ],
-    "strokes": [
-     {
-      "lane": 0,
-      "start": 1797924600000,
-      "end": 1797939000000,
-      "weight": [
-       0,
-       5,
-       23,
-       47,
-       61,
-       53,
-       26,
-       5,
-       0
-      ]
-     },
-     {
-      "lane": 0,
-      "start": 1797942600000,
-      "end": 1797958800000,
-      "weight": [
-       0,
-       2,
-       18,
-       40,
-       50,
-       46,
-       27,
-       7,
-       0,
-       0
-      ]
-     }
-    ],
-    "underlined": [],
-    "marks": [],
-    "parts": [],
-    "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
-   },
-   "usual_note": "Your usual day, heavier where you stay with one thing.",
-   "silent": "",
-   "connect": "",
-   "hard": {
-    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
-    "said": false,
-    "label": "Say so"
-   },
+   "title": "The camera looks now and then.",
+   "text": "It hasn’t looked today.",
+   "open": false,
+   "seen": [],
    "look": {
     "there": true,
     "note": "",
@@ -21693,98 +22516,16 @@
       "chosen": false
      }
     ]
-   }
+   },
+   "minute": true,
+   "today": null
   },
   "a camera to be chosen": {
    "rev": 1,
-   "on": true,
-   "title": "With one thing since 14:20.",
-   "text": "",
-   "usual": {
-    "start": 1797922800000,
-    "end": 1797958800000,
-    "now": null,
-    "agreed": null,
-    "ticks": [
-     {
-      "at": 1797922800000,
-      "label": "8"
-     },
-     {
-      "at": 1797930000000,
-      "label": "10"
-     },
-     {
-      "at": 1797937200000,
-      "label": "12"
-     },
-     {
-      "at": 1797944400000,
-      "label": "14"
-     },
-     {
-      "at": 1797951600000,
-      "label": "16"
-     },
-     {
-      "at": 1797958800000,
-      "label": "18"
-     }
-    ],
-    "lanes": [
-     {
-      "label": "",
-      "here": true
-     }
-    ],
-    "strokes": [
-     {
-      "lane": 0,
-      "start": 1797924600000,
-      "end": 1797939000000,
-      "weight": [
-       0,
-       5,
-       23,
-       47,
-       61,
-       53,
-       26,
-       5,
-       0
-      ]
-     },
-     {
-      "lane": 0,
-      "start": 1797942600000,
-      "end": 1797958800000,
-      "weight": [
-       0,
-       2,
-       18,
-       40,
-       50,
-       46,
-       27,
-       7,
-       0,
-       0
-      ]
-     }
-    ],
-    "underlined": [],
-    "marks": [],
-    "parts": [],
-    "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
-   },
-   "usual_note": "Your usual day, heavier where you stay with one thing.",
-   "silent": "",
-   "connect": "",
-   "hard": {
-    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
-    "said": false,
-    "label": "Say so"
-   },
+   "title": "The camera looks now and then.",
+   "text": "It hasn’t looked today.",
+   "open": false,
+   "seen": [],
    "look": {
     "there": true,
     "note": "",
@@ -21796,18 +22537,82 @@
       "chosen": false
      }
     ]
-   }
+   },
+   "minute": true,
+   "today": null
   },
-  "no camera": {
+  "it opens": {
    "rev": 1,
-   "on": true,
-   "title": "With one thing since 14:20.",
-   "text": "",
-   "usual": {
+   "title": "The camera opens.",
+   "text": "It takes a moment.",
+   "open": false,
+   "seen": [],
+   "look": {
+    "there": true,
+    "note": "",
+    "allow": "",
+    "cameras": []
+   },
+   "minute": false,
+   "today": null
+  },
+  "it sees them": {
+   "rev": 1,
+   "title": "The camera is open.",
+   "text": "It closes when you leave, on a call, and when you pause Cortex.",
+   "open": true,
+   "seen": [
+    {
+     "name": "You",
+     "said": "looking at the screen"
+    },
+    {
+     "name": "Pulse",
+     "said": "72 a minute"
+    },
+    {
+     "name": "Breathing",
+     "said": "14 a minute"
+    }
+   ],
+   "look": {
+    "there": true,
+    "note": "",
+    "allow": "",
+    "cameras": []
+   },
+   "minute": false,
+   "today": null
+  },
+  "a day of it": {
+   "rev": 1,
+   "title": "The camera is open.",
+   "text": "It closes when you leave, on a call, and when you pause Cortex.",
+   "open": true,
+   "seen": [
+    {
+     "name": "You",
+     "said": "looking at the screen"
+    },
+    {
+     "name": "Pulse",
+     "said": "72 a minute"
+    },
+    {
+     "name": "Breathing",
+     "said": "14 a minute"
+    }
+   ],
+   "look": {
+    "there": true,
+    "note": "",
+    "allow": "",
+    "cameras": []
+   },
+   "minute": false,
+   "today": {
     "start": 1797922800000,
     "end": 1797958800000,
-    "now": null,
-    "agreed": null,
     "ticks": [
      {
       "at": 1797922800000,
@@ -21834,66 +22639,1343 @@
       "label": "18"
      }
     ],
-    "lanes": [
+    "first": 1797925200000,
+    "curves": [
      {
-      "label": "",
-      "here": true
-     }
-    ],
-    "strokes": [
-     {
-      "lane": 0,
-      "start": 1797924600000,
-      "end": 1797939000000,
-      "weight": [
-       0,
-       5,
-       23,
-       47,
+      "name": "Pulse",
+      "said": "65 to 78 a minute, usually 70",
+      "usual": 50,
+      "heights": [
+       65,
+       65,
+       65,
+       58,
+       52,
+       52,
+       55,
+       59,
+       59,
+       57,
+       57,
+       63,
+       69,
+       69,
+       62,
+       52,
+       46,
+       45,
+       44,
+       39,
+       32,
+       32,
+       32,
+       40,
+       45,
+       45,
+       41,
+       40,
+       40,
+       41,
+       41,
+       35,
+       31,
+       31,
+       39,
+       49,
+       54,
+       55,
+       56,
+       59,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       64,
+       63,
+       63,
+       54,
+       45,
+       41,
+       40,
+       38,
+       38,
+       57,
+       57,
+       63,
+       72,
+       74,
+       74,
+       70,
+       70,
+       45,
+       43,
+       42,
+       36,
+       36,
+       38,
+       48,
+       56,
+       58,
+       59,
        61,
-       53,
-       26,
-       5,
-       0
+       67,
+       71,
+       71
       ]
      },
      {
-      "lane": 0,
-      "start": 1797942600000,
-      "end": 1797958800000,
-      "weight": [
-       0,
-       2,
-       18,
+      "name": "Breathing",
+      "said": "13 to 16 a minute, usually 14",
+      "usual": 50,
+      "heights": [
+       66,
+       67,
+       67,
+       64,
+       59,
+       52,
+       45,
        40,
+       39,
+       39,
+       41,
+       44,
+       47,
+       47,
+       45,
+       42,
+       38,
+       36,
+       36,
+       38,
+       44,
+       47,
+       null,
+       null,
+       null,
+       null,
+       60,
+       58,
+       56,
+       56,
+       57,
+       60,
+       63,
+       66,
+       66,
+       63,
+       58,
+       51,
+       44,
+       42,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       42,
+       45,
+       52,
+       59,
+       64,
+       65,
+       65,
+       62,
+       59,
+       56,
+       56,
+       56,
+       59,
+       62,
+       65,
+       65,
+       62,
+       56,
        50,
+       43,
+       38,
+       36,
+       36,
+       39,
+       43,
        46,
+       46,
+       46,
+       43,
+       40,
+       39
+      ]
+     },
+     {
+      "name": "Eyes closed",
+      "said": "2 to 5% of the time, usually 2%",
+      "usual": 25,
+      "heights": [
+       28,
+       28,
+       28,
+       28,
+       28,
        27,
-       7,
-       0,
-       0
+       26,
+       25,
+       24,
+       23,
+       22,
+       22,
+       22,
+       22,
+       22,
+       23,
+       24,
+       25,
+       26,
+       27,
+       28,
+       28,
+       28,
+       28,
+       27,
+       26,
+       25,
+       24,
+       23,
+       23,
+       22,
+       22,
+       22,
+       22,
+       23,
+       24,
+       25,
+       26,
+       27,
+       27,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       24,
+       24,
+       25,
+       27,
+       28,
+       30,
+       32,
+       33,
+       34,
+       35,
+       36,
+       36,
+       36,
+       36,
+       35,
+       35,
+       34,
+       34,
+       34,
+       35,
+       35,
+       36,
+       37,
+       39,
+       41,
+       42,
+       44,
+       45,
+       46,
+       47,
+       47
       ]
      }
     ],
-    "underlined": [],
-    "marks": [],
-    "parts": [],
-    "spoken": "On a usual day you work from 8:30 to 12:30 and 13:30 to 18:00. You stay with one thing most around 10:30."
-   },
-   "usual_note": "Your usual day, heavier where you stay with one thing.",
-   "silent": "",
-   "connect": "",
-   "hard": {
-    "text": "For the next two hours Cortex helps sooner, and offers a break earlier.",
-    "said": false,
-    "label": "Say so"
-   },
+    "note": "The thin line is your usual. A pulse goes up and down by itself, so a quarter of an hour says little."
+   }
+  },
+  "the first day": {
+   "rev": 1,
+   "title": "The camera is open.",
+   "text": "It closes when you leave, on a call, and when you pause Cortex.",
+   "open": true,
+   "seen": [
+    {
+     "name": "You",
+     "said": "looking at the screen"
+    },
+    {
+     "name": "Pulse",
+     "said": "72 a minute"
+    },
+    {
+     "name": "Breathing",
+     "said": "14 a minute"
+    }
+   ],
    "look": {
-    "there": false,
-    "note": "This Mac has no camera.",
+    "there": true,
+    "note": "",
     "allow": "",
     "cameras": []
+   },
+   "minute": false,
+   "today": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "first": 1797925200000,
+    "curves": [
+     {
+      "name": "Pulse",
+      "said": "65 to 78 a minute",
+      "usual": 50,
+      "heights": [
+       61,
+       62,
+       62,
+       54,
+       48,
+       48,
+       52,
+       55,
+       55,
+       53,
+       53,
+       59,
+       65,
+       65,
+       58,
+       49,
+       42,
+       41,
+       40,
+       35,
+       28,
+       28,
+       28,
+       36,
+       41,
+       41,
+       37,
+       36,
+       36,
+       37,
+       37,
+       31,
+       27,
+       27,
+       36,
+       45,
+       50,
+       51,
+       53,
+       55,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       60,
+       59,
+       59,
+       50,
+       41,
+       37,
+       37,
+       35,
+       35,
+       53,
+       53,
+       59,
+       68,
+       70,
+       70,
+       66,
+       66,
+       41,
+       40,
+       38,
+       32,
+       32,
+       34,
+       44,
+       52,
+       55,
+       55,
+       58,
+       63,
+       67,
+       68
+      ]
+     },
+     {
+      "name": "Breathing",
+      "said": "13 to 16 a minute",
+      "usual": 50,
+      "heights": [
+       65,
+       66,
+       66,
+       64,
+       58,
+       51,
+       45,
+       40,
+       38,
+       38,
+       40,
+       44,
+       46,
+       46,
+       45,
+       41,
+       37,
+       35,
+       35,
+       38,
+       43,
+       47,
+       null,
+       null,
+       null,
+       null,
+       59,
+       57,
+       55,
+       55,
+       56,
+       59,
+       63,
+       65,
+       65,
+       62,
+       57,
+       50,
+       43,
+       41,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       42,
+       44,
+       51,
+       58,
+       63,
+       64,
+       64,
+       62,
+       58,
+       55,
+       55,
+       55,
+       58,
+       62,
+       64,
+       64,
+       61,
+       56,
+       49,
+       42,
+       37,
+       36,
+       36,
+       38,
+       42,
+       45,
+       45,
+       45,
+       43,
+       39,
+       38
+      ]
+     },
+     {
+      "name": "Eyes closed",
+      "said": "2 to 5% of the time",
+      "usual": 25,
+      "heights": [
+       25,
+       25,
+       25,
+       25,
+       25,
+       24,
+       23,
+       22,
+       21,
+       20,
+       20,
+       19,
+       19,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24,
+       25,
+       25,
+       26,
+       26,
+       25,
+       25,
+       24,
+       23,
+       22,
+       21,
+       20,
+       19,
+       19,
+       19,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24,
+       25,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       21,
+       22,
+       23,
+       24,
+       26,
+       27,
+       29,
+       30,
+       32,
+       33,
+       33,
+       33,
+       33,
+       33,
+       33,
+       32,
+       32,
+       31,
+       31,
+       32,
+       32,
+       33,
+       35,
+       36,
+       38,
+       40,
+       41,
+       42,
+       44,
+       44,
+       44
+      ]
+     }
+    ],
+    "note": "The thin line is the middle of today. After five days it is your usual."
    }
+  },
+  "eyes closed more than usual": {
+   "rev": 1,
+   "title": "The camera is open.",
+   "text": "It closes when you leave, on a call, and when you pause Cortex.",
+   "open": true,
+   "seen": [
+    {
+     "name": "You",
+     "said": "looking at the screen"
+    },
+    {
+     "name": "Pulse",
+     "said": "72 a minute"
+    },
+    {
+     "name": "Breathing",
+     "said": "14 a minute"
+    }
+   ],
+   "look": {
+    "there": true,
+    "note": "",
+    "allow": "",
+    "cameras": []
+   },
+   "minute": false,
+   "today": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "first": 1797925200000,
+    "curves": [
+     {
+      "name": "Pulse",
+      "said": "65 to 78 a minute, usually 70",
+      "usual": 50,
+      "heights": [
+       65,
+       65,
+       65,
+       58,
+       52,
+       52,
+       55,
+       59,
+       59,
+       57,
+       57,
+       63,
+       69,
+       69,
+       62,
+       52,
+       46,
+       45,
+       44,
+       39,
+       32,
+       32,
+       32,
+       40,
+       45,
+       45,
+       41,
+       40,
+       40,
+       41,
+       41,
+       35,
+       31,
+       31,
+       39,
+       49,
+       54,
+       55,
+       56,
+       59,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       64,
+       63,
+       63,
+       54,
+       45,
+       41,
+       40,
+       38,
+       38,
+       57,
+       57,
+       63,
+       72,
+       74,
+       74,
+       70,
+       70,
+       45,
+       43,
+       42,
+       36,
+       36,
+       38,
+       48,
+       56,
+       58,
+       59,
+       61,
+       67,
+       71,
+       71
+      ]
+     },
+     {
+      "name": "Breathing",
+      "said": "13 to 16 a minute, usually 14",
+      "usual": 50,
+      "heights": [
+       66,
+       67,
+       67,
+       64,
+       59,
+       52,
+       45,
+       40,
+       39,
+       39,
+       41,
+       44,
+       47,
+       47,
+       45,
+       42,
+       38,
+       36,
+       36,
+       38,
+       44,
+       47,
+       null,
+       null,
+       null,
+       null,
+       60,
+       58,
+       56,
+       56,
+       57,
+       60,
+       63,
+       66,
+       66,
+       63,
+       58,
+       51,
+       44,
+       42,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       42,
+       45,
+       52,
+       59,
+       64,
+       65,
+       65,
+       62,
+       59,
+       56,
+       56,
+       56,
+       59,
+       62,
+       65,
+       65,
+       62,
+       56,
+       50,
+       43,
+       38,
+       36,
+       36,
+       39,
+       43,
+       46,
+       46,
+       46,
+       43,
+       40,
+       39
+      ]
+     },
+     {
+      "name": "Eyes closed",
+      "said": "2 to 12% of the time, usually 2%",
+      "usual": 25,
+      "heights": [
+       28,
+       28,
+       28,
+       28,
+       28,
+       27,
+       26,
+       25,
+       24,
+       23,
+       22,
+       22,
+       22,
+       22,
+       22,
+       23,
+       24,
+       25,
+       26,
+       27,
+       28,
+       28,
+       28,
+       28,
+       27,
+       26,
+       25,
+       24,
+       23,
+       23,
+       22,
+       22,
+       22,
+       22,
+       23,
+       24,
+       25,
+       26,
+       27,
+       27,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       24,
+       24,
+       25,
+       27,
+       28,
+       30,
+       32,
+       33,
+       34,
+       35,
+       36,
+       36,
+       36,
+       36,
+       35,
+       35,
+       34,
+       34,
+       34,
+       35,
+       35,
+       36,
+       37,
+       39,
+       41,
+       42,
+       100,
+       100,
+       100,
+       100,
+       100
+      ]
+     }
+    ],
+    "note": "The thin line is your usual. A pulse goes up and down by itself, so a quarter of an hour says little. Your eyes have been closed more than usual since 15:05."
+   }
+  },
+  "a day of the pulse alone": {
+   "rev": 1,
+   "title": "The camera is open.",
+   "text": "It closes when you leave, on a call, and when you pause Cortex.",
+   "open": true,
+   "seen": [
+    {
+     "name": "You",
+     "said": "looking at the screen"
+    },
+    {
+     "name": "Pulse",
+     "said": "72 a minute"
+    },
+    {
+     "name": "Breathing",
+     "said": "—"
+    }
+   ],
+   "look": {
+    "there": true,
+    "note": "",
+    "allow": "",
+    "cameras": []
+   },
+   "minute": false,
+   "today": {
+    "start": 1797922800000,
+    "end": 1797958800000,
+    "ticks": [
+     {
+      "at": 1797922800000,
+      "label": "8"
+     },
+     {
+      "at": 1797930000000,
+      "label": "10"
+     },
+     {
+      "at": 1797937200000,
+      "label": "12"
+     },
+     {
+      "at": 1797944400000,
+      "label": "14"
+     },
+     {
+      "at": 1797951600000,
+      "label": "16"
+     },
+     {
+      "at": 1797958800000,
+      "label": "18"
+     }
+    ],
+    "first": 1797925200000,
+    "curves": [
+     {
+      "name": "Pulse",
+      "said": "65 to 78 a minute, usually 70",
+      "usual": 50,
+      "heights": [
+       65,
+       65,
+       65,
+       58,
+       52,
+       52,
+       55,
+       59,
+       59,
+       57,
+       57,
+       63,
+       69,
+       69,
+       62,
+       52,
+       46,
+       45,
+       44,
+       39,
+       32,
+       32,
+       32,
+       40,
+       45,
+       45,
+       41,
+       40,
+       40,
+       41,
+       41,
+       35,
+       31,
+       31,
+       39,
+       49,
+       54,
+       55,
+       56,
+       59,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       null,
+       64,
+       63,
+       63,
+       54,
+       45,
+       41,
+       40,
+       38,
+       38,
+       57,
+       57,
+       63,
+       72,
+       74,
+       74,
+       70,
+       70,
+       45,
+       43,
+       42,
+       36,
+       36,
+       38,
+       48,
+       56,
+       58,
+       59,
+       61,
+       67,
+       71,
+       71
+      ]
+     }
+    ],
+    "note": "The thin line is your usual. A pulse goes up and down by itself, so a quarter of an hour says little."
+   }
+  },
+  "looking elsewhere": {
+   "rev": 1,
+   "title": "The camera is open.",
+   "text": "It closes when you leave, on a call, and when you pause Cortex.",
+   "open": true,
+   "seen": [
+    {
+     "name": "You",
+     "said": "looking elsewhere"
+    },
+    {
+     "name": "Pulse",
+     "said": "—"
+    },
+    {
+     "name": "Breathing",
+     "said": "14 a minute"
+    }
+   ],
+   "look": {
+    "there": true,
+    "note": "",
+    "allow": "",
+    "cameras": []
+   },
+   "minute": false,
+   "today": null
+  },
+  "the first minutes": {
+   "rev": 1,
+   "title": "The camera is open.",
+   "text": "It closes when you leave, on a call, and when you pause Cortex.",
+   "open": true,
+   "seen": [
+    {
+     "name": "You",
+     "said": "here"
+    },
+    {
+     "name": "Pulse",
+     "said": "—"
+    },
+    {
+     "name": "Breathing",
+     "said": "—"
+    }
+   ],
+   "look": {
+    "there": true,
+    "note": "",
+    "allow": "",
+    "cameras": []
+   },
+   "minute": false,
+   "today": null
+  },
+  "nobody to be seen": {
+   "rev": 1,
+   "title": "The camera is open.",
+   "text": "It closes when you leave, on a call, and when you pause Cortex.",
+   "open": true,
+   "seen": [
+    {
+     "name": "You",
+     "said": "not to be seen"
+    }
+   ],
+   "look": {
+    "there": true,
+    "note": "",
+    "allow": "",
+    "cameras": []
+   },
+   "minute": false,
+   "today": null
+  },
+  "too dark to say": {
+   "rev": 1,
+   "title": "The camera is open.",
+   "text": "It closes when you leave, on a call, and when you pause Cortex.",
+   "open": true,
+   "seen": [
+    {
+     "name": "You",
+     "said": "not to be seen yet"
+    }
+   ],
+   "look": {
+    "there": true,
+    "note": "",
+    "allow": "",
+    "cameras": []
+   },
+   "minute": false,
+   "today": null
+  },
+  "resting": {
+   "rev": 1,
+   "title": "The camera rests.",
+   "text": "On battery it opens for one minute in five.",
+   "open": false,
+   "seen": [],
+   "look": {
+    "there": true,
+    "note": "",
+    "allow": "",
+    "cameras": []
+   },
+   "minute": false,
+   "today": null
+  },
+  "on a call": {
+   "rev": 1,
+   "title": "The camera is closed.",
+   "text": "You are on a call.",
+   "open": false,
+   "seen": [],
+   "look": {
+    "there": true,
+    "note": "",
+    "allow": "",
+    "cameras": []
+   },
+   "minute": false,
+   "today": null
+  },
+  "it doesn’t see them": {
+   "rev": 1,
+   "title": "The camera doesn’t see you.",
+   "text": "Is it the right one? It tries again in a while.",
+   "open": false,
+   "seen": [],
+   "look": {
+    "there": true,
+    "note": "",
+    "allow": "",
+    "cameras": []
+   },
+   "minute": false,
+   "today": null
+  },
+  "too dark": {
+   "rev": 1,
+   "title": "It is too dark for the camera.",
+   "text": "It tries again in a while.",
+   "open": false,
+   "seen": [],
+   "look": {
+    "there": true,
+    "note": "",
+    "allow": "",
+    "cameras": []
+   },
+   "minute": false,
+   "today": null
+  },
+  "beside a film": {
+   "rev": 1,
+   "title": "The camera is closed.",
+   "text": "Nobody wants its light beside a film.",
+   "open": false,
+   "seen": [],
+   "look": {
+    "there": true,
+    "note": "",
+    "allow": "",
+    "cameras": []
+   },
+   "minute": false,
+   "today": null
+  },
+  "paused": {
+   "rev": 1,
+   "title": "The camera is closed.",
+   "text": "Cortex is paused.",
+   "open": false,
+   "seen": [],
+   "look": {
+    "there": true,
+    "note": "",
+    "allow": "",
+    "cameras": []
+   },
+   "minute": false,
+   "today": null
+  },
+  "forbidden at work": {
+   "rev": 1,
+   "title": "The camera is closed.",
+   "text": "",
+   "open": false,
+   "seen": [],
+   "look": {
+    "there": true,
+    "note": "macOS doesn’t let Cortex use the camera.",
+    "allow": "Open System Settings",
+    "cameras": []
+   },
+   "minute": false,
+   "today": null
+  }
+ },
+ "question": {
+  "the first one": {
+   "rev": 1,
+   "id": "how-1797949680000",
+   "title": "How was the last half hour?",
+   "text": "Cortex learns from your answers what a hard half hour looks like for you.",
+   "answers": [
+    {
+     "word": "easy",
+     "label": "Easy"
+    },
+    {
+     "word": "usual",
+     "label": "As usual"
+    },
+    {
+     "word": "hard",
+     "label": "Hard going"
+    }
+   ],
+   "start": 1797947880000,
+   "end": 1797949680000,
+   "ends": 1797949725000
+  },
+  "a later one": {
+   "rev": 1,
+   "id": "how-1797949680000",
+   "title": "How was the last half hour?",
+   "text": "",
+   "answers": [
+    {
+     "word": "easy",
+     "label": "Easy"
+    },
+    {
+     "word": "usual",
+     "label": "As usual"
+    },
+    {
+     "word": "hard",
+     "label": "Hard going"
+    }
+   ],
+   "start": 1797947880000,
+   "end": 1797949680000,
+   "ends": 1797949725000
+  },
+  "nothing to ask": {
+   "rev": 2,
+   "id": "",
+   "title": "",
+   "text": "",
+   "answers": [],
+   "start": 0,
+   "end": 0,
+   "ends": null
   }
  },
  "spoken": {

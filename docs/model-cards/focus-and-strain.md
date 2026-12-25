@@ -7,8 +7,8 @@ stretch of it held more than one task.
 
 | | |
 | --- | --- |
-| Code | [`cortex/services/estimate`](../../cortex/services/estimate/__init__.py) |
-| Fitted to data | one number, the middle of real work, on RLKWiC (CC BY 4.0). The rest is judgement |
+| Code | [`cortex/services/estimate`](../../cortex/services/estimate/__init__.py), and [`cortex/services/watching`](../../cortex/services/watching/__init__.py) for the camera and the answers |
+| Fitted to data | one number, the middle of real work, on RLKWiC (CC BY 4.0). The rest is judgement, and what each person's own answers teach, on their own Mac |
 | Measured by | [`research/focus-and-strain`](../../research/focus-and-strain/README.md) |
 | Way back | "Estimate focus and strain" in Settings. Off, it estimates and writes down nothing |
 
@@ -26,6 +26,10 @@ stretch of it held more than one task.
   minutes known, or a browser or editor that does not say what it shows.
 - **What is usual** in each half hour of their day. Mail, films and games do not count for
   that, and neither do they for a goal.
+- **Elsewhere**, if the camera is open while they work and their face has been turned to none of
+  their screens for more than a quarter of a minute. That time is with another thing.
+- **"This looks like one of your hard half hours"**, if their own answers have taught it and it has
+  [proven itself](#what-their-answers-teach). For most people it never will.
 
 It chooses when Cortex speaks, how heavy the line of the day is, and which fact stands
 under it. It starts nothing.
@@ -51,6 +55,51 @@ other minutes of the same hours, the first number is between 0.66 and 0.69.
 Of the five nobody noted keys. If they sat at their desks all the time, the middle of real
 work is 0.41, and for 22 % of it they had been with one thing for ten minutes. If only a
 change of the window shows somebody, it is 0.64 and 4 %.
+
+## What their answers teach
+
+Whoever wants it is asked now and then how the last half hour was: easy, as usual or hard. From
+these answers, and from what was measured before each, Cortex learns on this Mac to foretell the
+next one. Before each answer it notes what it would have said. It shows a guess only once these
+have been better than two simple rules, by more than chance would do: always the answer they
+give most, and always the last one.
+
+It was tried on open data, at last on people on whom nothing had been decided.
+
+| Among whom | Right | More than with the most frequent answer | More than with the last one | It ever spoke for |
+| --- | --- | --- | --- | --- |
+| 132 with a watch on the wrist | 66.7 % | 1.3 [0.7, 2.0] | 2.3 [1.2, 3.4] | 2 in 100 |
+| 16 who log their sport | 64.3 % | 2.2 [0.9, 3.6] | 2.6 [0.5, 4.9] | 9 in 100 |
+| 123 at their own computer | 51.3 % | 0.9 [0.1, 1.8] | 2.4 [1.2, 3.7] | 6 in 100 |
+| 48 students with a diary | 62.0 % | 3.4 [2.1, 4.8] | 4.8 [2.4, 7.3] | 22 in 100 |
+
+- Whoever knew beforehand which of the two rules suits a person better would beat it by 1.2
+  points [0.6, 1.9] among those with the watch.
+- **What was measured helped little or not at all.** The pulse brought 0.1 points [−0.2, 0.4], the
+  pointer −0.1 [−0.6, 0.4]. What it knows, it knows mostly from the answers themselves.
+- **So silence is the usual case**, and *Focus and strain* says how it stands. For people whose
+  answers have nothing to do with what is measured it speaks by chance for about 1 in 80 a year.
+- **No open data have what a camera sees beside such answers.** What an open camera is worth
+  here is unknown. Cortex finds that out for each person: it goes through the same answers without
+  the camera's numbers, and says whether these have helped, once there are enough.
+- **What follows from it** is that a break is offered after fifty minutes instead of ninety. It is
+  never one more, and their own word goes before it.
+
+It foretells an answer. It does not measure stress, tiredness, health or how well somebody works.
+
+## What the camera reads of them
+
+How often its pulse and its breath are right is in [the
+report](../research/camera-qualification.md). None of it says how somebody feels:
+
+- **Pulse.** Even with a strap around the chest, a quarter of an hour that is eight beats faster can
+  be told from the heart's own swing in only 31 cases of 100 [24, 42], if one in twenty may be wrong.
+- **Closed eyes.** The lids were closed for more of the time in the drowsy than in the alert video
+  of 21 of 23 people. But a limit of five points above the own usual finds only 4 in 10 of the
+  drowsy ones, and 6 in 100 [2, 20] of the sittings of people who were alert are beyond it too. So the
+  page says for how much of the time they were closed, and since when that is more than usual, and
+  nothing about being tired.
+- **Which way they look** was tried on people made up by a program, and on nobody else.
 
 ## Where it is blind
 
@@ -98,4 +147,4 @@ This does neither, and must not begin to.
 Choose ten half hours of your last two weeks by chance. For each write down whether you
 were with one thing, before you look at the line on *Days*. If it is no heavier where you
 said yes, switch it off. There you can also say that a stretch was not one thing, was hard
-or was easy. Your word counts, and nothing learns from it.
+or was easy. Your word counts.

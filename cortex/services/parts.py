@@ -27,10 +27,10 @@ from cortex.libs.ports.clients import BROWSERS, EDITORS
 from cortex.libs.ports.mac import Mac
 from cortex.libs.ports.spending import MICROS
 from cortex.libs.schemas.context import EditorContext, TaskContext
-from cortex.libs.schemas.realtime import BreathingScreen, StoreHealth
+from cortex.libs.schemas.realtime import BreathingScreen, Face, StoreHealth
 from cortex.libs.schemas.session_report import BreakRecord
 from cortex.libs.schemas.settings import MOST_AN_HOUR
-from cortex.libs.schemas.views import RequestView, SuggestionView
+from cortex.libs.schemas.views import QuestionView, RequestView, SuggestionView
 from cortex.libs.schemas.ws_message_types import MessageType
 from cortex.link import shared_json
 from cortex.link.driver import Told
@@ -39,6 +39,7 @@ from cortex.link.service import Ended, LinkService
 from cortex.link.vault import Secrets
 from cortex.services.about_claude import AboutClaude
 from cortex.services.api_gateway.websocket_server import WebSocketServer
+from cortex.services.camera import Outline
 from cortex.services.claude import Planner
 from cortex.services.consent.ladder import ConsentLadder
 from cortex.services.consent.policy import ConsentPolicy
@@ -50,6 +51,7 @@ from cortex.services.eval.helpfulness import BREAK, Helpfulness, Outcome
 from cortex.services.eval.study import RandomisedStudy
 from cortex.services.following import (
     AboutFocus,
+    CameraPage,
     FocusPage,
     Following,
     Glances,
@@ -90,10 +92,12 @@ from cortex.services.suggesting.messenger import Messenger
 from cortex.services.suggesting.moment import Moment
 from cortex.services.suggesting.suggestions import Suggestions
 from cortex.services.surroundings import Surroundings
+from cortex.services.watching import Halves, Learning, Question, Sight, Watching
 from cortex.storage.database import SQLiteDatabase
 from cortex.storage.estimate_store import EstimateStore
 from cortex.storage.key_value_store import LASTING, Firmly, SQLiteKeyValueStore
 from cortex.storage.maintenance import StorageMaintenance
+from cortex.storage.seen_store import SeenStore
 from cortex.storage.whole_copy import WholeCopy
 
 logger = logging.getLogger(__name__)
@@ -182,7 +186,7 @@ class Parts:
         self._home = home
         self._server = server
         self._spawn = spawn
-        self._ending = False
+        self._loaded = self._ending = False
         self.presence = Presence(clock, senses.mac)
         known = KnownPrograms(senses.mac.about)
         self._surroundings = surroundings = Surroundings(
@@ -229,8 +233,9 @@ class Parts:
             clock, known, here=HERE.id, stays=lambda: self.today.stays(), began=self._day_began,
             could_say=self.programs.could_say,
         )  # fmt: skip
+        estimated = EstimateStore(home.database)
         self.following = Following(
-            clock, rows=EstimateStore(home.database), names=names, places=places,
+            clock, rows=estimated, names=names, places=places,
             known=known, words=self.programs, silent=silent, in_front=self.presence.in_front,
             goal=lambda: self.goals.title, calling=surroundings.on_a_call,
             paused=lambda: self.quiet.paused,
@@ -261,11 +266,25 @@ class Parts:
         )  # fmt: skip
         self.glances = Glances(
             clock, self.looking, began=self._day_began,
-            wanted=lambda: self.settings.now.look_if_there and not self.quiet.paused,
-            chosen=lambda: self.settings.now.camera,
+            wanted=self._may_glance, chosen=lambda: self.settings.now.camera,
             worth_it=lambda: self.following.waits,
             plays=senses.mac.something_plays, watches=self._they_watch_something,
             is_there=self.following.seen, has_left=self.following.has_left, spawn=spawn,
+        )  # fmt: skip
+        self.sight = Sight(
+            clock, SeenStore(home.database), hands=self.presence.idle,
+            looks_away=self.following.looks_away,
+        )
+        self.learning = Learning(
+            clock, estimated, Halves(estimated, self.sight, calendar),
+            changed=lambda: self.pages.tell(),
+        )
+        self.watching = Watching(
+            clock, self.looking, wanted=self._may_watch,
+            plays=lambda: self.following.aside and senses.mac.something_plays(),
+            idle=self.presence.idle, saw=self.glances.saw,
+            left=lambda: self.glances.saw_nobody(self.presence.idle()),
+            hears=self.sight.hear, closed=self.sight.rest, note=self.diagnostics.note, spawn=spawn,
         )  # fmt: skip
 
         self.messenger = Messenger(
@@ -332,12 +351,18 @@ class Parts:
         self.breaks = Breaks(
             learned, clock, line=self.today, here=HERE.id,
             chosen=lambda: self.settings.now, hard=self._said_that_it_is_hard,
+            looks_hard=lambda: self.learning.hard_since is not None,
             was_taken=self._break_was_taken,
         )  # fmt: skip
         gate = Gate(
             clock, quiet=self.quiet, spending=self.spending, spoke=self.today.since_spoke,
             surroundings=surroundings,
         )  # fmt: skip
+        self.question = Question(
+            learned, clock, wanted=self._may_ask,
+            worked=lambda since: self.today.worked_since(since), began=self._day_began, gate=gate,
+            busy=lambda: self.card.taken, hands=surroundings.hands, say=self._say_question,
+        )
         self.suggestions = Suggestions(
             clock=clock, calendar=calendar, wanted=self._suggestions_wanted,
             off=lambda: self.settings.now.reasons_off, idle=self._idle, hands=surroundings.hands,
@@ -349,9 +374,14 @@ class Parts:
         )  # fmt: skip
         focus = FocusPage(
             clock, calendar, following=self.following, silent=silent, began=self._day_began,
-            quieted=lambda: self.today.held(), look=self.glances.told,
+            quieted=lambda: self.today.held(), learning=self.learning,
             other_macs=lambda: self.link.belongs, watched=surroundings.watched,
             chosen=lambda: self.settings.now,
+        )  # fmt: skip
+        self._camera_page = CameraPage(
+            clock, calendar, paused=lambda: self.quiet.paused, look=self.glances.told,
+            stands=self.watching.stands, sight=self.sight, began=self._day_began,
+            watched=surroundings.watched,
         )  # fmt: skip
         spoken = SpokenPage(
             clock, calendar, spoken=desk.helpfulness,
@@ -361,13 +391,15 @@ class Parts:
             clock,
             {
                 "focus": (MessageType.FOCUS_VIEW, focus.view),
+                "camera": (MessageType.CAMERA_VIEW, self._camera_page.view),
                 "interruptions": (MessageType.SPOKEN_VIEW, spoken.view),
             },
-            self.glances.look_up,
+            self.glances.look_up, self._camera_is_shown,
         )
         about_focus = AboutFocus(
-            server, following=self.following, spoken=desk.helpfulness, breaks=self.breaks,
-            pages=self.pages, today=self.today,
+            server, following=self.following, sight=self.sight, question=self.question,
+            learning=self.learning, spoken=desk.helpfulness, breaks=self.breaks, pages=self.pages,
+            today=self.today,
         )  # fmt: skip
         self.reception = Reception(
             server, clock,
@@ -396,9 +428,11 @@ class Parts:
         erased("derived", self.day.forget, between=self.day.forget_between)
         # Those of sessions that are left by then are still theirs.
         erased("derived", self.goals.forget, between=self._forget_goals_between)
-        for owner in (self.rows, desk.helpfulness, self.breaks, self.onward):
+        for owner in (self.rows, desk.helpfulness, self.breaks, self.onward, self.question):
             erased("derived", owner.forget, between=owner.forget_between)
         erased("derived", self.following.erased, between=self.following.forget_between)
+        erased("derived", self.sight.erased, between=self.sight.forget_between)
+        home.maintenance.while_erased("derived", self._learn_anew)
         # The rows themselves go with the rest. Nobody has another copy of them.
         erased("derived", nullcontext, between=about_claude.went.forget)
         home.maintenance.while_erased("interventions", desk.coordinator.forget)
@@ -418,6 +452,7 @@ class Parts:
         """Take up what was written down, before anybody is spoken to or measured."""
 
         await self.following.load()
+        await self.sight.load()
         await self.settings.load()
         await take_over_reasons(self._desk.consent, self.settings)
         self._settings_changed(frozenset(type(self.settings.now).model_fields))
@@ -436,6 +471,7 @@ class Parts:
         await self.sessions.load()
         await self.breaks.load()
         await self.onward.load()
+        await self.question.load()
         await self.erasing.load()
         if self.study is not None:
             await self.study.start()
@@ -447,6 +483,7 @@ class Parts:
                 f"{count(damaged, 'suggestion').capitalize()} from earlier could not be read, and"
                 f" {'is' if damaged == 1 else 'are'} left aside."
             )
+        self._loaded = True
 
     def loops(self) -> dict[str, Loop]:
         """What goes on for as long as Cortex runs."""
@@ -469,6 +506,7 @@ class Parts:
         """From now on nothing new begins, and nobody can agree to anything any more."""
 
         self._ending = True
+        self.watching.changed()
         self._desk.coordinator.set_execution_mode("suggest_only")
 
     async def undo_what_is_open(self, within: float) -> None:
@@ -506,6 +544,7 @@ class Parts:
         await self.sessions.close()
         await self.day.close()
         await self.onward.keep()
+        await self.sight.close()
         await self.following.close()
         await self.sharing.close()
 
@@ -553,12 +592,21 @@ class Parts:
         self.looking.forget()
         self.diagnostics.forget_between(first, until)
 
+    @asynccontextmanager
+    async def _learn_anew(self, first: int, until: int) -> AsyncIterator[None]:
+        """From what is left of their answers."""
+
+        yield
+        self.learning.forget()
+
     async def _forget_old_times(self) -> None:
         """What the estimate knows of a day goes together with the day."""
 
         kept, calendar = self._config.storage.session_retention_days, self._calendar()
         first = day_of(self._clock.unix_ms(), calendar) - timedelta(days=kept)
-        await self.following.estimate.forget(0, at_hour(first, NIGHT_ENDS, calendar))
+        until = at_hour(first, NIGHT_ENDS, calendar)
+        await self.following.estimate.forget(0, until)
+        await self.sight.forget_before(until)
 
     async def _goes_on(self, suggestion: str) -> bool:
         """Somebody who is there has still to take it back."""
@@ -589,8 +637,10 @@ class Parts:
             "reasons_off" in names and shown is not None and shown.rule in now.reasons_off
         ):
             self._spawn(self.card.withdraw("switched off"), "cortex-withdraw")
-        if names & {"look_if_there", "camera"} and now.look_if_there:
-            self._spawn(self.glances.switched_on(), "cortex-glance")
+        if names & {"look_at_work", "look_if_there", "camera"} and (now.look_at_work or now.look_if_there):
+            self._spawn(self._it_may_look(), "cortex-glance")
+        elif names & {"look_at_work", "keyboard_and_mouse"}:
+            self.watching.changed()
         self.following.changed()
 
     def _settings_kept(self) -> None:
@@ -620,8 +670,9 @@ class Parts:
         stop keeps no other from it."""
 
         for stop in (
-            self.looking.pause, self.about_claude.nothing_unread, self.programs.pause,
-            self.attempts.forget, self.following.changed,
+            self.looking.pause, self.watching.changed, self.question.stop,
+            self.about_claude.nothing_unread,
+            self.programs.pause, self.attempts.forget, self.following.changed,
         ):  # fmt: skip
             try:
                 stop()
@@ -650,6 +701,7 @@ class Parts:
         """Others have begun to look at this screen, or do not any more."""
 
         self.card.nudge()
+        self.question.stop()
         self.pages.tell()
         self.asking.look_again()
 
@@ -658,10 +710,21 @@ class Parts:
 
         if self.onward.saw():
             await self.onward.keep()
+        self.watching.look()
+        await self.question.look()
+        await self.learning.look()
         if (idle := self.presence.idle()) is not None:
             self.glances.look(idle)
             if self.following.aside and self.glances.only_watches(idle):
                 await self.breaks.watches()
+
+    def _may_ask(self) -> bool:
+        now = self.settings.now
+        may = now.ask_how_it_was and now.keyboard_and_mouse and not self.quiet.paused
+        return may and not self._surroundings.watched() and not self._ending
+
+    def _say_question(self, view: QuestionView) -> None:
+        self._server.say(MessageType.QUESTION_VIEW.value, view.model_dump(mode="json"), "desktop")
 
     def _day_changed(self) -> None:
         self.today.changed()
@@ -678,6 +741,33 @@ class Parts:
         self.today.changed()
         self.sessions.changed()
         self.sharing.look()
+
+    # -- the camera --------------------------------------------------------
+
+    def _may_watch(self) -> bool:
+        """Without an estimate there is nothing to look for."""
+
+        now = self.settings.now
+        may = now.look_at_work and now.keyboard_and_mouse and not self.quiet.paused
+        return may and self._loaded and not self._ending
+
+    def _may_glance(self) -> bool:
+        now = self.settings.now
+        return now.look_if_there and not now.look_at_work and not self.quiet.paused
+
+    async def _it_may_look(self) -> None:
+        """Somebody has switched on something with the camera, or has chosen another one. macOS asks
+        them now, if it has never done so."""
+
+        await self.glances.switched_on()
+        self.watching.changed()
+
+    def _camera_is_shown(self, on: bool) -> None:
+        self.watching.show = self._show_face if on else None
+
+    def _show_face(self, points: Outline) -> None:
+        if self._camera_page.shows_face:
+            self.pages.say("camera", MessageType.FACE, Face(points=list(points)))
 
     # -- answers to questions of the parts ---------------------------------
 

@@ -25,8 +25,6 @@ from cortex.apps.desktop_shell.views.settings.store import Store
 from cortex.apps.desktop_shell.views.waiting import Waiting
 from cortex.libs.schemas.realtime import (
     Happened,
-    LookView,
-    Measured,
     StateUpdatePayload,
     StoreHealth,
 )
@@ -147,8 +145,6 @@ def _of_diagnostics() -> States:
         "not running": partial(_diagnostics, None, running=False),
         "a report": partial(_diagnostics, lately, then=lambda page: page.report.open(True)),
         "a report on its way": partial(_diagnostics, well, then=lambda page: page.report.send.click()),
-        "the camera opens": partial(_diagnostics, well, then=lambda page: page.look.button.click()),
-        **{state: partial(_diagnostics, well, then=_look(view)) for state, view in LOOKS.items()},
     }
 
 
@@ -292,22 +288,6 @@ def _eight(linked: dict[str, Any]) -> dict[str, Any]:
 
 # -- Diagnostics ------------------------------------------------------------
 
-_JUST_NOW = AT - 240_000
-LOOKS = {
-    "after a look": LookView(
-        at=_JUST_NOW, pulse=Measured(value=71.6, sure=0.97, witnessed=True),
-        breathing=Measured(value=14.2, sure=0.84),
-    ),
-    "a first look": LookView(
-        at=_JUST_NOW, pulse=Measured(value=71.6, sure=0.97), breathing=Measured(value=14.2, sure=0.95)
-    ),
-    "a look that saw little": LookView(
-        at=_JUST_NOW, pulse=Measured(why="too dark"), breathing=Measured(why="no shoulders")
-    ),
-    "looking": LookView(until=AT + 42_000),
-    "no look now": LookView(refused="you are on a call"),
-    "no look without macOS": LookView(refused="macOS doesn’t let Cortex use the camera", by_macos=True),
-}
 HAPPENED = (
     (0, "Chrome connected."), (4 * 60_000, "The camera was open for 60 seconds, because you asked for a look."),
     (90 * 60_000, "VS Code disconnected."), (20 * 3_600_000, "Cortex started."),
@@ -338,18 +318,8 @@ def _diagnostics(
     if update is not None:
         page.apply_state(update)
     then(page)
-    # Time stands still in a picture.
-    page.look._second.stop()
     window.resize(window.width(), max(SettingsPage.LEAST[1], page.column.heightForWidth(WIDEST)))
     return window
-
-
-def _look(view: LookView) -> Callable[[DiagnosticsPage], None]:
-    def ask_and_answer(page: DiagnosticsPage) -> None:
-        page.look.button.click()
-        page.apply_look(view)
-
-    return ask_and_answer
 
 
 def _quieted(kind: Literal["quiet", "pause"], title: str, detail: str = "") -> Callable[[DiagnosticsPage], None]:

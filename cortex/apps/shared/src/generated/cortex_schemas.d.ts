@@ -91,6 +91,9 @@ export type MessageType =
   | "CLAUDE_VIEW"
   | "PAGE_WATCH"
   | "FOCUS_VIEW"
+  | "CAMERA_VIEW"
+  | "FACE"
+  | "QUESTION_VIEW"
   | "SPOKEN_VIEW"
   | "MACS_VIEW"
   | "SUGGESTION_ACT"
@@ -403,6 +406,128 @@ export interface CameraChoice {
   chosen?: boolean;
 }
 /**
+ * The page 'Camera'. Goes to the desktop app alone, while it is seen.
+ */
+export interface CameraView {
+  rev: number;
+  /**
+   * 'The camera is open.'
+   */
+  title: string;
+  text?: string;
+  /**
+   * Then the points of the face are drawn, see Face.
+   */
+  open?: boolean;
+  /**
+   * Beside them.
+   *
+   * @maxItems 6
+   */
+  seen?:
+    | []
+    | [SeenRow]
+    | [SeenRow, SeenRow]
+    | [SeenRow, SeenRow, SeenRow]
+    | [SeenRow, SeenRow, SeenRow, SeenRow]
+    | [SeenRow, SeenRow, SeenRow, SeenRow, SeenRow]
+    | [SeenRow, SeenRow, SeenRow, SeenRow, SeenRow, SeenRow];
+  look?: LookRow;
+  /**
+   * Somebody can ask for a look of a minute.
+   */
+  minute?: boolean;
+  /**
+   * Nothing before there is enough to draw.
+   */
+  today?: SeenDay | null;
+}
+/**
+ * One thing that the camera tells of somebody at this moment.
+ */
+export interface SeenRow {
+  /**
+   * 'Pulse'.
+   */
+  name: string;
+  /**
+   * '72 a minute'.
+   */
+  said: string;
+}
+/**
+ * What there is to say beside the switches of the camera.
+ */
+export interface LookRow {
+  /**
+   * There is a camera. Without one there is nothing to switch on.
+   */
+  there?: boolean;
+  /**
+   * 'macOS will ask you first.', or when it last looked.
+   */
+  note?: string;
+  /**
+   * Set if macOS forbids it: the button that opens its settings.
+   */
+  allow?: string;
+  /**
+   * Only if there is a choice. The one of this Mac comes first. While none is chosen, none is used.
+   */
+  cameras?: CameraChoice[];
+}
+/**
+ * Today, as the camera has seen it: a few lines over the same hours.
+ */
+export interface SeenDay {
+  /**
+   * Unix milliseconds, as is the end.
+   */
+  start: number;
+  end: number;
+  ticks?: Tick[];
+  /**
+   * The moment of the first height of each line.
+   */
+  first: number;
+  /**
+   * @maxItems 3
+   */
+  curves: [] | [Curve] | [Curve, Curve] | [Curve, Curve, Curve];
+  /**
+   * What the thin line is.
+   */
+  note: string;
+}
+/**
+ * A labelled hour.
+ */
+export interface Tick {
+  at: number;
+  label: string;
+}
+/**
+ * What the camera has read of one thing, all through today.
+ */
+export interface Curve {
+  /**
+   * 'Pulse'.
+   */
+  name: string;
+  /**
+   * '64 to 81 a minute, usually 70'.
+   */
+  said: string;
+  /**
+   * How high the thin line lies, in hundredths of the room. It is what is usual for this person, or the middle of today as long as nobody knows that.
+   */
+  usual: number;
+  /**
+   * The line, every five minutes. Nothing where nobody could tell.
+   */
+  heights: (number | null)[];
+}
+/**
  * Something the person can press, and what it asks for.
  */
 export interface Choice {
@@ -613,13 +738,6 @@ export interface Timetable {
   spoken: string;
 }
 /**
- * A labelled hour.
- */
-export interface Tick {
-  at: number;
-  label: string;
-}
-/**
  * One Mac: one ruled line.
  */
 export interface Lane {
@@ -696,7 +814,7 @@ export interface Part {
  * What the person can say about a stretch of their day. It has the last word.
  */
 export interface Word {
-  word: "hard" | "easy" | "not one thing";
+  word: "hard" | "usual" | "easy" | "not one thing";
   /**
    * 'It wasn’t'.
    */
@@ -866,43 +984,37 @@ export interface FocusView {
    * The button for that: 'Connect Chrome'. Without `silent` it belongs to the title: nothing can be told without it.
    */
   connect?: string;
-  hard?: HardRow | null;
-  look?: LookRow | null;
+  how?: HowRow | null;
+  learned?: LearnedView | null;
 }
 /**
- * The row in which somebody can say that it is hard going.
+ * The row in which somebody can say how the last half hour was.
  */
-export interface HardRow {
+export interface HowRow {
   /**
-   * What it does, or 'Said at 14:32, until about 16:30.'
+   * What it does, or 'Hard going, you said at 14:32. Holds until about 16:30.'
    */
   text: string;
   /**
-   * Then the button takes it back.
+   * What they can say.
+   *
+   * @maxItems 3
    */
-  said?: boolean;
-  label: string;
+  answers?: [] | [Word] | [Word, Word] | [Word, Word, Word];
+  /**
+   * What they have said, instead of the answers. Its label takes it back.
+   */
+  said?: Word | null;
 }
 /**
- * The row about looking whether somebody is there.
+ * What can be told from their own answers, and how often that would have been right.
  */
-export interface LookRow {
+export interface LearnedView {
   /**
-   * There is a camera. Without one the row has a note and no switch.
+   * 'It can’t tell yet.'
    */
-  there?: boolean;
-  /**
-   * 'macOS will ask you first.', or when it last looked.
-   */
-  note?: string;
-  /**
-   * Set if macOS forbids it: the button that opens its settings.
-   */
-  allow?: string;
-  /**
-   * Only if there is a choice. The one of this Mac comes first. While none is chosen, none is used.
-   */
-  cameras?: CameraChoice[];
+  title: string;
+  text: string;
 }
 /**
  * What ``FORGET_DAYS`` is about.
@@ -1309,6 +1421,27 @@ export interface LeetCodeContext {
    */
   accepted?: boolean;
 }
+/**
+ * What there is to say beside the switches of the camera.
+ */
+export interface LookRow1 {
+  /**
+   * There is a camera. Without one there is nothing to switch on.
+   */
+  there?: boolean;
+  /**
+   * 'macOS will ask you first.', or when it last looked.
+   */
+  note?: string;
+  /**
+   * Set if macOS forbids it: the button that opens its settings.
+   */
+  allow?: string;
+  /**
+   * Only if there is a choice. The one of this Mac comes first. While none is chosen, none is used.
+   */
+  cameras?: CameraChoice[];
+}
 export interface MacView {
   id: string;
   label: string;
@@ -1431,6 +1564,35 @@ export interface ProtocolErrorPayload {
   supported_protocol_versions?: string[];
 }
 /**
+ * 'How was the last half hour?' A small window asks it a few times a day, if somebody has switched
+ * that on. Goes to the desktop app alone.
+ */
+export interface QuestionView {
+  rev: number;
+  /**
+   * Empty: nobody is asked any more, and the window goes.
+   */
+  id: string;
+  title?: string;
+  /**
+   * What it is for. Only the first time.
+   */
+  text?: string;
+  /**
+   * @maxItems 3
+   */
+  answers?: [] | [Word] | [Word, Word] | [Word, Word, Word];
+  /**
+   * It is about this time, and so is the answer.
+   */
+  start?: number;
+  end?: number;
+  /**
+   * The window goes by itself then.
+   */
+  ends?: number | null;
+}
+/**
  * Bring the desktop app to the front.
  */
 export interface RaiseDashboardMessage {
@@ -1540,9 +1702,9 @@ export interface RequestView {
  * A person said how a stretch of their day was, or took that back.
  */
 export interface SaidAct {
-  word: "hard" | "easy" | "not one thing";
+  word: "hard" | "usual" | "easy" | "not one thing";
   /**
-   * Together with `end`. Without both it is about now: 'It is hard going'.
+   * Together with `end`. Without both it is about the last half hour.
    */
   start?: number | null;
   end?: number | null;

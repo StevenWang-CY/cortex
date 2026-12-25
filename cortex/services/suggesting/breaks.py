@@ -81,7 +81,9 @@ class Lately(NamedTuple):
 class Breaks:
     """Asked at every look whether one is due. What was offered is written down, and ``was_taken``
     hears of each that was taken. ``here`` is the name that this Mac has on the line, and ``hard``
-    says when they have said last that it is hard going, if that still holds."""
+    says when they have said last that it is hard going, if that still holds. ``looks_hard`` is what
+    was learned from their answers, once it has proven itself. That is a guess and not their word: it
+    has a break come sooner, and never one more."""
 
     def __init__(
         self,
@@ -92,6 +94,7 @@ class Breaks:
         here: str,
         chosen: Callable[[], Chosen],
         hard: Callable[[], int | None],
+        looks_hard: Callable[[], bool],
         was_taken: Callable[[], Awaitable[None]],
     ) -> None:
         self._clock = clock
@@ -99,6 +102,7 @@ class Breaks:
         self._here = here
         self._chosen = chosen
         self._hard = hard
+        self._looks_hard = looks_hard
         self._was_taken = was_taken
         self._record = Record(store, BREAKS, self._to_json)
         self._offers: list[Offer] = []
@@ -146,7 +150,8 @@ class Breaks:
         if wish.offer_breaks == "never":
             return False
         # Somebody who is stuck is with one thing as well. Their own word says which it is.
-        enough = HARD if self._hard() is not None else TOO_LONG if deep else LONG
+        is_hard = self._hard() is not None or self._looks_hard()
+        enough = HARD if is_hard else TOO_LONG if deep else LONG
         return self._worked_since(self._rested) >= enough and self._may_offer()
 
     # -- what becomes of it ------------------------------------------------

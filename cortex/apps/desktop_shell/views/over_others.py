@@ -1,7 +1,7 @@
 """What macOS has to be told about the windows that stand over other programs' windows.
 
-There are two: the card with a suggestion, and the dark of a break. Somebody is in the middle
-of something when they come, and goes on with it when they have gone. Where Qt does not draw
+There are three: the card with a suggestion, the question how it was, and the dark of a break.
+Somebody is in the middle of something when they come, and goes on with it when they have gone. Where Qt does not draw
 through AppKit, nothing here does anything.
 """
 

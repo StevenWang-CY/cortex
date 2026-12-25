@@ -2,8 +2,9 @@
 
 None is built before that, or even loaded. The main window comes when somebody opens Cortex, the
 card when there is a suggestion, the window of a request when somebody wants to read what Claude
-would get about that, the breathing screen when a break begins, and the window of the first day
-for whoever has not been to its end. The mark in the menu bar is always there.
+would get about that, the breathing screen when a break begins, a question if they have asked to be
+asked, and the window of the first day for whoever has not been to its end. The mark in the menu bar
+is always there.
 
 If one of them cannot be built, all the others are there, Cortex works, and the menu says it.
 """
@@ -26,12 +27,13 @@ from cortex.apps.desktop_shell.views.menubar.menu import MenuBar
 from cortex.apps.desktop_shell.views.setup.progress import Progress
 from cortex.apps.desktop_shell.window import MainWindow
 from cortex.libs.schemas import realtime
-from cortex.libs.schemas.views import RequestView, SuggestionView
+from cortex.libs.schemas.views import QuestionView, RequestView, SuggestionView
 from cortex.services.keeping.local_time import this_mac
 
 if TYPE_CHECKING:
     from cortex.apps.desktop_shell.views.breathing.screen import BreathingScreen
     from cortex.apps.desktop_shell.views.claude.window import RequestWindow
+    from cortex.apps.desktop_shell.views.question import QuestionSheet
     from cortex.apps.desktop_shell.views.setup.window import SetupWindow
     from cortex.apps.desktop_shell.views.suggestion.card import SuggestionCard
 
@@ -71,6 +73,7 @@ class Windows(QObject):
         self._card: SuggestionCard | None = None
         self._request: RequestWindow | None = None
         self._breathing: BreathingScreen | None = None
+        self._question: QuestionSheet | None = None
         self._lacking: set[str] = set()
 
         cortex = shared.cortex
@@ -80,6 +83,7 @@ class Windows(QObject):
         self.menu = apart(self._menu)
         cortex.suggestion.follow(self._suggest)
         cortex.requests.follow(self._show_a_request)
+        cortex.question.follow(self._ask)
         cortex.called.follow(self.show)
         cortex.breathe = self._breathe
 
@@ -228,6 +232,25 @@ class Windows(QObject):
             cortex.standing.follow(lambda now: None if now.running == "running" else window.lose())
         return self._request
 
+    # -- a question ----------------------------------------------------------
+
+    @_one_of_them
+    def _ask(self, view: QuestionView) -> None:
+        if self._question is not None or view.id:
+            self.question.apply(view)
+
+    @property
+    def question(self) -> QuestionSheet:
+        if self._question is None:
+            from cortex.apps.desktop_shell.views.question import QuestionSheet
+
+            cortex = self._shared.cortex
+            self._question = sheet = QuestionSheet(self._shared.clock)
+            sheet.said.connect(cortex.say_how_it_was)
+            cortex.day.follow(lambda day: sheet.hide_words(day.hide_words))
+            cortex.standing.follow(lambda now: None if now.running == "running" else sheet.forget())
+        return self._question
+
     # -- a break ------------------------------------------------------------
 
     @_one_of_them
@@ -264,14 +287,16 @@ class Windows(QObject):
     def built(self) -> tuple[QWidget, ...]:
         """Those that somebody has needed so far."""
 
-        every = self._main, self.first_day, self._card, self._request, self._breathing
+        every = (
+            self._main, self.first_day, self._card, self._request, self._breathing, self._question,
+        )
         return tuple(window for window in every if window is not None)
 
     def build_all(self) -> None:
         """Every window and every page, without showing one. Where something was left out when the
         app was packed, this fails, and not somebody's first suggestion."""
 
-        windows = {self.main, self.card, self.request, self.breathing}
+        windows = {self.main, self.card, self.request, self.breathing, self.question}
         logger.info("startup.windows built=%d pages=%d", len(windows), self.main.build_all())
 
 

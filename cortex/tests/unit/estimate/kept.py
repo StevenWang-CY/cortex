@@ -105,7 +105,7 @@ class Desk:
             self.estimate.here()
 
     def at(
-        self, thing: str, seconds: int = 0, role: str = "work", *,
+        self, thing: str | None, seconds: int = 0, role: str = "work", *,
         reading: bool = False, every: int = 10,
     ) -> None:
         self.estimate.turn(thing, role, reading=reading)

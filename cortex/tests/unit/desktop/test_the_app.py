@@ -604,7 +604,7 @@ def test_cortex_knows_while_somebody_sees_the_day(opens: Open) -> None:
 
 def test_a_look_with_the_camera(opens: Open) -> None:
     app = opens()
-    app.window.show_place("settings", "diagnostics")
+    app.window.show_place("settings", "camera")
     app.reads("Look for a minute")
     button(app.window, "Look for a minute").click()
     eyes = mac_of(app).eyes

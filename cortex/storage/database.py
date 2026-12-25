@@ -34,7 +34,7 @@ T = TypeVar("T")
 
 MINIMUM_SQLITE_VERSION = (3, 37, 0)
 """The first one that knows ``STRICT`` tables."""
-CURRENT_SCHEMA_VERSION = 6
+CURRENT_SCHEMA_VERSION = 7
 CORTEX_APPLICATION_ID = 0x43545831
 """``CTX1``, as SQLite writes it into the file. A file with another one belongs to another program."""
 DEFAULT_SESSION_RETENTION_DAYS = 180

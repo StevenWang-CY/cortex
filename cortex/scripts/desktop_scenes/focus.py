@@ -12,17 +12,13 @@ from cortex.apps.desktop_shell.views.settings.focus import FocusPage
 from cortex.apps.desktop_shell.views.settings.page import SettingsPage
 from cortex.apps.desktop_shell.views.settings.store import Store
 from cortex.apps.desktop_shell.views.waiting import Waiting
-from cortex.libs.schemas.views import FocusView, HardRow, Tick
+from cortex.libs.schemas.views import FocusView, HowRow, Tick, Word
 from cortex.scripts.desktop_scenes import CHINESE, LONG, STOPPED, Scene, documents
 from cortex.scripts.desktop_scenes.settings import framed
 from cortex.services.presentation.words import LOOKED_ON
 
 Then = Callable[[FocusPage], object]
 _CHOSEN: Final[dict[str, dict[str, Any]]] = {
-    "it has looked": {"look_if_there": True},
-    "the camera is forbidden": {"look_if_there": True},
-    "two cameras": {"look_if_there": True},
-    "a camera to be chosen": {"look_if_there": True},
     "switched off": {"keyboard_and_mouse": False},
 }
 """What somebody has chosen, where the document follows from that."""
@@ -38,16 +34,12 @@ def scenes() -> Iterator[Scene]:
         "not taken": partial(page_of, "with one thing", then=_in_vain),
         "forget it": partial(page_of, "with one thing", then=lambda page: page.forget.ask.open()),
         "forgotten": partial(page_of, "nothing yet", then=lambda page: page.apply_forgotten(True)),
-        "which camera": partial(page_of, "two cameras", then=_which, look_if_there=True),
-        "forbidden, and not wanted": partial(page_of, "the camera is forbidden"),
         "by twelve hours": partial(page_of, _by_twelve()),
         "as small as it gets": partial(page_of, "with one thing", size=SettingsPage.LEAST),
         "large": partial(page_of, "with one thing", size=(1500, 900)),
-        "long words": partial(page_of, _in(LONG), look_if_there=True),
-        "Chinese words": partial(page_of, _in(CHINESE), look_if_there=True),
-        "Chinese words, as small as it gets": partial(
-            page_of, _in(CHINESE), look_if_there=True, size=SettingsPage.LEAST
-        ),
+        "long words": partial(page_of, _in(LONG)),
+        "Chinese words": partial(page_of, _in(CHINESE)),
+        "Chinese words, as small as it gets": partial(page_of, _in(CHINESE), size=SettingsPage.LEAST),
     }
     for name, build in ways.items():
         yield Scene(f"focus, {name}", build, view=True)
@@ -75,8 +67,8 @@ def page_of(
 
 
 def _say_so(page: FocusPage) -> None:
-    page.hard.press.click()
-    page.hard.press.notice()
+    page.how.answers[2].click()
+    page.how.answers[2].notice()
 
 
 def _wait(page: FocusPage) -> None:
@@ -85,14 +77,9 @@ def _wait(page: FocusPage) -> None:
 
 
 def _in_vain(page: FocusPage) -> None:
-    page.hard.press.click()
+    page.how.answers[2].click()
     for waiting in page.findChildren(Waiting):
         waiting.give_up()
-
-
-def _which(page: FocusPage) -> None:
-    assert page.cameras.which is not None
-    page.cameras.which.open()
 
 
 def _by_twelve() -> FocusView:
@@ -106,11 +93,7 @@ def _by_twelve() -> FocusView:
 def _in(words: str) -> FocusView:
     """Every sentence as long as it could be, or in another script."""
 
-    two = view_of("two cameras").look
-    assert two is not None
-    cameras = tuple(camera.model_copy(update={"name": words}) for camera in two.cameras)
     return view_of(
         "with one thing", title=f"{words}。" if words == CHINESE else f"{words}.", text=words, silent=words,
-        connect=words, hard=HardRow(text=words, label=words),
-        look=two.model_copy(update={"note": words, "cameras": cameras}),
+        connect=words, how=HowRow(text=words, said=Word(word="hard", label=words)),
     )

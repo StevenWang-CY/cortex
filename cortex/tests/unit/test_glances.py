@@ -72,6 +72,20 @@ class Reader:
         return self.glances.idle(self.now - self.touched)
 
 
+async def test_what_the_camera_sees_while_it_is_open_counts_like_a_glance(reader: Reader) -> None:
+    reader.wanted = False
+    await reader.is_still(4)
+    reader.glances.saw()
+    assert reader.idle == 0 and reader.heard == ["there"]
+    await reader.is_still(1)
+    assert reader.idle == 60
+    reader.glances.saw_nobody(reader.now - reader.touched)
+    assert reader.idle is None and reader.heard == ["there", "away"]
+    reader.glances.saw()  # they are back, and have touched nothing yet
+    assert reader.idle == 0
+    assert not reader.eyes.uses
+
+
 @pytest.fixture
 async def reader() -> AsyncIterator[Reader]:
     reader = Reader()

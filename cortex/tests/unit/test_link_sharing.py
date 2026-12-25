@@ -84,7 +84,7 @@ def test_nobody_adds_something_without_saying_whether_it_travels() -> None:
     of_the_settings = {"quiet_hours", "suggestions_an_hour", "dollars_a_day"}
     never_of_the_settings = {
         "suggestions", "execution_mode", "reasons_off", "offer_breaks", "break_after_minutes",
-        "keyboard_and_mouse", "camera", "look_if_there", "claude",
+        "keyboard_and_mouse", "camera", "look_at_work", "look_if_there", "ask_how_it_was", "claude",
         "claude_terms", "claude_through", "bedrock_region", "claude_code", "claude_ahead",
         "new_tab_page", "verbose",
     }  # fmt: skip

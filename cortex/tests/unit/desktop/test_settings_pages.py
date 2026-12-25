@@ -70,7 +70,7 @@ def test_the_places_stand_in_their_order_and_only_those_that_there_are() -> None
 
 def test_focus_and_strain_has_its_place_after_browser_and_editor() -> None:
     names = [name for name, _ in PLACES]
-    assert names.index("focus") == names.index("programs") + 1 and "camera" not in names
+    assert names.index("focus") == names.index("programs") + 1 and names.index("camera") == names.index("focus") + 1
 
 
 def test_a_page_is_opened_by_its_name_or_by_a_press() -> None:

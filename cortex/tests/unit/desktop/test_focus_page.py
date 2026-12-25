@@ -8,7 +8,6 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 
-from cortex.apps.desktop_shell.ui.button import Button
 from cortex.apps.desktop_shell.ui.rows import Row
 from cortex.apps.desktop_shell.views.settings.focus import FocusPage
 from cortex.apps.desktop_shell.views.settings.store import MOMENT, NOT_TAKEN, Store, as_said
@@ -32,7 +31,8 @@ from cortex.tests.support.reading import read
 from cortex.tests.support.settings import button, control_of, in_sight, opened, row_of, running
 from cortex.tests.unit.desktop.listening import everything_read_out
 
-ROWS = ["Estimate focus and strain", "It is hard going", "Check that you’re there"]
+HOW, SWITCH, ASK = "How was the last half hour?", "Estimate focus and strain", "Ask me how it was"
+ROWS = [HOW, SWITCH, ASK]
 
 
 def page_on(
@@ -57,7 +57,6 @@ def pressed(page: FocusPage) -> list[object]:
     for signal in (page.said, page.place_wanted, page.remedy_wanted):
         signal.connect(acts.append)
     page.forget_wanted.connect(lambda: acts.append("forget"))
-    page.camera_access_wanted.connect(lambda: acts.append("camera access"))
     return acts
 
 
@@ -67,14 +66,14 @@ def pressed(page: FocusPage) -> list[object]:
 @pytest.mark.parametrize("state", list(documents("focus")))
 def test_every_word_of_the_document_can_be_read(state: str) -> None:
     view = view_of(state)
-    chosen = {"look_if_there": view.look is not None and bool(view.look.allow or view.look.cameras)}
-    page, _, _ = page_on(view, keyboard_and_mouse=view.on, **chosen)
+    page, _, _ = page_on(view, keyboard_and_mouse=view.on)
     seen = " / ".join(one.words for one in read(page.window()))
     said = [view.title, view.text, view.usual_note, view.silent, view.connect]
-    if view.hard is not None:
-        said += [view.hard.text, view.hard.label]
-    if view.look is not None:
-        said += [view.look.note, view.look.allow, *(one.name for one in view.look.cameras if one.chosen)]
+    if view.how is not None:
+        words = view.how.answers if view.how.said is None else (view.how.said,)
+        said += [view.how.text, *(word.label for word in words)]
+    if view.learned is not None:
+        said += [view.learned.title, view.learned.text]
     missing = [words for words in said if words and words.replace(" ", "") not in seen.replace(" ", "")]
     assert missing == [], seen
 
@@ -96,7 +95,7 @@ def test_how_to_read_the_drawing_stands_above_it() -> None:
 
 def test_switched_off_nothing_is_explained_that_is_not_there() -> None:
     page, _, _ = page_on("switched off", keyboard_and_mouse=False)
-    assert page.first_line.text() == "Switched off." and rows_of(page) == ROWS[:1]
+    assert page.first_line.text() == "Switched off." and rows_of(page) == [SWITCH]
     assert not page.usual.isVisible() and page.forget.isVisible(), "what it knew is still there"
 
 
@@ -104,7 +103,7 @@ def test_while_others_look_on_only_the_switch_is_left() -> None:
     page, _, _ = page_on()
     page.apply(FocusView(rev=2, title="Others may see this screen.", text="It is back later."))
     pump()
-    assert rows_of(page) == ROWS[:1] and not page.usual.isVisible()
+    assert rows_of(page) == [SWITCH] and not page.usual.isVisible()
 
 
 def test_an_older_document_says_nothing_about_now() -> None:
@@ -138,10 +137,10 @@ def test_without_cortex_it_says_so_and_only_the_switch_can_wait() -> None:
     store.lose(STOPPED)
     pump()
     assert page.first_line.text() == STOPPED.title and page.about.text() == STOPPED.text
-    assert rows_of(page) == ROWS[:1] and not page.forget.isVisible() and not page.usual.isVisible()
+    assert rows_of(page) == [SWITCH] and not page.forget.isVisible() and not page.usual.isVisible()
     button(page, "Start Cortex").click()
     assert acts == ["start"]
-    control_of(page, ROWS[0]).click()
+    control_of(page, SWITCH).click()
     assert heard == [], "nobody would hear it"
     store.hear({"settings": {}})
     assert heard == [{"change": {"keyboard_and_mouse": False}}], "now somebody does"
@@ -165,12 +164,12 @@ def test_in_the_frame_nobody_says_it_a_second_time() -> None:
 
 def test_the_switch_holds_at_once_and_says_why_if_it_did_not() -> None:
     page, store, heard = page_on()
-    switch = control_of(page, ROWS[0])
+    switch = control_of(page, SWITCH)
     assert switch.isChecked()
     switch.click()
     assert heard == [{"change": {"keyboard_and_mouse": False}}] and not switch.isChecked()
     store.hear({"settings": {}, "refused": {"keyboard_and_mouse": "It could not be saved"}})
-    assert switch.isChecked() and row_of(page, ROWS[0]).trouble.text() == "It could not be saved."
+    assert switch.isChecked() and row_of(page, SWITCH).trouble.text() == "It could not be saved."
 
 
 def test_what_cannot_be_told_without_it_has_the_one_filled_button() -> None:
@@ -192,124 +191,88 @@ def test_who_else_is_silent_has_a_row_and_no_filled_button() -> None:
     assert acts == ["programs"]
 
 
-# -- it is hard going -------------------------------------------------------------
+# -- how it was -------------------------------------------------------------------
 
 
-def test_it_is_hard_going_until_it_is_taken_back(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_it_is_said_in_one_of_three_words_until_it_is_taken_back(monkeypatch: pytest.MonkeyPatch) -> None:
     aloud = everything_read_out(monkeypatch)
     page, _, _ = page_on()
     acts = pressed(page)
-    say_so = button(page, "Say so")
-    say_so.click()
-    say_so.click()
+    assert [one.words for one in page.how.answers if one.isVisible()] == ["Easy", "As usual", "Hard going"]
+    hard = button(page, "Hard going")
+    hard.click()
+    hard.click()
     assert acts == [SaidAct(word="hard")], "once is enough"
     page.apply(view_of("said so"))
-    assert row_of(page, ROWS[1]).help.text() == "Said at 14:32, holds until about 16:30."
-    assert aloud == ["Said at 14:32, holds until about 16:30."]
+    said = "Hard going, you said at 15:12. That holds until about 17:15."
+    assert row_of(page, HOW).help.text() == said and aloud == [said]
+    assert not any(one.isVisible() for one in page.how.answers)
     button(page, "Take it back").click()
     assert acts[1:] == [SaidAct(word="hard", take_back=True)]
     page.apply(view_of("with one thing"))
-    assert button(page, "Say so") is say_so and not say_so.busy
+    assert button(page, "Hard going") is hard and not hard.busy and not page.how.take_back.isVisible()
+
+
+@pytest.mark.parametrize(("label", "word"), [("Easy", "easy"), ("As usual", "usual"), ("Hard going", "hard")])
+def test_each_word_is_the_one_that_stands_there(label: str, word: str) -> None:
+    page, _, _ = page_on()
+    acts = pressed(page)
+    button(page, label).click()
+    assert acts == [SaidAct.model_validate({"word": word})]
+
+
+def test_after_half_an_hour_it_can_be_said_anew_though_the_last_word_holds() -> None:
+    page, _, _ = page_on("said so a while ago")
+    assert "until about 16:30" in row_of(page, HOW).help.text()
+    assert all(one.isVisible() for one in page.how.answers) and not page.how.take_back.isVisible()
+
+
+def test_the_keyboard_goes_along_to_what_stands_there_then() -> None:
+    page, _, _ = page_on()
+    page.how.answers[0].setFocus(Qt.FocusReason.TabFocusReason)
+    QTest.keyClick(page.how.answers[0], Qt.Key.Key_Return)
+    page.apply(view_of("said that it was easy"))
+    pump()
+    assert page.window().focusWidget() is page.how.take_back
 
 
 def test_what_is_told_meanwhile_is_no_answer_to_the_press() -> None:
     page, _, _ = page_on()
-    button(page, "Say so").click()
+    button(page, "Hard going").click()
     page.apply(view_of("with several things"))
-    assert page.hard.press.busy
+    assert all(one.busy for one in page.how.answers), "and nobody says two things at once"
 
 
 def test_a_press_that_nobody_takes_says_so_and_is_set_back(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(Waiting, "LOST_MS", 30)
     page, _, _ = page_on(height=300)
     acts = pressed(page)
-    button(page, "Say so").click()
-    trouble = row_of(page, ROWS[1]).trouble
+    button(page, "Hard going").click()
+    trouble = row_of(page, HOW).trouble
     until(trouble.isVisible)
     pump()
     assert trouble.text() == as_said(NOT_TAKEN) and in_sight(trouble, page)
-    button(page, "Say so").click()
+    button(page, "Hard going").click()
     assert len(acts) == 2 and not trouble.isVisible()
 
 
-# -- whether somebody is there ------------------------------------------------------
+# -- what it learns -----------------------------------------------------------------------
 
 
-def test_the_camera_is_off_and_it_is_said_what_it_would_do() -> None:
-    page, _, heard = page_on("nothing yet")
-    row = row_of(page, ROWS[2])
-    assert not control_of(page, ROWS[2]).isChecked()
-    for said in ("opens for two or three seconds", "twice an hour", "no picture is kept", "macOS will ask you first."):
-        assert said in row.help.text().replace("\u00a0", " ")
-    control_of(page, ROWS[2]).click()
-    assert heard == [{"change": {"look_if_there": True}}]
+def test_whoever_wants_to_be_asked_says_so_and_nothing_else_is_asked_of_them() -> None:
+    page, _, heard = page_on()
+    assert not control_of(page, ASK).isChecked(), "nobody is asked who has not switched it on"
+    control_of(page, ASK).click()
+    assert heard == [{"change": {"ask_how_it_was": True}}]
 
 
-def test_that_macos_forbids_it_is_a_trouble_only_for_whoever_wants_it() -> None:
-    page, _, _ = page_on("the camera is forbidden")
-    acts = pressed(page)
-    row = row_of(page, ROWS[2])
-    assert row.help.text().endswith("macOS doesn’t let Cortex use the camera.") and not row.trouble.isVisible()
-    control_of(page, ROWS[2]).click()
+def test_what_it_has_learned_stands_under_a_name_of_its_own() -> None:
+    page, _, _ = page_on("it has learned")
+    assert page.learned.heading.text() == "What it learns from you"
+    assert page.learned.about.text().startswith("It has learned to tell. Of your last 100 answers")
+    page.apply(view_of("switched off", rev=2))
     pump()
-    assert row.trouble.text() == "macOS doesn’t let Cortex use the camera."
-    assert "doesn’t let" not in row.help.text(), "it is said once"
-    button(page, "Open System Settings").click()
-    assert acts == ["camera access"]
-    page.apply(view_of("with one thing"))
-    pump()
-    assert not row.trouble.isVisible() and not any(
-        one.words == "Open System Settings" for one in page.findChildren(Button) if one.isVisible()
-    )
-
-
-def test_without_a_camera_there_is_no_switch() -> None:
-    page, _, _ = page_on("no camera")
-    assert row_of(page, ROWS[2]).help.text() == "This Mac has no camera."
-    assert not page.there.switch.isVisible() and page.there.switch not in chain(page.window())
-    page.apply(view_of("with one thing"))
-    pump()
-    assert page.there.switch.isVisible(), "somebody has connected one"
-
-
-def test_which_camera_is_asked_once_it_may_look_and_there_is_a_choice() -> None:
-    page, store, heard = page_on("two cameras")
-    assert "Camera" not in rows_of(page)
-    store.hear({"settings": {"look_if_there": True}})
-    pump()
-    which = control_of(page, "Camera")
-    assert which.button.words == "MacBook Pro Camera"
-    which.button.click()
-    assert [spoken(one) for one in which.choices] == [
-        "MacBook Pro Camera, chosen", "Studio Display Camera", "Never mind",
-    ]
-    which.choices[1].click()
-    assert heard[-1] == {"change": {"camera": "desk"}} and which.button.words == "Studio Display Camera"
-    page.apply(view_of("with one thing"))
-    pump()
-    assert "Camera" not in rows_of(page), "the other one was unplugged"
-
-
-def test_a_camera_that_was_left_at_the_desk_is_not_the_one_it_looks_with() -> None:
-    page, _, _ = page_on("two cameras", look_if_there=True, camera="at the office")
-    assert control_of(page, "Camera").button.words == "MacBook Pro Camera"
-
-
-def test_a_mac_without_a_camera_of_its_own_has_none_until_somebody_chooses() -> None:
-    page, _, heard = page_on("a camera to be chosen", look_if_there=True)
-    which = control_of(page, "Camera")
-    assert which.button.words == "Choose one"
-    which.button.click()
-    assert [spoken(one) for one in which.choices] == ["Studio Display Camera", "Never mind"]
-    which.choices[0].click()
-    assert heard == [{"change": {"camera": "desk"}}]
-
-
-def test_an_open_question_stays_open_while_the_page_is_told_anew() -> None:
-    page, _, _ = page_on("two cameras", look_if_there=True)
-    control_of(page, "Camera").button.click()
-    page.apply(view_of("two cameras", rev=2, title="With several things in the last minutes."))
-    assert control_of(page, "Camera").is_open
+    assert not page.learned.isVisible()
 
 
 # -- forgetting -------------------------------------------------------------------------
@@ -368,25 +331,24 @@ def test_a_question_does_not_wait_for_somebody_to_come_back() -> None:
 
 
 def test_the_same_again_paints_nothing() -> None:
-    store, _ = running(look_if_there=True)
+    store, _ = running()
     page = FocusPage(store)
-    page.apply(view_of("two cameras"))
+    page.apply(view_of("with one thing"))
     window = opened(framed("focus", page, store))
     assert_at_rest(window)
     with counted() as count:
-        page.apply(view_of("two cameras", rev=2))
-        store.hear({"settings": {"look_if_there": True}})
+        page.apply(view_of("with one thing", rev=2))
+        store.hear({"settings": {}})
         pump()
     assert (count.paints, count.layouts) == (0, 0), count.who
 
 
 def test_the_whole_way_can_be_gone_by_keyboard() -> None:
-    page, _, _ = page_on("two cameras", look_if_there=True)
+    page, _, _ = page_on()
     assert [spoken(one) for one in chain(page.window())] == [
-        "Estimate focus and strain", "It is hard going, Say so", "Check that you’re there",
-        "Camera, MacBook Pro Camera", "Erase what it knows",
+        f"{HOW}, Easy", f"{HOW}, As usual", f"{HOW}, Hard going", SWITCH, ASK, "Erase what it knows",
     ]
     acts = pressed(page)
     for key in (Qt.Key.Key_Tab, Qt.Key.Key_Tab, Qt.Key.Key_Return):
         QTest.keyClick(page.window().focusWidget() or page.window(), key)
-    assert acts == [SaidAct(word="hard")]
+    assert acts == [SaidAct(word="usual")]

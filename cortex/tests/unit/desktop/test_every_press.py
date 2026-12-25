@@ -106,6 +106,10 @@ def on_focus(state: str, **chosen: Any) -> Scene:
     return settings("focus", then=lambda hand: hand.tells("FOCUS_VIEW", "focus", state), **chosen)
 
 
+def on_camera(state: str, **chosen: Any) -> Scene:
+    return settings("camera", then=lambda hand: hand.tells("CAMERA_VIEW", "camera", state), **chosen)
+
+
 def the_card(state: str) -> Scene:
     def scene(hand: Hand) -> View:
         hand.tells("SUGGESTION_VIEW", "suggestion", state)
@@ -158,6 +162,13 @@ def what_went(hand: Hand) -> None:
     about_claude(hand).what_goes.read.click()
 
 
+def a_question(hand: Hand) -> View:
+    hand.tells("QUESTION_VIEW", "question", "the first one")
+    # Long enough ago that the click was not meant for the window behind it.
+    hand.windows.question._came -= 1_000
+    return hand.windows.question
+
+
 def breathing(hand: Hand) -> View:
     screen = hand.windows.breathing
     screen._first_breath = screen._clock()
@@ -203,10 +214,10 @@ PLACES: dict[str, tuple[Scene, str]] = {
     "Focus and strain": (on_focus("with one thing"), ""),
     "Focus and strain, said so": (on_focus("said so"), "Focus and strain"),
     "Focus and strain, two are silent": (on_focus("two are silent"), "Focus and strain"),
-    "Focus and strain, two cameras": (on_focus("two cameras", look_if_there=True), "Focus and strain"),
-    "Focus and strain, no camera allowed": (
-        on_focus("the camera is forbidden", look_if_there=True), "Focus and strain",
-    ),
+    "Camera": (on_camera("closed"), ""),
+    "Camera, two of them": (on_camera("two cameras", look_if_there=True), "Camera"),
+    "Camera, forbidden": (on_camera("forbidden", look_if_there=True), "Camera"),
+    "Camera, while they work": (on_camera("it sees them", look_at_work=True), ""),
     "Claude": (settings("claude", claude=True), ""),
     "Claude, asked beforehand": (settings("claude", claude=True, claude_ahead=AHEAD), "Claude"),
     "Claude, an example": (settings("claude", then=an_example, claude=True), ""),
@@ -225,6 +236,7 @@ PLACES: dict[str, tuple[Scene, str]] = {
     "a card, not taken back": (the_card("not taken back"), "a card, done"),
     "a card, a break": (the_card("a break"), "a card"),
     "a request": (a_request("shown"), ""),
+    "a question": (a_question, ""),
     "a break": (breathing, ""),
 }
 """Where somebody is, and the place whose buttons are there as well, and need not be pressed again."""
@@ -412,6 +424,7 @@ PRESSES: dict[str, dict[str, str]] = {
         "Your Macs": "goes to MainWindow* settings macs",
         "Browser and editor": "goes to MainWindow* settings programs",
         "Focus and strain": "goes to MainWindow* settings focus",
+        "Camera": "goes to MainWindow* settings camera",
         "Claude": "goes to MainWindow* settings claude; REQUEST_WENT",
         "Privacy": "goes to MainWindow* settings privacy",
         "Diagnostics": "goes to MainWindow* settings diagnostics",
@@ -514,14 +527,16 @@ PRESSES: dict[str, dict[str, str]] = {
     },
     "Focus and strain": {
         "Estimate focus and strain": "SETTINGS_SYNC keyboard_and_mouse=False",
-        "It is hard going, Say so": "SAID_ACT word=hard",
-        "Check that you’re there": "SETTINGS_SYNC look_if_there=True",
+        "Ask me how it was": "SETTINGS_SYNC ask_how_it_was=True",
+        "How was the last half hour?, Easy": "SAID_ACT word=easy",
+        "How was the last half hour?, As usual": "SAID_ACT word=usual",
+        "How was the last half hour?, Hard going": "SAID_ACT word=hard",
         "Erase what it knows": "asks",
         "Erase what it knows / Erase it": "FORGET_FOCUS",
         "Erase what it knows / Never mind": "as before",
     },
     "Focus and strain, said so": {
-        "It is hard going, Take it back": "SAID_ACT word=hard take_back=True",
+        "Take it back": "SAID_ACT word=hard take_back=True",
     },
     "Focus and strain, two are silent": {
         (
@@ -529,14 +544,22 @@ PRESSES: dict[str, dict[str, str]] = {
             "Connect them"
         ): "goes to MainWindow* settings programs",
     },
-    "Focus and strain, two cameras": {
+    "Camera": {
+        "Look while I work": "SETTINGS_SYNC look_at_work=True",
+        "Check that you’re there": "SETTINGS_SYNC look_if_there=True",
+        "Look for a minute": "CAMERA_ACT what=look on=True",
+    },
+    "Camera, two of them": {
         "Camera, MacBook Pro Camera": "asks",
         "Camera, MacBook Pro Camera / MacBook Pro Camera, chosen": "SETTINGS_SYNC camera=built-in",
         "Camera, MacBook Pro Camera / Studio Display Camera": "SETTINGS_SYNC camera=desk",
         "Camera, MacBook Pro Camera / Never mind": "as before",
     },
-    "Focus and strain, no camera allowed": {
+    "Camera, forbidden": {
         "Open System Settings": "show_camera_access",
+    },
+    "Camera, while they work": {
+        "Look while I work": "SETTINGS_SYNC look_at_work=False",
     },
     "Claude": {
         "Let Claude write": "SETTINGS_SYNC claude=False; REQUEST_WENT",
@@ -596,7 +619,6 @@ PRESSES: dict[str, dict[str, str]] = {
         "Erase everything / Never mind": "as before",
     },
     "Diagnostics": {
-        "Look for a minute": "CAMERA_ACT what=look on=True",
         "Write more into the log": "SETTINGS_SYNC verbose=True",
         "Report a problem": "asks",
         "Copy a report": f"copies Cortex {VERSION}",
@@ -678,6 +700,18 @@ PRESSES: dict[str, dict[str, str]] = {
         "Read their rules": RULES,
         "Send it once": "REQUEST_ACT act=send about=int_1 id=ask_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "Close": "goes to nowhere; REQUEST_ACT act=close about=int_1",
+    },
+    "a question": {
+        "How was the last half hour?, Easy": (
+            "goes to nowhere; SAID_ACT word=easy start=1797947880000 end=1797949680000"
+        ),
+        "How was the last half hour?, As usual": (
+            "goes to nowhere; SAID_ACT word=usual start=1797947880000 end=1797949680000"
+        ),
+        "How was the last half hour?, Hard going": (
+            "goes to nowhere; SAID_ACT word=hard start=1797947880000 end=1797949680000"
+        ),
+        "Not now": "goes to nowhere",
     },
     "a break": {
         "With a sound": "keeps breathe_with_sound True; a breath to be heard",

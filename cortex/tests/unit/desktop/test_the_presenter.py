@@ -158,7 +158,7 @@ def test_a_page_that_is_seen_later_shows_how_it_stands(engine: PlayedEngine, cor
     spoken: list[SpokenView] = []
     cortex.focus.follow(focus.append)
     cortex.spoken.follow(spoken.append)
-    assert focus[0].hard is not None and focus[0].hard.said
+    assert focus[0].how is not None and focus[0].how.said is not None
     assert [silence.reason for silence in spoken[0].silent] == ["adrift"]
 
 

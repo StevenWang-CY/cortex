@@ -23,7 +23,7 @@ from cortex.services.camera.cameras import Found
 from cortex.services.estimate.fronts import ABSENCE
 from cortex.services.keeping.presence import THE_SAME
 from cortex.services.looking import Looking
-from cortex.services.presentation.focus import Look
+from cortex.services.presentation.camera import Look
 
 logger = logging.getLogger(__name__)
 
@@ -136,6 +136,18 @@ class Glances:
             self._cameras = tuple(await eyes.cameras())
         except Exception as error:
             logger.warning("macOS says nothing about the camera: %s", type(error).__name__)
+
+    def saw(self) -> None:
+        """The camera is open while they work, and sees them."""
+
+        self._seen_at, self._empty = self._now(), None
+        self._is_there()
+
+    def saw_nobody(self, since_a_touch: float | None) -> None:
+        """And now it sees an empty chair. The last touch was so many seconds ago."""
+
+        self._empty = self._now() - (since_a_touch or 0.0)
+        self._has_left()
 
     def forget(self) -> None:
         """Nobody reads any more how often it has looked. What it may do within an hour stays."""

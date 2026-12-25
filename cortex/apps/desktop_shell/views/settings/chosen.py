@@ -32,9 +32,12 @@ class Chosen:
     break_after_minutes: int = 50
     keyboard_and_mouse: bool = True
     """Focus and strain may be estimated: it takes no more than what these two and the front tell."""
+    look_at_work: bool = False
     look_if_there: bool = False
+    """And if not that one, now and then for a moment."""
     camera: str = ""
     """By the name macOS has for it. Nothing is the one of this Mac."""
+    ask_how_it_was: bool = False
     claude: bool = False
     claude_terms: str = ""
     claude_through: str = "direct"

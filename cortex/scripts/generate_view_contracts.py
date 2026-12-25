@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from collections.abc import Sequence
 from dataclasses import asdict, replace
@@ -27,10 +28,12 @@ from zoneinfo import ZoneInfo
 
 from cortex.libs.design.timetable import Frame, lay_out
 from cortex.libs.schemas.views import (
+    CameraView,
     DayView,
     FocusView,
     InvitationView,
     PickUp,
+    QuestionView,
     Quieted,
     SpokenView,
     SuggestionView,
@@ -38,9 +41,10 @@ from cortex.libs.schemas.views import (
 )
 from cortex.scripts.request_contracts import first_lines, requests, went
 from cortex.services.presentation.breaks import tell_break
+from cortex.services.presentation.camera import CameraFacts, Look, compose_camera
 from cortex.services.presentation.day import compose_day, compose_days
 from cortex.services.presentation.facts import Begin, Facts, MacLane, Reading, Stay, Stretch
-from cortex.services.presentation.focus import FocusFacts, Look, compose_focus
+from cortex.services.presentation.focus import FocusFacts, TaughtFacts, compose_focus
 from cortex.services.presentation.macs import (
     LinkFacts,
     Mac,
@@ -48,9 +52,11 @@ from cortex.services.presentation.macs import (
     tell_arrival,
     tell_changed,
 )
+from cortex.services.presentation.seen_day import SeenFacts
 from cortex.services.presentation.spoken import Silent, Spoken, tell_spoken
 from cortex.services.presentation.suggestion import Step, Story, nothing_opened, tell
 from cortex.services.presentation.words import HOUR_MS, MINUTE_MS, Calendar
+from cortex.services.watching.question import ask
 
 CONTRACTS = Path(__file__).resolve().parents[2] / "contracts"
 ZONE = ZoneInfo("Europe/Berlin")
@@ -358,15 +364,24 @@ USUAL = tuple(
 
 def focus() -> dict[str, FocusView]:
     ordinary = FocusFacts(now=at(15, 28), since=at(14, 20), usual=USUAL)
-    ours, other = ("built-in", "MacBook Pro Camera"), ("desk", "Studio Display Camera")
     states = {
         "with one thing": ordinary,
         "with several things": replace(ordinary, since=None),
         "not with one thing, they say": replace(ordinary, since=None, denied=True),
         "hard going": replace(ordinary, hard="the same error for thirty-seven minutes"),
-        "said so": replace(ordinary, said=at(14, 32), holds=at(16, 32)),
+        "said so": replace(ordinary, said=("hard", at(15, 12)), holds=at(17, 12)),
+        "said so a while ago": replace(ordinary, said=("hard", at(14, 32)), holds=at(16, 32)),
+        "said that it was easy": replace(ordinary, said=("easy", at(15, 12))),
+        "a few answers": replace(ordinary, taught=TaughtFacts(told=11)),
+        "it can’t tell": replace(ordinary, taught=TaughtFacts(48, False, 48, 23, 25)),
+        "it may be luck": replace(ordinary, taught=TaughtFacts(62, False, 62, 36, 33, "too early")),
+        "it has learned": replace(ordinary, taught=TaughtFacts(131, True, 100, 69, 58, "helps")),
+        "it is no longer ahead": replace(ordinary, taught=TaughtFacts(240, True, 100, 57, 58, "adds nothing")),
+        "it looks hard": replace(
+            ordinary, taught=TaughtFacts(131, True, 100, 69, 58), looks_hard=at(15, 10),
+        ),
         "one of several Macs": replace(ordinary, other_macs=True),
-        "nothing yet": FocusFacts(now=at(9, 4), unknown="too little seen", look=Look(asked=False)),
+        "nothing yet": FocusFacts(now=at(9, 4), unknown="too little seen"),
         "after a break": replace(ordinary, since=None, unknown="too little seen", last=at(14, 58)),
         "most of the day was silent": replace(
             ordinary, since=None, unknown="too little seen", mostly="Safari",
@@ -382,13 +397,86 @@ def focus() -> dict[str, FocusView]:
         "paused": replace(ordinary, since=None, unknown="paused", quieted=PAUSED),
         "day ended": replace(ordinary, since=None, unknown="paused", quieted=DONE),
         "switched off": replace(ordinary, on=False),
-        "it has looked": replace(ordinary, look=Look(on=True, times=2, last=at(14, 20))),
-        "the camera is forbidden": replace(ordinary, look=Look(allowed=False)),
-        "two cameras": replace(ordinary, look=Look(on=True, cameras=(ours, other), used=ours[0])),
-        "a camera to be chosen": replace(ordinary, look=Look(on=True, cameras=(other,))),
-        "no camera": replace(ordinary, look=Look(cameras=())),
     }
     return {name: compose_focus(facts, CALENDAR, rev=1) for name, facts in states.items()}
+
+
+def questions() -> dict[str, QuestionView]:
+    return {
+        "the first one": ask(at(15, 28), first=True, rev=1),
+        "a later one": ask(at(15, 28), first=False, rev=1),
+        "nothing to ask": QuestionView(rev=2, id=""),
+    }
+
+
+# -- the camera --------------------------------------------------------------
+
+
+def _a_day_of_it() -> dict[str, list[tuple[int, float]]]:
+    """Made up: from twenty to nine on, with a break at noon and a quarter of an hour in which nobody
+    could tell the breathing."""
+
+    def swing(slot: int, *waves: tuple[float, float, float]) -> float:
+        return sum(high * math.sin(slot / long + phase) for high, long, phase in waves)
+
+    fives = [slot for slot in range(82) if not 40 <= slot < 51]
+    begins = at(8, 40)
+    return {
+        "pulse": [
+            (begins + 5 * slot * MINUTE_MS, 70 + swing(slot, (4, 6, 0.4), (2.5, 2.1, 1.7), (1.5, 0.9, 0)) + 9 * (60 <= slot < 68))
+            for slot in fives
+        ],
+        "breathing": [
+            (begins + 5 * slot * MINUTE_MS, 14.2 + swing(slot, (1.2, 5, 2.0), (0.8, 1.7, 0.3)))
+            for slot in fives if not 22 <= slot < 26
+        ],
+        "closed": [
+            (begins + 5 * slot * MINUTE_MS, 0.024 + 0.0007 * max(0, slot - 48) + swing(slot, (0.004, 3.1, 0.9)))
+            for slot in fives
+        ],
+    }
+
+
+def camera() -> dict[str, CameraView]:
+    ours, other = ("built-in", "MacBook Pro Camera"), ("desk", "Studio Display Camera")
+    closed = CameraFacts(now=at(15, 28), look=Look(cameras=(ours,), used=ours[0]))
+    glances = replace(closed, look=replace(closed.look, on=True))
+    works = replace(closed, at_work=True)
+    sees = replace(works, is_open=True, there=True, looks_away=False, pulse=71.6, breathing=14.2)
+    usual = {"pulse": 70.4, "breathing": 14.1, "closed": 0.024}
+    day = SeenFacts(at(15, 28), at(8, 40), _a_day_of_it(), usual)
+    heavier = [(when, share + 0.07 * (when >= at(15, 5))) for when, share in day.read["closed"]]
+    states = {
+        "closed": closed,
+        "never asked": replace(closed, look=Look(asked=False)),
+        "forbidden": replace(glances, look=replace(glances.look, allowed=False)),
+        "no camera": replace(closed, look=Look(cameras=())),
+        "not looked yet": glances,
+        "it has looked": replace(glances, look=replace(glances.look, times=2, last=at(14, 20))),
+        "two cameras": replace(glances, look=replace(glances.look, cameras=(ours, other))),
+        "a camera to be chosen": replace(glances, look=Look(on=True, cameras=(other,))),
+        "it opens": works,
+        "it sees them": sees,
+        "a day of it": replace(sees, today=day),
+        "the first day": replace(sees, today=replace(day, usual={})),
+        "eyes closed more than usual": replace(sees, today=replace(day, read={**day.read, "closed": heavier})),
+        "a day of the pulse alone": replace(sees, breathing=None, today=replace(day, read={"pulse": day.read["pulse"]})),
+        "looking elsewhere": replace(sees, looks_away=True, pulse=None),
+        "the first minutes": replace(sees, looks_away=None, pulse=None, breathing=None),
+        "nobody to be seen": replace(works, is_open=True, there=False),
+        "too dark to say": replace(works, is_open=True),
+        "resting": replace(works, closed="rests"),
+        "on a call": replace(works, closed="refused", why="You are on a call."),
+        "it doesn’t see them": replace(works, closed="unseen"),
+        "too dark": replace(works, closed="dark"),
+        "beside a film": replace(works, closed="film"),
+        "paused": replace(works, paused=True, closed="off"),
+        "forbidden at work": replace(
+            works, look=replace(works.look, allowed=False), closed="refused",
+            why="macOS doesn’t let Cortex use the camera.",
+        ),
+    }
+    return {name: compose_camera(facts, CALENDAR, rev=1) for name, facts in states.items()}
 
 
 def spoken() -> dict[str, SpokenView]:
@@ -450,7 +538,7 @@ def macs() -> dict[str, View]:
 
 def views() -> dict[str, Any]:
     groups: dict[str, dict[str, Any]] = {
-        "day": days(), "days": {"some days": compose_days(ORDINARY, CALENDAR, limit=4)}, "suggestion": suggestions(), "macs": macs(), "focus": focus(),
+        "day": days(), "days": {"some days": compose_days(ORDINARY, CALENDAR, limit=4)}, "suggestion": suggestions(), "macs": macs(), "focus": focus(), "camera": camera(), "question": questions(),
         "spoken": spoken(), "request": requests(at(15, 28)), "went": went(at(15, 28), CALENDAR),
         "claude": first_lines(at(15, 28), CALENDAR),
     }

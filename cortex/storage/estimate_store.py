@@ -1,28 +1,22 @@
 """The rows of the estimate of focus and strain, at hand in memory and kept in the database.
 
-Whoever reads never waits for the disk, and whoever writes does not either. Changes are
-written in the order in which they came, all that wait in one transaction. If that fails,
-they wait for the next one.
-
-There is little of it: a byte for every five minutes of a season, and some stretches of time
-a day. A digest of what somebody was with is written, and never read again except to go on
-with a piece after a restart.
+Whoever reads never waits for the disk, and whoever writes does not either: see
+:mod:`cortex.storage.later`. There is little of it: a byte for every five
+minutes of a season, and some stretches of time a day. A digest of what somebody was with is
+written, and never read again except to go on with a piece after a restart.
 """
 
 from __future__ import annotations
 
-import asyncio
-import logging
 import sqlite3
 from array import array
-from collections.abc import AsyncIterator, Callable, Iterable
+from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from functools import partial
 from typing import Any
 
-from cortex.storage.database import SQLiteDatabase, StorageError
-
-logger = logging.getLogger(__name__)
+from cortex.storage.database import SQLiteDatabase
+from cortex.storage.later import Later
 
 FIVE_MS = 5 * 60_000
 A_DAY = 24 * 12
@@ -31,12 +25,10 @@ ASIDE = 128
 """Is added to how undivided five minutes were, if most of them went to mail, a film or a game."""
 
 TABLES = ("estimate_fives", "estimate_pieces", "estimate_hard", "estimate_said")
+"""``estimate_seen`` belongs to them and has a store of its own: :mod:`cortex.storage.seen_store`."""
 
-MOST = A_DAY
-"""So many changes wait for a disk that cannot be written."""
 FOREVER = 1 << 62
 
-Change = Callable[[sqlite3.Connection], None]
 Piece = tuple[int, int, int, str, int, str]
 """From, until, how many seconds are known, and a digest. If it is still open: until when it can
 go on, and what tools belong to."""
@@ -57,10 +49,7 @@ class EstimateStore:
         """From, until and how many seconds are known, one piece after the other."""
         self._hard: list[tuple[int, int, str, int]] = []
         self._said: list[tuple[int, int, str, int]] = []
-        self._waiting: list[tuple[Change, bool]] = []
-        """And whether it has to survive a power cut in the next moment."""
-        self._turn = asyncio.Lock()
-        self._writer: asyncio.Task[None] | None = None
+        self._later = Later(database, "the estimate")
 
     # -- reading ----------------------------------------------------------------------
 
@@ -114,44 +103,33 @@ class EstimateStore:
             if not still:
                 self._pieces.extend((start, end, seconds))
         self._hard += [row[:4] for row in hard if not row[4]]
-        self._write(partial(_keep, fives, pieces, hard))
+        self._later.write(partial(_keep, fives, pieces, hard))
 
     def say(self, row: tuple[int, int, str, int]) -> None:
         self._said = [known for known in self._said if known[:3] != row[:3]] + [row]
-        self._write(partial(_say, row))
+        self._later.write(partial(_say, row))
 
     def unsay(self, start_ms: int, end_ms: int, answer: str) -> None:
         name = start_ms, end_ms, answer
         self._said = [known for known in self._said if known[:3] != name]
-        self._write(partial(_unsay, name))
+        self._later.write(partial(_unsay, name))
 
     async def erase(self, start_ms: int, end_ms: int) -> None:
-        """Returns once nothing of this time is left in the file.
-
-        If it raises, the rows are gone from memory, and they go from the file with the next
-        change that can be written. The file itself is then written anew, because SQLite leaves
-        copies of rows behind where it has moved them. That takes as much room again as the
-        file has. If there is not so much, a digest or a time may stay in a corner of it.
-        """
+        """Returns once nothing of this time is left in the file. If it raises, the rows are gone
+        from memory, and they go from the file with the next change that can be written."""
 
         # The database refuses larger numbers, and what it refuses is left out.
         start_ms, end_ms = max(start_ms, 0), min(end_ms, FOREVER)
         self._forget(start_ms, end_ms)
-        self._waiting.append((partial(_erase, start_ms, end_ms), True))
-        await self._write_down()
-        try:
-            await self._database.maintenance(lambda connection: connection.execute("VACUUM"))
-        except StorageError as error:
-            logger.warning("The rows are erased, but the file was not written anew: %s", error)
+        await self._later.erase(partial(_erase, start_ms, end_ms))
 
     @asynccontextmanager
     async def erased(self) -> AsyncIterator[None]:
         """While somebody else erases all of it: write nothing, and have nothing afterwards.
         If they fail, everything is as it was."""
 
-        async with self._turn:
+        async with self._later.erased():
             yield
-            self._waiting.clear()
             self._fives.clear()
             del self._pieces[:]
             self._hard.clear()
@@ -160,38 +138,9 @@ class EstimateStore:
     async def written(self) -> None:
         """Returns once everything is written, or could not be."""
 
-        await self._try_to_write()
+        await self._later.written()
 
     # -- inside -----------------------------------------------------------------------
-
-    def _write(self, change: Change) -> None:
-        self._waiting.append((change, False))
-        while len(self._waiting) > MOST:
-            # A disk that has been full for a day. What was asked to go must still go.
-            self._waiting.remove(next(change for change in self._waiting if not change[1]))
-        if self._writer is None or self._writer.done():
-            self._writer = asyncio.create_task(self._try_to_write(), name="cortex-estimate-rows")
-
-    async def _try_to_write(self) -> None:
-        """Nobody waits for this, and nobody who ends Cortex is held up by it."""
-
-        try:
-            await self._write_down()
-        except Exception as error:
-            logger.warning("The estimate could not be written down yet: %s", error)
-
-    async def _write_down(self) -> None:
-        async with self._turn:
-            while self._waiting:
-                changes, self._waiting = self._waiting, []
-                try:
-                    await self._database.transaction(
-                        partial(_make, [change for change, _ in changes]),
-                        firm=any(firm for _, firm in changes),
-                    )
-                except BaseException:
-                    self._waiting = changes + self._waiting
-                    raise
 
     def _set(self, start_ms: int, percent: int, aside: bool = False) -> None:
         day, place = divmod(start_ms // FIVE_MS, A_DAY)
@@ -219,20 +168,6 @@ def _read(connection: sqlite3.Connection) -> tuple[list[tuple[Any, ...]], ...]:
         [tuple(row) for row in connection.execute(f"SELECT * FROM {table} ORDER BY start_unix_ms")]
         for table in TABLES
     )
-
-
-def _make(changes: Iterable[Change], connection: sqlite3.Connection) -> None:
-    """One change after the other. One that the database refuses is left out. It would be refused
-    each time, and everything that waits behind it with it."""
-
-    for change in changes:
-        connection.execute("SAVEPOINT change")
-        try:
-            change(connection)
-        except (sqlite3.IntegrityError, OverflowError) as error:
-            connection.execute("ROLLBACK TO change")
-            logger.warning("A row of the estimate was refused and is left out: %s", error)
-        connection.execute("RELEASE change")
 
 
 def _keep(

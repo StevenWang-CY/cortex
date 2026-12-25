@@ -1,4 +1,4 @@
-"""Diagnostics: whether everything works, a look with the camera, and how to report a problem."""
+"""Diagnostics: whether everything works, what has happened, and how to report a problem."""
 
 from __future__ import annotations
 
@@ -17,10 +17,9 @@ from cortex.apps.desktop_shell.views.settings import health, speaking
 from cortex.apps.desktop_shell.views.settings.diagnostics_parts import Events, Needs, Report
 from cortex.apps.desktop_shell.views.settings.health import Health, Helps, System
 from cortex.apps.desktop_shell.views.settings.leaf import Leaf
-from cortex.apps.desktop_shell.views.settings.look_now import LookNow
 from cortex.apps.desktop_shell.views.settings.macs_sight import still
 from cortex.apps.desktop_shell.views.settings.store import Store
-from cortex.libs.schemas.realtime import LookView, StateUpdatePayload
+from cortex.libs.schemas.realtime import StateUpdatePayload
 from cortex.libs.schemas.views import MacsView, Quieted
 from cortex.services.presentation.words import Calendar, sentence
 
@@ -34,15 +33,11 @@ _GO: Final[dict[Helps, str]] = {
 class DiagnosticsPage(Leaf):
     """``watching`` asks for ``STATE_UPDATE``, and lets go of it as soon as nobody can see the page.
 
-    ``look_wanted`` asks for a minute with the camera, or lets go of one: only somebody who
-    presses for it opens the camera, never this page. ``camera_access_wanted`` is for the place in
-    System Settings where it can be allowed. ``page_wanted`` is an address to open in the browser,
-    ``log_wanted`` the folder with the log, and ``licences_wanted`` what others have made of Cortex.
+    ``page_wanted`` is an address to open in the browser, ``log_wanted`` the folder with the log, and
+    ``licences_wanted`` what others have made of Cortex.
     """
 
     watching = Signal(bool)
-    look_wanted = Signal(bool)
-    camera_access_wanted = Signal()
     page_wanted = Signal(str)
     log_wanted = Signal()
     licences_wanted = Signal()
@@ -68,10 +63,6 @@ class DiagnosticsPage(Leaf):
         self.help = Button("")
         self.help.clicked.connect(lambda: self.place_wanted.emit(health.first_line(self.health).helps))
         self.needs = Needs()
-        self.look = LookNow(self.seen, calendar=calendar, clock=clock)
-        self.look.wanted.connect(self.look_wanted)
-        self.look.access_wanted.connect(self.camera_access_wanted)
-        self.back.connect(self.look.come_back)
         self.events = Events()
         self.report = Report(store, self._system, self._facts)
         self.report.page_wanted.connect(self.page_wanted)
@@ -79,7 +70,7 @@ class DiagnosticsPage(Leaf):
         self.report.licences_wanted.connect(self.licences_wanted)
         self.add(self.remedies, SNUG)
         self.add(self.help, TIGHT)
-        for section in (self.needs, self.look, self.events, self.report):
+        for section in (self.needs, self.events, self.report):
             self.add(section)
 
         self._late = QTimer(self, singleShot=True, interval=_SILENT_MS)
@@ -120,11 +111,6 @@ class DiagnosticsPage(Leaf):
             self._begin_to_wait()
             self._update, self._heard = update, self._clock()
             self._show()
-
-    def apply_look(self, look: LookView) -> None:
-        """How it stands with the look that somebody has asked for."""
-
-        self.look.apply(look)
 
     def apply_macs(self, view: MacsView, *, anew: bool = False) -> None:
         """An older one is ignored, unless Cortex has been started ``anew``."""
@@ -184,9 +170,6 @@ class DiagnosticsPage(Leaf):
         self.have(self.help, bool(said.helps))
         self.help.setText(_GO[said.helps])
         self.needs.show_health(now)
-        # Whoever pauses Cortex has closed the camera, too.
-        self.have(self.look, now.awake)
-        self.look.show_now()
         self.events.show_events(now.update.happened if now.update is not None else (), self._when)
 
     def _when(self, at: int) -> str:

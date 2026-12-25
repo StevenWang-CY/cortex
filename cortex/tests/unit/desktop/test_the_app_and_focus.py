@@ -13,8 +13,10 @@ from PySide6.QtTest import QTest
 from cortex.apps.desktop_shell.app import elsewhere
 from cortex.apps.desktop_shell.ui.day_line import DayLine
 from cortex.apps.desktop_shell.views.said import HowItWas
+from cortex.apps.desktop_shell.views.settings.camera import CameraPage
 from cortex.apps.desktop_shell.views.settings.focus import FocusPage
 from cortex.libs.schemas.views import Part
+from cortex.scripts.desktop_scenes.camera import nobodys_face
 from cortex.tests.support.app import App
 from cortex.tests.support.desktop import passes, pump, until
 from cortex.tests.support.mac import Mac
@@ -95,6 +97,14 @@ def focus(app: App) -> FocusPage:
     page = app.window.settings.findChild(FocusPage)
     assert page is not None
     until(page.forget.isVisible)
+    return page
+
+
+def camera(app: App) -> CameraPage:
+    app.window.show_place("settings", "camera")
+    page = app.window.settings.findChild(CameraPage)
+    assert page is not None
+    until(page.at_work.isVisible)
     return page
 
 
@@ -212,14 +222,14 @@ def test_it_is_hard_going_and_not_any_more(opens: Open) -> None:
     app = opens()
     works(app, 30)
     focus(app)
-    app.reads("For the next two hours Cortex helps sooner")
+    app.reads("If it was hard going, Cortex helps sooner")
     going = mac_of(app).parts.following.going
     assert not going().hard
-    button(app.window, "Say so").click()
-    app.reads("holds until about")
+    button(app.window, "Hard going").click()
+    app.reads("That holds until about")
     assert going().hard
     button(app.window, "Take it back").click()
-    app.reads("For the next two hours Cortex helps sooner")
+    app.reads("If it was hard going, Cortex helps sooner")
     assert not going().hard
 
 
@@ -230,7 +240,7 @@ def test_switched_off_it_says_so_at_once_and_the_line_is_even(opens: Open) -> No
     page = focus(app)
     control_of(page, "Estimate focus and strain").click()
     app.reads("Switched off.")
-    assert not page.usual.isVisible() and not page.hard.isVisible() and page.forget.isVisible()
+    assert not page.usual.isVisible() and not page.how.isVisible() and page.forget.isVisible()
     app.window.show_place("today")
     until(lambda: told(app.window.today.timetable) == [])
     assert not weights(app.window.today.timetable)
@@ -277,7 +287,7 @@ def test_the_camera_is_asked_for_when_it_is_wanted_and_where_to_allow_it_is_said
     app = opens()
     eyes = mac_of(app).eyes
     eyes.allowed = "not asked"
-    page = focus(app)
+    page = camera(app)
     app.reads("macOS will ask you first.")
     control_of(page, "Check that you’re there").click()
     until(lambda: eyes.uses == ["look"])
@@ -291,9 +301,30 @@ def test_the_camera_is_asked_for_when_it_is_wanted_and_where_to_allow_it_is_said
 
 def test_what_somebody_has_chosen_is_there_after_a_restart(opens: Open) -> None:
     app = opens()
-    control_of(focus(app), "Check that you’re there").click()
+    control_of(camera(app), "Check that you’re there").click()
     until(lambda: mac_of(app).parts.settings.now.look_if_there)
     passes(0.1)
     app.goes()
     again = opens()
-    assert control_of(focus(again), "Check that you’re there").isChecked()
+    assert control_of(camera(again), "Check that you’re there").isChecked()
+
+
+def test_whoever_switches_the_long_look_on_sees_their_own_face_as_lines(opens: Open) -> None:
+    app = opens()
+    mac, page = mac_of(app), camera(app)
+    eyes = mac.eyes
+    control_of(page, "Look while I work").click()
+    until(lambda: mac.parts.settings.now.look_at_work)
+    mac.touched = 1.0
+    app.there(mac.passes(20))
+    until(lambda: eyes.uses == ["work"] and eyes.is_open)
+    app.loop.call_soon_threadsafe(mac.parts.pages._news.set)  # type: ignore[union-attr]
+    app.reads("The camera is open.")
+
+    def draws() -> None:
+        eyes.draws(tuple(nobodys_face()))
+
+    app.loop.call_soon_threadsafe(draws)  # type: ignore[union-attr]
+    until(lambda: page.sight.face.is_there)
+    app.window.show_place("settings", "general")
+    until(lambda: mac.parts.watching.show is None)

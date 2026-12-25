@@ -15,7 +15,7 @@ from cortex.apps.desktop_shell.ui.button import Button
 from cortex.apps.desktop_shell.ui.text import Text
 from cortex.apps.desktop_shell.ui.timetable import Timetable
 from cortex.apps.desktop_shell.views.remedies import Remedies
-from cortex.apps.desktop_shell.views.settings.focus_rows import Cameras, Hard, Silent, There
+from cortex.apps.desktop_shell.views.settings.focus_rows import How, Learned, Silent
 from cortex.apps.desktop_shell.views.settings.leaf import WAITS, Leaf, on_off
 from cortex.apps.desktop_shell.views.settings.macs_parts import LastQuestion
 from cortex.apps.desktop_shell.views.settings.store import MOMENT, Store
@@ -30,7 +30,10 @@ _FROM: Final = (
     " never what you write."
 )
 """Held together so that of two lines each is a sentence."""
-_FORGET: Final = "Erase how long you stayed with one thing, on this Mac? The days themselves stay."
+_FORGET: Final = (
+    "Erase how long you stayed with one thing, what you said of it and what the camera read, all on"
+    " this Mac? The days themselves stay."
+)
 _GONE: Final = "It is gone."
 _PERHAPS: Final = "Cortex can’t tell if it is gone. Try again in a moment."
 _PATIENCE_MS: Final = 20_000
@@ -43,15 +46,13 @@ class FocusPage(Leaf):
     """Draws a ``FocusView``, words included, and says what was pressed.
 
     ``said`` brings a ``SaidAct`` about this moment, and what comes of it is in the next document.
-    ``forget_wanted`` is answered by ``apply_forgotten``. ``camera_access_wanted`` is for the place in
-    System Settings where the camera can be allowed.
+    ``forget_wanted`` is answered by ``apply_forgotten``.
 
     While Cortex is not there, nobody can say anything about it, and only the switch is left.
     """
 
     said = Signal(object)
     forget_wanted = Signal()
-    camera_access_wanted = Signal()
 
     def __init__(self, store: Store) -> None:
         super().__init__()
@@ -65,18 +66,18 @@ class FocusPage(Leaf):
         self.connect_it = Button("", "main")
         self.usual = _UsualDay()
         self.estimate = on_off(store, _ESTIMATE, "Estimate focus and strain", _FROM)
-        self.silent, self.hard = Silent(), Hard()
-        self.there, self.cameras = There(store), Cameras(store)
+        self.silent, self.how, self.learned = Silent(), How(), Learned(store)
         self.forget = LastQuestion("Erase what it knows", _FORGET, "Erase it")
 
         helps, self._rows = Bar(), QWidget()
         helps.put(self.connect_it)
         self.column.put(helps, SNUG)
         listed = Column(self._rows)
-        for row in (self.estimate, self.silent, self.hard, self.there, self.cameras):
+        for row in (self.how, self.silent, self.estimate):
             listed.put(row)
         for part, gap in (
-            (self.remedies, SNUG), (self.usual, SECTION), (self._rows, SECTION), (self.forget, SECTION),
+            (self.remedies, SNUG), (self.usual, SECTION), (self._rows, SECTION),
+            (self.learned, SECTION), (self.forget, SECTION),
         ):
             self.add(part, gap)
         self._connect()
@@ -86,8 +87,7 @@ class FocusPage(Leaf):
         self.remedies.wanted.connect(self.remedy_wanted)
         for button in (self.connect_it, self.silent.connect_it):
             button.clicked.connect(lambda: self.place_wanted.emit("programs"))
-        self.hard.said.connect(self.said)
-        self.there.acted.connect(self.camera_access_wanted)
+        self.how.said.connect(self.said)
         self.forget.agreed.connect(self._forget)
         self._forgetting.lost.connect(lambda: self.apply_forgotten(False))
         for changed in (self._first.slow, self.seen.changed):
@@ -143,14 +143,12 @@ class FocusPage(Leaf):
         self.connect_it.setText("" if view.silent else view.connect)
         self.usual.tell(view.usual, view.usual_note)
         self.silent.tell_which(view.silent, view.connect)
-        self.hard.tell_how(view.hard)
-        self.there.tell_how(view.look)
-        wanted = view.look is not None and self._store.now.look_if_there
-        self.cameras.offer(view.look.cameras if view.look is not None and wanted else ())
+        self.how.tell_how(view.how)
+        self.learned.tell(view.learned)
         for part, there in (
             (self.usual, view.usual is not None), (self._rows, known or away is not None),
-            (self.silent, bool(view.silent)), (self.hard, view.hard is not None),
-            (self.there, view.look is not None), (self.forget, known),
+            (self.silent, bool(view.silent)), (self.how, view.how is not None),
+            (self.learned, view.learned is not None), (self.forget, known),
         ):
             self.have(part, there)
 

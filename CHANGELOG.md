@@ -4,6 +4,29 @@ All notable changes to Cortex. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### New
+
+- **The camera can stay open while you work**, if you switch that on. It has a page of its own now,
+  *Camera*, in Settings, with everything that opens it. Cortex then knows reading from an empty
+  chair within a minute and a half, and notices when you are with your phone and not with your
+  screen. Where your screens are it learns from which way you look while you type. The page draws
+  the face that it sees with a few lines, says your pulse and your breathing of this moment, and
+  draws both over the day, with how long your eyes were closed, around what is usual for you.
+  No picture is kept, and nothing of it leaves your Mac.
+- **It asks how it was**, if you want that: *Easy*, *As usual* or *Hard going*, at most five times a day,
+  when your hands rest. From twenty answers on it guesses what you would say, and writes down how
+  often it is right. It speaks of a hard half hour only once it is better than a simple rule, and all
+  that follows is that a break comes sooner. For most people it will stay silent, and
+  *Focus and strain* says how it stands.
+
+### Different
+
+- *Look for a minute* and *Check that you’re there* have moved to *Camera*.
+- *It is hard going* is a question with three answers.
+- *Erase what it knows* also erases what the camera has read.
+
 ## [v0.7.0] — 2026-12-25
 
 Cortex was a dashboard for estimates from the camera. It is a line through your day

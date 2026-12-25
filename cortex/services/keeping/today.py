@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import NamedTuple, NoReturn, Protocol
 
@@ -277,6 +277,12 @@ class Today:
 
         began = self.began
         return total(stay for stay in tidy(self.stays()) if stay.start >= began)
+
+    def worked_since(self, moment: int) -> int:
+        """The same since then, on all of their Macs."""
+
+        lately = (stay for stay in tidy(self.stays()) if stay.end > moment)
+        return total(replace(stay, start=max(stay.start, moment)) for stay in lately)
 
     def since_spoke(self) -> float | None:
         """Seconds since Cortex has said something last on any of their Macs, or ``None`` if nobody

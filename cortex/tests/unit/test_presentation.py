@@ -20,7 +20,7 @@ from cortex.scripts import generate_view_contracts as states
 from cortex.services.presentation import words
 from cortex.services.presentation.day import QUESTION, compose_day, compose_days
 from cortex.services.presentation.facts import Begin, Facts, Reading, Stay, Stretch
-from cortex.services.presentation.focus import FocusFacts, compose_focus
+from cortex.services.presentation.focus import FocusFacts, TaughtFacts, compose_focus
 from cortex.services.presentation.hours import at_hour, day_of, next_morning
 from cortex.services.presentation.line import edges, tidy
 from cortex.services.presentation.quieted import tell_quiet
@@ -805,12 +805,16 @@ def test_the_page_says_what_is_true_now_and_what_makes_it_hard() -> None:
     assert views["with one thing"].title == "With one thing since 14:20."
     assert views["hard going"].text == "The same error for thirty-seven minutes."
     said = views["said so"]
-    assert said.hard is not None and said.hard.said
-    assert said.hard.text == "Said at 14:32, holds until about 16:30."
-    here = views["one of several Macs"].hard
+    assert said.how is not None and said.how.said is not None and said.how.said.word == "hard"
+    assert said.how.text == "Hard going, you said at 15:12. That holds until about 17:15."
+    here = views["one of several Macs"].how
     assert here is not None and here.text == (
-        "For the next two hours Cortex helps sooner on this Mac, and offers a break earlier."
+        "If it was hard going, Cortex helps sooner on this Mac for two hours, and offers a break earlier."
     )
+    later = views["said so a while ago"].how
+    assert later is not None and later.said is None and later.answers, "it can be said anew"
+    easy = views["said that it was easy"].how
+    assert easy is not None and easy.text == "Easy, you said at 15:12."
     assert views["two are silent"].silent.startswith("Chrome and VS Code aren’t connected")
     assert views["with one thing"].usual_note == "Your usual day, heavier where you stay with one thing."
 
@@ -824,7 +828,7 @@ def test_no_fact_stands_on_the_page_twice() -> None:
     view = compose_focus(both, BERLIN, rev=1)
     assert (view.silent, view.connect) == ("", "Connect Chrome"), "the one that the title names"
     said = views["said so"]
-    assert said.text == "" and said.hard is not None and "14:32" in said.hard.text
+    assert said.text == "" and said.how is not None and "15:12" in said.how.text
     elsewhere = FocusFacts(
         now=states.at(15), unknown="not told", front="Safari", silent=("Chrome",)
     )
@@ -852,12 +856,49 @@ def test_after_a_day_of_work_nobody_reads_that_it_takes_a_few_minutes_of_it() ->
     )
 
 
+def test_what_was_learned_is_said_once_it_has_proven_itself_and_their_own_word_goes_before_it() -> None:
+    now = states.at(15, 12)
+    known = FocusFacts(now=now, since=states.at(14, 20), looks_hard=states.at(15))
+
+    def says(facts: FocusFacts) -> str:
+        return compose_focus(facts, BERLIN, rev=1).text
+
+    guess = "This looks like one of your hard half hours."
+    assert says(known) == guess
+    assert says(replace(known, hard="the same error for six minutes")) == "The same error for six minutes."
+    for word in ("easy", "usual", "hard"):
+        assert says(replace(known, said=(word, now - MINUTE_MS))) == "", "whoever has said it knows better"
+
+
+@pytest.mark.parametrize(("taught", "said"), [
+    (TaughtFacts(), "Nothing yet. After twenty answers Cortex begins to guess, and keeps that to itself"
+     " until it is right often enough."),
+    (TaughtFacts(told=1), "One answer so far. After twenty answers"),
+    (TaughtFacts(told=19), "Nineteen answers so far. After twenty answers"),
+    (TaughtFacts(told=21), "Twenty-one answers so far."),
+    (TaughtFacts(40, False, 40, 24, 22), "It can’t tell yet. Of your last forty answers it would have"
+     " guessed twenty-four, and a simple rule twenty-two. That may be luck, so it says nothing."),
+    (TaughtFacts(40, False, 40, 20, 22, "too early"), "It can’t tell yet. Of your last forty answers it"
+     " would have guessed twenty, and a simple rule twenty-two. So it says nothing. Whether the camera"
+     " helps with that, nobody can say yet."),
+    (TaughtFacts(131, True, 100, 69, 58, "helps"), "It has learned to tell. Of your last 100 answers it"
+     " would have guessed sixty-nine, and a simple rule fifty-eight. When a half hour looks hard, a"
+     " break is offered sooner. The camera helps with that."),
+    (TaughtFacts(240, True, 100, 57, 58, "adds nothing"), "It has learned to tell. Of your last 100"
+     " answers a simple rule would have guessed as many as Cortex. If that goes on, it falls silent. When a half"
+     " hour looks hard, a break is offered sooner. The camera hasn’t helped with that so far."),
+])  # fmt: skip
+def test_how_well_it_does_is_said_in_numbers_and_beside_a_simple_rule(taught: TaughtFacts, said: str) -> None:
+    learned = compose_focus(FocusFacts(now=states.at(12), taught=taught), BERLIN, rev=1).learned
+    assert learned is not None and f"{learned.title} {learned.text}".startswith(said)
+
+
 def test_nobody_is_called_focused_divided_or_stressed() -> None:
     about_a_mind = re.compile(
         r"\b(focus(ed)?|distract\w*|divided|stress\w*|tired|productive|attention|concentrat\w*)\b",
         re.IGNORECASE,
     )
-    for name, view in states.focus().items():
+    for name, view in (*states.focus().items(), *states.camera().items()):
         for text in _texts(view.model_dump(mode="json")):
             assert not about_a_mind.search(text), (name, text)
 
@@ -865,7 +906,7 @@ def test_nobody_is_called_focused_divided_or_stressed() -> None:
 def test_switched_off_leaves_nothing_but_the_word_for_it() -> None:
     off = states.focus()["switched off"]
     assert off.title == "Switched off." and not off.on
-    assert (off.usual, off.hard, off.look, off.usual_note) == (None, None, None, "")
+    assert (off.usual, off.how, off.learned, off.usual_note) == (None, None, None, "")
 
 
 def test_the_usual_day_is_one_line_with_a_gap_where_they_are_away() -> None:
@@ -913,17 +954,54 @@ def test_a_press_on_the_line_finds_the_fact_first() -> None:
     assert compose_days(states.ORDINARY, BERLIN, limit=1).days[0].table.parts == parts
 
 
-def test_the_camera_row_says_what_stands_in_the_way_and_when_it_looked() -> None:
-    look = {name: view.look for name, view in states.focus().items() if view.look is not None}
-    assert look["nothing yet"].note == "macOS will ask you first."
-    assert look["the camera is forbidden"].allow == "Open System Settings"
-    assert look["it has looked"].note == "It has looked twice today, last at 14:20."
+def test_the_camera_says_whether_it_is_open_and_what_stands_in_the_way() -> None:
+    views = states.camera()
+    said = {name: (view.title, view.text) for name, view in views.items()}
+    assert said["closed"] == ("The camera is closed.", "It opens only when you ask for it.")
+    assert said["it has looked"][1] == "It has looked twice today, last at 14:20."
+    assert said["on a call"] == ("The camera is closed.", "You are on a call.")
+    assert said["resting"] == ("The camera rests.", "On battery it opens for one minute in five.")
+    assert said["no camera"] == ("This Mac has no camera.", "")
+    assert [name for name, view in views.items() if view.open] == [
+        "it sees them", "a day of it", "the first day", "eyes closed more than usual",
+        "a day of the pulse alone", "looking elsewhere",
+        "the first minutes", "nobody to be seen", "too dark to say",
+    ]
+
+
+def test_beside_the_switches_stands_what_macos_says_and_which_camera_it_is() -> None:
+    look = {name: view.look for name, view in states.camera().items()}
+    assert look["never asked"].note == "macOS will ask you first."
+    assert look["forbidden"].allow == look["forbidden at work"].allow == "Open System Settings"
     assert [camera.chosen for camera in look["two cameras"].cameras] == [True, False]
-    assert not look["with one thing"].cameras, "one camera is no choice"
+    assert not look["closed"].cameras, "one camera is no choice"
     [other] = look["a camera to be chosen"].cameras
     assert (other.name, other.chosen) == ("Studio Display Camera", False), "nobody has chosen it yet"
-    assert not look["no camera"].there and look["no camera"].note == "This Mac has no camera."
-    assert all(row.there for name, row in look.items() if name != "no camera")
+    assert [name for name, row in look.items() if not row.there] == ["no camera"]
+
+
+def test_what_the_camera_sees_is_a_fact_and_what_it_cannot_tell_is_no_number() -> None:
+    seen = {name: [(row.name, row.said) for row in view.seen] for name, view in states.camera().items() if view.seen}
+    assert seen["it sees them"] == [
+        ("You", "looking at the screen"), ("Pulse", "72 a minute"), ("Breathing", "14 a minute"),
+    ]
+    assert seen["looking elsewhere"][:2] == [("You", "looking elsewhere"), ("Pulse", "—")]
+    assert seen["the first minutes"][0] == ("You", "here"), "nobody knows yet where the screens stand"
+    assert seen["nobody to be seen"] == [("You", "not to be seen")]
+
+
+def test_the_lines_of_a_day_say_how_high_and_how_low_and_what_is_usual() -> None:
+    views = states.camera()
+    assert [name for name, view in views.items() if view.today is not None] == [
+        "a day of it", "the first day", "eyes closed more than usual", "a day of the pulse alone",
+    ]
+    day, first = views["a day of it"].today, views["the first day"].today
+    assert day is not None and first is not None
+    assert [(curve.name, curve.said) for curve in day.curves] == [
+        ("Pulse", "65 to 78 a minute, usually 70"), ("Breathing", "13 to 16 a minute, usually 14"),
+        ("Eyes closed", "2 to 5% of the time, usually 2%"),
+    ]
+    assert day.note.startswith("The thin line is your usual.") and "usually" not in first.curves[0].said
 
 
 # -- what became of what was said -------------------------------------------

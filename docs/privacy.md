@@ -20,7 +20,7 @@ no permission. So it has to be said here.
 | LeetCode | Which problem it is, its topics, how many attempts failed, and how the last one was judged. Not your code. | To offer a page about the method | Title and address of the problem, among those 200 pages |
 | VS Code or an editor made from it, once connected | Path, repository and branch of the file in front, the lines in sight, the function you are in, errors and warnings. Also that something was saved, has ended or has failed. Of a file that Git ignores only its path and lines, and of one you never saved nothing. | To notice an error that stays, and to lead you back to the place | Nothing |
 | The same editor | The code in sight, unless you switch off *Share Editor Content* in its settings | For a request to Claude, and for nothing else | Nothing |
-| The camera | Your breath and pulse, or only whether somebody is there | [See below](#the-camera) | Nothing |
+| The camera | Whether somebody is there. If you ask for more: your breath and pulse, which way your face is turned, and whether your eyes are closed | [See below](#the-camera) | Nothing, unless it looks while you work. Then a row of numbers for each five minutes |
 
 What you write into Cortex itself it keeps: your goals, and what you say about a stretch of the
 day. And in three cases it writes down the name of something you worked on:
@@ -38,17 +38,28 @@ that a browser and an editor keep.
 
 ### The camera
 
-It opens in three cases. Its light is on each time, and Diagnostics notes it:
+It is closed until you want something of it. There are four such things. Its light is on each time,
+Diagnostics notes it, and all but the first are in Settings, *Camera*:
 
 - on the breathing screen, which you can open for a break, if you switch on *With the camera*,
-- when you press *Look for a minute* in Settings, *Diagnostics*,
-- and, if you have switched on *Check that you’re there* in Settings, *Focus and strain*, once when
-  macOS asks you about it, and then at most twice an hour for two or three seconds, when your hands
-  are still and the answer matters.
+- when you press *Look for a minute*,
+- if you switch on *Check that you’re there*, at most twice an hour for two or three seconds, when your
+  hands are still and the answer matters,
+- if you switch on *Look while I work*, for as long as you are at this Mac, and on battery for one
+  minute in five.
 
-No picture is written down or sent. What comes of it are numbers in the window in front of you,
-and Cortex remembers the last ten pulses until it ends. During a pause or a call, and while the
-Mac is locked, the camera stays closed. The camera of an iPhone is never used.
+No picture is written down or sent, and each is gone within seconds. For the first three the numbers
+are in the window in front of you, and Cortex remembers the last ten pulses until it ends.
+
+While it looks as you work, each five minutes leave one row: for how long it could see, whether you
+were there and looked at a screen, your pulse, your breathing, and for how much of the time your
+eyes were closed. The page draws today from them. They stay on this Mac, go to no other one, into no
+study and to nobody’s Claude, are kept as long as the day, and go with it. *Erase what it knows*, in
+*Focus and strain*, erases all of them. What nobody reads from it is how you feel, because
+[it isn’t there to be read](model-cards/focus-and-strain.md).
+
+It closes when you leave, on a call, beside a film, and while the Mac is locked or Cortex is paused.
+The camera of an iPhone is never used.
 
 ## What it keeps, and for how long
 
@@ -56,7 +67,7 @@ Mac is locked, the camera stays closed. The camera of an iPhone is never used.
 | --- | --- |
 | Your days: when you were at this Mac, and when Cortex spoke | 180 days |
 | Sessions: from when to when, the goal, each suggestion and what became of it, breaks | 180 days |
-| What it estimates of [focus and strain](model-cards/focus-and-strain.md), and what you said about it | as long as the day |
+| What it estimates of [focus and strain](model-cards/focus-and-strain.md), what the camera read while you worked, and what you said about it | as long as the day |
 | Suggestions: what was offered, when you agreed, what was done and taken back | 90 days |
 | For which reasons it has spoken, and whether you wanted that | 28 days |
 | Where you left each goal | 28 days |
@@ -149,7 +160,8 @@ text of a page, the folders on your disk, your keys, and permission to change an
   gap there.
 - *Estimate focus and strain*, in Settings, *Focus and strain*, can be switched off for good. What was
   kept until then stays, until you erase it.
-- The camera can be taken away in System Settings, *Privacy & Security*, *Camera*.
+- *Look while I work* and *Check that you’re there*, in Settings, *Camera*, can be switched off again. For
+  good, the camera can be taken away in System Settings, *Privacy & Security*, *Camera*.
 - Without its extension a browser or an editor tells nothing. Remove it there.
 
 ## Erasing it

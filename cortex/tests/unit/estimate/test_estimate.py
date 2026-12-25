@@ -68,6 +68,22 @@ def test_it_is_not_deep_while_they_look_elsewhere_and_is_again_when_they_are_bac
     assert desk.estimate.now().piece == Piece(NINE + 1_260_000, NINE + 1_330_000, 70)
 
 
+def test_a_minute_beside_the_screen_ends_a_piece_and_half_of_that_does_not() -> None:
+    desk = Desk()
+    desk.at("parser", 1200)
+    desk.at(None, 30, "away")
+    now = desk.estimate.now()
+    assert not now.deep and now.piece == Piece(NINE, NINE + 1_200_000, 1200)
+    assert now.undivided is not None and 0.5 < now.undivided < 0.7
+    desk.at("parser", 10)
+    assert desk.estimate.now().deep
+    desk.at(None, 180, "away")
+    now = desk.estimate.now()
+    assert now.undivided is None and now.unknown == "too little seen" and now.piece is None
+    desk.at("parser", 70)  # a minute could be a look, here as everywhere
+    assert desk.estimate.now().piece == Piece(NINE + 1_420_000, NINE + 1_490_000, 70)
+
+
 def test_nobody_is_deep_whom_nobody_knows_to_be_there() -> None:
     desk = Desk()
     desk.at("parser", 1200)

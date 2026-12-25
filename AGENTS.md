@@ -20,6 +20,7 @@ Paths begin in `cortex/`. `browser_extension/` and `desktop_shell/` are in `cort
 | One part that fails takes no other with it, and the person is told in one sentence. Whoever tells several, builds several or ends several calls each of them through `apart`. | `desktop_shell/mistakes.py`, `tests/unit/desktop/test_one_that_fails.py` |
 | Two programs that have to do the same play the same recorded stories. | [`contracts/`](contracts), in Python and in TypeScript |
 | No setting and no message that nobody uses. | `make contracts` |
+| Cortex says what was to be seen and what somebody has said themselves, and never how they feel. | `tests/unit/test_presentation.py`, for every state of every page |
 | A log says what kind of thing has happened, and never what a page, a file, a request or a key has said. | `tests/unit/claude/test_nothing_is_told.py` and others of that kind |
 
 ## Time
@@ -97,6 +98,10 @@ Paths begin in `cortex/`. `browser_extension/` and `desktop_shell/` are in `cort
   (`services/camera/use.py`)
 - **It is released whatever happens**: an error, a lid, a stop while it is still opening.
   (`services/camera/session.py`)
+- **What opens it by itself gives way to what somebody has just asked for.** A new use says in
+  `_GIVES_WAY` to whom. (`services/camera/camera.py`)
+- **Whoever has switched it off has closed it**, also one that is only about to open. So what was
+  asked before an `await` is asked once more after it. (`services/watching/watching.py`)
 - **Never `tccutil reset Camera` by itself.** That takes the camera away from every program on
   the Mac. For Cortex it is `tccutil reset Camera com.cortex.daemon`.
 - **Each ad-hoc build is another program to macOS**, so it asks for the camera anew.
@@ -108,8 +113,12 @@ Paths begin in `cortex/`. `browser_extension/` and `desktop_shell/` are in `cort
   [the report](docs/research/camera-qualification.md) in the same commit. For the estimate
   that is [`research/focus-and-strain`](research/focus-and-strain/README.md) and the
   [model card](docs/model-cards/focus-and-strain.md).
+- **What was learned of somebody proves itself before anybody hears of it**, against what knows
+  nothing of the measurements. Whoever changes how that is done sees that each of the mistakes in
+  `tests/unit/watching/test_learner.py` still turns it red.
 - **Some data may not be passed on.** Neither the 4TU recordings nor anything made from them
-  come into the repository, and no number in the program comes from SWELL-KW.
+  come into the repository, and no number in the program comes from SWELL-KW, Eyeblink8,
+  UTA-RLDD, Toadstool or rPPG-10. These were only used to test.
 
 ## Browser and editor
 

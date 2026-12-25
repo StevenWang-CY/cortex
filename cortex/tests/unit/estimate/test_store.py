@@ -19,7 +19,8 @@ from cortex.storage.database import (
     SQLiteDatabase,
     StorageCapacityError,
 )
-from cortex.storage.estimate_store import MOST, TABLES, EstimateStore
+from cortex.storage.estimate_store import TABLES, EstimateStore
+from cortex.storage.later import MOST
 from cortex.storage.maintenance import StorageMaintenance
 from cortex.storage.whole_copy import WholeCopy
 from cortex.tests.unit.estimate.kept import NINE, Desk, Kept
@@ -42,7 +43,8 @@ async def database(tmp_path: Path) -> AsyncIterator[SQLiteDatabase]:
 
 async def written(store: EstimateStore, *, all_of_it: bool = True) -> None:
     async with asyncio.timeout(20):
-        while all_of_it and store._waiting or store._writer and not store._writer.done():
+        later = store._later
+        while all_of_it and later._waiting or later._writer and not later._writer.done():
             await asyncio.sleep(0.001)
 
 
@@ -216,7 +218,7 @@ async def test_what_could_not_be_written_waits_for_the_next(database, caplog) ->
     for place in range(MOST + 50):
         store.keep([(NINE + (1 + place) * FIVE, 80, False)], [], [])
         await asyncio.sleep(0)
-    assert len(store._waiting) == MOST
+    assert len(store._later._waiting) == MOST
     database.transaction = real
     store.keep([], [], [])
     await written(store)

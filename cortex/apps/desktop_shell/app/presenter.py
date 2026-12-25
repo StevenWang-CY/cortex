@@ -28,6 +28,7 @@ from cortex.libs.schemas.realtime import (
     CameraAct,
     Connected,
     DaysRequest,
+    Face,
     LookView,
     MacNews,
     PageName,
@@ -39,6 +40,7 @@ from cortex.libs.schemas.realtime import (
     WentRequest,
 )
 from cortex.libs.schemas.views import (
+    CameraView,
     ClaudeView,
     DaysView,
     DayView,
@@ -46,6 +48,7 @@ from cortex.libs.schemas.views import (
     MacsView,
     PauseAct,
     PickUpAct,
+    QuestionView,
     RequestAct,
     RequestView,
     SaidAct,
@@ -146,6 +149,12 @@ class Presenter(QObject):
         self.look: Latest[LookView] = Latest()
         self.focus: Latest[FocusView] = Latest()
         """The page "Focus and strain", for as long as :meth:`watch_page` says that it is seen."""
+        self.camera: Latest[CameraView] = Latest()
+        """The page "Camera", on the same terms,"""
+        self.question: Latest[QuestionView] = Latest()
+        """How the last half hour was, while somebody is asked."""
+        self.face: News[Face] = News()
+        """and the points of a face for it."""
         self.spoken: Latest[SpokenView] = Latest()
         """What the page "Interruptions" has besides the settings, on the same terms."""
         self.requests: News[RequestView] = News()
@@ -167,6 +176,9 @@ class Presenter(QObject):
             MessageType.CONNECTED: _read(Connected, self.company.tell),
             MessageType.LOOK_VIEW: _read(LookView, self.look.tell),
             MessageType.FOCUS_VIEW: _read(FocusView, self.focus.tell),
+            MessageType.CAMERA_VIEW: _read(CameraView, self.camera.tell),
+            MessageType.FACE: _read(Face, self.face.tell),
+            MessageType.QUESTION_VIEW: _read(QuestionView, self.question.tell),
             MessageType.SPOKEN_VIEW: _read(SpokenView, self.spoken.tell),
             MessageType.REQUEST_VIEW: _read(RequestView, self.requests.tell),
             MessageType.CLAUDE_VIEW: _read(ClaudeView, self.claude.tell),
@@ -187,7 +199,8 @@ class Presenter(QObject):
         if now.running != "running":
             # What it has said is about another time, and it counts its documents anew.
             self.day.last = self.suggestion.last = self.company.last = self.look.last = None
-            self.focus.last = self.spoken.last = self.macs.last = self.claude.last = None
+            self.focus.last = self.camera.last = self.question.last = self.spoken.last = None
+            self.macs.last = self.claude.last = None
             asked, self._asked = self._asked, {}
             for then in asked.values():
                 apart(then, NoAnswer.GONE)

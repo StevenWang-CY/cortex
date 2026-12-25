@@ -60,6 +60,15 @@ def test_mail_in_between_does_not_take_them_over() -> None:
 
 
 @recent
+def test_looking_at_no_screen_is_neither_work_nor_an_aside_and_takes_nothing_over() -> None:
+    fronts: tuple[Fronts, ...] = (("parser", "work", 50), ("", "away", 100), ("terminal", "tool", 30))
+    assert spent(*fronts) == [("parser", 50), ("", 100), ("parser", 30)]
+    assert [(span.aside, span.away) for span in sitting(*fronts).recent] == [
+        (False, False), (False, True), (False, False),
+    ]
+
+
+@recent
 def test_a_tool_belongs_to_it_for_however_long() -> None:
     assert spent(("parser", "work", 50), ("terminal", "tool", 5000)) == [("parser", 5050)]
 

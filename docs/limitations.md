@@ -67,6 +67,21 @@ The glance whether you are there looks for a face. In recordings it found one in
 pictures, and none once the head was covered. But all of these people faced the camera. Nobody has
 tried it on somebody who reads from paper or on a second display.
 
+*Look while I work* rests on more that nobody has tried live:
+
+- **Where your screens are** it learns from which way you look while your hands are at work. That
+  was tried on people made up by a program. Of them it took a display in use for "elsewhere" in less
+  than one case in a hundred, and one that they had hardly touched mostly. A phone that lies right
+  under the display can pass for the display. For the first twenty minutes after each start it says
+  nothing about it.
+- **The pulse of five minutes** is right within five beats for nearly everybody of whom it is told, but
+  of somebody who moves a lot it is told seldom, and of dark skin perhaps never. And a heart swings
+  by itself: of quarters of an hour in which nothing had happened, one in six lay five beats above
+  that person's middle. So the page draws the line and concludes nothing.
+- **What your answers teach** is mostly nothing. Cortex says how often it would have been right, beside
+  a simple rule, and stays silent until it is better. How that was tried is in the [model
+  card](model-cards/focus-and-strain.md).
+
 ## What it changes, and what cannot be taken back
 
 It can open a page or a search, bring a tab forward, and show a file. It closes none of your

@@ -1,12 +1,13 @@
 """The camera, for somebody who has asked for it.
 
-Two things open it for as long as they last: "Look for a minute" in Diagnostics, and the breathing
-screen. Each is asked for by one window and told to that window alone. The camera closes when the
-answer is there, when somebody has had enough, when the window is gone, with a word or without
-one, and when Cortex is paused.
+Two things open it for as long as they last: "Look for a minute" on the page Camera, and the
+breathing screen. Each is asked for by one window and told to that window alone. The camera closes
+when the answer is there, when somebody has had enough, when the window is gone, with a word or
+without one, and when Cortex is paused.
 
-And there is the glance whether somebody is there, for whoever has switched that on. It lasts a
-second, :mod:`cortex.services.following.glances` says when, and it gives way to the other two.
+And there are two that somebody has switched on, and that give way to these. A glance whether
+somebody is there lasts a second, and :mod:`cortex.services.following.glances` says when. While
+somebody works it can stay open, and :mod:`cortex.services.watching` says for how long.
 
 What is in a picture is the business of :mod:`cortex.services.camera`. Here it is only said
 who may have it, for how long, and what they are told.
@@ -27,7 +28,17 @@ from cortex.application.clock import Clock
 from cortex.libs.ports.clients import Client
 from cortex.libs.schemas.realtime import Breath, BreathPoint, CameraAct, LookView, Measured
 from cortex.libs.schemas.ws_message_types import MessageType
-from cortex.services.camera import Followed, Moment, Nothing, Reading, Refused, There, Value
+from cortex.services.camera import (
+    Followed,
+    Moment,
+    Nothing,
+    Outline,
+    Reading,
+    Refused,
+    Seen,
+    There,
+    Value,
+)
 from cortex.services.camera.allowed import Permission
 from cortex.services.camera.cameras import Found
 from cortex.services.presentation.words import count
@@ -81,6 +92,17 @@ class Eyes(Protocol):
 
     async def there(self, light: Light) -> There:
         """Whether somebody is in front of it, within three seconds."""
+
+    async def watch(
+        self, light: Light, tell: Callable[[Seen], None], show: Callable[[Outline], None],
+        shown: Callable[[], bool], open_eye: float | None,
+    ) -> str:
+        """Somebody at work, for hours. ``tell`` hears of them every few seconds, and ``show`` gets
+        the points of their face while ``shown`` says that they look at them. ``open_eye`` was in the
+        last ``Seen``. In the end it says why it is over, or nothing if somebody has wanted that."""
+
+    async def on_battery(self) -> bool:
+        """This Mac has nothing else to live on just now."""
 
     async def permission(self) -> Permission:
         """What the person has told macOS about Cortex and the camera."""
@@ -170,7 +192,7 @@ class Looking:
             if turn is not None and turn.belongs_to(window, act):
                 return  # It is under way. Somebody has pressed twice.
             if turn is not None and (turn.what, act.what) == ("look", "breath"):
-                # Whoever begins to breathe is not looking at Diagnostics any more.
+                # Whoever begins to breathe is not looking at the page Camera any more.
                 await self._end(turn, "")
             await self._end_the_glance()
             # Nothing comes between this and the beginning.
@@ -236,6 +258,27 @@ class Looking:
             return await self._eyes.there(self._light("glance"))
 
         return await self._glances(glance)
+
+    async def watch(
+        self, light: Light, tell: Callable[[Seen], None], show: Callable[[Outline], None],
+        shown: Callable[[], bool], open_eye: float | None,
+    ) -> str | None:
+        """Look at somebody who works, until :meth:`enough` or until somebody asks for the camera.
+        Says why it is over, if there is a reason that nobody has given here. ``None``: it stayed
+        closed, because somebody has it."""
+
+        async def work() -> str:
+            try:
+                return await self._eyes.watch(light, tell, show, shown, open_eye)
+            except Refused as refused:
+                return refused.why
+
+        return await self._glances(work)
+
+    async def enough(self) -> None:
+        """Whoever has only glanced or watched has seen enough."""
+
+        await self._end_the_glance()
 
     async def have_it_allowed(self) -> None:
         """Have macOS ask the person now whether Cortex may use the camera, and not at some moment

@@ -11,14 +11,14 @@ from dataclasses import dataclass
 from typing import Literal
 
 from cortex.libs.schemas.views import (
-    CameraChoice,
     FocusView,
-    HardRow,
+    HowRow,
     Lane,
-    LookRow,
+    LearnedView,
     Quieted,
     Stroke,
     Timetable,
+    Word,
 )
 from cortex.services.presentation.hours import at_hour, ticks
 from cortex.services.presentation.quieted import NOTHING
@@ -27,12 +27,20 @@ from cortex.services.presentation.words import (
     Calendar,
     count,
     listed,
+    number,
     sentence,
 )
 
 Unknown = Literal["paused", "on a call", "not told", "too little seen"]
 """Why nobody can tell just now. ``not told``: what is in front does not say what is in it."""
 
+HALF_HOUR_MS = 30 * MINUTE_MS
+ANSWERS = (
+    Word(word="easy", label="Easy"), Word(word="usual", label="As usual"),
+    Word(word="hard", label="Hard going"),
+)
+"""To the question how the last half hour was, from left to right."""
+_SAID = {word.word: word.label for word in ANSWERS}
 _HALF = 30
 _DAY_SHOWS = (8, 18)
 _UNKNOWN: dict[Unknown, tuple[str, str]] = {
@@ -43,22 +51,25 @@ _UNKNOWN: dict[Unknown, tuple[str, str]] = {
 }
 
 
-@dataclass(frozen=True, slots=True)
-class Look:
-    """What there is to say about the camera, whether or not it is switched on."""
+_CAMERA = {
+    "": "",
+    "too early": "Whether the camera helps with that, nobody can say yet.",
+    "helps": "The camera helps with that.",
+    "adds nothing": "The camera hasn’t helped with that so far.",
+}
 
-    on: bool = False
-    asked: bool = True
-    """macOS has asked the person already."""
-    allowed: bool = True
-    times: int = 0
-    last: int | None = None
-    """How often it looked today, and when last."""
-    cameras: Sequence[tuple[str, str]] | None = None
-    """Name for macOS, name for a person. That of this Mac comes first. ``None`` until macOS has
-    said which there are."""
-    used: str = ""
-    """The one that it looks with. None, if this Mac has none of its own and nobody has chosen."""
+
+@dataclass(frozen=True, slots=True)
+class TaughtFacts:
+    """What their answers have taught."""
+
+    told: int = 0
+    open: bool = False
+    of: int = 0
+    right: int = 0
+    simple: int = 0
+    """These three are about the last of them."""
+    camera: Literal["", "too early", "helps", "adds nothing"] = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,10 +87,10 @@ class FocusFacts:
     """It looks like that, and they have said themselves that it is not so."""
     hard: str = ""
     """The fact that says so: "the same error for twenty-seven minutes"."""
-    said: int | None = None
-    """When they said themselves that it is hard going."""
+    said: tuple[Literal["hard", "usual", "easy"], int] | None = None
+    """What they said last of how it was, and when. Not for longer than it holds."""
     holds: int = 0
-    """Until when that counts."""
+    """Until when that counts, if it was "hard going"."""
     last: int | None = None
     """When their last long time with one thing today ended, for whom too little was seen since."""
     mostly: str = ""
@@ -91,7 +102,10 @@ class FocusFacts:
     """Half hours that are usual, by the minute of the day they begin in, and how undivided."""
     silent: Sequence[str] = ()
     """Browsers and editors that were in front today and are not connected."""
-    look: Look = Look()
+    taught: TaughtFacts = TaughtFacts()
+    looks_hard: int | None = None
+    """Since when it looks like one of their hard half hours, as far as their answers have taught
+    that."""
 
 
 def compose_focus(facts: FocusFacts, calendar: Calendar, *, rev: int) -> FocusView:
@@ -111,7 +125,7 @@ def compose_focus(facts: FocusFacts, calendar: Calendar, *, rev: int) -> FocusVi
         usual_note="Your usual day, heavier where you stay with one thing." if facts.usual
         else "Your usual day will draw itself here, after five days of work.",
         silent=_silent(silent), connect=_connect(silent or missed),
-        hard=_hard(facts, calendar), look=_look(facts.look, facts.now, calendar),
+        how=_how(facts, calendar), learned=_learned(facts.taught),
     )
 
 
@@ -128,6 +142,8 @@ def _now(facts: FocusFacts, calendar: Calendar) -> tuple[str, str]:
             title = "{} isn’t connected."
         return sentence(title.format(facts.front or "What is in front")), text
     said = sentence(facts.hard)
+    if not said and facts.looks_hard is not None and facts.said is None:
+        said = "This looks like one of your hard half hours."
     if facts.denied:
         return "Not with one thing, as you said.", said
     if facts.since is None:
@@ -160,17 +176,54 @@ def _connect(programs: Sequence[str]) -> str:
     return f"Connect {programs[0]}" if programs else ""
 
 
-def _hard(facts: FocusFacts, calendar: Calendar) -> HardRow:
+def _how(facts: FocusFacts, calendar: Calendar) -> HowRow:
+    """What somebody has said counts for the last half hour. After that they can say it anew, also
+    while "hard going" still holds."""
+
     here = " on this Mac" if facts.other_macs else ""
     if facts.said is None:
-        return HardRow(
-            text=f"For the next two hours Cortex helps sooner{here}, and offers a break earlier.",
-            label="Say so",
+        return HowRow(
+            text=f"If it was hard going, Cortex helps sooner{here} for two hours, and offers a break"
+            " earlier.",
+            answers=ANSWERS,
         )
-    said, holds = calendar.when(facts.said, facts.now), calendar.clock(_about(facts.holds))
-    return HardRow(
-        text=f"Said {said}, holds{here} until about {holds}.", said=True, label="Take it back"
-    )
+    word, at = facts.said
+    text = f"{_SAID[word]}, you said {calendar.when(at, facts.now)}."
+    if facts.holds > facts.now:
+        text += f" That holds{here} until about {calendar.clock(_about(facts.holds))}."
+    if facts.now - at < HALF_HOUR_MS:
+        return HowRow(text=text, said=Word(word=word, label="Take it back"))
+    return HowRow(text=text, answers=ANSWERS)
+
+
+_BEGINS = 20
+"""So many answers, and it begins to guess."""
+
+
+def _learned(taught: TaughtFacts) -> LearnedView:
+    """How often it would have been right about their last answers, beside the better of two guesses
+    that need no Cortex: always what they say most, and always what they said last."""
+
+    if taught.told < _BEGINS or not taught.of:
+        return LearnedView(
+            title=sentence(f"{count(taught.told, 'answer')} so far") if taught.told else "Nothing yet.",
+            text=f"After {number(_BEGINS)} answers Cortex begins to guess, and keeps that to itself until"
+            " it is right often enough.",
+        )
+    last, right = f"your last {number(taught.of)} answers", number(taught.right)
+    score = f"Of {last} it would have guessed {right}, and a simple rule {number(taught.simple)}."
+    if not taught.open:
+        title, but = "It can’t tell yet.", "That may be luck, so" if taught.right > taught.simple else "So"
+        said = f"{score} {but} it says nothing."
+    else:
+        title = "It has learned to tell."
+        if taught.right <= taught.simple:
+            score = (
+                f"Of {last} a simple rule would have guessed as many as Cortex."
+                " If that goes on, it falls silent."
+            )
+        said = f"{score} When a half hour looks hard, a break is offered sooner."
+    return LearnedView(title=title, text=f"{said} {_CAMERA[taught.camera]}".strip())
 
 
 def _about(unix_ms: int) -> int:
@@ -178,27 +231,6 @@ def _about(unix_ms: int) -> int:
 
     quarter = 15 * MINUTE_MS
     return (unix_ms + quarter // 2) // quarter * quarter
-
-
-def _look(look: Look, now: int, calendar: Calendar) -> LookRow:
-    if look.cameras is not None and not look.cameras:
-        return LookRow(there=False, note="This Mac has no camera.")
-    note, allow = "", ""
-    if not look.asked:
-        note = "macOS will ask you first."
-    elif not look.allowed:
-        note, allow = "macOS doesn’t let Cortex use the camera.", "Open System Settings"
-    elif look.on and look.times and look.last is not None:
-        times = {1: "once", 2: "twice"}.get(look.times, count(look.times, "time"))
-        note = f"It has looked {times} today, last {calendar.when(look.last, now)}."
-    # One that is not this Mac's own is looked with only if somebody has chosen it.
-    cameras = look.cameras or ()
-    if len(cameras) == 1 and look.used:
-        cameras = ()
-    return LookRow(
-        note=note, allow=allow,
-        cameras=tuple(CameraChoice(id=id, name=name, chosen=id == look.used) for id, name in cameras),
-    )
 
 
 def _usual_day(facts: FocusFacts, calendar: Calendar) -> Timetable:
@@ -262,4 +294,4 @@ def _spoken(runs: Sequence[Sequence[tuple[int, float]]], midnight: int, calendar
     return f"{said} You stay with one thing most around {clock(most[0])}."
 
 
-__all__ = ["FocusFacts", "Look", "Unknown", "compose_focus"]
+__all__ = ["ANSWERS", "HALF_HOUR_MS", "FocusFacts", "TaughtFacts", "Unknown", "compose_focus"]

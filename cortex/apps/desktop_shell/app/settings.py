@@ -12,6 +12,7 @@ from cortex.apps.desktop_shell.app import at_login, elsewhere, over_http
 from cortex.apps.desktop_shell.app.engine import Standing
 from cortex.apps.desktop_shell.app.pages import Shared, say_when_it_is_seen
 from cortex.apps.desktop_shell.app.presenter import NoAnswer, Presenter
+from cortex.apps.desktop_shell.views.settings.camera import CameraPage
 from cortex.apps.desktop_shell.views.settings.claude import ClaudePage
 from cortex.apps.desktop_shell.views.settings.diagnostics import DiagnosticsPage
 from cortex.apps.desktop_shell.views.settings.focus import FocusPage
@@ -93,9 +94,19 @@ def focus(shared: Shared) -> FocusPage:
     cortex, page = shared.cortex, FocusPage(shared.store)
     page.said.connect(cortex.say_how_it_was)
     page.forget_wanted.connect(lambda: cortex.forget_focus(page.apply_forgotten))
-    page.camera_access_wanted.connect(elsewhere.show_camera_access)
     cortex.focus.follow(page.apply)
     say_when_it_is_seen(shared, page, "focus")
+    return page
+
+
+def camera(shared: Shared) -> CameraPage:
+    cortex, page = shared.cortex, CameraPage(shared.store, calendar=this_mac, clock=shared.clock)
+    page.look_wanted.connect(lambda on: cortex.show_the_camera(on=on))
+    page.camera_access_wanted.connect(elsewhere.show_camera_access)
+    cortex.camera.follow(page.apply)
+    cortex.face.follow(page.apply_face)
+    cortex.look.follow(page.apply_look)
+    say_when_it_is_seen(shared, page, "camera")
     return page
 
 
@@ -149,13 +160,10 @@ def diagnostics(shared: Shared) -> DiagnosticsPage:
     cortex = shared.cortex
     page = DiagnosticsPage(shared.store, calendar=this_mac, clock=shared.clock)
     page.watching.connect(cortex.watch)
-    page.look_wanted.connect(lambda on: cortex.show_the_camera(on=on))
-    page.camera_access_wanted.connect(elsewhere.show_camera_access)
     page.page_wanted.connect(elsewhere.show_page)
     page.log_wanted.connect(elsewhere.show_log)
     page.licences_wanted.connect(elsewhere.show_licences)
     cortex.health.follow(page.apply_state)
-    cortex.look.follow(page.apply_look)
     cortex.day.follow(lambda day: page.apply_quieted(day.quieted))
     _follow_macs(cortex, page.apply_macs)
     return page
@@ -163,7 +171,8 @@ def diagnostics(shared: Shared) -> DiagnosticsPage:
 
 _PAGES: Final[dict[str, Callable[[Shared], QWidget]]] = {
     "general": general, "interruptions": interruptions, "macs": macs, "programs": programs,
-    "focus": focus, "claude": claude, "privacy": privacy, "diagnostics": diagnostics,
+    "focus": focus, "camera": camera, "claude": claude, "privacy": privacy,
+    "diagnostics": diagnostics,
 }
 """By their names in ``views/settings/page.py``."""
 
