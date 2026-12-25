@@ -91,7 +91,7 @@ in. The five in the first rows have to pass, or nothing can be published.
 | `artifact.identity` | The four commands [below](#checking-a-download). |
 | `install.launch` | Drag Cortex into Applications, eject the image, open it. macOS has no warning, there is a mark in the Dock and one in the menu bar, and the window takes the keyboard. |
 | `browser.chrome_native` | Connect Chrome in Settings. From the popup there pause Cortex, quit it, start it again, and bring its window forward. |
-| `runtime.lifecycle_camera_tcc` | Quit and open it three times. Let it look for a minute, and close the lid in the middle. Afterwards the light is out, no process is left and ports 9472 and 9473 are free. |
+| `runtime.lifecycle_camera_tcc` | Quit and open it three times. Let it look for a minute, and close the lid in the middle. Switch on *Look while I work*, and pause: the light goes out at once. Quit it while the light is on. Afterwards the light is out, no process is left and ports 9472 and 9473 are free. |
 | `uninstall.cleanup` | [Remove it](setup.md#removing-it), and look whether anything of it is still there. |
 | `onboarding.keyboard_voiceover` | The first steps with the keyboard alone, and once more with VoiceOver. |
 | `permissions.deny_grant_revoke` | Refuse the camera, allow it, take it away again. Nothing else is asked for. |
