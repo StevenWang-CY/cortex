@@ -16,13 +16,13 @@
     "preact": "11.3.0"
   },
   "devDependencies": {
-    "@types/chrome": "^0.1.42",
+    "@types/chrome": "^0.3.10",
     "@types/node": "^22.20.1",
     "@types/ws": "^8.18.1",
     "axe-core": "^4.11.0",
     "jsdom": "^28.1.0",
     "json-schema-to-typescript": "^15.0.4",
-    "playwright-core": "1.61.1",
+    "playwright-core": "1.66.1",
     "typescript": "^5.9.3",
     "vite": "^6.4.6",
     "vitest": "^4.1.12",
