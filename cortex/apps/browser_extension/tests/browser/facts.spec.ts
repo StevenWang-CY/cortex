@@ -7,6 +7,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { RENEWED } from "../../between/build";
 import { Browser, BUILT, sleep } from "../support/browser";
 import { Chrome } from "../support/chrome";
 import { Cortex } from "../support/cortex";
@@ -438,6 +439,8 @@ it("Chrome closes our pages when it loads the extension anew, but not its own ne
         await real.page("away.html?to=1");
         await real.worker(`chrome.tabs.create({ url: "chrome://newtab/" })`);
         await sleep(300);
+        // It looks for an update by itself now and then, and if it did so just now it would load itself anew in the middle of this. A mark that it has gone by once it leaves alone.
+        await real.worker(`chrome.storage.local.set({ ${RENEWED}: "another" })`);
         // Its files are read from the folder, not from what the browser has loaded.
         const file = path.join(copy, "build.json"), mark = readFileSync(file, "utf8");
         writeFileSync(file, mark.replace(/"build":"\w+"/, '"build":"another"'));

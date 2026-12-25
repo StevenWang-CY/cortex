@@ -20,6 +20,7 @@ import pytest
 from cortex.tests.link.driver import DOOR_KEY, until
 from cortex.tests.process.macs import Mac, agree, macs_at_a_relay
 from cortex.tests.process.way import Way
+from cortex.tests.support.disk import everything_in
 from cortex.tests.support.linked import Patient
 
 A_DAY = 24 * 3_600.0
@@ -71,7 +72,7 @@ async def test_a_relay_that_hangs_costs_nothing_but_time_and_reads_nothing(tmp_p
 
         # Neither on the way nor there can anybody read what it is about.
         await agree(*macs)
-        there = b"".join(file.read_bytes() for file in relay.folder.rglob("*") if file.is_file())
+        there = everything_in(relay.folder)
         read = there + b"".join(bytes(way.heard) for way in ways)
         assert len(read) > 10_000
         for word in ("Umbrella", "MacBook", "Mac Studio"):

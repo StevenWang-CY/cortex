@@ -34,6 +34,7 @@ from cortex.tests.support.claude import (
     stand_in,
     text,
 )
+from cortex.tests.support.disk import everything_in
 from cortex.tests.support.linked import Patient, WholeMac, know_the_same, let_in
 from cortex.tests.support.programs import Browser, Editor, Open
 
@@ -200,7 +201,7 @@ async def begin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
 
 
 async def left_at(mac: WholeMac) -> Left:
-    there = b"".join(path.read_bytes() for path in mac.folder.rglob("*") if path.is_file())
+    there = everything_in(mac.folder)
     words = (f"zq{number}{what}" for number in (1, 2, 3) for what in (*HERE, *THERE))
     pages = (await mac.parts.today.past(None)).days
     return (

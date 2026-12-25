@@ -219,11 +219,14 @@ def test_the_two_simple_ways() -> None:
         learn([Case(BEGIN, 3, {})])
 
 
+@pytest.mark.to_the_moment
 def test_half_a_year_takes_no_time() -> None:
+    """It is done in a thread, once for each answer. GitHub's Intel Mac is the slowest of all."""
+
     cases = somebody(7, 500, by=TELLING | SEEN)
     begin = time.perf_counter()
     first = learn(cases)
-    assert time.perf_counter() - begin < 2
+    assert time.perf_counter() - begin < 4
     assert learn(cases).proof == first.proof and learn(cases).camera == first.camera
 
 

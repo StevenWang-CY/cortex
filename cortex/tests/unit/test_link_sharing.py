@@ -34,6 +34,7 @@ from cortex.services.presentation.hours import NIGHT_ENDS, at_hour
 from cortex.storage.database import StorageError
 from cortex.storage.maintenance import ActiveInterventionDataError
 from cortex.tests.link.driver import until
+from cortex.tests.support.disk import everything_in
 from cortex.tests.support.linked import Patient, WholeMac, let_in, two_whole
 
 MINUTE = 60.0
@@ -1090,7 +1091,7 @@ async def lives(studio: WholeMac, book: WholeMac) -> None:
 def stands_there(mac: WholeMac) -> set[str]:
     """Which of the goals can be read on its disk, whoever looks at it, in whatever file."""
 
-    text = b"".join(path.read_bytes() for path in mac.folder.rglob("*") if path.is_file())
+    text = everything_in(mac.folder)
     return {goal for goal in ("Write the thesis", "Look for another job") if goal.encode() in text}
 
 

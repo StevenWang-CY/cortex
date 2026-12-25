@@ -23,6 +23,7 @@ from cortex.storage.estimate_store import TABLES, EstimateStore
 from cortex.storage.later import MOST
 from cortex.storage.maintenance import StorageMaintenance
 from cortex.storage.whole_copy import WholeCopy
+from cortex.tests.support.disk import everything_in
 from cortex.tests.unit.estimate.kept import NINE, Desk, Kept
 
 FIVE = 300_000
@@ -365,9 +366,7 @@ async def test_nobody_who_ends_cortex_is_held_up_by_it(database, caplog) -> None
 def bytes_of(database: SQLiteDatabase) -> bytes:
     """Everything in the folder: the file, a journal, copies."""
 
-    return b"".join(
-        path.read_bytes() for path in database.path.parent.rglob("*") if path.is_file()
-    )
+    return everything_in(database.path.parent)
 
 
 def digest_of(day: int, place: int) -> str:
