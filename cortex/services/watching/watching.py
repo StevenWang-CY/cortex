@@ -158,12 +158,15 @@ class Watching:
         elif self._plays():
             self._not_before = max(self._not_before, now + AFTER_A_FILM)
             self._end("film")
-        elif not self._goes_on and now >= self._not_before:
+        elif not self._goes_on:
             if self._there:
                 is_there = min(inf if idle is None else idle, now - self._seen_at) <= STILL_THERE
             else:
                 is_there = idle is not None and idle <= TOUCHED
-            if is_there:
+            if now < self._not_before:
+                if is_there and self._closed == "away":
+                    self._closed = "rests"  # On the battery nobody has the light for coming back.
+            elif is_there:
                 self._open()
             elif self._closed != "away":
                 self._there = False
@@ -203,11 +206,13 @@ class Watching:
             self._say_how_long()
 
     async def _ask_for_the_plug(self) -> None:
-        """Before it opens, and once a minute while it is open."""
+        """Before it opens, and once a minute while it is open. On the battery the next time is five
+        minutes after this one, whatever has closed it: also for somebody who comes and goes."""
 
-        self._ask_at = self._now() + THE_PLUG
-        on_battery = await self._looking.eyes.on_battery()
-        self._until = self._opened_at + ON_BATTERY if on_battery else inf
+        self._ask_at, self._until = self._now() + THE_PLUG, inf
+        if await self._looking.eyes.on_battery():
+            self._until = self._opened_at + ON_BATTERY
+            self._not_before = max(self._not_before, self._until + RESTS)
 
     def _end(self, why: Closed) -> None:
         """Close it for this reason, if it is open."""
@@ -254,24 +259,23 @@ class Watching:
             self._give_up("dark")
         elif self._unseen >= UNSEEN:
             self._give_up("unseen")
-        elif not self._have_left(seen, now) and now >= self._until:
+        elif seen.there is not None and (since := self._gone_for(now)) >= HAS_LEFT:
+            if self._there:
+                self._there = False
+                self._left()
+            if since >= EMPTY or now >= self._until:
+                self._end("away")
+        elif now >= self._until:
             self._rest(RESTS, "rests")
 
-    def _have_left(self, seen: Seen, now: float) -> bool:
-        """The chair is empty, or whoever sits there has been with something else for minutes. In the
-        dark nobody can tell, and hardly anybody just after it was opened."""
+    def _gone_for(self, now: float) -> float:
+        """Seconds for which the chair is empty. Whoever sits there and has been with something else for
+        minutes is gone for as long, but nobody is judged by that who has hardly been looked at."""
 
-        since = now - self._seen_at
-        empty = min(since, now - self._face_at)
-        with_else = since >= WITH_ELSE and now - self._opened_at >= HAS_LEFT
-        if seen.there is None or (empty < HAS_LEFT and not with_else):
-            return False
-        if self._there:
-            self._there = False
-            self._left()
-        if empty >= EMPTY or with_else:
-            self._end("away")
-        return True
+        since, open_for = now - self._seen_at, now - self._opened_at
+        if since >= WITH_ELSE and open_for >= HAS_LEFT:
+            return since
+        return min(since, now - self._face_at)
 
     def _draw(self, points: Outline) -> None:
         if self.show is not None:

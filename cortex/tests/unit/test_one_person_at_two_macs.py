@@ -7,13 +7,14 @@ Two whole daemons, linked at a real relay.
 from __future__ import annotations
 
 import asyncio
+import re
 import signal
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from cortex.services.camera import Seen
+from cortex.services.camera import Seen, Value
 from cortex.services.presentation.words import MINUTE_MS
 from cortex.tests.link.driver import until
 from cortex.tests.support.linked import Patient, WholeMac, two_whole
@@ -22,6 +23,7 @@ from cortex.tests.support.programs import Editor
 from cortex.tests.support.socket import settled
 
 MINUTE = 60.0
+PULSE = Value(71.6, 0.95)
 SHOP = "github.com/mira/shop"
 SAYS = (b"hard going", b'"hard"', b"one piece", SHOP.encode(), b"parser.py")
 """In these words the estimate and what it was told would be told on."""
@@ -165,7 +167,7 @@ async def test_a_camera_that_sees_them_type_at_the_other_mac_does_not_keep_them_
                     for _ in range(2):
                         mac.clock.passes(5)
                         if mac is studio and eyes.is_open:
-                            eyes.sees(Seen(eyes.now(), 5.0, 1.0))
+                            eyes.sees(Seen(eyes.now(), 5.0, 1.0, pulse=PULSE, heard=PULSE))
                     if mac is at:
                         mac.mac.played.was_left(1.0)
                     mac.parts.day.look()
@@ -189,6 +191,14 @@ async def test_a_camera_that_sees_them_type_at_the_other_mac_does_not_keep_them_
         assert there is not None and there[1] - there[0] > 7 * MINUTE_MS
         await types(1, at=studio)
         await until(lambda: studio.link.speaks and eyes.is_open)
+
+        await studio.sharing.settle()
+        await book.sharing.settle()
+        rows = studio.parts.sight.between(0, 1 << 60)
+        assert any(row.pulse for row in rows), "and nothing of what it has seen is known at the other"
+        assert book.parts.sight.between(0, 1 << 60) == [] and not book.parts.settings.now.look_at_work
+        told = f"{book.window.heard} {book.link.state}"
+        assert not re.search(r"\b71\d\b|71\.6|estimate_seen", told)
 
 
 async def test_what_the_estimate_knows_of_them_does_not_come_along(tmp_path: Path, relay: str) -> None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import random
 from collections.abc import AsyncIterator, Coroutine
 from datetime import UTC, datetime
 from typing import Any
@@ -221,6 +222,19 @@ async def test_a_plug_that_is_put_in_during_the_minute_leaves_it_open(they: Some
     assert they.eyes.uses == ["work", "work"] and they.eyes.is_open
 
 
+async def test_whoever_comes_and_goes_on_the_battery_has_the_light_no_more_often(they: Somebody) -> None:
+    they.eyes.battery = True
+    said = set()
+    for _ in range(12):
+        they.touches = they.in_view = True
+        await they.passes(2)
+        said.add(they.watching.stands().closed)
+        they.touches = they.in_view = False
+        await they.passes(2)
+    assert 8 <= len(they.eyes.uses) <= 10 and len(they.opened) <= 10 * 14, "in forty-eight minutes"
+    assert said == {"", "rests"}, "and nobody who is there reads that it opens in a moment"
+
+
 async def test_whoever_is_with_something_else_counts_as_gone_after_five_minutes(they: Somebody) -> None:
     """With a phone, a book, or somebody else. Until then nothing is said of them."""
 
@@ -292,6 +306,38 @@ async def test_on_the_battery_it_says_as_well_that_it_cannot_see_them(they: Some
     assert they.watching.stands().closed == "dark"
 
 
+@pytest.mark.parametrize("seed", range(40))
+async def test_whatever_they_do_the_light_is_out_when_it_has_to_be(they: Somebody, seed: int) -> None:
+    """By chance they come and go, type and read, take their phone, sit down at another Mac, watch a
+    film, pull the plug or press Pause."""
+
+    dice, with_us, opened = random.Random(seed), they.now, list[float]()
+    acts: dict[str, dict[str, bool]] = {
+        "types": {"touches": True, "in_view": True, "looks_away": False, "types_at_another": False},
+        "reads": {"touches": False, "looks_away": False}, "phone": {"touches": False, "looks_away": True},
+        "another": {"touches": False, "types_at_another": True}, "leaves": {"touches": False, "in_view": False},
+        "film": {"plays": True}, "its end": {"plays": False}, "dark": {"light": False}, "day": {"light": True},
+        "pause": {"paused": True}, "go on": {"paused": False}, "off": {"wanted": False}, "on": {"wanted": True},
+    }  # fmt: skip
+    for _ in range(50):
+        for name, value in acts[dice.choice([*acts, "types", "reads", "phone", "go on", "on"])].items():
+            setattr(they, name, value)
+        if dice.random() < 0.15:
+            they.eyes.battery, opened = not they.eyes.battery, []
+        for _ in range(dice.choice([1, 6, 40, 120])):
+            before = len(they.eyes.uses)
+            await they.passes(1 / 6)
+            opened += [they.now] * (len(they.eyes.uses) - before)
+            if they.touches or (they.in_view and they.light and not (they.looks_away or they.types_at_another)):
+                with_us = they.now
+            if they.eyes.is_open:
+                assert they.wanted and not they.paused and not they.plays
+                # Or it was opened just now, to see whether they are still there.
+                assert not they.light or they.now - with_us < 360 or they.now - opened[-1] < 70
+            if they.eyes.battery and len(opened) > 2:
+                assert opened[-1] - opened[-2] >= 290 and (not they.eyes.is_open or they.now - opened[-1] <= 80)
+
+
 async def test_whatever_somebody_asks_for_goes_first(they: Somebody) -> None:
     window = Window()
     await they.passes(3)
@@ -322,6 +368,20 @@ async def test_nobody_wants_its_light_beside_a_film(they: Somebody) -> None:
     they.plays = False
     await they.passes(0.7)
     assert they.eyes.is_open
+
+
+async def test_whoever_was_not_seen_for_minutes_is_given_a_moment_once_it_opens(they: Somebody) -> None:
+    """A film is over, and they reach for their cup just as it opens."""
+
+    await they.passes(5)
+    they.plays, they.touches = True, False
+    await they.passes(7)
+    they.plays = they.in_view = False
+    await they.passes(0.8)
+    assert they.eyes.is_open and len(they.eyes.uses) == 2
+    they.in_view = True
+    await they.passes(5)
+    assert they.eyes.is_open and len(they.eyes.uses) == 2 and "away" not in they.heard
 
 
 async def test_after_a_refusal_it_tries_again_after_a_minute_and_says_why(they: Somebody) -> None:
