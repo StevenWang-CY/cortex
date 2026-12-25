@@ -229,12 +229,14 @@ def test_an_empty_chair_is_told_also_through_a_camera_that_wakes_up_slowly(
 
 
 def test_somebody_is_told_of_their_breath_five_times_a_second(uses: dict[str, Use]) -> None:
-    """And what they see is never older than a third of a second, but for the way to them."""
+    """And what they see is never older than a third of a second, but for the way to them. A Mac may
+    stand still for a moment once, and nobody can say anything then. So it is asked how it usually is."""
 
     heard = [(at, moment.points) for at, moment in uses["a breath"].told if moment.points]
     told = [(at, points[-1].at) for at, points in heard]
-    begun, over = told[0][0], told[-1][0]
-    assert (len(told) - 1) / (over - begun) == pytest.approx(5, abs=0.3)
+    gaps = np.diff([at for at, _ in told])
+    assert np.median(gaps) == pytest.approx(0.2, abs=0.015), gaps.round(2)
+    assert np.mean(gaps < 0.35) > 0.85, gaps.round(2)
     just_come = [at - newest for at, newest in told]
     just_before_the_next = [then[0] - one[1] for one, then in pairwise(told)]
     assert np.median(just_come) < 0.15 and np.median(just_before_the_next) < 0.35

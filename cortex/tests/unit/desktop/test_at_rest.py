@@ -54,7 +54,8 @@ def test_what_starts_itself_again_and_again_is(single: bool) -> None:
 
 def test_a_movement_without_an_end_is_as_well() -> None:
     window = a_window()
-    forever = QVariantAnimation(window, startValue=0.0, endValue=1.0, duration=5_000, loopCount=-1)
+    forever = QVariantAnimation(window, startValue=0.0, endValue=1.0, duration=5_000)
+    forever.setLoopCount(-1)
     forever.start()
     with pytest.raises(AssertionError, match="movement"):
         assert_at_rest(window)
