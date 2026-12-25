@@ -279,6 +279,18 @@ async def test_what_was_said_right_before_the_end_still_counts(world: World) -> 
     await until(lambda: world.goals)
 
 
+async def test_what_was_said_right_before_the_end_counts_also_if_cortex_was_saying_something(world: World) -> None:
+    """Cortex finds out first that nobody listens any more, and only then reads what they had said."""
+
+    peer = await world.comes()
+    [line] = world.server.connected()
+    line.say("DAY_VIEW", {"rev": 9})
+    peer.say("GOAL_SET", title="Thesis")
+    await peer.goes()
+    await settled()
+    assert not line.open and world.goals == [("desktop", "Thesis")] and world.went == [peer.name]
+
+
 # -- questions --------------------------------------------------------------
 
 
