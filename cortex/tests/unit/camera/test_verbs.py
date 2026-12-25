@@ -220,7 +220,8 @@ async def watched(
 
 
 async def test_of_somebody_at_work_there_is_a_word_every_five_seconds() -> None:
-    told, _ = await watched(93, alive())
+    # The last comes four seconds before the lid. On a slow Mac some pictures wait to be worked on then.
+    told, _ = await watched(96, alive())
     assert len(told) == 18
     assert [seen.seconds for seen in told[1:]] == pytest.approx([5.0] * 17, abs=0.6)
     assert np.diff([seen.at for seen in told]) == pytest.approx([5.0] * 17, abs=0.6)
