@@ -66,6 +66,9 @@ What nobody knows:
 - What a rise means. In one quarter of an hour of twenty, hearts at a computer beat ten faster than
   usual, and nobody noted why.
 - A live camera, dark skin, a whole day.
+- What a light does that goes up and down at the pace of a heart. Of 24 minutes that were made up, with
+  such a rhythm on the wall as well, all were noticed if it was as strong as a pulse, and 15 if it was
+  half as strong. What is not noticed is told as a pulse.
 
 ## Closed eyes
 
