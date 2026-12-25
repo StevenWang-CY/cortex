@@ -1,12 +1,14 @@
 """The one who has the camera. Whoever wants something from it asks here.
 
-There are three things to ask for, one at a time. Each opens the camera, has a time limit of
+There are four things to ask for, one at a time. Each opens the camera, has a time limit of
 its own, and has released it when the answer is there, whatever has happened.
 
 * :meth:`Camera.there`: is somebody in front of the Mac? The light is on for a second or two,
   and the answer comes within three seconds, whatever happens.
 * :meth:`Camera.look`: the pulse and the breathing of a minute, each with its doubt.
 * :meth:`Camera.follow`: somebody's own breath as it happens, for the breathing screen.
+* :meth:`Camera.watch`: somebody at work, for as long as they want that. It gives way to the
+  others.
 
 Importing this loads neither numpy nor anything of macOS. Both come when the camera is
 opened for the first time.
@@ -23,7 +25,15 @@ from functools import partial
 from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeVar
 
 from cortex.services.camera.allowed import Facts
-from cortex.services.camera.answers import Followed, Moment, Reading, Refused, There
+from cortex.services.camera.answers import (
+    Followed,
+    Moment,
+    Outline,
+    Reading,
+    Refused,
+    Seen,
+    There,
+)
 from cortex.services.camera.urgency import awake
 
 if TYPE_CHECKING:
@@ -34,12 +44,13 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+S = TypeVar("S")
 T = TypeVar("T")
-Verb = Literal["there", "look", "follow"]
+Verb = Literal["there", "look", "follow", "watch"]
 
-PEEK, LOOK, FOLLOW = 2.9, 60.0, 6 * 60.0
-"""Seconds after which it is said whether somebody is there, that somebody is looked at, and
-that they breathe along at most."""
+PEEK, LOOK, FOLLOW, WATCH = 2.9, 60.0, 6 * 60.0, 4 * 60 * 60.0
+"""Seconds after which it is said whether somebody is there, that somebody is looked at, that
+they breathe along and that they are watched at most."""
 MORE = 8.0
 """Seconds that a look may take longer: until the first picture, until the light is right,
 and for a moment in which the face was not to be seen."""
@@ -56,9 +67,18 @@ HANDED_OVER = 2.0
 _TOO_BUSY = "This Mac is too busy."
 _BUSY: dict[Verb, str] = {
     "there": "Cortex is just looking whether you are there.",
-    "look": "Diagnostics is using the camera.",
+    "look": "Cortex is already looking for a minute.",
     "follow": "The breathing screen is using the camera.",
+    "watch": "Cortex is watching while you work.",
 }
+_GIVES_WAY: dict[Verb, tuple[Verb, ...]] = {
+    "there": ("follow",), "look": (), "follow": (), "watch": ("look", "follow"),
+}
+"""What nobody has just asked for ends when somebody wants the camera."""
+
+
+def _nobody_looks(_: Outline) -> None:
+    pass
 
 
 class Hardware(Protocol):
@@ -152,13 +172,13 @@ class Turn:
         except InvalidStateError:
             pass
 
-    def tell(self, sink: Callable[[Moment], None], moment: Moment) -> None:
+    def tell(self, sink: Callable[[S], None], news: S) -> None:
         if self.answer.done():
             return
         try:
-            sink(moment)
+            sink(news)
         except Exception as error:
-            logger.info("Nobody listens to the breath any more: %s", type(error).__name__)
+            logger.info("Nobody listens to the camera any more: %s", type(error).__name__)
             self.end("Nobody listens any more.")
 
 
@@ -245,6 +265,40 @@ class Camera:
 
         return await self._run(Turn("follow"), work, seconds + ANYTHING)
 
+    async def watch(
+        self,
+        sink: Callable[[Seen], None],
+        seconds: float = WATCH,
+        *,
+        show: Callable[[Outline], None] = _nobody_looks,
+        shown: Callable[[], bool] = bool,
+        open_eye: float | None = None,
+    ) -> str:
+        """Tell ``sink`` every few seconds what is to be seen of somebody who works, and ``show`` the
+        points of their face a few times a second, for as long as ``shown`` says that they look at
+        them. That is asked from another thread. ``open_eye`` was in the last ``Seen`` before.
+
+        Both are called in the event loop. The answer is a sentence about why it is over, or
+        nothing if its time was, or if whoever has asked for it had enough.
+        """
+
+        loop = asyncio.get_running_loop()
+
+        def work(turn: Turn) -> str:
+            from cortex.services.camera import verbs
+
+            def tell(seen: Seen) -> None:
+                loop.call_soon_threadsafe(turn.tell, sink, seen)
+
+            def tell_points(points: Outline) -> None:
+                loop.call_soon_threadsafe(turn.tell, show, points)
+
+            return verbs.watch(self._opened(turn, seconds), tell, tell_points, shown, open_eye)
+
+        turn = Turn("watch")
+        turn.so_far = str
+        return await self._run(turn, work, seconds + ANYTHING)
+
     async def stop(self) -> bool:
         """End whatever runs. This comes back within half a second.
 
@@ -281,9 +335,9 @@ class Camera:
         with self._lock:
             now = self._turn
             if now is not None and not now.answer.done():
-                if (turn.verb, now.verb) != ("follow", "there"):
+                if turn.verb not in _GIVES_WAY[now.verb]:
                     raise Refused(_BUSY[now.verb])
-                now.end("The breathing screen needs the camera.")
+                now.end("Somebody else needs the camera.")
             self._turn = turn
         too_long = partial(turn.end, _TOO_BUSY, told=True)
         late = asyncio.get_running_loop().call_later(longest, too_long)

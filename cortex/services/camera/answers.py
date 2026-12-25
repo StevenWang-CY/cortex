@@ -77,6 +77,49 @@ class Followed:
     """Why it ended early, as a sentence, if neither the person nor the time ended it."""
 
 
+@dataclass(frozen=True, slots=True)
+class Lids:
+    """What the eyelids did in a few seconds."""
+
+    seconds: float
+    """For so long it could be told,"""
+    closed: float
+    """and for so many of these they were closed, blinks and all."""
+
+
+@dataclass(frozen=True, slots=True)
+class Seen:
+    """What a few seconds of somebody at work have told. A share is one of the time that was looked
+    at, and what could not be seen is ``None``."""
+
+    at: float
+    """When they were over, in seconds of ``Clock.continuous_ns``."""
+    seconds: float
+    """For so long it was looked."""
+    there: float | None
+    """For what share there was somebody, close enough to sit at this Mac. ``None`` if nobody was
+    to be seen and it was too dark to say that nobody is there."""
+    way: tuple[float, float] | None = None
+    """Which way their face was turned: to the side and down, as :func:`~.eyes.way` counts it."""
+    lids: Lids | None = None
+    """What their eyelids did, if that could be told: not of a face turned far down or aside."""
+    open_eye: float | None = None
+    """This person's own open eye before this camera, for the next time that it opens."""
+    pulse: Value | None = None
+    """What the last minute has told, if it was read anew and is sure."""
+    heard: Value | None = None
+    """The likeliest rate of the same minute, however unsure. By itself it says nothing.
+    :func:`~.minutes.of_five` asks what many of them say together."""
+    breathing: Value | None = None
+    crowded: bool = False
+    """There were two of about the same size, and nobody knows whose face it was."""
+
+
+Outline = tuple[tuple[int, int], ...]
+"""The points of a face at one moment, in pixels of a picture of 640 x 480: right and down. That is
+all of a picture that anybody is ever shown."""
+
+
 class Refused(Exception):
     """The camera was not opened, or was closed before there was an answer.
 

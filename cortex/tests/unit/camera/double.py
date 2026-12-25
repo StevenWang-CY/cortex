@@ -156,8 +156,12 @@ def _larger(coarse: np.ndarray) -> np.ndarray:
 class SkinFinder:
     """Finds a face where the picture has the colour of skin. In place of Vision."""
 
-    def __init__(self, *, tremble: float = 0.0, seed: int = 0) -> None:
+    def __init__(
+        self, *, tremble: float = 0.0, seed: int = 0, turned: tuple[float, float] = (0.0, 0.0)
+    ) -> None:
         self.asked = 0
+        self.turned = turned
+        """Where the tip of the nose lies from its place, in widths and heights of the face."""
         self._tremble = tremble
         self._rng = np.random.default_rng(seed)
 
@@ -174,7 +178,9 @@ class SkinFinder:
         x, y = box.middle
         if abs(here.middle[0] - x) > here.width or abs(here.middle[1] - y) > here.height:
             return None
-        points = np.array([here.x, here.y]) + template() * [here.width, here.height]
+        shape = template()
+        shape[49] += self.turned
+        points = np.array([here.x, here.y]) + shape * [here.width, here.height]
         return points + self._rng.normal(0, self._tremble, points.shape)
 
     def _box(self, chroma: np.ndarray) -> Box | None:
