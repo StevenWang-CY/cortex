@@ -26,6 +26,7 @@ from cortex.services.keeping.record import Record
 from cortex.services.presentation.focus import ANSWERS, HALF_HOUR_MS
 from cortex.services.presentation.words import MINUTE_MS
 from cortex.services.suggesting.moment import AT_REST
+from cortex.storage.key_value_store import ASKED
 
 logger = logging.getLogger(__name__)
 
@@ -69,8 +70,9 @@ class Asked:
 
 class Question:
     """``worked`` says how much of the time since some moment they have worked, in milliseconds, and
-    ``began`` when their day began. ``busy`` says that there is a card. ``hands`` are the seconds since
-    they did or said something last. ``say`` tells the window. ``dice`` draws a number from 0 to 1."""
+    ``began`` when their day began. ``busy`` says that there is a card, or that they watch something.
+    ``hands`` are the seconds since they did or said something last. ``say`` tells the window. ``dice``
+    draws a number from 0 to 1."""
 
     def __init__(
         self,
@@ -95,7 +97,7 @@ class Question:
         self._hands = hands
         self._say = say
         self._dice = dice
-        self._record = Record(store, "question", self._to_json)
+        self._record = Record(store, ASKED, self._to_json)
         self._asked: list[Asked] = []
         self._not_before = 0
         self._rev = 0
@@ -118,14 +120,21 @@ class Question:
             if over or self._busy() or not self._wanted():
                 self._put_away()
             return
-        if not self._is_due(now) or self._hands() < AT_REST or self._busy():
+        if not self._is_due(now) or self._hands() < AT_REST or self._is_in_the_way():
             return
-        if self._gate.closed() is not None or self._worked(now - HALF_HOUR_MS) < WORKED_MS:
+        if self._worked(now - HALF_HOUR_MS) < WORKED_MS:
             return
-        first = not self._asked
-        self._asked = [*self._asked[1 - _KEPT :], Asked(now)]
+        first, before = not self._asked, self._not_before
+        self._asked = [*self._asked[1 - _KEPT :], asked := Asked(now)]
         self._not_before = now + APART_MS + round(self._dice() * APART_MS)
         await self._record.write()
+        if not self._wanted() or self._is_in_the_way() or asked not in self._asked:
+            # Somebody has pressed Pause meanwhile, or has everything erased, or others look on. So
+            # nobody was asked.
+            self._asked = [one for one in self._asked if one is not asked]
+            self._not_before = before
+            await self._record.write()
+            return
         self._gate.is_shown()
         self._tell(ask(now, first=first, rev=self._next()))
 
@@ -163,6 +172,11 @@ class Question:
         await self._record.surely()
 
     # -- inside ------------------------------------------------------------
+
+    def _is_in_the_way(self) -> bool:
+        """There is a card or a film, or nobody may be spoken to now."""
+
+        return self._busy() or self._gate.closed() is not None
 
     def _is_due(self, now: int) -> bool:
         if not self._wanted():

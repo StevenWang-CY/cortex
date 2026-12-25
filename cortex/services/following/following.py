@@ -185,6 +185,13 @@ class Following:
 
         return self._with is not None and self._with.role == "aside"
 
+    @property
+    def nobody_knows(self) -> bool:
+        """Nobody can tell what is in the program in front of them. If it plays, that may be a film:
+        Safari does not say, and most players nobody here has heard of."""
+
+        return self._with is None or not self._with.told
+
     def of(self, start: int, end: int) -> Measured:
         """What can be told of this time, for whoever draws it. Unix milliseconds."""
 

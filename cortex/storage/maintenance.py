@@ -33,6 +33,7 @@ from cortex.storage.estimate_store import FOREVER
 from cortex.storage.estimate_store import TABLES as ESTIMATE_TABLES
 from cortex.storage.kept_files import kept_files
 from cortex.storage.key_value_store import (
+    ASKED,
     BREAKS,
     CONSENT,
     DAYS,
@@ -89,7 +90,7 @@ _DATED = (
     ("intervention_transactions", "created_at_unix_ms"), ("policy_decisions", "occurred_at_unix_ms"),
 )
 """The tables without an owner who erases what was between two moments, and what says when it was."""
-_OWNED = (CONSENT, GOALS, DIGESTS, SAID, BREAKS, ONWARD)
+_OWNED = (CONSENT, GOALS, DIGESTS, SAID, BREAKS, ONWARD, ASKED)
 """The records among what was learned whose owners see to that by themselves, besides the days."""
 
 

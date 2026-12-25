@@ -220,6 +220,23 @@ async def test_after_it_was_forgotten_not_even_the_place_of_the_screens_is_known
     assert eyes.last.looked == 5, "nor what these five minutes had before"
 
 
+async def test_what_is_known_of_now_goes_only_with_the_time_it_is_from(eyes: Eyes) -> None:
+    eyes.see(25 * 60)
+    await eyes.sight.forget_between(NINE - 86_400_000, NINE)
+    eyes.see(60)
+    assert eyes.sight.now().looks_away is False
+    await eyes.sight.forget_between(NINE, NINE + 60_000)
+    eyes.see(60)
+    assert eyes.sight.now().looks_away is None, "where the screens are was known from then, too"
+    await eyes.sight.forget_between(NINE + 26 * 60_000, NINE + 27 * 60_000)
+    eyes.see(5)
+    await eyes.sight.close()
+    assert [row.start_ms - NINE for row in eyes.rows.between(0, 1 << 60)] == [
+        minutes * 60_000 for minutes in (5, 10, 15, 20, 25)
+    ]  # fmt: skip
+    assert eyes.last.looked == 5, "of the present five minutes only what came after that"
+
+
 async def test_only_what_was_kept_for_long_enough_goes(eyes: Eyes) -> None:
     eyes.see(900)
     before: Sequence[SeenRow] = eyes.sight.between(0, 1 << 60)

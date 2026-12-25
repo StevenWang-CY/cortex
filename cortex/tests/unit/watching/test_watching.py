@@ -30,6 +30,7 @@ class Somebody:
         self.eyes.now = lambda: self.now
         self.wanted, self.plays, self.paused = True, False, False
         self.touches, self.in_view, self.light = True, True, True
+        self.looks_away = self.types_at_another = False
         self.touched: float = self.now
         self.heard: list[str] = []
         self.words: list[Seen] = []
@@ -43,9 +44,10 @@ class Somebody:
         )  # fmt: skip
         self.watching = Watching(
             self.clock, self.looking, wanted=lambda: self.wanted and not self.paused,
-            plays=lambda: self.plays, idle=lambda: self.now - self.touched,
+            plays=lambda: self.plays, elsewhere=lambda: self.types_at_another,
+            idle=lambda: self.now - self.touched,
             saw=lambda: self.heard.append("there"), left=lambda: self.heard.append("away"),
-            hears=self.words.append, closed=lambda: self.heard.append("closed"),
+            hears=self.hears, closed=lambda: self.heard.append("closed"),
             note=self.notes.append, spawn=self.spawn,
         )  # fmt: skip
 
@@ -54,6 +56,10 @@ class Somebody:
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)
         return task
+
+    def hears(self, seen: Seen) -> bool:
+        self.words.append(seen)
+        return self.looks_away and not self.touches
 
     @property
     def now(self) -> float:
@@ -190,6 +196,102 @@ async def test_diagnostics_hears_of_it_when_it_begins_and_when_it_is_over(they: 
     assert they.notes[1:] == ["The camera was open for fourteen minutes while you worked."]
 
 
+async def test_whoever_pulls_the_plug_has_the_light_for_one_minute_in_five_from_then_on(they: Somebody) -> None:
+    await they.passes(20)
+    they.eyes.battery = True
+    they.touches = False
+    begun = they.minutes
+    await they.passes(60)
+    lit = [at for at in they.opened if at > begun]
+    assert 0.19 < len(lit) / (60 * 12) < 0.24 and lit[12] - begun > 4, "and it closes within a minute"
+    they.eyes.battery = False
+    they.touches = True
+    await they.passes(6)
+    begun = they.minutes
+    await they.passes(20)
+    assert sum(at > begun for at in they.opened) == 20 * 12 and they.eyes.is_open
+
+
+async def test_a_plug_that_is_put_in_during_the_minute_leaves_it_open(they: Somebody) -> None:
+    they.eyes.battery = True
+    await they.passes(5.5)
+    assert they.eyes.uses == ["work", "work"] and they.eyes.is_open
+    they.eyes.battery = False
+    await they.passes(20)
+    assert they.eyes.uses == ["work", "work"] and they.eyes.is_open
+
+
+async def test_whoever_is_with_something_else_counts_as_gone_after_five_minutes(they: Somebody) -> None:
+    """With a phone, a book, or somebody else. Until then nothing is said of them."""
+
+    await they.passes(10)
+    they.touches, they.looks_away = False, True
+    they.heard.clear()
+    await they.passes(4.8)
+    assert they.heard == [] and they.eyes.is_open
+    await they.passes(0.4)
+    assert they.heard == ["away", "closed"] and not they.eyes.is_open
+    assert they.watching.stands().closed == "away"
+    await they.passes(20)
+    assert they.eyes.uses == ["work"], "a face alone does not open it"
+    they.touches = True
+    await they.passes(0.3)
+    assert they.eyes.is_open and they.heard[-1] == "there"
+
+
+async def test_a_short_look_at_something_else_changes_nothing(they: Somebody) -> None:
+    await they.passes(5)
+    they.touches = False
+    for _ in range(10):
+        they.looks_away = True
+        await they.passes(3)
+        they.looks_away = False
+        await they.passes(0.5)
+    assert "away" not in they.heard and they.eyes.uses == ["work"]
+
+
+async def test_on_the_battery_as_well_it_opens_no_more_for_whoever_is_with_something_else(
+    they: Somebody,
+) -> None:
+    they.eyes.battery = True
+    await they.passes(6)
+    they.touches, they.looks_away = False, True
+    before = len(they.eyes.uses)
+    they.heard.clear()
+    await they.passes(40)
+    assert len(they.eyes.uses) <= before + 1 and not they.eyes.is_open
+    assert "there" not in they.heard and they.heard[-2:] == ["away", "closed"]
+
+
+async def test_whoever_types_at_another_mac_is_there_and_not_here(they: Somebody) -> None:
+    """The two stand on one desk, so the camera sees them all the while."""
+
+    await they.passes(10)
+    they.touches, they.types_at_another = False, True
+    they.heard.clear()
+    await they.passes(4.8)
+    assert they.heard == []
+    await they.passes(20)
+    assert they.heard == ["away", "closed"] and not they.eyes.is_open
+    they.touches = True  # what the others say of it may come a moment later
+    await they.passes(0.3)
+    assert they.eyes.is_open and they.heard[-1] == "there"
+
+
+async def test_on_the_battery_it_says_as_well_that_it_cannot_see_them(they: Somebody) -> None:
+    they.eyes.battery, they.in_view = True, False
+    await they.passes(20)
+    assert they.watching.stands().closed == "rests"
+    await they.passes(6)
+    assert they.watching.stands().closed == "unseen" and "away" not in they.heard
+    opened = len(they.eyes.uses)
+    await they.passes(14)
+    assert len(they.eyes.uses) == opened, "and it lets them be for a while"
+    they.light = False
+    await they.passes(30)
+    assert they.watching.stands().closed == "dark"
+
+
 async def test_whatever_somebody_asks_for_goes_first(they: Somebody) -> None:
     window = Window()
     await they.passes(3)
@@ -211,8 +313,14 @@ async def test_nobody_wants_its_light_beside_a_film(they: Somebody) -> None:
     they.plays = True
     await they.passes(10)
     assert not they.eyes.is_open and they.watching.stands().closed == "film"
+    for _ in range(3):
+        they.plays = False
+        await they.passes(0.4)
+        assert not they.eyes.is_open, "they have only stopped it for a moment"
+        they.plays = True
+        await they.passes(5)
     they.plays = False
-    await they.passes(0.5)
+    await they.passes(0.7)
     assert they.eyes.is_open
 
 

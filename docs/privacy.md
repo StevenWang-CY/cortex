@@ -58,8 +58,10 @@ study and to nobody’s Claude, are kept as long as the day, and go with it. *Er
 *Focus and strain*, erases all of them. What nobody reads from it is how you feel, because
 [it isn’t there to be read](model-cards/focus-and-strain.md).
 
-It closes when you leave, on a call, beside a film, and while the Mac is locked or Cortex is paused.
-The camera of an iPhone is never used.
+It closes when you leave, once you have been with your phone or at another of your Macs for five
+minutes, on a call, beside a film, and while the Mac is locked or Cortex is paused. If a program does
+not say what it plays, as Safari does not, Cortex takes it for a film. The camera of an iPhone is
+never used.
 
 ## What it keeps, and for how long
 

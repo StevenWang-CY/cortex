@@ -18,7 +18,7 @@ from statistics import median
 
 from cortex.application.clock import Clock
 from cortex.services.camera import Lids, Seen, Value
-from cortex.services.watching.screens import Screens
+from cortex.services.watching.screens import KEPT, Screens
 from cortex.storage.database import StorageError
 from cortex.storage.estimate_store import FOREVER
 from cortex.storage.seen_store import SeenRow, SeenStore
@@ -99,6 +99,8 @@ class Sight:
         self._hands = hands
         self._looks_away = looks_away
         self._screens = Screens()
+        self._at_work: deque[int] = deque(maxlen=KEPT)
+        """When the moments were by which it is known where the screens stand."""
         self._aside = 0
         """So many words in a row they have looked at no screen."""
         self._five: _Five | None = None
@@ -142,7 +144,10 @@ class Sight:
 
     # -- what is seen ------------------------------------------------------
 
-    def hear(self, seen: Seen) -> None:
+    def hear(self, seen: Seen) -> bool:
+        """Take in a word, and say whether they looked at no screen meanwhile. If nobody can tell,
+        that is not said either."""
+
         now, wall = self._now(), self._clock.unix_ms()
         self._last = now, seen
         five = self._five_at(wall)
@@ -161,6 +166,7 @@ class Sight:
         if seen.breathing is not None:
             self._breathing = now, seen.breathing.value
             five.breaths.append(seen.breathing.value)
+        return looks_elsewhere
 
     def rest(self) -> None:
         """The camera was closed. It may open again within these five minutes, and then they go on."""
@@ -185,7 +191,16 @@ class Sight:
         await self._rows.erase(0, FOREVER)
 
     async def forget_between(self, first: int, until: int) -> None:
-        self._know_nothing()
+        """What is known of now stays, unless some of it is from that time."""
+
+        def is_from_then(start: int) -> bool:
+            return first - FIVE_MS < start < until
+
+        if self._five is not None and is_from_then(self._five.start_ms):
+            self._five = None
+        self._sure = deque((sure for sure in self._sure if not is_from_then(sure[0])), LATELY + 1)
+        if any(first <= at < until for at in self._at_work):
+            self._forget_the_screens()
         await self._rows.erase(first, until)
 
     async def forget_before(self, until: int) -> None:
@@ -207,7 +222,11 @@ class Sight:
 
         self._five = None
         self._sure.clear()
+        self._forget_the_screens()
+
+    def _forget_the_screens(self) -> None:
         self._screens.forget()
+        self._at_work.clear()
 
     # -- inside ------------------------------------------------------------
 
@@ -219,6 +238,7 @@ class Sight:
             hands = self._hands()
             if hands is not None and hands <= seen.seconds:
                 self._screens.at_work(seen.way)
+                self._at_work.append(self._clock.unix_ms())
                 elsewhere = False if self._screens.known else None
             else:
                 elsewhere = self._screens.is_elsewhere(seen.way)

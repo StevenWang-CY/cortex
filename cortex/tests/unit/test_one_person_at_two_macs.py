@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from cortex.services.camera import Seen
 from cortex.services.presentation.words import MINUTE_MS
 from cortex.tests.link.driver import until
 from cortex.tests.support.linked import Patient, WholeMac, two_whole
@@ -142,6 +143,52 @@ async def test_a_film_that_goes_on_alone_does_not_keep_them_there(
         assert studio.parts.day.stay is None or studio.parts.day.stay[1] <= left
         there = book.parts.day.stay
         assert there is not None and there[1] - there[0] >= 14 * MINUTE_MS
+
+
+async def test_a_camera_that_sees_them_type_at_the_other_mac_does_not_keep_them_here(
+    tmp_path: Path, relay: str, machine: Patient
+) -> None:
+    """Both stand on one desk. The person is where their hands are, and that Mac may speak."""
+
+    async with two_whole(tmp_path, relay) as (studio, book):
+        await studio.mac.chooses(look_at_work=True)
+        eyes = studio.mac.eyes
+        eyes.now = lambda: studio.clock.continuous_ns() / 1e9
+
+        async def types(minutes: float, at: WholeMac) -> int:
+            """Returns how many looks have found that this Mac may speak."""
+
+            may = 0
+            for _ in range(round(6 * minutes)):
+                machine.passes(10)
+                for mac in (studio, book):
+                    for _ in range(2):
+                        mac.clock.passes(5)
+                        if mac is studio and eyes.is_open:
+                            eyes.sees(Seen(eyes.now(), 5.0, 1.0))
+                    if mac is at:
+                        mac.mac.played.was_left(1.0)
+                    mac.parts.day.look()
+                    await mac.parts.suggestions.look()
+                    mac.link.look_now()
+                await machine.has_had_a_turn()
+                await settled()
+                may += at.link.speaks
+            return may
+
+        await studio.is_used()
+        await types(2, at=studio)
+        await until(lambda: studio.link.speaks)
+        assert eyes.is_open
+        left = studio.clock.unix_ms()
+        assert await types(8, at=book) >= 40, "of forty-eight"
+        assert studio.link.is_elsewhere and not eyes.is_open
+        stays = studio.parts.today.stays()
+        assert studio.parts.day.stay is None or studio.parts.day.stay[1] < left + MINUTE_MS, stays
+        there = book.parts.day.stay
+        assert there is not None and there[1] - there[0] > 7 * MINUTE_MS
+        await types(1, at=studio)
+        await until(lambda: studio.link.speaks and eyes.is_open)
 
 
 async def test_what_the_estimate_knows_of_them_does_not_come_along(tmp_path: Path, relay: str) -> None:

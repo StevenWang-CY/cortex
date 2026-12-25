@@ -27,7 +27,9 @@ A program that plays something keeps the display awake. If it is the one in fron
 that you watch it, for up to half an hour without a touch, and the line of your day goes on. So a
 film that you have left running over lunch puts half an hour on it. A film is a break all the same,
 and a lecture with a word of your goal in its title is work. If a program lets another one play
-for it, Cortex cannot tell.
+for it, Cortex cannot tell, but for Safari. And of most players and of every browser that is not
+connected it does not know whether it is a film or a lecture. Then it offers no break and asks
+nothing meanwhile, and an open camera closes.
 
 If you say that it is hard going, it speaks of an error after five minutes and of a problem
 after the second attempt, and offers the break after fifty minutes.

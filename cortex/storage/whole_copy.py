@@ -56,8 +56,8 @@ WHAT: Mapping[str, str] = MappingProxyType(
         "estimate_said": "What you have said about a stretch",
         "estimate_seen": "What the camera saw of you in each five minutes of work, if you have switched"
         " that on: for how much of them you were there and looked at a screen, in hundredths, your pulse"
-        " and your breaths a minute, in tenths, for how much of them your eyes were closed, in"
-        " thousandths, for how long at a time, in tenths of a second, and how far they were open",
+        " and your breaths a minute, in tenths, and for how much of them your eyes were closed, in"
+        " thousandths",
         "policy_decisions": "What a study has drawn, or a version up to 0.6 has decided",
         "policy_deliveries": "Whether that was shown",
         "policy_outcomes": "What came of it",

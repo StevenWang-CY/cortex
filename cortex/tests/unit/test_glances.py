@@ -160,7 +160,7 @@ async def test_whoever_watches_something_is_there_for_half_an_hour(reader: Reade
         await reader.is_still(1)
         assert reader.idle is not None and reader.idle < 300, minutes
         assert reader.glances.only_watches(minutes * 60) is (minutes >= 5), "a break takes as long"
-        assert reader.glances.seen(minutes * 60) == minutes * 60
+        assert reader.glances.for_the_others(minutes * 60) == minutes * 60
     await reader.is_still(9)
     assert reader.idle is not None and reader.idle > 600, "nobody has switched it off"
     assert not reader.glances.only_watches(40 * 60)
@@ -168,6 +168,20 @@ async def test_whoever_watches_something_is_there_for_half_an_hour(reader: Reade
     await reader.is_still(6)
     assert reader.idle is not None and reader.idle < 300, "somebody is back"
     assert reader.eyes.uses == [] and reader.heard == []
+
+
+async def test_for_the_other_macs_a_face_is_worth_a_touch_of_half_a_minute_ago(reader: Reader) -> None:
+    """Whoever types at the Mac beside this one is before this camera as well, and is there."""
+
+    await reader.is_still(6)
+    assert reader.idle == 80, "seconds since the glance"
+    assert reader.glances.for_the_others(6 * 60) == 80 + 30
+    reader.glances.saw()
+    assert (reader.idle, reader.glances.for_the_others(6 * 60)) == (0, 30)
+    reader.touches()
+    assert reader.glances.for_the_others(0) == 0, "a touch is one"
+    reader.glances.saw_nobody(0)
+    assert reader.glances.for_the_others(0) is None
 
 
 async def test_a_film_that_was_there_before_the_last_touch_is_over(reader: Reader) -> None:

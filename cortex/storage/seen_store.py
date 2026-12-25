@@ -53,8 +53,13 @@ class SeenStore:
         return self._rows[self._place(start_ms) : self._place(end_ms)]
 
     def keep(self, row: SeenRow) -> None:
+        """In place of the one that there is of these five minutes, unless that one has seen more of
+        them. Then Cortex was started again within them, and this one knows only what came after."""
+
         place = self._place(row.start_ms)
         there = place < len(self._rows) and self._rows[place].start_ms == row.start_ms
+        if there and self._rows[place].looked > row.looked:
+            return
         self._rows[place : place + there] = [row]
         self._later.write(partial(_keep, row))
 

@@ -41,12 +41,16 @@ own answers. So we looked at the answers.
 1. **One switch, off, and one page.** *Look while I work* is on the page *Camera*, with everything else
    that opens the camera while somebody works. Nobody is asked about it on the first run.
 2. **It is open while they are at this Mac**, and on battery for one minute in five. It closes when
-   nobody has been to be seen for a minute and a half, and for everything for which ADR 0015 closes
-   it. What somebody asks for at that moment goes before it.
+   nobody has been to be seen for a minute and a half, when they have neither touched this Mac nor
+   looked at it for five minutes, and for everything for which ADR 0015 closes it. What somebody asks
+   for at that moment goes before it.
 3. **What it sees has three uses.** That they are there, and whether they look at a screen, goes into
-   the estimate, where a look elsewhere of more than a quarter of a minute is another thing. Pulse,
-   breathing and closed eyes are drawn over the day, around what is usual for this person. And all
-   of it is what their answers can teach something about.
+   the estimate, where a look elsewhere of more than a quarter of a minute is another thing. A face is
+   as good as a touch while it is turned to this Mac, and nothing otherwise: whoever is with their
+   phone for long has a break, as without a camera. And of two Macs on one desk the one counts where
+   the hands are, whatever the camera of the other sees. Pulse, breathing and closed eyes are drawn
+   over the day, around what is usual for this person. And all of it is what their answers can teach
+   something about.
 4. **Every five minutes leave a row of numbers** and nothing else. It stays on this Mac, is kept as long
    as the day, and goes with it. Of a face nothing is kept from which one could be known again.
 5. **Whoever wants is asked how it was.** "How was the last half hour?" has three answers, comes when

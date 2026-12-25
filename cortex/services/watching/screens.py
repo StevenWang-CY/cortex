@@ -85,4 +85,4 @@ def _cell(way: Way) -> tuple[int, int]:
     return round(way[0] / CELL), round(way[1] / CELL)
 
 
-__all__ = ["ENOUGH", "Screens", "Way"]
+__all__ = ["ENOUGH", "KEPT", "Screens", "Way"]

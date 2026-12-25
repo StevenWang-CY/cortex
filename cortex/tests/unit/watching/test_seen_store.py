@@ -53,6 +53,24 @@ async def test_the_same_five_minutes_are_one_row_and_the_later_word_holds(databa
     assert (await opened(database)).between(*EVER) == store.between(*EVER) == [row(0, pulse=720)]
 
 
+async def test_of_the_same_five_minutes_the_row_stays_that_has_seen_more_of_them(
+    database: SQLiteDatabase,
+) -> None:
+    """Cortex was started again within them, or somebody has set the clock back."""
+
+    store = await opened(database)
+    whole = SeenRow(NINE, 275, 100, 97, 716)
+    store.keep(whole)
+    await store.written()
+    again = await opened(database)
+    again.keep(SeenRow(NINE, 15, 100))
+    assert again.between(*EVER) == [whole]
+    await again.written()
+    assert (await opened(database)).between(*EVER) == [whole]
+    again.keep(more := SeenRow(NINE, 280, 90))
+    assert again.between(*EVER) == [more]
+
+
 async def test_what_only_reaches_into_a_time_goes_with_it(database: SQLiteDatabase) -> None:
     store = await opened(database)
     for place in range(6):

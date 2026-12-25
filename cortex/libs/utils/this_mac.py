@@ -30,6 +30,8 @@ _ALMOST = 4.0
 """Points. A window that fills a display need not do so to the last one."""
 _AWAKE = ("PreventUserIdleDisplaySleep", "NoDisplaySleepAssertion")
 """What a program asks for that wants the display to stay awake. The second is its older name."""
+_SAFARI, _WEBKIT = "com.apple.Safari", "/WebKit.framework/"
+"""Safari has its pages shown by processes that lie outside of it, and one of them may be who asks."""
 
 
 class ThisMac:
@@ -88,10 +90,16 @@ class ThisMac:
                 return False
             home = program.bundleURL()
             inside = None if home is None else f"{home.path()}/"
-            return any(
-                process == own or (inside is not None and _runs(process).startswith(inside))
-                for process in _who_keeps_the_display_awake()
-            )
+            is_safari = str(program.bundleIdentifier() or "").startswith(_SAFARI)
+
+            def is_of_it(process: int) -> bool:
+                runs = "" if process == own else _runs(process)
+                return (
+                    process == own or (inside is not None and runs.startswith(inside))
+                    or (is_safari and _WEBKIT in runs)
+                )  # fmt: skip
+
+            return any(map(is_of_it, _who_keeps_the_display_awake()))
 
         return self._ask(False, ask)
 

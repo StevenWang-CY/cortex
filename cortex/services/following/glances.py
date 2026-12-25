@@ -34,15 +34,19 @@ WATCHES = 240.0
 five minutes are over, also to somebody who looks only every half minute."""
 A_FILM = 30 * 60.0
 """Seconds without a touch, and nobody takes them any more for somebody who watches it."""
+A_FACE = 30.0
+"""Seconds. To the other Macs a face is worth as much as a touch so long ago. Whoever types at the
+Mac beside this one is before this camera as well, and they are where their hands are."""
 AN_HOUR, TWICE = 60 * 60.0, 2
 
 
 class Glances:
     """``began`` says when the day began that they are at. ``wanted`` is the switch, and ``chosen``
-    names the camera. ``worth_it`` says whether the answer would change anything, and ``plays``
-    whether something keeps the display awake: nobody wants a light beside a film. ``watches`` says
-    whether they have in front of them what does that. ``is_there`` and ``has_left`` hear the answer
-    of the camera."""
+    names the camera. ``worth_it`` says whether the answer would change anything. It would not while
+    they are at another of their Macs, for there they may be before this camera as well. ``plays``
+    says whether something keeps the display awake: nobody wants a light beside a film. ``watches``
+    says whether they have in front of them what does that. ``is_there`` and ``has_left`` hear the
+    answer of the camera."""
 
     def __init__(
         self,
@@ -88,19 +92,17 @@ class Glances:
 
     # -- questions ---------------------------------------------------------
 
-    def seen(self, since_a_touch: float | None) -> float | None:
-        """Seconds since somebody was seen here: they have touched this Mac, or a glance has seen them.
-        ``None`` if nobody can be there, or if it has seen nobody since."""
+    def for_the_others(self, since_a_touch: float | None) -> float | None:
+        """Seconds since somebody was at this Mac, for those of the same person that ask who of them
+        may speak. What only plays here says nothing about that."""
 
-        if since_a_touch is None or self._is_gone(since_a_touch):
-            return None
-        return min(since_a_touch, self._now() - self._seen_at)
+        return self._seen(since_a_touch, worth=A_FACE)
 
     def idle(self, since_a_touch: float | None) -> float | None:
         """Seconds since somebody was known to be there. That is whoever was seen, and whoever watches
         something."""
 
-        seen = self.seen(since_a_touch)
+        seen = self._seen(since_a_touch)
         return None if seen is None else min(seen, self._now() - self._watched_at)
 
     def only_watches(self, since_a_touch: float) -> bool:
@@ -138,7 +140,7 @@ class Glances:
             logger.warning("macOS says nothing about the camera: %s", type(error).__name__)
 
     def saw(self) -> None:
-        """The camera is open while they work, and sees them."""
+        """The camera is open while they work, and sees them look at this Mac."""
 
         self._seen_at, self._empty = self._now(), None
         self._is_there()
@@ -210,6 +212,14 @@ class Glances:
         elif seen == "away":
             self._empty = touched
             self._has_left()
+
+    def _seen(self, since_a_touch: float | None, worth: float = 0.0) -> float | None:
+        """Seconds since they have touched this Mac or the camera has seen them. ``None`` if nobody can
+        be there, or if it has seen nobody since."""
+
+        if since_a_touch is None or self._is_gone(since_a_touch):
+            return None
+        return min(since_a_touch, self._now() - self._seen_at + worth)
 
     def _is_gone(self, idle: float) -> bool:
         """The last glance has seen nobody, and nobody has touched this Mac since."""

@@ -41,6 +41,8 @@ class With(NamedTuple):
     thing: str | None
     role: Role = "work"
     reading: bool = False
+    told: bool = False
+    """It has said itself what is in it. Of any other nobody knows more than which program it is."""
 
 
 SOMETHING = With(None, reading=True)
@@ -66,10 +68,10 @@ def a_page(tab: TabInfo, goal: str) -> With:
     letters, money and health the browser says neither, and only that such a page is there."""
 
     if not tab.url and not tab.title:
-        return With("letters, money or health", _for_them("aside", "mail", goal), reading=True)
+        return With("letters, money or health", _for_them("aside", "mail", goal), True, told=True)
     if not tab.url:
         return SOMETHING
-    return With(tab.url, _for_them(role_of_page(tab.tab_type, tab.url), tab.title, goal), reading=True)
+    return With(tab.url, _for_them(role_of_page(tab.tab_type, tab.url), tab.title, goal), True, told=True)
 
 
 def _for_them(role: Role, name: str, goal: str) -> Role:
@@ -82,7 +84,7 @@ def _for_them(role: Role, name: str, goal: str) -> Role:
 def a_file(file: FileInFront, window: str) -> With:
     """The repository, or else this window: it has one folder open, nearly always."""
 
-    return With(file.repository or f"window:{window}")
+    return With(file.repository or f"window:{window}", told=True)
 
 
 __all__ = ["SOMETHING", "With", "a_file", "a_page", "a_program", "passes_by"]

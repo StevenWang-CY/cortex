@@ -200,7 +200,8 @@ class Parts:
         self.settings = Settings(lasting, config, self._settings_changed, self._settings_kept)
         self.link = LinkService(
             home.database, clock, hear=self._hear_from_the_others,
-            changed=self._link_changed, idle=lambda: self.glances.seen(self.presence.idle()),
+            changed=self._link_changed,
+            idle=lambda: self.glances.for_the_others(self.presence.idle()),
             paused=lambda: self.quiet.paused, enabled=config.link.enabled, app=__version__,
             secrets=secrets,
         )  # fmt: skip
@@ -267,7 +268,7 @@ class Parts:
         self.glances = Glances(
             clock, self.looking, began=self._day_began,
             wanted=self._may_glance, chosen=lambda: self.settings.now.camera,
-            worth_it=lambda: self.following.waits,
+            worth_it=lambda: self.following.waits and not self.link.is_elsewhere,
             plays=senses.mac.something_plays, watches=self._they_watch_something,
             is_there=self.following.seen, has_left=self.following.has_left, spawn=spawn,
         )  # fmt: skip
@@ -279,9 +280,10 @@ class Parts:
             clock, estimated, Halves(estimated, self.sight, calendar),
             changed=lambda: self.pages.tell(),
         )
+        self._something_plays = senses.mac.something_plays
         self.watching = Watching(
             clock, self.looking, wanted=self._may_watch,
-            plays=lambda: self.following.aside and senses.mac.something_plays(),
+            plays=self._they_may_watch_a_film, elsewhere=lambda: self.link.is_elsewhere,
             idle=self.presence.idle, saw=self.glances.saw,
             left=lambda: self.glances.saw_nobody(self.presence.idle()),
             hears=self.sight.hear, closed=self.sight.rest, note=self.diagnostics.note, spawn=spawn,
@@ -351,7 +353,7 @@ class Parts:
         self.breaks = Breaks(
             learned, clock, line=self.today, here=HERE.id,
             chosen=lambda: self.settings.now, hard=self._said_that_it_is_hard,
-            looks_hard=lambda: self.learning.hard_since is not None,
+            looks_hard=self._looks_hard,
             was_taken=self._break_was_taken,
         )  # fmt: skip
         gate = Gate(
@@ -361,12 +363,13 @@ class Parts:
         self.question = Question(
             learned, clock, wanted=self._may_ask,
             worked=lambda since: self.today.worked_since(since), began=self._day_began, gate=gate,
-            busy=lambda: self.card.taken, hands=surroundings.hands, say=self._say_question,
-        )
+            busy=lambda: self.card.taken or self._they_watch_something() or self._they_may_watch_a_film(),
+            hands=surroundings.hands, say=self._say_question,
+        )  # fmt: skip
         self.suggestions = Suggestions(
             clock=clock, calendar=calendar, wanted=self._suggestions_wanted,
             off=lambda: self.settings.now.reasons_off, idle=self._idle, hands=surroundings.hands,
-            watches=lambda: self.following.aside and senses.mac.something_plays(),
+            watches=self._they_may_watch_a_film,
             goal=lambda: self.goals.title, programs=self.programs, attempt=self.attempts.at,
             following=self.following, moment=self.moment, gate=gate, card=self.card,
             consent=desk.policy, spoken=desk.helpfulness, breaks=self.breaks, looked=self._looked,
@@ -786,6 +789,14 @@ class Parts:
 
         return not self.link.is_elsewhere and self._surroundings.plays_for_them()
 
+    def _they_may_watch_a_film(self) -> bool:
+        """Something plays, and what is in front of them is no work. Or it plays that itself, and nobody
+        can tell what it is."""
+
+        if self.following.aside:
+            return self._something_plays()
+        return self.following.nobody_knows and self._surroundings.plays_for_them()
+
     async def in_front_of_them(self) -> TaskContext | None:
         """What editors and browsers have in front of them now, or nothing while Cortex is paused."""
 
@@ -799,6 +810,11 @@ class Parts:
     def _said_that_it_is_hard(self) -> int | None:
         word = self.following.their_word()
         return None if word is None else word.at_ms
+
+    def _looks_hard(self) -> bool:
+        """By what Cortex has learned of them. Whatever they have just said themselves goes before it."""
+
+        return self.learning.hard_since is not None and self.following.said_last() is None
 
     def _suggestions_wanted(self) -> bool:
         return self.settings.now.suggestions and not self.quiet.paused and not self._ending

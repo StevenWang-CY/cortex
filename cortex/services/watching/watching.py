@@ -1,14 +1,15 @@
 """The camera while somebody works, for whoever has switched that on: when it opens, and when not.
 
-It opens within a few seconds of a touch, and closes once the chair has been empty for a while. On
-the battery it looks for one minute in five. In a pause, on a call, with the lid closed or the screen
-locked, and when the battery is low it stays closed: that is asked wherever a camera is opened
-(:mod:`cortex.services.camera.allowed`). Nobody wants its light beside a film. And whatever somebody
-asks for themselves goes first, a look or the breathing screen.
+It opens within a few seconds of a touch, and closes once the chair has been empty for a while, or
+once they have been with something else for some minutes: with a phone, a book, or another of their
+Macs. On the battery it looks for one minute in five. In a pause, on a call, with the lid closed or
+the screen locked, and when the battery is low it stays closed: that is asked wherever a camera is
+opened (:mod:`cortex.services.camera.allowed`). Nobody wants its light beside a film. And whatever
+somebody asks for themselves goes first, a look or the breathing screen.
 
 What it has seen is told at once to whoever says how long somebody has been there, and to
-``hears``. A touch is as good as a face. If somebody works and the camera sees nobody for minutes, it
-stands in the wrong place, and it is closed as well.
+``hears``. A face is as good as a touch, but only if it is turned to a screen of this Mac. If somebody
+works and the camera sees nobody for minutes, it stands in the wrong place, and it is closed as well.
 """
 
 from __future__ import annotations
@@ -37,10 +38,17 @@ HAS_LEFT = 45.0
 """Seconds without a face and without a touch. Whoever bends down is back before that."""
 EMPTY = 90.0
 """The same until the light goes out."""
+WITH_ELSE = 5 * 60.0
+"""Seconds in which they are to be seen, but neither touch this Mac nor look at it. Nobody counts them
+as being there any more, and the light goes out."""
 UNSEEN = 5 * 60.0
-"""Seconds for which it sees nobody although somebody works, or for which it is too dark."""
+"""Seconds with the light on in which it sees nobody although somebody works, or is in the dark."""
 ON_BATTERY, RESTS = 63.0, 237.0
 """Seconds with the camera open and closed. The first two or three are for the light."""
+THE_PLUG = 60.0
+"""Seconds until it asks again whether this Mac lives on its battery. A plug is pulled at any time."""
+AFTER_A_FILM = 30.0
+"""Seconds. Whoever stops one for a moment wants no light either."""
 AGAIN = 60.0
 """Seconds until it tries again after it was refused,"""
 LATER = 20 * 60.0
@@ -61,10 +69,11 @@ class Standing:
 
 class Watching:
     """``wanted`` is the switch, and it is off in a pause. ``plays`` says whether they watch
-    something, and ``idle`` how many seconds ago somebody touched this Mac, or ``None`` if nobody can
-    be there. ``saw`` and ``left`` hear that somebody is there, or not any more, ``hears`` gets all of
-    it, and ``closed`` is called when nothing more comes. ``note`` takes what Diagnostics is to
-    know."""
+    something, ``elsewhere`` whether they are at another of their Macs, and ``idle`` how many seconds
+    ago somebody touched this one, or ``None`` if nobody can be there. ``saw`` and ``left`` hear that
+    somebody is there, or not any more. ``hears`` gets all of it, and says whether they look at no
+    screen, as far as anybody can tell. ``closed`` is called when nothing more comes. ``note`` takes
+    what Diagnostics is to know."""
 
     def __init__(
         self,
@@ -73,10 +82,11 @@ class Watching:
         *,
         wanted: Callable[[], bool],
         plays: Callable[[], bool],
+        elsewhere: Callable[[], bool],
         idle: Callable[[], float | None],
         saw: Callable[[], None],
         left: Callable[[], None],
-        hears: Callable[[Seen], None],
+        hears: Callable[[Seen], bool],
         closed: Callable[[], None],
         note: Callable[[str], None],
         spawn: Callable[[Coroutine[Any, Any, object], str], object],
@@ -85,6 +95,7 @@ class Watching:
         self._looking = looking
         self._wanted = wanted
         self._plays = plays
+        self._elsewhere = elsewhere
         self._idle = idle
         self._saw = saw
         self._left = left
@@ -104,12 +115,17 @@ class Watching:
         self._there = False
         """They were there when it was closed last."""
         self._seen_at = -inf
-        """When it has seen somebody last, or a touch while it was open."""
+        """When somebody was at this Mac last, by a touch or by a face that was turned to it."""
         self._face_at = -inf
-        self._light_at = -inf
-        """When it has seen a face, and anything at all."""
+        """When it has seen a face, wherever that was turned, or when it was opened."""
+        self._unseen = self._dark = 0.0
+        """Seconds with the light on in which it has seen nobody although somebody worked, and in which
+        it has seen nothing at all. On the battery they come together a minute at a time."""
+        self._opened_at = -inf
         self._until = inf
         """On the battery: when it is to close."""
+        self._ask_at = inf
+        """When it asks the next time whether it is on the battery."""
         self._not_before = -inf
         self._closed: Closed = "away"
         self._why = ""
@@ -140,6 +156,7 @@ class Watching:
             self._end("off")
             self._there = False
         elif self._plays():
+            self._not_before = max(self._not_before, now + AFTER_A_FILM)
             self._end("film")
         elif not self._goes_on and now >= self._not_before:
             if self._there:
@@ -162,18 +179,19 @@ class Watching:
 
     def _open(self) -> None:
         self._goes_on, self._is_enough = True, False
-        self._until, self._closed, self._why = inf, "", ""
-        self._face_at = self._light_at = self._seen_at = self._now()
+        self._closed, self._why = "", ""
+        now, idle = self._now(), self._idle()
+        self._opened_at = self._face_at = now
+        if idle is not None:
+            self._seen_at = max(self._seen_at, now - idle)
         self._spawn(self._watch(), "cortex-camera-at-work")
 
     async def _watch(self) -> None:
         why: str | None = None
         try:
-            on_battery = await self._looking.eyes.on_battery()
+            await self._ask_for_the_plug()
             if self._is_enough:
                 return  # Somebody has switched it off before it was open.
-            if on_battery:
-                self._until = self._now() + ON_BATTERY
             why = await self._looking.watch(
                 self, self._hear, self._draw, self._is_shown, self._open_eye
             )
@@ -183,6 +201,13 @@ class Watching:
         if why:
             self._closed, self._why, self._not_before = "refused", why, self._now() + AGAIN
             self._say_how_long()
+
+    async def _ask_for_the_plug(self) -> None:
+        """Before it opens, and once a minute while it is open."""
+
+        self._ask_at = self._now() + THE_PLUG
+        on_battery = await self._looking.eyes.on_battery()
+        self._until = self._opened_at + ON_BATTERY if on_battery else inf
 
     def _end(self, why: Closed) -> None:
         """Close it for this reason, if it is open."""
@@ -197,6 +222,12 @@ class Watching:
         self._not_before = self._now() + seconds
         self._end(why)
 
+    def _give_up(self, why: Closed) -> None:
+        """For a while. Then all of it begins anew."""
+
+        self._unseen = self._dark = 0.0
+        self._rest(LATER, why)
+
     # -- what it sees ------------------------------------------------------
 
     def _hear(self, seen: Seen) -> None:
@@ -204,28 +235,43 @@ class Watching:
             return
         now, idle = self._now(), self._idle()
         self._open_eye = seen.open_eye or self._open_eye
-        works = idle is not None and idle < seen.seconds
-        if seen.there is not None:
-            self._light_at = now
-        if (seen.there or 0.0) >= SOMEBODY:
-            self._face_at = self._seen_at = now
-            self._there = True
-            self._saw()
-        elif works:
+        touched = idle is not None and idle < seen.seconds
+        looks_elsewhere = self._hears(seen)
+        self._dark = self._dark + seen.seconds if seen.there is None else 0.0
+        if touched:
             self._seen_at = now
-        self._hears(seen)
-        if now - self._light_at >= UNSEEN:
-            self._rest(LATER, "dark")
-        elif now - self._face_at >= UNSEEN and now - self._seen_at < EMPTY:
-            self._rest(LATER, "unseen")
-        elif now - self._seen_at >= HAS_LEFT and seen.there is not None:
-            if self._there:
-                self._there = False
-                self._left()
-            if now - self._seen_at >= EMPTY:
-                self._end("away")
-        elif now >= self._until:
+        if (seen.there or 0.0) >= SOMEBODY:
+            self._face_at, self._unseen = now, 0.0
+            if touched or not (looks_elsewhere or self._elsewhere()):
+                self._seen_at, self._there = now, True
+                self._saw()
+        elif seen.there is not None and now - self._seen_at < EMPTY:
+            self._unseen += seen.seconds
+        if now >= self._ask_at:
+            self._ask_at = inf
+            self._spawn(self._ask_for_the_plug(), "cortex-plug")
+        if self._dark >= UNSEEN:
+            self._give_up("dark")
+        elif self._unseen >= UNSEEN:
+            self._give_up("unseen")
+        elif not self._have_left(seen, now) and now >= self._until:
             self._rest(RESTS, "rests")
+
+    def _have_left(self, seen: Seen, now: float) -> bool:
+        """The chair is empty, or whoever sits there has been with something else for minutes. In the
+        dark nobody can tell, and hardly anybody just after it was opened."""
+
+        since = now - self._seen_at
+        empty = min(since, now - self._face_at)
+        with_else = since >= WITH_ELSE and now - self._opened_at >= HAS_LEFT
+        if seen.there is None or (empty < HAS_LEFT and not with_else):
+            return False
+        if self._there:
+            self._there = False
+            self._left()
+        if empty >= EMPTY or with_else:
+            self._end("away")
+        return True
 
     def _draw(self, points: Outline) -> None:
         if self.show is not None:
