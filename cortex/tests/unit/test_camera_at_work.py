@@ -218,6 +218,7 @@ async def test_beside_a_film_there_is_no_light_no_question_and_no_word_of_a_brea
 
     await desk.chooses(look_at_work=True, ask_how_it_was=True)
     await desk.works(25)
+    before = desk.played.front
     desk.played.front, desk.played.plays = front, True
     await desk.goes_on(0.5)
     desk.uses_hands = False
@@ -228,6 +229,31 @@ async def test_beside_a_film_there_is_no_light_no_question_and_no_word_of_a_brea
     assert len(desk.eyes.uses) == opened
     assert not [view for view in desk.window.told("QUESTION_VIEW") if view["id"]]
     assert desk.window.views == []
+
+    desk.played.front, desk.played.plays, desk.uses_hands = before, False, True
+    await desk.works(16)
+    desk.uses_hands = False
+    await desk.goes_on(1)
+    assert not [view for view in desk.window.told("QUESTION_VIEW") if view["id"]], "it was a film mostly"
+    desk.uses_hands = True
+    await desk.goes_on(6)
+    desk.uses_hands = False
+    await desk.goes_on(1)
+    assert desk.window.told("QUESTION_VIEW")[-1]["id"], "and now it was work"
+
+
+async def test_nobody_is_asked_how_the_last_half_hour_was_if_it_was_a_film(desk: Watched) -> None:
+    """Whoever watches it is there, so for the line of the day it is no hole."""
+
+    await desk.chooses(ask_how_it_was=True)
+    await desk.works(31)
+    before = desk.played.front
+    desk.played.front, desk.played.plays, desk.uses_hands = SAFARI, True, False
+    await desk.goes_on(25)
+    desk.played.front, desk.played.plays = before, False
+    await desk.goes_on(3)
+    assert len(desk.parts.today.stays()) == 1
+    assert not [view for view in desk.window.told("QUESTION_VIEW") if view["id"]]
 
 
 async def test_beside_a_lecture_that_a_browser_tells_of_it_stays_open(desk: Watched) -> None:

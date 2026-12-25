@@ -53,7 +53,7 @@ class Worker:
 
     def __init__(self, store: Kept | None = None, clock: FakeClock | None = None) -> None:
         self.clock = clock or FakeClock(wall_unix_ms=NINE, mono_ns=10**15)
-        self.wanted, self.busy, self.hands = True, False, 20.0
+        self.wanted, self.busy, self.watches, self.hands = True, False, False, 20.0
         self.worked, self.dice = 30 * MINUTE, 0.0
         self.gate = Gate()
         self.told: list[QuestionView] = []
@@ -61,7 +61,8 @@ class Worker:
         self.question = Question(
             self.store, self.clock, wanted=lambda: self.wanted, worked=lambda since: self.worked,
             began=lambda: self.clock.unix_ms() // DAY * DAY, gate=self.gate, busy=lambda: self.busy,
-            hands=lambda: self.hands, say=self.told.append, dice=lambda: self.dice,
+            watches=lambda: self.watches, hands=lambda: self.hands, say=self.told.append,
+            dice=lambda: self.dice,
         )  # fmt: skip
 
     async def passes(self, minutes: float) -> None:
@@ -116,6 +117,24 @@ async def test_nobody_is_asked_who_has_not_switched_it_on() -> None:
     worker.wanted = False
     await worker.passes(200)
     assert worker.told == []
+
+
+async def test_nobody_is_asked_how_a_film_was() -> None:
+    """Neither during it nor soon after it. One that begins takes the question away."""
+
+    worker = Worker()
+    await worker.passes(0.2)
+    assert worker.question.now is not None
+    worker.watches = True
+    await worker.passes(0.2)
+    assert worker.question.now is None, "at once, and not when its own time is over"
+    await worker.passes(100)
+    assert worker.times == [0]
+    worker.watches = False
+    await worker.passes(19.5)
+    assert worker.times == [0]
+    await worker.passes(1)
+    assert worker.times == [0, 120]
 
 
 async def test_there_is_an_hour_and_a_quarter_between_two_and_not_always_the_same() -> None:

@@ -75,7 +75,7 @@ tried it on somebody who reads from paper or on a second display.
   was tried on people made up by a program. Of them it took a display in use for "elsewhere" in less
   than one case in a hundred, and one that they had hardly touched mostly. A phone that lies right
   under the display can pass for the display. For the first twenty minutes after each start it says
-  nothing about it.
+  nothing about it, and on battery for some hours, because the camera sees one minute in five.
 - **The pulse of five minutes** is right within five beats for nearly everybody of whom it is told, but
   of somebody who moves a lot it is told seldom, and of dark skin perhaps never. And a heart swings
   by itself: of quarters of an hour in which nothing had happened, one in six lay five beats above

@@ -92,9 +92,10 @@ in Settings, *Focus and strain*:
 - *How was the last half hour?* is for you to say: *Easy*, *As usual* or *Hard going*. After the last one
   Cortex helps sooner for two hours, and offers a break earlier.
 - *Ask me how it was* is off until you switch it on, for each Mac by itself. Then a small window asks
-  the same at most five times a day, when your hands rest, and goes by itself. After twenty answers
-  Cortex begins to guess what you would say. It keeps that to itself until it is right more often than
-  a simple rule. For most people that never happens, and the page says how it stands.
+  the same at most five times a day, when your hands rest and never about a film, and goes by itself.
+  After twenty answers Cortex begins to guess what you would say. It keeps that to itself until it is
+  right more often than a simple rule. For most people that never happens, and the page says how it
+  stands.
 
 If it was different from how Cortex took it, press that stretch on the line, on *Today* or on a day under
 *Days*, and say so: *It wasn’t*, *It was hard going*, *It was easy*. Cortex goes by your word, and *Undo*
@@ -109,10 +110,10 @@ It is closed until you want something of it, and all of that is in Settings, *Ca
 - *Look while I work* keeps it open while you are at this Mac. Cortex then knows reading from an empty
   chair, and somebody at their screen from somebody at their phone. It learns where your screens are
   from which way you look while you type or point, so for the first twenty minutes it only says that
-  you are here. Beside the lines of your face the page has your pulse and your breathing of this
-  moment, and below it today, around what is usual for you. Its light is on all that time. On battery
-  it opens for one minute in five. After five minutes with your phone it closes, until you touch this
-  Mac again.
+  you are here, and on battery for the first hours. Beside the lines of your face the page has your
+  pulse and your breathing of this moment, and below it today, around what is usual for you. Its light
+  is on all that time. On battery it opens for one minute in five. After five minutes with your phone
+  it closes, until you touch this Mac again.
 - *Check that you’re there* is the small way: two or three seconds, at most twice an hour, when your
   hands are still.
 - *Look for a minute* says once what can be read of you.

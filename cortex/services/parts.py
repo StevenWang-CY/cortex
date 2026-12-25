@@ -363,8 +363,8 @@ class Parts:
         self.question = Question(
             learned, clock, wanted=self._may_ask,
             worked=lambda since: self.today.worked_since(since), began=self._day_began, gate=gate,
-            busy=lambda: self.card.taken or self._they_watch_something() or self._they_may_watch_a_film(),
-            hands=surroundings.hands, say=self._say_question,
+            busy=lambda: self.card.taken or self._they_watch_something(),
+            watches=self._they_may_watch_a_film, hands=surroundings.hands, say=self._say_question,
         )  # fmt: skip
         self.suggestions = Suggestions(
             clock=clock, calendar=calendar, wanted=self._suggestions_wanted,

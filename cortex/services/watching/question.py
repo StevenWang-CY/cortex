@@ -36,7 +36,8 @@ A_DAY = 5
 IN_VAIN = 3
 """After so many without an answer it is asked once a day."""
 WORKED_MS = 20 * MINUTE_MS
-"""So much of the half hour they have worked, or there is nothing to ask."""
+"""So much of the half hour they have worked, or there is nothing to ask. And so much lies between it
+and the end of a film."""
 STAYS_MS, HELD_MS = 45_000, 60_000
 """The window goes by itself after so long, and if somebody has the pointer on it, after so much
 more."""
@@ -70,9 +71,10 @@ class Asked:
 
 class Question:
     """``worked`` says how much of the time since some moment they have worked, in milliseconds, and
-    ``began`` when their day began. ``busy`` says that there is a card, or that they watch something.
-    ``hands`` are the seconds since they did or said something last. ``say`` tells the window. ``dice``
-    draws a number from 0 to 1."""
+    ``began`` when their day began. ``busy`` says that there is a card, or that they listen to a
+    lecture, and ``watches`` that they may watch a film: nobody has to say how that was. ``hands`` are
+    the seconds since they did or said something last. ``say`` tells the window. ``dice`` draws a number
+    from 0 to 1."""
 
     def __init__(
         self,
@@ -84,6 +86,7 @@ class Question:
         began: Callable[[], int],
         gate: Gate,
         busy: Callable[[], bool],
+        watches: Callable[[], bool],
         hands: Callable[[], float],
         say: Callable[[QuestionView], None],
         dice: Callable[[], float] = random.random,
@@ -94,12 +97,15 @@ class Question:
         self._began = began
         self._gate = gate
         self._busy = busy
+        self._watches = watches
         self._hands = hands
         self._say = say
         self._dice = dice
         self._record = Record(store, ASKED, self._to_json)
         self._asked: list[Asked] = []
         self._not_before = 0
+        self._film_at = 0
+        """When they were found to watch one last. Unix milliseconds, like the others."""
         self._rev = 0
         self.now: QuestionView | None = None
         """The one that is on the screen."""
@@ -114,15 +120,17 @@ class Question:
     async def look(self) -> None:
         """Ask, if it is time. Put the question away, if its own is over or something is in the way."""
 
-        now = self._clock.unix_ms()
+        now, wanted = self._clock.unix_ms(), self._wanted()
+        if watches := wanted and self._watches():
+            self._film_at = now
         if self.now is not None:
             over = not self.now.end <= now < (self.now.ends or 0) + HELD_MS
-            if over or self._busy() or not self._wanted():
+            if over or watches or self._busy() or not wanted:
                 self._put_away()
             return
         if not self._is_due(now) or self._hands() < AT_REST or self._is_in_the_way():
             return
-        if self._worked(now - HALF_HOUR_MS) < WORKED_MS:
+        if self._worked(now - HALF_HOUR_MS) < WORKED_MS or 0 <= now - self._film_at < WORKED_MS:
             return
         first, before = not self._asked, self._not_before
         self._asked = [*self._asked[1 - _KEPT :], asked := Asked(now)]
@@ -176,7 +184,7 @@ class Question:
     def _is_in_the_way(self) -> bool:
         """There is a card or a film, or nobody may be spoken to now."""
 
-        return self._busy() or self._gate.closed() is not None
+        return self._busy() or self._watches() or self._gate.closed() is not None
 
     def _is_due(self, now: int) -> bool:
         if not self._wanted():
