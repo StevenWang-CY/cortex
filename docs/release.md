@@ -10,9 +10,9 @@ there are two of them is in [ADR 0006](adr/0006-traceable-macos-release.md) and
 
 1. Set `version` in `cortex/pyproject.toml` and run `make generate`, which writes it
    into both extensions.
-2. Give the version a heading in `CHANGELOG.md` that begins with `## [v0.7.1]`. What
+2. Give the version a heading in `CHANGELOG.md` that begins with `## [v0.8.0]`. What
    stands below it becomes the release notes.
-3. When it is on `main`, tag that commit `v0.7.1` and push the tag.
+3. When it is on `main`, tag that commit `v0.8.0` and push the tag.
    [`release.yml`](../.github/workflows/release.yml) begins by itself. It can be started
    again by hand for the same tag.
 4. [Try the draft](#what-a-person-tries), and add your record and its evidence to it.
@@ -121,7 +121,7 @@ folder:
 
 ```sh
 uv run --project cortex --locked --extra dev python -m cortex.scripts.validate_release_records \
-    --records-dir DRAFT --asset-dir DRAFT --expected-version 0.7.1 --expected-commit "$(git rev-parse HEAD)"
+    --records-dir DRAFT --asset-dir DRAFT --expected-version 0.8.0 --expected-commit "$(git rev-parse HEAD)"
 ```
 
 ## Checking a download
@@ -130,9 +130,9 @@ In the folder with the image and the file of checksums:
 
 ```sh
 shasum -a 256 --ignore-missing -c SHA256SUMS-arm64
-codesign --verify --strict --verbose=2 Cortex-0.7.1-macos-arm64.dmg
-xcrun stapler validate Cortex-0.7.1-macos-arm64.dmg
-spctl -a -vv --type open --context context:primary-signature Cortex-0.7.1-macos-arm64.dmg
+codesign --verify --strict --verbose=2 Cortex-0.8.0-macos-arm64.dmg
+xcrun stapler validate Cortex-0.8.0-macos-arm64.dmg
+spctl -a -vv --type open --context context:primary-signature Cortex-0.8.0-macos-arm64.dmg
 ```
 
 The last one has to say `source=Notarized Developer ID`. The file of checksums also names
