@@ -315,3 +315,15 @@ def test_only_the_last_minute_is_kept_of_a_long_use() -> None:
     assert recent is not None and recent.seconds == pytest.approx(4.0, abs=0.1)
     assert recent.seen[0] >= recent.times[0]
     assert len(traces._now.seen) == len(traces._now.head) < 12 * 7.5
+
+
+def test_whoever_sits_lower_after_a_while_is_still_seen_to_breathe() -> None:
+    """The chest is looked for anew then. What it did in the hours before is not that of now."""
+
+    person = Person(where=lambda t: (320.0, 150.0 if t < 1016 else 210.0), width=120.0)
+    traces = Traces(SkinFinder(), keep=5.0)
+    run(traces, Studio(person).picture, even(24))
+    recent = traces.recent(4.0)
+    assert recent is not None and recent.rises is not None
+    assert np.isfinite(recent.rises).sum() == pytest.approx(4 * 5, abs=2)
+    assert len(traces._now.chests) == 1 and len(traces._now.chests[0].rises) <= 11 * 5

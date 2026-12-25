@@ -307,6 +307,10 @@ class Traces:
             del now.times[:old], now.cells[:old]
             old = min(int(np.searchsorted(now.seen, now.times[0])), len(now.seen) - len(now.points))
             del now.seen[:old], now.head[:old], now.light[:old]
+            for chest in now.chests:
+                chest.forget(now.times[0])
+            # Whoever sits lower now has another chest for the camera, and the one before says no more.
+            now.chests[:-1] = [chest for chest in now.chests[:-1] if chest.rises]
 
     def _aim(self) -> None:
         """Move the window if the face has strayed from the middle of it."""
