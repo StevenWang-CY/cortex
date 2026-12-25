@@ -180,9 +180,12 @@ def _what_is_kept_ends_with_its_test() -> Iterator[None]:
 @pytest.fixture(autouse=True)
 def _whoever_switches_the_log_off_switches_it_on() -> Iterator[None]:
     """It goes for the whole process. Whatever comes after such a test hears nothing any more, and
-    what that is depends on how many processes there are."""
+    what that is depends on how many processes there are. It is the same with how much is written: a
+    program that a test has started within itself writes more, and that is put back here."""
 
+    level = logging.root.level
     yield
+    logging.root.setLevel(level)
     if logging.root.manager.disable:
         logging.disable(logging.NOTSET)
         pytest.fail("it has left the log switched off for every test after it")
