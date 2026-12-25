@@ -2,7 +2,7 @@
 
 ## What you need
 
-A Mac with macOS 13 or later, and Chrome, Edge, VS Code, Cursor or VSCodium. Without one of
+A Mac with macOS 14 or later, and Chrome, Edge, VS Code, Cursor or VSCodium. Without one of
 those your day still draws itself, but there is nothing that Cortex could suggest.
 
 You need no account. A key for Claude and the link to another Mac can come later, or never.

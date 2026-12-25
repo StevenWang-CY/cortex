@@ -210,6 +210,11 @@ constraint-dependencies = [
     "virtualenv>=21.14.10,<22",
 ]
 
+# On a Mac with Intel this one is built where it is installed, and then needs no library of that Mac.
+# scripts/install_python.sh says why, and gives it the OpenSSL for that.
+[tool.uv.extra-build-variables]
+cryptography = { OPENSSL_STATIC = "1" }
+
 [tool.uv.sources]
 countermand = { path = "../packages/countermand", editable = true }
 

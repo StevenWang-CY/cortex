@@ -120,7 +120,7 @@ has its own list.
 
 ## Where it runs
 
-On macOS 13 and later, with Chrome from version 121, Edge, VS Code from version 1.120 and the
+On macOS 14 and later, with Chrome from version 121, Edge, VS Code from version 1.120 and the
 editors made from it. There is nothing for Windows, Linux or a phone. It speaks English; your
 goals, files and pages can be in any language.
 

@@ -182,6 +182,6 @@ app = BUNDLE(
         # keyboard. What stands here goes before that.
         "LSBackgroundOnly": False,
         "NSHighResolutionCapable": True,
-        "LSMinimumSystemVersion": "13.0",
+        "LSMinimumSystemVersion": "14.0",
     },
 )
