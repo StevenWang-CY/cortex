@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Cortex signed release-candidate evidence",
-  "description": "One record per physically exercised architecture. Version 1.1 adds assurance tiers so a solo maintainer can publish a truthfully labelled self-attested release while an independently reviewed release remains a stricter, distinct tier.",
+  "title": "What somebody saw who tried a release of Cortex",
+  "description": "One record for each kind of Mac that was used. What the cases and the two tiers mean is in docs/release.md.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -41,8 +41,8 @@
     },
     "cases": {
       "type": "array",
-      "minItems": 14,
-      "maxItems": 14,
+      "minItems": 16,
+      "maxItems": 16,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -63,6 +63,8 @@
               "fault.recovery",
               "update.migration",
               "export.delete",
+              "macs.linked",
+              "sleep.night",
               "uninstall.cleanup"
             ]
           },

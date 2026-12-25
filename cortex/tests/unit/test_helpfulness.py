@@ -1,224 +1,401 @@
-"""Tests for the Helpfulness Tracker."""
+"""What was said, what the journal says became of it, and what is not said because of that."""
 
 from __future__ import annotations
 
 import asyncio
+import json
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 import pytest
 
-from cortex.services.eval.helpfulness import HelpfulnessTracker
+from cortex.application.clock import FakeClock
+from cortex.services.eval.helpfulness import (
+    BREAK,
+    DAY_MS,
+    Became,
+    Helpfulness,
+    How,
+    Outcome,
+    what_became_of,
+)
+from cortex.services.presentation.request import Fate
+from cortex.services.presentation.spoken import Spoken
+from cortex.tests.support.shelf import Shelf
+from cortex.tests.unit.transaction_desk import MINUTE_MS, Desk
 
-_LOOP = asyncio.new_event_loop()
+# -- what the journal says --------------------------------------------------
+
+Story = Callable[[Desk], Awaitable[Any]]
 
 
-def _run(coro):
-    # Dedicated module loop, NOT asyncio.get_event_loop() (deprecated; it
-    # returns a closed/foreign loop once pytest-asyncio tears down the
-    # default loop earlier in the same process, which made these tests fail
-    # only when run alongside async tests — CLAUDE.md rule #16).
-    return _LOOP.run_until_complete(coro)
+async def _nobody_decides(desk: Desk) -> None:
+    return None
+
+
+async def _pressed(desk: Desk) -> None:
+    await desk.agree()
+
+
+async def _done(desk: Desk) -> None:
+    await desk.say(await desk.agree(), docs="made")
+
+
+async def _kept(desk: Desk) -> None:
+    await _done(desk)
+    desk.wait(5 * MINUTE_MS)
+    await desk.coordinator.close_what_is_over()
+
+
+async def _undone(desk: Desk) -> None:
+    await _done(desk)
+    undo = await desk.undo()
+    assert undo is not None
+    await desk.say(undo, docs="undone")
+
+
+async def _undo_not_answered(desk: Desk) -> None:
+    await _done(desk)
+    await desk.undo()
+
+
+async def _switched_off_afterwards(desk: Desk) -> None:
+    """Whoever switches this kind of change off wants what it has done back."""
+
+    await _done(desk)
+    await desk.ladder.withdraw()
+    await desk.coordinator.close_what_is_over()
+
+
+async def _undo_that_failed(desk: Desk) -> None:
+    await _done(desk)
+    undo = await desk.undo()
+    assert undo is not None
+    await desk.say(undo, docs="stuck")
+
+
+async def _failed(desk: Desk) -> None:
+    await desk.say(await desk.agree(), docs="failed")
+
+
+async def _failed_and_left(desk: Desk) -> None:
+    await _failed(desk)
+    desk.wait(6 * MINUTE_MS)
+    await desk.coordinator.close_what_is_over()
+
+
+async def _not_answered(desk: Desk) -> None:
+    await desk.agree()
+    desk.wait(5 * MINUTE_MS)
+    await desk.coordinator.close_what_is_over()
+
+
+async def _turned_down(desk: Desk) -> None:
+    await desk.coordinator.abandon("int_1", "turned_down")
+
+
+async def _run_out(desk: Desk) -> None:
+    desk.wait(6 * MINUTE_MS)
+    await desk.coordinator.close_what_is_over()
+
+
+async def _paused(desk: Desk) -> None:
+    await desk.coordinator.abandon("int_1", "paused")
+
+
+async def _restarted(desk: Desk) -> None:
+    await desk.restart()
+
+
+@pytest.mark.parametrize(
+    ("story", "outcome"),
+    [
+        (_nobody_decides, None),
+        (_pressed, None),
+        (_done, None),
+        (_kept, "kept"),
+        (_undone, "undone"),
+        (_undo_not_answered, "undone"),
+        (_switched_off_afterwards, "undone"),
+        (_undo_that_failed, "undone"),
+        (_failed, "failed"),
+        (_failed_and_left, "failed"),
+        (_not_answered, "failed"),
+        (_turned_down, "turned_down"),
+        (_run_out, "run_out"),
+        (_paused, None),
+        (_restarted, None),
+    ],
+)
+async def test_the_journal_says_what_became_of_it(story: Story, outcome: Outcome | None) -> None:
+    desk = await Desk.open()
+    await story(desk)
+    assert what_became_of(await desk.transaction()) == outcome
+
+
+# -- what was said ----------------------------------------------------------
+
+
+class Said:
+    """What Cortex says over some weeks, and what somebody makes of it."""
+
+    def __init__(self) -> None:
+        self.clock = FakeClock(wall_unix_ms=1_900_000_000_000, mono_ns=10**15)
+        self.shelf = Shelf()
+        self.names = 0
+        self.key = "one"
+        """That of the digests. Whoever wants everything forgotten has another one."""
+        self.knows = self.begins()
+
+    def begins(self) -> Helpfulness:
+        return Helpfulness(self.shelf, self.clock, lambda name: f"{self.key} {len(name)} {name[:1]}")
+
+    async def starts_again(self) -> None:
+        self.knows = self.begins()
+        await self.knows.load()
+
+    def passes(self, *, hours: float = 0, days: float = 0) -> None:
+        passed = round((hours + 24 * days) * 3_600_000)
+        self.clock.advance(wall_ms=passed, monotonic_ns=passed * 1_000_000)
+
+    async def says(
+        self, reason: str, became: Became | None, *, about: str = "", seen: bool = True
+    ) -> None:
+        self.names += 1
+        await self.knows.shown(f"int_{self.names}", reason, about=about)
+        await self.knows.ended(f"int_{self.names}", became, seen=seen)
+
+    def silent_for(self, reason: str) -> float | None:
+        """Days."""
+
+        until = {one.reason: one.until for one in self.knows.spoken().silent}.get(reason)
+        return None if until is None else (until - self.clock.unix_ms()) / DAY_MS
 
 
 @pytest.fixture
-def tracker():
-    return HelpfulnessTracker(store=None)
+def said() -> Said:
+    return Said()
 
 
-# ---------------------------------------------------------------------------
-# Intervention -> FLOW in 60s + thumbs up -> reward ~0.5-1.0
-# ---------------------------------------------------------------------------
-
-class TestPositiveOutcome:
-    def test_flow_recovery_with_thumbs_up(self, tracker):
-        """
-        Pre-state HYPER, post-state FLOW, thumbs_up rating.
-        Reward should be in the 0.5-1.0 range.
-        """
-        iid = "int_positive"
-        tracker.start_tracking(
-            intervention_id=iid,
-            intervention_type="overlay_only",
-            state="HYPER",
-            confidence=0.9,
-            complexity=0.6,
-            tab_count=15,
-        )
-        tracker.record_user_action(iid, "engaged")
-        tracker.record_rating(iid, "thumbs_up")
-
-        record = _run(tracker.end_tracking(
-            intervention_id=iid,
-            state="FLOW",
-            confidence=0.95,
-            complexity=0.2,
-            tab_count=5,
-        ))
-
-        assert record is not None
-        reward = record["reward_signal"]
-        # Recovery(1.0)*0.4 + complexity_reduction*0.15 + rating(1.0)*0.3 + engaged(0.5)*0.15
-        # = 0.4 + positive + 0.3 + 0.075 = ~0.775+
-        assert 0.5 <= reward <= 1.0, f"Expected reward in [0.5, 1.0], got {reward}"
-
-    def test_flow_recovery_without_rating(self, tracker):
-        """Recovery to FLOW with engagement but no explicit rating."""
-        iid = "int_no_rating"
-        tracker.start_tracking(iid, "overlay_only", "HYPER", 0.9)
-        tracker.record_user_action(iid, "engaged")
-
-        record = _run(tracker.end_tracking(iid, "FLOW", 0.95))
-        assert record is not None
-        # Recovery (0.4) + engaged (0.075) = ~0.475, no rating contribution
-        assert record["reward_signal"] > 0.0
+async def test_nothing_is_said_twice_about_the_same_thing_for_four_hours(said: Said) -> None:
+    await said.says("same error", "turned_down", about="parser.rs")
+    assert not said.knows.may_say("same error", "parser.rs")
+    assert said.knows.may_say("same error", "lexer.rs")
+    assert said.knows.may_say("adrift", "parser.rs")
+    said.passes(hours=3.9)
+    await said.starts_again()
+    assert not said.knows.may_say("same error", "parser.rs")
+    said.passes(hours=0.1)
+    assert said.knows.may_say("same error", "parser.rs")
 
 
-# ---------------------------------------------------------------------------
-# Dismissed + undo -> reward negative
-# ---------------------------------------------------------------------------
-
-class TestNegativeOutcome:
-    def test_dismissed_and_undone(self, tracker):
-        """Dismissed + undo should produce a negative reward."""
-        iid = "int_negative"
-        tracker.start_tracking(iid, "simplified_workspace", "HYPER", 0.8)
-        tracker.record_undo(iid)
-
-        record = _run(tracker.end_tracking(iid, "HYPER", 0.8))
-        assert record is not None
-        assert record["reward_signal"] < 0.0
-        assert record["was_undone"] is True
-
-    def test_ignored_intervention(self, tracker):
-        """Intervention dismissed in <2s should register as ignored, reward negative."""
-        iid = "int_ignored"
-        tracker.start_tracking(iid, "overlay_only", "HYPO", 0.7)
-        # Simulate fast dismissal (timestamp close to start)
-        tracked = tracker._active[iid]
-        tracker.record_user_action(iid, "dismissed", timestamp=tracked.started_at + 0.5)
-
-        record = _run(tracker.end_tracking(iid, "HYPO", 0.6))
-        assert record is not None
-        assert record["was_ignored"] is True
-        # HYPO post-state gives recovery = -0.3 * 0.4 = -0.12
-        # ignored = -0.5 * 0.15 = -0.075
-        assert record["reward_signal"] < 0.0
+async def test_a_name_of_somebodys_is_not_written_down(said: Said) -> None:
+    await said.says("same error", "kept", about="src/parser.rs\nrustc E0382")
+    assert "parser" not in str(said.shelf.written)
+    assert "E0382" not in str(said.shelf.written)
 
 
-# ---------------------------------------------------------------------------
-# start_tracking / end_tracking lifecycle
-# ---------------------------------------------------------------------------
-
-class TestLifecycle:
-    def test_start_creates_active_entry(self, tracker):
-        tracker.start_tracking("id1", "breathing", "HYPER", 0.9)
-        assert "id1" in tracker._active
-
-    def test_end_removes_active_entry(self, tracker):
-        tracker.start_tracking("id1", "breathing", "HYPER", 0.9)
-        _run(tracker.end_tracking("id1", "FLOW", 0.95))
-        assert "id1" not in tracker._active
-
-    def test_end_without_start_returns_none(self, tracker):
-        result = _run(tracker.end_tracking("nonexistent", "FLOW", 0.9))
-        assert result is None
-
-    def test_cancel_discards_an_undelivered_proposal_without_reward(self, tracker):
-        tracker.start_tracking("not-delivered", "overlay_only", "HYPER", 0.9)
-        assert tracker.cancel_tracking("not-delivered") is True
-        assert tracker.cancel_tracking("not-delivered") is False
-        assert _run(
-            tracker.end_tracking("not-delivered", "FLOW", 0.95)
-        ) is None
-        assert _run(tracker.get_summary())["total_tracked"] == 0
-
-    def test_double_end_returns_none_second_time(self, tracker):
-        tracker.start_tracking("id2", "overlay_only", "HYPER", 0.85)
-        first = _run(tracker.end_tracking("id2", "FLOW", 0.9))
-        second = _run(tracker.end_tracking("id2", "FLOW", 0.9))
-        assert first is not None
-        assert second is None
-
-    def test_record_on_unknown_id_is_noop(self, tracker):
-        # Should not raise
-        tracker.record_user_action("unknown", "engaged")
-        tracker.record_undo("unknown")
-        tracker.record_rating("unknown", "thumbs_up")
+async def test_without_the_key_nobody_can_try_which_name_it_was(said: Said) -> None:
+    await said.says("same error", "kept", about="parser.rs")
+    [kept] = json.loads(said.shelf.written["what_was_said"])["said"]
+    assert kept["about"] == "one 9 p"
+    said.key = "another"
+    await said.starts_again()
+    assert said.knows.may_say("same error", "parser.rs"), "nobody knows any more that it was this"
 
 
-# ---------------------------------------------------------------------------
-# get_summary returns correct structure
-# ---------------------------------------------------------------------------
+async def test_what_a_study_leaves_unsaid_is_as_far_away_as_what_was_said(said: Said) -> None:
+    await said.knows.left_unsaid("adrift", "write the report")
+    assert not said.knows.may_say("adrift", "write the report")
+    assert (said.knows.spoken(), dict(said.knows.open)) == (Spoken(), {})
 
-class TestGetSummary:
-    def test_empty_summary(self, tracker):
-        summary = _run(tracker.get_summary())
-        assert summary["total_tracked"] == 0
-        assert summary["mean_reward"] == 0.0
-        assert summary["positive_rate"] == 0.0
 
-    def test_summary_after_tracking(self, tracker):
-        # Track two interventions with different outcomes
-        tracker.start_tracking("s1", "overlay_only", "HYPER", 0.9)
-        tracker.record_rating("s1", "thumbs_up")
-        _run(tracker.end_tracking("s1", "FLOW", 0.95))
+async def test_two_in_a_row_are_free_and_then_each_silence_is_twice_as_long(said: Said) -> None:
+    for became in ("turned_down", "run_out"):
+        await said.says("adrift", became)
+        assert said.knows.may_say("adrift")
+    for days in (2, 4, 8, 16, 32, 32):
+        await said.says("adrift", "run_out")
+        assert said.silent_for("adrift") == days
+        assert not said.knows.may_say("adrift")
+        assert said.knows.may_say("same error"), "each reason stands for itself"
+        await said.starts_again()
+        said.passes(days=days - 0.01)
+        assert not said.knows.may_say("adrift")
+        said.passes(days=0.01)
+        assert said.knows.may_say("adrift")
 
-        tracker.start_tracking("s2", "breathing", "HYPER", 0.8)
-        tracker.record_undo("s2")
-        _run(tracker.end_tracking("s2", "HYPER", 0.8))
 
-        summary = _run(tracker.get_summary())
-        assert summary["total_tracked"] == 2
-        # At least one positive reward
-        assert summary["positive_rate"] > 0.0
+@pytest.mark.parametrize("became", ["kept", "undone", "failed", "taken_up"])
+async def test_one_press_and_it_begins_anew(said: Said, became: Became) -> None:
+    for _ in range(2):
+        await said.says(BREAK, "turned_down")
+    await said.says(BREAK, became)
+    for _ in range(2):
+        await said.says(BREAK, "turned_down")
+        assert said.knows.may_say(BREAK)
+    await said.says(BREAK, "turned_down")
+    assert said.silent_for(BREAK) == 2
 
-    def test_mean_reward_property(self, tracker):
-        """mean_reward property should agree with get_summary."""
-        tracker.start_tracking("m1", "overlay_only", "HYPER", 0.9)
-        tracker.record_rating("m1", "thumbs_up")
-        _run(tracker.end_tracking("m1", "FLOW", 0.95))
 
-        summary = _run(tracker.get_summary())
-        assert abs(tracker.mean_reward - summary["mean_reward"]) < 1e-9
+async def test_nobody_has_let_pass_what_they_never_saw(said: Said) -> None:
+    for _ in range(5):
+        await said.says("scattered", "run_out", seen=False)
+        await said.says("scattered", None)
+    assert said.knows.may_say("scattered")
 
-    def test_summary_contract_is_explicit_superset_of_http_model(self, tracker):
-        """The get_summary() contract (HelpfulnessSummary TypedDict) is a
-        deliberate SUPERSET of the HTTP HelpfulnessSummaryResponse model.
 
-        F-finding #2: get_summary() previously returned an undeclared
-        ``dict`` whose extra keys (``total_tracked`` / ``positive_rate``)
-        silently drifted from the api_gateway response model. The
-        contract is now explicit; this test locks in BOTH the HTTP-model
-        keys and the backward-compat aliases so neither side can drift
-        without the suite turning red.
-        """
-        from cortex.services.eval.helpfulness import HelpfulnessSummary
+async def test_whoever_wants_to_hear_of_it_again_does(said: Said) -> None:
+    for _ in range(4):
+        await said.says("adrift", "turned_down")
+    assert said.silent_for("adrift") == 4
+    await said.knows.speak_again("adrift")
+    assert said.knows.may_say("adrift")
+    await said.starts_again()
+    await said.says("adrift", "turned_down")
+    assert said.knows.may_say("adrift"), "it begins anew"
 
-        summary = _run(tracker.get_summary())
-        # Every key the HTTP response model maps directly from get_summary.
-        http_model_keys = {
-            "total_interventions",
-            "mean_reward",
-            "engagement_rate",
-            "recent_rewards",
-        }
-        # Backward-compat aliases consumed by WS dashboard + these tests.
-        compat_keys = {"total_tracked", "positive_rate"}
-        actual_keys = set(summary.keys())
-        assert http_model_keys <= actual_keys, (
-            "get_summary must provide every HTTP-model field"
-        )
-        assert compat_keys <= actual_keys, (
-            "get_summary must keep the backward-compat aliases"
-        )
-        # The TypedDict's declared keys must match exactly what we emit —
-        # this is what makes the contract "explicit" rather than ad-hoc.
-        assert set(HelpfulnessSummary.__annotations__.keys()) == actual_keys
-        # The HTTP model ignores extra keys, so constructing it from the
-        # summary must succeed (round-trips the documented superset).
-        from cortex.services.api_gateway.routes import (
-            HelpfulnessSummaryResponse,
-        )
 
-        resp = HelpfulnessSummaryResponse(**summary)
-        assert resp.total_interventions == summary["total_interventions"]
-        assert resp.mean_reward == summary["mean_reward"]
+async def test_a_clock_that_is_set_back_makes_no_silence_longer(said: Said) -> None:
+    for _ in range(3):
+        await said.says("adrift", "turned_down", about="write the report")
+    said.clock.jump_wall(-30 * DAY_MS)
+    assert said.knows.may_say("adrift", "write the report")
+
+
+async def test_the_sum_of_four_weeks(said: Said) -> None:
+    await said.says("adrift", "kept")
+    said.passes(days=28)
+    for became in ("kept", "undone", "failed", "turned_down", "run_out", None):
+        await said.says("same error", became)
+    for became in ("taken_up", "run_out"):
+        await said.says(BREAK, became)
+    await said.says("", "kept")
+    assert (said.knows.spoken().times, said.knows.spoken().taken) == (8, 4), "breaks are among them"
+    await said.starts_again()
+    assert (said.knows.spoken().times, said.knows.spoken().taken) == (8, 4)
+
+
+async def test_a_break_that_was_taken_without_a_press_was_taken_up(said: Said) -> None:
+    for _ in range(3):
+        await said.says(BREAK, "run_out")
+    assert said.silent_for(BREAK) == 2
+    await said.knows.taken_up(BREAK)
+    assert said.knows.may_say(BREAK)
+    assert (said.knows.spoken().times, said.knows.spoken().taken) == (3, 1)
+
+
+async def test_whoever_has_asked_for_breaks_lets_none_pass_and_they_count(said: Said) -> None:
+    for number in range(5):
+        await said.knows.shown(f"break_{number}", BREAK, asked_for=True)
+        await said.knows.ended(f"break_{number}", "turned_down")
+    assert said.knows.may_say(BREAK)
+    assert said.knows.spoken().times == 5
+
+
+async def test_an_end_counts_once_however_often_it_is_said(said: Said) -> None:
+    await said.knows.shown("a", "adrift")
+    for _ in range(5):
+        await said.knows.ended("a", "turned_down")
+        await said.knows.ended("nobody knows it", "turned_down")
+    assert said.knows.may_say("adrift")
+
+
+async def test_what_is_open_outlives_the_process_and_any_month(said: Said) -> None:
+    await said.says("adrift", "kept")
+    await said.knows.shown("b", "same error")
+    await said.knows.shown("c", "")
+    said.passes(days=60)
+    await said.says("adrift", "kept")
+    await said.starts_again()
+    assert dict(said.knows.open) == {"b": "same error", "c": ""}
+    await said.knows.ended("b", "undone")
+    await said.knows.ended("c", "kept")
+    assert dict(said.knows.open) == {}
+
+
+async def test_how_it_was_is_written_beside_it_until_somebody_wants_that_forgotten(
+    said: Said,
+) -> None:
+    how = How(waited=360, moment="a step was over", deep=True, hard=True)
+    await said.knows.shown("a", "adrift", how=how)
+    [kept] = json.loads(said.shelf.written["what_was_said"])["said"]
+    assert kept["how"] == {
+        "waited": 360, "moment": "a step was over", "deep": True, "hard": True,
+    }  # fmt: skip
+    for _ in range(3):
+        await said.says("adrift", "turned_down")
+    await said.knows.begin_anew()
+    assert said.knows.may_say("adrift")
+    kept = json.loads(said.shelf.written["what_was_said"])["said"][0]
+    assert (kept["how"]["deep"], kept["how"]["hard"]) == (False, False)
+
+
+async def test_of_a_request_to_claude_is_known_what_became_of_its_suggestion(said: Said) -> None:
+    await said.knows.shown("a", "same error", asked="ask_1", by_claude=True)
+    await said.knows.shown("b", "same error", asked="ask_2")
+    await said.knows.shown("c", "same error")
+    await said.starts_again()
+    assert said.knows.fate("ask_1") == Fate(True, None, open=True)
+    await said.knows.agreed("a")
+    assert said.knows.fate("ask_1") == Fate(True, "kept", open=True)
+    await said.knows.ended("a", "undone")
+    await said.knows.agreed("a")
+    assert said.knows.fate("ask_1") == Fate(True, "undone"), "it was over by then"
+    await said.knows.ended("b", "run_out")
+    assert said.knows.fate("ask_2") == Fate(False, "run_out")
+    # Somebody has asked from the card, and the answer has taken the place of what stood there.
+    await said.knows.written_by_claude("c", "ask_3")
+    await said.starts_again()
+    assert said.knows.fate("ask_3") == Fate(True, None, open=True)
+    assert said.knows.fate("ask_4") is None and said.knows.fate("") is None
+
+
+async def test_what_was_said_long_ago_goes_on_the_daily_round_and_not_before(said: Said) -> None:
+    """The clock may be months ahead for an hour. Then nobody comes round."""
+
+    def written() -> list[str]:
+        return [one["name"] for one in json.loads(said.shelf.written["what_was_said"])["said"]]
+
+    await said.says("adrift", "kept")
+    await said.knows.shown("open", "same error")
+    said.passes(days=28)
+    await said.says("adrift", "kept")
+    assert written() == ["int_1", "open", "int_2"]
+    await said.knows.tidy()
+    assert written() == ["open", "int_2"]
+
+
+async def test_once_everything_is_erased_nothing_is_known_of_it(said: Said) -> None:
+    for _ in range(3):
+        await said.says("adrift", "turned_down", about="write the report")
+    async with said.knows.forget():
+        said.shelf.written.clear()
+        saying = asyncio.create_task(said.says("same error", "kept"))
+        await asyncio.sleep(0.01)
+        assert said.shelf.written == {}, "whoever writes something waits until it is over"
+    await saying
+    assert "adrift" not in str(said.shelf.written)
+    assert said.knows.may_say("adrift", "write the report")
+    assert (said.knows.spoken(), dict(said.knows.open)) == (Spoken(), {})
+
+
+async def test_of_a_day_that_was_erased_nothing_is_known_of_it(said: Said) -> None:
+    """Neither what was said on it, nor a silence that has begun then."""
+
+    await said.says("same error", "kept", about="before")
+    said.passes(days=1)
+    first = said.clock.unix_ms()
+    for _ in range(3):
+        await said.says("adrift", "turned_down", about="private")
+    assert not said.knows.may_say("adrift", "private")
+    said.passes(days=1)
+    until = said.clock.unix_ms()
+    await said.says("same error", "kept", about="after")
+    await said.knows.forget_between(first, until)
+    for _ in range(2):
+        assert [one.reason for one in said.knows._spoken] == ["same error", "same error"]
+        assert said.knows.may_say("adrift", "private")
+        await said.starts_again()
+    kept = json.loads(said.shelf.written["what_was_said"])
+    assert "adrift" not in str(kept) and len(kept["said"]) == 2

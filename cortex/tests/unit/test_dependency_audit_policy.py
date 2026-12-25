@@ -3,11 +3,18 @@
 from __future__ import annotations
 
 import json
+import re
+import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
+import yaml
+
 from cortex.scripts.verify_dependency_audit import main
+
+ROOT = Path(__file__).resolve().parents[3]
 
 
 def _write(path: Path, value: object) -> None:
@@ -52,7 +59,8 @@ def _report(*, severity: str = "moderate", path: str = ".>root>unsafe") -> dict[
                 "severity": severity,
                 "findings": [{"paths": [path]}],
             }
-        }
+        },
+        "metadata": {"totalDependencies": 2},
     }
 
 
@@ -148,6 +156,37 @@ def test_unreviewed_and_stale_exceptions_both_fail(
     assert any("stale exceptions" in item for item in summary["problems"])
 
 
+@pytest.mark.parametrize(("ecosystem", "report"), [
+    # What the two write if the registry does not answer.
+    ("pnpm", {"error": {"code": "ECONNREFUSED", "message": "request to the registry failed"}}),
+    ("npm", {"message": "request to the registry failed", "error": {"summary": "", "detail": ""}}),
+    ("pnpm", {"advisories": {}, "metadata": {"totalDependencies": 0}}),
+    ("npm", {"error": {"code": "ENOLOCK", "summary": "This command requires an existing lockfile."}}),
+    ("npm", {"vulnerabilities": {}, "metadata": {"dependencies": {"total": 0}}}),
+    ("pip", {"dependencies": []}),
+    ("pip", {"dependencies": [{"name": "cortex", "skip_reason": "not found on PyPI"}]}),
+])  # fmt: skip
+def test_an_audit_that_has_looked_at_nothing_is_no_good_news(
+    monkeypatch: object, tmp_path: Path, ecosystem: str, report: dict[str, object]
+) -> None:
+    code, summary = _run(monkeypatch, tmp_path, report=report, exceptions=[], ecosystem=ecosystem)
+    assert (code, summary["status"], summary["looked_at"]) == (1, "fail", 0)
+    said = str(summary["problems"])
+    assert "nobody has looked at any package" in said and json.dumps(report)[:40] in said
+
+
+@pytest.mark.parametrize(("ecosystem", "report"), [
+    ("pnpm", {"advisories": {}, "metadata": {"totalDependencies": 161}}),
+    ("npm", {"vulnerabilities": {}, "metadata": {"dependencies": {"prod": 1, "total": 208}}}),
+    ("pip", {"dependencies": [{"name": "h11", "version": "0.16.0", "vulns": []}]}),
+])  # fmt: skip
+def test_one_that_has_found_nothing_is(
+    monkeypatch: object, tmp_path: Path, ecosystem: str, report: dict[str, object]
+) -> None:
+    code, summary = _run(monkeypatch, tmp_path, report=report, exceptions=[], ecosystem=ecosystem)
+    assert (code, summary["problems"]) == (0, []) and summary["looked_at"]
+
+
 def test_reviewed_pip_exception_uses_the_same_fail_closed_policy(
     monkeypatch: object,
     tmp_path: Path,
@@ -179,3 +218,25 @@ def test_reviewed_pip_exception_uses_the_same_fail_closed_policy(
 
     assert code == 0
     assert summary["status"] == "pass"
+
+
+def test_whatever_is_locked_is_audited_and_kept_new() -> None:
+    """A list that nobody looks at grows old, and nobody hears of a hole in it."""
+
+    locks = ["git", "ls-files", "*uv.lock", "*pnpm-lock.yaml", "*package-lock.json"]
+    folders = {str(Path(file).parent) for file in _said_by(*locks).split()}
+    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    in_ci = "\n".join(step.get("run", "") for step in workflow["jobs"]["dependency-audit"]["steps"])
+    for said in (in_ci, _said_by("make", "-n", "audit")):
+        asked = re.findall(
+            r"(?:--dir|--prefix|cd) (\S+) .*?audit --json > \S*?(audit-results/\w+\.json)", said
+        )
+        # Of Python it is looked at what is installed, so that has no folder.
+        assert {folder for folder, _ in asked} == folders - {"cortex"} and "pip-audit" in said
+        assert all(f"--report {report} " in said for _, report in asked)
+    updates = yaml.safe_load((ROOT / ".github/dependabot.yml").read_text(encoding="utf-8"))["updates"]
+    assert folders <= {one["directory"].strip("/") for one in updates}
+
+
+def _said_by(*command: str) -> str:
+    return subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=True, timeout=30).stdout

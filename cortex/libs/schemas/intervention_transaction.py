@@ -1,17 +1,18 @@
-"""Transactional intervention wire and persistence contracts.
+"""What the daemon, the browser and the editor say to each other about a change.
 
-An :class:`InterventionPlan` is presentation content.  It is never authority
-to mutate a workspace.  Workspace authority is represented by the separate,
-immutable chain defined here::
+An :class:`InterventionPlan` is what a person reads. It never allows anything.
+Permission to change something is a chain of exact records::
 
     ActionManifest -> ActionAuthorization -> ActionReceipt
 
-The manifest is encoded once as canonical JSON and addressed by SHA-256.  An
-authorization names that exact digest and an exact, sorted subset of action
-IDs.  Receipts then prove what an adapter attempted, how long it took, and
-whether the post-condition was verified.  Keeping these as strict Pydantic
-models makes Python the single source of truth for browser and VS Code schema
-code generation.
+The manifest is encoded once as canonical JSON and named by its SHA-256. An
+authorization names that digest and exactly the steps agreed to. A receipt says
+what a participant did, and what it saw when it looked afterwards. The records
+of one suggestion make up an :class:`InterventionTransaction`, which is what the
+daemon keeps.
+
+The rules by which a transaction proceeds are not in here but in
+``countermand.coordinator``, which knows nothing about Cortex.
 """
 
 from __future__ import annotations
@@ -22,11 +23,14 @@ from enum import Enum
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
+from countermand.coordinator import Evidence, Proof, State, weigh
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from cortex.libs.schemas.transaction_checks import EXECUTOR_OF_CLIENT, OLDER, contradictions
 
 
 def _canonical_json(value: object) -> str:
-    """Return the one byte-stable JSON representation used for hashing."""
+    """The one form of a value that every program hashes alike."""
 
     return json.dumps(
         value,
@@ -42,7 +46,9 @@ def _sha256_text(value: str) -> str:
 
 
 class InterventionLifecycleState(str, Enum):  # noqa: UP042 - TS codegen
-    """Persisted state of one intervention transaction."""
+    """Where a suggestion stands. ``countermand.coordinator`` says what each state means
+    and which may follow it. ``authorized`` and ``partial`` are only found in the histories
+    of versions up to 0.6."""
 
     PROPOSED = "proposed"
     DELIVERED = "delivered"
@@ -54,75 +60,13 @@ class InterventionLifecycleState(str, Enum):  # noqa: UP042 - TS codegen
     RESTORING = "restoring"
     RESTORED = "restored"
     RESTORE_FAILED = "restore_failed"
+    KEPT = "kept"
     ABANDONED = "abandoned"
 
 
-INTERVENTION_ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
-    InterventionLifecycleState.PROPOSED.value: frozenset(
-        {
-            InterventionLifecycleState.DELIVERED.value,
-            InterventionLifecycleState.ABANDONED.value,
-        }
-    ),
-    InterventionLifecycleState.DELIVERED.value: frozenset(
-        {
-            InterventionLifecycleState.AUTHORIZED.value,
-            InterventionLifecycleState.ABANDONED.value,
-        }
-    ),
-    InterventionLifecycleState.AUTHORIZED.value: frozenset(
-        {
-            InterventionLifecycleState.APPLYING.value,
-            InterventionLifecycleState.ABANDONED.value,
-        }
-    ),
-    InterventionLifecycleState.APPLYING.value: frozenset(
-        {
-            InterventionLifecycleState.APPLIED.value,
-            InterventionLifecycleState.PARTIAL.value,
-            InterventionLifecycleState.FAILED.value,
-            InterventionLifecycleState.RESTORING.value,
-        }
-    ),
-    InterventionLifecycleState.APPLIED.value: frozenset(
-        {
-            InterventionLifecycleState.AUTHORIZED.value,
-            InterventionLifecycleState.RESTORING.value,
-        }
-    ),
-    InterventionLifecycleState.PARTIAL.value: frozenset(
-        {
-            InterventionLifecycleState.AUTHORIZED.value,
-            InterventionLifecycleState.RESTORING.value,
-        }
-    ),
-    InterventionLifecycleState.FAILED.value: frozenset(
-        {
-            InterventionLifecycleState.AUTHORIZED.value,
-            InterventionLifecycleState.RESTORING.value,
-            InterventionLifecycleState.ABANDONED.value,
-        }
-    ),
-    InterventionLifecycleState.RESTORING.value: frozenset(
-        {
-            InterventionLifecycleState.APPLIED.value,
-            InterventionLifecycleState.RESTORED.value,
-            InterventionLifecycleState.RESTORE_FAILED.value,
-        }
-    ),
-    InterventionLifecycleState.RESTORE_FAILED.value: frozenset(
-        {
-            InterventionLifecycleState.RESTORING.value,
-            InterventionLifecycleState.ABANDONED.value,
-        }
-    ),
-    InterventionLifecycleState.RESTORED.value: frozenset(),
-    InterventionLifecycleState.ABANDONED.value: frozenset(),
-}
-
-
 class AuthorizationState(str, Enum):  # noqa: UP042 - TS codegen
-    """One-time authorization ledger state."""
+    """Whether a permission was used. The daemon writes it down as consumed
+    before it sends anything, so one that is not consumed never left."""
 
     ISSUED = "issued"
     CONSUMED = "consumed"
@@ -131,30 +75,35 @@ class AuthorizationState(str, Enum):  # noqa: UP042 - TS codegen
 
 
 class ReceiptPhase(str, Enum):  # noqa: UP042 - TS codegen
+    """Which command a receipt answers: one to do, one to take back an approval
+    that failed as a whole, or any other one to take back."""
+
     APPLY = "apply"
     COMPENSATE = "compensate"
     RESTORE = "restore"
 
 
 class ReceiptStatus(str, Enum):  # noqa: UP042 - TS codegen
+    """What a participant says of its step."""
+
     SUCCEEDED = "succeeded"
     FAILED = "failed"
     ALREADY_COMPLETE = "already_complete"
 
 
 class VerificationStatus(str, Enum):  # noqa: UP042 - TS codegen
+    """Whether it looked afterwards, and found it so."""
+
     VERIFIED = "verified"
     FAILED = "failed"
     NOT_APPLICABLE = "not_applicable"
 
 
 class ManifestAction(BaseModel):
-    """One exact, adapter-routable effect in a canonical manifest.
+    """One exact change, and the kind of program that makes it.
 
-    Parameters and inverse data are JSON *strings*, not mutable dictionaries.
-    This prevents a caller from mutating a nested object after the manifest
-    digest was checked.  Validators require the strings themselves to already
-    be canonical.
+    The parameters are a JSON *string*, not a dictionary. A dictionary could be
+    changed after the digest of the manifest was checked.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True, use_enum_values=True)
@@ -188,12 +137,9 @@ class ManifestAction(BaseModel):
 
     @property
     def parameters(self) -> dict[str, Any]:
-        """Decode a fresh parameter object; callers cannot mutate the model."""
+        """A fresh copy, which nobody can use to change the manifest."""
 
-        decoded = json.loads(self.parameters_json)
-        if not isinstance(decoded, dict):  # validator makes this unreachable
-            raise ValueError("manifest parameters are not an object")
-        return {str(key): value for key, value in decoded.items()}
+        return dict(json.loads(self.parameters_json))
 
     @classmethod
     def from_parameters(
@@ -223,7 +169,7 @@ class ManifestAction(BaseModel):
 
 
 class ActionManifestBody(BaseModel):
-    """The exact object serialized into :attr:`ActionManifest.canonical_json`."""
+    """The object that :attr:`ActionManifest.canonical_json` encodes."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, use_enum_values=True)
 
@@ -250,7 +196,7 @@ class ActionManifestBody(BaseModel):
 
 
 class ActionManifest(BaseModel):
-    """Immutable, content-addressed action manifest delivered with a proposal."""
+    """Everything one suggestion could change, named by its own digest."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, use_enum_values=True)
 
@@ -318,7 +264,7 @@ class ActionManifest(BaseModel):
 
 
 class InterventionAuthorizationRequest(BaseModel):
-    """Client request produced by one explicit, user-visible gesture."""
+    """A person pressed the button, and this is exactly what it said."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, use_enum_values=True)
 
@@ -343,7 +289,7 @@ class InterventionAuthorizationRequest(BaseModel):
 
 
 class ActionAuthorization(BaseModel):
-    """One-time authority for an exact action subset and consent revision."""
+    """Permission to make exactly these steps, once, and soon."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, use_enum_values=True)
 
@@ -391,7 +337,7 @@ class ActionAuthorization(BaseModel):
 
 
 class AuthorizationDenied(BaseModel):
-    """Typed, non-authoritative response to a rejected authorization request."""
+    """Why a press changed nothing."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, use_enum_values=True)
 
@@ -413,7 +359,7 @@ class AuthorizationDenied(BaseModel):
 
 
 class InterventionApplyCommand(BaseModel):
-    """Daemon-to-adapter command emitted only after atomic auth consumption."""
+    """Make these changes. Sent only after the permission is on the disk, used."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, use_enum_values=True)
 
@@ -437,8 +383,11 @@ class InterventionApplyCommand(BaseModel):
         return self
 
 
+Disposition = Literal["undone", "gone", "left", "nothing"]
+
+
 class ActionReceipt(BaseModel):
-    """Typed result for one apply, compensation, or restore attempt."""
+    """What a participant did about one step, and what it saw afterwards."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, use_enum_values=True)
 
@@ -470,6 +419,13 @@ class ActionReceipt(BaseModel):
     retryable: bool = False
     source_client_type: str | None = Field(None, max_length=64)
     source_client_id: str | None = Field(None, max_length=128)
+    disposition: Disposition | None = Field(
+        None,
+        description=(
+            "How taking a step back ended: undone; gone already; left, because the person "
+            "has used it since; or nothing, because there was nothing to take back."
+        ),
+    )
 
     @field_validator("inverse_payload_json")
     @classmethod
@@ -495,27 +451,16 @@ class ActionReceipt(BaseModel):
         measured = (self.ended_at_mono_ns - self.started_at_mono_ns) // 1_000_000
         if abs(measured - self.duration_ms) > 1:
             raise ValueError("receipt duration does not match monotonic endpoints")
-        if (
-            self.status
-            in {ReceiptStatus.SUCCEEDED, ReceiptStatus.ALREADY_COMPLETE}
-            and self.error_code is not None
-        ):
+        if self.worked and self.error_code is not None:
             raise ValueError("successful receipt cannot carry error_code")
-        if self.status == ReceiptStatus.FAILED and not self.error_code:
-            raise ValueError("failed receipt requires error_code")
-        if (
-            self.status == ReceiptStatus.FAILED
-            and self.verification != VerificationStatus.FAILED
-        ):
-            raise ValueError("failed receipt must report failed verification")
-        if (
-            self.status
-            in {ReceiptStatus.SUCCEEDED, ReceiptStatus.ALREADY_COMPLETE}
-            and self.verification == VerificationStatus.FAILED
-        ):
+        if self.worked and self.verification == VerificationStatus.FAILED:
             raise ValueError("successful receipt cannot report failed verification")
-        if self.verification == VerificationStatus.FAILED and not self.error_code:
-            raise ValueError("failed verification requires error_code")
+        if not self.worked and not self.error_code:
+            raise ValueError("failed receipt requires error_code")
+        if not self.worked and self.verification != VerificationStatus.FAILED:
+            raise ValueError("failed receipt must report failed verification")
+        if self.disposition is not None and not (self.takes_back and self.worked):
+            raise ValueError("only an undo that worked can say how it ended")
         expected_idempotency_key = (
             f"{self.authorization_id}:{self.action_id}:"
             f"{self.phase}:{self.attempt}"
@@ -526,9 +471,50 @@ class ActionReceipt(BaseModel):
             )
         return self
 
+    @property
+    def worked(self) -> bool:
+        """What it claims. Whether somebody looked is another question."""
+
+        return self.status != ReceiptStatus.FAILED
+
+    @property
+    def takes_back(self) -> bool:
+        return self.phase != ReceiptPhase.APPLY
+
+    @property
+    def complete(self) -> bool:
+        """Whether it says what was seen. A success that does not is worth nothing."""
+
+        if not self.worked:
+            return self.verification == VerificationStatus.FAILED
+        return (
+            self.verification == VerificationStatus.VERIFIED
+            and self.inverse_payload_json is not None
+            and self.after_fingerprint is not None
+        )
+
+    @property
+    def proof(self) -> Proof:
+        """What it proves."""
+
+        note = json.loads(self.inverse_payload_json or "{}")
+        return weigh(
+            undo=self.takes_back,
+            worked=self.worked,
+            looked=self.verification == VerificationStatus.VERIFIED,
+            nothing=note.get("noEffect") is True,
+            perhaps=note.get("cortexEffectMayExist") is True,
+        )
+
+    @property
+    def evidence(self) -> Evidence:
+        """The same, as the rules of the protocol read it."""
+
+        return Evidence(self.action_id, self.authorization_id, self.attempt, self.proof)
+
 
 class InterventionReceiptBatch(BaseModel):
-    """Client-to-daemon receipt envelope for one authorization or restore."""
+    """What one participant reports about one command."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, use_enum_values=True)
 
@@ -560,7 +546,11 @@ class InterventionReceiptBatch(BaseModel):
 
 
 class RestoreAction(BaseModel):
-    """Exact inverse operation derived from a successful apply receipt."""
+    """One step to take back, and who made it.
+
+    How to undo it is known to the participant alone. ``inverse_payload_json``
+    repeats what its receipt said, for participants that keep no journal.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True, use_enum_values=True)
 
@@ -582,7 +572,7 @@ class RestoreAction(BaseModel):
 
 
 class InterventionRestoreCommand(BaseModel):
-    """Local deterministic restore command; never grants a forward effect."""
+    """Take these steps back. It never allows anything new."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, use_enum_values=True)
 
@@ -603,8 +593,17 @@ class InterventionRestoreCommand(BaseModel):
         "partial_compensation",
         "startup_recovery",
         "emergency_restore",
-    ]
-    requested_at_unix_ms: int = Field(..., ge=0)
+    ] = Field(
+        ...,
+        description=(
+            "user_undo: a person wants it back; system_cancelled: the consent for it was "
+            "withdrawn; partial_compensation: the approval failed as a whole. The others are "
+            "only found in rows of versions up to 0.6."
+        ),
+    )
+    requested_at_unix_ms: int = Field(
+        ..., ge=0, description="When somebody wanted it back, by the clock of this Mac."
+    )
     requested_at_mono_ns: int = Field(..., ge=0)
     boot_id: UUID
     actions: tuple[RestoreAction, ...] = Field(default_factory=tuple, max_length=32)
@@ -616,9 +615,17 @@ class InterventionRestoreCommand(BaseModel):
             raise ValueError("restore action_id values must be unique")
         return self
 
+    @property
+    def phase(self) -> ReceiptPhase:
+        """How participants label their answer to it."""
+
+        if self.reason == "partial_compensation":
+            return ReceiptPhase.COMPENSATE
+        return ReceiptPhase.RESTORE
+
 
 class AuthorizationLedgerEntry(BaseModel):
-    """Persisted mutable wrapper around a frozen authorization."""
+    """A permission, and when it was used."""
 
     model_config = ConfigDict(extra="forbid", use_enum_values=True)
 
@@ -630,6 +637,8 @@ class AuthorizationLedgerEntry(BaseModel):
 
 
 class LifecycleTransition(BaseModel):
+    """One move from state to state, and why."""
+
     model_config = ConfigDict(extra="forbid", frozen=True, use_enum_values=True)
 
     from_state: InterventionLifecycleState | None
@@ -641,12 +650,11 @@ class LifecycleTransition(BaseModel):
 
 
 class ExecutorDispatchBinding(BaseModel):
-    """Durable record of the exact client selected for each executor.
+    """Who was handed each step of a command.
 
-    WebSocket transaction-state broadcasts intentionally expose transaction
-    identifiers to every first-party surface.  A receipt therefore cannot be
-    authenticated by an authorization id alone: it must also come from the
-    precise client id selected before dispatch.
+    Every connected surface can see the ids of a transaction, so knowing them
+    proves nothing. A receipt counts only from the client written down here
+    before the command was sent.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True, use_enum_values=True)
@@ -681,7 +689,7 @@ class ExecutorDispatchBinding(BaseModel):
 
 
 class InterventionTransaction(BaseModel):
-    """Durable aggregate for one intervention and all adapter attempts."""
+    """Everything that was ever agreed, sent and heard about one suggestion."""
 
     model_config = ConfigDict(extra="forbid", use_enum_values=True)
 
@@ -691,381 +699,55 @@ class InterventionTransaction(BaseModel):
     revision: int = Field(0, ge=0)
     authorizations: list[AuthorizationLedgerEntry] = Field(default_factory=list)
     receipts: list[ActionReceipt] = Field(default_factory=list)
-    consent_evidence_receipt_ids: list[str] = Field(default_factory=list)
+    consent_evidence_receipt_ids: list[str] = Field(
+        default_factory=list,
+        description="From which receipts versions up to 0.6 learned something. Nobody reads it.",
+    )
     transitions: list[LifecycleTransition] = Field(default_factory=list)
     dispatch_history: list[ExecutorDispatchBinding] = Field(default_factory=list)
     active_restore: InterventionRestoreCommand | None = None
     restore_history: list[InterventionRestoreCommand] = Field(default_factory=list)
     created_at_unix_ms: int = Field(..., ge=0)
     updated_at_unix_ms: int = Field(..., ge=0)
+    open_until_unix_ms: int | None = Field(
+        None,
+        ge=0,
+        description=(
+            "Until when somebody can agree to it, or, once it is done, take it back with one "
+            "press, by the clock as it is set at the moment. It is filled in for whoever asks, "
+            "and never stored."
+        ),
+    )
 
     @model_validator(mode="after")
-    def _validate_aggregate(self) -> InterventionTransaction:
-        """Reject journals whose cross-record provenance is inconsistent."""
-
-        def value(item: Enum | str | None) -> str | None:
-            return item.value if isinstance(item, Enum) else item
-
-        if self.manifest.intervention_id != self.intervention_id:
-            raise ValueError("transaction manifest identity mismatch")
-        if self.updated_at_unix_ms < self.created_at_unix_ms:
-            raise ValueError("transaction update precedes creation")
-        if not self.transitions:
-            raise ValueError("transaction lifecycle history is empty")
-        prior_state: str | None = None
-        prior_wall = -1
-        for transition in self.transitions:
-            if value(transition.from_state) != prior_state:
-                raise ValueError("transaction lifecycle chain is discontinuous")
-            target_state = value(transition.to_state)
-            if prior_state is None:
-                if target_state != InterventionLifecycleState.PROPOSED.value:
-                    raise ValueError("transaction lifecycle must start proposed")
-            elif target_state not in INTERVENTION_ALLOWED_TRANSITIONS.get(
-                prior_state, frozenset()
-            ):
-                raise ValueError("transaction lifecycle transition is invalid")
-            if transition.at_unix_ms < prior_wall:
-                raise ValueError("transaction lifecycle wall time regressed")
-            prior_state = target_state
-            prior_wall = transition.at_unix_ms
-        if prior_state != value(self.state):
-            raise ValueError("transaction state differs from lifecycle history")
-        if self.updated_at_unix_ms < prior_wall:
-            raise ValueError("transaction update precedes lifecycle history")
-
-        manifest_actions = {
-            action.action_id: action for action in self.manifest.body.actions
-        }
-        authorization_ids: set[str] = set()
-        authorization_request_ids: set[str] = set()
-        authorization_nonces: set[str] = set()
-        authorization_actions: dict[str, set[str]] = {}
-        authorized_action_ids: set[str] = set()
-        for entry in self.authorizations:
-            authorization = entry.authorization
-            if authorization.authorization_id in authorization_ids:
-                raise ValueError("duplicate transaction authorization id")
-            if (
-                authorization.authorization_request_id
-                in authorization_request_ids
-            ):
-                raise ValueError("duplicate transaction authorization request id")
-            if authorization.nonce in authorization_nonces:
-                raise ValueError("duplicate transaction authorization nonce")
-            authorization_ids.add(authorization.authorization_id)
-            authorization_request_ids.add(
-                authorization.authorization_request_id
-            )
-            authorization_nonces.add(authorization.nonce)
-            action_ids = set(authorization.authorized_action_ids)
-            if (
-                authorization.intervention_id != self.intervention_id
-                or authorization.manifest_sha256
-                != self.manifest.manifest_sha256
-                or authorization.boot_id != self.manifest.boot_id
-                or authorization.issued_at_mono_ns
-                < self.manifest.created_at_mono_ns
-                or authorization.expires_at_unix_ms
-                > self.manifest.expires_at_unix_ms
-                or any(
-                    action_id not in manifest_actions
-                    for action_id in action_ids
-                )
-            ):
-                raise ValueError("authorization provenance mismatch")
-            if authorized_action_ids & action_ids:
-                raise ValueError("manifest action was authorized more than once")
-            authorized_action_ids.update(action_ids)
-            authorization_actions[authorization.authorization_id] = action_ids
-            if value(entry.state) == AuthorizationState.CONSUMED.value and (
-                entry.consumed_at_unix_ms is None
-                or entry.consumed_at_mono_ns is None
-            ):
-                raise ValueError("consumed authorization lacks consumption time")
-            if value(entry.state) != AuthorizationState.CONSUMED.value and (
-                entry.consumed_at_unix_ms is not None
-                or entry.consumed_at_mono_ns is not None
-            ):
-                raise ValueError("unconsumed authorization has consumption time")
-            if (
-                entry.consumed_at_unix_ms is not None
-                and entry.consumed_at_unix_ms
-                < authorization.issued_at_unix_ms
-            ):
-                raise ValueError("authorization consumed before it was issued")
-            if (
-                entry.consumed_at_mono_ns is not None
-                and entry.consumed_at_mono_ns
-                < authorization.issued_at_mono_ns
-            ):
-                raise ValueError(
-                    "authorization monotonic consumption precedes issuance"
-                )
-
-        restore_ids: set[str] = set()
-        restore_action_ids: dict[str, set[str]] = {}
-        restore_action_owners: dict[str, dict[str, str]] = {}
-        restores_by_id: dict[str, InterventionRestoreCommand] = {}
-        for restore in self.restore_history:
-            if restore.restore_id in restore_ids:
-                raise ValueError("duplicate transaction restore id")
-            restore_ids.add(restore.restore_id)
-            restores_by_id[restore.restore_id] = restore
-            if (
-                restore.intervention_id != self.intervention_id
-                or restore.manifest_sha256 != self.manifest.manifest_sha256
-            ):
-                raise ValueError("restore provenance mismatch")
-            for inverse in restore.actions:
-                action = manifest_actions.get(inverse.action_id)
-                forward_binding = next(
-                    (
-                        item
-                        for item in self.dispatch_history
-                        if item.command_id
-                        == inverse.original_authorization_id
-                    ),
-                    None,
-                )
-                if (
-                    action is None
-                    or inverse.executor != action.executor
-                    or inverse.reverse_capability != action.reverse_capability
-                    or inverse.original_authorization_id not in authorization_ids
-                    or inverse.action_id
-                    not in authorization_actions.get(
-                        inverse.original_authorization_id,
-                        set(),
-                    )
-                    or not inverse.owner_client_instance_id
-                    or forward_binding is None
-                    or forward_binding.action_client_instance_ids.get(
-                        inverse.action_id
-                    )
-                    != inverse.owner_client_instance_id
-                ):
-                    raise ValueError("restore action provenance mismatch")
-                if inverse.inverse_receipt_id is None:
-                    if inverse.inverse_payload_json != "{}":
-                        raise ValueError(
-                            "journal-fallback restore must carry an empty inverse"
-                        )
-                else:
-                    inverse_receipt = next(
-                        (
-                            receipt
-                            for receipt in self.receipts
-                            if receipt.receipt_id == inverse.inverse_receipt_id
-                        ),
-                        None,
-                    )
-                    if (
-                        inverse_receipt is None
-                        or value(inverse_receipt.phase)
-                        != ReceiptPhase.APPLY.value
-                        or inverse_receipt.authorization_id
-                        != inverse.original_authorization_id
-                        or inverse_receipt.action_id != inverse.action_id
-                        or inverse_receipt.inverse_payload_json
-                        != inverse.inverse_payload_json
-                    ):
-                        raise ValueError("restore inverse provenance mismatch")
-            expected_order = sorted(
-                (action.action_id for action in restore.actions),
-                key=lambda action_id: manifest_actions[action_id].ordinal,
-                reverse=True,
-            )
-            if [action.action_id for action in restore.actions] != expected_order:
-                raise ValueError("restore actions are not in reverse manifest order")
-            restore_action_ids[restore.restore_id] = {
-                action.action_id for action in restore.actions
-            }
-            restore_action_owners[restore.restore_id] = {
-                action.action_id: action.owner_client_instance_id
-                for action in restore.actions
-            }
-        if self.active_restore is not None and not any(
-            restore == self.active_restore for restore in self.restore_history
-        ):
-            raise ValueError("active restore is absent from restore history")
-        if value(self.state) == InterventionLifecycleState.RESTORING.value and (
-            self.active_restore is None
-        ):
-            raise ValueError("restoring transaction lacks active restore")
-        if value(self.state) in {
-            InterventionLifecycleState.RESTORED.value,
-            InterventionLifecycleState.APPLIED.value,
-            InterventionLifecycleState.ABANDONED.value,
-            InterventionLifecycleState.PROPOSED.value,
-            InterventionLifecycleState.DELIVERED.value,
-            InterventionLifecycleState.AUTHORIZED.value,
-            InterventionLifecycleState.APPLYING.value,
-            InterventionLifecycleState.PARTIAL.value,
-            InterventionLifecycleState.FAILED.value,
-        } and self.active_restore is not None:
-            raise ValueError("settled transaction retains an active restore")
-        if value(self.state) == InterventionLifecycleState.RESTORE_FAILED.value and (
-            self.active_restore is None
-        ):
-            raise ValueError("restore_failed transaction lacks failed restore")
-
-        command_ids = authorization_ids | restore_ids
-        dispatch_command_ids: set[str] = set()
-        for binding in self.dispatch_history:
-            if binding.command_id not in command_ids:
-                raise ValueError("dispatch binding references unknown command")
-            if binding.command_id in dispatch_command_ids:
-                raise ValueError("duplicate current dispatch binding")
-            dispatch_command_ids.add(binding.command_id)
-            expected_action_ids = (
-                authorization_actions[binding.command_id]
-                if binding.command_id in authorization_actions
-                else restore_action_ids[binding.command_id]
-            )
-            bound_action_ids = set(binding.action_client_instance_ids)
-            if (
-                not bound_action_ids.issubset(expected_action_ids)
-                or (
-                    binding.command_id in authorization_actions
-                    and bound_action_ids != expected_action_ids
-                )
-                or (
-                    binding.command_id in restore_action_owners
-                    and any(
-                        restore_action_owners[binding.command_id].get(action_id)
-                        != client_id
-                        for action_id, client_id in (
-                            binding.action_client_instance_ids.items()
-                        )
-                    )
-                )
-            ):
-                raise ValueError("dispatch binding action provenance mismatch")
-        receipt_ids: set[str] = set()
-        idempotency_keys: set[str] = set()
-        for receipt in self.receipts:
-            if (
-                receipt.receipt_id in receipt_ids
-                or receipt.idempotency_key in idempotency_keys
-            ):
-                raise ValueError("duplicate persisted receipt identity")
-            receipt_ids.add(receipt.receipt_id)
-            idempotency_keys.add(receipt.idempotency_key)
-            apply_receipt = value(receipt.phase) == ReceiptPhase.APPLY.value
-            expected_commands = (
-                authorization_ids
-                if apply_receipt
-                else restore_ids
-            )
-            allowed_action_ids = (
-                authorization_actions.get(receipt.authorization_id, set())
-                if apply_receipt
-                else restore_action_ids.get(receipt.authorization_id, set())
-            )
-            if (
-                receipt.intervention_id != self.intervention_id
-                or receipt.manifest_sha256 != self.manifest.manifest_sha256
-                or receipt.action_id not in manifest_actions
-                or receipt.authorization_id not in expected_commands
-                or receipt.action_id not in allowed_action_ids
-            ):
-                raise ValueError("receipt provenance mismatch")
-            if not apply_receipt:
-                restore = restores_by_id[receipt.authorization_id]
-                expected_phase = (
-                    ReceiptPhase.COMPENSATE.value
-                    if restore.reason == "partial_compensation"
-                    else ReceiptPhase.RESTORE.value
-                )
-                if value(receipt.phase) != expected_phase:
-                    raise ValueError("inverse receipt phase provenance mismatch")
-            receipt_binding = next(
-                (
-                    item
-                    for item in self.dispatch_history
-                    if item.command_id == receipt.authorization_id
-                ),
-                None,
-            )
-            expected_executor = manifest_actions[receipt.action_id].executor
-            manifest_action = manifest_actions[receipt.action_id]
-            receipt_succeeded = value(receipt.status) in {
-                ReceiptStatus.SUCCEEDED.value,
-                ReceiptStatus.ALREADY_COMPLETE.value,
-            }
-            if manifest_action.workspace_mutation and (
-                value(receipt.verification)
-                == VerificationStatus.NOT_APPLICABLE.value
-                or (
-                    receipt_succeeded
-                    and (
-                        value(receipt.verification)
-                        != VerificationStatus.VERIFIED.value
-                        or receipt.inverse_payload_json is None
-                        or receipt.after_fingerprint is None
-                    )
-                )
-            ):
-                raise ValueError("workspace receipt lacks verified effect evidence")
-            source_executor = {
-                "chrome": "browser",
-                "edge": "browser",
-                "browser": "browser",
-                "vscode": "editor",
-                "editor": "editor",
-                "desktop": "desktop",
-                "terminal": "terminal",
-                "daemon": "daemon",
-            }.get(receipt.source_client_type or "")
-            if (
-                receipt_binding is None
-                or source_executor != expected_executor
-                or receipt.source_client_id is None
-                or receipt_binding.action_client_instance_ids.get(
-                    receipt.action_id
-                )
-                != receipt.source_client_id
-            ):
-                raise ValueError("receipt source provenance mismatch")
-        if len(self.consent_evidence_receipt_ids) != len(
-            set(self.consent_evidence_receipt_ids)
-        ):
-            raise ValueError("duplicate claimed consent evidence receipt")
-        receipts_by_id = {
-            receipt.receipt_id: receipt for receipt in self.receipts
-        }
-        for receipt_id in self.consent_evidence_receipt_ids:
-            evidence = receipts_by_id.get(receipt_id)
-            decoded_inverse = (
-                json.loads(evidence.inverse_payload_json)
-                if evidence is not None
-                and evidence.inverse_payload_json is not None
-                else {}
-            )
-            if (
-                evidence is None
-                or value(evidence.phase) != ReceiptPhase.APPLY.value
-                or value(evidence.status)
-                not in {
-                    ReceiptStatus.SUCCEEDED.value,
-                    ReceiptStatus.ALREADY_COMPLETE.value,
-                }
-                or value(evidence.verification)
-                != VerificationStatus.VERIFIED.value
-                or decoded_inverse.get("noEffect") is True
-            ):
-                raise ValueError("claimed consent evidence is not a verified apply")
+    def _cannot_contradict_itself(self) -> InterventionTransaction:
+        for contradiction in contradictions(self):
+            raise ValueError(f"transaction is inconsistent: {contradiction}")
         return self
+
+    @property
+    def stage(self) -> State:
+        """Where it stands, as the rules of the protocol name it."""
+
+        return State.APPLYING if self.state in OLDER else State(self.state)
+
+    @property
+    def evidence(self) -> tuple[Evidence, ...]:
+        """What all receipts prove, in the order in which they came."""
+
+        return tuple(receipt.evidence for receipt in self.receipts)
 
 
 class InterventionTransactionJournal(BaseModel):
-    """Versioned root written atomically by the WP6 JSON store."""
+    """All transactions the daemon remembers, by intervention."""
 
     model_config = ConfigDict(extra="forbid", use_enum_values=True)
 
     schema_version: Literal["1"] = "1"
     transactions: dict[str, InterventionTransaction] = Field(default_factory=dict)
+    set_aside: int = Field(
+        0, ge=0, description="How many more there are that contradict themselves, or were altered."
+    )
 
     @model_validator(mode="after")
     def _transaction_keys_match(self) -> InterventionTransactionJournal:
@@ -1077,36 +759,6 @@ class InterventionTransactionJournal(BaseModel):
         return self
 
 
-def manifest_suggestion_matches(
-    manifest: ActionManifest,
-    candidate: object,
-) -> bool:
-    """Return whether displayed suggestion copy is digest-bound authority.
-
-    A user gesture is meaningful only if the label/target/reason they saw is
-    the same validated ``SuggestedAction`` embedded in the immutable manifest.
-    Comparing only ``action_id`` would permit a stale or tampered presentation
-    to authorize a different effect that happened to reuse that identifier.
-    """
-
-    from cortex.libs.schemas.intervention import SuggestedAction
-
-    try:
-        displayed = SuggestedAction.model_validate(candidate)
-        action = next(
-            item
-            for item in manifest.body.actions
-            if item.action_id == displayed.action_id
-            and item.source == "suggested_action"
-        )
-        embedded = SuggestedAction.model_validate(
-            action.parameters.get("suggested_action")
-        )
-    except (StopIteration, TypeError, ValueError):
-        return False
-    return embedded == displayed
-
-
 __all__ = [
     "ActionAuthorization",
     "ActionManifest",
@@ -1115,8 +767,9 @@ __all__ = [
     "AuthorizationDenied",
     "AuthorizationLedgerEntry",
     "AuthorizationState",
+    "Disposition",
+    "EXECUTOR_OF_CLIENT",
     "ExecutorDispatchBinding",
-    "INTERVENTION_ALLOWED_TRANSITIONS",
     "InterventionApplyCommand",
     "InterventionAuthorizationRequest",
     "InterventionLifecycleState",
@@ -1126,7 +779,6 @@ __all__ = [
     "InterventionTransactionJournal",
     "LifecycleTransition",
     "ManifestAction",
-    "manifest_suggestion_matches",
     "ReceiptPhase",
     "ReceiptStatus",
     "RestoreAction",

@@ -1,0 +1,292 @@
+/*
+ * The parts every web surface of Cortex is made of. docs/design.md has the
+ * rules; the short version: lines and space instead of boxes, two inks, and the
+ * highlighter in one place at a time.
+ */
+@import "./tokens.css";
+
+@font-face {
+  font-family: "Ysabeau Office";
+  src: url("./fonts/voice.woff2") format("woff2");
+  font-weight: 400 650;
+  font-display: block;
+}
+
+/* The voice has no Chinese or Japanese. Lent from the system at a matching weight. */
+@font-face {
+  font-family: "Voice Han";
+  src: local("PingFangSC-Regular"), local("PingFang SC Regular"), local("PingFang SC");
+  font-weight: 400 650;
+  size-adjust: 92%;
+  unicode-range: U+2E80-2FDF, U+3000-30FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+body, h1, h2, p, ol, ul, dl, dd, figure { margin: 0; padding: 0; }
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font: var(--body);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+ol, ul { list-style: none; }
+
+button, input { font: inherit; color: inherit; background: none; border: 0; padding: 0; border-radius: 0; }
+
+button { cursor: pointer; text-align: left; }
+button:disabled { cursor: default; }
+
+a { color: inherit; text-decoration: none; }
+
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 2px; }
+
+::selection { background: var(--mark); color: var(--on-mark); }
+
+.unseen {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+/* What is said to those who listen comes last on the page. Below its end it would make the page longer. */
+body > .unseen { top: 0; }
+
+/* -- words ---------------------------------------------------------------- */
+
+/* Large words break between words, in Chinese too: see phrases.tsx. */
+.title { font: var(--title); letter-spacing: var(--title-track); font-feature-settings: "liga", "calt"; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; }
+.under { color: var(--ink-2); text-wrap: pretty; overflow-wrap: anywhere; }
+.aside { font: var(--small); color: var(--ink-3); }
+
+/* Words of a person or of a page may be Arabic or Hebrew. They run as they are written,
+   and still begin at the left, where everything on these pages begins. */
+.title, .goal, .headline, .line > *, .stops :is(strong, span), .day text { unicode-bidi: plaintext; }
+.title, .goal, .headline, .line > strong, .stops strong { text-align: left; }
+
+.brand { display: inline-flex; align-items: center; gap: 0.5em; font: var(--row); font-weight: 620; }
+.brand svg { width: 1.25em; height: 1em; }
+
+/* -- pressing ------------------------------------------------------------- */
+
+.press {
+  display: inline-flex; align-items: center; min-height: var(--button-height);
+  font: var(--press); color: var(--ink-2); white-space: nowrap;
+}
+.press:hover:not(:disabled) { color: var(--ink); }
+.press:disabled { color: var(--ink-3); }
+
+.press.main { padding: 0 15px; border-radius: var(--button-radius); background: var(--ink); color: var(--paper); }
+.press.main:hover:not(:disabled) { background: color-mix(in oklab, var(--ink) 88%, var(--paper)); color: var(--paper); }
+.press.main:active:not(:disabled) { background: color-mix(in oklab, var(--ink) 76%, var(--paper)); }
+.press.main:disabled { background: none; box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink-3); }
+
+/* Can still be taken back: the highlighter. */
+.press.marked { min-height: 26px; padding: 0 9px; border-radius: var(--mark-radius); background: var(--mark); color: var(--on-mark); font-weight: 600; }
+.press.marked:hover:not(:disabled) { color: var(--on-mark); box-shadow: inset 0 -2px 0 var(--on-mark); }
+
+.bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 18px; }
+.bar .far { margin-left: auto; }
+.bar.answers { flex: 1; gap: 4px 16px; }
+.place { display: contents; }
+
+/* Until when Cortex says nothing. It stands above what can be pressed, or beside it. */
+.quiet { color: var(--ink-2); }
+.foot > .quiet { flex: 1 0 100%; }
+
+/* What became of a press, if nothing did. It stands below what was pressed, where it moves nothing. */
+.bar > .trouble { flex: 1 0 100%; order: 1; margin-top: 4px; }
+
+/* The last line: what there is to press about all this. Below a list it is one more row. */
+.foot { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.foot:empty { display: none; }
+/* The hours are lines too. So close to them this one would make a grid. */
+.day + .foot { margin-top: 20px; }
+.rows + .foot, .rows + .trouble + .foot, .evening + .foot { margin-top: 0; }
+
+/* -- the goal --------------------------------------------------------------- */
+
+/* The goal, and the field it turns into: the same words in the same place. The
+   line under it says that one can write here, so it needs no box around it. */
+.goal {
+  /* A goal of one letter still has to be hit. */
+  width: 100%;
+  font: inherit; letter-spacing: inherit; text-wrap: inherit;
+}
+/* Three lines and no more, or it would push away what belongs below it. The browser draws the
+   fourth as well. So there is room below for the tails of the third, and not for the tops of the
+   fourth. Above there is as much, for the marks that Thai and Vietnamese have on their letters. */
+.title > .goal {
+  padding-block: 0.14em; margin-block: -0.14em;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+}
+.goal.none { color: var(--ink-3); }
+.goal.none:hover { color: var(--ink); }
+.goal:not(.none):hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.17em; }
+
+/* A field cuts off whatever hangs below its line, so the line is higher here. */
+.writing input {
+  display: block; width: 100%; height: 1.46em; margin-top: -0.125em; line-height: 1.42;
+  text-align: left; border-bottom: 1px solid var(--ink);
+}
+.writing input:focus-visible { outline: none; border-radius: 0; box-shadow: inset 0 -1px 0 var(--ink); }
+.writing input::placeholder { color: var(--ink-3); opacity: 1; }
+.writing .trouble { margin-top: 8px; }
+.writing .rows { margin-top: 10px; }
+/* The field has a line already. */
+.writing .rows > li:first-child { border-top: 0; }
+.writing input + .foot { margin-top: 0; border-top: 0; }
+
+/* -- rows ----------------------------------------------------------------- */
+
+/* What the rows below are there for, and what is done with all of them at once. */
+.over { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+.over > .press { min-height: 0; }
+.day + .over { margin-top: 14px; }
+
+.rows > li { border-top: 1px solid var(--rule-2); }
+.rows > li:first-child { border-top-color: var(--rule); }
+.rows + .trouble { padding: 0 0 9px; }
+
+.line { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(45%); gap: 14px; align-items: baseline; width: 100%; padding: 9px 0; }
+.line > strong { font: var(--row); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: 2px; margin-block: -2px; }
+.line > span { font: var(--small); color: var(--ink-3); overflow-wrap: anywhere; text-align: right; }
+:is(a, button).line:hover > strong { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+
+/* -- the timetable -------------------------------------------------------- */
+
+.day { display: block; overflow: visible; }
+.day path, .day line { fill: none; }
+.day .hour { stroke: var(--rule); }
+.day .lane { stroke: var(--lane); }
+.day.small .lane { stroke: var(--rule); }
+.day .stay { fill: var(--ink); }
+.day .under { stroke: var(--ink); }
+.day .spoke { fill: var(--paper); stroke: var(--ink); }
+.day .now { fill: var(--mark); }
+.day .held { fill: var(--ink); }
+/* What was agreed and has not happened yet has the colour of the ruled line. */
+.day .ahead { stroke: var(--lane); }
+.day .end { stroke: var(--ink); }
+/* Where the pointer hears what a ring or an underline stands for. */
+.day .near { fill: transparent; }
+.day text { font: var(--hour); fill: var(--ink-3); font-variant-numeric: lining-nums tabular-nums; }
+.day .until { fill: var(--ink); }
+.day .name, .day .why { font: var(--label); }
+.day .name.here, .day .why { fill: var(--ink-2); }
+/* The line of an hour may pass behind these words. */
+.day .why { stroke: var(--paper); stroke-width: 5px; stroke-linejoin: round; paint-order: stroke; }
+
+/* The day's line runs from where the day began to where it is now, once a day and
+   at one pace, as its hours went. The window over it slides and the picture slides
+   back, so only the compositor works. --way is how long the line is. */
+.day .veil { overflow: hidden; animation: veil var(--draw) linear both; }
+.day .veil > * { animation: unveil var(--draw) linear both; }
+@keyframes veil { from { transform: translateX(calc(-1 * var(--way))); } }
+@keyframes unveil { from { transform: translateX(var(--way)); } }
+
+/* -- the end of a day ----------------------------------------------------- */
+
+.evening { margin: 8px 0 0; }
+.evening > .under:last-child { margin-bottom: 12px; }
+.evening .under { margin-top: 5px; }
+.evening .rows { margin-top: 12px; }
+/* Where tomorrow could begin is a stop, and a choice that was made fills it. */
+.begin .line { grid-template-columns: 9px minmax(0, 1fr) fit-content(45%); }
+.begin .line::before {
+  content: ""; align-self: center; width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1.6px var(--ink);
+}
+.begin .noted::before { background: var(--ink); }
+.begin .noted > span { color: var(--ink); }
+
+/* -- a suggestion --------------------------------------------------------- */
+
+.slip .title + .under { margin-top: 7px; }
+/* A step keeps some room under itself. Without any, the buttons would come too close. */
+.slip > :is(.title, .under) + .place > .bar { margin-top: 14px; }
+.slip .trouble { margin-top: 8px; }
+/* The word that stands there once it is too late has the room of the button, and of what was said beside it. */
+.slip .late > .note { flex: none; max-width: 100%; min-width: var(--room); }
+
+.stops { margin: 14px 0 12px; }
+.stops > li {
+  position: relative; display: grid; grid-template-columns: 22px minmax(0, 1fr) fit-content(45%); align-items: baseline; padding: 8px 0;
+}
+.stops strong { font: var(--row); overflow-wrap: anywhere; text-wrap: pretty; }
+.stops span { font: var(--small); color: var(--ink-3); padding-left: 12px; overflow-wrap: anywhere; text-align: right; }
+
+/* A stop is a ring. While its change is being made there is a point in it, and once it is there, it is filled. */
+.stops > li::before {
+  content: ""; align-self: start; margin-top: 6px; width: 9px; height: 9px; border-radius: 50%; z-index: 1;
+  background: radial-gradient(circle closest-side, var(--ink) 99%, transparent) center / 0 0 no-repeat var(--ground, var(--paper));
+  box-shadow: inset 0 0 0 1.6px var(--ink); transition: background-size var(--settle) var(--ease);
+}
+.stops > li.there::before { background-size: 100% 100%; }
+.stops > li:not(:last-child)::after {
+  content: ""; position: absolute; left: 3.7px; top: 18px; height: 100%; width: 1.6px; background: var(--ink);
+}
+/* An odd number of pixels, like the nine of the ring. An even one cannot stand in the middle. */
+.stops > li.working::before { background-size: 3px 3px; }
+
+/* What did not work has a stroke through its ring, and what nobody can tell a broken ring. */
+.stops > li.failed::before {
+  box-shadow: inset 0 0 0 1.4px var(--ink-2);
+  background: linear-gradient(135deg, transparent calc(50% - 0.7px), var(--ink-2) 0 calc(50% + 0.7px), transparent 0) var(--ground, var(--paper));
+}
+.stops > li.unsure::before {
+  box-shadow: none;
+  background:
+    radial-gradient(circle closest-side, var(--ground, var(--paper)) calc(100% - 2px), transparent calc(100% - 1.6px)),
+    repeating-conic-gradient(from 15deg, var(--ink-2) 0 60deg, var(--ground, var(--paper)) 0 90deg);
+}
+
+.facts { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rule); }
+.facts > li { color: var(--ink-2); padding: 2px 0; overflow-wrap: anywhere; }
+
+/* -- little room ---------------------------------------------------------- */
+
+/* A side bar is 300 px wide until somebody pulls at it. */
+@media (width < 350px) {
+  /* The answers stand in two columns, and the way out comes last. */
+  .bar.answers { display: grid; grid-template-columns: max-content 1fr; column-gap: 32px; }
+  .bar.answers .far { margin-left: 0; }
+  /* What is said about a button stands under all of them, and its place stays free once it has gone. */
+  .slip .bar > .note { order: 1; flex: 1 0 100%; }
+  .slip .late::before { content: ""; width: var(--button); }
+  .line { grid-template-columns: minmax(0, 1fr) fit-content(50%); }
+  /* A place and what is asked about it are both as long as the bar is wide. */
+  .begin .line { grid-template-columns: 9px minmax(0, 1fr); gap: 0 13px; }
+  .begin .line > span { grid-column: 2; text-align: left; }
+}
+
+/* What a thing is called and where it is stand one under the other, and so do the answers. */
+@media (width < 240px) {
+  .bar.answers { grid-template-columns: max-content; }
+  .press.main { padding: 0 11px; }
+  .stops > li { grid-template-columns: 22px minmax(0, 1fr); }
+  .stops span { grid-column: 2; padding: 0; text-align: left; }
+  .line { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .line > span { text-align: left; }
+  .bar .far { margin-left: 0; }
+}
+
+/* -- what somebody has asked the system for ------------------------------- */
+
+/* Few colours, and those of the system. Then a filled button needs an edge, and what is
+   drawn, the rings of the steps above all, keeps the shape that says how it stands. */
+@media (forced-colors: active) {
+  :root {
+    --paper: Canvas; --ground: Canvas; --ink: CanvasText; --ink-2: CanvasText; --ink-3: CanvasText;
+    --lane: GrayText; --rule: GrayText; --rule-2: GrayText; --mark: Highlight; --on-mark: HighlightText;
+  }
+  .press.main, .press.marked { border: 1px solid ButtonText; }
+  .press.main:disabled { border-color: GrayText; }
+  .stops > li::before, .stops > li::after, .begin .line::before, .day { forced-color-adjust: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

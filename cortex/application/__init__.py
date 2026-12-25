@@ -1,32 +1,10 @@
-"""Application-layer ports and orchestration primitives."""
+"""What every part of the daemon goes by: the clock, and who runs beside whom.
 
-from cortex.application.clock import Clock, FakeClock, SystemClock
-from cortex.application.events import ApplicationEventHub, EventStream, Subscription
-from cortex.application.kernel import ApplicationKernel
-from cortex.application.runtime_data import RuntimeDataPort, RuntimeDataSnapshot
-from cortex.application.runtime_status import (
-    RuntimeStatusPort,
-    RuntimeStatusReader,
-    RuntimeStatusSnapshot,
-)
-from cortex.application.services import ServiceProvider, ServiceRegistry
-from cortex.application.task_supervisor import TaskGroupName, TaskSupervisor
-
-__all__ = [
-    "ApplicationEventHub",
-    "ApplicationKernel",
-    "Clock",
-    "EventStream",
-    "FakeClock",
-    "ServiceProvider",
-    "ServiceRegistry",
-    "RuntimeStatusPort",
-    "RuntimeStatusReader",
-    "RuntimeStatusSnapshot",
-    "RuntimeDataPort",
-    "RuntimeDataSnapshot",
-    "Subscription",
-    "SystemClock",
-    "TaskGroupName",
-    "TaskSupervisor",
-]
+========================  =========================================================
+:mod:`~.clock`            What time it is, on three clocks.
+:mod:`~.pace`             When to look again, so that the Mac wakes once for everybody.
+:mod:`~.urgency`          Work that is in no hurry.
+:mod:`~.threads`          Threads that keep nobody waiting at the end.
+:mod:`~.task_supervisor`  Everything that runs, and who has to end it.
+========================  =========================================================
+"""

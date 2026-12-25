@@ -1,4 +1,4 @@
-"""Fail CI on unreviewed, expired, escalated, or path-drifted advisories."""
+"""Fail CI on unreviewed, expired, escalated, or path-drifted advisories, and if nobody has looked."""
 
 from __future__ import annotations
 
@@ -95,6 +95,20 @@ def _pip_findings(report: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return findings
 
 
+def _looked_at(ecosystem: str, report: Any) -> int:
+    """How many packages the audit has looked at. If it could not ask anybody it writes a report as well,
+    and that one names no hole either."""
+
+    if not isinstance(report, dict):
+        return 0
+    if ecosystem == "pip":
+        return sum("vulns" in dependency for dependency in report.get("dependencies", []))
+    about = report.get("metadata") or {}
+    if ecosystem == "pnpm":
+        return int(about.get("totalDependencies") or 0)
+    return int((about.get("dependencies") or {}).get("total") or 0)
+
+
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--ecosystem", choices=("pnpm", "npm", "pip"), required=True)
@@ -108,9 +122,13 @@ def main() -> int:
     args = _parse_args()
     report = _read_json(args.report)
     parsers = {"pnpm": _pnpm_findings, "npm": _npm_findings, "pip": _pip_findings}
-    findings = parsers[args.ecosystem](report)
-
     problems: list[str] = []
+    if looked_at := _looked_at(args.ecosystem, report):
+        findings = parsers[args.ecosystem](report)
+    else:
+        findings = {}
+        problems.append(f"nobody has looked at any package: {json.dumps(report)[:300]}")
+
     exception_rows: list[dict[str, Any]] = []
     if args.exceptions is not None:
         exception_doc = _read_json(args.exceptions)
@@ -209,6 +227,7 @@ def main() -> int:
         "schema_version": 1,
         "ecosystem": args.ecosystem,
         "generated_at_unix": int(datetime.now(UTC).timestamp()),
+        "looked_at": looked_at,
         "finding_count": len(findings),
         "by_severity": dict(sorted(by_severity.items())),
         "reviewed_exceptions": sorted(allowed),

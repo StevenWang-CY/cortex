@@ -24,6 +24,9 @@ from pathlib import Path
 from typing import Any
 
 from cortex import __version__
+from cortex.apps.desktop_shell import mistakes
+from cortex.libs.auth import AUTH_TOKEN_FILENAME
+from cortex.services.camera.session import OPEN_FOR, UNUSABLE
 
 _CREDENTIAL_PATTERNS: tuple[tuple[str, re.Pattern[bytes]], ...] = (
     (
@@ -40,9 +43,8 @@ _CREDENTIAL_PATTERNS: tuple[tuple[str, re.Pattern[bytes]], ...] = (
     ),
     (
         "aws-access-key-id",
-        # AWS documentation reserves values ending in EXAMPLE for public
-        # fixtures (for example AKIAIOSFODNN7EXAMPLE). Those fixtures ship in
-        # boto3/botocore and are not credentials.
+        # Those that end in EXAMPLE stand in Amazon's own documentation, and in whatever
+        # quotes it. They open nothing.
         re.compile(
             rb"(?<![A-Z0-9])(?:AKIA|ASIA)(?![0-9A-Z]{9}EXAMPLE)"
             rb"[0-9A-Z]{16}(?![A-Z0-9])"
@@ -109,6 +111,7 @@ _NON_PERSONAL_BUILD_USERS = frozenset({"root", "runner", "runneradmin"})
 _DEEP_SIGNATURE_TIMEOUT_SECONDS = 300.0
 _DETACH_NORMAL_ATTEMPTS = 3
 _DETACH_RETRY_DELAY_SECONDS = 0.5
+_LARGEST_APP_BYTES = 140 * 1024 * 1024
 _SENSITIVE_ENV_NAMES = (
     "ANTHROPIC_API_KEY",
     "OPENAI_API_KEY",
@@ -391,6 +394,20 @@ def _verify_gui_info_plist(plist: dict[str, Any]) -> dict[str, Any]:
     return {**required_plist, "LSBackgroundOnly": False, "LSUIElement": False}
 
 
+def _verify_size(app: Path) -> int:
+    """How many bytes it takes. What nobody needs comes in unnoticed, one library at a time."""
+
+    size = sum(
+        path.stat().st_size for path in app.rglob("*") if path.is_file() and not path.is_symlink()
+    )
+    if size > _LARGEST_APP_BYTES:
+        raise ReleaseVerificationError(
+            f"the app takes {size >> 20} MB and {_LARGEST_APP_BYTES >> 20} have to do: "
+            "look what has come in (cortex/scripts/cortex.spec, excludes and _UNUSED)"
+        )
+    return size
+
+
 def _verify_installer_layout(mount: Path) -> dict[str, str]:
     """Require the Finder-visible drag-to-Applications installation contract.
 
@@ -493,21 +510,11 @@ def _tail_text(path: Path, limit: int = 8000) -> str:
     return path.read_text(encoding="utf-8", errors="replace")[-limit:]
 
 
-_HEADLESS_CAMERA_ACTIVITY_MARKERS: tuple[str, ...] = (
-    "Enumerated ",
-    "Could not enumerate macOS cameras via AVFoundation",
-    "Failed to enumerate macOS cameras via AVFoundation",
-    "Trying camera candidate:",
-    "Opened camera device ",
-)
+def _uses_of_the_camera(diagnostics: str) -> list[str]:
+    """What the log says after a use of the camera. A probe must have none."""
 
-
-def _headless_camera_activity_markers(diagnostics: str) -> list[str]:
-    """Return camera discovery/open markers forbidden in a headless probe."""
-
-    return [
-        marker for marker in _HEADLESS_CAMERA_ACTIVITY_MARKERS if marker in diagnostics
-    ]
+    said = (words.partition("%")[0] for words in (OPEN_FOR, UNUSABLE))
+    return [words for words in said if words in diagnostics]
 
 
 def _probe_native_host_executable(
@@ -516,14 +523,14 @@ def _probe_native_host_executable(
     base_env: dict[str, str],
     timeout_seconds: float = 12.0,
 ) -> dict[str, Any]:
-    """Execute the bundled browser bridge and validate one framed response.
+    """Start the host as Chrome and Edge do, and ask it for what they ask first: the key.
 
-    This is the exact stdio boundary Chrome and Edge use. The ``status`` command
-    is hardware-free and never launches Cortex, so it is safe in release CI and
-    catches missing imports/dynamic libraries that a file-existence check misses.
+    That starts nothing and uses no camera, and it needs every module and library that the host
+    has to have. The key is that of a home made up for this. It is compared with the file it is
+    from, and is neither in what this returns nor in what it raises.
     """
 
-    request = json.dumps({"command": "status"}, separators=(",", ":")).encode(
+    request = json.dumps({"command": "get_key"}, separators=(",", ":")).encode(
         "utf-8"
     )
     framed_request = struct.pack("<I", len(request)) + request
@@ -541,6 +548,9 @@ def _probe_native_host_executable(
             env=env,
             check=False,
         )
+        key = _tail_text(
+            Path(raw_home, "Library", "Application Support", "Cortex", AUTH_TOKEN_FILENAME)
+        ).strip()
     stderr = completed.stderr.decode("utf-8", errors="replace")[-4000:]
     if completed.returncode != 0:
         raise ReleaseVerificationError(
@@ -564,18 +574,19 @@ def _probe_native_host_executable(
         raise ReleaseVerificationError(
             "bundled native host returned invalid JSON"
         ) from exc
-    if not isinstance(response, dict) or response.get("command") != "status":
-        raise ReleaseVerificationError(
-            f"bundled native host returned the wrong command: {response!r}"
-        )
-    if response.get("status") not in {"running", "stopped"}:
-        raise ReleaseVerificationError(
-            f"bundled native host returned invalid status: {response!r}"
-        )
+    said = (
+        {name: response.get(name) for name in ("command", "status")}
+        if isinstance(response, dict)
+        else {}
+    )
+    if said != {"command": "get_key", "status": "ok"}:
+        raise ReleaseVerificationError(f"bundled native host has no key for a browser: {said}")
+    if not key or response["key"] != key:
+        raise ReleaseVerificationError("bundled native host has another key than Cortex")
     return {
         "command": [str(executable), "<extension-origin>"],
         "returncode": completed.returncode,
-        "response": response,
+        "response": said,
         "stderr": stderr,
     }
 
@@ -588,12 +599,11 @@ def _probe_frozen_startup(
 ) -> dict[str, Any]:
     """Launch the complete packaged app and require a healthy runtime.
 
-    The probe uses an isolated HOME/storage directory and the explicit
-    headless-hardware boundary. It therefore exercises QApplication,
-    CortexAppController, CortexDaemon construction, SQLite migration, service
-    registration, and both local servers without touching a user's state,
-    camera, or input-monitoring authority. A resource-only smoke cannot prove
-    these paths.
+    The probe uses a home of its own, where the app keeps its preferences in a
+    file as well, and the explicit headless-hardware boundary. It exercises
+    QApplication, every window, CortexDaemon, SQLite migration, and both local
+    servers without touching a user's state or camera. A resource-only smoke
+    cannot prove these paths.
     """
 
     with tempfile.TemporaryDirectory(prefix="cortex-startup-probe-") as raw_probe:
@@ -614,13 +624,8 @@ def _probe_frozen_startup(
             {
                 "HOME": str(home),
                 "CORTEX_STORAGE__PATH": str(storage),
-                "CORTEX_API__HOST": "127.0.0.1",
                 "CORTEX_API__PORT": str(http_port),
                 "CORTEX_API__WS_PORT": str(ws_port),
-                # Defense in depth if the explicit headless hardware boundary
-                # ever regresses; this index must never resolve to a device.
-                "CORTEX_CAPTURE__DEVICE_ID": "2147483647",
-                "CORTEX_REDIS__ENABLED": "false",
                 "CORTEX_HEADLESS_STARTUP": "1",
             }
         )
@@ -655,12 +660,10 @@ def _probe_frozen_startup(
                     time.sleep(0.20)
                     continue
                 if health_payload is not None:
-                    raw_services = health_payload.get("services")
-                    services = raw_services if isinstance(raw_services, dict) else {}
                     if (
                         health_payload.get("status") == "healthy"
                         and health_payload.get("version") == __version__
-                        and services.get("support_model_registry") == "up"
+                        and health_payload.get("ready") is True
                     ):
                         break
                 time.sleep(0.20)
@@ -707,16 +710,15 @@ def _probe_frozen_startup(
                     matched_markers
                 )
         if failure is None:
-            camera_markers = _headless_camera_activity_markers(combined_diagnostics)
-            if camera_markers:
-                failure = (
-                    "headless packaged probe touched camera discovery/acquisition: "
-                    + ", ".join(camera_markers)
-                )
+            uses = _uses_of_the_camera(combined_diagnostics)
+            if uses:
+                failure = "the packaged app used the camera in the probe: " + ", ".join(uses)
         required_log_markers = (
             "startup.ready name=qt_event_loop",
             "Cortex daemon started",
             "Cortex daemon stopped",
+            # Every window was built, and each that failed has been counted.
+            mistakes.NONE_AT_ALL,
         )
         if failure is None:
             missing_markers = [
@@ -821,6 +823,7 @@ def verify(
         with plist_path.open("rb") as handle:
             plist = plistlib.load(handle)
         evidence["info_plist"] = _verify_gui_info_plist(plist)
+        evidence["app_bytes"] = _verify_size(app)
 
         arch_result = _run(["lipo", "-archs", str(executable)])
         commands.append(arch_result)

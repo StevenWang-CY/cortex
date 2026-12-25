@@ -1,0 +1,59 @@
+{
+  "deep": {
+    "data": "RLKWiC",
+    "share of the time": {
+      "mean": 0.223,
+      "of each": [ 0.178, 0.372, 0.168, 0.156, 0.242 ]
+    },
+    "the same if only a change of the window shows somebody": {
+      "mean": 0.038,
+      "of each": [ 0.037, 0.052, 0.023, 0.014, 0.066 ]
+    },
+    "the quarter of an hour after it is one of their best quarter": {
+      "mean": 0.342,
+      "of each": [ 0.428, 0.287, 0.245, 0.379, 0.369 ]
+    }
+  },
+  "said": {
+    "data": "Freihaut and Göritz",
+    "people": 133,
+    "answers": 9479,
+    "hard": 0.247,
+    "hard again": {
+      "within two hours": [ 0.439, 0.402, 0.474 ],
+      "two to four hours later": [ 0.372, 0.337, 0.407 ],
+      "four to eight hours later": [ 0.312, 0.276, 0.35 ],
+      "the next day": [ 0.301, 0.275, 0.326 ]
+    }
+  },
+  "their own tasks": {
+    "data": "RLKWiC",
+    "minutes with several of them": 260,
+    "tells one from several": {
+      "mean": 0.724,
+      "of each": [ 0.716, 0.725, 0.801, 0.773, 0.602 ]
+    },
+    "the same with tasks that say nothing": {
+      "mean": 0.664,
+      "of each": [ 0.643, 0.656, 0.708, 0.656, 0.654 ]
+    }
+  },
+  "undivided": {
+    "data": "RLKWiC",
+    "middle": 0.41,
+    "middle of each": [ 0.545, 0.227, 0.471, 0.535, 0.367 ],
+    "quarters": [ 0.0, 0.762 ],
+    "people": 5,
+    "sittings": 335,
+    "minutes": 15455,
+    "if only a change of the window shows somebody": {
+      "middle": 0.64,
+      "middle of each": [ 0.778, 0.394, 0.648, 0.709, 0.634 ]
+    },
+    "goes with how the half hour turned out": {
+      "as Cortex is told": 0.588,
+      "with programs alone": 0.351
+    },
+    "exactly one thing": 0.286
+  }
+}

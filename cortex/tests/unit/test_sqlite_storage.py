@@ -2,42 +2,22 @@
 
 from __future__ import annotations
 
-import asyncio
 import errno
-import hashlib
 import json
+import os
 import sqlite3
 import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import pytest
 
 from cortex.application.clock import FakeClock
-from cortex.libs.schemas.calibration import (
-    CalibrationBaselineValues,
-    CalibrationCameraIdentity,
-    CalibrationDistribution,
-    CalibrationMetricMaturity,
-    CalibrationMetricName,
-    CalibrationMetricSummary,
-    CalibrationProfile,
-    CalibrationProvenance,
-    CalibrationReferenceTask,
-)
-from cortex.libs.schemas.intervention import InterventionPlan, SuggestedAction, UIPlan
-from cortex.libs.schemas.physiology import SignalAlgorithmIdentity
 from cortex.libs.schemas.session_report import SessionReport
-from cortex.libs.schemas.storage import StoredAnalyticsEvent
-from cortex.services.capture_service.calibration_store import CalibrationProfileStore
 from cortex.services.consent.ladder import ConsentLadder
-from cortex.services.consent.policy import ConsentPolicy
-from cortex.services.intervention_engine.transaction import (
-    InterventionTransactionCoordinator,
-    build_action_manifest,
-)
 from cortex.storage import (
     CORTEX_APPLICATION_ID,
     CURRENT_SCHEMA_VERSION,
@@ -47,11 +27,9 @@ from cortex.storage import (
     StorageCorruptionError,
     StorageReadOnlyError,
 )
-from cortex.storage.event_writer import BoundedAnalyticsWriter
-from cortex.storage.intervention_store import SQLiteInterventionTransactionStore
 from cortex.storage.key_value_store import SQLiteKeyValueStore
 from cortex.storage.legacy_migrator import LegacyDataMigrator
-from cortex.storage.maintenance import ActiveInterventionDataError, StorageMaintenance
+from cortex.storage.maintenance import StorageMaintenance
 
 _BOOT_ID = UUID("00000000-0000-0000-0000-000000000707")
 
@@ -68,86 +46,13 @@ def _database(root: Path, *, clock: FakeClock | None = None) -> SQLiteDatabase:
     return SQLiteDatabase(root / "cortex.sqlite3", clock=clock or _clock())
 
 
-def _plan() -> InterventionPlan:
-    return InterventionPlan(
-        intervention_id="int_sqlite_restart",
-        level="overlay_only",
-        situation_summary="A focused reference may help.",
-        headline="Open the exact reference",
-        primary_focus="Continue the current task",
-        micro_steps=["Review the proposed reference"],
-        ui_plan=UIPlan(show_overlay=True, intervention_type="overlay_only"),
-        suggested_actions=[
-            SuggestedAction(
-                action_id="open_reference",
-                action_type="open_url",
-                target="https://example.com/reference",
-                label="Open reference",
-                reason="Keep the exact reference nearby",
-                reversible=True,
-            )
-        ],
-        consent_level="preview",
-    )
-
-
-def _calibration_profile() -> CalibrationProfile:
-    value = 14.0
-    return CalibrationProfile(
-        profile_id=UUID("00000000-0000-0000-0000-000000000777"),
-        provenance=CalibrationProvenance.MEASURED,
-        created_at_unix_ms=1_700_000_000_000,
-        approved_at_unix_ms=1_700_000_001_000,
-        feature_schema_version="features/2.0",
-        protocol_version="calibration/2.0",
-        camera=CalibrationCameraIdentity(
-            identity_key="built-in:test-camera",
-            device_name="Test Camera",
-            source="builtin",
-            width=1280,
-            height=720,
-        ),
-        metrics=(
-            CalibrationMetricSummary(
-                metric=CalibrationMetricName.BLINK_RATE_PER_MIN,
-                unit="blinks/min",
-                reference_task=CalibrationReferenceTask.REPRESENTATIVE_WORK,
-                maturity=CalibrationMetricMaturity.OBSERVED,
-                value=value,
-                distribution=CalibrationDistribution(
-                    mean=value,
-                    std=1.0,
-                    p10=12.0,
-                    median=value,
-                    p90=16.0,
-                ),
-                sample_count=30,
-                effective_sample_count=20.0,
-                valid_duration_seconds=30.0,
-                missing_fraction=0.0,
-                quality_p10=0.7,
-                quality_median=0.8,
-                quality_p90=0.9,
-                algorithm=SignalAlgorithmIdentity(
-                    name="kinematics",
-                    version="2.0.0",
-                    implementation_sha256="a" * 64,
-                    configuration_sha256="b" * 64,
-                    selection_mode="fixed",
-                ),
-            ),
-        ),
-        baselines=CalibrationBaselineValues(blink_rate_per_min=value),
-    )
-
-
 @pytest.mark.asyncio
 async def test_database_enforces_rollback_journal_integrity_and_permissions(
     tmp_path: Path,
 ) -> None:
     database = _database(tmp_path)
     await database.start()
-    health = await database.health(full_integrity_check=True)
+    health = await database.health()
     assert health["healthy"] is True
     assert health["journal_mode"] == "delete"
     assert health["synchronous"] == "full"
@@ -160,10 +65,6 @@ async def test_database_enforces_rollback_journal_integrity_and_permissions(
     )
     assert application_id == CORTEX_APPLICATION_ID
 
-    backup = await database.backup(tmp_path / "manual-backup.sqlite3")
-    assert backup.stat().st_mode & 0o777 == 0o600
-    with sqlite3.connect(backup) as connection:
-        assert connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     await database.close()
 
 
@@ -326,94 +227,8 @@ time.sleep(60)
         )
         == 0
     )
-    assert (await recovered.health(full_integrity_check=True))["healthy"] is True
+    assert (await recovered.health())["healthy"] is True
     await recovered.close()
-
-
-@pytest.mark.asyncio
-async def test_sqlite_transaction_journal_survives_restart_and_checks_projection(
-    tmp_path: Path,
-) -> None:
-    clock = _clock()
-    database = _database(tmp_path, clock=clock)
-    store = SQLiteInterventionTransactionStore(database, clock=clock)
-    policy = ConsentPolicy()
-    ladder = ConsentLadder(policy=policy, clock=clock)
-    coordinator = InterventionTransactionCoordinator(
-        ladder,
-        store=store,
-        clock=clock,
-        execution_mode="authorized",
-    )
-    manifest = build_action_manifest(
-        _plan(),
-        [],
-        consent_policy=policy,
-        clock=clock,
-    )
-    await coordinator.register_proposal(manifest)
-    await coordinator.mark_delivered(manifest.intervention_id)
-    original = await store.load()
-    assert original.transactions[manifest.intervention_id].state == "delivered"
-    await database.close()
-
-    reopened = _database(tmp_path, clock=clock)
-    reopened_store = SQLiteInterventionTransactionStore(reopened, clock=clock)
-    recovered = await reopened_store.load()
-    assert recovered == original
-    await reopened.transaction(
-        lambda connection: connection.execute(
-            "UPDATE intervention_transitions SET payload_sha256=? "
-            "WHERE intervention_id=? AND ordinal=0",
-            ("f" * 64, manifest.intervention_id),
-        )
-    )
-    with pytest.raises(StorageCorruptionError, match="projection mismatch"):
-        await reopened_store.load()
-    await reopened.close()
-
-
-@pytest.mark.asyncio
-async def test_legacy_intervention_import_is_backed_up_and_idempotent(
-    tmp_path: Path,
-) -> None:
-    clock = _clock()
-    source_db = _database(tmp_path / "source", clock=clock)
-    source_store = SQLiteInterventionTransactionStore(source_db, clock=clock)
-    policy = ConsentPolicy()
-    coordinator = InterventionTransactionCoordinator(
-        ConsentLadder(policy=policy, clock=clock),
-        store=source_store,
-        clock=clock,
-        execution_mode="authorized",
-    )
-    manifest = build_action_manifest(_plan(), [], consent_policy=policy, clock=clock)
-    await coordinator.register_proposal(manifest)
-    journal = await source_store.load()
-    await source_db.close()
-
-    legacy = tmp_path / "intervention_transactions.json"
-    legacy.write_text(json.dumps(journal.model_dump(mode="json")), encoding="utf-8")
-    database = _database(tmp_path, clock=clock)
-    store = SQLiteInterventionTransactionStore(
-        database,
-        legacy_json_path=legacy,
-        clock=clock,
-    )
-    first = await store.load()
-    second = await store.load()
-    assert first == second == journal
-    ledger_count = await database.read(
-        lambda connection: connection.execute(
-            "SELECT COUNT(*) FROM legacy_migrations "
-            "WHERE source_kind='intervention_transactions_json'"
-        ).fetchone()[0]
-    )
-    assert ledger_count == 1
-    backups = list((database.backup_dir / "legacy").glob("*.json"))
-    assert len(backups) == 1
-    assert backups[0].read_bytes() == legacy.read_bytes()
-    await database.close()
 
 
 @pytest.mark.asyncio
@@ -449,12 +264,11 @@ async def test_delete_all_leaves_no_derived_rollups_or_migration_backups(
     maintenance = StorageMaintenance(
         database,
         storage_root=tmp_path,
-        analytics_writer=BoundedAnalyticsWriter(database),
         clock=clock,
         retention_days={"sessions": 7, "policy": 90, "interventions": 90},
     )
 
-    await maintenance.delete(("all",))
+    await maintenance.erase(("all",))
 
     survivors = [
         path
@@ -495,7 +309,6 @@ async def test_delete_reports_unremovable_files_instead_of_failing_the_request(
     maintenance = StorageMaintenance(
         database,
         storage_root=tmp_path,
-        analytics_writer=BoundedAnalyticsWriter(database),
         clock=clock,
         retention_days={"sessions": 7, "policy": 90, "interventions": 90},
     )
@@ -509,11 +322,86 @@ async def test_delete_reports_unremovable_files_instead_of_failing_the_request(
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(Path, "unlink", refuse_one)
-        deleted, _vacuumed = await maintenance.delete(("all",))
+        erased = await maintenance.erase(("all",))
 
-    assert deleted.get("files_not_removed") == 1, "the survivor must be reported"
+    assert erased.counts.get("files_not_removed") == 1, "the survivor must be reported"
     assert stubborn.exists(), "the unremovable file is genuinely still there"
     assert not (chronotype / "model.json").exists(), "every other file still goes"
+    await database.close()
+
+
+@pytest.mark.asyncio
+async def test_the_ledger_cannot_name_a_file_that_is_none_of_its_own(tmp_path: Path) -> None:
+    """No version writes such a name. Whoever has altered the ledger does not decide what else
+    is removed, and hears that something of it is still there."""
+
+    clock = _clock()
+    database = _database(tmp_path, clock=clock)
+    await database.start()
+    precious = tmp_path / "precious.json"
+    precious.write_text("mine", encoding="utf-8")
+    copies = database.backup_dir / "legacy"
+    copies.mkdir(parents=True)
+    (copies / "store.json").write_text("{}", encoding="utf-8")
+    names = ("store.json", os.path.relpath(precious, copies))
+    await database.transaction(
+        lambda connection: connection.executemany(
+            "INSERT INTO legacy_migrations(source_kind, source_name, source_sha256, backup_name, "
+            "backup_sha256, imported_records, imported_at_unix_ms) "
+            "VALUES ('key_value_json', ?, ?, ?, ?, 1, 0)",
+            [(name, str(number) * 64, name, "0" * 64) for number, name in enumerate(names)],
+        )
+    )
+    maintenance = StorageMaintenance(
+        database, storage_root=tmp_path,
+        clock=clock,
+    )
+    erased = await maintenance.erase(("derived",))
+    assert (erased.counts["projection_files"], erased.counts["files_not_removed"]) == (1, 1)
+    assert precious.exists() and not (copies / "store.json").exists()
+    await database.close()
+
+
+@pytest.mark.asyncio
+async def test_a_file_that_cannot_be_removed_is_not_imported_again(tmp_path: Path) -> None:
+    """The person has erased what is in it. The note that it was taken over goes with the rows, and
+    what keeps it out from then on is that it was erased."""
+
+    clock = _clock()
+    path = tmp_path / "store.json"
+    path.write_text(json.dumps({"data": {"cortex:consent_ladder_state": {"revision": 4}}}))
+    database = _database(tmp_path, clock=clock)
+
+    async def after_a_start() -> object:
+        await LegacyDataMigrator(
+            database, storage_root=tmp_path, settings_root=tmp_path, clock=clock
+        ).migrate_all()
+        return await SQLiteKeyValueStore(database, clock=clock).get_json("consent_ladder_state")
+
+    maintenance = StorageMaintenance(
+        database, storage_root=tmp_path, settings_root=tmp_path, clock=clock
+    )
+    real_unlink = Path.unlink
+
+    def refuse_one(self: Path, *args: object, **kwargs: object) -> None:
+        if self == path:
+            raise PermissionError(errno.EACCES, "Operation not permitted")
+        real_unlink(self, *args, **kwargs)  # type: ignore[arg-type]
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(Path, "unlink", refuse_one)
+        assert await after_a_start() == {"revision": 4}
+        erased = await maintenance.erase(("all",))
+        assert (erased.counts["files_not_removed"], erased.vacuumed) == (1, True)
+        await maintenance.finish_erasing()
+        assert path.exists()
+        assert await after_a_start() is None
+
+    # As soon as it can be removed, nothing has to be remembered about it any more.
+    await maintenance.finish_erasing()
+    assert not path.exists()
+    path.write_text(json.dumps({"data": {"cortex:consent_ladder_state": {"revision": 5}}}))
+    assert await after_a_start() == {"revision": 5}, "that is another one"
     await database.close()
 
 
@@ -570,172 +458,141 @@ async def test_legacy_amip_rewards_import_against_the_composite_reward_key(
 
 
 @pytest.mark.asyncio
-async def test_legacy_key_value_migration_skips_opaque_secret_keys_and_merges_consent(
-    tmp_path: Path,
-) -> None:
-    old_store = tmp_path / "store.json"
+async def test_what_was_switched_off_before_the_database_still_is(tmp_path: Path) -> None:
+    """Versions up to 0.6 kept it in two files. Of the other things in the store nothing is read
+    any more, and what nobody knows could be a key."""
+
+    old_store, overrides = tmp_path / "store.json", tmp_path / "consent_overrides.json"
     old_store.write_text(
         json.dumps(
             {
                 "data": {
-                    "cortex:consent_ladder_state": {
-                        "action_states": {},
-                        "global_max": 3,
-                        "revision": 4,
-                    },
+                    "cortex:consent_ladder_state": {"action_states": {}, "revision": 4},
                     "cortex:api_token": {"token": "must-not-migrate"},
                 },
-                "expiry": {},
+                "expiry": {"cortex:api_token": 9},
             }
-        ),
-        encoding="utf-8",
-    )
-    overrides = tmp_path / "consent_overrides.json"
-    overrides.write_text(
-        json.dumps({"levels": {"distraction_block": 4}, "global_max": 4}),
-        encoding="utf-8",
-    )
-    database = _database(tmp_path)
-    store = SQLiteKeyValueStore(
-        database,
-        legacy_store_path=old_store,
-        legacy_consent_overrides_path=overrides,
-    )
-    consent = await store.get_json("consent_ladder_state")
-    assert consent is not None
-    assert consent["revision"] == 4
-    assert consent["policy"]["levels"]["distraction_block"] == 4
-    assert await store.get_json("api_token") is None
-    skipped = await database.read(
-        lambda connection: connection.execute(
-            "SELECT skipped_records FROM legacy_migrations WHERE source_kind='key_value_json'"
-        ).fetchone()[0]
-    )
-    assert skipped == 1
-    maintenance = StorageMaintenance(
-        database,
-        storage_root=tmp_path,
-        analytics_writer=BoundedAnalyticsWriter(database),
-        legacy_store_path=old_store,
-    )
-    deleted, _vacuumed = await maintenance.delete(("consent",))
-    assert deleted["consent"] == 1
-    assert not overrides.exists()
-    legacy_after = json.loads(old_store.read_text(encoding="utf-8"))
-    assert "cortex:consent_ladder_state" not in legacy_after["data"]
-    assert legacy_after["data"]["cortex:api_token"] == {"token": "must-not-migrate"}
-    assert await store.get_json("consent_ladder_state") is None
-    await database.close()
-
-
-@pytest.mark.asyncio
-async def test_key_value_ttl_and_atomic_increment_survive_restart(tmp_path: Path) -> None:
-    clock = _clock()
-    database = _database(tmp_path, clock=clock)
-    store = SQLiteKeyValueStore(database, clock=clock)
-    await store.set_json("expiring", {"ok": True}, ttl_seconds=1)
-    assert await store.get_json("expiring") == {"ok": True}
-    values = await asyncio.gather(*(store.increment("counter") for _ in range(20)))
-    assert sorted(values) == list(range(1, 21))
-    clock.advance(wall_ms=1_000, monotonic_ns=1_000_000_000)
-    assert await store.get_json("expiring") is None
-    await database.close()
-
-    reopened = _database(tmp_path, clock=clock)
-    reopened_store = SQLiteKeyValueStore(reopened, clock=clock)
-    assert await reopened_store.increment("counter") == 21
-    await reopened.close()
-
-
-@pytest.mark.asyncio
-async def test_maintenance_honors_configured_key_namespace(tmp_path: Path) -> None:
-    database = _database(tmp_path)
-    store = SQLiteKeyValueStore(database, key_prefix="private-cortex")
-    await store.set_json("consent_ladder_state", {"revision": 3})
-    maintenance = StorageMaintenance(
-        database,
-        storage_root=tmp_path,
-        analytics_writer=BoundedAnalyticsWriter(database),
-        namespace="private-cortex",
-    )
-    exported = await maintenance.export(("consent",))
-    document = json.loads(
-        (tmp_path / "exports" / exported.filename).read_text(encoding="utf-8")
-    )
-    assert document["data"]["consent"] == [{"revision": 3}]
-    deleted, _vacuumed = await maintenance.delete(("consent",))
-    assert deleted["consent"] == 1
-    assert await store.get_json("consent_ladder_state") is None
-    await database.close()
-
-
-@pytest.mark.asyncio
-async def test_bounded_writer_drops_on_saturation_and_persists_idempotently(
-    tmp_path: Path,
-) -> None:
-    clock = _clock()
-    database = _database(tmp_path, clock=clock)
-    writer = BoundedAnalyticsWriter(database, capacity=1, batch_size=1)
-    first = StoredAnalyticsEvent.create(
-        clock,
-        event_type="queue_test",
-        aggregate_type="test",
-        aggregate_id="a",
-        privacy_class="operational",
-        payload={"value": 1},
-        retention_seconds=60,
-    )
-    second = StoredAnalyticsEvent.create(
-        clock,
-        event_type="queue_test",
-        aggregate_type="test",
-        aggregate_id="b",
-        privacy_class="operational",
-        payload={"value": 2},
-        retention_seconds=60,
-    )
-    assert writer.offer(first) is True
-    assert writer.offer(second) is False
-    assert writer.dropped_total == 1
-    await writer.start()
-    await writer.stop()
-    assert writer.persisted_total == 1
-    assert (
-        await database.read(
-            lambda connection: connection.execute(
-                "SELECT COUNT(*) FROM analytics_events"
-            ).fetchone()[0]
         )
-        == 1
     )
+    overrides.write_text(json.dumps({"levels": {"open_url": 4, "odd": "x"}, "global_max": 3}))
+    database, store = _database(tmp_path), None
+    for _ in range(2):
+        await LegacyDataMigrator(
+            database, storage_root=tmp_path, settings_root=tmp_path
+        ).migrate_all()
+        store = SQLiteKeyValueStore(database)
+        assert await store.get_json("consent_ladder_state") == {
+            "action_states": {}, "revision": 4,
+            "policy": {"levels": {"open_url": 4}, "global_max": 3},
+        }  # fmt: skip
+    assert store is not None
+    assert (await ConsentLadder(store=store).kinds())["open_url"] is False
+    assert await store.get_json("api_token") is None
+    ledger = await database.read(
+        lambda connection: [
+            tuple(row)
+            for row in connection.execute(
+                "SELECT source_kind, imported_records, skipped_records FROM legacy_migrations "
+                "ORDER BY source_kind"
+            )
+        ]
+    )
+    assert ledger == [("consent_overrides_json", 1, 0), ("key_value_json", 1, 1)]
+
+    maintenance = StorageMaintenance(database, storage_root=tmp_path, settings_root=tmp_path)
+    assert not old_store.exists() and not overrides.exists(), "nobody reads them any more"
+    erased = await maintenance.erase(("consent",))
+    assert erased.counts["consent"] == 1
+    assert await store.get_json("consent_ladder_state") is None
     await database.close()
 
 
 @pytest.mark.asyncio
-async def test_unstarted_writer_accounts_for_admitted_events_on_stop(
+@pytest.mark.parametrize("scope", ["consent", "derived"])
+async def test_an_old_store_that_is_still_there_goes_with_either_of_the_two_in_it(
+    tmp_path: Path, scope: Any
+) -> None:
+    path = tmp_path / "store.json"
+    path.write_text('{"data": {"cortex:learned": 1, "cortex:consent_ladder_state": {}}}')
+    database = _database(tmp_path)
+    await StorageMaintenance(database, storage_root=tmp_path, settings_root=tmp_path).erase((scope,))
+    assert not path.exists()
+    await database.close()
+
+
+@pytest.mark.asyncio
+async def test_what_older_versions_have_kept_beside_the_database_does_not_stay_for_good(
     tmp_path: Path,
 ) -> None:
-    database = _database(tmp_path)
-    writer = BoundedAnalyticsWriter(database, capacity=2, batch_size=2)
-    event = StoredAnalyticsEvent.create(
-        _clock(),
-        event_type="shutdown_test",
-        aggregate_type="test",
-        aggregate_id=None,
-        privacy_class="operational",
-        payload={"value": 1},
-        retention_seconds=60,
-    )
-    assert writer.offer(event) is True
-    await writer.stop()
-    assert writer.queue_depth == 0
-    assert writer.dropped_total == 1
-    assert database.started is False
+    """What is taken over goes at once, for a copy of it is there. So does what nobody reads."""
+
+    storage, settings = tmp_path / "data", tmp_path / "settings"
+    goes = [
+        storage / "consent_overrides.json", storage / "policy_log/2026-09-05.jsonl",
+        settings / "store.json", settings / "goals.json",
+        settings / "auth.token", settings / "dismissal_model.json", settings / "feedback/one.json",
+        settings / "launch.sh", settings / "cortex_daemon.log", settings / "cortex_launcher.log",
+        settings / "NativeMessaging/native_host_debug.log",
+    ]  # fmt: skip
+    session, host = storage / "sessions/session_ab.json", settings / "NativeMessaging/native_host.py"
+    for path in (*goes, session, host):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{}")
+    database = _database(storage)
+    for _ in range(2):
+        await LegacyDataMigrator(
+            database, storage_root=storage, settings_root=settings
+        ).migrate_all()
+        assert [path.name for path in goes if path.exists()] == []
+        assert session.exists(), "a session is kept in its file"
+        assert host.exists(), "a browser may start this one"
+        assert not (settings / "feedback").exists(), "nor does an empty folder"
+    copies = {path.name.split(".")[0] for path in (database.backup_dir / "legacy").iterdir()}
+    assert copies >= {
+        "consent_overrides_json", "legacy_amip_jsonl", "key_value_json", "goals_json",
+    }  # fmt: skip
     await database.close()
 
 
 @pytest.mark.asyncio
-async def test_session_migration_export_retention_and_active_delete_guard(
+async def test_what_was_chosen_since_goes_before_what_an_older_version_kept(tmp_path: Path) -> None:
+    (tmp_path / "store.json").write_text(
+        json.dumps({"data": {"cortex:consent_ladder_state": {"revision": 1}}})
+    )
+    database = _database(tmp_path)
+    store = SQLiteKeyValueStore(database)
+    await store.set_json("consent_ladder_state", {"switched_off": ["open_url"], "revision": 9})
+    await LegacyDataMigrator(database, storage_root=tmp_path, settings_root=tmp_path).migrate_all()
+    assert (await store.get_json("consent_ladder_state") or {})["revision"] == 9
+
+    # What is damaged stays so. Then nothing is offered until somebody says so.
+    await database.transaction(lambda c: c.execute("UPDATE key_values SET value_json='{'"))
+    (tmp_path / "consent_overrides.json").write_text('{"levels": {}}')
+    await LegacyDataMigrator(database, storage_root=tmp_path, settings_root=tmp_path).migrate_all()
+    with pytest.raises(StorageCorruptionError):
+        await store.get_json("consent_ladder_state")
+    await database.close()
+
+
+@pytest.mark.asyncio
+async def test_a_file_that_nobody_may_read_now_is_tried_again(tmp_path: Path) -> None:
+    path = tmp_path / "consent_overrides.json"
+    path.write_text('{"levels": {}, "global_max": 1}')
+    path.chmod(0)
+    database = _database(tmp_path)
+    store = SQLiteKeyValueStore(database)
+    await LegacyDataMigrator(database, storage_root=tmp_path).migrate_all()
+    assert await store.get_json("consent_ladder_state") is None
+    path.chmod(0o600)
+    await LegacyDataMigrator(database, storage_root=tmp_path).migrate_all()
+    assert await store.get_json("consent_ladder_state") == {
+        "policy": {"levels": {}, "global_max": 1}
+    }
+    await database.close()
+
+
+@pytest.mark.asyncio
+async def test_a_session_from_before_the_database_is_taken_over_and_erased(
     tmp_path: Path,
 ) -> None:
     sessions = tmp_path / "sessions"
@@ -756,87 +613,89 @@ async def test_session_migration_export_retention_and_active_delete_guard(
     )
     clock = _clock()
     database = _database(tmp_path, clock=clock)
-    migrator = LegacyDataMigrator(
-        database,
-        storage_root=tmp_path,
-        clock=clock,
-        session_retention_days=7,
-    )
-    await migrator.migrate_all()
-    writer = BoundedAnalyticsWriter(database)
+    await LegacyDataMigrator(database, storage_root=tmp_path, clock=clock).migrate_all()
     maintenance = StorageMaintenance(
         database,
         storage_root=tmp_path,
-        analytics_writer=writer,
         clock=clock,
         retention_days={"sessions": 7, "policy": 90, "interventions": 90},
     )
-    export = await maintenance.export(("sessions",))
-    export_path = tmp_path / "exports" / export.filename
-    assert export_path.exists()
-    assert hashlib_sha256(export_path.read_bytes()) == export.sha256
-    exported = json.loads(export_path.read_text(encoding="utf-8"))
-    assert exported["data"]["sessions"][0]["session_id"] == report.session_id
-    assert "goal_title" not in exported["data"]["sessions"][0]
-
-    # Simulate an authority-bearing state at the maintenance boundary. The
-    # deletion guard runs before any DELETE and retains the evidence.
-    await database.transaction(
-        lambda connection: connection.execute(
-            "INSERT INTO intervention_transactions("
-            "intervention_id, manifest_sha256, lifecycle_state, revision, "
-            "created_at_unix_ms, updated_at_unix_ms, aggregate_json, aggregate_sha256"
-            ") VALUES ('active', ?, 'applied', 1, 1, 1, '{}', ?)",
-            ("a" * 64, hashlib_sha256(b"{}")),
-        )
+    [row] = await database.read(
+        lambda connection: connection.execute("SELECT * FROM session_aggregates").fetchall()
     )
-    with pytest.raises(ActiveInterventionDataError):
-        await maintenance.delete(("interventions",))
-    assert (
-        await database.read(
-            lambda connection: connection.execute(
-                "SELECT COUNT(*) FROM intervention_transactions"
-            ).fetchone()[0]
-        )
-        == 1
-    )
+    assert (row["session_id"], row["duration_seconds"], row["flow_seconds"]) == (
+        "session-safe-id", 1_800, 900,
+    )  # fmt: skip
+    assert row["ended_at_unix_ms"] - row["started_at_unix_ms"] == 1_800_000
 
-    deleted, vacuumed = await maintenance.delete(("sessions",))
-    assert deleted["sessions"] == 1
-    assert deleted["projection_files"] == 2
+    erased = await maintenance.erase(("sessions",))
+    assert erased.counts["sessions"] == 1
+    assert erased.counts["projection_files"] == 2
     assert not (sessions / "session_session-safe-id.json").exists()
     assert not list((database.backup_dir / "legacy").glob("session_report_json.*"))
-    assert vacuumed is True
+    assert erased.vacuumed is True
     await database.close()
 
 
 @pytest.mark.asyncio
-async def test_valid_calibration_migrates_as_authority_and_delete_clears_projections(
+async def test_a_session_of_today_is_no_older_version_of_anything(tmp_path: Path) -> None:
+    """Its row can be lost. A copy of the file would outlive what somebody has deleted."""
+
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    report = SessionReport(
+        schema_version=2, session_id="new", start_time=start, end_time=start + timedelta(minutes=30),
+        duration_seconds=1_800, goal_title="a private goal",
+    )  # fmt: skip
+    folder = tmp_path / "sessions"
+    folder.mkdir()
+    (folder / "session_new.json").write_text(report.model_dump_json(), encoding="utf-8")
+    database = _database(tmp_path, clock=_clock())
+    for _ in range(2):
+        await LegacyDataMigrator(database, storage_root=tmp_path, clock=_clock()).migrate_all()
+        rows = await database.read(
+            lambda connection: connection.execute(
+                "SELECT session_id, duration_seconds FROM session_aggregates"
+            ).fetchall()
+        )
+        assert [tuple(row) for row in rows] == [("new", 1_800)]
+    assert not (database.backup_dir / "legacy").exists()
+    await database.close()
+
+
+@pytest.mark.asyncio
+async def test_what_the_camera_had_measured_goes_with_everything_that_was_learned(
     tmp_path: Path,
 ) -> None:
-    profile = _calibration_profile()
-    projection_store = CalibrationProfileStore(tmp_path, clock=_clock())
-    projection_store.activate(profile)
-    database = _database(tmp_path)
-    migrator = LegacyDataMigrator(database, storage_root=tmp_path, clock=_clock())
-    await migrator.migrate_all()
-    assert await migrator.load_active_calibration() == profile
+    """Versions up to 0.6 kept it in files, and a copy of each that they had taken over."""
 
-    writer = BoundedAnalyticsWriter(database)
-    maintenance = StorageMaintenance(
-        database,
-        storage_root=tmp_path,
-        analytics_writer=writer,
+    database = _database(tmp_path)
+    await database.start()
+    copy = database.backup_dir / "legacy" / "calibration_profile_json.aa.json"
+    files = [
+        tmp_path / "calibration" / "active.json",
+        tmp_path / "calibration" / "profiles" / "one.json",
+        tmp_path / "calibration" / "demo_profiles" / "two.json",
+        tmp_path / "baselines" / "default.json",
+        tmp_path / "baselines" / "baseline_2026.json",
+        copy,
+    ]
+    for file in files:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("{}", encoding="utf-8")
+    await database.transaction(
+        lambda connection: connection.execute(
+            "INSERT INTO legacy_migrations(source_kind, source_name, source_sha256, backup_name, "
+            "backup_sha256, imported_records, skipped_records, imported_at_unix_ms) "
+            "VALUES ('calibration_profile_json', 'one.json', ?, ?, ?, 1, 0, 1)",
+            ("a" * 64, copy.name, "a" * 64),
+        )
     )
-    deleted, vacuumed = await maintenance.delete(("calibration",))
-    assert deleted["active_calibration"] == 1
-    assert deleted["calibration"] == 1
-    assert deleted["projection_files"] >= 4
-    assert vacuumed is True
-    assert not projection_store.active_pointer_path.exists()
-    assert not projection_store.profile_path(profile.profile_id).exists()
-    assert not (tmp_path / "baselines" / "default.json").exists()
-    assert await migrator.load_active_calibration() is None
+    maintenance = StorageMaintenance(database, storage_root=tmp_path)
+    await maintenance.erase(("sessions",))
+    assert all(file.exists() for file in files)
+    erased = await maintenance.erase(("derived",))
+    assert not [file for file in files if file.exists()]
+    assert erased.counts["projection_files"] == len(files)
     await database.close()
 
 
@@ -846,23 +705,15 @@ async def test_corrupt_legacy_projections_are_backed_up_skipped_and_do_not_block
 ) -> None:
     (tmp_path / "sessions").mkdir()
     (tmp_path / "sessions" / "session_bad.json").write_bytes(b"{bad-session")
-    profiles = tmp_path / "calibration" / "profiles"
-    profiles.mkdir(parents=True)
-    (profiles / "bad.json").write_bytes(b"{bad-profile")
-    (tmp_path / "calibration" / "active.json").write_bytes(b"{bad-pointer")
     legacy_store = tmp_path / "store.json"
     legacy_store.write_bytes(b"{bad-store")
     consent = tmp_path / "consent_overrides.json"
     consent.write_bytes(b"{bad-consent")
 
     database = _database(tmp_path)
-    migrator = LegacyDataMigrator(database, storage_root=tmp_path)
-    await migrator.migrate_all()
-    store = SQLiteKeyValueStore(
-        database,
-        legacy_store_path=legacy_store,
-        legacy_consent_overrides_path=consent,
-    )
+    older = LegacyDataMigrator(database, storage_root=tmp_path, settings_root=tmp_path)
+    await older.migrate_all()
+    store = SQLiteKeyValueStore(database)
     assert await store.get_json("consent_ladder_state") is None
     skipped = await database.read(
         lambda connection: [
@@ -874,27 +725,19 @@ async def test_corrupt_legacy_projections_are_backed_up_skipped_and_do_not_block
         ]
     )
     assert skipped == [
-        ("active_calibration_json", "invalid_active_calibration_pointer"),
-        ("calibration_profile_json", "invalid_calibration_profile"),
-        ("consent_overrides_json", "invalid_consent_override_json"),
-        ("key_value_json", "invalid_key_value_json"),
-        ("session_report_json", "invalid_session_report"),
+        ("consent_overrides_json", "unreadable"),
+        ("key_value_json", "unreadable"),
+        ("session_report_json", "unreadable"),
     ]
-    assert len(list((database.backup_dir / "legacy").iterdir())) == 5
+    assert len(list((database.backup_dir / "legacy").iterdir())) == 3
 
-    second = LegacyDataMigrator(database, storage_root=tmp_path)
-    await second.migrate_all()
+    await older.migrate_all()
     assert (
         await database.read(
             lambda connection: connection.execute(
                 "SELECT COUNT(*) FROM legacy_migrations"
             ).fetchone()[0]
         )
-        == 5
+        == 3
     )
     await database.close()
-
-
-def hashlib_sha256(value: bytes) -> str:
-
-    return hashlib.sha256(value).hexdigest()

@@ -1,346 +1,531 @@
-"""Tests for the Consent Ladder and Policy."""
+"""What a person lets Cortex do on this Mac, and how they take it back."""
 
 from __future__ import annotations
 
 import asyncio
+import copy
+from collections.abc import AsyncIterator, Awaitable, Callable
+from pathlib import Path
+from typing import Any
 
 import pytest
 
-from cortex.services.consent.ladder import (
-    AUTONOMOUS_ACT,
-    PREVIEW,
-    REVERSIBLE_ACT,
-    SUGGEST,
-    ConsentLadder,
+from cortex.application.clock import FakeClock
+from cortex.services.consent.ladder import EVERYTHING, ConsentLadder
+from cortex.services.consent.policy import KINDS, ConsentPolicy
+from cortex.storage import SQLiteDatabase
+from cortex.storage.key_value_store import SQLiteKeyValueStore
+from cortex.tests.unit.transaction_desk import Shelf
+
+SEARCH, TAB, PAGE = "search_error", "highlight_tab", "open_url"
+DAY_MS = 86_400_000
+
+
+@pytest.fixture
+def shelf() -> Shelf:
+    return Shelf()
+
+
+@pytest.fixture
+def clock() -> FakeClock:
+    return FakeClock(wall_unix_ms=1_900_000_000_000, mono_ns=5_000_000_000)
+
+
+@pytest.fixture
+def ladder(shelf: Shelf, clock: FakeClock) -> ConsentLadder:
+    return ConsentLadder(store=shelf, clock=clock)
+
+
+async def taken_back(ladder: ConsentLadder) -> dict[str, int]:
+    """The revision of the last withdrawal of each scope."""
+
+    return {one.scope: one.revision for one in (await ladder.withdrawals()).made}
+
+
+def stored(shelf: Shelf) -> dict[str, int]:
+    """The same as it is written down."""
+
+    assert shelf.kept is not None
+    return {scope: revision for scope, _, revision, _ in shelf.kept["withdrawn"]}
+
+
+# -- what may be offered -------------------------------------------------------------
+
+
+async def test_everything_may_be_offered_to_a_new_user() -> None:
+    assert await ConsentLadder().kinds() == dict.fromkeys(KINDS, True)
+
+
+async def test_a_kind_of_change_can_be_switched_off_and_on_again(
+    ladder: ConsentLadder, shelf: Shelf
+) -> None:
+    given = await ladder.revision()
+    await ladder.switch(PAGE, on=False)
+    assert await ladder.kinds() == {**dict.fromkeys(KINDS, True), PAGE: False}
+    withdrawn = await ladder.withdrawals()
+    assert withdrawn.since(PAGE, given) and not withdrawn.since(SEARCH, given)
+    # The next process knows it, and so does whoever writes suggestions there.
+    policy = ConsentPolicy()
+    after = ConsentLadder(policy=policy, store=shelf)
+    assert (await after.kinds())[PAGE] is False
+    assert not policy.allows(PAGE) and policy.allows(SEARCH)
+
+    minimum = await ladder.minimum_consent_revision()
+    await ladder.switch(PAGE, on=True)
+    assert await ladder.kinds() == dict.fromkeys(KINDS, True)
+    assert await ladder.minimum_consent_revision() == minimum, "that takes nothing away"
+
+
+async def test_switching_off_what_is_off_changes_nothing(ladder: ConsentLadder, shelf: Shelf) -> None:
+    await ladder.switch(PAGE, on=False)
+    before = await ladder.revision(), shelf.writes
+    await ladder.switch(PAGE, on=False)
+    await ladder.switch(SEARCH, on=True)
+    assert (await ladder.revision(), shelf.writes) == before
+
+
+async def test_a_switch_that_could_not_be_stored_says_so_and_holds(
+    ladder: ConsentLadder, shelf: Shelf
+) -> None:
+    await ladder.kinds()
+    shelf.broken = True
+    with pytest.raises(OSError):
+        await ladder.switch(PAGE, on=False)
+    assert (await ladder.kinds())[PAGE] is False
+    # The disk still refuses, and the person hears it again.
+    with pytest.raises(OSError):
+        await ladder.switch(PAGE, on=False)
+
+
+@pytest.mark.parametrize("then", ["the same press", "a question", "another press", "news"])
+async def test_what_could_not_be_stored_is_stored_with_whatever_comes_next(
+    ladder: ConsentLadder, shelf: Shelf, then: str
+) -> None:
+    """Nobody has to press again, and whoever does is not told that it is done already."""
+
+    given = await ladder.revision()
+    shelf.broken = True
+    with pytest.raises(OSError):
+        await ladder.switch(PAGE, on=False)
+    shelf.broken = False
+    if then == "the same press":
+        await ladder.switch(PAGE, on=False)
+    elif then == "a question":
+        await ladder.withdrawals()
+    elif then == "another press":
+        await ladder.switch(SEARCH, on=True)
+    else:
+        await ladder.apply_remote_revocation(TAB, "a")
+    after = ConsentLadder(store=shelf)
+    assert (await after.kinds())[PAGE] is False
+    assert (await after.withdrawals()).since(PAGE, given)
+    writes = shelf.writes
+    await ladder.kinds()
+    assert shelf.writes == writes, "once is enough"
+
+
+async def test_what_there_is_not_cannot_be_switched(ladder: ConsentLadder, shelf: Shelf) -> None:
+    for on in (True, False):
+        with pytest.raises(ValueError, match="no such kind"):
+            await ladder.switch("close_tab", on=on)
+    assert (shelf.writes, await ladder.revision()) == (0, 0)
+
+
+def test_what_nobody_can_do_is_never_allowed() -> None:
+    assert not ConsentPolicy().allows("paint_the_fence")
+
+
+async def test_nothing_changes_while_a_permission_is_being_written_down(ladder: ConsentLadder) -> None:
+    async with ladder.held() as (policy, revision):
+        assert policy.allows(PAGE)
+        withdrawal = asyncio.create_task(ladder.withdraw())
+        await asyncio.sleep(0.01)
+        assert not withdrawal.done()
+    await asyncio.wait_for(withdrawal, 1)
+    assert await ladder.revision() > revision
+
+
+# -- taking consent back ----------------------------------------------------------------
+
+
+async def test_a_withdrawal_voids_what_was_permitted_before_it(ladder: ConsentLadder) -> None:
+    given = await ladder.revision()
+    await ladder.withdraw(SEARCH)
+    withdrawn = await ladder.withdrawals()
+    assert withdrawn.since(SEARCH, given) and not withdrawn.since(TAB, given)
+    assert await ladder.minimum_consent_revision() == given + 1 == await ladder.revision()
+    # What is permitted from now on is good, and it may still be offered.
+    assert not withdrawn.since(SEARCH, given + 1)
+    assert (await ladder.kinds())[SEARCH]
+
+
+async def test_everything_can_be_withdrawn_at_once(ladder: ConsentLadder) -> None:
+    await ladder.withdraw(SEARCH)
+    given = await ladder.revision()
+    await ladder.withdraw()
+    withdrawn = await ladder.withdrawals()
+    assert withdrawn.since(SEARCH, given) and withdrawn.since("never_heard_of", given)
+
+
+async def test_a_withdrawal_that_cannot_be_stored_holds_and_says_so(
+    ladder: ConsentLadder, shelf: Shelf
+) -> None:
+    given = await ladder.revision()
+    shelf.broken = True
+    for _ in range(2):
+        with pytest.raises(OSError):
+            await ladder.withdraw()
+    assert (await ladder.withdrawals()).since(SEARCH, given)
+    shelf.broken = False
+    await ladder.withdraw()
+    assert stored(shelf) == {EVERYTHING: given + 3}
+    assert (await ConsentLadder(store=shelf).withdrawals()).since(SEARCH, given + 2)
+
+
+async def test_how_long_ago_it_was_is_known_whatever_the_clock_says(
+    ladder: ConsentLadder, shelf: Shelf, clock: FakeClock
+) -> None:
+    """Whoever asks wants to know whether a change could still be undone at that moment."""
+
+    async def ago(whom: ConsentLadder, at_least: int) -> bool:
+        return (await whom.withdrawals()).since(SEARCH, 0, ago=at_least)
+
+    await ladder.withdraw(SEARCH)
+    clock.sleep(1_000)
+    clock.jump_wall(-3 * DAY_MS)
+    assert (await ago(ladder, 1_000), await ago(ladder, 1_001)) == (True, False)
+    # Whatever is stored after that has the date that belongs to it now.
+    await ladder.switch(TAB, on=False)
+    clock.reboot(monotonic_ns=7)
+    after = ConsentLadder(store=shelf, clock=clock)
+    assert (await ago(after, 1_000), await ago(after, 1_001)) == (True, False)
+    # A date that is still to come says nothing, so in doubt it was in time.
+    clock.jump_wall(-DAY_MS)
+    clock.reboot()
+    assert await ago(ConsentLadder(store=shelf, clock=clock), DAY_MS - 1_000)
+
+
+async def test_every_withdrawal_is_known_and_not_only_the_last(
+    ladder: ConsentLadder, clock: FakeClock
+) -> None:
+    """The first one may have come in time, and the second one not any more."""
+
+    await ladder.withdraw(SEARCH)
+    clock.sleep(1_000)
+    await ladder.withdraw()
+    assert (await ladder.withdrawals()).since(SEARCH, 0, ago=1_000)
+    assert not (await ladder.withdrawals()).since(TAB, 0, ago=1_000)
+
+
+async def test_an_old_withdrawal_is_forgotten_but_never_a_name(
+    ladder: ConsentLadder, shelf: Shelf, clock: FakeClock
+) -> None:
+    """After a month no participant can take anything back any more. The news from another
+    Mac may be brought again at any time."""
+
+    await ladder.withdraw(SEARCH)
+    await ladder.apply_remote_revocation(TAB, "a")
+    clock.sleep(31 * DAY_MS)
+    await ladder.withdraw(PAGE)
+    assert stored(shelf) == await taken_back(ladder) == {TAB: 2, PAGE: 3}
+    assert await ladder.apply_remote_revocation(TAB, "a") is False
+
+
+# -- withdrawn on another Mac -------------------------------------------------------------
+
+
+async def test_a_withdrawal_from_another_mac_counts_once(ladder: ConsentLadder) -> None:
+    given = await ladder.revision()
+    assert await ladder.apply_remote_revocation(SEARCH, "a") is True
+    assert (await ladder.withdrawals()).since(SEARCH, given)
+    revision = await ladder.revision()
+    assert await ladder.apply_remote_revocation(SEARCH, "a") is False
+    assert await ladder.minimum_consent_revision() == revision == await ladder.revision()
+
+
+async def test_every_withdrawal_counts_whatever_the_clocks_say(ladder: ConsentLadder) -> None:
+    """The second Mac's clock is slow, so its news looks older than it is."""
+
+    await ladder.apply_remote_revocation(SEARCH, "from a Mac with the right time")
+    given = await ladder.revision()
+    assert await ladder.apply_remote_revocation(SEARCH, "from one that is slow") is True
+    assert (await ladder.withdrawals()).since(SEARCH, given)
+
+
+async def test_one_name_may_stand_for_several_kinds(ladder: ConsentLadder) -> None:
+    assert await ladder.apply_remote_revocation(SEARCH, "a") is True
+    assert await ladder.apply_remote_revocation(TAB, "a") is True
+    assert await taken_back(ladder) == {SEARCH: 1, TAB: 2}
+
+
+async def test_a_newer_mac_may_withdraw_what_this_one_cannot_do(ladder: ConsentLadder) -> None:
+    given = await ladder.revision()
+    assert await ladder.apply_remote_revocation("paint_the_fence", "a") is True
+    assert not (await ladder.withdrawals()).since(SEARCH, given)
+
+
+async def test_the_news_is_remembered_by_the_next_process(ladder: ConsentLadder, shelf: Shelf) -> None:
+    await ladder.apply_remote_revocation(SEARCH, "a")
+    after = ConsentLadder(store=shelf)
+    assert await after.apply_remote_revocation(SEARCH, "a") is False
+    assert await after.minimum_consent_revision() == 1 == await after.revision()
+
+
+async def test_news_that_could_not_be_stored_holds_and_can_be_brought_again(
+    ladder: ConsentLadder, shelf: Shelf
+) -> None:
+    given = await ladder.revision()
+    shelf.broken = True
+    for _ in range(2):
+        with pytest.raises(OSError):
+            await ladder.apply_remote_revocation(SEARCH, "a")
+    assert (await ladder.withdrawals()).since(SEARCH, given)
+    shelf.broken = False
+    assert await ladder.apply_remote_revocation(SEARCH, "a") is False, "it counts since the first time"
+    assert await ladder.revision() == given + 1
+    assert await ConsentLadder(store=shelf).apply_remote_revocation(SEARCH, "a") is False
+
+
+# -- what is stored ----------------------------------------------------------------------
+
+
+async def test_what_cannot_be_read_is_not_taken_for_a_new_user(shelf: Shelf) -> None:
+    first = ConsentLadder(store=shelf)
+    await first.switch(SEARCH, on=False)
+    kept = copy.deepcopy(shelf.kept)
+    second = ConsentLadder(store=shelf)
+    shelf.broken = True
+    questions: list[Callable[[], Awaitable[Any]]] = [
+        second.kinds, second.revision, second.withdrawals, second.withdraw,
+        lambda: second.switch(PAGE, on=False),
+        lambda: second.apply_remote_revocation(TAB, "a"),
+        second.held().__aenter__,
+    ]
+    for ask in questions:
+        with pytest.raises(OSError):
+            await ask()
+    shelf.broken = False
+    assert shelf.kept == kept
+    assert (await second.kinds())[SEARCH] is False
+    assert await second.minimum_consent_revision() == 1
+
+
+async def test_nothing_is_lost_while_it_is_being_read() -> None:
+    reading, go_on = asyncio.Event(), asyncio.Event()
+
+    class Slow(Shelf):
+        async def get_json(self, key: str) -> dict[str, Any] | None:
+            reading.set()
+            await go_on.wait()
+            return await super().get_json(key)
+
+    ladder = ConsentLadder(store=Slow({"switched_off": [], "revision": 7}))
+    question = asyncio.create_task(ladder.revision())
+    await reading.wait()
+    withdrawal = asyncio.create_task(ladder.withdraw(SEARCH))
+    await asyncio.sleep(0)
+    go_on.set()
+    await asyncio.gather(question, withdrawal)
+    assert await taken_back(ladder) == {SEARCH: 8}
+
+
+async def test_an_erase_that_fails_finds_everything_stored_and_loses_nothing(
+    ladder: ConsentLadder, shelf: Shelf
+) -> None:
+    await ladder.withdraw(SEARCH)
+    shelf.broken = True
+    with pytest.raises(OSError):
+        await ladder.switch(TAB, on=False)
+    with pytest.raises(OSError):
+        async with ladder.forget():
+            pytest.fail("what is not stored yet would be lost without a word")
+    shelf.broken = False
+    await ladder.go_on_from(7)
+    with pytest.raises(OSError):
+        async with ladder.forget():
+            raise OSError("the disk is full")
+    assert (await ladder.kinds())[TAB] is False
+    assert await taken_back(ladder) == {SEARCH: 1, TAB: 2}
+    assert await ladder.revision() == 7, "a permission is known that was given under this one"
+
+
+async def test_what_this_process_has_seen_it_knows_better_than_the_disk(
+    ladder: ConsentLadder, clock: FakeClock
+) -> None:
+    """The disk is read again after an erase that failed, and the clock was set meanwhile."""
+
+    await ladder.withdraw(SEARCH)
+    clock.jump_wall(-DAY_MS)
+    with pytest.raises(OSError):
+        async with ladder.forget():
+            raise OSError("the disk is full")
+    assert not (await ladder.withdrawals()).since(SEARCH, 0, ago=1), "it was just now"
+
+
+@pytest.mark.parametrize("lost", ["erased", "damaged"])
+async def test_numbers_that_were_lost_go_on_from_the_last_permission(
+    shelf: Shelf, clock: FakeClock, lost: str
+) -> None:
+    """Somebody has agreed under revision 5. If the numbers began again at 0, the next four
+    withdrawals would seem to be older than that."""
+
+    if lost == "damaged":
+        shelf.kept = {"switched_off": 7}
+    ladder = ConsentLadder(store=shelf, clock=clock)
+    await ladder.go_on_from(5)
+    await ladder.withdraw(PAGE)
+    assert (await ladder.withdrawals()).since(PAGE, 5)
+    assert await ladder.revision() == 6
+    await ladder.go_on_from(5)
+    assert await ladder.revision() == 6
+
+
+LEARNED = {SEARCH: {"level": 3, "approvals": 1, "approval_timestamps": [1.0]}}
+
+
+@pytest.mark.parametrize(
+    ("stored", "off"),
+    [
+        ({"action_states": LEARNED, "global_max": 3}, set()),
+        ({"action_states": LEARNED, "global_max": 2}, {PAGE, "resume_last_active_file", "open_workspace_file"}),
+        (
+            {
+                "action_states": LEARNED, "global_max": 3, "revision": 41,
+                "policy": {"levels": {TAB: 1, PAGE: 4, "close_tab": 2}, "global_max": 3},
+            },
+            {PAGE},
+        ),
+    ],
+    ids=["before the database", "with a limit", "0.6.0"],
 )
-from cortex.services.consent.policy import ConsentPolicy
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-_LOOP = asyncio.new_event_loop()
-
-
-def _run(coro):
-    """Run an async coroutine synchronously on a dedicated module loop.
-
-    NOT asyncio.get_event_loop() (deprecated; returns a closed/foreign loop
-    once pytest-asyncio tears down the default loop earlier in the same
-    process, which made these tests fail only when run alongside async
-    tests — CLAUDE.md rule #16). A single persistent loop also keeps any
-    loop-bound store primitives consistent across calls.
-    """
-    return _LOOP.run_until_complete(coro)
+async def test_an_update_allows_nothing_that_was_not_allowed_before(
+    stored: dict[str, Any], off: set[str], clock: FakeClock
+) -> None:
+    shelf = Shelf(stored)
+    ladder = ConsentLadder(store=shelf, clock=clock)
+    assert {kind for kind, allowed in (await ladder.kinds()).items() if not allowed} == off
+    revision = stored.get("revision", 0)
+    assert await ladder.revision() == revision
+    await ladder.withdraw(TAB)
+    assert shelf.kept == {
+        "switched_off": sorted(off), "revision": revision + 1,
+        "withdrawn": [[TAB, "", revision + 1, clock.unix_ms()]],
+    }, "what was learned is not carried on"
 
 
 @pytest.fixture
-def policy():
-    return ConsentPolicy()
+async def database(tmp_path: Path) -> AsyncIterator[SQLiteDatabase]:
+    found = SQLiteDatabase(tmp_path / "data" / "cortex.sqlite3")
+    yield found
+    await found.close()
 
 
-@pytest.fixture
-def ladder(policy):
-    return ConsentLadder(policy=policy, store=None)
+async def test_it_lives_in_the_database(database: SQLiteDatabase) -> None:
+    ladder = ConsentLadder(store=SQLiteKeyValueStore(database))
+    await ladder.switch(SEARCH, on=False)
+    await ladder.apply_remote_revocation(TAB, "a")
+    after = ConsentLadder(store=SQLiteKeyValueStore(database))
+    assert await after.kinds() == await ladder.kinds()
+    assert await taken_back(after) == {SEARCH: 1, TAB: 2}
+    assert await after.apply_remote_revocation(TAB, "a") is False
 
 
-# ---------------------------------------------------------------------------
-# Fresh user cannot get autonomous_act
-# ---------------------------------------------------------------------------
-
-class TestFreshUserCannotGetAutonomousAct:
-    def test_fresh_user_blocked_at_autonomous(self, ladder):
-        """A brand-new user should not be allowed AUTONOMOUS_ACT for any action."""
-        decision = _run(ladder.check("close_tab", requested_level=AUTONOMOUS_ACT))
-        assert not decision.allowed or decision.effective_level < AUTONOMOUS_ACT
-
-    def test_fresh_user_default_level(self, ladder):
-        """Fresh ladder starts at the policy minimum for the action type."""
-        level = _run(ladder.get_level("close_tab"))
-        # close_tab minimum is PREVIEW (2)
-        assert level == PREVIEW
-
-    def test_fresh_user_suggest_action_allowed(self, ladder):
-        """SUGGEST-level actions should be allowed for fresh users."""
-        decision = _run(ladder.check("show_overlay", requested_level=SUGGEST))
-        assert decision.allowed
+# -- erasing ---------------------------------------------------------------------------------
 
 
-# ---------------------------------------------------------------------------
-# 5 approvals escalates consent level
-# ---------------------------------------------------------------------------
-
-class TestEscalation:
-    def test_five_approvals_escalates(self, ladder):
-        """After 5 approvals the consent level should increase by one."""
-        action = "close_tab"
-        initial_level = _run(ladder.get_level(action))
-
-        for _ in range(5):
-            _run(ladder.record_approval(action))
-
-        new_level = _run(ladder.get_level(action))
-        assert new_level == initial_level + 1
-
-    def test_escalation_resets_approval_counter(self, ladder):
-        """After escalation, approval counter resets so another 5 are needed."""
-        action = "close_tab"
-        for _ in range(5):
-            _run(ladder.record_approval(action))
-
-        # Level should have escalated once
-        level_after_first = _run(ladder.get_level(action))
-
-        # 4 more approvals should NOT escalate again
-        for _ in range(4):
-            _run(ladder.record_approval(action))
-        assert _run(ladder.get_level(action)) == level_after_first
-
-        # 1 more (total 5 since last escalation) should escalate
-        _run(ladder.record_approval(action))
-        assert _run(ladder.get_level(action)) == level_after_first + 1
-
-    def test_cannot_escalate_past_autonomous(self, ladder):
-        """Level should cap at AUTONOMOUS_ACT (4)."""
-        action = "show_overlay"  # starts at SUGGEST (1)
-        # Need 5 approvals * 3 escalations to go from 1 -> 4
-        for _ in range(5 * 4):
-            _run(ladder.record_approval(action))
-        assert _run(ladder.get_level(action)) == AUTONOMOUS_ACT
-
-        # One more batch should not exceed 4
-        for _ in range(5):
-            _run(ladder.record_approval(action))
-        assert _run(ladder.get_level(action)) == AUTONOMOUS_ACT
+async def test_if_what_is_stored_is_damaged_nothing_is_offered_until_somebody_says_so(
+    database: SQLiteDatabase,
+) -> None:
+    store = SQLiteKeyValueStore(database)
+    await ConsentLadder(store=store).switch(SEARCH, on=False)
+    await database.transaction(lambda c: c.execute("UPDATE key_values SET value_json='{}'"))
+    ladder = ConsentLadder(store=store)
+    assert await ladder.kinds() == dict.fromkeys(KINDS, False)
+    assert await taken_back(ladder) == {}, "nobody knows of any"
+    await ladder.switch(PAGE, on=True)
+    assert await ConsentLadder(store=store).kinds() == dict.fromkeys(KINDS, False) | {PAGE: True}
 
 
-# ---------------------------------------------------------------------------
-# 3 rejections de-escalates
-# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "odd",
+    [
+        {"switched_off": 7}, {"switched_off": [["open_url"]]}, {"policy": []},
+        {"policy": {"levels": {PAGE: None}}}, {"switched_off": [], "withdrawn": {PAGE: 2}},
+        {"switched_off": [], "withdrawn": [[PAGE, "", "2", 5]]}, {"switched_off": [], "revision": "x"},
+    ],
+    ids=str,
+)
+async def test_what_no_version_has_written_counts_as_damaged(odd: dict[str, Any]) -> None:
+    """A later version may have, before somebody went back to this one."""
 
-class TestDeescalation:
-    def test_three_rejections_deescalates(self, ladder):
-        """3 rejections should lower the consent level by one."""
-        action = "close_tab"
-        # Escalate first so there is room to de-escalate
-        for _ in range(5):
-            _run(ladder.record_approval(action))
-        level_before = _run(ladder.get_level(action))
-        assert level_before > SUGGEST
-
-        for _ in range(3):
-            _run(ladder.record_rejection(action))
-
-        level_after = _run(ladder.get_level(action))
-        assert level_after == level_before - 1
-
-    def test_cannot_deescalate_below_suggest(self, ladder):
-        """De-escalation should not go below SUGGEST (1)."""
-        action = "show_overlay"  # starts at SUGGEST
-        for _ in range(10):
-            _run(ladder.record_rejection(action))
-        assert _run(ladder.get_level(action)) >= SUGGEST
+    ladder = ConsentLadder(store=Shelf(odd))
+    assert await ladder.kinds() == dict.fromkeys(KINDS, False)
+    await ladder.withdraw()
+    assert (await ladder.withdrawals()).since(PAGE, 0)
 
 
-# ---------------------------------------------------------------------------
-# Policy maps action types to minimum levels correctly
-# ---------------------------------------------------------------------------
-
-class TestPolicyMapping:
-    def test_suggest_level_actions(self, policy):
-        for action in ("show_overlay", "highlight_tab", "start_timer"):
-            assert policy.get_minimum_level(action) == SUGGEST
-
-    def test_preview_level_actions(self, policy):
-        for action in ("close_tab", "group_tabs", "bookmark_and_close"):
-            assert policy.get_minimum_level(action) == PREVIEW
-
-    def test_reversible_act_actions(self, policy):
-        for action in ("open_url", "disable_copilot"):
-            assert policy.get_minimum_level(action) == REVERSIBLE_ACT
-
-    def test_autonomous_act_actions(self, policy):
-        for action in ("shutdown_workspace", "launch_project"):
-            assert policy.get_minimum_level(action) == AUTONOMOUS_ACT
-
-    def test_unknown_action_defaults_to_preview(self, policy):
-        assert policy.get_minimum_level("totally_unknown_action") == PREVIEW
-
-    def test_global_max_default(self, policy):
-        assert policy.global_max_level == REVERSIBLE_ACT
+async def test_after_erasing_a_new_user_begins(shelf: Shelf) -> None:
+    policy = ConsentPolicy()
+    ladder = ConsentLadder(policy=policy, store=shelf)
+    await ladder.switch(SEARCH, on=False)
+    await ladder.apply_remote_revocation(TAB, "a")
+    async with ladder.forget():
+        shelf.kept = None
+    assert await ladder.kinds() == dict.fromkeys(KINDS, True)
+    assert policy.allows(SEARCH)
+    assert shelf.kept is None
+    # Whoever writes next writes only what is new.
+    await ladder.withdraw(PAGE)
+    assert shelf.kept is not None and shelf.kept["switched_off"] == []
+    assert stored(shelf) == {PAGE: 3}
 
 
-# ---------------------------------------------------------------------------
-# Check returns allowed/blocked correctly
-# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("error", [OSError("the disk is full"), asyncio.CancelledError()])
+async def test_what_was_erased_does_not_come_back_although_the_end_of_it_failed(
+    ladder: ConsentLadder, shelf: Shelf, error: BaseException
+) -> None:
+    """Only the disk knows whether it was erased before the error."""
 
-class TestCheckDecision:
-    def test_allowed_when_level_sufficient(self, ladder):
-        """Request at or below earned level should be allowed."""
-        decision = _run(ladder.check("show_overlay", requested_level=SUGGEST))
-        assert decision.allowed
-        assert decision.outcome == "permit"
-        assert decision.effective_level == SUGGEST
-
-    def test_blocked_when_level_insufficient(self, ladder):
-        """Request above earned level should be downgraded."""
-        decision = _run(ladder.check("close_tab", requested_level=AUTONOMOUS_ACT))
-        assert not decision.allowed
-        assert decision.outcome == "downgrade"
-        # effective_level should be capped
-        assert decision.effective_level < AUTONOMOUS_ACT
-
-    def test_global_max_caps_level(self):
-        """Global max should cap what is allowed regardless of earned level."""
-        policy = ConsentPolicy(global_max_level=SUGGEST)
-        ladder = ConsentLadder(policy=policy, store=None)
-
-        # Even after many approvals, global cap prevents escalation beyond SUGGEST
-        for _ in range(20):
-            _run(ladder.record_approval("show_overlay"))
-
-        decision = _run(ladder.check("show_overlay", requested_level=PREVIEW))
-        assert not decision.allowed
-        assert decision.outcome == "downgrade"
-        assert decision.effective_level <= SUGGEST
-
-    def test_exhaustive_exact_consent_matrix(self):
-        """Only an exact request inside [minimum, earned/global cap] permits.
-
-        This covers every combination of requested, earned, global maximum,
-        and action minimum across the five-level ladder (5^4 = 625 cases).
-        """
-        action = "matrix_action"
-        for requested in range(5):
-            for earned in range(5):
-                for global_max in range(5):
-                    for minimum in range(5):
-                        policy = ConsentPolicy(
-                            overrides={action: minimum},
-                            global_max_level=global_max,
-                        )
-                        ladder = ConsentLadder(policy=policy, store=None)
-                        ladder._loaded = True
-                        ladder._action_states[action] = {"level": earned}
-
-                        decision = _run(
-                            ladder.check(action, requested_level=requested)
-                        )
-                        ceiling = min(earned, global_max)
-                        expected_outcome = (
-                            "permit"
-                            if minimum <= requested <= ceiling
-                            else "downgrade"
-                            if requested > ceiling and ceiling >= minimum
-                            else "deny"
-                        )
-                        assert decision.outcome == expected_outcome, (
-                            requested, earned, global_max, minimum,
-                        )
-                        assert decision.allowed is (
-                            expected_outcome == "permit"
-                        )
-                        assert decision.effective_level == (
-                            requested
-                            if expected_outcome == "permit"
-                            else min(ceiling, requested)
-                        )
-
-    @pytest.mark.parametrize("requested", [-1, 5, 99])
-    def test_invalid_requested_level_is_rejected(self, ladder, requested):
-        with pytest.raises(ValueError, match="requested_level"):
-            _run(ladder.check("show_overlay", requested_level=requested))
+    await ladder.switch(SEARCH, on=False)
+    await ladder.apply_remote_revocation(PAGE, "a")
+    with pytest.raises(type(error)):
+        async with ladder.forget():
+            shelf.kept = None
+            raise error
+    assert await ladder.kinds() == dict.fromkeys(KINDS, True)
+    await ladder.switch(TAB, on=False)
+    assert shelf.kept is not None and shelf.kept["switched_off"] == [TAB]
+    assert stored(shelf) == {TAB: 3}
 
 
-# ---------------------------------------------------------------------------
-# Reset clears all state
-# ---------------------------------------------------------------------------
-
-class TestReset:
-    def test_reset_clears_all_action_states(self, ladder):
-        """After reset(), all earned levels should be gone."""
-        for _ in range(5):
-            _run(ladder.record_approval("close_tab"))
-        assert _run(ladder.get_level("close_tab")) > PREVIEW
-
-        _run(ladder.reset())
-        # After reset, getting the level re-creates from policy defaults
-        level = _run(ladder.get_level("close_tab"))
-        assert level == PREVIEW  # back to policy minimum
-
-    def test_reset_single_action(self, ladder):
-        """Resetting a single action type should not affect others."""
-        for _ in range(5):
-            _run(ladder.record_approval("close_tab"))
-            _run(ladder.record_approval("show_overlay"))
-
-        _run(ladder.reset("close_tab"))
-        # close_tab should be reset
-        assert _run(ladder.get_level("close_tab")) == PREVIEW
-        # show_overlay should still be escalated
-        assert _run(ladder.get_level("show_overlay")) > SUGGEST
-
-    def test_get_all_states_returns_dict(self, ladder):
-        """get_all_states should return all tracked action types."""
-        _run(ladder.check("close_tab"))
-        _run(ladder.check("show_overlay"))
-        states = _run(ladder.get_all_states())
-        assert isinstance(states, dict)
-        assert "close_tab" in states
-        assert "show_overlay" in states
+async def test_forgotten_consent_is_not_withdrawn_consent(ladder: ConsentLadder) -> None:
+    given = await ladder.revision()
+    async with ladder.forget():
+        pass
+    assert not (await ladder.withdrawals()).since(PAGE, given)
+    assert await ladder.revision() == given, "participants compare it with the last one they heard"
 
 
-# ---------------------------------------------------------------------------
-# P1: adapter-action → canonical consent-type escalation reaches the gate
-# the executor actually queries.
-# ---------------------------------------------------------------------------
+async def test_what_was_withdrawn_a_moment_ago_still_has_to_go(
+    ladder: ConsentLadder, shelf: Shelf
+) -> None:
+    """Whoever erases everything right after that has not given their consent again."""
 
-class TestAdapterActionEscalation:
-    """The executor gates on ``canonical_action_type(cmd.action)`` and the
-    daemon records approvals under the SAME canonical key. Approving the
-    mapped action N times must lift the gate the executor queries — the
-    pre-fix code escalated a stray ``"intervention"`` key that the gate
-    never read.
-    """
+    given = await ladder.revision()
+    await ladder.apply_remote_revocation(PAGE, "a")
+    async with ladder.forget():
+        shelf.kept = None
+    assert (await ladder.withdrawals()).since(PAGE, given)
+    assert await ladder.apply_remote_revocation(PAGE, "a") is False
+    assert shelf.kept is None
 
-    @pytest.mark.asyncio
-    async def test_canonical_mapping_is_stable(self):
-        from cortex.services.consent.policy import canonical_action_type
 
-        # Legacy adapter verbs collapse onto their canonical policy verb.
-        assert canonical_action_type("hide_tabs_except_active") == "group_tabs"
-        assert canonical_action_type("collapse_before_error") == "fold_code"
-        assert canonical_action_type("fold_except_current") == "fold_code"
-        # Unknown / already-canonical verbs pass through unchanged.
-        assert canonical_action_type("group_tabs") == "group_tabs"
-        assert canonical_action_type("brand_new_verb") == "brand_new_verb"
-
-    @pytest.mark.asyncio
-    async def test_approvals_to_mapped_action_escalate_executor_gate(self):
-        """N approvals recorded under the canonical key escalate the gate
-        the executor checks for the raw adapter verb."""
-        from cortex.services.consent.policy import canonical_action_type
-
-        ladder = ConsentLadder(policy=ConsentPolicy(), store=None)
-
-        adapter_verb = "hide_tabs_except_active"
-        canonical = canonical_action_type(adapter_verb)  # "group_tabs"
-
-        # The executor would gate the adapter verb at this canonical key.
-        start_level = await ladder.get_level(canonical)
-        assert start_level == PREVIEW  # group_tabs minimum
-
-        # Daemon records approvals under the canonical key (cross-boundary).
-        for _ in range(5):
-            await ladder.record_approval(canonical)
-
-        # The gate the executor queries (via canonical_action_type) is now
-        # escalated — the user has earned REVERSIBLE_ACT for tab grouping.
-        escalated = await ladder.get_level(canonical)
-        assert escalated == start_level + 1
-
-        # And a REVERSIBLE_ACT request for the adapter verb's canonical key
-        # is now allowed where it previously would have been downgraded.
-        decision = await ladder.check(canonical, requested_level=REVERSIBLE_ACT)
-        assert decision.allowed
-        assert decision.effective_level == REVERSIBLE_ACT
+async def test_nobody_writes_while_it_is_being_erased(ladder: ConsentLadder, shelf: Shelf) -> None:
+    await ladder.withdraw(SEARCH)
+    async with ladder.forget():
+        late = asyncio.create_task(ladder.withdraw(TAB))
+        await asyncio.sleep(0.01)
+        shelf.kept = None
+        assert not late.done()
+    await asyncio.wait_for(late, 1)
+    assert set(stored(shelf)) == {TAB}

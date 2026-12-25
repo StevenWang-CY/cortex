@@ -11,14 +11,6 @@ from pathlib import Path
 from cortex import __version__
 
 _SOURCE_ROOT = Path(__file__).resolve().parents[2]
-_FORBIDDEN_BUNDLED_ENV = (
-    b"AWS_BEARER_TOKEN_BEDROCK",
-    b"AWS_ACCESS_KEY_ID",
-    b"AWS_SECRET_ACCESS_KEY",
-    b"ANTHROPIC_API_KEY",
-    b"sk-ant-",
-    b"/Users/",
-)
 
 
 @dataclass(frozen=True)
@@ -51,22 +43,24 @@ def _sha256(path: Path) -> str:
 
 
 def inspect_release_resources(root: Path, *, frozen: bool) -> ReleaseSmokeReport:
-    """Verify resources and construct the critical startup inference graph."""
+    """Verify resources, and build everything that runs without starting any of it."""
 
     if frozen:
         expected_files = {
             "defaults": root / "cortex/libs/config/defaults.yaml",
             "migration_0001": root / "cortex/storage/migrations/0001_initial.sql",
             "migration_0002": root / "cortex/storage/migrations/0002.sql",
-            "face_landmarker": root / "cortex/models/face_landmarker.task",
-            "audio_box": root / "cortex/assets/audio/box_4s.wav",
-            "font_display": (
-                root / "cortex/assets/fonts/CormorantGaramond[wght].ttf"
-            ),
-            "font_display_italic": (
-                root / "cortex/assets/fonts/CormorantGaramond-Italic[wght].ttf"
-            ),
+            "migration_0003": root / "cortex/storage/migrations/0003.sql",
+            "migration_0004": root / "cortex/storage/migrations/0004.sql",
+            "migration_0005": root / "cortex/storage/migrations/0005.sql",
+            "migration_0006": root / "cortex/storage/migrations/0006.sql",
+            "font_voice": root / "cortex/assets/fonts/YsabeauOffice[wght].ttf",
             "font_license": root / "cortex/assets/fonts/OFL.txt",
+            "license": root / "LICENSE",
+            "notice": root / "NOTICE",
+            "notices": root / "NOTICES.txt",
+            "menu_icon": root / "cortex/assets/icons/menuTemplate.png",
+            "menu_icon_paused": root / "cortex/assets/icons/pausedTemplate@2x.png",
         }
         expected_directories = {
             "browser_chrome": root / "browser_extension_chrome",
@@ -79,17 +73,16 @@ def inspect_release_resources(root: Path, *, frozen: bool) -> ReleaseSmokeReport
             "defaults": project / "libs/config/defaults.yaml",
             "migration_0001": project / "storage/migrations/0001_initial.sql",
             "migration_0002": project / "storage/migrations/0002.sql",
+            "migration_0003": project / "storage/migrations/0003.sql",
+            "migration_0004": project / "storage/migrations/0004.sql",
+            "migration_0005": project / "storage/migrations/0005.sql",
+            "migration_0006": project / "storage/migrations/0006.sql",
             "native_host": project / "scripts/native_host.py",
             "native_host_installer": project / "scripts/install_native_host.py",
-            "face_landmarker": project / "models/face_landmarker.task",
-            "audio_box": project / "assets/audio/box_4s.wav",
-            "font_display": (
-                project / "assets/fonts/CormorantGaramond[wght].ttf"
-            ),
-            "font_display_italic": (
-                project / "assets/fonts/CormorantGaramond-Italic[wght].ttf"
-            ),
+            "font_voice": project / "assets/fonts/YsabeauOffice[wght].ttf",
             "font_license": project / "assets/fonts/OFL.txt",
+            "menu_icon": project / "assets/icons/menuTemplate.png",
+            "menu_icon_paused": project / "assets/icons/pausedTemplate@2x.png",
         }
         expected_directories = {
             "browser_source": project / "apps/browser_extension",
@@ -110,45 +103,30 @@ def inspect_release_resources(root: Path, *, frozen: bool) -> ReleaseSmokeReport
         if len(vsix_matches) != 1 or vsix_matches[0].stat().st_size == 0:
             raise RuntimeError(f"expected exactly one non-empty cortex-somatic-{__version__}.vsix")
         checks["vscode_vsix"] = _sha256(vsix_matches[0])
-        bundled_env = root / ".env"
-        if bundled_env.exists():
-            contents = bundled_env.read_bytes()
-            matched = [
-                pattern.decode("ascii", errors="replace")
-                for pattern in _FORBIDDEN_BUNDLED_ENV
-                if pattern.lower() in contents.lower()
-            ]
-            if matched:
-                raise RuntimeError(
-                    "bundled .env contains forbidden credential/path names: " + ", ".join(matched)
-                )
-            checks["bundled_env"] = _sha256(bundled_env)
+        # A key in it would be everybody's, and a setting in it nobody's.
+        if packed := [path.name for path in root.glob(".env*")]:
+            raise RuntimeError(f"the app must not bring settings of its own: {', '.join(packed)}")
 
-    # This construction is intentionally inside the executable smoke path.
-    # v0.3.5 only checked data files, so its model registry crash remained
-    # invisible until a user launched the app. These imports and constructors
-    # exercise the frozen module archive and the exact provenance boundary
-    # reached by CortexDaemon.__init__, without opening a camera, input hook,
-    # database, socket, or user storage. The separate liveness probe in
-    # verify_macos_release launches the complete application graph.
-    from cortex.services.state_engine.generated_model_identity import (
-        DETERMINISTIC_SUPPORT_IMPLEMENTATION_SHA256,
-        SUPPORT_MODEL_COMPONENT_SHA256,
-    )
-    from cortex.services.state_engine.model_registry import SupportModelRegistry
-    from cortex.services.state_engine.rule_scorer import RuleScorer
-    from cortex.services.state_engine.support_inference import SupportInferenceEngine
+    # Data files say nothing about the code that was packed. To build the daemon needs all of
+    # it, and opens nothing: no camera, no database and no port. That it also runs is what
+    # verify_macos_release finds out.
+    from cortex.libs.config.settings import CortexConfig
+    from cortex.services.runtime_daemon import CortexDaemon
 
-    registry = SupportModelRegistry()
-    inference = SupportInferenceEngine(RuleScorer(), registry)
-    active = inference.registry.active
-    if active.identity.implementation_sha256 != DETERMINISTIC_SUPPORT_IMPLEMENTATION_SHA256:
-        raise RuntimeError("support-model registry identity differs from generated metadata")
-    if len(SUPPORT_MODEL_COMPONENT_SHA256) < 4:
-        raise RuntimeError("support-model generated manifest is incomplete")
-    checks["support_model_identity"] = DETERMINISTIC_SUPPORT_IMPLEMENTATION_SHA256
-    checks["support_model_registry"] = f"{active.identity.name}/{active.identity.version}"
-    checks["support_inference"] = "constructed"
+    CortexDaemon(CortexConfig())
+    checks["daemon"] = "constructed"
+
+    # It leaves out what is loaded only once this Mac is linked. Whatever of that was not packed
+    # would be missed when somebody has just shown a code.
+    from ssl import PROTOCOL_TLS_CLIENT
+
+    from truststore import SSLContext
+
+    from cortex.link.envelope import Identity
+
+    SSLContext(PROTOCOL_TLS_CLIENT)
+    Identity.create()
+    checks["link"] = "loaded"
     return ReleaseSmokeReport(
         schema_version="1.0",
         cortex_version=__version__,

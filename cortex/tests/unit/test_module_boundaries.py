@@ -1,136 +1,102 @@
-"""I13: architectural boundary test — libs/ ⊥ services/ ⊥ apps/.
+"""Nothing imports what comes after it.
 
-Cortex enforces a layered architecture:
+The order is ``application``, ``libs``, ``storage``, ``link``, ``services``, ``apps``. The core of the
+link does without a clock, a socket and a disk, because the simulation runs that very code, and the
+undo library knows nothing of Cortex at all.
 
-* ``cortex.libs``    — pure utilities, schemas, ports. No service or
-  app dependencies. Imports allowed: stdlib, third-party,
-  ``cortex.libs.*``.
-* ``cortex.services`` — daemon-side runtime engines (capture, LLM,
-  intervention, telemetry, …). May depend on ``cortex.libs`` and other
-  ``cortex.services``. MUST NOT import ``cortex.apps`` (desktop shell
-  / browser extension / VS Code extension).
-* ``cortex.apps``    — surfaces (desktop shell, extensions). May
-  depend on either, but the reverse direction is forbidden.
-
-The boundary used to be enforced ad-hoc (``rg`` greps in code review);
-when ``cortex/libs/ports/intervention_port.py`` started importing
-``cortex.services.intervention_engine.planner`` (audit finding I1) the
-violation went undetected for weeks. This test makes the contract
-machine-checked:
-
-* AST-walks every ``.py`` file under the offending tree (not just
-  textual grep) so commented-out imports / strings don't trip a false
-  positive.
-* Reports EVERY violation in a single AssertionError so cleanup PRs
-  see the full scope at once.
-* Skips the test tree itself (tests may legitimately reach across).
+The imports are read from the syntax, so a word in a comment counts for nothing. Tests and scripts may
+reach wherever they like.
 """
 
 from __future__ import annotations
 
 import ast
-import pathlib
+import sys
+from pathlib import Path
 
 import pytest
 
-# Resolve from this test file: cortex/tests/unit/<this> → cortex/ root
-_CORTEX_ROOT = pathlib.Path(__file__).resolve().parents[2]
+CORTEX = Path(__file__).resolve().parents[2]
+LAYERS = ("application", "libs", "storage", "link", "services", "apps")
+NOT_OURS = {"__pycache__", ".venv", "node_modules", "build"}
 
 
-def _walk_python_files(root: pathlib.Path) -> list[pathlib.Path]:
-    """Return every .py under ``root`` excluding caches and bundled
-    third-party trees (.venv, __pycache__, .pytest_cache)."""
-    out: list[pathlib.Path] = []
-    for path in root.rglob("*.py"):
-        # Skip caches and bundled .venv copies.
-        parts = set(path.parts)
-        if "__pycache__" in parts or ".venv" in parts or ".pytest_cache" in parts:
-            continue
-        # Skip auto-generated PyInstaller / Plasmo trees.
-        if "build" in parts or ".plasmo" in parts:
-            continue
-        out.append(path)
-    return out
+def files(folder: Path) -> list[Path]:
+    return [path for path in sorted(folder.rglob("*.py")) if not NOT_OURS & set(path.parts)]
 
 
-def _imports(path: pathlib.Path) -> list[str]:
-    """Return every dotted import name referenced by ``path``.
+def imports(path: Path) -> list[str]:
+    """The whole name of every module that this one asks for, wherever in it that is."""
 
-    Uses ``ast`` so commented-out imports, docstring mentions, and
-    f-strings do not produce false positives. Yields the *fully
-    qualified* module name (``cortex.services.foo`` for ``from
-    cortex.services.foo import bar``).
-    """
-    try:
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-    except (SyntaxError, UnicodeDecodeError):
-        # Files that don't parse cleanly are surfaced by ruff/pytest
-        # elsewhere; the boundary check is content-blind so we skip.
-        return []
     names: list[str] = []
-    for node in ast.walk(tree):
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.ImportFrom):
-            if node.level:
-                # Relative import — never crosses the libs/services
-                # boundary (relative imports stay within the package).
-                continue
-            if node.module:
-                names.append(node.module)
+            assert not node.level, f"{path.name}: names are written out, so that one finds them"
+            names += [node.module or "", *(f"{node.module}.{alias.name}" for alias in node.names)]
         elif isinstance(node, ast.Import):
-            for alias in node.names:
-                names.append(alias.name)
+            names += [alias.name for alias in node.names]
     return names
 
 
-def _violations(
-    *,
-    tree_root: pathlib.Path,
-    forbidden_prefixes: tuple[str, ...],
-) -> list[tuple[str, str]]:
-    """Return ``[(file, forbidden_import), …]`` for every offending
-    import found by walking ``tree_root``."""
-    out: list[tuple[str, str]] = []
-    for path in _walk_python_files(tree_root):
-        for imp in _imports(path):
-            for prefix in forbidden_prefixes:
-                if imp == prefix or imp.startswith(prefix + "."):
-                    out.append((str(path.relative_to(_CORTEX_ROOT.parent)), imp))
-                    break
-    return out
+@pytest.mark.parametrize("layer", LAYERS)
+def test_nothing_imports_what_comes_after_it(layer: str) -> None:
+    after = tuple(f"cortex.{later}" for later in LAYERS[LAYERS.index(layer) + 1 :])
+    found = {
+        f"{path.relative_to(CORTEX)} imports {name}"
+        for path in files(CORTEX / layer)
+        for name in imports(path)
+        if any(name == later or name.startswith(f"{later}.") for later in after)
+    }
+    assert files(CORTEX / layer) and not found, "\n".join(sorted(found))
 
 
-def test_libs_does_not_import_services_or_apps() -> None:
-    """``cortex.libs`` must not import ``cortex.services`` or
-    ``cortex.apps``. Violations are listed in a single AssertionError
-    so the reader sees the full cleanup scope at once."""
-    libs_root = _CORTEX_ROOT / "libs"
-    assert libs_root.is_dir(), f"libs root missing at {libs_root}"
-    found = _violations(
-        tree_root=libs_root,
-        forbidden_prefixes=("cortex.services", "cortex.apps"),
-    )
-    if found:
-        formatted = "\n".join(f"  {path} → imports {imp}" for path, imp in found)
-        pytest.fail(
-            "cortex.libs must not depend on cortex.services or cortex.apps. "
-            f"Found {len(found)} violation(s):\n{formatted}\n\n"
-            "Fix by moving the shared type into cortex/libs/schemas/ or "
-            "cortex/libs/ports/ and re-exporting from the services side."
-        )
+LINK_SHELLS = {
+    # The modules that do input and output, and what of Cortex each may reach. Whoever opens
+    # the socket knows no disk, and whoever reads the Keychain knows neither.
+    "service.py": ("cortex.application", "cortex.libs", "cortex.link", "cortex.storage"),
+    "account.py": ("cortex.application", "cortex.libs", "cortex.link", "cortex.storage"),
+    "limits.py": ("cortex.libs.ports.spending", "cortex.link", "cortex.storage"),
+    "at_hand.py": ("cortex.application", "cortex.link"),
+    "letting_in.py": ("cortex.application", "cortex.link", "cortex.storage"),
+    "driver.py": ("cortex.application", "cortex.link", "cortex.storage"),
+    "connection.py": ("cortex.libs.utils.hanging_up", "cortex.link"),
+    "vault.py": ("cortex.libs", "cortex.link"),
+    "server.py": ("cortex.link",),
+}
+
+# Anything here would let time, luck or the outside world into code that must
+# answer the same way every time. Keys and nonces are the one exception: they
+# are drawn in ``envelope.py`` and, for challenges, handed to the relay.
+IMPURE = {
+    "asyncio", "http", "httpx", "keyring", "logging", "os", "pathlib", "random", "requests",
+    "select", "signal", "socket", "sqlite3", "ssl", "subprocess", "threading", "time",
+    "urllib", "websockets",
+}
 
 
-def test_services_does_not_import_apps() -> None:
-    """``cortex.services`` is the daemon — it must not import any
-    desktop-shell / extension code under ``cortex.apps``."""
-    services_root = _CORTEX_ROOT / "services"
-    assert services_root.is_dir(), f"services root missing at {services_root}"
-    found = _violations(
-        tree_root=services_root,
-        forbidden_prefixes=("cortex.apps",),
-    )
-    if found:
-        formatted = "\n".join(f"  {path} → imports {imp}" for path, imp in found)
-        pytest.fail(
-            "cortex.services must not depend on cortex.apps. "
-            f"Found {len(found)} violation(s):\n{formatted}"
-        )
+def test_the_link_is_pure_except_for_its_shell() -> None:
+    link = CORTEX / "link"
+    found: list[str] = []
+    for path in files(link):
+        allowed = LINK_SHELLS.get(path.name)
+        for name in imports(path):
+            if allowed is not None:
+                if name.startswith("cortex.") and not name.startswith(allowed):
+                    found.append(f"{path.name} imports {name}")
+                continue
+            if name.startswith("cortex.") and not name.startswith("cortex.link"):
+                found.append(f"{path.name} imports {name}")
+            if name.split(".")[0] in IMPURE and (path.name, name) != ("envelope.py", "os"):
+                found.append(f"{path.name} imports {name}")
+    assert not found, "cortex.link must stay pure:\n  " + "\n  ".join(found)
+
+
+def test_the_undo_library_stands_alone() -> None:
+    source = CORTEX.parent / "packages" / "countermand" / "src"
+    found = [
+        f"{path.name} imports {name}"
+        for path in files(source)
+        for name in imports(path)
+        if name.split(".")[0] not in sys.stdlib_module_names | {"countermand"}
+    ]
+    assert not found, "countermand uses the standard library only:\n  " + "\n  ".join(found)

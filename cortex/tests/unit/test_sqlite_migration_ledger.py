@@ -1,27 +1,19 @@
-"""D5 / D9 / D13 — SQLite migration ledger, loop-thread guard, research retention.
+"""What was applied to the database is written down in it, and compared at each start.
 
-D5: a packaged migration whose sha256 differs from the applied ledger row
-used to raise ``StorageCorruptionError`` at startup, so any whitespace
-edit to a shipped ``.sql`` bricked every existing install. It is now a
-logged compatibility warning; the packaged files are pinned here so an
-accidental edit is caught in CI instead. An upgrade fixture walks a real
-``user_version=1`` database through ``0002.sql`` (backup, prune, ledger).
-
-D9: ``call_sync``/``transaction_sync`` refuse to run on a thread that is
-running an asyncio loop; ``close()`` joins the worker off-loop.
-
-D13: ``policy_mode='research_randomized'`` decisions survive the
-operational policy retention sweep.
+Also in here: what a study has drawn outlives the time after which other decisions go, and whoever
+closes the file closes one that was only just being opened.
 """
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import logging
 import os
 import sqlite3
-import threading
+from collections.abc import Callable
+from datetime import datetime, timedelta
 from importlib import resources
 from pathlib import Path
 from uuid import UUID
@@ -36,7 +28,7 @@ from cortex.storage import (
     StorageCorruptionError,
     StorageError,
 )
-from cortex.storage.event_writer import BoundedAnalyticsWriter
+from cortex.storage.key_value_store import SQLiteKeyValueStore
 from cortex.storage.maintenance import RESEARCH_POLICY_MODE, StorageMaintenance
 
 # Pinned sha256 of the packaged migrations. If a test here fails because
@@ -47,6 +39,10 @@ from cortex.storage.maintenance import RESEARCH_POLICY_MODE, StorageMaintenance
 PINNED_MIGRATION_SHA256 = {
     1: "15fd3e3538e00780129d2fdec5b0d255107262153b64222db637ae6ff5e4f00c",
     2: "2394acb17f10b7c55953837cdc925af709bb9a0b8c7fee9c94be4a479161d6e1",
+    3: "d048ebf2f2e45edd9b4a2dc0967525425e503f773de5c097eb05344add175056",
+    4: "ac19b8e18cb91674d32e30198d8890de66ea1075a3c22f11ce6eebb0c06ae79d",
+    5: "9eee6b65a8051e7c8fc0459a3b6f0ab8f58abc083b9e957882d730747cca358e",
+    6: "137da8f6cf204febacfb29d297fec028fa95175c9b862abd5b60e8c56fc75a6d",
 }
 
 _BOOT_ID = UUID("00000000-0000-0000-0000-000000000909")
@@ -72,9 +68,7 @@ def _decision_row(decision_id: str, *, occurred_at_unix_ms: int, policy_mode: st
     return f"INSERT INTO policy_decisions({columns}) VALUES ({values})"
 
 
-# ---------------------------------------------------------------------------
-# D5
-# ---------------------------------------------------------------------------
+# -- what was applied -------------------------------------------------------
 
 
 def test_packaged_migration_checksums_are_pinned(tmp_path: Path) -> None:
@@ -107,7 +101,7 @@ async def test_checksum_mismatch_on_applied_version_is_a_warning(
     try:
         notices = [r for r in caplog.records if "compatibility" in r.getMessage()]
         assert notices, "expected a compatibility warning for the edited migration"
-        assert (await reopened.health(full_integrity_check=True))["healthy"] is True
+        assert (await reopened.health())["healthy"] is True
     finally:
         await reopened.close()
 
@@ -178,10 +172,14 @@ async def test_upgrade_from_schema_v1_backs_up_prunes_and_ledgers(tmp_path: Path
                 ],
             )
         )
-        assert version == CURRENT_SCHEMA_VERSION == 2
+        assert version == CURRENT_SCHEMA_VERSION == 6
         assert ledger == [
             (1, "0001_initial.sql", PINNED_MIGRATION_SHA256[1]),
             (2, "0002.sql", PINNED_MIGRATION_SHA256[2]),
+            (3, "0003.sql", PINNED_MIGRATION_SHA256[3]),
+            (4, "0004.sql", PINNED_MIGRATION_SHA256[4]),
+            (5, "0005.sql", PINNED_MIGRATION_SHA256[5]),
+            (6, "0006.sql", PINNED_MIGRATION_SHA256[6]),
         ]
         mode, reward = await database.read(
             lambda connection: (
@@ -219,9 +217,144 @@ async def test_upgrade_from_schema_v1_backs_up_prunes_and_ledgers(tmp_path: Path
     await again.close()
 
 
-# ---------------------------------------------------------------------------
-# D13
-# ---------------------------------------------------------------------------
+def _of_version_0_6(path: Path, fill: Callable[[sqlite3.Connection], object]) -> None:
+    """A database as version 0.6 left it."""
+
+    helper = SQLiteDatabase(path)
+    with sqlite3.connect(path, isolation_level=None) as connection:
+        connection.execute(f"PRAGMA application_id={CORTEX_APPLICATION_ID}")
+        for version in (1, 2):
+            name, source, sha = helper._read_migration(version)
+            for statement in SQLiteDatabase._migration_statements(source):
+                connection.execute(statement)
+            connection.execute(
+                "INSERT INTO schema_migrations(version, name, source_sha256, applied_at_unix_ms) "
+                "VALUES (?, ?, ?, 1)",
+                (version, name, sha),
+            )
+        fill(connection)
+        connection.execute("PRAGMA user_version=2")
+    path.chmod(0o600)
+
+
+async def _rows_after_the_update(path: Path, *questions: str) -> list[list[tuple[object, ...]]]:
+    database = SQLiteDatabase(path, clock=_clock())
+    try:
+        return [
+            await database.read(lambda c, ask=ask: [tuple(row) for row in c.execute(ask)])
+            for ask in questions
+        ]
+    finally:
+        await database.close()
+
+
+async def test_what_the_camera_had_measured_of_somebody_goes_with_the_update(tmp_path: Path) -> None:
+    """Versions up to 0.6 kept how somebody blinks and holds their head."""
+
+    def fill(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            "INSERT INTO calibration_profiles(profile_id, profile_sha256, provenance, "
+            "approved_at_unix_ms, created_at_unix_ms, profile_json) "
+            "VALUES ('one', ?, 'measured', 1, 1, '{}')",
+            ("a" * 64,),
+        )
+        connection.execute(
+            "INSERT INTO active_calibration(singleton, profile_id, profile_sha256, "
+            "activated_at_unix_ms) VALUES (1, 'one', ?, 1)",
+            ("a" * 64,),
+        )
+
+    _of_version_0_6(tmp_path / "cortex.sqlite3", fill)
+    [rows] = await _rows_after_the_update(
+        tmp_path / "cortex.sqlite3", "SELECT name FROM sqlite_master WHERE type='table'"
+    )
+    tables = {name for (name,) in rows}
+    assert not tables & {"calibration_profiles", "active_calibration", "analytics_events"}
+    assert {"intervention_transactions", "session_aggregates"} <= tables
+
+
+async def test_an_update_keeps_every_suggestion_and_what_was_switched_off_and_nothing_else(
+    tmp_path: Path,
+) -> None:
+    """The record of a suggestion says everything. What stood beside it only repeated that, and
+    what older versions had learned nobody reads any more."""
+
+    tables = json.loads(
+        (Path(__file__).parents[1] / "fixtures" / "transactions_0_6_0.json").read_text("utf-8")
+    )["tables"]
+    learned = [
+        ("cortex", "consent_ladder_state", "json"), ("cortex", "bandit_weights", "json"),
+        ("cortex", "tab_relevance:x", "json"), ("cortex", "daily_baseline:1", "json"),
+        ("cortex", "visits", "integer"), ("cortex", "suggestions_by_rule", "json"),
+        ("cortex", "day:2026-12-24", "json"), ("lasting", "settings", "json"),
+    ]  # fmt: skip
+
+    def fill(connection: sqlite3.Connection) -> None:
+        for table, rows in tables.items():
+            for row in rows:
+                places = ",".join("?" for _ in row)
+                connection.execute(
+                    f"INSERT INTO {table}({','.join(row)}) VALUES ({places})", tuple(row.values())
+                )
+        connection.executemany(
+            "INSERT INTO key_values(namespace, key, value_kind, value_json, value_sha256, "
+            "updated_at_unix_ms) VALUES (?, ?, ?, '{}', hex(zeroblob(32)), 1)",
+            learned,
+        )
+
+    _of_version_0_6(tmp_path / "cortex.sqlite3", fill)
+    found, suggestions, kept = await _rows_after_the_update(
+        tmp_path / "cortex.sqlite3",
+        "SELECT name FROM sqlite_master WHERE type='table' AND name GLOB 'intervention_*'",
+        "SELECT * FROM intervention_transactions ORDER BY intervention_id",
+        "SELECT namespace, key FROM key_values ORDER BY namespace, key",
+    )
+    assert found == [("intervention_transactions",)]
+    before = sorted(tables["intervention_transactions"], key=lambda row: str(row["intervention_id"]))
+    assert suggestions == [tuple(row.values()) for row in before]
+    assert kept == [
+        ("cortex", "consent_ladder_state"), ("cortex", "day:2026-12-24"),
+        ("cortex", "suggestions_by_rule"), ("lasting", "settings"),
+    ]  # fmt: skip
+
+
+# -- what a study has drawn -------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_day_goes_when_the_time_of_its_sessions_is_over(tmp_path: Path) -> None:
+    now = 1_797_944_400_000
+    clock = _clock(wall_unix_ms=now)
+    database = SQLiteDatabase(tmp_path / "cortex.sqlite3", clock=clock)
+    learned = SQLiteKeyValueStore(database, clock=clock)
+    today = datetime.fromtimestamp(now / 1000).date()
+    for ago in (0, 7, 91, 92, 93, 200):
+        # As long as a full one, which takes more than one page of the file.
+        day = {"ago": ago, "name": f"it was {ago} days ago", "stays": [now] * 700}
+        await learned.set_json(f"day:{(today - timedelta(days=ago)).isoformat()}", day)
+    await learned.set_json("goals", {"goals": []})
+    maintenance = StorageMaintenance(
+        database, storage_root=tmp_path, clock=clock, retention_days={"sessions": 92}
+    )
+    done: list[str] = []
+
+    async def stumbles() -> None:
+        done.append("the first")
+        raise OSError("it is locked")
+
+    async def tidies() -> None:
+        done.append("the second")
+
+    maintenance.when_old(stumbles)
+    maintenance.when_old(tidies)
+    assert (await maintenance.enforce_retention())["days"] == 2
+    left = [await learned.get_json(name) for name in await learned.keys("day:")]
+    assert sorted(day["ago"] for day in left if day) == [0, 7, 91, 92]
+    inside = (tmp_path / "cortex.sqlite3").read_bytes()
+    assert [ago for ago in (91, 92, 93, 200) if b"it was %d days ago" % ago in inside] == [91, 92]
+    assert await learned.get_json("goals") is not None
+    assert done == ["the first", "the second"], "nobody keeps the others from it"
+    await database.close()
 
 
 @pytest.mark.asyncio
@@ -247,7 +380,6 @@ async def test_research_randomized_decisions_survive_policy_retention(tmp_path: 
     maintenance = StorageMaintenance(
         database,
         storage_root=tmp_path,
-        analytics_writer=BoundedAnalyticsWriter(database),
         clock=clock,
         retention_days={"sessions": 180, "policy": 90, "interventions": 90},
     )
@@ -261,60 +393,23 @@ async def test_research_randomized_decisions_survive_policy_retention(tmp_path: 
     assert remaining == ["research-1"]
 
     # An explicit user erase still removes everything.
-    erased, _ = await maintenance.delete(("policy",))
+    erased = (await maintenance.erase(("policy",))).counts
     assert erased["policy"] == 1
     await database.close()
 
 
-# ---------------------------------------------------------------------------
-# D9
-# ---------------------------------------------------------------------------
+# -- the end ----------------------------------------------------------------
 
 
-@pytest.mark.asyncio
-async def test_sync_bridge_rejects_event_loop_thread(tmp_path: Path) -> None:
+async def test_an_opening_that_nobody_waits_for_any_more_is_closed_too(tmp_path: Path) -> None:
+    """Somebody quits while the file is being opened, which can take a while after an update."""
+
     database = SQLiteDatabase(tmp_path / "cortex.sqlite3", clock=_clock())
-    await database.start()
-    try:
-        with pytest.raises(StorageError, match="event loop"):
-            database.call_sync(lambda connection: 1)
-        with pytest.raises(StorageError, match="event loop"):
-            database.transaction_sync(lambda connection: 1)
-        # Dispatched to a worker thread the same call is fine.
-        assert (
-            await asyncio.to_thread(
-                database.call_sync,
-                lambda connection: int(connection.execute("SELECT 41 + 1").fetchone()[0]),
-            )
-            == 42
-        )
-    finally:
-        await database.close()
-
-
-def test_sync_bridge_works_without_a_running_loop(tmp_path: Path) -> None:
-    database = SQLiteDatabase(tmp_path / "cortex.sqlite3", clock=_clock())
-    try:
-        assert database.call_sync(lambda connection: 7) == 7
-    finally:
-        asyncio.run(database.close())
-
-
-@pytest.mark.asyncio
-async def test_close_joins_worker_off_the_event_loop(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    database = SQLiteDatabase(tmp_path / "cortex.sqlite3", clock=_clock())
-    await database.start()
-    original = database._executor.shutdown
-    joined_on: list[int] = []
-
-    def spy(wait: bool = True, *, cancel_futures: bool = False) -> None:
-        joined_on.append(threading.get_ident())
-        original(wait=wait, cancel_futures=cancel_futures)
-
-    monkeypatch.setattr(database._executor, "shutdown", spy)
+    opening = asyncio.create_task(database.start())
+    await asyncio.sleep(0)
+    opening.cancel()
+    await asyncio.gather(opening, return_exceptions=True)
     await database.close()
-    assert joined_on, "close() must still join the worker"
-    assert joined_on[0] != threading.get_ident(), "the join must not run on the loop thread"
-    assert database.closed is True
+    assert database.closed and database._connection is None
+    with pytest.raises(StorageError, match="closed"):
+        await database.read(lambda connection: None)

@@ -1,25 +1,23 @@
 #!/usr/bin/env python3
-"""
-Install the Cortex native messaging host for all Chromium browsers.
+"""Tells the browsers of this Mac where Cortex is.
 
-Registers the native messaging host manifest so the browser extension
-can launch the Cortex daemon via chrome.runtime.sendNativeMessage().
+A browser starts a program for an extension only if a small file in its own folder, a manifest,
+names both of them. The app brings that program, the native host, as an executable of its own. A
+checkout runs ``native_host.py`` through a copy whose first line names the Python of the checkout,
+because a browser knows no ``PATH`` worth looking in.
 
-The extension uses a fixed key in its manifest, giving it a deterministic
-ID across all machines and browsers. The installer also auto-detects any
-existing Cortex extension IDs from browser profiles so it works even if
-the extension was loaded before the key was added.
+Nobody but our extension is named there: the host hands over the key of this Mac. And a manifest
+that is there proves nothing, so the host is started as the browser would start it, and has to
+answer. What an earlier version has told a browser is told anew after an update, by :func:`renew`.
 
-Usage:
-    python -m cortex.scripts.install_native_host
+Usage: ``python -m cortex.scripts.install_native_host``. A browser reads the manifest when it
+starts, so quit it with Cmd+Q afterwards, and open it again.
 """
 
 from __future__ import annotations
 
 import json
 import os
-import re
-import shutil
 import struct
 import subprocess
 import sys
@@ -27,641 +25,276 @@ import tempfile
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+
+from cortex.libs.auth import load_token_or_none
+from cortex.libs.utils.daemon_process import APP
 
 HOST_NAME = "com.cortex.launcher"
-PACKAGED_HOST_EXECUTABLE = "CortexNativeHost"
-DEVELOPMENT_HOST_DIR = os.path.expanduser(
-    "~/Library/Application Support/Cortex/NativeMessaging"
-)
-
-# Deterministic extension ID derived from the fixed key in package.json.
-# This never changes regardless of where the extension is loaded from.
 FIXED_EXTENSION_ID = "khbaagicippibonmgcnhpbagjloilknd"
+"""Chrome makes it from the key in the manifest of the extension, so it is the same everywhere."""
+PACKAGED_HOST_EXECUTABLE = "CortexNativeHost"
 
-# Browser data directories on macOS (profile root, not NativeMessagingHosts)
+_SUPPORT = Path.home() / "Library" / "Application Support"
+DEVELOPMENT_HOST_DIR = str(_SUPPORT / "Cortex" / "NativeMessaging")
+_COPY = "native_host.py"
 BROWSER_PROFILES = {
-    "Google Chrome": os.path.expanduser(
-        "~/Library/Application Support/Google/Chrome"
-    ),
-    "Microsoft Edge": os.path.expanduser(
-        "~/Library/Application Support/Microsoft Edge"
-    ),
-    "Chromium": os.path.expanduser(
-        "~/Library/Application Support/Chromium"
-    ),
-    "Brave": os.path.expanduser(
-        "~/Library/Application Support/BraveSoftware/Brave-Browser"
-    ),
-    "Vivaldi": os.path.expanduser(
-        "~/Library/Application Support/Vivaldi"
-    ),
-    "Arc": os.path.expanduser(
-        "~/Library/Application Support/Arc/User Data"
-    ),
-    "Opera": os.path.expanduser(
-        "~/Library/Application Support/com.operasoftware.Opera"
-    ),
+    "Google Chrome": str(_SUPPORT / "Google" / "Chrome"),
+    "Microsoft Edge": str(_SUPPORT / "Microsoft Edge"),
+    "Chromium": str(_SUPPORT / "Chromium"),
+    "Brave": str(_SUPPORT / "BraveSoftware" / "Brave-Browser"),
+    "Vivaldi": str(_SUPPORT / "Vivaldi"),
+    "Arc": str(_SUPPORT / "Arc" / "User Data"),
+    "Opera": str(_SUPPORT / "com.operasoftware.Opera"),
 }
+"""Where each browser keeps its profiles, by the name its maker gives it."""
+_SHORT = {"chrome": "Google Chrome", "edge": "Microsoft Edge"}
 
-_BROWSER_ALIASES = {
-    "chrome": "Google Chrome",
-    "google chrome": "Google Chrome",
-    "edge": "Microsoft Edge",
-    "microsoft edge": "Microsoft Edge",
-}
-
-# Keywords to identify the Cortex extension in browser profiles
-_CORTEX_KEYWORDS = ["cortex", "somatic", "biofeedback", "workspace engine"]
-_EXTENSION_ID_PATTERN = re.compile(r"^[a-p]{32}$")
+ORIGIN = f"chrome-extension://{FIXED_EXTENSION_ID}/"
+PATIENCE = 8.0
+"""Seconds for the first answer of the host."""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class NativeHostVerification:
-    """Observable state for one browser's native-host registration.
-
-    A manifest merely existing is not proof that Chrome or Edge can execute its
-    target.  The desktop shell consumes this result so it can distinguish an
-    absent manifest, a malformed/stale manifest, and a host that completed a
-    real framed protocol round-trip.
-    """
+    """Whether a browser can start the host. If not, ``error`` says why."""
 
     browser: str
-    manifest_path: Path
-    manifest_valid: bool
-    host_path: Path | None
-    host_executable: bool
-    host_responded: bool
-    extension_ids: tuple[str, ...]
-    error: str | None = None
+    error: str = ""
 
     @property
     def ok(self) -> bool:
-        return self.manifest_valid and self.host_executable and self.host_responded
+        return not self.error
 
 
-def _find_python(project_root: str | None = None) -> str:
-    """Find the absolute development interpreter for a source host script."""
+# -- the host ----------------------------------------------------------------
 
-    if getattr(sys, "frozen", False) or _is_app_bundle(project_root):
-        raise RuntimeError(
-            "Packaged native messaging must use CortexNativeHost, not an "
-            "external Python interpreter"
-        )
 
-    # Explicit override for power users / debugging.
-    env_python = os.environ.get("CORTEX_NATIVE_HOST_PYTHON")
-    if env_python and os.path.isfile(env_python) and os.access(env_python, os.X_OK):
-        return os.path.abspath(env_python)
+def _prepare_host(app: Path | None) -> Path:
+    """Have the host where a browser can start it: in the app, or beside the settings."""
 
-    # Dev checkout: prefer local venv.
-    dev_root = os.path.dirname(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    )
-    venv_python = os.path.join(dev_root, ".venv", "bin", "python")
-    if os.path.isfile(venv_python) and os.access(venv_python, os.X_OK):
-        return os.path.abspath(venv_python)
+    if app is not None:
+        host = _in(app)
+        if not host.is_file() or not os.access(host, os.X_OK):
+            raise RuntimeError(f"{PACKAGED_HOST_EXECUTABLE} is missing in {app.name}")
+    else:
+        host = _copy()
+        _write(host, _source(), mode=0o755)
+    _probe(host)
+    return host
 
-    # Non-frozen fallback.
+
+def _in(app: Path) -> Path:
+    return app / "Contents" / "MacOS" / PACKAGED_HOST_EXECUTABLE
+
+
+def _copy() -> Path:
+    return Path(DEVELOPMENT_HOST_DIR) / _COPY
+
+
+def _source() -> str:
+    """The host of this checkout, with the Python that has its package in the first line."""
+
+    _, _, below = Path(__file__).with_name(_COPY).read_text(encoding="utf-8").partition("\n")
+    return f"#!{_python()}\n{below}"
+
+
+def _python() -> str:
+    """The Python of this checkout. The one that runs this may be another one, and then it does
+    not have the package."""
+
+    chosen = os.environ.get("CORTEX_NATIVE_HOST_PYTHON")
+    own = Path(__file__).resolve().parents[1] / ".venv" / "bin" / "python"
+    for python in (chosen, str(own)):
+        if python and os.path.isfile(python) and os.access(python, os.X_OK):
+            return os.path.abspath(python)
     return os.path.abspath(sys.executable)
 
 
-def _patch_shebang(script_path: str, python_path: str) -> None:
-    """Rewrite the shebang line to use an absolute Python path.
+def _probe(host: Path) -> None:
+    """Ask the host for the key, as a browser does before anything else. That starts nothing. The
+    answer has to be the key that is read here, too: a host of an earlier version runs as well, and
+    has none for an extension of today.
 
-    Chrome invokes native messaging hosts directly — /usr/bin/env won't
-    resolve inside Chrome's restricted PATH.
-    """
-    with open(script_path) as f:
-        lines = f.readlines()
-
-    if not lines:
-        return
-
-    new_shebang = f"#!{python_path}\n"
-    if lines[0].startswith("#!"):
-        lines[0] = new_shebang
-    else:
-        lines.insert(0, new_shebang)
-
-    with open(script_path, "w") as f:
-        f.writelines(lines)
-
-
-def _is_app_bundle(project_root: str | None) -> bool:
-    if not project_root:
-        return False
-    return Path(project_root.rstrip(os.sep)).suffix.lower() == ".app"
-
-
-def _packaged_host_path(project_root: str) -> str:
-    """Return the signed native-host executable embedded in ``Cortex.app``."""
-
-    return os.path.abspath(
-        os.path.join(
-            project_root,
-            "Contents",
-            "MacOS",
-            PACKAGED_HOST_EXECUTABLE,
-        )
-    )
-
-
-def _probe_native_host(host_path: str, *, timeout: float = 8.0) -> dict[str, Any]:
-    """Require a real native-messaging ``status`` round-trip.
-
-    Chrome and Edge execute the manifest's path directly and exchange framed
-    JSON over stdio.  Running the same contract here catches missing dynamic
-    libraries, invalid shebangs, broken imports, non-executable files, and
-    malformed stdout before a manifest is ever reported as installed.  The
-    ``status`` command is side-effect-free: it does not launch Cortex or touch
-    camera hardware.
+    Raises ``RuntimeError`` with the reason if it does not answer as it should.
     """
 
-    request_body = json.dumps({"command": "status"}, separators=(",", ":")).encode(
-        "utf-8"
-    )
-    framed_request = struct.pack("<I", len(request_body)) + request_body
+    question = json.dumps({"command": "get_key"}).encode()
     try:
-        completed = subprocess.run(
-            [
-                host_path,
-                f"chrome-extension://{FIXED_EXTENSION_ID}/",
-            ],
-            input=framed_request,
-            capture_output=True,
-            timeout=timeout,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise RuntimeError(f"native host could not be executed: {exc}") from exc
-
-    stderr = completed.stderr.decode("utf-8", errors="replace")[-4096:].strip()
-    if completed.returncode != 0:
-        detail = f": {stderr}" if stderr else ""
-        raise RuntimeError(
-            f"native host exited with code {completed.returncode}{detail}"
-        )
-    if len(completed.stdout) < 4:
-        detail = f"; stderr: {stderr}" if stderr else ""
-        raise RuntimeError(f"native host returned no framed response{detail}")
-
-    response_length = struct.unpack("<I", completed.stdout[:4])[0]
-    response_bytes = completed.stdout[4:]
-    if response_length != len(response_bytes):
-        raise RuntimeError(
-            "native host response length mismatch "
-            f"(declared {response_length}, received {len(response_bytes)})"
-        )
+        done = subprocess.run(
+            [str(host), ORIGIN], input=struct.pack("<I", len(question)) + question,
+            capture_output=True, timeout=PATIENCE, check=False,
+        )  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise RuntimeError(f"the native host cannot be started: {type(error).__name__}") from error
     try:
-        response = json.loads(response_bytes.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise RuntimeError("native host returned invalid JSON") from exc
-    if not isinstance(response, dict):
-        raise RuntimeError("native host response was not an object")
-    if response.get("command") != "status" or response.get("status") not in {
-        "running",
-        "stopped",
-    }:
-        raise RuntimeError(f"native host returned an invalid status response: {response!r}")
-    return response
-
-
-def _prepare_host_script(source_script: str, *, project_root: str | None = None) -> str:
-    """Prepare the executable host script path for the browser manifest.
-
-    Packaged releases use a dedicated PyInstaller executable embedded in the
-    signed app.  They must never fall back to a Homebrew/Xcode interpreter:
-    those interpreters do not contain the frozen ``cortex`` package.  Source
-    checkouts retain the absolute-shebang development path.
-    """
-    if _is_app_bundle(project_root):
-        assert project_root is not None
-        packaged_host = _packaged_host_path(project_root)
-        if not os.path.isfile(packaged_host):
-            raise RuntimeError(
-                "Packaged native host is missing from Cortex.app: "
-                f"{packaged_host}"
-            )
-        if not os.access(packaged_host, os.X_OK):
-            raise RuntimeError(f"Packaged native host is not executable: {packaged_host}")
-        _probe_native_host(packaged_host)
-        print(f"Native host: {packaged_host}")
-        print("Runtime:     self-contained signed executable")
-        return packaged_host
-
-    os.makedirs(DEVELOPMENT_HOST_DIR, exist_ok=True)
-    host_script = os.path.join(DEVELOPMENT_HOST_DIR, "native_host.py")
-    shutil.copyfile(source_script, host_script)
-
-    python_path = _find_python(project_root=project_root)
-    _patch_shebang(host_script, python_path)
-    os.chmod(host_script, 0o755)
-    print(f"Native host: {host_script}")
-    print(f"Python:      {python_path}")
-
-    # Probe that the patched Python can import the cortex package.
-    # ``native_host.py`` swallows its own ImportError inside a broad
-    # try/except (and writes only to native_host_debug.log), so a
-    # mis-installed venv would otherwise fail silently the first time
-    # Chrome opens the host — surface the error here instead.
-    try:
-        subprocess.run(
-            [python_path, "-c", "import cortex.libs.schemas.native_messaging"],
-            check=True,
-            timeout=5,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
+        (length,) = struct.unpack("<I", done.stdout[:4])
+        answer = json.loads(done.stdout[4:])
+        understood = (
+            done.returncode == 0
+            and length == len(done.stdout) - 4
+            and answer["command"] == "get_key"
+            and answer["key"] == load_token_or_none()
         )
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
-        stderr = ""
-        if isinstance(exc, subprocess.CalledProcessError) and exc.stderr:
-            stderr_bytes = exc.stderr if isinstance(exc.stderr, bytes) else b""
-            try:
-                stderr = stderr_bytes.decode("utf-8", errors="replace").strip()
-            except Exception:
-                stderr = ""
-        raise RuntimeError(
-            "Native host python lacks the cortex package "
-            f"({python_path}) — install with `pip install -e cortex` "
-            f"first. underlying error: {exc}; stderr: {stderr}"
-        ) from exc
-    return host_script
+    except (struct.error, ValueError, LookupError, TypeError):
+        understood = False
+    if not understood:
+        said = done.stderr.decode("utf-8", "replace").strip()[-1000:]
+        raise RuntimeError(f"the native host does not answer as it should. {said}".strip())
 
 
-def _scan_browser_for_cortex_ids(browser_root: str) -> set[str]:
-    """Scan a browser's profiles for existing Cortex extension IDs.
-
-    Checks both Preferences and Secure Preferences across all profiles.
-    """
-    ids: set[str] = set()
-
-    root = Path(browser_root)
-    profile_dirs = ["Default"]
-    try:
-        profile_dirs.extend(
-            sorted(
-                entry.name
-                for entry in root.iterdir()
-                if entry.is_dir() and entry.name.startswith("Profile ")
-            )
-        )
-    except OSError:
-        pass
-
-    for profile in profile_dirs:
-        for pref_file in ["Secure Preferences", "Preferences"]:
-            pref_path = os.path.join(browser_root, profile, pref_file)
-            if not os.path.exists(pref_path):
-                continue
-            try:
-                with open(pref_path) as f:
-                    data = json.load(f)
-                if not isinstance(data, dict):
-                    continue
-                extensions = data.get("extensions")
-                if not isinstance(extensions, dict):
-                    continue
-                exts = extensions.get("settings")
-                if not isinstance(exts, dict):
-                    continue
-                for ext_id, info in exts.items():
-                    if (
-                        not isinstance(ext_id, str)
-                        or _EXTENSION_ID_PATTERN.fullmatch(ext_id) is None
-                        or not isinstance(info, dict)
-                    ):
-                        continue
-                    # The release key makes this ID deterministic. Recognise it
-                    # even when Chromium stores a localised ``__MSG_*`` name or
-                    # omits the unpacked path from Preferences.
-                    if ext_id == FIXED_EXTENSION_ID:
-                        ids.add(ext_id)
-                        continue
-                    embedded_manifest = info.get("manifest")
-                    name = (
-                        embedded_manifest.get("name", "")
-                        if isinstance(embedded_manifest, dict)
-                        else ""
-                    )
-                    path = info.get("path", "")
-                    if not isinstance(name, str) or not isinstance(path, str):
-                        continue
-                    searchable = (name + " " + path).lower()
-                    if any(kw in searchable for kw in _CORTEX_KEYWORDS):
-                        ids.add(ext_id)
-            except (json.JSONDecodeError, KeyError, OSError):
-                continue
-
-    return ids
+# -- the manifests -----------------------------------------------------------
 
 
-def _canonical_browser_name(browser: str) -> str:
-    canonical = _BROWSER_ALIASES.get(browser.strip().lower(), browser.strip())
-    if canonical not in BROWSER_PROFILES:
-        supported = ", ".join(sorted(BROWSER_PROFILES))
-        raise ValueError(f"Unsupported Chromium browser {browser!r}; expected one of {supported}")
-    return canonical
-
-
-def _selected_browsers(target_browsers: Iterable[str] | None) -> tuple[str, ...]:
-    if target_browsers is None:
-        return tuple(
-            browser
-            for browser, browser_root in BROWSER_PROFILES.items()
-            if os.path.isdir(browser_root)
-        )
-    canonical = {_canonical_browser_name(browser) for browser in target_browsers}
-    return tuple(browser for browser in BROWSER_PROFILES if browser in canonical)
+def _browser(name: str) -> str:
+    full = _SHORT.get(name.strip().lower(), name.strip())
+    if full not in BROWSER_PROFILES:
+        raise ValueError(f"nobody knows a browser {name!r}")
+    return full
 
 
 def _manifest_path(browser: str) -> Path:
-    canonical = _canonical_browser_name(browser)
-    return (
-        Path(BROWSER_PROFILES[canonical])
-        / "NativeMessagingHosts"
-        / f"{HOST_NAME}.json"
-    )
+    folder = Path(BROWSER_PROFILES[_browser(browser)])
+    return folder / "NativeMessagingHosts" / f"{HOST_NAME}.json"
 
 
-def _write_manifest_atomic(path: Path, manifest: dict[str, Any]) -> None:
-    """Write one host manifest atomically with browser-readable permissions."""
+def _write(path: Path, text: str, *, mode: int) -> None:
+    """In one piece, so that a browser never reads half of it."""
 
     path.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
-    temporary_name: str | None = None
+    descriptor, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            dir=path.parent,
-            prefix=f".{path.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as handle:
-            temporary_name = handle.name
-            json.dump(manifest, handle, indent=2)
-            handle.write("\n")
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.chmod(temporary_name, 0o644)
-        os.replace(temporary_name, path)
-        temporary_name = None
-    finally:
-        if temporary_name is not None:
-            try:
-                os.unlink(temporary_name)
-            except FileNotFoundError:
-                pass
-
-
-def _trusted_host_paths() -> set[Path]:
-    """Return the only host locations Cortex itself can provision."""
-
-    return {
-        Path(DEVELOPMENT_HOST_DIR).resolve() / "native_host.py",
-        (
-            Path("/Applications/Cortex.app/Contents/MacOS")
-            / PACKAGED_HOST_EXECUTABLE
-        ).resolve(),
-    }
+        with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+            file.write(text)
+        os.chmod(name, mode)
+        os.replace(name, path)
+    except BaseException:
+        Path(name).unlink(missing_ok=True)
+        raise
 
 
 def verify_browser_installation(
-    browser: str,
-    *,
-    expected_host_path: str | Path | None = None,
+    browser: str, *, expected_host_path: str | Path | None = None
 ) -> NativeHostVerification:
-    """Validate one browser manifest and execute its registered host.
+    """Whether this browser would reach Cortex, tried out as it would do it.
 
-    This is deliberately stronger than ``Path.exists()``.  It checks the
-    manifest contract, every Cortex origin currently found in that browser,
-    executable permissions, and a framed ``status`` response from the exact
-    path the browser will launch.
+    Whatever else the manifest names is not started, and not taken for ours: only the host of the
+    app and that of a checkout are, or ``expected_host_path`` instead of them.
     """
 
-    canonical = _canonical_browser_name(browser)
-    browser_root = BROWSER_PROFILES[canonical]
-    manifest_path = _manifest_path(canonical)
-    extension_ids = tuple(sorted(_scan_browser_for_cortex_ids(browser_root)))
-    required_ids = {FIXED_EXTENSION_ID, *extension_ids}
-    required_origins = {f"chrome-extension://{extension_id}/" for extension_id in required_ids}
-
-    if not manifest_path.is_file():
-        return NativeHostVerification(
-            browser=canonical,
-            manifest_path=manifest_path,
-            manifest_valid=False,
-            host_path=None,
-            host_executable=False,
-            host_responded=False,
-            extension_ids=extension_ids,
-            error="native messaging manifest is missing",
-        )
+    name = _browser(browser)
+    ours = [_in(Path(APP)), _copy()] if expected_host_path is None else [Path(expected_host_path)]
     try:
-        payload = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        return NativeHostVerification(
-            browser=canonical,
-            manifest_path=manifest_path,
-            manifest_valid=False,
-            host_path=None,
-            host_executable=False,
-            host_responded=False,
-            extension_ids=extension_ids,
-            error=f"native messaging manifest is unreadable: {exc}",
-        )
-
-    raw_host_path = payload.get("path") if isinstance(payload, dict) else None
-    host_path = Path(raw_host_path) if isinstance(raw_host_path, str) else None
-    origins = payload.get("allowed_origins") if isinstance(payload, dict) else None
-    origin_set = set(origins) if isinstance(origins, list) and all(
-        isinstance(origin, str) for origin in origins
-    ) else set()
-    trusted_paths = (
-        {Path(expected_host_path).resolve()}
-        if expected_host_path is not None
-        else _trusted_host_paths()
-    )
-    normalized_host_path = (
-        host_path.resolve() if host_path is not None and host_path.is_absolute() else None
-    )
-    manifest_valid = bool(
-        isinstance(payload, dict)
-        and payload.get("name") == HOST_NAME
-        and payload.get("type") == "stdio"
-        and host_path is not None
-        and host_path.is_absolute()
-        and normalized_host_path in trusted_paths
-        and origin_set == required_origins
-        and isinstance(origins, list)
-        and len(origins) == len(origin_set)
-    )
-    if not manifest_valid:
-        return NativeHostVerification(
-            browser=canonical,
-            manifest_path=manifest_path,
-            manifest_valid=False,
-            host_path=host_path,
-            host_executable=False,
-            host_responded=False,
-            extension_ids=extension_ids,
-            error="native messaging manifest has stale or invalid fields",
-        )
-
-    assert host_path is not None
-    host_executable = host_path.is_file() and os.access(host_path, os.X_OK)
-    if not host_executable:
-        return NativeHostVerification(
-            browser=canonical,
-            manifest_path=manifest_path,
-            manifest_valid=True,
-            host_path=host_path,
-            host_executable=False,
-            host_responded=False,
-            extension_ids=extension_ids,
-            error=f"registered native host is missing or not executable: {host_path}",
-        )
+        manifest = _told(name)
+        host = next(host for host in ours if _names(manifest, host))
+    except FileNotFoundError:
+        return NativeHostVerification(name, "nobody has told this browser where Cortex is")
+    except (OSError, ValueError, StopIteration):
+        return NativeHostVerification(name, "this browser was told something else")
     try:
-        _probe_native_host(str(host_path))
-    except RuntimeError as exc:
-        return NativeHostVerification(
-            browser=canonical,
-            manifest_path=manifest_path,
-            manifest_valid=True,
-            host_path=host_path,
-            host_executable=True,
-            host_responded=False,
-            extension_ids=extension_ids,
-            error=str(exc),
-        )
-    return NativeHostVerification(
-        browser=canonical,
-        manifest_path=manifest_path,
-        manifest_valid=True,
-        host_path=host_path,
-        host_executable=True,
-        host_responded=True,
-        extension_ids=extension_ids,
-    )
+        _probe(host)
+    except RuntimeError as error:
+        return NativeHostVerification(name, str(error))
+    return NativeHostVerification(name)
+
+
+def _told(browser: str) -> dict[str, object]:
+    """What stands in its manifest. Raises ``OSError`` or ``ValueError`` if nobody can read it."""
+
+    said = json.loads(_manifest_path(browser).read_text(encoding="utf-8"))
+    if not isinstance(said, dict):
+        raise ValueError("no manifest")
+    return said
+
+
+def _names(manifest: dict[str, object], host: Path) -> bool:
+    """This host, for our extension alone. How it is described does not matter."""
+
+    wanted = _manifest(host)
+    return all(manifest.get(part) == wanted[part] for part in wanted if part != "description")
+
+
+def _manifest(host: Path) -> dict[str, object]:
+    return {
+        "name": HOST_NAME,
+        "description": "Starts and stops Cortex for its extension",
+        "path": str(host),
+        "type": "stdio",
+        "allowed_origins": [ORIGIN],
+    }
 
 
 def install(
-    *,
-    project_root: str | None = None,
-    target_browsers: Iterable[str] | None = None,
+    *, project_root: str | None = None, target_browsers: Iterable[str] | None = None
 ) -> bool:
-    """Install the native messaging host manifest for all detected browsers.
+    """Tell the browsers where Cortex is. Says whether there was one.
 
-    Args:
-        project_root: Override the project root directory. Used by the
-            desktop app's ConnectionsPanel to pass the canonical
-            ``/Applications/Cortex.app`` path instead of the running
-            (possibly translocated) path.
-        target_browsers: Optional browser display names. When supplied, the
-            corresponding user-data roots are created even before first browser
-            launch. This prevents a Connect Chrome action from succeeding only
-            because an unrelated Edge profile happened to exist.
+    ``project_root`` is the app, where macOS will find it tomorrow. Without it, this checkout is
+    meant. ``target_browsers`` are told also if they were never started before. Otherwise it is
+    every browser that has a folder. Raises ``RuntimeError``, and tells nobody anything, if the
+    host does not answer.
     """
-    if project_root is not None:
-        # Packaged mode resolves the dedicated executable in Contents/MacOS.
-        # ``source_script`` remains an inert compatibility argument to keep the
-        # source/dev preparation helper's API narrow.
-        host_script = os.path.join(
-            project_root,
-            "Contents",
-            "Resources",
-            "cortex",
-            "scripts",
-            "native_host.py",
-        )
-    else:
-        script_dir = os.path.dirname(os.path.abspath(__file__))
-        host_script = os.path.join(script_dir, "native_host.py")
 
-    if project_root is None and not os.path.exists(host_script):
-        print(f"Error: Native host script not found at {host_script}")
-        sys.exit(1)
+    host = _prepare_host(Path(project_root) if project_root else None)
+    wanted = (
+        [name for name, folder in BROWSER_PROFILES.items() if os.path.isdir(folder)]
+        if target_browsers is None
+        else sorted({_browser(name) for name in target_browsers})
+    )
+    for name in wanted:
+        _write(_manifest_path(name), json.dumps(_manifest(host), indent=2) + "\n", mode=0o644)
+        print(f"{name} knows where Cortex is.")
+    return bool(wanted)
 
-    host_script = _prepare_host_script(host_script, project_root=project_root)
 
-    # Collect browser-local extension IDs. A Chrome-only legacy extension ID
-    # must never be authorised in Edge (or vice versa).
-    detected_ids: dict[str, set[str]] = {}
+def renew(*, project_root: str | None = None) -> tuple[str, ...]:
+    """After an update: whatever an earlier version has told a browser is told anew. The app may have
+    been elsewhere then, its host may be an old one, and that one may let other extensions ask it too.
 
-    print()
-    print("Scanning browser profiles for existing Cortex extensions...")
-    for browser, browser_root in BROWSER_PROFILES.items():
-        if not os.path.isdir(browser_root):
-            continue
-        found = _scan_browser_for_cortex_ids(browser_root)
-        if found:
-            detected_ids[browser] = found
-            for eid in found:
-                print(f"  Found in {browser}: {eid}")
-    print()
+    Nobody is asked, because somebody has connected that browser before. One that was never told is
+    not told now, and what is right already starts nothing. The app leaves a checkout alone whose host
+    works, and a checkout renews only the copy that it has made itself. Returns whom it has told.
+    Raises as :func:`install` does.
+    """
 
-    selected_browsers = _selected_browsers(target_browsers)
-    installed_browsers: list[str] = []
+    app = Path(project_root) if project_root else None
+    outdated = tuple(name for name in BROWSER_PROFILES if _is_outdated(name, app))
+    if outdated:
+        install(project_root=project_root, target_browsers=outdated)
+    return outdated
 
-    for browser in selected_browsers:
-        browser_ids = {FIXED_EXTENSION_ID, *detected_ids.get(browser, set())}
-        allowed_origins = [
-            f"chrome-extension://{extension_id}/"
-            for extension_id in sorted(browser_ids)
-        ]
-        manifest = {
-            "name": HOST_NAME,
-            "description": "Cortex daemon launcher for browser extension",
-            "path": host_script,
-            "type": "stdio",
-            "allowed_origins": allowed_origins,
-        }
-        manifest_path = _manifest_path(browser)
-        _write_manifest_atomic(manifest_path, manifest)
 
-        installed_browsers.append(browser)
-        print(f"  Installed for {browser}")
+def _is_outdated(browser: str, app: Path | None) -> bool:
+    """It was told of a Cortex, and not of the one there is now."""
 
-    if not installed_browsers:
-        print("  Warning: No Chromium browsers detected!")
+    try:
+        manifest = _told(browser)
+    except (OSError, ValueError):
         return False
-    else:
-        print()
-        failed_verifications: list[str] = []
-        for browser in installed_browsers:
-            verification = verify_browser_installation(
-                browser,
-                expected_host_path=host_script,
-            )
-            if not verification.ok:
-                failed_verifications.append(
-                    f"{browser}: {verification.error or 'verification failed'}"
-                )
-        if failed_verifications:
-            raise RuntimeError(
-                "Native messaging installation did not pass its protocol probe: "
-                + "; ".join(failed_verifications)
-            )
-        print(f"Installed and verified for {len(installed_browsers)} browser(s).")
-        print()
-        print("IMPORTANT: Restart your browser (Cmd+Q, reopen) for changes to take effect.")
-        return True
+    host = Path(str(manifest.get("path")))
+    if manifest.get("name") != HOST_NAME or host.name not in (PACKAGED_HOST_EXECUTABLE, _COPY):
+        return False
+    if app is None:
+        return host == _copy() and _is_an_old_copy(host)
+    if host == _copy():
+        return not verify_browser_installation(browser).ok
+    return host.name == PACKAGED_HOST_EXECUTABLE and not _names(manifest, _in(app))
+
+
+def _is_an_old_copy(host: Path) -> bool:
+    """Of this very checkout: its Python stands in the first line, and below it something else."""
+
+    try:
+        there, now = host.read_text(encoding="utf-8"), _source()
+    except (OSError, ValueError):
+        return False
+    return there != now and there.partition("\n")[0] == now.partition("\n")[0]
 
 
 def main() -> int:
-    """Entry point. Returns 0 on success, 1 when no browsers were
-    detected so the build script / CI can fail fast instead of silently
-    shipping a daemon with no extension wiring.
-    """
     if not install():
-        print(
-            "ERROR: Native messaging host could NOT be installed (no "
-            "supported browsers detected).\n"
-            "       Install Chrome / Edge / Brave / Vivaldi / Arc and "
-            "re-run this script.",
-            file=sys.stderr,
-        )
+        print("There is no browser here that Cortex knows.", file=sys.stderr)
         return 1
+    print("Quit the browser with Cmd+Q and open it again, so that it reads this.")
     return 0
 
 

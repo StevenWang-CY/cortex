@@ -1,0 +1,15 @@
+{
+ "why": "How much may be remembered to undo one step. Both participants have to refuse the same change, so what is counted is the bytes that end up in a file, and not the letters or the escapes of one language.",
+ "cases": [
+  {"letter": "a", "times": 16373, "fits": true},
+  {"letter": "a", "times": 16374, "fits": false},
+  {"letter": "é", "times": 8186, "fits": true},
+  {"letter": "é", "times": 8187, "fits": false},
+  {"letter": "😀", "times": 4093, "fits": true},
+  {"letter": "😀", "times": 4094, "fits": false},
+  {"letter": "\"", "times": 8186, "fits": true},
+  {"letter": "\"", "times": 8187, "fits": false},
+  {"letter": "\ud83d", "times": 2728, "fits": true},
+  {"letter": "\ud83d", "times": 2729, "fits": false}
+ ]
+}

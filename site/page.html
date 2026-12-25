@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cortex keeps your place</title>
+<meta name="description" content="A Mac app that draws your day as one line, across every Mac you work on, and offers help you can take back.">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="{{ paper }}">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="{{ paper_dark }}">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="preload" href="voice.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#top">{{ mark }}Cortex</a>
+  <nav>
+    <a class="press" href="{{ repository }}/blob/main/docs/README.md">Documentation</a>
+    <a class="press" href="{{ repository }}">Code</a>
+  </nav>
+</header>
+
+<main id="top" class="day-long">
+  <div class="lanes" aria-hidden="true"><span>MacBook</span><span>Studio</span></div>
+  <div class="track" aria-hidden="true">
+    <div class="ahead"></div>
+    <div class="marker"><span id="clock"></span></div>
+  </div>
+
+  <section class="at one first" data-time="8:32"{{ line 8:32 9:40 }}>
+    {{ hard }}
+    <h1>Cortex keeps your place.</h1>
+    <p class="say">A Mac app that draws your day as one line, across every Mac you work on. When you go round in circles it says so once, offers what it can do about it, and undoes it if you ask.</p>
+    <p class="bar"><a class="press main" href="{{ repository }}#install">Install</a> <span class="aside">macOS 13 or later. Free. Alpha: it works, and it will change.</span></p>
+  </section>
+
+  <section class="at one" data-time="9:40"{{ line 9:40 11:18 }}>
+    <h2>The line is you.</h2>
+    <p class="say">One ruled line for each Mac, one stroke for wherever you are. Where you stop, it stops. Where you were with one thing for long it is heavier, and what was hard going is underlined, with the reason. There is no score, no streak and no colour for a bad day.</p>
+  </section>
+
+  <section class="at one-two beside" data-time="11:18">
+    <h2>At the other desk, everything is where you left it.</h2>
+    <p class="say">The file and the line, the page and how far you were. If you allow it, the Mac you left offers them to the Mac you sit down at. Nothing opens until you press.</p>
+    {{ window }}
+  </section>
+
+  <section class="at two beside" data-time="11:58">
+    <h2>When you go round in circles, it says so once.</h2>
+    <p class="say">There are four reasons for it to speak. Each comes with one step that it can take for you.</p>
+    <ul class="rows reasons spoken">
+      <li><div class="line"><strong>The same error for eight minutes</strong><span>the page that explains it</span></div></li>
+      <li><div class="line"><strong>A third failed attempt at one problem</strong><span>the idea behind it</span></div></li>
+      <li><div class="line"><strong>Twenty minutes of videos, with a goal named</strong><span>where you left off</span></div></li>
+      <li><div class="line"><strong>Eight pages in four minutes</strong><span>the one you had stayed with</span></div></li>
+    </ul>
+    <p class="say">It waits until you save, until a run ends or your hands rest, and never speaks in the middle of a line. Once a day, after long work, it may also offer a break.</p>
+    {{ slip }}
+    <p class="say">Every change is written down before it is made. That is why it can be taken back for five minutes, even if the browser crashes in between. What you have used since is yours and stays.</p>
+  </section>
+
+  <section class="at none short" data-time="12:42">
+    <p class="say">Lunch. The line stops, and nobody asks.</p>
+  </section>
+
+  <section class="at two-one" data-time="13:20"{{ line 13:58 15:10 }}>
+    <h2>Only the Mac you are at may speak.</h2>
+    <p class="say">You open the MacBook again, and the Studio keeps to itself. Two Macs never say the same thing twice.</p>
+  </section>
+
+  <section class="at one" data-time="15:10" id="pause"{{ line 15:10 17:40 }}>
+    <h2>Pause means pause.</h2>
+    <p class="say">Press it on one Mac and all of them are quiet: no suggestions, and no sensing either. It counts when you were on a train and out of touch. It ends when its time is up or when you lift it, never because another Mac did not know of it.</p>
+    <p class="bar"><button type="button" class="press main" id="hold">Pause</button> <span class="under" id="held" role="status"></span></p>
+  </section>
+
+  <section class="at one last" data-time="17:40">
+    <h2>That was the day.</h2>
+    <p class="say">{{ worked }} on two Macs. {{ longest }} It stays on your own Macs for half a year, or until you erase it.</p>
+    <ul class="rows begin"><li>{{ begin }}</li></ul>
+  </section>
+</main>
+
+<figure class="sheet-of-day">
+  {{ day }}
+</figure>
+
+<div class="after">
+  <section>
+    <h2>What never leaves this Mac</h2>
+    <p class="say">How long you stayed with one thing, and what was hard going. What the camera sees, should you ever let it look. Which keys you press, because Cortex never learns that: macOS tells it when you touched something last, and it asks for no permission to know more. Code, the text of pages, passwords, paths.</p>
+  </section>
+  <section>
+    <h2>What your Macs tell each other</h2>
+    <p class="say">The line of the day, pauses, goals and limits, sealed before they leave. A relay passes them on. You run it yourself, on a Mac mini or on a free Cloudflare plan. It sees sizes and times, and can read nothing.</p>
+  </section>
+  <section class="wide">
+    <h2>{{ count }} mistakes, planted on purpose</h2>
+    <p class="say">A test that never fails says little. So a simulator is given Cortex’s own code with one mistake put back in, together with closing lids, broken connections, wrong clocks and dying processes. It has to notice.</p>
+    <p class="say">Here is one of them. The MacBook was allowed to speak when its lid was closed. It is opened again, and the clock that most programs would ask says that it still may: that clock stood still while the Mac slept.</p>
+    <figure id="lid">
+      <div class="bar" role="group" aria-label="Which recording">
+        <button type="button" class="press" aria-pressed="true" data-show="mistake">With that clock</button>
+        <button type="button" class="press" aria-pressed="false" data-show="right">With one that counts sleep</button>
+      </div>
+      <div class="plates">
+        {{ lid_mistake }}
+        {{ lid }}
+      </div>
+      <figcaption class="aside">Recorded while the code ran. Thick: may speak. Pale: for how long. Slanted: a letter to the relay.</figcaption>
+    </figure>
+    <h3 class="aside">{{ shown }} of them</h3>
+    {{ mistakes }}
+    <p class="say">It can show errors and never their absence. What was assumed, promised and left untried is written down in <a href="{{ repository }}/blob/main/docs/linked-macs.md">Linked Macs</a>. The part that knows how to take a change back is a library of its own, <a href="{{ repository }}/tree/main/packages/countermand">countermand</a>.</p>
+  </section>
+</div>
+
+<footer>
+  <span class="brand">{{ mark }}Cortex</span>
+  <nav>
+    <a class="press" href="{{ repository }}#install">Install</a>
+    <a class="press" href="{{ repository }}">Code</a>
+    <a class="press" href="{{ repository }}/blob/main/docs/limitations.md">What it cannot do</a>
+    <a class="press" href="{{ repository }}/blob/main/LICENSE">MIT</a>
+  </nav>
+</footer>
+<script src="site.js" defer></script>
+</body>
+</html>

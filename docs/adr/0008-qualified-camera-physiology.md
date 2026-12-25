@@ -21,7 +21,7 @@ why it could not have passed a gate as it stood: it published about 8 % of
 windows, its signal-presence test did not distinguish right rates from wrong
 ones, and it could never publish a breathing rate. The estimator was rebuilt
 and re-measured; the method, figures and limits are in the
-[qualification report](../research/physiology-qualification.md).
+[qualification report](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/research/physiology-qualification.md).
 
 The evidence is real and narrow. Heart rate and SDNN agree with ECG (mean
 errors 1.8 BPM and 8.2 ms) on one participant. On two participants with
@@ -113,5 +113,5 @@ of stress, and product copy must keep saying so.
   a reference respiration sensor, and the prospective study that would show
   whether a fused score predicts a need for support.
 
-Evidence: [qualification report](../research/physiology-qualification.md),
-[model card v3](../model-cards/deterministic-support-v3.md).
+Evidence: [qualification report](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/research/physiology-qualification.md),
+[model card v3](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/model-cards/deterministic-support-v3.md).

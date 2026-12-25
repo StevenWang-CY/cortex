@@ -1,28 +1,13 @@
-"""Anthropic SDK transport — provider-routed Claude API access.
+"""Claude, as something that can be asked, before anybody has thought about what to ask.
 
-This package provides a single entry point for constructing the appropriate
-Anthropic async client based on ``LLMConfig.provider`` (or the
-``ANTHROPIC_PROVIDER`` environment variable, default ``bedrock``), plus the
-per-model capability table and pricing used by the planner. The Cortex
-daemon never depends on a specific transport — all Claude calls go through
-this layer.
+===================  ==============================================================
+:mod:`~.models`      Which models there are, and what each of them costs.
+:mod:`~.providers`   Through whom they can be asked. The one table that knows them.
+:mod:`~.keys`        What a key looks like, and where the one of this Mac is found.
+:mod:`~.google`      The sign-in that Google's own programs keep on this Mac.
+:mod:`~.wire`        One question over Anthropic's SDK, and what became of it.
+===================  ==============================================================
+
+Nothing large is loaded by importing any of these. The SDK comes with the first key that is
+found, the Keychain with the first look into it, and Google's library with its sign-in.
 """
-
-from cortex.libs.llm.anthropic_client import (
-    MODEL_CAPABILITIES,
-    ModelCapabilities,
-    build_anthropic_sdk_client,
-    model_capabilities,
-    resolve_anthropic_model_id,
-)
-from cortex.libs.llm.pricing import normalize_model_id, usd_cost
-
-__all__ = [
-    "MODEL_CAPABILITIES",
-    "ModelCapabilities",
-    "build_anthropic_sdk_client",
-    "model_capabilities",
-    "normalize_model_id",
-    "resolve_anthropic_model_id",
-    "usd_cost",
-]

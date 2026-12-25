@@ -1,0 +1,7 @@
+{
+  "name": "@cortex/shared",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What the browser and the editor extension have in common. Their bundlers read these files where they are.",
+  "type": "module"
+}

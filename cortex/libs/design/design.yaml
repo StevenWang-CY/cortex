@@ -1,0 +1,83 @@
+# What Cortex looks like, once, for every surface.
+#
+# `python -m cortex.scripts.sync_design` turns this into
+#   cortex/apps/shared/src/ui/tokens.css        browser and editor
+#   cortex/apps/desktop_shell/theme/tokens.py   desktop
+# and `--check` fails when either no longer matches. docs/design.md says how the
+# pieces are used and why there are so few of them.
+version: 3
+
+# OKLCH: lightness in percent, chroma, hue. Two inks, one paper, one marker.
+# There are no colours for good and bad, calm and strained: Cortex says those
+# things in words, or not at all.
+palette:
+  day:
+    paper:   [96.4, 0.007, 158]   # the page
+    sheet:   [98.8, 0.004, 158]   # what lies on top of somebody else's window
+    ink:     [26, 0.032, 168]     # the person's line, titles, the main button
+    ink_2:   [44, 0.022, 168]     # sentences under a title
+    ink_3:   [51, 0.017, 168]     # labels, hours, places
+    lane:    [63.5, 0.015, 164]   # one Mac: a ruled line, full width
+    rule:    [86.5, 0.012, 160]   # hours, and the edge of a list
+    rule_2:  [91.5, 0.009, 160]   # between rows
+    mark:    [91.5, 0.172, 104]   # the highlighter: now, here, can still be undone
+    on_mark: [26, 0.032, 168]
+    stop:    [52, 0.18, 32]       # destroys something
+  night:
+    paper:   [20.5, 0.017, 168]
+    sheet:   [24.5, 0.018, 168]
+    ink:     [93, 0.012, 140]
+    ink_2:   [77, 0.015, 150]
+    ink_3:   [68, 0.015, 155]
+    lane:    [53, 0.017, 160]
+    rule:    [35, 0.018, 165]
+    rule_2:  [29, 0.017, 166]
+    mark:    [91.5, 0.172, 104]
+    on_mark: [26, 0.032, 168]
+    stop:    [72, 0.15, 32]
+
+# For whoever has switched on "Increase contrast" in the settings of the system: what is drawn in
+# the one is drawn in the other then. No line is a mere hint, and no word is quiet.
+contrast:
+  rule: lane
+  rule_2: lane
+  ink_3: ink_2
+
+type:
+  # Ysabeau Office speaks: sentences, names, times. The system face works:
+  # labels, buttons, fields. Nothing is set in capitals.
+  voice: "Ysabeau Office"
+  mono: "Menlo"
+  # Size and line height in pixels, weight, letter spacing in em.
+  roles:
+    lead:  { face: voice, size: 33, line: 35, weight: 480, track: -0.014 }
+    title: { face: voice, size: 24, line: 28, weight: 490, track: -0.008 }
+    head:  { face: voice, size: 19, line: 24, weight: 500, track: -0.004 }
+    row:   { face: voice, size: 16, line: 21, weight: 500, track: 0 }
+    label: { face: voice, size: 14, line: 18, weight: 500, track: 0 }
+    hour:  { face: voice, size: 13, line: 16, weight: 500, track: 0 }
+    body:  { face: ui,    size: 13, line: 19, weight: 400, track: 0 }
+    small: { face: ui,    size: 12, line: 17, weight: 400, track: 0 }
+    press: { face: ui,    size: 13, line: 16, weight: 500, track: 0 }
+
+space:
+  hair: 4
+  tight: 8
+  snug: 12
+  block: 20
+  gutter: 24
+  section: 32
+
+shape:
+  button_height: 30
+  button_radius: 4
+  sheet_radius: 10
+  mark_radius: 2
+
+# Milliseconds. Things settle quickly and leave more quickly. `draw` is the
+# day's line being drawn, once a day and at one pace, and nothing else takes that long.
+motion:
+  settle: 240
+  leave: 140
+  draw: 900
+  ease: [0.22, 1, 0.36, 1]

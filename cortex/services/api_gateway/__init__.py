@@ -1,16 +1,4 @@
-# API Gateway - FastAPI backend + WebSocket server
-from cortex.services.api_gateway.app import ServiceRegistry, create_app, registry
-from cortex.services.api_gateway.websocket_server import (
-    WebSocketClient,
-    WebSocketServer,
-    WSMessage,
-)
+"""How the desktop, browsers and editors reach Cortex: over a socket, and over HTTP.
 
-__all__ = [
-    "ServiceRegistry",
-    "WSMessage",
-    "WebSocketClient",
-    "WebSocketServer",
-    "create_app",
-    "registry",
-]
+Both listen on this Mac alone, and nobody gets anything out of them without its key.
+"""

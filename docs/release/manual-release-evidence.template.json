@@ -18,85 +18,97 @@
     {
       "id": "artifact.identity",
       "result": "blocked",
-      "observed": "Template only; verify signatures, hashes, attestations, and notarization.",
+      "observed": "Not tried yet. What to try is in docs/release.md.",
       "evidence_files": []
     },
     {
       "id": "install.launch",
       "result": "blocked",
-      "observed": "Template only; install to Applications and launch the installed copy.",
+      "observed": "Not tried yet. What to try is in docs/release.md.",
       "evidence_files": []
     },
     {
       "id": "onboarding.keyboard_voiceover",
       "result": "blocked",
-      "observed": "Template only; complete onboarding by keyboard and with VoiceOver.",
+      "observed": "Not tried yet. What to try is in docs/release.md.",
       "evidence_files": []
     },
     {
       "id": "permissions.deny_grant_revoke",
       "result": "blocked",
-      "observed": "Template only; exercise permission denial, grant, and revocation paths.",
+      "observed": "Not tried yet. What to try is in docs/release.md.",
       "evidence_files": []
     },
     {
       "id": "credentials.keychain_containment",
       "result": "blocked",
-      "observed": "Template only; prove BYOK containment and absence from every export surface.",
+      "observed": "Not tried yet. What to try is in docs/release.md.",
       "evidence_files": []
     },
     {
       "id": "browser.chrome_native",
       "result": "blocked",
-      "observed": "Template only; install Chrome integration and exercise native lifecycle.",
+      "observed": "Not tried yet. What to try is in docs/release.md.",
       "evidence_files": []
     },
     {
       "id": "browser.edge_native",
       "result": "blocked",
-      "observed": "Template only; install Edge integration and exercise native lifecycle.",
+      "observed": "Not tried yet. What to try is in docs/release.md.",
       "evidence_files": []
     },
     {
       "id": "editor.vscode",
       "result": "blocked",
-      "observed": "Template only; install, update, exercise, and uninstall the VS Code package.",
+      "observed": "Not tried yet. What to try is in docs/release.md.",
       "evidence_files": []
     },
     {
       "id": "runtime.lifecycle_camera_tcc",
       "result": "blocked",
-      "observed": "Template only; exercise lifecycle, camera selection, TCC, sleep, and failure modes.",
+      "observed": "Not tried yet. What to try is in docs/release.md.",
       "evidence_files": []
     },
     {
       "id": "authority.transaction_restore",
       "result": "blocked",
-      "observed": "Template only; prove inert proposal, exact authorization, receipt, and restore.",
+      "observed": "Not tried yet. What to try is in docs/release.md.",
       "evidence_files": []
     },
     {
       "id": "fault.recovery",
       "result": "blocked",
-      "observed": "Template only; inject transaction, disconnect, crash, and shutdown failures.",
+      "observed": "Not tried yet. What to try is in docs/release.md.",
       "evidence_files": []
     },
     {
       "id": "update.migration",
       "result": "blocked",
-      "observed": "Template only; update from the prior version and verify durable migration.",
+      "observed": "Not tried yet. What to try is in docs/release.md.",
       "evidence_files": []
     },
     {
       "id": "export.delete",
       "result": "blocked",
-      "observed": "Template only; verify scoped export, guarded deletion, and complete erasure.",
+      "observed": "Not tried yet. What to try is in docs/release.md.",
+      "evidence_files": []
+    },
+    {
+      "id": "macs.linked",
+      "result": "blocked",
+      "observed": "Not tried yet. What to try is in docs/release.md.",
+      "evidence_files": []
+    },
+    {
+      "id": "sleep.night",
+      "result": "blocked",
+      "observed": "Not tried yet. What to try is in docs/release.md.",
       "evidence_files": []
     },
     {
       "id": "uninstall.cleanup",
       "result": "blocked",
-      "observed": "Template only; uninstall integrations and verify ports, processes, and camera cleanup.",
+      "observed": "Not tried yet. What to try is in docs/release.md.",
       "evidence_files": []
     }
   ],

@@ -1,26 +1,13 @@
-"""Local capability token — file-backed shared secret.
+"""The key of this Mac: a random number in a file that only its owner can read.
 
-Lives at ``<config_dir>/auth.token`` (e.g. on macOS
-``~/Library/Application Support/Cortex/auth.token``) with mode 0600 so
-only the daemon's user (and root) can read it. Generated lazily the
-first time the daemon starts; reused across restarts so legitimate
-clients (desktop_shell controller, native-messaging host) can cache it.
+Any page in a browser can speak to the ports of the Mac it is shown on, and so can any
+extension. None of them can read this file. So whoever wants something from Cortex has to know what
+is in it: the app, an editor, and the extension of the browser, which cannot read files either and
+is handed the key by :mod:`cortex.scripts.native_host`. How they show that they know it, and do not
+say it to somebody else, is in :mod:`~cortex.libs.auth.greeting`.
 
-Threat model.
--------------
-The fix targets the **cross-origin localhost** threat where a malicious
-webpage or a hostile extension on the same machine speaks the daemon's
-protocol from a browser tab. Neither can read mode-0600 files; both can
-speak the protocol. Requiring the token on destructive endpoints
-(SHUTDOWN, /stop) closes the gap.
-
-Not in scope: a compromised user account, malware running as the user,
-or a debugger attached to the daemon process — those breach any
-local-only secret.
-
-Reading the token from a process that does not run as the user
-(e.g. a sandboxed extension) requires routing through ``native_host.py``
-(see F08). The native host runs as the user and can read the file.
+The first start makes the key, and it stays the same until the person wants another one. It is no
+protection from a program that runs as this person: that one can read whatever they can.
 """
 
 from __future__ import annotations
@@ -34,18 +21,16 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-AUTH_TOKEN_FILENAME = "auth.token"
-_TOKEN_BYTES = 32  # 256-bit secret → 64 hex chars.
+AUTH_TOKEN_FILENAME = "key"
+"""Not ``auth.token``, as up to version 0.6. The extensions of those versions showed their key to
+whoever listened in the place of Cortex. A stranger may know it, so it is never taken up."""
+_TOKEN_BYTES = 32
 
-# D9: ``verify_token`` runs on the event loop for every HTTP request and
-# every WS AUTH frame; re-reading the file each time was a blocking
-# syscall pair on the hot path. The reader below caches the parsed token
-# per path keyed on the file's (inode, mtime_ns, size) signature, so a
-# steady-state verification costs one ``stat`` and a rotation (which
-# ``os.replace``s a fresh inode into place) is picked up on the very next
-# call — the rotation test contract "old token rejected immediately" holds.
 _TokenSignature = tuple[int, int, int]
+"""The number of a file, when it was written, and its size."""
 _token_cache: dict[str, tuple[_TokenSignature, str | None]] = {}
+"""What was read last, by its path. The key is compared with every request, so the file is only read
+again if it is another one. A new key is a new file, and counts from the next request on."""
 _token_cache_lock = threading.Lock()
 
 
@@ -55,18 +40,13 @@ def _invalidate_token_cache(target: Path) -> None:
 
 
 def _write_token_file(target: Path, token: str) -> None:
-    """Persist ``token`` to ``target`` without ever exposing it world-readable.
+    """Write it into a new file, and put that in the place of the old one.
 
-    D10: the previous implementation used ``write_text`` (which creates
-    the file with ``0o666 & ~umask`` — typically 0644) and only then
-    ``chmod``-ed it to 0600, leaving a window in which any local user
-    could read the secret. The temp file is now created with
-    ``os.open(..., O_CREAT | O_EXCL, 0o600)`` so it never exists with a
-    wider mode, then atomically ``os.replace``-d over the target. A
-    unique temp name means a crashed earlier writer can never make
-    ``O_EXCL`` fail permanently, and ``O_NOFOLLOW`` (where available)
-    refuses to be redirected through a planted symlink.
+    Nobody else can read it at any moment: it is made with these rights and does not get them
+    later. Each has a name of its own, so what a crash has left is in nobody's way, and none is
+    written through a link that somebody has laid there.
     """
+
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(f".{target.name}.{secrets.token_hex(4)}.tmp")
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
@@ -83,10 +63,9 @@ def _write_token_file(target: Path, token: str) -> None:
         try:
             os.chmod(tmp, 0o600)
         except OSError:
-            # Non-POSIX filesystems may reject chmod; on Windows the ACL
-            # default is already user-only. Don't fail the daemon over it.
+            # Not every disk knows such rights, and on Windows only the owner can read it anyway.
             if sys.platform not in ("win32", "cygwin"):
-                logger.warning("Could not set 0600 on %s", tmp)
+                logger.warning("Others may be able to read the key: this disk knows no such rights")
         os.replace(tmp, target)
     except BaseException:
         try:
@@ -99,28 +78,16 @@ def _write_token_file(target: Path, token: str) -> None:
 
 
 def auth_token_path() -> Path:
-    """Return the absolute path to the auth-token file.
+    """Where it is: with the other small files of Cortex."""
 
-    Imports ``get_config_dir`` lazily so this module remains usable in
-    test contexts that stub out the rest of ``cortex.libs.utils``.
-    """
     from cortex.libs.utils.platform import get_config_dir
 
     return get_config_dir() / AUTH_TOKEN_FILENAME
 
 
 def load_or_create_token(path: Path | None = None) -> str:
-    """Return the persistent capability token, creating it if absent.
+    """The key, and a new one if there is none, or none that anybody could believe."""
 
-    The on-disk format is the raw hex token followed by a trailing
-    newline. The file is created mode 0600 atomically (write to a temp
-    sibling, ``chmod``, ``rename``) so the legitimate-token-window is
-    closed even if the daemon crashes mid-write.
-
-    On Windows, ``os.chmod(0o600)`` is a no-op for ACL semantics; the
-    file inherits the user's profile permissions, which already excludes
-    other accounts on a default install.
-    """
     target = path or auth_token_path()
     target.parent.mkdir(parents=True, exist_ok=True)
 
@@ -128,55 +95,30 @@ def load_or_create_token(path: Path | None = None) -> str:
     if existing is not None:
         return existing
     if target.exists():
-        logger.warning(
-            "Auth token at %s was empty, too short or unreadable; regenerating", target
-        )
+        logger.warning("The key was cut short, or nobody could read it")
 
     token = secrets.token_hex(_TOKEN_BYTES)
     _write_token_file(target, token)
-    logger.info("Generated new Cortex auth token at %s", target)
+    logger.info("This Mac has a key now")
     return token
 
 
 def rotate_token(path: Path | None = None) -> str:
-    """Replace the on-disk capability token with a freshly-minted one
-    and return the new value (audit Debt-2 Commit 5).
+    """Make another key. From now on the old one opens nothing, and whoever knows only that has to
+    read the file again."""
 
-    Atomic on POSIX: writes to a sibling ``.tmp`` file mode 0600 first,
-    then ``os.replace`` swaps it in. The old token is unrecoverable
-    after this call returns; existing clients that present the old
-    token will start getting 401 / WS close(1011) until they re-read
-    the file (the desktop_shell does this via
-    ``WebSocketBridge.refresh_auth_token``; the browser extension does
-    this via the native host's ``get_auth_token`` command on next
-    connect cycle).
-
-    Idempotency: callers may invoke rotation back-to-back; each call
-    returns a fresh token. There is no quota — the threat model
-    assumes the user actively chose to rotate.
-    """
     target = path or auth_token_path()
     target.parent.mkdir(parents=True, exist_ok=True)
     token = secrets.token_hex(_TOKEN_BYTES)
     _write_token_file(target, token)
-    logger.info("Rotated Cortex auth token at %s", target)
+    logger.info("This Mac has another key now")
     return token
 
 
 def load_token_or_none(path: Path | None = None) -> str | None:
-    """Read the existing token if present; never mint a new one.
+    """The key if there is one. Asking for it makes none: only the start of Cortex does that, and
+    whoever knocks at the door does not decide when there is a key."""
 
-    Audit-prod fix (P1-D): ``verify_token`` previously called
-    ``load_or_create_token`` to fetch the comparand, which provisioned
-    a fresh token to disk whenever the file was absent. A peer probing
-    a daemon mid-rotation (or before first start) could trigger token
-    creation. Verification must be side-effect-free; provisioning is
-    the daemon ``start()`` path's job.
-
-    D9: cached per path on the file's ``(st_ino, st_mtime_ns, st_size)``
-    signature — one ``stat`` per call in steady state, a re-read only
-    when the file actually changed (rotation replaces the inode).
-    """
     target = path or auth_token_path()
     key = str(target)
     try:
@@ -205,26 +147,13 @@ _DUMMY_TOKEN = "0" * (_TOKEN_BYTES * 2)
 
 
 def verify_token(presented: str | None, *, path: Path | None = None) -> bool:
-    """Constant-time compare of ``presented`` against the stored token.
+    """Whether this is the key. It never raises.
 
-    Returns ``False`` for any of: a missing/empty presented value, a
-    missing/unreadable token file, or a mismatch. Never raises — auth
-    failure must be observable but not exploitable as a probe.
-
-    Audit-prod fix (P1-D): pure read; no token is created on miss. Use
-    :func:`load_or_create_token` only from the daemon boot path.
-
-    Constant-time-on-miss: when the token file is absent we still
-    invoke ``compare_digest`` against a dummy comparand so the
-    "no token file" path takes the same wall-clock time as the "wrong
-    token" path. Distinguishing the two via response timing would let
-    a peer probe daemon lifecycle (pre-first-start vs running) without
-    presenting valid credentials.
+    A comparison is made in any case, also if nothing was shown or there is no key at all. It
+    takes the same time then, and that time tells nobody which of these it was.
     """
+
     if not presented:
-        # Equalise the cost of the empty-presented branch with the
-        # populated-presented branch so a peer cannot distinguish
-        # "client sent nothing" from "client sent wrong" via timing.
         secrets.compare_digest(_DUMMY_TOKEN, _DUMMY_TOKEN)
         return False
     stored = load_token_or_none(path)

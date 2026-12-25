@@ -1,85 +1,49 @@
-# Security Policy
+# Security
 
-## Reporting a vulnerability
+## You have found a hole
 
-Please **do not** open a public GitHub issue for security reports.
+Tell it [in private](https://github.com/StevenWang-CY/cortex/security/advisories/new), and not in an
+issue, which everybody can read. Say which version it is, what you did, and what came of it. Leave out
+keys and other people's data. If that page does not open for you, write an issue that says only that you
+have found something, and nothing of what it is. You will be asked in private.
 
-Use **[GitHub Security Advisories](https://github.com/StevenWang-CY/cortex/security/advisories/new)**
-to file a private report. Reports are reviewed on a best-effort basis.
-Private advisories are the only supported reporting channel;
-the project does not publish a maintainer email address.
+One person looks after this project, as well as they can. Nobody can promise when you will hear.
+Only the latest release gets fixes.
 
-## Supported versions
+## What is protected, and against whom
 
-Cortex is a personal portfolio project maintained by a single author
-on a best-effort basis. Only the most recent tagged release receives
-security fixes.
+What Cortex has to protect is your days, what you are working on, the key for Claude, and that nothing
+is opened or changed without your press.
 
-| Version | Supported |
-|---------|-----------|
-| latest tagged release | ✅ |
-| older tags            | ❌ |
+| Who | What they could try | What stops them | What remains |
+| --- | --- | --- | --- |
+| **A web page** | To talk to Cortex, since every page can reach this Mac. To lie to the extension. | Pages are turned away by where they come from, and both ports want a key that no page can read. What a page says to the extension is checked like the words of any stranger. | It can find out that something listens on these ports. |
+| **Another account on this Mac** | To read the files, to use the ports, or to take them while Cortex isn’t running, so that your browser and your editor talk to it instead. | The files and the key belong to your account alone. Both ends of a connection [prove that they know the key](docs/interfaces.md#the-greeting), and neither says it. Cortex goes first, and whoever cannot do it hears nothing more. To hand on every word to the real Cortex is of no use: the proof says where Cortex listens, and since when. | Without the key it learns which version runs and since when. In the place of Cortex it learns that a browser or an editor of yours calls, and which one. It can keep Cortex from starting, and Cortex says so. An administrator can read everything. |
+| **Another program in your account** | To read the key and the database, and to press for you. | Nothing: it can do what you can. Only for what is in the Keychain macOS asks you, before it hands that to anybody else. | Everything else. |
+| **Somebody in your network** | To listen, or to connect. | Both ports exist for this Mac alone. What leaves it goes through TLS. | Nothing that we know of. |
+| **Whoever runs the relay**, or has broken into it | To read, change or withhold what your Macs tell each other. | Every letter is sealed with a key that only your Macs have, signed, and one of a chain. They notice if one was changed or made up, and if one is missing that another Mac has mentioned. | It sees [who connects, when, and how much is sent](docs/linked-macs.md#what-the-relay-sees). It can keep your Macs apart, let two speak at once, and lend out more of a limit than there is. |
+| **A stranger who finds the relay** | To use it, or to come into your link. | A door key. To come in, also a code of sixteen letters that works once, for ten minutes, and your yes on the other Mac. | They can knock until it is slow for you. |
+| **Whoever has a Mac that you lost** | To go on listening. | [Unlink it](docs/setup.md#another-mac) on another one, and the others get a new key. Then give the relay a new door key. | What it had, it has. Cortex does not encrypt its files: that is for FileVault. Take back its key at Anthropic, Amazon or Google. |
+| **Words on a page or in a file** that want to steer Claude | To have it open something or say something in their favour. | Claude gets them as something that stands on your screen. What it answers is words and one step, a page or a search. A page opens only on [sites that Cortex knows](cortex/services/llm_engine/addresses.py), anything else is a search, and nothing happens before you press. | A bad suggestion, in words that sound right. Read what the button says. |
+| **Whoever watches while you share your screen** | To read along. | While others can see it Cortex shows no words of yours. It looks every five seconds. | What stood there until then, and the names of your Macs. |
 
-## Privacy & biometric boundary commitments
+Even with the key nobody can have more done than you could agree to. An extension does five things and
+no others, and can take back each of them: it opens a page or a search, brings a tab forward, and shows
+a line of a file, here or in another project. It wants a permission for exactly that, no older than five
+minutes.
 
-Cortex processes physiological data locally. The codebase enforces
-these invariants and changes that weaken them are considered security
-regressions:
+What reaches Claude is a matter of its own. What looks like a key or a password is taken out, and not every
+secret looks like one. [Privacy](docs/privacy.md#to-claude) says what goes, and who keeps it.
 
-1. **No video is persisted.** Webcam frames are processed in memory
-   and discarded. No frame buffer is written to disk.
-2. **No raw biometrics in LLM payloads.** Camera frames, landmarks,
-   waveforms, inter-beat intervals, heart rate, HRV, blink, posture, and
-   respiration never leave the machine. The default planner mode makes
-   no model network call at all. In the explicit external mode, the
-   request carries only the redacted workspace text the user selected
-   and previewed (basenames, error summaries, tab titles) plus, when the
-   user selects it, the heuristic support label with its confidence and
-   dwell time — never a biometric measurement.
-3. **Local-only network surface.** FastAPI (`:9472`), WebSocket
-   (`:9473`), and the launcher agent (`:9471`) bind to `127.0.0.1`.
-4. **Capability-token gate.** Every mutating HTTP route and the
-   WebSocket handshake require a 256-bit token written to
-   `~/Library/Application Support/Cortex/auth.token` at mode `0600`
-   and rotatable from the desktop UI.
-5. **Exact action authority.** The default is `suggest_only`. Enabled
-   workspace effects require the allowed ceiling in the
-   five-level consent system (OBSERVE → SUGGEST → PREVIEW →
-   REVERSIBLE_ACT → AUTONOMOUS_ACT), an exact unexpired action manifest and
-   one-time authorization. Effects use durable receipts, postcondition checks
-   and scoped restoration; a model response, consent level or generic undo
-   stack alone is insufficient authority.
-6. **Lifecycle authority.** Stop targets only the identified daemon, never
-   browser/editor client sockets. The UI does not report stopped until a helper
-   verifies exit. Pending launches cannot re-enable sensing after Stop;
-   unresolved restoration records survive presentation cleanup.
+A release is signed, notarized by Apple, and attested by GitHub.
+[Checking a download](docs/release.md#checking-a-download) has four commands for that. Cortex does not
+update itself.
 
-If you believe any of these invariants is violated by current code,
-please file a security advisory.
+## What is no hole
 
-## Out of scope
-
-The following are not security vulnerabilities for the purposes of
-this project:
-
-- Bugs that require root, physical machine access, or a malicious
-  app already running on the user's Mac.
-- Ordinary LLM output quality. A prompt injection that bypasses context
-  disclosure, action authorization or target validation is in scope.
-- Issues caused by user-supplied API keys leaking outside the
-  Cortex runtime (Keychain storage is the documented path).
-- Upstream product defects should also be reported to the relevant maintainer.
-  A vulnerable bundled dependency or unsafe Cortex integration remains relevant
-  to Cortex's dependency and release review.
-
-## Dependency and release evidence
-
-`make audit` checks Python, browser and editor dependency reports. Browser
-exceptions identify advisory, dependency path, maximum severity, mitigation and
-expiry; they are reviewed exceptions, not evidence of zero vulnerabilities.
-The [implementation record](docs/implementation-2026-10.md) records the latest
-local results. An ad-hoc development build does not establish notarization,
-Intel parity, hardware validation or independent security certification.
-
-See the [security model](cortex/docs/security.md),
-[privacy contract](cortex/docs/privacy.md) and [release guide](docs/release/README.md).
+- That a program in your own account, or an administrator, can read what Cortex has kept.
+- That Claude is wrong. But words that open something other than what the table says are one.
+- That a password without any sign of being one goes along in a request. But a key of a well-known kind that
+  is not taken out is a mistake, and worth a report.
+- A known hole in a tool that only builds the extensions. `cortex/security/` lists those that have no fix
+  yet, each with a date by which that is looked at again.

@@ -1,26 +1,13 @@
-"""Cortex port-and-adapter boundaries.
+"""What one part of Cortex needs of another, without knowing who it is.
 
-This package gathers ``Protocol`` definitions that decouple the
-api_gateway (and other producers) from concrete service classes. The
-goal is for routes / WS handlers to depend on the *capability* (a
-Protocol declared here) rather than the concrete
-``cortex.services.intervention_engine`` import chain — which lets us
-swap a stub in tests without monkey-patching the import system.
+======================================  ==================================================
+:mod:`~.clients`                        The programs that are connected.
+:mod:`~.intervention_transaction_port`  Where suggestions and what became of them are kept.
+:mod:`~.mac`                            Whether somebody is there, and what is in front.
+:mod:`~.spending`                       What may still be said and paid for.
+:mod:`~.store`                          Where anything small is written down.
+:mod:`~.went`                           Where stands what went to Claude.
+======================================  ==================================================
 
-Membership policy
------------------
-
-Only Protocols belong here. No implementations. No imports from
-``cortex.services.*`` (otherwise we re-introduce the coupling). If a
-new boundary needs a new Protocol, add it as its own module under this
-package and export it from this ``__init__``.
+There is nothing in here that does something, and nothing that knows ``cortex.services``.
 """
-
-from __future__ import annotations
-
-from cortex.libs.ports.intervention_port import InterventionPort
-from cortex.libs.ports.intervention_transaction_port import (
-    InterventionTransactionStore,
-)
-
-__all__ = ["InterventionPort", "InterventionTransactionStore"]

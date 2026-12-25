@@ -1,317 +1,142 @@
-# Product and evidence limitations
+# What Cortex cannot do
 
-Last reviewed: 2026-11-25. Cortex 0.6.0 is an alpha research prototype for
-local, user-controlled workspace support. It is not a medical device, clinical
-tool, productivity judge, accessibility accommodation, or validated estimator
-of cognition.
+Nobody has shown that Cortex helps anybody. How one could find out is
+[written down](research/does-speaking-help.md), and nobody has done it. Cortex is no medical
+device, and it knows neither how you feel nor how well you work.
 
-## What the current output means
+## What it notices, and what it misses
 
-The production `deterministic-support` rules summarize recent mouse, keyboard,
-browser, and focus-transition aggregates into heuristic support hypotheses,
-optionally corroborated by camera physiology. They can abstain as `unknown`.
-Scores are bounded evidence strengths, not probabilities. Names such as
-`support_likely` and `flow_like` describe rule patterns; they do not measure
-overwhelm, flow, stress, fatigue, attention, arousal, intent, ability, or
-health.
+It speaks for four reasons. The numbers in them are judgement, not results.
 
-The current registry version is `3.0.0`, with feature schema
-`support-features-v3.0.0`. Missing input sources abstain; silence counts only
-while the corresponding listeners are observed and available. Duplicate or
-regressed timestamps cannot advance smoothing/dwell, and observation gaps
-longer than three seconds restart confirmation. These are evidence-integrity
-checks, not empirical validation of the inferred hypotheses. The model digest
-covers twenty-one components: behavioral acquisition, aggregation, schema,
-fusion, scoring and smoothing, the physiology evidence and personal reference,
-and the camera physiology estimators. It does not identify the full runtime,
-configuration, personal baselines, or intervention policy.
+| Reason | What it goes by | What it misses or gets wrong |
+| --- | --- | --- |
+| The same error for eight minutes of work, or twenty if you stay with one thing and nothing you ran has failed | errors that VS Code, or an editor made from it, marks in the lines in sight | What a terminal or another editor shows. An error that was there when you opened the file, and all of them in a file with more than five. One that you leave there on purpose counts like any other. |
+| A third failed attempt, or a second one twenty minutes after the first | a problem on LeetCode, and how it is judged after you have submitted: a wrong answer, an error, or too much time, memory or output | What does not compile counts for nothing, and after a pause the count begins again. For some topics Cortex has no page. LeetCode lets no program look at its pages, so nobody has seen this work on the real site. |
+| Ten minutes somewhere else. Twenty if it is videos, after a break or after fifty minutes of work | a goal you have written down, fifteen sites it knows by name, such as YouTube, Reddit and Slack, and those you have named yourself for *Stay on this* | If no word of your goal is in the title of the page, the video that explains your problem counts as somewhere else, and so does a colleague who needs you. Any other site never counts, nor does one that you always let through. Once you were away for half an hour, nothing counts until you have begun again. |
+| Eight pages in four minutes | the tabs of Chrome or Edge, and one among them that you had stayed with | Whoever goes through what a search has found does the same, and nothing is wrong. |
 
-The rules have no training data and no population accuracy claim. They may
-behave differently with assistive technology, voice/touch input, keyboard-only
-or mouse-only work, remote desktops, unusual key mappings, different motor
-patterns, and tasks whose normal mechanics resemble “thrashing.” Calibration
-supplies local acquisition and behavioral baselines; it does not validate or
-diagnose a state.
-See the [model card](model-cards/deterministic-support-v3.md) and
-[study protocol](research/support-inference-study-protocol.md).
+Once a day it may also offer a break: after ninety minutes without one. If you stay with one
+thing it waits until you look up from it, if only at your mail, or for a hundred and fifty. If you
+took it, there may be another two hours later. It counts as one of the hour's suggestions, and all
+of that is judgement too. For Cortex a break is five minutes without your hands. A talk in the
+kitchen counts, and so does a paper that you read on the screen without touching anything. A call
+is no break, also if you only listen, but after two hours without a touch Cortex takes you for
+gone.
 
-## Camera and physiological signals
+A program that plays something keeps the display awake. If it is the one in front, Cortex believes
+that you watch it, for up to half an hour without a touch, and the line of your day goes on. So a
+film that you have left running over lunch puts half an hour on it. A film is a break all the same,
+and a lecture with a word of your goal in its title is work. If a program lets another one play
+for it, Cortex cannot tell.
 
-Webcam pulse is experimental and sensitive to lighting, motion, occlusion,
-camera processing, skin/camera interaction, frame timing, distance, glasses,
-and device differences. Since 0.6.0, camera heart rate, heart-rate variability
-as SDNN, breathing rate, blink rate and eye-closure share are optional
-corroborating inputs to the support rules
-([ADR 0008](adr/0008-qualified-camera-physiology.md)). Heart rate, SDNN,
-breathing rate and blink rate are read as deviations from the same person's
-reference through the same camera; eye-closure share is read as an absolute
-fraction. They are mixed only into a state whose behavioral rule is already
-eligible, with a weight of `state.physiology_weight` (default 0.35), and can
-raise a score only when the behavioral score alone already reaches the entry
-threshold. Camera evidence alone cannot produce an estimate, and it cannot
-turn a weak behavioral reading into one. With no camera, no face, no pulse or
-no reference the scores equal the behavior-only scores;
-`state.physiology_weight: 0` restores behavior-only scoring.
+If you say that it is hard going, it speaks of an error after five minutes and of a problem
+after the second attempt, and offers the break after fifty minutes.
 
-The evidence behind this is narrow. The
-[qualification report](research/physiology-qualification.md) states it in
-full:
+In Safari and Firefox Cortex sees that a browser is in front, and nothing more. It is the same
+with an editor that is none of those made from VS Code, such as Xcode. Private windows it leaves
+alone.
 
-- Heart rate (mean error 1.8 BPM, on the 33 % of windows it published) and
-  SDNN (8.2 ms, on 21 % of windows) were checked against ECG on 21 public
-  recordings. Every published value came from **one participant**.
-- For the two participants with intermediate and dark skin tone the estimator
-  published nothing. For such users, on comparable footage, the camera adds
-  nothing and the rules are behavior-only. For one of them, in bright light,
-  the pulse was mostly readable and the gate still rejected it. This is an
-  unequal benefit, not a settled state.
-- The publication gate and the acceptance criteria were set with the same
-  recordings in view. There is no held-out data; agreement on new people,
-  cameras and rooms may be lower.
-- Breathing rate has only simulated truth behind it. Blink rate and eye
-  closure were not checked against anything; the rules read them only while
-  heart rate or SDNN is usable.
-- Head movement and low light cause gaps: for the one participant with
-  published values, 3 % of windows published a rate with head movement and a
-  third did at 5 lux. Typing and talking at a desk resemble the movement
-  recordings more than the still ones.
-- Agreement with a reference sensor shows that a value tracks the body, not
-  that it indicates a need for support. Heart rate and variability change with
-  posture, caffeine, conversation and exercise as well as with work.
+It also has to guess when to be silent. While a program listens to a microphone it says nothing,
+unless that program is for dictation. If it is one for calls, or a browser, you are on a call at
+once, and with any other after a minute. So a long talk with an assistant is a call too, and a call
+without a microphone is none. A program that covers the whole display counts as slides or a film.
+An editor or a browser does so only while it plays something, because many people always work
+like that. So Cortex may speak while you show slides in the browser, unless they keep the display
+awake, a microphone is in use or the display is mirrored.
 
-RMSSD, pNN50, SD1/SD2, LF/HF and sample entropy did not meet the reference
-criterion. They are computed for research only; no rule, suggestion or screen
-reads them. Breath-pause or “screen apnea” detection is not provided.
-Camera-relative head/neck pose remains a local comfort proxy, not cognitive
-evidence.
+## Focus, strain and the camera
 
-The strain load and its breathing-break suggestion are pacing aids built from
-the same physiology. They are not measurements of stress, fatigue or health.
-No output is suitable for diagnosis, treatment, emergency detection,
-medication decisions, or clinical monitoring.
+Cortex knows how long you have been with one thing. Of five minutes with one task and five
+with several it picks the right ones in 68 of 100 cases, where guessing gives 50. That was
+measured on 24 people who wrote reports in a laboratory; with others like them it would lie
+between 63 and 73. Nobody has measured it on a Mac, on people who write programs, in
+Chinese, or beside an agent that writes for them. Whether it is the right thing Cortex
+cannot tell: a film is undivided too. So films, mail, chat and news do not count to your goal,
+unless a word of it is in their name. A call counts to it, whatever it was about. The [model
+card](model-cards/focus-and-strain.md) has the rest.
 
-The repository contains the qualification script, its acceptance criteria and
-a checksum/license/reference-bound replay harness. The ECG-referenced dataset
-is public but its license forbids redistribution, so neither its videos nor
-traces derived from them are committed; only aggregate agreement is. What the
-qualification does not deliver remains owed: participant-held-out evaluation,
-more people across skin tones and cameras, a reference respiration sensor, and
-the prospective study that would show whether a fused score predicts a need for
-support.
+Strain it does not estimate. Keys, pointer, pulse and face say too little about it. Cortex
+goes by errors that stay, attempts that fail, and your own word.
 
-### Historical synthetic checks of the pulse publication gate
+The camera was tried on recordings, and never live. Of people who had been asked to sit
+still it mostly reads a pulse, and seldom a breath. One person in the recordings had dark
+skin, and of them it read nothing. The [report](research/camera-qualification.md) says why
+that may be.
 
-The following results were recorded during earlier v0.5.0 POS/publication-gate
-repairs and are preserved as regression evidence. The fixtures and relevant
-measurement notes are in
-[`test_pulse_spectrum_and_gates.py`](../cortex/tests/physio/test_pulse_spectrum_and_gates.py)
-and [`rppg.py`](../cortex/services/physio_engine/rppg.py). They describe synthetic
-windows, not participants, physical cameras, clinical accuracy, or a new
-external validation performed during the October refinement. Residual failure
-modes remain.
+The glance whether you are there looks for a face. In recordings it found one in each of 960
+pictures, and none once the head was covered. But all of these people faced the camera. Nobody has
+tried it on somebody who reads from paper or on a second display.
 
-Version 0.6.0 replaced the gate these paragraphs describe. The
-[qualification report](research/physiology-qualification.md) found that its
-in-band to out-of-band ratio had the same median for windows whose rate was
-right and wrong. The current gate is a harmonic signal-to-noise ratio with a
-capped second harmonic, and a weaker window may only continue a rate that a
-strong window established within the last 60 s. Where the text below says
-"now", it means v0.5.0.
+## What it changes, and what cannot be taken back
 
-**Signal-free publication fell on the recorded synthetic fixtures.** Before v0.5.0
-the publication gate tested only a composite quality score whose acquisition
-terms (motion and face coverage) alone contributed 0.25 of a possible 1.0, so a
-still, fully visible face cleared the 0.30 threshold with no cardiac evidence
-at all: every signal-free window published a rate. The gate now tests signal
-presence on the raw spectrum — in-band SNR in decibels, a normalised spectral
-quality index, and the share of in-band power concentrated at the selected
-peak. Over 2,400 signal-free windows spanning white, 1/f and drift nuisance,
-none published a rate, down from all of them. For independent windows sampled
-from those synthetic generators, 0/2,400 gives an approximate one-sided 95%
-binomial upper bound of 0.125%. This does not establish zero or a real-world
-false-publication rate.
+It can open a page or a search, bring a tab forward, and show a file. It closes none of your
+tabs, writes into none of your files and tidies nothing up, because it could not take that
+back.
 
-The thresholds are not set as tight as they could be, deliberately. Past
-2.0 dB SNR, or above a 0.40 concentration floor, genuine low-amplitude pulses
-start being discarded — a 0.50 floor more than halves sensitivity at a
-synthetic 0.3% modulation depth, for a specificity gain indistinguishable from
-noise at this sample size. Driving the residual lower is a job for temporal
-hysteresis, so that one surviving window cannot move a displayed rate. The
-legacy estimator has such a stabilizer; porting it to the published v2 path is
-deferred because v2 publishes one estimate per window with its own provenance,
-and a held or smoothed value is not measured in the window it is attributed
-to. That is a design decision, not an oversight.
+*Undo* is there for five minutes. After that a change is yours. And some things it does not
+reach:
 
-**The overlap-add repair removes artificial zeros without a demonstrated
-accuracy gain in the paired fixtures.** Until v0.5.0 the POS overlap-add
-reconstruction left the first sample and the trailing ~0.4 s of every window
-at the allocator's exact 0.0 — 14 of 300 samples at the default 30 fps — and
-the backend contract checks only shape and finiteness, so those reached the
-quality metrics and the spectral estimator as measurement. They are gone. It
-is worth being clear that this was a correctness fix and not an accuracy
-improvement: over 1,500 paired windows through the shipped publication gate,
-sensitivity at a synthetic 0.3% modulation depth moved 0.2360 → 0.2340
-(discordant 9/6, McNemar p = 0.61) and false publication on drift and 1/f
-noise was unchanged. The first repair attempted — a strictly positive taper,
-which is the obvious one — removed the same zeros but perturbed the interior
-and cost real sensitivity for it: 0.2360 → 0.2260, discordant 20/5,
-p = 0.004. It was measured and discarded.
+- **The visit.** The tab is closed again, but the site has seen you, Google has the words of
+  the search, and your browser keeps both in its history.
+- **What you have done since.** A tab that shows another page by now stays open, and so does
+  a file that you have edited or pinned.
+- **A browser that was started anew.** Cortex cannot tell its own tab from yours any more, so
+  it leaves the tab open and says so.
+- **A power cut** may take the last seconds of what the browser has written down. Then
+  nothing is found that could be taken back.
 
-**The tested passband-edge harmonic errors are withheld.** The
-analysis band starts at 0.7 Hz (42 BPM), so a slower fundamental is removed by
-the bandpass while its harmonics survive; before v0.5.0 such rates published at
-exactly double or triple the truth (35 BPM as 69.9, 40 as 80.1, 42 as 124.8).
-The tested cases are now detected by re-examining the pre-bandpass waveform
-and withheld with an explicit reason. An unavailable result is the intended
-outcome for this evidence failure; it cannot diagnose a slow pulse or guarantee
-correct rejection for every real signal. The review retained the narrower
-band because widening it also admits additional respiration/drift energy and
-requires separate validation.
+## Claude
 
-## Suggestions, effects, and efficacy
+Switched on, Claude writes the words and chooses the step. What it writes can be wrong.
+Cortex opens only pages of sites that it knows, and searches for everything else, but it does
+not look whether the page is there.
 
-The default mode is `suggest_only`; a proposal is not permission to close,
-hide, fold, block, edit, or rearrange anything. Optional effects require an
-exact displayed manifest, one-time authorization, durable receipt,
-postcondition verification, and scoped restore. Even a correctly executed
-suggestion is not proven helpful.
+It is asked about an error that stays and about a hard problem, and learns nothing else about
+your work. So it can miss what somebody beside you would see at once.
 
-Production policy is deterministic and non-learning. The separately consented
-micro-randomized research path is software infrastructure, not evidence of
-benefit. There has been no completed human-factor study or independent
-statistical review demonstrating that Cortex improves performance, wellbeing,
-learning, or interruption burden.
+Keys and passwords are taken out of a request as far as Cortex recognises them. A short
+password without its name beside it can go along, and so can a mail address or the number of an
+account. As long as you have each request shown to you, you can see that before anything goes. After
+*Go ahead* you see it only afterwards. Whoever works with things that must not leave the Mac stays
+with the first, or leaves Claude off.
 
-## External model providers
+No request was ever made with a real key while this was built. How good the answers are, and
+what an ordinary day costs, nobody knows yet.
 
-The default planner makes no model network request. `external_redacted` is an
-explicit mode with source selection, minimization/redaction, an exact preview,
-and one-time confirmation. Redaction is defense in depth and cannot guarantee
-that arbitrary selected content contains no secret or third-party confidential
-information. Provider retention and regional behavior depend on the user's
-account, model, features, terms, and current configuration. Cortex cannot
-attest those external settings. See the [privacy disclosure](../cortex/docs/privacy.md).
+## Several Macs
 
-## Platform, reliability, and release scope
+A link is for the Macs of one person. What can go wrong and what holds anyway is in
+[Linked Macs](linked-macs.md#what-we-assume). Two exceptions are known, and both let the Macs
+speak or spend more than a limit allows: a Mac that was restored from a backup while it was
+out of touch, and a relay that was restored from an old copy.
 
-- **Suggestions arrive without taking keyboard focus.** The dashboard now
-  provides a keyboard-operable **Review suggestion** action that explicitly
-  activates the exact current card and focuses **Dismiss**. This route does
-  not require a global hotkey or additional input-monitoring permission.
-  Reviewing is navigation and does not authorize execution. Pending suggestions
-  last at most five minutes from first receipt, shortened by an earlier
-  manifest expiry; updates and reopening cannot renew that deadline. Dismissal,
-  action, quiet mode, a matching terminal transaction, stop or disconnect
-  retires the card. Automated Qt coverage checks this route; complete VoiceOver,
-  native focus, and physical multi-Space review remain part of device validation.
+A day that you erase, or everything, goes on a Mac that is away only when it is back. On one that
+was unlinked it stays.
 
-- **Display freshness is not measurement accuracy.** The desktop clears
-  biometrics on disconnect and waits for a fresh state update after reconnect.
-  Stale/not-flowing capture and invalid pulse values remain unavailable.
-  Browser popup and Pulse Room additionally expire the displayed signal after
-  ten seconds without an update. That UI continuity deadline cannot validate
-  the physiological measurement. Pulse Room's motion is decorative, with
-  explicit pause and hidden/reduced-motion cleanup; it is neither an ECG nor
-  heartbeat-paced breathing guidance.
+All of that was tried on one Mac, in a simulator and with separate programs that were killed
+at any moment. Nobody has linked two real Macs, closed a real lid in the middle of it, or put
+a relay on Cloudflare. The [relay's guide](../relay/README.md#what-was-tried-and-what-was-not)
+has its own list.
 
-- **Close, End session, and Quit have different outcomes.** Closing the
-  dashboard hides it while the menu-bar app and session remain available.
-  Ending a session stops sensing and leaves the recap/desktop open; the
-  in-process host can start another session. Explicit Quit finishes cleanup
-  and exits Qt. Real event-loop regression tests cover final Quit in both
-  desktop hosts, and the packaged headless restart check covers process exit
-  and listener release. Neither proves physical camera release, native
-  keyboard/VoiceOver behavior, or recovery after every OS-level failure.
+## Where it runs
 
-- **Source tests enforce a measured 65% coverage floor.** Earlier
-  configuration declared an 85% floor without the canonical gate enabling
-  coverage or selecting its configuration. The current gate explicitly passes
-  `--cov --cov-config=cortex/pyproject.toml`, enables branch coverage, and
-  excludes test modules from the denominator. The 2026-10-02 integrated run
-  measured 69.32% over 44,496 statements (3,305 passed, 3 skipped). A floor
-  above that measurement would fail the current baseline; one immediately
-  below it could flap across CI environments. The 65% floor catches
-  sufficiently large losses in exercised code, but does not prove that every
-  subsystem or failure path is covered. The floor may ratchet upward; lowering
-  it to accept a regression is not permitted.
+On macOS 13 and later, with Chrome from version 121, Edge, VS Code from version 1.120 and the
+editors made from it. There is nothing for Windows, Linux or a phone. It speaks English; your
+goals, files and pages can be in any language.
 
-- **The preceding Chrome production build was 269,269 bytes gzipped**, measured
-  2026-10-02 from `plasmo build` (838,326 bytes uncompressed, 17 files). The
-  equivalent Edge build is 269,271 bytes gzipped. Both remain within the
-  existing 280,000-byte gzip and 900,000-byte uncompressed gates. Prior
-  documentation quoted a "< 250 KB" target, calibrated in 2026-08 against a
-  bundle that has since grown; the guard now measures the complete build and
-  discovers all shipping source directories, including extracted utilities.
+It was built on one Mac with Apple silicon and macOS 15. The version for Intel is built and
+tested on GitHub's machines, and nobody has worked with it. Edge gets the same extension as
+Chrome, and nobody has tried it there.
 
-- **Release targets and local evidence differ.** The configured release matrix
-  targets macOS 13 or later, arm64 and x86_64 artifacts. The October review
-  built and verified arm64 only; it establishes no Intel artifact or hardware
-  result.
-  MediaPipe no longer publishes current Intel wheels, so the locked Intel
-  artifact uses the last compatible 0.10.21/NumPy 1.x branch. Architecture
-  parity is therefore test-gated, not assumed. Public promotion requires the
-  [release assurance protocol](release/README.md#required-real-device-release-candidate-pass):
-  both architectures need automated evidence; self-attested promotion requires
-  at least one physical architecture record and labels any other architecture
-  CI-verified only, while independent review requires both. MediaPipe's
-  capped OpenCV contrib dependency is the sole `cv2` provider so wheel install
-  order cannot silently change the runtime OpenCV major. That final Intel
-  MediaPipe wheel declares a Protobuf range in which every release is affected
-  by `PYSEC-2026-1805`. Since 0.6.0 the project resolves the patched 5.x
-  series on Intel instead, against MediaPipe's declared pin; a real-model test
-  in the Intel CI job is the evidence that the combination works, and no Intel
-  Mac has run the packaged app with it. Cortex does not expose the affected
-  Protobuf JSON parser either way.
-- **Dependency audit results are scoped snapshots.** The October local arm64
-  Python and VS Code audits reported no known findings. The browser build
-  chain retains eleven reviewed exceptions (nine low/moderate, two high
-  build-tool advisories with no patched release) in
-  [`node-audit-exceptions.json`](../cortex/security/node-audit-exceptions.json),
-  with advisory, path, mitigation, and expiry checks. The Intel-only Protobuf
-  exception above is separate and high severity. A passing policy gate is not
-  a claim that every architecture or dependency is vulnerability-free.
-- Browser integration targets current Chrome/Edge MV3 behavior; browser
-  updates, enterprise policy, service-worker suspension, and native-host
-  installation can affect operation.
-- Camera and input permissions are user-controlled and may be revoked.
-  Missing permissions should degrade to explicit unavailable/unknown states.
-- Shutdown and restore are fault-tested, but OS crashes, third-party extension
-  conflicts, manual workspace edits, disk failures, and corrupted profiles can
-  still produce visible restore failures.
-- External page/editor content is untrusted. It can alter proposal wording but
-  cannot legitimately grant execution authority.
+The tests see no real display, hear no VoiceOver, open no camera and sleep through no night.
+What a person tries by hand is in [the guide to releases](release.md#what-a-person-tries), and
+the notes of each release say what of it was done.
 
-The 2026-10-02 ad-hoc arm64 DMG passed mounted bundle/signature/layout scans,
-native-host and frozen-resource checks, and full hardware-disabled startup and
-SIGTERM shutdown. A separate two-launch check reused the same isolated
-HOME/storage and ephemeral ports; both runs became healthy/ready, exited with
-code 0, and released their listeners. The second retained the first run's
-storage and received a new boot ID. See the
-[implementation record](implementation-2026-10.md#packaged-artifact-and-completion)
-for exact artifacts and evidence. The sandboxed probes did not access physical
-cameras or the user's real profile, grant TCC permissions, validate VoiceOver,
-establish reference-sensor accuracy, or notarize/publish a release.
+## What it must not be used for
 
-The [0.6.0 validation record](release/0.6.0-validation.md) reports the latest
-source, packaging and installed-app results, including a camera permission
-grant and a live session on a physical Mac; the measurements above retain
-their original dates and their sandboxed scope. Desktop live signals now share the browser's ten-second expiry, and
-time-scaled smoothing prevents cadence changes from changing the effective
-time constant. Neither correction validates the underlying state labels.
+To judge, rank, watch or pay anybody. For decisions about work, school, insurance or access.
+For anything about health. What Cortex shows is for the one who sits in front of it, so do not
+put it on the Mac of somebody else, and do not ask anybody for their days.
 
-Source code can build ad-hoc DMGs for development. Only a release candidate
-with attached Developer ID, Apple notarization/stapling, mounted-artifact smoke,
-two-architecture evidence, checksums, SBOMs, and GitHub attestations should be
-described as a distributable release. This repository change does not itself
-claim that a credentialed release candidate passed real-device installation.
-
-## Prohibited uses
-
-Do not use Cortex for employment, education, insurance, access, discipline,
-ranking, surveillance, diagnosis, treatment, crisis response, or decisions
-about another person. Do not collect participant data without an approved
-protocol, consent, data-management plan, and applicable ethics/legal review.
-
-Report security issues through [SECURITY.md](../SECURITY.md). Report false or
-harmful product claims as bugs even when the underlying code is functioning as
-implemented.
+If a page of this project promises more than this, that is a mistake. Please
+[report it](https://github.com/StevenWang-CY/cortex/issues/new/choose) like any other.

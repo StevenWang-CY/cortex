@@ -1,4 +1,4 @@
-"""Transactional repository for the complete policy decision lifecycle."""
+"""Keeps every decision of a study, from the draw to what came of it."""
 
 from __future__ import annotations
 
@@ -11,10 +11,9 @@ from uuid import UUID
 
 from cortex.application.clock import Clock
 from cortex.libs.schemas.policy import (
+    REWARD_VERSION,
     PolicyDecisionRecord,
     PolicyDeliveryRecord,
-    PolicyObservation,
-    PolicyObservationKind,
     PolicyRewardRecord,
     canonical_policy_json,
     policy_payload_sha256,
@@ -26,11 +25,15 @@ class PolicyLifecycleConflict(RuntimeError):
     """A supposedly idempotent lifecycle mutation conflicts with authority."""
 
 
-# Audit D12: a delivered proposal that is dismissed/snoozed within this many
-# milliseconds of delivery is treated as an observed interruption cost. A
-# delivery alone is not evidence of harm; the old constant ``-1.0 iff
-# delivered`` term biased every treatment arm by -0.02 under a null effect.
-IGNORED_INTERRUPTION_WINDOW_MS: int = 2_000
+_SIGNALS = {
+    "done": 1.0,
+    "kept": 1.0,
+    "run_out": 0.0,
+    "turned_down": -0.5,
+    "undone": -1.0,
+    "failed": -1.0,
+}
+"""What each end is worth. It is a judgement, laid down before a study begins."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,131 +53,39 @@ def _decode_object(raw: str) -> dict[str, Any]:
 def _reward_components(
     *,
     decision: dict[str, Any],
-    delivery: dict[str, Any] | None,
-    observations: list[dict[str, Any]],
+    delivery: dict[str, Any],
     final_snapshot: dict[str, Any] | None,
 ) -> tuple[float, dict[str, float | str | bool | None]]:
-    """Compute the prespecified ``helpfulness-v2`` reward exactly once.
+    """What one decision came to, between -1 and 1.
 
-    Direct user feedback dominates.  The small task-measure term uses only
-    browser/editor behavior (complexity and error count), not the same support
-    score that triggered treatment, avoiding circular self-validation.
+    Half of it is what the journal says became of the suggestion. Nothing was offered in
+    the silent arm, so there that half is nothing, which is not the same as indifference.
+    The other half is known in both arms: how many of the errors have gone.
     """
 
-    latest_rating: str | None = None
-    latest_action: str | None = None
-    latest_action_at: int | None = None
-    undo = False
-    restore_failure = False
-    delivery_failure = delivery is not None and delivery.get("status") == "not_delivered"
-    for observation in observations:
-        kind = str(observation.get("kind") or "")
-        payload = observation.get("payload")
-        payload = payload if isinstance(payload, dict) else {}
-        if kind == "user_rating":
-            rating = str(payload.get("rating") or "")
-            if rating in {"thumbs_up", "thumbs_down"}:
-                latest_rating = rating
-        elif kind == "user_action":
-            latest_action = str(payload.get("action") or "") or None
-            observed_at = observation.get("observed_at_unix_ms")
-            latest_action_at = int(observed_at) if isinstance(observed_at, int) else None
-        elif kind == "undo":
-            undo = True
-        elif kind == "restore_failure":
-            restore_failure = True
-
-    rating_signal = (
-        {"thumbs_up": 1.0, "thumbs_down": -1.0}.get(latest_rating, 0.0)
-        if latest_rating is not None
-        else 0.0
-    )
-    action_signal = (
-        {
-            "engaged": 0.5,
-            "natural_recovery": 0.5,
-            "dismissed": -0.75,
-            "snoozed": -0.4,
-            "restore": 0.0,
-            "system_cancelled": 0.0,
-        }.get(latest_action, 0.0)
-        if latest_action is not None
-        else 0.0
-    )
-    if undo:
-        action_signal = min(action_signal, -0.75)
-
-    initial = decision.get("context")
-    initial = initial if isinstance(initial, dict) else {}
-    task_signal = 0.0
+    offered = delivery.get("status") == "delivered"
+    outcome = str(final_snapshot.get("outcome") or "") if final_snapshot and offered else ""
+    outcome_signal = _SIGNALS.get(outcome, 0.0)
+    errors_signal = 0.0
     if final_snapshot is not None:
-        try:
-            complexity_improvement = float(initial.get("complexity_score", 0.0)) - float(
-                final_snapshot.get("complexity_score", 0.0)
-            )
-            initial_errors = float(initial.get("error_count", 0.0))
-            final_errors = float(final_snapshot.get("error_count", 0.0))
-            error_improvement = (initial_errors - final_errors) / max(1.0, initial_errors + 1.0)
-            task_signal = float(
-                max(-1.0, min(1.0, 0.6 * complexity_improvement + 0.4 * error_improvement))
-            )
-        except (TypeError, ValueError):
-            task_signal = 0.0
-
-    delivered = delivery is not None and delivery.get("status") == "delivered"
-    # Audit D12: the interruption term is evidence-based. Only a delivered
-    # proposal the user rejected almost immediately (dismissed/snoozed within
-    # ``IGNORED_INTERRUPTION_WINDOW_MS`` of delivery) carries the cost; a
-    # delivery by itself scores 0 so that, under a null effect, the
-    # treatment and no-action arms receive the same reward.
-    delivered_at = delivery.get("delivered_at_unix_ms") if delivered and delivery else None
-    quick_rejection = bool(
-        delivered
-        and latest_action in {"dismissed", "snoozed"}
-        and isinstance(delivered_at, int)
-        and latest_action_at is not None
-        and 0 <= latest_action_at - delivered_at <= IGNORED_INTERRUPTION_WINDOW_MS
-    )
-    interruption_signal = -1.0 if quick_rejection else 0.0
-    safety_signal = -1.0 if restore_failure else 0.0
-    transport_signal = -1.0 if delivery_failure else 0.0
-    reward = (
-        0.45 * rating_signal
-        + 0.25 * action_signal
-        + 0.15 * task_signal
-        + 0.10 * safety_signal
-        + 0.03 * transport_signal
-        + 0.02 * interruption_signal
-    )
-    reward = float(max(-1.0, min(1.0, reward)))
+        before = float((decision.get("context") or {}).get("error_count", 0))
+        after = float(final_snapshot.get("error_count", 0))
+        errors_signal = max(-1.0, min(1.0, (before - after) / (before + 1.0)))
     components: dict[str, float | str | bool | None] = {
-        "reward_definition": "helpfulness-v2",
-        "user_rating": latest_rating,
-        "user_rating_signal": rating_signal,
-        "terminal_user_action": latest_action,
-        "user_action_signal": action_signal,
-        "task_measure_signal": task_signal,
-        "restore_failure": restore_failure,
-        "delivery_failure": delivery_failure,
-        "interruption_signal": interruption_signal,
-        # Ratings and terminal actions can only be observed when a proposal
-        # was actually presented; the no-action arm's user-feedback terms are
-        # structurally zero, never "neutral feedback". Analyses must not read
-        # the difference as an effect of those components.
-        "user_feedback_observable": delivered,
+        "reward_definition": REWARD_VERSION,
+        "outcome": outcome or None,
+        "outcome_signal": outcome_signal,
+        "outcome_observable": offered,
+        "errors_signal": errors_signal,
         "post_snapshot_missing": final_snapshot is None,
-        "weight_user_rating": 0.45,
-        "weight_user_action": 0.25,
-        "weight_task_measure": 0.15,
-        "weight_restore_failure": 0.10,
-        "weight_delivery_failure": 0.03,
-        "weight_interruption": 0.02,
+        "weight_outcome": 0.5,
+        "weight_errors": 0.5,
     }
-    return reward, components
+    return 0.5 * outcome_signal + 0.5 * errors_signal, components
 
 
 class PolicyRepository:
-    """Serialize decision→delivery→observations→outcome/reward in SQLite."""
+    """Decision, delivery, outcome and reward, each written once."""
 
     def __init__(self, database: SQLiteDatabase, *, clock: Clock) -> None:
         self._database = database
@@ -323,22 +234,9 @@ class PolicyRepository:
 
         return await self._database.read(read)
 
-    async def mark_delivery(
-        self,
-        delivery: PolicyDeliveryRecord,
-        *,
-        supersede_delivered: bool = False,
-    ) -> None:
-        """Persist the delivery result exactly once per decision.
+    async def mark_delivery(self, delivery: PolicyDeliveryRecord) -> None:
+        """Say once whether it was shown."""
 
-        Audit D12: the daemon records ``delivered`` at the same instant the
-        intervention transaction is marked delivered — *before* the wire
-        send — so a crash between send and bookkeeping cannot leave a
-        presented proposal recorded as undelivered. When the send then
-        reaches no surface, the daemon corrects the row to ``not_delivered``
-        with ``supersede_delivered=True``; that is the only permitted
-        rewrite, and only in that direction.
-        """
         payload = delivery.model_dump(mode="json")
         payload_json = canonical_policy_json(payload)
         digest = hashlib.sha256(payload_json.encode()).hexdigest()
@@ -356,28 +254,11 @@ class PolicyRepository:
             if selected != "no_action" and delivery.status == "not_applicable":
                 raise PolicyLifecycleConflict("active arms require a delivery result")
             existing = connection.execute(
-                "SELECT payload_sha256, delivery_status FROM policy_deliveries "
-                "WHERE decision_id=?",
+                "SELECT payload_sha256 FROM policy_deliveries WHERE decision_id=?",
                 (str(delivery.decision_id),),
             ).fetchone()
             if existing is not None:
                 if str(existing[0]) == digest:
-                    return
-                if (
-                    supersede_delivered
-                    and str(existing[1]) == "delivered"
-                    and delivery.status == "not_delivered"
-                ):
-                    connection.execute(
-                        "UPDATE policy_deliveries SET delivery_status=?, "
-                        "delivered_at_unix_ms=NULL, intervention_id=NULL, "
-                        "payload_json=?, payload_sha256=? WHERE decision_id=?",
-                        (delivery.status, payload_json, digest, str(delivery.decision_id)),
-                    )
-                    connection.execute(
-                        "UPDATE policy_decisions SET intervention_id=NULL WHERE decision_id=?",
-                        (str(delivery.decision_id),),
-                    )
                     return
                 raise PolicyLifecycleConflict("delivery was already finalized differently")
             connection.execute(
@@ -408,90 +289,29 @@ class PolicyRepository:
 
         await self._database.transaction(write)
 
-    async def record_observation_for_intervention(
-        self,
-        intervention_id: str,
-        *,
-        kind: PolicyObservationKind,
-        idempotency_key: str,
-        payload: dict[str, Any],
-    ) -> bool:
-        now = self._clock.unix_ms()
+    async def shown_as(self, decision_id: UUID) -> str | None:
+        """Under which name the suggestion was offered, if it was."""
 
-        def resolve(connection: sqlite3.Connection) -> tuple[str, str] | None:
+        def read(connection: sqlite3.Connection) -> str | None:
             row = connection.execute(
-                "SELECT d.decision_id, d.reward_version "
-                "FROM policy_decisions d JOIN policy_outcome_windows w "
-                "ON w.decision_id=d.decision_id AND w.reward_version=d.reward_version "
-                "WHERE d.intervention_id=? AND w.status='pending' "
-                "AND w.scheduled_close_at_unix_ms>=? "
-                "ORDER BY d.occurred_at_unix_ms DESC LIMIT 1",
-                (intervention_id, now),
+                "SELECT intervention_id FROM policy_deliveries WHERE decision_id=?",
+                (str(decision_id),),
             ).fetchone()
-            return None if row is None else (str(row[0]), str(row[1]))
+            return str(row[0]) if row is not None and row[0] is not None else None
 
-        resolved = await self._database.read(resolve)
-        if resolved is None:
-            return False
-        decision_id, reward_version = resolved
-        return await self.record_observation(
-            PolicyObservation(
-                decision_id=UUID(decision_id),
-                reward_version=reward_version,
-                kind=kind,
-                idempotency_key=idempotency_key,
-                observed_at_unix_ms=now,
-                payload=payload,
-            )
-        )
+        return await self._database.read(read)
 
-    async def record_observation(self, observation: PolicyObservation) -> bool:
-        payload_json = canonical_policy_json(observation.payload)
-        if len(payload_json.encode("utf-8")) > 4_096:
-            raise ValueError("policy observation payload exceeds 4096 bytes")
-        digest = hashlib.sha256(payload_json.encode()).hexdigest()
+    async def next_close(self) -> int | None:
+        """When the next window closes, in Unix ms, or ``None`` if none is open."""
 
-        def write(connection: sqlite3.Connection) -> bool:
-            window = connection.execute(
-                "SELECT status, scheduled_close_at_unix_ms FROM policy_outcome_windows "
-                "WHERE decision_id=? AND reward_version=?",
-                (str(observation.decision_id), observation.reward_version),
+        def read(connection: sqlite3.Connection) -> int | None:
+            (at,) = connection.execute(
+                "SELECT min(scheduled_close_at_unix_ms) FROM policy_outcome_windows "
+                "WHERE status='pending'"
             ).fetchone()
-            if window is None:
-                raise PolicyLifecycleConflict("observation references no outcome window")
-            if str(window[0]) != "pending" or observation.observed_at_unix_ms > int(window[1]):
-                return False
-            existing = connection.execute(
-                "SELECT payload_sha256, observation_kind FROM policy_observations "
-                "WHERE decision_id=? AND reward_version=? AND idempotency_key=?",
-                (
-                    str(observation.decision_id),
-                    observation.reward_version,
-                    observation.idempotency_key,
-                ),
-            ).fetchone()
-            if existing is not None:
-                if str(existing[0]) != digest or str(existing[1]) != observation.kind:
-                    raise PolicyLifecycleConflict("observation idempotency key conflicts")
-                return False
-            connection.execute(
-                "INSERT INTO policy_observations(observation_id, decision_id, reward_version, "
-                "observation_kind, idempotency_key, observed_at_unix_ms, payload_json, "
-                "payload_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    str(observation.observation_id),
-                    str(observation.decision_id),
-                    observation.reward_version,
-                    observation.kind,
-                    observation.idempotency_key,
-                    observation.observed_at_unix_ms,
-                    payload_json,
-                    digest,
-                ),
-            )
-            return True
+            return None if at is None else int(at)
 
-        return await self._database.transaction(write)
+        return await self._database.read(read)
 
     async def due_decision_ids(self, *, limit: int = 100) -> tuple[UUID, ...]:
         if limit < 1 or limit > 10_000:
@@ -558,16 +378,16 @@ class PolicyRepository:
             window_opened = int(window[1])
             if now < scheduled_close:
                 raise PolicyLifecycleConflict("outcome window has not reached its scheduled close")
-            # Audit D12: a window closed long after its scheduled close (more
-            # than one full window late — the collector was down, or the
-            # process restarted) does not have a proximal post-snapshot; it
-            # is censored rather than finalized with whatever the daemon
-            # happens to observe now. Likewise a snapshot stamped with a
-            # different process boot than the decision comes from a cold
-            # pipeline and is not comparable to the decision-time context.
+            # What is seen long after the window has closed, or after a restart, says
+            # nothing about the time right after the decision. Then the outcome is
+            # missing, and is not made up.
             missingness_reason: str | None = None
             effective_snapshot = final_snapshot
-            if effective_snapshot is None:
+            if reward_version != REWARD_VERSION:
+                # It was promised another measure, which nobody takes any more.
+                missingness_reason = "another_reward_definition"
+                effective_snapshot = None
+            elif effective_snapshot is None:
                 missingness_reason = "post_snapshot_unavailable"
             elif now > scheduled_close + max(1_000, scheduled_close - window_opened):
                 missingness_reason = "finalized_late"
@@ -619,24 +439,9 @@ class PolicyRepository:
                 )
             else:
                 delivery = _decode_object(str(delivery_row[0]))
-            observations: list[dict[str, Any]] = []
-            for row in connection.execute(
-                "SELECT observation_kind, payload_json, observed_at_unix_ms "
-                "FROM policy_observations WHERE decision_id=? AND reward_version=? "
-                "ORDER BY observed_at_unix_ms, rowid",
-                (str(decision_id), reward_version),
-            ):
-                observations.append(
-                    {
-                        "kind": str(row[0]),
-                        "payload": _decode_object(str(row[1])),
-                        "observed_at_unix_ms": int(row[2]),
-                    }
-                )
             reward_value, components = _reward_components(
                 decision=decision,
                 delivery=delivery,
-                observations=observations,
                 final_snapshot=effective_snapshot,
             )
             overlapping = connection.execute(
@@ -650,7 +455,7 @@ class PolicyRepository:
                 contamination_values.append("overlapping_policy_delivery")
             outcome_status = "finalized" if effective_snapshot is not None else "censored"
             outcome_payload = {
-                "schema_version": "policy-outcome/2.0",
+                "schema_version": "policy-outcome/3.0",
                 "decision_id": str(decision_id),
                 "reward_version": reward_version,
                 "status": outcome_status,
@@ -660,7 +465,6 @@ class PolicyRepository:
                 "final_snapshot": effective_snapshot,
                 "contamination": contamination_values,
                 "missingness_reason": missingness_reason,
-                "observations": observations,
             }
             outcome_json = canonical_policy_json(outcome_payload)
             outcome_digest = hashlib.sha256(outcome_json.encode()).hexdigest()

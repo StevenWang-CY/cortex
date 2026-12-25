@@ -2,6 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-08-25
+- Amended by: [ADR 0014](0014-claude-with-a-standing-yes.md). Of the sources only the error or
+  the problem and the code in sight are left, and a request may go unread to whoever has said so.
 
 ## Context
 
@@ -23,5 +25,5 @@ Changing any field invalidates the preview. Secrets remain the user's final
 review responsibility. Model output remains untrusted proposal data and cannot
 mint action authority.
 
-Evidence: [privacy disclosure](../../cortex/docs/privacy.md),
-[data flow](../data-flow.md).
+Evidence: [privacy disclosure](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/cortex/docs/privacy.md),
+[data flow](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/data-flow.md).

@@ -1,0 +1,49 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "countermand"
+version = "0.1.0"
+description = "Undo for the end that receives the call, also when it arrives before the call"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+authors = [{ name = "Cortex Maintainers", email = "noreply@cortex.invalid" }]
+keywords = ["undo", "saga", "compensation", "idempotency", "agents", "deterministic-simulation"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Typing :: Typed",
+]
+# Nothing. A library that sits between a program and what it may not get wrong
+# should not bring anything along.
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/StevenWang-CY/cortex/tree/main/packages/countermand"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/countermand"]
+exclude = ["**/__pycache__/**", "**/*.pyc", "**/*.log", "**/.DS_Store", "**/.env*"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/README.md", "/LICENSE"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+# The same rules as for the rest of the repository.
+select = ["E", "W", "F", "I", "B", "C4", "UP"]
+ignore = ["B008", "E501"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true

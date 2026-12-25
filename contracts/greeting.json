@@ -1,0 +1,99 @@
+{
+  "greetings": [
+    {
+      "what": "a browser reaches a Cortex that has run for a day",
+      "key": "f8001a0734d5fc7f44b39eaa2831ffa4de25b856140978f601d5ea3af716afdf",
+      "agreed": {
+        "version": "3.0",
+        "client_nonce": "ec89a9145e15b75149f6e16f82834d203a8efe006ca7cc024b25ebadcabe7ce0",
+        "cortex_nonce": "a3693df87a01407a4cf84d4629f6a5743c21c64104836c4135d25c079fed7549",
+        "at": "127.0.0.1:9473",
+        "listening_ms": 86400000
+      },
+      "cortex": {
+        "text": "cortex greeting\ncortex\n3.0\nec89a9145e15b75149f6e16f82834d203a8efe006ca7cc024b25ebadcabe7ce0\na3693df87a01407a4cf84d4629f6a5743c21c64104836c4135d25c079fed7549\n127.0.0.1:9473\n86400000",
+        "proof": "0b4586f7bb8a2f0e1dc62800e97c5b99cdfad407df825474ac9adc3ac9ad5d84"
+      },
+      "client": {
+        "text": "cortex greeting\nclient\n3.0\nec89a9145e15b75149f6e16f82834d203a8efe006ca7cc024b25ebadcabe7ce0\na3693df87a01407a4cf84d4629f6a5743c21c64104836c4135d25c079fed7549\n127.0.0.1:9473\n86400000",
+        "proof": "7e7074e1e54fb5366b1758ba2adb519a80fbf13f121312e443218072f60567a4"
+      }
+    },
+    {
+      "what": "an editor reaches one that has only just begun",
+      "key": "f8001a0734d5fc7f44b39eaa2831ffa4de25b856140978f601d5ea3af716afdf",
+      "agreed": {
+        "version": "3.0",
+        "client_nonce": "5404442a4fab01dfd71bb0c6c9fbdf5ae5ef8421d3a50412e65238674d7b0399",
+        "cortex_nonce": "e8e3a28d61782725e88a25824ef940a9a85533abefdb30c59661a032724959c0",
+        "at": "127.0.0.1:9473",
+        "listening_ms": 0
+      },
+      "cortex": {
+        "text": "cortex greeting\ncortex\n3.0\n5404442a4fab01dfd71bb0c6c9fbdf5ae5ef8421d3a50412e65238674d7b0399\ne8e3a28d61782725e88a25824ef940a9a85533abefdb30c59661a032724959c0\n127.0.0.1:9473\n0",
+        "proof": "72bfbc9b851c3b72ae3cdc1c6d30eb6b99bacd2fdd6c13979fcafda5c0369c04"
+      },
+      "client": {
+        "text": "cortex greeting\nclient\n3.0\n5404442a4fab01dfd71bb0c6c9fbdf5ae5ef8421d3a50412e65238674d7b0399\ne8e3a28d61782725e88a25824ef940a9a85533abefdb30c59661a032724959c0\n127.0.0.1:9473\n0",
+        "proof": "4abc90abdc86ac637bf2ab127c68b4a0a434c9458a07116f9d893917cf245466"
+      }
+    },
+    {
+      "what": "somebody has moved it to another address of this Mac",
+      "key": "f8001a0734d5fc7f44b39eaa2831ffa4de25b856140978f601d5ea3af716afdf",
+      "agreed": {
+        "version": "3.0",
+        "client_nonce": "2c4d4ab026677bd5321bbe40f0f1d7932e865fe2ff77f79bf23e12b656e8cdd5",
+        "cortex_nonce": "bc9ac9fc8bf6ff6458407dcd9de8aaaac9e3fe4b84ee07b74e5ff0ee558fad9d",
+        "at": "[::1]:65535",
+        "listening_ms": 1
+      },
+      "cortex": {
+        "text": "cortex greeting\ncortex\n3.0\n2c4d4ab026677bd5321bbe40f0f1d7932e865fe2ff77f79bf23e12b656e8cdd5\nbc9ac9fc8bf6ff6458407dcd9de8aaaac9e3fe4b84ee07b74e5ff0ee558fad9d\n[::1]:65535\n1",
+        "proof": "c7aa4d2ed924a55e139e20b605b2cd16f5dfe6c00a271ac2bc0ebc1a2310d70d"
+      },
+      "client": {
+        "text": "cortex greeting\nclient\n3.0\n2c4d4ab026677bd5321bbe40f0f1d7932e865fe2ff77f79bf23e12b656e8cdd5\nbc9ac9fc8bf6ff6458407dcd9de8aaaac9e3fe4b84ee07b74e5ff0ee558fad9d\n[::1]:65535\n1",
+        "proof": "0d2e4456d669698a7a37b4d819728a4d2125b384350d10bdc04dac23385d9d1c"
+      }
+    },
+    {
+      "what": "it has run for as long as a number can be written",
+      "key": "f8001a0734d5fc7f44b39eaa2831ffa4de25b856140978f601d5ea3af716afdf",
+      "agreed": {
+        "version": "3.0",
+        "client_nonce": "c756e3394f54df2afdb445d1442e77e2b2beb13cefedf33e98712e9f47d7522a",
+        "cortex_nonce": "c42978550a7cd8297009a302c7de620784b45a7097e8dbf3208c0bcd397dcb59",
+        "at": "127.0.0.1:1",
+        "listening_ms": 9007199254740991
+      },
+      "cortex": {
+        "text": "cortex greeting\ncortex\n3.0\nc756e3394f54df2afdb445d1442e77e2b2beb13cefedf33e98712e9f47d7522a\nc42978550a7cd8297009a302c7de620784b45a7097e8dbf3208c0bcd397dcb59\n127.0.0.1:1\n9007199254740991",
+        "proof": "a263026ced93914f564e1581e1051f9a0a49301d22f9b223c85d0dded532a3d5"
+      },
+      "client": {
+        "text": "cortex greeting\nclient\n3.0\nc756e3394f54df2afdb445d1442e77e2b2beb13cefedf33e98712e9f47d7522a\nc42978550a7cd8297009a302c7de620784b45a7097e8dbf3208c0bcd397dcb59\n127.0.0.1:1\n9007199254740991",
+        "proof": "c691cabcc30150a6b934a96981be8d971b1580f728a14499d2e2ac75d5d11805"
+      }
+    },
+    {
+      "what": "the key is what stands in the file, whatever that is",
+      "key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "agreed": {
+        "version": "3.0",
+        "client_nonce": "94617db67e2066467801cecd98684c5ac99df2b1a0f04ecc95593920f75728f2",
+        "cortex_nonce": "730bfbbefeecd222577b826d3dd1201d88e187842fbfa4fb4e7adb97b212addb",
+        "at": "127.0.0.1:80",
+        "listening_ms": 86400000
+      },
+      "cortex": {
+        "text": "cortex greeting\ncortex\n3.0\n94617db67e2066467801cecd98684c5ac99df2b1a0f04ecc95593920f75728f2\n730bfbbefeecd222577b826d3dd1201d88e187842fbfa4fb4e7adb97b212addb\n127.0.0.1:80\n86400000",
+        "proof": "aa5e26b5a81b7cbb2500a35c401a1bf09260cda824ec18c11e16d822f021f5f1"
+      },
+      "client": {
+        "text": "cortex greeting\nclient\n3.0\n94617db67e2066467801cecd98684c5ac99df2b1a0f04ecc95593920f75728f2\n730bfbbefeecd222577b826d3dd1201d88e187842fbfa4fb4e7adb97b212addb\n127.0.0.1:80\n86400000",
+        "proof": "5d0f2fb0470cfee51b8d9a235c0a72f5622c19ba62339d5fd53fbb3fd9bb4ebc"
+      }
+    }
+  ]
+}

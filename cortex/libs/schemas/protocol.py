@@ -1,130 +1,97 @@
-"""Version negotiation payloads for authenticated external transports."""
+"""What is said before somebody is let in: which versions they speak, and that both sides know the key
+of this Mac. What a proof is made over is in :mod:`cortex.libs.auth.greeting`."""
 
 from __future__ import annotations
 
-from typing import Final, Literal
+from typing import Annotated, Final, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-CURRENT_PROTOCOL_VERSION: Final = "2.0"
-LEGACY_PROTOCOL_VERSION: Final = "1.0"
-SUPPORTED_PROTOCOL_VERSIONS: Final = (
-    LEGACY_PROTOCOL_VERSION,
-    CURRENT_PROTOCOL_VERSION,
-)
+from cortex.libs.auth.greeting import NONCE
 
-
-def _supported_versions() -> list[Literal["1.0", "2.0"]]:
-    return ["1.0", "2.0"]
+CURRENT_PROTOCOL_VERSION: Final = "3.0"
+SUPPORTED_PROTOCOL_VERSIONS: Final = (CURRENT_PROTOCOL_VERSION,)
 
 
 def parse_protocol_version(value: str) -> tuple[int, int]:
-    """Parse a strict ``major.minor`` protocol version."""
+    """Read ``major.minor``. Raises if it is anything else."""
 
     parts = value.split(".")
-    if len(parts) != 2 or any(not part.isdigit() for part in parts):
-        raise ValueError("protocol version must use major.minor decimal form")
+    if len(parts) != 2 or any(not part.isdecimal() for part in parts):
+        raise ValueError("a version of the protocol is two numbers with a dot between them")
     return int(parts[0]), int(parts[1])
 
 
-def negotiate_protocol(offers: list[str] | tuple[str, ...]) -> str | None:
-    """Select the newest mutually supported version without crossing majors."""
+def negotiate_protocol(offers: list[str]) -> str | None:
+    """The newest version that both speak. A client that speaks 3.4 also speaks 3.0, and one that
+    speaks 4.0 does not."""
 
-    parsed_offers: list[tuple[int, int, str]] = []
-    for raw in offers:
-        try:
-            major, minor = parse_protocol_version(raw)
-        except ValueError:
-            continue
-        parsed_offers.append((major, minor, raw))
-
-    server = {
-        parse_protocol_version(version): version
-        for version in SUPPORTED_PROTOCOL_VERSIONS
-    }
-    compatible: list[tuple[int, int, str]] = []
-    for major, minor, _raw in parsed_offers:
-        same_major = [
-            (srv_major, srv_minor, version)
-            for (srv_major, srv_minor), version in server.items()
-            if srv_major == major and srv_minor <= minor
-        ]
-        compatible.extend(same_major)
-    if not compatible:
-        return None
-    return max(compatible, key=lambda item: (item[0], item[1]))[2]
+    known = {parse_protocol_version(version): version for version in SUPPORTED_PROTOCOL_VERSIONS}
+    common = [
+        ours for theirs in map(parse_protocol_version, offers) for ours in known
+        if ours[0] == theirs[0] and ours[1] <= theirs[1]
+    ]  # fmt: skip
+    return known[max(common)] if common else None
 
 
-class AuthRequestPayload(BaseModel):
-    """Authenticated protocol offer sent as the first WebSocket payload."""
+def _a_version(value: str) -> str:
+    parse_protocol_version(value)
+    return value
+
+
+Version = Annotated[str, AfterValidator(_a_version)]
+Hex = Annotated[str, Field(pattern=NONCE)]
+
+
+class Auth(BaseModel):
+    """The first word of a client, ``AUTH``. An old one says its key here, which nobody looks at:
+    it offers no version that is still spoken."""
 
     model_config = ConfigDict(extra="ignore")
 
-    auth_token: str = Field(..., min_length=1)
-    protocol_version: str | None = Field(
-        None,
-        description="Preferred major.minor version; absent means legacy 1.0",
+    supported_protocol_versions: list[Version] = Field(
+        default_factory=list, max_length=8, description="Those it speaks, like '3.0'"
     )
-    supported_protocol_versions: list[str] = Field(
-        default_factory=list,
-        max_length=8,
-        description="Versions the client can decode, newest preference optional",
-    )
-
-    @field_validator("protocol_version")
-    @classmethod
-    def _validate_preferred(cls, value: str | None) -> str | None:
-        if value is not None:
-            parse_protocol_version(value)
-        return value
-
-    @field_validator("supported_protocol_versions")
-    @classmethod
-    def _validate_supported(cls, values: list[str]) -> list[str]:
-        for value in values:
-            parse_protocol_version(value)
-        return values
-
-    def offers(self) -> list[str]:
-        """Return the ordered offer set, defaulting missing legacy clients."""
-
-        offers: list[str] = []
-        if self.protocol_version is not None:
-            offers.append(self.protocol_version)
-        offers.extend(
-            version
-            for version in self.supported_protocol_versions
-            if version not in offers
-        )
-        return offers or [LEGACY_PROTOCOL_VERSION]
+    nonce: Hex | None = Field(None, description="32 random bytes. Another number every time")
 
 
-class AuthOkPayload(BaseModel):
-    """Daemon protocol selection returned only after token validation."""
+class CortexProof(BaseModel):
+    """``AUTH_PROOF``, from Cortex: it knows the key."""
 
-    model_config = ConfigDict(extra="forbid")
+    selected_protocol_version: str = Field(..., description="What is spoken from here on")
+    nonce: Hex = Field(..., description="The number of Cortex, for the proof of the client")
+    listening_ms: int = Field(
+        ..., ge=0, description="For how long it has listened there. Whoever called before that has"
+        " reached somebody else",
+    )  # fmt: skip
+    proof: Hex
 
-    selected_protocol_version: Literal["1.0", "2.0"]
-    server_protocol_version: Literal["2.0"] = "2.0"
-    supported_protocol_versions: list[Literal["1.0", "2.0"]] = Field(
-        default_factory=_supported_versions
-    )
-    capabilities: list[str] = Field(
-        default_factory=lambda: [
-            "dual_clock_metadata",
-            "event_identity",
-            "causation_ids",
-        ]
-    )
+
+class ClientProof(BaseModel):
+    """``AUTH_PROOF``, from the client: it knows the key as well."""
+
+    proof: Hex
 
 
 class ProtocolErrorPayload(BaseModel):
-    """Machine-readable negotiation error sent before protocol close."""
+    """Why the two do not understand each other. The connection ends."""
 
     model_config = ConfigDict(extra="forbid")
 
     code: Literal["unsupported_protocol", "malformed_protocol"]
     offered_protocol_versions: list[str] = Field(default_factory=list)
-    supported_protocol_versions: list[Literal["1.0", "2.0"]] = Field(
-        default_factory=_supported_versions
+    supported_protocol_versions: list[str] = Field(
+        default_factory=lambda: list(SUPPORTED_PROTOCOL_VERSIONS)
     )
+
+
+__all__ = [
+    "CURRENT_PROTOCOL_VERSION",
+    "SUPPORTED_PROTOCOL_VERSIONS",
+    "Auth",
+    "ClientProof",
+    "CortexProof",
+    "ProtocolErrorPayload",
+    "negotiate_protocol",
+    "parse_protocol_version",
+]

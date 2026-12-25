@@ -1,35 +1,21 @@
+# Links that lead out of this repository. Those that stay in it are checked by
+# ``python -m cortex.scripts.verify_repository_contracts``, against the files of the very commit.
 cache = true
 max_retries = 3
 retry_wait_time = 2
 timeout = 20
-# NCBI/PubMed deliberately returns 203 for valid publication records to some
-# automated clients. Rate-limited 429 endpoints are retried before acceptance.
+# PubMed answers programs with 203. And 429 says that somebody has asked too often, not that a
+# page is gone.
 accept = [200, 203, 204, 206, 429]
 exclude = [
-  "^https://example\\.invalid",
-  # docs.opencv.org answers 403 to every automated client (verified
-  # 2026-09-05, including its own root with a browser user agent). The
-  # reference in IMPLEMENTATION.md stays; only the reachability probe is
-  # excluded, and it is re-checked whenever this list is reviewed.
-  "^https://docs\\.opencv\\.org",
-  "^https?://(127\\.0\\.0\\.1|localhost)",
-  # Pages under wiki/ link to each other by bare page name ("](Setup)"),
-  # which is the only form the published GitHub wiki resolves. lychee cannot
-  # apply the ".md" fallback for those file targets, so it is excluded here
-  # and the same links are verified in this job by
-  # ``verify_repository_contracts.check_local_markdown_links``, which does
-  # resolve "wiki/Setup" to "wiki/Setup.md".
-  "^file:.*/wiki/[^/.]+$",
-  # Absolute links to this repository's own files (the wiki must use them).
-  # github.com answers them from CI runners with HTTP 503 for hours at a
-  # time; ``check_local_markdown_links`` verifies every one against the
-  # checked-out tree instead, which is the exact commit under test.
-  "^https://github\\.com/StevenWang-CY/cortex/(blob|tree)/main/",
+  # Our own files. GitHub answers the machines that run this check with 503 for hours at a time.
+  # Those of ``main`` are in the checkout, and what a release holds does not change any more.
+  "^https://github\\.com/StevenWang-CY/cortex/(blob|tree)/(main|v[0-9.]+)/",
+  # It leads to a login.
   "^https://github\\.com/StevenWang-CY/cortex/security/advisories/new$"
 ]
 exclude_path = [
   "cortex/apps/browser_extension/node_modules",
-  "cortex/apps/browser_extension/.plasmo",
   "cortex/apps/vscode_extension/node_modules",
   "cortex/apps/vscode_extension/out",
   "build",

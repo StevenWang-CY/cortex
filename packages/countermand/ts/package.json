@@ -1,0 +1,22 @@
+{
+  "name": "countermand",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Undo for the end that receives the call, also when it arrives before the call",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@9.15.9",
+  "exports": {
+    "./journal": "./src/journal.ts",
+    "./participant": "./src/participant.ts"
+  },
+  "scripts": {
+    "check": "tsc -p . && tsc -p ../../../cortex/apps/shared",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vite": "6.4.6",
+    "vitest": "4.1.12"
+  }
+}

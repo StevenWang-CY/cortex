@@ -1,16 +1,11 @@
-"""Single-connection, rollback-journal SQLite runtime.
+"""The one file in which Cortex remembers everything, and the only one who opens it.
 
-SQLite calls can include a FULL-synchronous fsync and therefore must never run
-on Cortex's capture/event loop.  :class:`SQLiteDatabase` owns one dedicated
-worker thread and creates the connection on that thread.  Every read, critical
-transaction, backup, and maintenance operation is serialized through that
-same worker.  Best-effort analytics use the bounded writer in
-``cortex.storage.event_writer`` rather than submitting unbounded executor work.
+SQLite may wait for the disk in any call, and then the event loop must not wait with it. So
+:class:`SQLiteDatabase` has a thread of its own with one connection in it, and whatever is read
+or written is done there, one after the other.
 
-The deployment intentionally uses the rollback journal.  WAL is not enabled
-until the packaged SQLite build and a multi-process stress matrix are fixed and
-validated.  This also keeps the durability model aligned with SQLite's atomic
-commit and hot-journal recovery protocol.
+It keeps a rollback journal and no write-ahead log. After a power cut the file is then whole by
+itself, and it can be copied as the one file that it is.
 """
 
 from __future__ import annotations
@@ -24,30 +19,26 @@ import sqlite3
 import stat
 import threading
 from collections.abc import Callable
-from concurrent.futures import Future, ThreadPoolExecutor
 from importlib import resources
 from pathlib import Path
 from typing import Any, TypeVar, cast
 from uuid import uuid4
 
 from cortex.application.clock import SYSTEM_CLOCK, Clock
+from cortex.application.threads import OneThread
+from cortex.storage.unwritten import Unwritten
 
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
-# ``STRICT`` tables are the newest SQLite feature used by the schema.  They
-# were introduced in SQLite 3.37.0, so accepting an older runtime would make
-# migration behavior platform-dependent.
 MINIMUM_SQLITE_VERSION = (3, 37, 0)
-CURRENT_SCHEMA_VERSION = 2
-CORTEX_APPLICATION_ID = 0x43545831  # ASCII-ish "CTX1", positive signed int.
-# D6: in-code fallback for session aggregate/report retention when the
-# caller does not thread ``StorageConfig.session_retention_days`` through.
-# Sessions feed the History tab and trends; the size budget
-# (``max_total_size_mb``) bounds disk growth, so time-based expiry can be
-# generous. Keep in sync with the ``settings.py`` default (patch note).
+"""The first one that knows ``STRICT`` tables."""
+CURRENT_SCHEMA_VERSION = 6
+CORTEX_APPLICATION_ID = 0x43545831
+"""``CTX1``, as SQLite writes it into the file. A file with another one belongs to another program."""
 DEFAULT_SESSION_RETENTION_DAYS = 180
+"""For whoever does not say how long sessions are kept: as long as ``StorageConfig`` does."""
 
 
 class StorageError(RuntimeError):
@@ -56,6 +47,10 @@ class StorageError(RuntimeError):
 
 class StorageCompatibilityError(StorageError):
     """The SQLite runtime or on-disk schema is unsupported."""
+
+
+class StorageNewerError(StorageCompatibilityError):
+    """The database was written by a later version."""
 
 
 class StorageCorruptionError(StorageError):
@@ -110,6 +105,44 @@ def _sqlite_error(exc: BaseException, *, operation: str) -> StorageError:
     return StorageError(message)
 
 
+def _as_text(stored: bytes) -> str:
+    """Read a text in which a byte was damaged like any other.
+
+    It is not what was written any more, and whoever has kept its digest sees that. SQLite
+    itself would refuse to hand it over, and with it everything that is read beside it.
+    """
+
+    return stored.decode("utf-8", "replace")
+
+
+def _hold_firmly(connection: sqlite3.Connection, firmly: bool) -> None:
+    """Choose what the next commits have to survive.
+
+    With ``FULL`` a commit has reached the drive, but may still be in its cache,
+    and the journal may reappear after a power cut and undo it. ``EXTRA`` also
+    makes sure that the journal is gone, and ``fullfsync`` empties the cache.
+    That takes some milliseconds, so it is for the commits that need it. Neither
+    can be chosen any more once a transaction has begun.
+    """
+
+    connection.execute(f"PRAGMA synchronous={'EXTRA' if firmly else 'FULL'}")
+    connection.execute(f"PRAGMA fullfsync={'ON' if firmly else 'OFF'}")
+
+
+def _leave_out_what_is_private(copy: sqlite3.Connection) -> None:
+    """How somebody was doing, and what went to Claude, stand in one file only, so that erasing
+    them there is enough."""
+
+    tables = copy.execute(
+        "SELECT name FROM sqlite_master WHERE type='table'"
+        " AND (name GLOB 'estimate_*' OR name = 'claude_requests')"
+    ).fetchall()
+    for (table,) in tables:
+        copy.execute(f"DELETE FROM {table}")
+    if tables:
+        copy.execute("VACUUM")
+
+
 class SQLiteDatabase:
     """Own exactly one SQLite connection on one dedicated worker thread.
 
@@ -139,10 +172,7 @@ class SQLiteDatabase:
         self._busy_timeout_ms = busy_timeout_ms
         self._backup_retention_count = backup_retention_count
         self._minimum_sqlite_version = minimum_sqlite_version
-        self._executor = ThreadPoolExecutor(
-            max_workers=1,
-            thread_name_prefix="cortex-sqlite-writer",
-        )
+        self._thread = OneThread("cortex-database")
         self._connection: sqlite3.Connection | None = None
         self._worker_thread_id: int | None = None
         self._start_lock = asyncio.Lock()
@@ -152,6 +182,8 @@ class SQLiteDatabase:
         self._pending_lock = threading.Lock()
         self._pending_operations = 0
         self._last_error: str | None = None
+        self.unwritten = Unwritten()
+        """Whoever could not write something here and has to try again."""
         self._last_integrity_check_unix_ms: int | None = None
 
     @property
@@ -183,21 +215,6 @@ class SQLiteDatabase:
                 return
             await self._submit_raw(self._open_sync, critical=True)
             self._started = True
-
-    def start_sync(self) -> None:
-        """Open synchronously for a legacy command invoked before ``start``.
-
-        The connection is still created on the same dedicated owner thread;
-        this method does not create a second connection.
-        """
-
-        if self._started:
-            return
-        if self._closed:
-            raise StorageError("cannot restart a closed SQLiteDatabase")
-        future = self._executor.submit(self._open_sync)
-        future.result(timeout=max(10.0, self._busy_timeout_ms / 1_000 + 5.0))
-        self._started = True
 
     def _prepare_directory_sync(self) -> None:
         if self._requested_path.is_symlink():
@@ -263,6 +280,7 @@ class SQLiteDatabase:
                 check_same_thread=True,
             )
             connection.row_factory = sqlite3.Row
+            connection.text_factory = _as_text
             self._configure_connection_sync(connection)
             self._verify_identity_sync(connection)
             self._integrity_check_sync(connection, quick=True)
@@ -271,11 +289,9 @@ class SQLiteDatabase:
             self._integrity_check_sync(connection, quick=False)
             try:
                 self.path.chmod(0o600)
-            except OSError:
+            except OSError as error:
                 logger.warning(
-                    "Could not restrict SQLite file permissions at %s",
-                    self.path,
-                    exc_info=True,
+                    "Others may be able to read the database: %s", type(error).__name__
                 )
             if stat.S_IMODE(self.path.stat().st_mode) & 0o077:
                 raise StorageCompatibilityError(
@@ -314,10 +330,9 @@ class SQLiteDatabase:
             raise StorageCompatibilityError(f"unsupported SQLite locking mode {locking_mode!r}")
         # Schema SQL is trusted only during our own migration execution.
         connection.execute("PRAGMA trusted_schema=OFF")
-        # FAST removes deleted payload from b-tree pages without imposing a
-        # full-file rewrite on every deletion. Explicit user erase additionally
-        # runs VACUUM in the maintenance repository.
-        connection.execute("PRAGMA secure_delete=FAST")
+        # Zeros over whatever goes. Long texts take whole pages, and SQLite gives those free as
+        # they are, so that they stay in the file until something else needs the room.
+        connection.execute("PRAGMA secure_delete=ON")
 
     def _verify_identity_sync(self, connection: sqlite3.Connection) -> None:
         application_id = int(connection.execute("PRAGMA application_id").fetchone()[0])
@@ -330,7 +345,7 @@ class SQLiteDatabase:
             connection.execute(f"PRAGMA application_id={CORTEX_APPLICATION_ID}")
         user_version = int(connection.execute("PRAGMA user_version").fetchone()[0])
         if user_version > CURRENT_SCHEMA_VERSION:
-            raise StorageCompatibilityError(
+            raise StorageNewerError(
                 f"database schema {user_version} is newer than supported "
                 f"schema {CURRENT_SCHEMA_VERSION}; refusing a down-migration"
             )
@@ -425,22 +440,13 @@ class SQLiteDatabase:
         self._verify_migration_checksums_sync(connection)
 
     def _verify_migration_checksums_sync(self, connection: sqlite3.Connection) -> None:
-        """Cross-check the applied-migration ledger against the packaged SQL.
+        """Compare what was applied to this file with what this version would apply.
 
-        D5: a ledger row whose ``source_sha256`` differs from the packaged
-        file of the same version used to raise ``StorageCorruptionError``
-        — so any whitespace or comment edit to a shipped ``.sql`` bricked
-        every existing install at startup, even though the schema those
-        installs carry is exactly the one the edited file still produces.
-        The applied schema is already in place and was verified by
-        ``quick_check``/``integrity_check``; a packaging difference is
-        therefore logged as a compatibility warning. What still fails
-        closed: a ledger that does not line up with ``user_version`` (a
-        real inconsistency) and a ``user_version`` newer than this build
-        knows (``_verify_identity_sync``). The packaged files themselves
-        are pinned by ``test_packaged_migration_checksums_are_pinned`` so
-        an accidental edit is caught in CI instead of in users' installs.
+        A ledger that does not have one row for each version is damaged, and so is what it stands
+        for. A row with another digest is worth a line in the log and no more: somebody has
+        edited a comment in a migration since, and the tables are there and were checked.
         """
+
         rows = connection.execute(
             "SELECT version, name, source_sha256 FROM schema_migrations ORDER BY version"
         ).fetchall()
@@ -451,7 +457,7 @@ class SQLiteDatabase:
         for row in rows:
             version = int(row["version"])
             if version > CURRENT_SCHEMA_VERSION:
-                raise StorageCompatibilityError(
+                raise StorageNewerError(
                     f"schema migration ledger lists version {version}, newer than "
                     f"supported schema {CURRENT_SCHEMA_VERSION}; refusing a down-migration"
                 )
@@ -481,18 +487,29 @@ class SQLiteDatabase:
         """Run a read callback on the connection owner thread."""
 
         await self.start()
+        return await self._submit_raw(lambda: self._run("read", operation), critical=False)
 
-        def invoke() -> T:
+    def _run(self, name: str, operation: Callable[[sqlite3.Connection], T]) -> T:
+        """Whatever goes wrong in SQLite or on the disk is a ``StorageError`` for the caller."""
+
+        try:
             return operation(self._require_connection())
+        except (sqlite3.Error, OSError) as exc:
+            mapped = _sqlite_error(exc, operation=name)
+            self._last_error = str(mapped)
+            raise mapped from exc
 
-        return await self._submit_raw(invoke, critical=False)
-
-    async def transaction(self, operation: Callable[[sqlite3.Connection], T]) -> T:
+    async def transaction(
+        self, operation: Callable[[sqlite3.Connection], T], *, firm: bool = False
+    ) -> T:
         """Run one durable ``BEGIN IMMEDIATE`` transaction.
 
         Cancellation is delayed until SQLite has committed or rolled back, so
         callers never leave an unknown half-transaction merely because their
         asyncio parent was cancelled during shutdown.
+
+        ``firm`` is for a commit that somebody acts on in the next moment, outside
+        this database. It then survives even a power cut right after it.
         """
 
         await self.start()
@@ -500,6 +517,8 @@ class SQLiteDatabase:
         def invoke() -> T:
             connection = self._require_connection()
             try:
+                if firm:
+                    _hold_firmly(connection, True)
                 connection.execute("BEGIN IMMEDIATE")
                 result = operation(connection)
                 connection.execute("COMMIT")
@@ -519,6 +538,9 @@ class SQLiteDatabase:
                 if connection.in_transaction:
                     connection.execute("ROLLBACK")
                 raise
+            finally:
+                if firm and not connection.in_transaction:
+                    _hold_firmly(connection, False)
 
         return await self._submit_raw(invoke, critical=True)
 
@@ -526,86 +548,12 @@ class SQLiteDatabase:
         """Run a serialized connection-level operation outside a transaction.
 
         SQLite commands such as ``VACUUM`` and ``PRAGMA optimize`` reject an
-        enclosing transaction. Only the storage maintenance service should use
-        this boundary.
+        enclosing transaction. Only whoever erases something for good should use
+        this boundary: everybody else waits meanwhile.
         """
 
         await self.start()
-
-        def invoke() -> T:
-            try:
-                return operation(self._require_connection())
-            except StorageError:
-                raise
-            except (sqlite3.Error, OSError) as exc:
-                mapped = _sqlite_error(exc, operation="maintenance")
-                self._last_error = str(mapped)
-                raise mapped from exc
-
-        return await self._submit_raw(invoke, critical=True)
-
-    @staticmethod
-    def _reject_event_loop_thread(method: str) -> None:
-        """D9: refuse to block a running asyncio loop with SQLite work.
-
-        ``asyncio.get_running_loop`` only succeeds on the thread that is
-        running a loop, so a caller dispatched through
-        ``asyncio.to_thread`` (or any plain worker thread) passes while a
-        coroutine calling the sync bridge directly is rejected instead of
-        silently freezing every WS client, HTTP request and capture tick
-        for the duration of the call (up to the busy timeout).
-        """
-        try:
-            asyncio.get_running_loop()
-        except RuntimeError:
-            return
-        raise StorageError(
-            f"SQLiteDatabase.{method} was called from a thread running an asyncio "
-            "event loop; it would block the loop for the duration of the SQLite "
-            "call. Use the async API (read/transaction) or run the caller with "
-            "asyncio.to_thread()."
-        )
-
-    def call_sync(self, operation: Callable[[sqlite3.Connection], T]) -> T:
-        """Run a callback synchronously after async startup.
-
-        This narrow bridge exists for legacy synchronous calibration readers.
-        It never opens a second connection. New application services should
-        use :meth:`read` or :meth:`transaction`. It must never be invoked
-        from the event-loop thread (D9) — see :meth:`_reject_event_loop_thread`.
-        """
-
-        self._reject_event_loop_thread("call_sync")
-        if self._closed:
-            raise StorageError("call_sync requires an open database")
-        if not self._started:
-            self.start_sync()
-        if threading.get_ident() == self._worker_thread_id:
-            return operation(self._require_connection())
-        future: Future[T] = self._executor.submit(lambda: operation(self._require_connection()))
-        return future.result(timeout=max(5.0, self._busy_timeout_ms / 1_000 + 1.0))
-
-    def transaction_sync(self, operation: Callable[[sqlite3.Connection], T]) -> T:
-        """Synchronous compatibility bridge with atomic commit semantics.
-
-        Same event-loop-thread guard as :meth:`call_sync` (D9).
-        """
-
-        self._reject_event_loop_thread("transaction_sync")
-
-        def invoke(connection: sqlite3.Connection) -> T:
-            try:
-                connection.execute("BEGIN IMMEDIATE")
-                result = operation(connection)
-                connection.execute("COMMIT")
-                self._last_error = None
-                return result
-            except BaseException:
-                if connection.in_transaction:
-                    connection.execute("ROLLBACK")
-                raise
-
-        return self.call_sync(invoke)
+        return await self._submit_raw(lambda: self._run("maintenance", operation), critical=True)
 
     async def _submit_raw(self, operation: Callable[[], T], *, critical: bool) -> T:
         if self._closed:
@@ -613,7 +561,7 @@ class SQLiteDatabase:
         loop = asyncio.get_running_loop()
         with self._pending_lock:
             self._pending_operations += 1
-        future = loop.run_in_executor(self._executor, operation)
+        future = loop.run_in_executor(self._thread, operation)
         try:
             if not critical:
                 return await future
@@ -628,31 +576,21 @@ class SQLiteDatabase:
             with self._pending_lock:
                 self._pending_operations = max(0, self._pending_operations - 1)
 
-    async def backup(self, destination: str | Path) -> Path:
-        """Create and verify an online backup using SQLite's backup API."""
-
-        await self.start()
-        target = Path(destination).expanduser().resolve()
-        if target == self.path or target.is_dir():
-            raise ValueError("backup destination must be a file distinct from the database")
-
-        def invoke() -> Path:
-            return self._backup_sync(target, connection=self._require_connection())
-
-        return await self._submit_raw(invoke, critical=True)
-
     def _backup_sync(
         self,
         destination: Path,
         *,
         connection: sqlite3.Connection,
     ) -> Path:
+        """A copy of the file as it is before a migration, checked and readable to its owner alone."""
+
         destination.parent.mkdir(parents=True, exist_ok=True)
         temp = destination.with_name(f".{destination.name}.{uuid4().hex}.tmp")
         target: sqlite3.Connection | None = None
         try:
             target = sqlite3.connect(temp, isolation_level=None)
             connection.backup(target)
+            _leave_out_what_is_private(target)
             rows = [str(row[0]) for row in target.execute("PRAGMA integrity_check")]
             if rows != ["ok"]:
                 raise StorageCorruptionError(
@@ -707,24 +645,22 @@ class SQLiteDatabase:
         finally:
             os.close(fd)
 
-    async def health(self, *, full_integrity_check: bool = False) -> dict[str, Any]:
+    async def health(self) -> dict[str, Any]:
         """Return a path-redacted health snapshot backed by a live check."""
 
         try:
             await self.start()
 
             def inspect(connection: sqlite3.Connection) -> dict[str, Any]:
-                check = "integrity_check" if full_integrity_check else "quick_check"
-                rows = [str(row[0]) for row in connection.execute(f"PRAGMA {check}")]
+                rows = [str(row[0]) for row in connection.execute("PRAGMA quick_check")]
                 healthy = rows == ["ok"]
                 self._last_integrity_check_unix_ms = self._clock.unix_ms()
                 if not healthy:
-                    self._last_error = f"SQLite {check} failed"
+                    self._last_error = "SQLite quick_check failed"
                 counts = {
                     str(row[0]): int(row[1])
                     for row in connection.execute(
                         "SELECT 'interventions', COUNT(*) FROM intervention_transactions "
-                        "UNION ALL SELECT 'receipts', COUNT(*) FROM intervention_receipts "
                         "UNION ALL SELECT 'policy_decisions', COUNT(*) FROM policy_decisions "
                         "UNION ALL SELECT 'sessions', COUNT(*) FROM session_aggregates"
                     )
@@ -772,46 +708,27 @@ class SQLiteDatabase:
             }
 
     async def close(self) -> None:
-        """Drain queued operations, close the connection, and stop its thread."""
+        """Do what was asked for before, then let go of the file. An opening that somebody has
+        stopped waiting for is among that."""
 
-        if self._closed:
-            return
         async with self._close_lock:
             if self._closed:
                 return
-            if self._started:
-
-                def close_sync() -> None:
-                    connection = self._require_connection()
-                    try:
-                        connection.execute("PRAGMA optimize")
-                    finally:
-                        connection.close()
-                        self._connection = None
-
-                await self._submit_raw(close_sync, critical=True)
+            await self._submit_raw(self._close_sync, critical=True)
             self._closed = True
-            # D9: ``ThreadPoolExecutor.shutdown(wait=True)`` joins the
-            # worker thread. Joining on the event loop stalled every
-            # other coroutine for as long as the worker took to drain
-            # (a queued VACUUM or integrity_check can be seconds), so the
-            # join runs off-loop and is bounded; a worker that does not
-            # exit in time is abandoned to process exit rather than
-            # holding the shutdown chain hostage.
-            join_timeout = max(5.0, self._busy_timeout_ms / 1_000 + 1.0)
-            try:
-                await asyncio.wait_for(
-                    asyncio.to_thread(
-                        self._executor.shutdown, wait=True, cancel_futures=False
-                    ),
-                    timeout=join_timeout,
-                )
-            except TimeoutError:
-                logger.warning(
-                    "SQLite worker thread did not exit within %.1fs; abandoning the "
-                    "join so shutdown can proceed",
-                    join_timeout,
-                )
+            self._thread.shutdown()
+
+    def _close_sync(self) -> None:
+        connection, self._connection = self._connection, None
+        if connection is None:
+            return
+        try:
+            connection.execute("PRAGMA optimize")
+        except sqlite3.Error as exc:
+            # It would only have made later queries quicker.
+            logger.warning("SQLite was closed without being optimised: %s", exc)
+        finally:
+            connection.close()
 
 
 __all__ = [

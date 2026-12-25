@@ -4,20 +4,136 @@ All notable changes to Cortex. The format follows
 [Keep a Changelog](https://keepachangelog.com/) and the project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [v0.7.0] — 2026-12-25
 
-- CI verifies links from the wiki to this repository's own files against the
-  checked-out tree, and the external link check no longer probes them.
-  github.com answered those probes from CI runners with HTTP 503 for hours,
-  which failed `main`; a self-link broken by a commit now fails that commit.
-- The 0.6.0 validation record and the release guide state that the `v0.6.0`
-  release run stopped at Apple's HTTP 403 (agreement missing or expired) and
-  what clears it.
-- The commits of the 0.6.0 round carry the maintainer's GitHub identity. They
-  had gone out under a second account's email; author, committer and sign-off
-  emails were corrected with content, names, dates and messages unchanged, and
-  `v0.6.0` was re-created on the corrected history. The validation record maps
-  the commit identifiers it quotes.
+Cortex was a dashboard for estimates from the camera. It is a line through your day
+now, four reasons to speak, and an undo you can rely on, on every Mac you work on.
+Most of the program is new, and more of the old one is gone than was added.
+
+### If you come from an earlier version
+
+- Your days, sessions, goals, settings and your key are taken over at the first start.
+  A copy of the database as it was stays beside it, in `migration-backups`. If you have
+  both the app and a checkout, open the app first: the first one that starts takes them.
+- If the old Cortex is still open, the new one says so, and one press has it quit.
+- The first start opens a short page about what is new and what has gone. One thing on it
+  is switched on from the beginning, the estimate of how long you stay with one thing, and
+  can be switched off right there.
+- Cortex needs neither Accessibility nor Input Monitoring any more. You can take both
+  away from it in System Settings, under Privacy & Security.
+- App and extensions go together. A browser that was connected still is: quit it once with
+  Command-Q and open it again. An editor needs the new extension: *Update*, in Settings,
+  *Browser and editor*, puts it in.
+- Clients that you wrote yourself need the new greeting, and find the key in another file.
+  [Interfaces](docs/interfaces.md) has the smallest one that works.
+- If you used Claude through Amazon Bedrock, that goes on. The first way for everybody
+  else is a key from Anthropic.
+
+### New
+
+- **The day is one line.** One ruled line for each Mac, one stroke for wherever you are.
+  It is heavier where you stayed with one thing, and what was hard going is underlined
+  with the reason. If that is wrong, press the line and say so. A pause is two bars with
+  its time beside them. Whoever watches a lecture is there, also without a touch. *Days*
+  has all of them on one scale, for 180 days, and a day that you do not want kept can be
+  erased by itself.
+- **A first run that teaches the line.** Five stops under one example day, and each adds
+  one sign to it.
+- **Linked Macs.** Goals, days and the place you were at come along to your other Macs,
+  and a pause holds on all of them. A small relay that you run yourself settles the
+  order and can read nothing. [How they agree](docs/linked-macs.md), what was assumed,
+  and what nobody has tried.
+- **Four reasons to speak.** The same error in sight for eight minutes of work, a third
+  failed attempt at one problem, ten minutes elsewhere although you had named a goal,
+  eight pages in four minutes. Each comes with one step, and is said when you save, when
+  a run ends or when your hands rest. At most two an hour, unless you choose otherwise.
+- **A break, now and then.** Once a day after long work, later if you are deep in
+  something, sooner if you have said that it is hard going. Whoever passes it over three
+  times in a row is left alone for some days. You can also have one every so many
+  minutes, or none.
+- **An undo that holds.** For five minutes, one press takes back what Cortex has done,
+  also after a crash, a restart or while the browser is closed. What you have used since
+  stays yours. The rules are a library of their own, for Python and TypeScript:
+  [countermand](packages/countermand/README.md).
+- **Focus and strain, said honestly.** How long you stayed with one thing is worked out
+  from which program, page or file was in front. Strain cannot be read from hands, pulse
+  or face, so there is no number for it: there are facts, and your own word.
+  [What was measured](docs/model-cards/focus-and-strain.md).
+- **Five minutes of breathing**, with your own breath beside the line if you let the
+  camera look. The camera is closed at all other times, but for a look you ask for and,
+  if you switch that on, a second to see whether you are still there.
+  [What it can read](docs/research/camera-qualification.md).
+- **Claude, if you like.** It is asked about an error that stays, or a hard problem, and
+  about nothing else. You read each request before it goes, or agree to an example once
+  and read afterwards what went. Code goes along only if you want that. There is a limit
+  in dollars, and every error says whether anything had left your Mac.
+- **New windows, new pages in the browser, a new panel in VS Code**, all drawn from the
+  same documents and with the same kit. The new tab shows your day. *Stay on this* lets
+  eleven sites wait and any that you name, for minutes or until you let go.
+- **Opening at login**, if you switch it on. Then only the mark in the menu bar comes.
+- An iPhone is never taken for the camera of your Mac.
+- **Nobody is shown the key of your Mac who has not proven that they know it.** Another
+  account on the same Mac could listen on Cortex's ports while it did not run, and the
+  browser and the editor gave it the key. Now both sides prove it and neither says it.
+  [How](SECURITY.md).
+
+### Changed
+
+- The app and the program behind it are one process. There is one way to start it and one
+  to end it: *Quit* puts everything away first, also when you log out or shut down.
+- The browser extension needs five permissions and is 241 KB. It draws nothing into the
+  pages you visit any more.
+- The app is 113 MB and was 558. While you type, with a browser and an editor
+  connected, it takes about 0.1 % of one core and wakes the processor once a second, and
+  about half of that while nobody is there. That was measured on a MacBook with an M4 in
+  Low Power Mode, where every program takes a larger share than at the plug.
+- "Erase everything" also reaches the browser and the editor, those as well that are
+  closed at that moment, as soon as they are back. What is deleted or over its time is
+  gone from the file to the last byte.
+- The copy of everything that Cortex keeps is one file with all of it.
+- Cortex listens at 127.0.0.1 and nowhere else. A line `CORTEX_API__HOST` in a `.env` is
+  passed over.
+- The app has the licences of all that is in it: *Licences*, at the foot of *Diagnostics*.
+
+### Gone
+
+- States, scores, body load, gauges, the seven-day average, the Week and Month pages.
+- Pulse variability, blinks, posture, calibration and personal baselines.
+- Focus protection with its two lists. *Stay on this* takes its place. Sites that you had
+  named yourself you name once more, in the browser; the first start reads them out.
+- The slider for sensitivity, the colour palettes, choosing kinds of steps one by one,
+  and breathing patterns to choose from.
+- Notifications of macOS, the panel and the hints inside web pages, the shortcuts ⌘⇧/,
+  ⌘⇧D and ⌘⇧R.
+- The launcher on port 9471, `/metrics`, and exports of single kinds of data.
+
+### About earlier versions
+
+- MediaPipe, which Cortex contained up to 0.6, reports to Google that it is used, and how.
+  No pictures go along. We learned of it while taking it out.
+- The build wrote a file with settings into the app that went before the defaults for
+  everybody. It held no secret.
+- The run that was to release 0.6.0 stopped at Apple's HTTP 403, because an agreement was
+  missing or had expired. So there is no download of it. [The guide to
+  releases](docs/release.md#when-it-stops) says what clears that.
+- The commits of 0.6.0 had gone out under a second account's email. Author, committer and
+  sign-off were put right, with content, names, dates and messages unchanged, and `v0.6.0`
+  was created again on the corrected history.
+
+### For developers
+
+- `cortex/link` holds the protocol between Macs as a pure core, played in a simulator
+  through random hours with forty-five mistakes planted one at a time. `specs/` has two
+  models in TLA+, and recorded runs of the code are checked against one of them.
+- `contracts/` has every state that every surface must draw, the stories every
+  participant must end alike, and recorded sessions that both relays must repeat.
+- `make together` takes the app, a real Chromium and the extension of the editor through
+  whole days, and reads every surface after every step. `cortex/tests/process` kills real
+  processes at moments that chance chooses.
+- `make test` runs on all cores.
+- `python -m cortex.scripts.generated` makes everything that a program writes.
+- 126 Python packages are locked where there were 185. MediaPipe, OpenCV, SciPy, ONNX
+  Runtime, Redis, Prometheus and pynput are out, Plasmo and React as well.
 
 ## [v0.6.0] — 2026-11-26
 
@@ -332,9 +448,9 @@ exceptions that expired on 2026-11-22.
 
 ### Documentation
 
-- Add the [physiology qualification report](docs/research/physiology-qualification.md),
+- Add the [physiology qualification report](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/research/physiology-qualification.md),
   ADR 0008, which supersedes ADR 0001's camera exclusion, and
-  [model card v3](docs/model-cards/deterministic-support-v3.md); the v2.6.0 card
+  [model card v3](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/model-cards/deterministic-support-v3.md); the v2.6.0 card
   is kept as the superseded behavior-only record.
 - Align both READMEs, the contributor guide, documentation index,
   limitations, data flow, architecture, calibration, API, privacy, UI and setup
@@ -342,7 +458,7 @@ exceptions that expired on 2026-11-22.
   rules 43–63 record the physiology, live-run, review and Intel lessons.
 
 The camera physiology evidence and its limits are recorded in
-[the qualification report](docs/research/physiology-qualification.md).
+[the qualification report](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/research/physiology-qualification.md).
 
 ## [v0.5.1] — 2026-10-11
 
@@ -396,7 +512,7 @@ The camera physiology evidence and its limits are recorded in
   update the model, interface and release documentation.
 
 Evidence, release status and remaining validation boundaries are recorded in
-[the 0.5.1 validation record](docs/release/0.5.1-validation.md).
+[the 0.5.1 validation record](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/release/0.5.1-validation.md).
 
 ## [v0.5.0] — 2026-10-09
 
@@ -459,7 +575,7 @@ sixty-seven findings that survived adversarial review.
 - Replace outdated README examples with inspected current UI captures, explicitly
   labeling synthetic fixtures and the limits of local build verification.
 
-See the [implementation and verification record](docs/implementation-2026-10.md)
+See the [implementation and verification record](https://github.com/StevenWang-CY/cortex/blob/v0.6.0/docs/implementation-2026-10.md)
 for demonstrated defects, research decisions, acceptance evidence and limits.
 
 ### September audit cycle

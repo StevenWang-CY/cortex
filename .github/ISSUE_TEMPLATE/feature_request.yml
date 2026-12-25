@@ -1,56 +1,23 @@
-name: Feature request
-description: Propose a new capability or change in behavior.
-title: "feat: <one-line summary>"
-labels: ["enhancement", "triage"]
+name: Something is missing
+description: A moment in which Cortex could have helped.
+labels: ["enhancement"]
 body:
-  - type: markdown
-    attributes:
-      value: |
-        Cortex is a personal portfolio project — features are evaluated
-        against scope, signal quality, and the project's privacy
-        invariants ([SECURITY.md](../SECURITY.md)). Concrete use cases
-        beat abstract wish lists.
   - type: textarea
-    id: problem
+    id: moment
     attributes:
-      label: What problem does this solve?
-      description: Concrete moment when the lack of this feature hurt your workflow.
+      label: The moment
+      description: What were you doing, on which Mac, and what would have helped? One real afternoon says more than a list.
       placeholder: |
-        "When I'm debugging at 2am and have 30 tabs open, the
-        intervention closes things I want to keep because the
-        relevance learner hasn't calibrated to my late-night habits."
+        I had worked beside a linker error for half an hour. It was only in the terminal, so Cortex never saw it.
     validations:
       required: true
   - type: textarea
-    id: proposal
+    id: idea
     attributes:
-      label: Proposed solution
-      description: How would you like it to work?
-    validations:
-      required: true
+      label: Your idea, if you have one
+      description: Cortex speaks seldom, changes nothing without a press, and can take back what it did. Does your idea fit?
   - type: textarea
-    id: alternatives
+    id: price
     attributes:
-      label: Alternatives considered
-      description: What workarounds exist today, and why aren't they enough?
-  - type: textarea
-    id: scope
-    attributes:
-      label: Privacy & scope impact
-      description: |
-        If your feature requires biometrics in LLM payloads, persisted
-        video frames, network calls outside `127.0.0.1`, or removal of
-        the consent ladder, please explain — those are usually
-        non-starters (see [SECURITY.md](../SECURITY.md)).
-  - type: input
-    id: audit-link
-    attributes:
-      label: Related audit finding (if any)
-      description: e.g. F32, F45 — link to the entry in `audit/findings.md`.
-  - type: checkboxes
-    id: checks
-    attributes:
-      label: Pre-flight
-      options:
-        - label: I searched existing issues (open + closed) before filing.
-          required: true
+      label: What it would have to know
+      description: Would it have to read more than it does, keep more, or send anything? See [what Cortex knows](https://github.com/StevenWang-CY/cortex/blob/main/docs/privacy.md).

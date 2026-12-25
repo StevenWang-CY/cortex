@@ -1,63 +1,156 @@
-"""Shared pytest fixtures.
+"""What every test runs in: a home and preferences of its own, and a screen nobody sees.
 
-Currently exposes :func:`mock_pyside6` — a reusable helper for tests that
-need to import desktop_shell modules without the heavy PySide6 dependency.
-Apply via ``mock_pyside6(monkeypatch)`` from any test (transferred from the
-Swift-Testing "shared fixture" pattern; swift-testing-pro / dependency
-injection rule).
+All of it is set up while this file loads, before any Cortex module is imported,
+because many of them look up their paths once and keep them.
 """
 
 from __future__ import annotations
 
-import hashlib
+import logging
 import os
 import shutil
-import sys
 import tempfile
-import types
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-# ---------------------------------------------------------------------------
-# Session-wide HOME sandbox
-# ---------------------------------------------------------------------------
-# Every platform path helper (``cortex.libs.utils.platform``), the desktop
-# controller's ``_APP_SUPPORT`` constant, the native host's ``_LOG_DIRECTORY``,
-# the goal store, the cost ledger, and onboarding state resolve through
-# ``Path.home()``. Several suites exercised those code paths without patching
-# them and therefore rewrote the signed-in developer's real
-# ``~/Library/Application Support/Cortex`` and ``~/Library/Logs/Cortex``
-# contents on every ``pytest`` run. Redirecting ``HOME`` (and the XDG
-# equivalents) before any Cortex module is imported makes that structurally
-# impossible: module-level constants are computed after this file loads, and
-# ``Path.home()``/``os.path.expanduser`` read the variable at call time.
-#
-# Set ``CORTEX_TEST_REAL_HOME=1`` only for a deliberate local experiment that
-# must observe the real profile; CI never does.
 _SANDBOX_HOME: Path | None = None
-_REAL_HOME = os.environ.get("HOME")
+_MOST_OF_A_NAME = 100
 
 
 def _install_home_sandbox() -> None:
+    """Point ``HOME`` and its relatives at an empty folder.
+
+    Every path of Cortex begins there: goals, costs, onboarding, logs. Only what
+    it stores begins in the working directory when it runs from source, so that
+    is moved too. A test that forgets to patch one of them must not write into
+    the profile of the person who runs it. ``CORTEX_TEST_REAL_HOME=1`` turns this
+    off, for a deliberate experiment on one's own machine.
+    """
+
     global _SANDBOX_HOME
     if os.environ.get("CORTEX_TEST_REAL_HOME") == "1":
         return
     sandbox = Path(tempfile.mkdtemp(prefix="cortex-test-home-"))
-    # Keep the macOS/XDG layouts the production helpers expect so tests that
-    # assert on ``~/Library/...`` structure still see a realistic tree.
-    (sandbox / "Library" / "Application Support").mkdir(parents=True, exist_ok=True)
-    (sandbox / "Library" / "Logs").mkdir(parents=True, exist_ok=True)
+    (sandbox / "Library" / "Application Support").mkdir(parents=True)
+    (sandbox / "Library" / "Logs").mkdir()
+    (sandbox / "Library" / "Preferences").mkdir()
     os.environ["HOME"] = str(sandbox)
     os.environ["XDG_CONFIG_HOME"] = str(sandbox / ".config")
     os.environ["XDG_DATA_HOME"] = str(sandbox / ".local" / "share")
     os.environ["XDG_STATE_HOME"] = str(sandbox / ".local" / "state")
     os.environ["XDG_CACHE_HOME"] = str(sandbox / ".cache")
+    os.environ["CORTEX_STORAGE__PATH"] = str(sandbox / "storage")
     _SANDBOX_HOME = sandbox
 
 
+def _install_preferences_sandbox() -> None:
+    """Give ``QSettings("Cortex", "Desktop")`` a file in the sandbox.
+
+    ``HOME`` alone does not: macOS answers for a domain from ``cfprefsd``, which
+    never looks at the file that ``QSettings.fileName()`` names. Only a store
+    with an explicit format is beyond its reach. So the name itself is replaced
+    before any module takes it from ``PySide6.QtCore``.
+    """
+
+    if _SANDBOX_HOME is None:
+        return
+    try:
+        from PySide6 import QtCore
+    except ImportError:  # Without Qt nothing can ask for them.
+        return
+
+    real = QtCore.QSettings
+    ini, user = real.Format.IniFormat, real.Scope.UserScope
+    real.setPath(ini, user, str(_SANDBOX_HOME / "Library" / "Preferences"))
+
+    class SandboxedQSettings:
+        """Is called like the class, and has its enums."""
+
+        def __call__(self, *args: Any, **kwargs: Any) -> Any:
+            if ini in args:  # a test that names a file of its own
+                return real(*args, **kwargs)
+            return real(ini, user, "CortexTestSandbox", "Desktop")
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(real, name)
+
+    QtCore.QSettings = SandboxedQSettings()
+
+
+def _install_screen() -> None:
+    """Let Qt draw without a screen, with the 72 dots to the inch of a Mac.
+
+    Left alone, Qt assumes 96. Every size in points would be a third larger than
+    in the app, and no test about room or clipping would mean anything.
+    """
+
+    if os.environ.get("QT_QPA_PLATFORM", "offscreen") == "offscreen":
+        screen = Path(__file__).with_name("support") / "screen.json"
+        os.environ["QT_QPA_PLATFORM"] = f"offscreen:configfile={screen}"
+
+
+def _detach_developer_env_files() -> None:
+    """Keep the ``.env`` in the working directory from deciding what a test measures.
+
+    Tests about such files name them.
+    """
+
+    if os.environ.get("CORTEX_TEST_REAL_HOME") == "1":
+        return
+    from cortex.libs.config.settings import CortexConfig
+
+    CortexConfig.model_config["env_file"] = None
+
+
+def _signal_nobody_else() -> None:
+    """Whoever runs the tests may have a Cortex open."""
+
+    from cortex.tests.support import only_ours
+
+    only_ours.begins(os.getpid())
+
+
 _install_home_sandbox()
+_install_preferences_sandbox()
+_install_screen()
+_detach_developer_env_files()
+_signal_nobody_else()
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    much_to_do = parser.getgroup("a Mac that has much to do", "see tests/support/busy.py")
+    much_to_do.addoption(
+        "--busy", type=float, default=0.0, metavar="MS", help="answers come up to so many ms late"
+    )
+    much_to_do.addoption("--busy-seed", type=int, default=1, help="chooses which, and how late")
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    if most := config.getoption("--busy"):
+        from cortex.tests.support import busy
+
+        busy.begins(most / 1000, config.getoption("--busy-seed"))
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    if config.getoption("--busy"):
+        for item in items:
+            if item.get_closest_marker("to_the_moment"):
+                item.add_marker(pytest.mark.skip(reason="on a busy Mac there is no exact moment"))
+
+
+def pytest_make_parametrize_id(val: object) -> str | None:
+    """What a test is given becomes a part of its name, and each name stands on a line of the log.
+    One of a hundred thousand characters made GitHub's runner stand still, without a word, until
+    the time of the whole job was over."""
+
+    if isinstance(val, str | bytes) and len(val) > _MOST_OF_A_NAME:
+        beginning = val[:40] if isinstance(val, str) else val[:40].decode("ascii", "replace")
+        return f"{beginning} and so on, {len(val)} in all"
+    return None
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:
@@ -67,188 +160,29 @@ def pytest_unconfigure(config: pytest.Config) -> None:
         shutil.rmtree(_SANDBOX_HOME, ignore_errors=True)
 
 
-@pytest.fixture(scope="session")
-def sandbox_home() -> Path:
-    """The per-session fake ``$HOME`` every Cortex path helper resolves into."""
+@pytest.fixture(autouse=True)
+def _what_is_kept_ends_with_its_test() -> Iterator[None]:
+    """What is on the disk outlives the daemon that wrote it down. It must not outlive the test.
+    Neither must a configuration that was read from what a test had set."""
 
-    assert _SANDBOX_HOME is not None, "HOME sandbox disabled via CORTEX_TEST_REAL_HOME=1"
-    return _SANDBOX_HOME
-
-
-@pytest.fixture(scope="session", autouse=True)
-def _sandbox_qsettings_store() -> Any:
-    """Keep ``QSettings`` reads inside the HOME sandbox.
-
-    The ``HOME`` redirection above does not fully contain ``QSettings`` on
-    macOS. ``QSettings.fileName()`` *does* follow ``$HOME`` into the sandbox,
-    which makes the leak easy to miss -- but the native backend is
-    CFPreferences, which answers reads from ``cfprefsd`` over XPC keyed on the
-    domain (``com.cortex.Desktop``), not from that file. Measured directly: in
-    a fresh sandbox where the plist does not exist, ``value("webcam_enabled")``
-    still returned the signed-in developer's real ``False``.
-
-    ``SettingsDialog.__init__`` opens ``QSettings("Cortex", "Desktop")`` and
-    real-Qt suites (``test_a11y_coverage``, ``test_settings_apply_race``)
-    construct that dialog, so the suite was reading the developer's own
-    preferences -- the leak CLAUDE.md rule 36 exists to prevent. It also made
-    results machine-dependent: ``test_get_default_settings`` asserts
-    ``webcam_enabled is True`` and fails wherever the real preference is off.
-
-    ``QSettings.setDefaultFormat`` does **not** fix this: the two-argument
-    constructor was measured still reporting ``NativeFormat`` afterwards. Only
-    the explicit ``QSettings(format, scope, org, app)`` form escapes
-    CFPreferences, so the module symbol is swapped for a factory that uses it.
-    The organisation is renamed too, so nothing can resolve to the real domain
-    even if a backend ignores the requested format.
-
-    Best-effort by design: the legacy stubbed Qt suite replaces ``PySide6``
-    with doubles, and a non-Qt environment has no PySide6 -- neither can reach
-    the real preference store in the first place.
-    """
-    module = sys.modules.get("cortex.apps.desktop_shell.settings")
-    if _SANDBOX_HOME is None or module is None:
-        yield
+    yield
+    if _SANDBOX_HOME is None:
         return
-    try:
-        from PySide6.QtCore import QSettings as _RealQSettings
+    from cortex.libs.config.settings import reset_config
+    from cortex.libs.utils.platform import get_config_dir
 
-        ini = _RealQSettings.Format.IniFormat
-        scope = _RealQSettings.Scope.UserScope
-    except Exception:
-        yield
-        return
-    if getattr(module, "QSettings", None) is not _RealQSettings:
-        # Stubbed or already replaced; nothing here can reach cfprefsd.
-        yield
-        return
-
-    target = _SANDBOX_HOME / "Library" / "Preferences"
-    target.mkdir(parents=True, exist_ok=True)
-    _RealQSettings.setPath(ini, scope, str(target))
-
-    class _SandboxedQSettings:
-        """Callable stand-in that also proxies the real class's attributes.
-
-        ``settings.py`` uses the module symbol two ways: as a constructor, and
-        as a namespace for the enums (``QSettings.Status.NoError``,
-        ``QSettings.Format``). A bare function covers only the first, and the
-        resulting ``AttributeError`` is swallowed by the defensive ``except
-        Exception`` around the status check -- which silently disabled the
-        save-failure signal that ``test_settings_sync_failure`` exists to pin.
-        Proxying attribute access keeps both uses intact.
-        """
-
-        def __call__(self, *_args: Any, **_kwargs: Any) -> Any:
-            return _RealQSettings(ini, scope, "CortexTestSandbox", "Desktop")
-
-        def __getattr__(self, name: str) -> Any:
-            return getattr(_RealQSettings, name)
-
-    module.QSettings = _SandboxedQSettings()
-    try:
-        yield
-    finally:
-        module.QSettings = _RealQSettings
-
-# ``test_desktop_shell.py`` is a legacy, deliberately stubbed Qt suite. Its
-# stubs replace process-global PySide6 modules and therefore must never be
-# collected in the same interpreter as the real-Qt tests. A dedicated wrapper
-# runs it in a child process with this opt-in flag.
-if os.environ.get("CORTEX_LEGACY_QT_ISOLATED") != "1":
-    collect_ignore = ["unit/test_desktop_shell.py"]
+    reset_config()
+    shutil.rmtree(_SANDBOX_HOME / "storage", ignore_errors=True)
+    for name in ("goals", "quiet_mode_history", "cost_ledger", "store"):  # Of older versions.
+        (get_config_dir() / f"{name}.json").unlink(missing_ok=True)
 
 
 @pytest.fixture(autouse=True)
-def _isolate_trigger_policy_storage(
-    request: pytest.FixtureRequest,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path_factory: pytest.TempPathFactory,
-) -> None:
-    """Never let a test read or mutate the signed-in user's policy state."""
+def _whoever_switches_the_log_off_switches_it_on() -> Iterator[None]:
+    """It goes for the whole process. Whatever comes after such a test hears nothing any more, and
+    what that is depends on how many processes there are."""
 
-    test_key = hashlib.sha256(request.node.nodeid.encode("utf-8")).hexdigest()[:16]
-    config_dir = Path(tmp_path_factory.getbasetemp()) / "cortex-config" / test_key
-    monkeypatch.setattr(
-        "cortex.services.state_engine.trigger_policy.get_config_dir",
-        lambda: config_dir,
-    )
-
-
-def _make_qt_stubs() -> dict[str, types.ModuleType]:
-    """Return a dict of stubbed PySide6 submodules.
-
-    The submodules auto-vivify any requested attribute as a ``_Stub`` class
-    so new desktop_shell imports don't require updating the stub list — any
-    ``from PySide6.QtWidgets import QFoo`` resolves to a no-op Stub.
-    """
-
-    class _Stub:
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            self._args = args
-            self._kwargs = kwargs
-
-        def __call__(self, *args: Any, **kwargs: Any) -> _Stub:
-            return _Stub(*args, **kwargs)
-
-        def __getattr__(self, name: str) -> Any:
-            return _Stub()
-
-        def emit(self, *args: Any, **kwargs: Any) -> None:
-            return None
-
-        def connect(self, *args: Any, **kwargs: Any) -> None:
-            return None
-
-    def _make_attr(_name: str) -> type:
-        class Inner(_Stub):
-            pass
-
-        return Inner
-
-    class _AutoStubModule(types.ModuleType):
-        def __getattr__(self, name: str) -> Any:
-            # Cache so identity stays stable across repeated imports.
-            attr = _make_attr(name)
-            setattr(self, name, attr)
-            return attr
-
-    pyside6 = _AutoStubModule("PySide6")
-    qtcore = _AutoStubModule("PySide6.QtCore")
-    qtgui = _AutoStubModule("PySide6.QtGui")
-    qtwidgets = _AutoStubModule("PySide6.QtWidgets")
-
-    # Pre-populate well-known names so explicit checks for them keep
-    # their historical types; everything else is auto-vivified above.
-    for name in ("QObject", "QTimer", "QSettings", "Qt", "Signal", "Slot", "QRectF", "QRect", "QPointF"):
-        setattr(qtcore, name, _make_attr(name))
-    for name in ("QColor", "QFont", "QIcon", "QPixmap", "QPainter", "QPainterPath",
-                 "QPen", "QAction"):
-        setattr(qtgui, name, _make_attr(name))
-    for name in (
-        "QApplication", "QSystemTrayIcon", "QMenu", "QWidget", "QLabel",
-        "QPushButton", "QLineEdit", "QCheckBox", "QComboBox", "QSlider",
-        "QSpinBox", "QFrame", "QHBoxLayout", "QVBoxLayout", "QGridLayout",
-        "QStackedWidget", "QTabWidget", "QButtonGroup", "QGraphicsDropShadowEffect",
-        "QMessageBox", "QSizePolicy", "QProgressBar", "QScrollArea",
-    ):
-        setattr(qtwidgets, name, _make_attr(name))
-
-    return {
-        "PySide6": pyside6,
-        "PySide6.QtCore": qtcore,
-        "PySide6.QtGui": qtgui,
-        "PySide6.QtWidgets": qtwidgets,
-    }
-
-
-@pytest.fixture
-def mock_pyside6(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Install lightweight PySide6 stubs into ``sys.modules``.
-
-    Lets tests import :mod:`cortex.apps.desktop_shell.*` without a real Qt
-    runtime. The stubs are scoped to the test function (monkeypatch undoes
-    them at teardown).
-    """
-    stubs = _make_qt_stubs()
-    for name, module in stubs.items():
-        monkeypatch.setitem(sys.modules, name, module)
+    yield
+    if logging.root.manager.disable:
+        logging.disable(logging.NOTSET)
+        pytest.fail("it has left the log switched off for every test after it")

@@ -1,8 +1,8 @@
 {
   "name": "cortex-somatic",
-  "displayName": "Cortex — Workspace Support",
-  "description": "Local workspace context and conservative, user-controlled support proposals.",
-  "version": "0.6.0",
+  "displayName": "Cortex",
+  "description": "Your day beside your code. Shows a file when you say so, and takes that back when you ask.",
+  "version": "0.7.0",
   "publisher": "cortex",
   "license": "MIT",
   "repository": {
@@ -11,17 +11,18 @@
   },
   "keywords": [
     "cortex",
+    "day",
     "focus",
-    "wellbeing",
-    "biofeedback",
-    "cognitive load",
-    "breathing"
+    "undo"
+  ],
+  "categories": [
+    "Other"
   ],
   "engines": {
     "vscode": "^1.120.0"
   },
-  "categories": [
-    "Other"
+  "extensionKind": [
+    "ui"
   ],
   "activationEvents": [
     "onStartupFinished"
@@ -30,198 +31,90 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "The daemon URL and both content-sharing switches are machine-scoped; an untrusted workspace cannot redirect editor context, raise what is shared, or reach the local auth token.",
+      "description": "Cortex works here too, but this folder has no say in where Cortex is reached or in what it is told.",
       "restrictedConfigurations": [
-        "cortex.daemonUrl",
+        "cortex.address",
         "cortex.shareEditorContent",
         "cortex.shareUntitledDocuments"
       ]
     }
   },
-  "dependencies": {
-    "ws": "^8.20.1"
-  },
   "contributes": {
-    "commands": [
-      {
-        "command": "cortex.getActiveFile",
-        "title": "Cortex: Get Active File Info"
-      },
-      {
-        "command": "cortex.getDiagnostics",
-        "title": "Cortex: Get Current File Diagnostics"
-      },
-      {
-        "command": "cortex.getSymbolAtCursor",
-        "title": "Cortex: Get Symbol at Cursor"
-      },
-      {
-        "command": "cortex.foldExcept",
-        "title": "Cortex: Fold Except Range"
-      },
-      {
-        "command": "cortex.unfoldAll",
-        "title": "Cortex: Unfold All"
-      },
-      {
-        "command": "cortex.restoreFoldState",
-        "title": "Cortex: Restore Fold State"
-      },
-      {
-        "command": "cortex.showPanel",
-        "title": "Cortex: Show Intervention Panel"
-      },
-      {
-        "command": "cortex.connect",
-        "title": "Cortex: Connect to Daemon"
-      },
-      {
-        "command": "cortex.disconnect",
-        "title": "Cortex: Disconnect from Daemon"
-      }
-    ],
-    "menus": {
-      "commandPalette": [
-        {
-          "command": "cortex.getActiveFile",
-          "when": "false"
-        },
-        {
-          "command": "cortex.getDiagnostics",
-          "when": "false"
-        },
-        {
-          "command": "cortex.getSymbolAtCursor",
-          "when": "false"
-        },
-        {
-          "command": "cortex.foldExcept",
-          "when": "false"
-        },
-        {
-          "command": "cortex.unfoldAll",
-          "when": "false"
-        },
-        {
-          "command": "cortex.restoreFoldState",
-          "when": "false"
-        }
-      ]
-    },
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "cortex-sidebar",
+          "id": "cortex",
           "title": "Cortex",
-          "icon": "media/cortex.svg"
+          "icon": "out/cortex.svg"
         }
       ]
     },
     "views": {
-      "cortex-sidebar": [
+      "cortex": [
         {
           "type": "webview",
-          "id": "cortex.interventionPanel",
-          "name": "Cortex Intervention"
+          "id": "cortex.today",
+          "name": "Today"
         }
       ]
     },
     "configuration": {
       "title": "Cortex",
       "properties": {
-        "cortex.daemonUrl": {
+        "cortex.shareEditorContent": {
+          "order": 1,
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "description": "Let Cortex see the code in sight. When this is off, it still learns which file is in front, the lines, the function you are in, and the problems VS Code lists. Of a file that Git ignores it only ever learns the path and the lines."
+        },
+        "cortex.shareUntitledDocuments": {
+          "order": 2,
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "description": "Include files that you have never saved. Settings, output and comparisons are never included."
+        },
+        "cortex.address": {
+          "order": 3,
           "type": "string",
           "default": "ws://127.0.0.1:9473",
           "scope": "machine",
-          "description": "WebSocket URL of the local Cortex daemon. Only loopback hosts are accepted (ws://127.0.0.1, ws://localhost, ws://[::1]); other hosts are refused because the connection carries the local auth token and editor content."
-        },
-        "cortex.autoConnect": {
-          "type": "boolean",
-          "default": true,
-          "description": "Automatically connect to daemon on startup"
-        },
-        "cortex.showStatusBar": {
-          "type": "boolean",
-          "default": true,
-          "description": "Show Cortex state in the status bar"
-        },
-        "cortex.shareEditorContent": {
-          "type": "boolean",
-          "default": true,
-          "scope": "machine",
-          "description": "Send the visible code of the active file to the local Cortex daemon when it asks for editor context. When off, only the file path, visible line range, symbol name and diagnostics are shared."
-        },
-        "cortex.shareUntitledDocuments": {
-          "type": "boolean",
-          "default": false,
-          "scope": "machine",
-          "description": "Also share unsaved (untitled) documents as editor context. Off by default; other non-file documents (output panels, settings, diffs) are never shared."
-        },
-        "cortex.debug": {
-          "type": "boolean",
-          "default": false,
-          "description": "Enable verbose diagnostic logs from the Cortex extension (COPILOT_THROTTLE tracer lines, WS reconnect noise). Off by default."
+          "pattern": "^ws://(127\\.0\\.0\\.1|localhost)(:\\d{1,5})?/?$",
+          "patternErrorMessage": "Cortex can only be at ws://127.0.0.1 or ws://localhost, and a port.",
+          "description": "Where Cortex listens on this Mac. Change it only if you have given it another port."
         }
       }
     }
   },
   "scripts": {
     "vscode:prepublish": "npm run compile",
-    "compile": "tsc -p ./",
-    "watch": "tsc -watch -p ./",
-    "lint": "eslint src --ext ts",
-    "test": "jest --runInBand --testPathPatterns='src/__tests__'",
+    "compile": "tsc --noEmit && node build.mjs",
+    "watch": "node build.mjs --watch",
+    "lint": "eslint .",
+    "test": "vitest run --project code",
+    "test:panel": "node build.mjs && vitest run --project panel",
     "package:vsix": "vsce package"
-  },
-  "jest": {
-    "preset": "ts-jest",
-    "testEnvironment": "node",
-    "roots": [
-      "<rootDir>/src/__tests__"
-    ],
-    "testMatch": [
-      "**/__tests__/**/*.test.ts"
-    ],
-    "testPathIgnorePatterns": [
-      "/__mocks__/"
-    ],
-    "moduleNameMapper": {
-      "^vscode$": "<rootDir>/src/__tests__/__mocks__/vscode.ts"
-    },
-    "transform": {
-      "^.+\\.tsx?$": [
-        "ts-jest",
-        {
-          "diagnostics": false
-        }
-      ]
-    }
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/jest": "^30.0.0",
-    "@types/node": "^25.9.1",
-    "@types/vscode": "^1.120.0",
+    "@types/node": "^22.20.1",
+    "@types/vscode": "~1.120.0",
     "@types/ws": "^8.18.1",
-    "@vscode/vsce": "4.0.0",
-    "eslint": "^10.9.1",
-    "jest": "^30.4.2",
-    "ts-jest": "^29.4.11",
-    "typescript": "^5.3.0",
-    "typescript-eslint": "^8.68.0"
+    "@vscode/vsce": "^4.1.1",
+    "axe-core": "^4.11.0",
+    "esbuild": "^0.25.12",
+    "eslint": "^10.17.0",
+    "happy-dom": "^21.0.4",
+    "playwright-core": "1.61.1",
+    "preact": "11.3.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^6.4.6",
+    "vitest": "^4.1.12",
+    "ws": "^8.23.4"
   },
   "overrides": {
-    "brace-expansion@^1": "^1.1.21",
-    "brace-expansion@^2": "^2.1.7",
-    "brace-expansion@^5": "^5.0.12",
-    "browserslist": "^4.28.7",
-    "fast-uri": "^3.1.8",
-    "glob": "^14.0.6",
-    "handlebars": "^4.7.10",
-    "js-yaml": "^4.3.2",
-    "markdown-it": "^14.3.1",
-    "minimatch": "^11.0.9",
-    "qs": "^6.17.1",
-    "undici": "^7.29.1"
+    "minimatch": "^11.0.10"
   }
 }

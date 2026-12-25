@@ -1,0 +1,32 @@
+{
+    "$schema": "node_modules/wrangler/config-schema.json",
+    "name": "cortex-relay",
+    "main": "src/index.ts",
+    "compatibility_date": "2026-12-01",
+    "compatibility_flags": ["nodejs_compat"],
+
+    // The address your Macs dial. With a domain of your own, say so here and set
+    // "workers_dev" to false:
+    //     "routes": [{ "pattern": "relay.example.com", "custom_domain": true }],
+    // Without one, the relay is at https://cortex-relay.<your account>.workers.dev.
+    "workers_dev": true,
+    "preview_urls": false,
+
+    // Cloudflare would otherwise keep a log of who called, from where, and when.
+    "observability": { "enabled": false },
+
+    "durable_objects": {
+        "bindings": [
+            { "name": "LINK", "class_name": "Link" },
+            { "name": "MEETING", "class_name": "Meeting" }
+        ]
+    },
+    "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Link", "Meeting"] }],
+
+    // How often one address may knock in a minute. An office or a family shares
+    // one, and each of their Macs renews its connection a few times a day. The id only
+    // tells this count from others in your account.
+    "ratelimits": [
+        { "name": "VISITS", "namespace_id": "9474", "simple": { "limit": 60, "period": 60 } }
+    ]
+}

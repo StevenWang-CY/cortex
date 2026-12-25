@@ -1,0 +1,70 @@
+import { render } from "preact";
+import { pressOnce } from "@shared/ui/once";
+import { listenHere } from "@shared/ui/said";
+import { browser } from "../../between/browser";
+import { tell } from "../../between/messages";
+import { standing } from "../../between/standing";
+import { help, look } from "../press";
+import { follow, hidesWords, type Stored } from "../stored";
+import { keepTime } from "../keep-time";
+import { asOf } from "../today";
+import { NewTab } from "./page";
+
+const root = document.getElementById("app") ?? document.body;
+
+/** The day whose line has drawn itself. It does so on the first look of a day, and then it is there. */
+const DRAWN = "drawn";
+const DRAW_MS = 1_000;
+
+let stored: Stored | null = null;
+let drawing = false;
+
+function draw(): void {
+    if (!stored) return;
+    const { ui, day } = stored;
+    const today = asOf(day, Date.now(), ui.stay);
+    if (!drawing && !document.hidden && (today.table.strokes ?? []).length > 0 && localStorage.getItem(DRAWN) !== today.day) {
+        localStorage.setItem(DRAWN, today.day);
+        drawing = true;
+        setTimeout(() => { drawing = false; draw(); }, DRAW_MS);
+    }
+    render(
+        <NewTab
+            apart={standing(ui)} unknown={ui.link === "unknown"} hidden={hidesWords(stored)} day={today} suggestion={ui.suggestion}
+            staying={ui.stay !== null && ui.link !== "unknown" ? ui.waiting : ""}
+            width={document.body.clientWidth} draw={drawing}
+            onPause={(act) => tell({ type: "pause", act })}
+            onPick={(act) => tell({ type: "pick up", act })}
+            onGoal={(title) => tell({ type: "goal", title })}
+            onLeave={() => { void tell({ type: "stay", minutes: null }); }}
+            onHelp={help}
+        />,
+        root,
+    );
+}
+
+/**
+ * The person wants their browser's own page. If it leads back here, which some
+ * browsers do, the tab stays empty rather than going round in circles.
+ */
+async function giveWay(): Promise<void> {
+    const LEFT = "left";
+    if (Date.now() - Number(sessionStorage.getItem(LEFT) ?? 0) < 3_000) return;
+    sessionStorage.setItem(LEFT, String(Date.now()));
+    // Without a number Chrome would take the tab in front, and that may be another one.
+    const here = await chrome.tabs.getCurrent();
+    if (here?.id !== undefined) await chrome.tabs.update(here.id, { url: browser() === "edge" ? "edge://newtab/" : "chrome://new-tab-page/" });
+}
+
+pressOnce(document);
+listenHere(document);
+void follow((next) => {
+    if (!next.newTab) {
+        void giveWay();
+        return;
+    }
+    stored = next;
+    draw();
+});
+keepTime(draw);
+void look();

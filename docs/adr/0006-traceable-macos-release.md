@@ -25,4 +25,4 @@ workflow. Code-signing timestamps prevent a promise of byte-for-byte identical
 DMGs; releases are instead repeatable from locked inputs and traceable to a
 commit, builder, signature, notarization result, hashes, and attestations.
 
-Evidence: [release guide](../release/README.md), release workflow and verifier.
+Evidence: [release guide](../release.md), release workflow and verifier.

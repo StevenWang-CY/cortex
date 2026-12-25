@@ -61,4 +61,4 @@ missing core case still blocks promotion.
   none were ever produced.
 
 Evidence: `cortex/scripts/validate_release_records.py`, `.github/workflows/publish-release.yml`,
-[release guide](../release/README.md), [validation protocol](../release/manual-release-validation.md).
+[release guide](../release.md), [validation protocol](../release.md#what-a-person-tries).

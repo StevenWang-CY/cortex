@@ -1,314 +1,157 @@
-"""
-Secret helpers for packaged/local Cortex deployments.
+"""A secret of the person, in the Keychain of this Mac: read it, keep it, forget it.
 
-Development can use environment variables and dotenv. Packaged macOS builds can
-prefer the system Keychain for API credentials.
+macOS may ask the person before it answers, and they may need longer than anybody here waits. So
+each question is asked in a thread of its own, and goes on when nobody waits for it any more.
+What the Keychain does not say is never taken for "there is none".
 
-Phase-4a hardening (Debt-1)
----------------------------
-
-Two timeout-related defects motivated this rewrite:
-
-* ``security find-generic-password`` is a subprocess; a wedged Keychain
-  prompt or a hung TCC daemon could pin the call indefinitely. Bound
-  the call with ``timeout=5`` and a ``TimeoutExpired`` catch.
-* ``keyring.get_password`` itself can block on user-presence sheets on
-  macOS or on a dbus round trip on Linux. Callers in long-lived event
-  loops (``cortex.libs.config.settings`` at module import,
-  ``cortex.services.llm_engine.anthropic_planner`` at planner
-  construction, ``cortex.apps.desktop_shell.onboarding`` during the
-  BYOK step) get bitten if the backend stalls. The new
-  ``get_password_safe`` runs the call in a thread pool with a hard
-  ``future.result(timeout=...)`` so a misbehaving backend at most
-  delays startup by ``timeout`` seconds before degrading.
+*   **One question at a time about each secret,** in the order in which they were asked. So the
+    last wish holds, also if the one before it was held up.
+*   **macOS asks the person once.** Whoever wants to read what is being read already waits for the
+    same answer, and what comes too late, a yes or a no, is there for whoever reads next.
+*   **Nothing is written where there is no Keychain.** What macOS makes of that is said in
+    :mod:`cortex.libs.utils.keychain`.
 """
 
 from __future__ import annotations
 
-import concurrent.futures
-import logging
-import subprocess
 import threading
-from typing import TYPE_CHECKING
+from collections.abc import Callable
+from concurrent.futures import Future
+from typing import Any, Final
 
-if TYPE_CHECKING:
-    pass
+from cortex.libs.utils import keychain as macos
 
-logger = logging.getLogger(__name__)
-
-
-# Default hard-timeout for ``security find-generic-password``. macOS
-# normally returns synchronously in <50 ms; anything slower is a sign
-# the user is being prompted for a TCC grant or the Keychain is wedged.
-_SECURITY_SUBPROCESS_TIMEOUT_S: float = 5.0
-
-# Default hard-timeout for ``keyring.get_password``. Same rationale as
-# above — the call is normally instant; anything slower means a
-# backend stall and we'd rather degrade than hang.
-_KEYRING_DEFAULT_TIMEOUT_S: float = 5.0
+_WITHIN: Final = 5.0
+"""Seconds. Without a person in between, the Keychain answers in a few hundredths of one."""
 
 
-# I3: module-level singleton executor. Previously every call created a
-# fresh ``ThreadPoolExecutor`` and shut it down with ``wait=False`` on
-# timeout, which leaked one OS thread per stall. We now share a single
-# worker — keyring operations are inherently serial on macOS (the
-# Security framework serialises Keychain access), so one worker is the
-# right bound. On timeout we just cancel the future; the worker thread
-# eventually unblocks and returns to the pool for the next call.
-_KEYRING_EXECUTOR_LOCK = threading.Lock()
-_KEYRING_EXECUTOR: concurrent.futures.ThreadPoolExecutor | None = None
-
-# I3: observability counter for stalled keyring lookups. Surfaced via
-# the existing /metrics endpoint by importing this attribute.
-_keyring_timeouts_total: int = 0
-
-# Audit fix #20: mirror counter for keyring WRITE timeouts so the BYOK
-# onboarding step can detect a stalled backend on its first attempt
-# instead of swallowing the stall as a silent "saved" outcome.
-_set_password_timeouts_total: int = 0
+class KeychainSilent(Exception):
+    """It did not answer in time, or it refused to. Nobody knows what is in it."""
 
 
-def _get_keyring_executor() -> concurrent.futures.ThreadPoolExecutor:
-    """Return the process-wide singleton keyring executor (lazy init)."""
-    global _KEYRING_EXECUTOR
-    if _KEYRING_EXECUTOR is None:
-        with _KEYRING_EXECUTOR_LOCK:
-            if _KEYRING_EXECUTOR is None:
-                _KEYRING_EXECUTOR = concurrent.futures.ThreadPoolExecutor(
-                    max_workers=1,
-                    thread_name_prefix="cortex-keyring",
-                )
-    return _KEYRING_EXECUTOR
+class NoKeychain(KeychainSilent):
+    """This account of the Mac has none, so nothing can be kept."""
 
 
-def get_keyring_timeouts_total() -> int:
-    """Total count of keyring lookups that exceeded the timeout window.
+def read(service: str, account: str, *, within: float = _WITHIN) -> str | None:
+    """The secret under these names, or ``None`` if there is none."""
 
-    Surfaces I3 observability — telemetry / metrics endpoints poll this
-    to expose stalled-backend events without parsing logs.
-    """
-    return _keyring_timeouts_total
-
-
-def get_set_password_timeouts_total() -> int:
-    """Total count of keyring WRITE attempts that exceeded the timeout.
-
-    Mirror of :func:`get_keyring_timeouts_total` for the BYOK path.
-    """
-    return _set_password_timeouts_total
+    place = service, account
+    with _TURN:
+        asked = _OPEN.get(place)
+        if asked is None or not asked.reads:
+            asked = _ask(place, lambda keychain: keychain.get_password(*place), reads=True)
+    return asked.answer(within) or None
 
 
-def get_keychain_password(service: str, account: str) -> str | None:
-    """
-    Read a generic password from the macOS Keychain.
+def has_answered(service: str, account: str) -> bool:
+    """Whether the answer lies here by now to a question that nobody has waited for. To ask for that
+    secret again takes no time then, and bothers nobody."""
 
-    Returns None when the secret is missing or Keychain access is unavailable.
-    """
-    try:
-        result = subprocess.run(
-            [
-                "security",
-                "find-generic-password",
-                "-w",
-                "-s",
-                service,
-                "-a",
-                account,
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-            timeout=_SECURITY_SUBPROCESS_TIMEOUT_S,
-        )
-    except subprocess.TimeoutExpired:
-        # Phase-4a: a wedged TCC prompt / Keychain unlock sheet should
-        # degrade to ``None`` (caller falls back to env var) instead of
-        # pinning the calling event loop for tens of seconds.
-        logger.warning(
-            "Keychain lookup for %s/%s timed out after %.1fs; "
-            "returning None (caller falls back to env var)",
-            service,
-            account,
-            _SECURITY_SUBPROCESS_TIMEOUT_S,
-        )
-        return None
-    except (OSError, subprocess.CalledProcessError) as exc:
-        logger.debug("Keychain lookup failed for %s/%s: %s", service, account, exc)
-        return None
-
-    secret = result.stdout.strip()
-    return secret or None
+    with _TURN:
+        asked = _OPEN.get((service, account))
+    return asked is not None and asked.reads and asked.is_answered
 
 
-def get_password_safe(
-    service: str,
-    username: str,
-    timeout: float = _KEYRING_DEFAULT_TIMEOUT_S,
-) -> str | None:
-    """Read a generic password via ``keyring`` with a hard wall-clock timeout.
+def keep(service: str, account: str, secret: str, *, within: float = _WITHIN) -> None:
+    """Put it there, in place of the one before. If this raises, it may still get there later:
+    as soon as the person has answered whatever macOS asks them."""
 
-    Wraps ``keyring.get_password`` in a single-worker ``ThreadPoolExecutor``
-    so that a stalled backend (macOS unlock sheet, dbus hang, GNOME
-    keyring unavailable, …) cannot block the caller for longer than
-    ``timeout`` seconds. On timeout we log a warning and return ``None``
-    — the caller falls back to env vars / .env values as if the secret
-    was simply absent.
+    def put(keychain: Any) -> None:
+        if macos.state() == "none":
+            raise NoKeychain("this account has no Keychain")
+        keychain.set_password(service, account, secret)
 
-    Note: this DOES leak a thread if the backend never returns. We
-    accept that trade for liveness — at worst one daemon-lifetime
-    thread per stalled backend. The alternative (signal-based timeout)
-    is not safe inside an asyncio loop.
+    with _TURN:
+        asked = _ask((service, account), put)
+    asked.answer(within)
 
-    Args:
-        service: Keychain service identifier (e.g. ``"cortex.bedrock"``).
-        username: Account within that service (e.g. ``"bearer_token"``).
-        timeout: Wall-clock seconds before we give up and return ``None``.
 
-    Returns:
-        The stored password, or ``None`` if missing / timed out / backend
-        unavailable.
-    """
-    try:
-        import keyring  # local import — keyring is an optional dep at runtime
-    except ImportError:
-        logger.debug("keyring library not installed; treating %s/%s as absent", service, username)
-        return None
+def forget(service: str, account: str, *, within: float = _WITHIN) -> None:
+    """Take it away. It is no mistake if there is none."""
 
-    def _read() -> str | None:
+    def take_away(keychain: Any) -> None:
+        from keyring.backends.macOS import api
+        from keyring.errors import PasswordDeleteError
+
+        if macos.state() == "none":
+            return
         try:
-            return keyring.get_password(service, username)
-        except Exception:
-            # ``keyring`` raises both its own ``KeyringError`` family and
-            # bare ``RuntimeError`` from broken backends. We treat every
-            # exception as "absent" so the caller falls back gracefully.
-            logger.debug(
-                "keyring.get_password raised for %s/%s",
-                service,
-                username,
-                exc_info=True,
-            )
-            return None
+            keychain.delete_password(service, account)
+        except PasswordDeleteError as error:
+            if not isinstance(error.__cause__, api.NotFound):
+                raise
 
-    # I3: use the module-level singleton executor so we never accumulate
-    # threads across calls. Each timeout cancels the future and leaves
-    # the worker to drain in the background; subsequent calls reuse the
-    # same worker once it returns to idle. Worst case: ``max_workers=1``
-    # means a single stalled keyring backend stalls all subsequent
-    # lookups until it unblocks, which is preferable to thread leaks
-    # because the next caller will hit the same ``timeout`` window and
-    # degrade to ``None`` anyway.
-    global _keyring_timeouts_total
-    executor = _get_keyring_executor()
-    future = executor.submit(_read)
-    try:
-        return future.result(timeout=timeout)
-    except concurrent.futures.TimeoutError:
-        _keyring_timeouts_total += 1
-        # C6 (audit): surface the stall on the Prometheus counter the
-        # metrics module advertises as a "guaranteed metric". Without this
-        # increment the counter shipped a permanent zero. Local import
-        # keeps prometheus_client off the hot import path for callers that
-        # never touch the keyring.
-        from cortex.libs.observability.metrics import KEYRING_TIMEOUTS_TOTAL
-
-        KEYRING_TIMEOUTS_TOTAL.inc()
-        logger.warning(
-            "keyring.get_password for %s/%s timed out after %.1fs; "
-            "returning None (caller falls back to env var) "
-            "[total_timeouts=%d]",
-            service,
-            username,
-            timeout,
-            _keyring_timeouts_total,
-        )
-        # Best-effort cancel; the thread may still be blocked in the
-        # backend, but it will not deliver its eventual result. The
-        # worker remains in the singleton pool — when it eventually
-        # unblocks it returns to idle for the next call.
-        future.cancel()
-        return None
+    with _TURN:
+        asked = _ask((service, account), take_away)
+    asked.answer(within)
 
 
-def set_password_safe(
-    service: str,
-    account: str,
-    password: str,
-    *,
-    timeout: float = _KEYRING_DEFAULT_TIMEOUT_S,
-) -> bool:
-    """Write a generic password via ``keyring`` with a hard wall-clock timeout.
+# -- one question after the other -------------------------------------------
 
-    Mirror of :func:`get_password_safe` for the write path. Wraps
-    ``keyring.set_password`` in the same single-worker
-    ``ThreadPoolExecutor`` so a stalled backend (macOS unlock sheet,
-    dbus hang, GNOME keyring unavailable, …) cannot block the caller
-    for longer than ``timeout`` seconds. On any failure — backend
-    missing, timeout, or backend exception — we degrade to ``False``
-    so the onboarding step can surface the failure to the user instead
-    of pretending the write succeeded.
 
-    Args:
-        service: Keychain service identifier (e.g. ``"cortex.bedrock"``).
-        account: Account within that service (e.g. ``"bearer_token"``).
-        password: Secret value to store.
-        timeout: Wall-clock seconds before we give up and return ``False``.
+class _Question:
+    """What somebody wants of the Keychain about one secret. It waits for the one ``before``."""
 
-    Returns:
-        ``True`` iff ``keyring.set_password`` returned within the
-        timeout window without raising; ``False`` otherwise.
-    """
-    try:
-        import keyring  # local import — keyring is an optional dep at runtime
-    except ImportError:
-        logger.debug(
-            "keyring library not installed; cannot write %s/%s",
-            service,
-            account,
-        )
-        return False
+    def __init__(
+        self, place: tuple[str, str], ask: Callable[[Any], Any], before: _Question | None, *,
+        reads: bool,
+    ) -> None:  # fmt: skip
+        self.reads = reads
+        self._place = place
+        self._came: Future[Any] = Future()
+        threading.Thread(
+            target=self._go, args=(ask, before), name="cortex-keychain", daemon=True
+        ).start()
 
-    def _write() -> bool:
+    def _go(self, ask: Callable[[Any], Any], before: _Question | None) -> None:
+        if before is not None:
+            before._came.exception()
         try:
-            keyring.set_password(service, account, password)
-            return True
-        except Exception:
-            logger.debug(
-                "keyring.set_password raised for %s/%s",
-                service,
-                account,
-                exc_info=True,
-            )
-            return False
+            # This one and no other: a file of the person's could name a store that is no
+            # Keychain. To load it takes a moment, which counts for the time as well.
+            from keyring.backends import macOS
 
-    global _set_password_timeouts_total
-    executor = _get_keyring_executor()
-    future = executor.submit(_write)
-    try:
-        return bool(future.result(timeout=timeout))
-    except concurrent.futures.TimeoutError:
-        _set_password_timeouts_total += 1
-        # C6 (audit): a stalled WRITE is also a Keychain timeout — count it
-        # on the same Prometheus counter so /metrics reflects every stall.
-        from cortex.libs.observability.metrics import KEYRING_TIMEOUTS_TOTAL
+            store: Any = macOS
+            answer = ask(store.Keyring())
+        except NoKeychain as none:
+            self._came.set_exception(NoKeychain(str(none)))
+        except Exception as error:
+            # What it says may name the account.
+            self._came.set_exception(KeychainSilent(type(error).__name__))
+        else:
+            self._came.set_result(answer)
 
-        KEYRING_TIMEOUTS_TOTAL.inc()
-        logger.warning(
-            "keyring.set_password for %s/%s timed out after %.1fs; "
-            "returning False (caller should surface to user) "
-            "[total_set_timeouts=%d]",
-            service,
-            account,
-            timeout,
-            _set_password_timeouts_total,
-        )
-        future.cancel()
-        return False
+    @property
+    def is_answered(self) -> bool:
+        return self._came.done()
+
+    def answer(self, within: float) -> Any:
+        """Raises :class:`KeychainSilent`. What came is given out once, and nobody keeps it here."""
+
+        try:
+            refused = self._came.exception(within)
+        except TimeoutError:
+            pass
+        else:
+            with _TURN:
+                if _OPEN.get(self._place) is self:
+                    del _OPEN[self._place]
+            if refused is None:
+                return self._came.result()
+            why = NoKeychain if isinstance(refused, NoKeychain) else KeychainSilent
+            raise why(str(refused))
+        raise KeychainSilent(f"no answer within {within:g} seconds")
 
 
-__all__ = [
-    "get_keychain_password",
-    "get_keyring_timeouts_total",
-    "get_password_safe",
-    "get_set_password_timeouts_total",
-    "set_password_safe",
-]
+_TURN: Final = threading.Lock()
+_OPEN: Final[dict[tuple[str, str], _Question]] = {}
+"""The last question about each secret, until somebody has got its answer."""
+
+
+def _ask(place: tuple[str, str], ask: Callable[[Any], Any], *, reads: bool = False) -> _Question:
+    question = _OPEN[place] = _Question(place, ask, _OPEN.get(place), reads=reads)
+    return question
+
+
+__all__ = ["KeychainSilent", "NoKeychain", "forget", "has_answered", "keep", "read"]

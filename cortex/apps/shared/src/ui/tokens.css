@@ -1,0 +1,80 @@
+/* Written by `python -m cortex.scripts.sync_design` from cortex/libs/design/design.yaml. */
+:root {
+  color-scheme: light dark;
+  --paper: #EFF5F1;
+  --sheet: #F9FCFA;
+  --ink: #132921;
+  --ink-2: #475750;
+  --ink-3: #5D6964;
+  --lane: #838E88;
+  --rule: #CCD5D0;
+  --rule-2: #DEE5E1;
+  --mark: #F6E847;
+  --on-mark: #132921;
+  --stop: #BA2E17;
+
+  --voice: "Ysabeau Office", "Voice Han", Optima, sans-serif;
+  --ui: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --mono: Menlo, ui-monospace, monospace;
+
+  --lead: 480 33px/35px var(--voice);
+  --lead-track: -0.014em;
+  --title: 490 24px/28px var(--voice);
+  --title-track: -0.008em;
+  --head: 500 19px/24px var(--voice);
+  --head-track: -0.004em;
+  --row: 500 16px/21px var(--voice);
+  --label: 500 14px/18px var(--voice);
+  --hour: 500 13px/16px var(--voice);
+  --body: 400 13px/19px var(--ui);
+  --small: 400 12px/17px var(--ui);
+  --press: 500 13px/16px var(--ui);
+
+  --hair: 4px;
+  --tight: 8px;
+  --snug: 12px;
+  --block: 20px;
+  --gutter: 24px;
+  --section: 32px;
+  --button-height: 30px;
+  --button-radius: 4px;
+  --sheet-radius: 10px;
+  --mark-radius: 2px;
+
+  --settle: 240ms;
+  --leave: 140ms;
+  --draw: 900ms;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0F1A16;
+    --sheet: #18231F;
+    --ink: #E4EAE2;
+    --ink-2: #AEB7AF;
+    --ink-3: #919B94;
+    --lane: #646F68;
+    --rule: #323E38;
+    --rule-2: #242E29;
+    --mark: #F6E847;
+    --on-mark: #132921;
+    --stop: #F47D67;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --rule: #838E88;
+    --rule-2: #838E88;
+    --ink-3: #475750;
+  }
+}
+
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root {
+    --rule: #646F68;
+    --rule-2: #646F68;
+    --ink-3: #AEB7AF;
+  }
+}

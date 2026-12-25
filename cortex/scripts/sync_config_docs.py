@@ -1,8 +1,11 @@
-"""Generate the complete runtime configuration reference and safe env template.
+"""Write ``docs/settings.md`` and ``cortex/.env.example`` from ``CortexConfig``.
 
-``CortexConfig`` is the source of truth.  The generated ``.env.example`` keeps
-every setting commented, so copying it does not silently override model/YAML
-defaults.  Use ``--check`` in CI and ``--apply`` after changing settings.
+Usage::
+
+    python -m cortex.scripts.sync_config_docs --apply   # write
+    python -m cortex.scripts.sync_config_docs --check   # fail if one is out of date
+
+In ``.env.example`` every line is a comment, so a copy of it changes nothing.
 """
 
 from __future__ import annotations
@@ -11,9 +14,12 @@ import argparse
 import json
 import sys
 import types
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from itertools import groupby
 from pathlib import Path
-from typing import Any, Union, get_args, get_origin
+from types import MappingProxyType
+from typing import Any, Literal, Union, get_args, get_origin
 
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
@@ -24,7 +30,7 @@ from cortex.libs.config.settings import CortexConfig
 
 _ROOT = Path(__file__).resolve().parents[2]
 _PROJECT = _ROOT / "cortex"
-_DOC_OUT = _PROJECT / "docs" / "configuration-reference.md"
+_DOC_OUT = _ROOT / "docs" / "settings.md"
 _ENV_OUT = _PROJECT / ".env.example"
 
 
@@ -33,10 +39,9 @@ class ConfigEntry:
     """One leaf in the nested Pydantic configuration tree."""
 
     path: tuple[str, ...]
-    annotation: Any
     default: Any
     description: str
-    constraints: str
+    may_be: str
 
     @property
     def yaml_path(self) -> str:
@@ -56,95 +61,59 @@ class OperationalVariable:
 
 OPERATIONAL_VARIABLES: tuple[OperationalVariable, ...] = (
     OperationalVariable(
-        "CORTEX_ENV", "dev", "Runtime environment label; use `test` only in tests."
+        "CORTEX_NATIVE_HOST_PYTHON", "/path/to/python3",
+        "Which Python runs the program that a browser starts, when Cortex runs from source",
     ),
     OperationalVariable(
-        "CORTEX_DEBUG", "0", "Enable native-host debug logging (`1` only while diagnosing)."
+        "CORTEX_SIGN_IDENTITY", "Developer ID Application: Example (TEAMID)",
+        "The name of the certificate that signs the app. Without one it is signed ad hoc",
     ),
     OperationalVariable(
-        "CORTEX_JSON2TS_CMD",
-        "/opt/homebrew/bin/json2ts",
-        "Override the schema generator executable.",
+        "CORTEX_NOTARIZE_PROFILE", "cortex-notary",
+        "The profile of `notarytool` in the Keychain. With it the app is notarized",
     ),
     OperationalVariable(
-        "CORTEX_NATIVE_HOST_PROJECT_ROOTS",
-        "/path/to/cortex",
-        "Comma-separated roots the native host may launch.",
+        "CORTEX_NOTARIZE_KEYCHAIN", "/path/to/signing.keychain-db",
+        "The Keychain it is in, if that is not the usual one",
     ),
     OperationalVariable(
-        "CORTEX_NATIVE_HOST_PYTHON",
-        "/path/to/python3",
-        "Interpreter written into the installed native-host shebang.",
+        "CORTEX_REQUIRE_NOTARIZATION", "1", "The build fails if the app was not signed and notarized",
     ),
     OperationalVariable(
-        "CORTEX_PROJECT_ROOT", "/path/to/cortex", "Launcher-agent project root override."
+        "CORTEX_ARTIFACT_ARCH", "arm64", "For which processor the finished image has to be",
     ),
     OperationalVariable(
-        "CORTEX_PYTHON", "/path/to/python3", "Launcher-agent interpreter override."
+        "CORTEX_RELEASE_EVIDENCE_DIR", "dist/evidence",
+        "Where the checksums go, and what each check has said",
     ),
     OperationalVariable(
-        "CORTEX_SIGN_IDENTITY",
-        "Developer ID Application: Example (TEAMID)",
-        "Developer ID identity used for release signing.",
+        "CORTEX_RELEASE_TAG", f"v{__version__}", "The tag that a release is made from",
     ),
     OperationalVariable(
-        "CORTEX_NOTARIZE_PROFILE",
-        "cortex-notary",
-        "`notarytool` Keychain profile used by release builds.",
+        "CORTEX_SKIP_EXT_BUILD", "0", "With 1 the browser extension is taken as it was built before",
     ),
     OperationalVariable(
-        "CORTEX_NOTARIZE_KEYCHAIN",
-        "/path/to/signing.keychain-db",
-        "Non-default Keychain containing the notary profile.",
+        "CORTEX_SKIP_VSCODE_EXT_BUILD", "0", "With 1 the extension for VS Code is, too",
     ),
-    OperationalVariable(
-        "CORTEX_REQUIRE_NOTARIZATION",
-        "1",
-        "Fail the build unless Developer ID signing and notarization succeed.",
-    ),
-    OperationalVariable(
-        "CORTEX_ARTIFACT_ARCH",
-        "arm64",
-        "Architecture label verified against the built application.",
-    ),
-    OperationalVariable(
-        "CORTEX_RELEASE_EVIDENCE_DIR",
-        "dist/evidence",
-        "Directory for checksums and release-verification evidence.",
-    ),
-    OperationalVariable(
-        "CORTEX_RELEASE_TAG",
-        f"v{__version__}",
-        "Exact checked-out tag required by release provenance.",
-    ),
-    OperationalVariable(
-        "CORTEX_SKIP_EXT_BUILD",
-        "0",
-        "Skip browser bundles only when verified bundles already exist.",
-    ),
-    OperationalVariable(
-        "CORTEX_SKIP_VSCODE_EXT_BUILD",
-        "0",
-        "Skip VSIX creation only when a verified VSIX already exists.",
-    ),
-    OperationalVariable("CORTEX_ROOT", "/path/to/cortex", "PyInstaller spec root override."),
-)
+    OperationalVariable("CORTEX_ROOT", "/path/to/cortex", "Where the source is, for PyInstaller"),
+)  # fmt: skip
 
 SECRET_VARIABLES: tuple[OperationalVariable, ...] = (
+    OperationalVariable("ANTHROPIC_API_KEY", "", "A key from Anthropic"),
+    OperationalVariable("AWS_BEARER_TOKEN_BEDROCK", "", "A key for Amazon Bedrock"),
     OperationalVariable(
-        "AWS_BEARER_TOKEN_BEDROCK", "", "Bedrock bearer token; prefer macOS Keychain instead."
+        "GOOGLE_APPLICATION_CREDENTIALS", "/path/to/credentials.json",
+        "The file with a sign-in at Google, if it is not where `gcloud` puts it",
     ),
-    OperationalVariable(
-        "ANTHROPIC_API_KEY",
-        "",
-        "Direct Anthropic credential; used only when that provider is selected.",
-    ),
-    OperationalVariable(
-        "GOOGLE_APPLICATION_CREDENTIALS",
-        "/path/to/credentials.json",
-        "Vertex ADC file; keep outside the repository.",
-    ),
-)
+)  # fmt: skip
+
+SECTIONS: Mapping[str, str] = MappingProxyType(
+    {
+        "llm": "Claude", "intervention": "Suggestions", "api": "The two ports",
+        "storage": "What is kept", "link": "Linked Macs", "logging": "The log", "eval": "A study",
+    }
+)  # fmt: skip
+"""What each part of ``CortexConfig`` is called on the page."""
 
 
 def _nested_model(annotation: Any) -> type[BaseModel] | None:
@@ -160,22 +129,35 @@ def _default(field: FieldInfo) -> Any:
     return None if value is PydanticUndefined else value
 
 
-def _constraint_text(field: FieldInfo) -> str:
-    values: list[str] = []
-    for metadata in field.metadata:
-        for key, symbol in (
-            ("gt", ">"),
-            ("ge", "≥"),
-            ("lt", "<"),
-            ("le", "≤"),
-            ("min_length", "length ≥"),
-            ("max_length", "length ≤"),
-            ("pattern", "pattern"),
-        ):
-            value = getattr(metadata, key, None)
-            if value is not None:
-                values.append(f"{symbol} {value}")
-    return "; ".join(values) or "—"
+def _limits(field: FieldInfo) -> dict[str, Any]:
+    """The bounds of a number. A pattern says nothing to a person, and is not told."""
+
+    return {
+        name: value
+        for metadata in field.metadata
+        for name in ("ge", "le")
+        if (value := getattr(metadata, name, None)) is not None
+    }
+
+
+def _what_it_may_be(annotation: Any, limits: Mapping[str, Any]) -> str:
+    """In words, or nothing if there is nothing to say about it."""
+
+    choices = [value for value in _parts(annotation) if get_origin(value) is Literal]
+    if choices:
+        return f"One of {', '.join(f'`{value}`' for value in get_args(choices[0]))}."
+    if not {int, float} & set(_parts(annotation)):
+        return ""
+    match limits:
+        case {"ge": least, "le": most} if most < 2**31:
+            return f"From {least:,} to {most:,}."
+        case {"ge": least} if least > 0:
+            return f"At least {least:,}."
+    return ""
+
+
+def _parts(annotation: Any) -> tuple[Any, ...]:
+    return get_args(annotation) if get_origin(annotation) in (Union, types.UnionType) else (annotation,)
 
 
 def config_entries() -> tuple[ConfigEntry, ...]:
@@ -193,10 +175,9 @@ def config_entries() -> tuple[ConfigEntry, ...]:
             entries.append(
                 ConfigEntry(
                     path=(*prefix, name),
-                    annotation=annotation,
                     default=_default(field),
-                    description=(field.description or "—").strip(),
-                    constraints=_constraint_text(field),
+                    description=(field.description or "").strip(),
+                    may_be=_what_it_may_be(annotation, _limits(field)),
                 )
             )
 
@@ -216,17 +197,6 @@ def operational_env_names() -> frozenset[str]:
     return frozenset(item.name for item in (*OPERATIONAL_VARIABLES, *SECRET_VARIABLES))
 
 
-def _type_name(annotation: Any) -> str:
-    origin = get_origin(annotation)
-    if origin in (Union, types.UnionType):
-        return " | ".join(_type_name(item) for item in get_args(annotation))
-    if origin is not None:
-        args = ", ".join(_type_name(item) for item in get_args(annotation))
-        name = getattr(origin, "__name__", str(origin).replace("typing.", ""))
-        return f"{name}[{args}]"
-    return getattr(annotation, "__name__", str(annotation).replace("typing.", ""))
-
-
 def _jsonable(value: Any) -> Any:
     if isinstance(value, Path):
         return str(value)
@@ -239,13 +209,6 @@ def _jsonable(value: Any) -> Any:
     return value
 
 
-def _display_default(value: Any) -> str:
-    if value is None:
-        return "`null`"
-    rendered = json.dumps(_jsonable(value), ensure_ascii=False, sort_keys=True)
-    return f"`{rendered.replace('|', '&#124;')}`"
-
-
 def _env_default(value: Any) -> str:
     if value is None:
         return ""
@@ -256,77 +219,98 @@ def _env_default(value: Any) -> str:
     return str(_jsonable(value))
 
 
-def render_reference() -> str:
-    rows = [
-        "# Configuration reference",
-        "",
-        "> Generated by `python -m cortex.scripts.sync_config_docs --apply`. Do not edit by hand.",
-        "",
-        "`CortexConfig` is the runtime source of truth. YAML uses dotted paths below; environment overrides use the corresponding `CORTEX_…` name and double underscores. Secrets are deliberately not fields on `CortexConfig`.",
-        "",
-        f"This reference contains **{len(config_entries())} runtime settings**.",
-        "",
-        "| YAML path | Environment variable | Type | Default | Constraints | Description |",
-        "| --- | --- | --- | --- | --- | --- |",
-    ]
-    for entry in config_entries():
-        description = entry.description.replace("\n", " ").replace("|", "&#124;")
-        rows.append(
-            f"| `{entry.yaml_path}` | `{entry.env_name}` | `{_type_name(entry.annotation)}` | "
-            f"{_display_default(entry.default)} | {entry.constraints} | {description} |"
-        )
-    rows.extend(
-        [
-            "",
-            "## Operational and credential variables",
-            "",
-            "These variables are consumed by build/installer/provider entry points rather than `CortexConfig`.",
-            "",
-            "| Variable | Purpose |",
-            "| --- | --- |",
-        ]
-    )
-    for item in (*OPERATIONAL_VARIABLES, *SECRET_VARIABLES):
-        rows.append(f"| `{item.name}` | {item.purpose} |")
-    rows.extend(
-        [
-            "",
-            "Credential values belong in macOS Keychain or the provider's supported credential store. Never commit them to `.env`.",
-            "",
-        ]
-    )
-    return "\n".join(rows)
+_PAGE = """\
+# Settings
+
+<!-- Written by `python -m cortex.scripts.sync_config_docs --apply`. Do not edit it by hand. -->
+
+What you can choose in the window of Cortex needs none of this. Here is what lies below that, for
+whoever runs Cortex from source, builds it, or looks for a mistake.
+
+A setting is an environment variable, or a line in a file:
+
+```sh
+CORTEX_INTERVENTION__UNDO_MINUTES=10
+```
+
+The app reads `~/Library/Application Support/Cortex/.env`. From source, Cortex reads `.env` and then
+`.env.local` in the folder in which it is started. A variable goes before the files, and what somebody
+has chosen in the window goes before both. All of it is read once, at the start.
+[`cortex/.env.example`](../cortex/.env.example) has every line, ready to be copied.
+"""
+_BUILDS = """\
+## Building it
+
+These are not for Cortex itself, but for the scripts that build it. What a release needs is in
+[Releases](release.md).
+"""
+_KEYS = """\
+## Keys
+
+A key for Claude belongs into the Keychain, and Settings, *Claude*, puts it there. For whoever develops,
+one in the environment counts as well, if there is none in the Keychain. Never write one into a file that
+Git sees.
+"""
+
+
+def render_page() -> str:
+    parts = [_PAGE]
+    for section, entries in groupby(config_entries(), key=lambda entry: entry.path[0]):
+        parts.append(f"## {SECTIONS[section]}\n\n{_table(list(entries))}")
+    parts += [f"{_BUILDS}\n{_variables(OPERATIONAL_VARIABLES)}", f"{_KEYS}\n{_variables(SECRET_VARIABLES)}"]
+    return "\n".join(parts)
+
+
+def _table(entries: Sequence[ConfigEntry]) -> str:
+    rows = ["| Setting | Without it | What it is |", "| --- | --- | --- |"]
+    rows += [f"| `{entry.env_name}` | {_without_it(entry)} | {_told(entry)} |" for entry in entries]
+    return "\n".join(rows) + "\n"
+
+
+def _without_it(entry: ConfigEntry) -> str:
+    """The default, unless it is a whole sentence. That stands beside it."""
+
+    default = _env_default(entry.default)
+    return f"`{default}`" if default and not _is_a_sentence(default) else ""
+
+
+def _told(entry: ConfigEntry) -> str:
+    if not entry.description:
+        raise ValueError(f"Nothing is said about {entry.yaml_path}")
+    default = _env_default(entry.default)
+    also = f"“{default}”" if _is_a_sentence(default) else ""
+    return " ".join(part for part in (f"{entry.description}.", entry.may_be, also) if part).replace("|", "&#124;")
+
+
+def _is_a_sentence(default: str) -> bool:
+    return default.count(" ") > 5
+
+
+def _variables(variables: Sequence[OperationalVariable]) -> str:
+    rows = ["| Variable | What it is |", "| --- | --- |"]
+    return "\n".join([*rows, *(f"| `{item.name}` | {item.purpose}. |" for item in variables)]) + "\n"
 
 
 def render_env_example() -> str:
     lines = [
-        "# Cortex configuration template — generated; do not edit by hand.",
-        "# Copy to .env only when you need overrides. Every line is commented so",
-        "# copying this file preserves the reviewed defaults from defaults.yaml/model fields.",
-        "# Full definitions: cortex/docs/configuration-reference.md",
-        "# Secrets belong in macOS Keychain or provider credential stores, never git.",
+        "# Every setting, with what holds without it. Written by",
+        "# python -m cortex.scripts.sync_config_docs --apply. Copy it to .env, and take the # away",
+        "# before what is to be different. What each of them means is in docs/settings.md.",
         "",
-        "# Runtime settings (CortexConfig)",
     ]
-    current_section = ""
-    for entry in config_entries():
-        section = entry.path[0]
-        if section != current_section:
-            lines.extend(("", f"# [{section}]"))
-            current_section = section
-        lines.append(f"# {entry.env_name}={_env_default(entry.default)}")
-    lines.extend(("", "# Build, installer, and operational variables"))
-    for item in OPERATIONAL_VARIABLES:
-        lines.append(f"# {item.name}={item.example}")
-    lines.extend(("", "# Provider credentials (prefer Keychain/ADC)"))
-    for item in SECRET_VARIABLES:
-        lines.append(f"# {item.name}={item.example}")
-    lines.append("")
-    return "\n".join(lines)
+    for section, entries in groupby(config_entries(), key=lambda entry: entry.path[0]):
+        lines += [f"# -- {SECTIONS[section]}"]
+        lines += [f"# {entry.env_name}={_env_default(entry.default)}" for entry in entries]
+        lines.append("")
+    lines.append("# -- Building it")
+    lines += [f"# {item.name}={item.example}" for item in OPERATIONAL_VARIABLES]
+    lines += ["", "# -- Keys. They belong into the Keychain, and never into Git"]
+    lines += [f"# {item.name}={item.example}" for item in SECRET_VARIABLES]
+    return "\n".join(lines) + "\n"
 
 
 def expected_surfaces() -> dict[Path, str]:
-    return {_DOC_OUT: render_reference(), _ENV_OUT: render_env_example()}
+    return {_DOC_OUT: render_page(), _ENV_OUT: render_env_example()}
 
 
 def check() -> list[str]:

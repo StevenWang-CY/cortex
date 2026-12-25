@@ -1,0 +1,7 @@
+/* A page with the lines of a day in it. What is said stands right above them, and on all of these pages they are at the same place. */
+@import "./page.css";
+
+main { display: grid; grid-template-rows: 1fr auto auto; }
+
+.now { align-self: end; padding: 24px var(--side) 30px; min-width: 0; }
+.now .bar { margin-top: 24px; }

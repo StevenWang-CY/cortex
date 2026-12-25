@@ -1,8 +1,7 @@
-"""Descriptive policy operations report with explicit evidence limits."""
+"""Counts what the study has written down. It claims no effect."""
 
 from __future__ import annotations
 
-import json
 from collections import Counter
 from datetime import UTC, date, datetime, tzinfo
 from pathlib import Path
@@ -32,13 +31,7 @@ async def generate_daily_policy_diagnostics(
     day: str | None = None,
     tz: tzinfo | None = None,
 ) -> Path:
-    """Write counts/completeness only—never an effect or causal estimate.
-
-    ``day`` is interpreted in ``tz`` (default UTC). The daemon's nightly run
-    passes the completed *local* day together with the local zone so the
-    report window matches the local-hour schedule that triggers it
-    (audit D12: the old call gated on the local hour but bucketed by UTC day).
-    """
+    """Write how complete the records of one day are. ``tz`` says where that day is."""
 
     zone: tzinfo = tz if tz is not None else UTC
     target_day = (
@@ -105,10 +98,8 @@ async def generate_daily_policy_diagnostics(
             "",
             "## Interpretation boundary",
             "",
-            "Deterministic production records have no research propensity and must not be "
-            "used for IPS, SNIPS, doubly robust, excursion-effect, or MRT claims. A "
-            "research estimate requires a separately consented immutable export with its "
-            "prespecified study contract and complete no-action follow-up.",
+            "An effect can only be estimated from an export of a finished epoch, made under "
+            "its own consent and analysed as was laid down before it began.",
         ]
     )
     reports = Path(storage_root).expanduser().resolve() / "reports"
@@ -118,80 +109,6 @@ async def generate_daily_policy_diagnostics(
     return destination
 
 
-def migrate_legacy_causal_report_names(storage_root: str | Path) -> list[Path]:
-    """Rename old report artifacts without reclassifying them as evidence."""
-
-    reports = Path(storage_root).expanduser().resolve() / "reports"
-    if not reports.exists():
-        return []
-    migrated: list[Path] = []
-    for source in sorted(reports.glob("causal_*.md")):
-        suffix = source.name.removeprefix("causal_")
-        destination = reports / f"legacy_policy_diagnostics_{suffix}"
-        if destination.exists():
-            continue
-        source.replace(destination)
-        migrated.append(destination)
-    return migrated
-
-
-def generate_legacy_policy_diagnostics(
-    storage_root: str | Path,
-    *,
-    day: str,
-) -> Path:
-    """Summarize legacy AMIP JSONL without calculating invalid estimators."""
-
-    day = _validated_day(day)
-    root = Path(storage_root).expanduser().resolve()
-    path = root / "policy_log" / f"{day}.jsonl"
-    decisions = 0
-    reward_events = 0
-    unique_reward_decisions: set[str] = set()
-    duplicate_reward_events = 0
-    arms: Counter[str] = Counter()
-    if path.exists():
-        for line in path.read_text(encoding="utf-8").splitlines():
-            try:
-                record = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if not isinstance(record, dict):
-                continue
-            decision_id = str(record.get("decision_id") or "")
-            if "probabilities" in record and "action" in record:
-                decisions += 1
-                arms[str(record.get("action"))] += 1
-            if "reward" in record:
-                reward_events += 1
-                if decision_id in unique_reward_decisions:
-                    duplicate_reward_events += 1
-                unique_reward_decisions.add(decision_id)
-    reports = root / "reports"
-    reports.mkdir(parents=True, exist_ok=True)
-    destination = reports / f"legacy_policy_diagnostics_{day}.md"
-    lines = [
-        f"# Legacy policy diagnostics ({day})",
-        "",
-        "> Legacy, incomplete adaptive-policy log. Not valid causal or OPE evidence.",
-        "",
-        f"- Decision events: {decisions}",
-        f"- Reward update events: {reward_events}",
-        f"- Unique rewarded decisions: {len(unique_reward_decisions)}",
-        f"- Duplicate reward updates: {duplicate_reward_events}",
-        "- No-action outcome completeness: unknown",
-        "- Eligibility/availability completeness: unknown",
-        "",
-        "| Arm | Decisions |",
-        "|---|---:|",
-    ]
-    lines.extend(f"| {arm} | {count} |" for arm, count in sorted(arms.items()))
-    atomic_write_text(destination, "\n".join(lines) + "\n")
-    return destination
-
-
 __all__ = [
     "generate_daily_policy_diagnostics",
-    "generate_legacy_policy_diagnostics",
-    "migrate_legacy_causal_report_names",
 ]

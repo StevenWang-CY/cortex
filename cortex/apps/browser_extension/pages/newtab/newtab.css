@@ -1,0 +1,33 @@
+@import "../lines.css";
+
+/* What became of a press on "Pause" stands beside it, where nothing has to move for it. */
+header .trouble { order: -1; margin-left: auto; }
+header .brand { order: -2; margin-right: auto; }
+header .bar.answers { flex: none; }
+
+.now .writing { max-width: 960px; }
+.now input { max-width: none; margin-left: 0; }
+
+/* As high as three rows, so that the lines above it stay where they are when the words come. */
+.below { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(28px, 6vw, 88px); padding: 30px var(--side) 44px; min-height: 240px; }
+.below section > h2 { margin-bottom: 8px; }
+.below .line { padding: 11px 0; }
+.below .line > strong { font-size: 19px; line-height: 24px; }
+.below .line > span { font-size: 13px; }
+
+/* How the day was is told like the line under the headline. It begins as high as "Days" beside it. */
+.below .evening { margin: -4px 0 0; }
+.below .evening + section { margin-top: 24px; }
+.below .evening .under { margin: 0 0 8px; font: 480 19px/1.3 var(--voice); }
+.below .evening .rows { margin-top: 16px; }
+
+.week { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px; padding-top: 14px; border-top: 1px solid var(--rule); }
+.week svg { width: 100%; height: auto; margin-bottom: 4px; }
+.week p { font: var(--label); color: var(--ink-2); white-space: nowrap; }
+.week .total { color: var(--ink-3); font-variant-numeric: lining-nums tabular-nums; }
+
+/* Below this the last five days have no room beside the rows. */
+@media (max-width: 860px) {
+  .below { grid-template-columns: minmax(0, 1fr); }
+  .below > :empty { display: none; }
+}
